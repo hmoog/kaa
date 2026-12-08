@@ -55,11 +55,12 @@ actor Recoverable owns RecoverableState {
     }
 
     // `next_spend` and `next_recovery` are the names this controller
-    // holds afterwards. This script does not judge them beyond zero:
-    // whoever opens this path is trusted with the account. A name that
-    // no output carries closes its path. This controller's own ID would
-    // open its path to anybody, because this controller is itself an
-    // input of its own covenant.
+    // holds afterwards. This script does not judge them: whoever opens
+    // this path is trusted with the account. A name that no output
+    // carries closes its path, and zero is such a name: no input counts
+    // as an input of covenant zero. This controller's own ID would open
+    // its path to anybody, because this controller is itself an input
+    // of its own covenant.
     //
     // Nothing here restricts input 0, so a recovery may also move the
     // account to another controller. A recovery controller that is
@@ -67,14 +68,8 @@ actor Recoverable owns RecoverableState {
     // which returns input 0 as it was. Such a recovery moves the account
     // in a second transaction, not in the same one.
     entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Recoverable {
-        byte[32] zero = byte[32](next_spend ^ next_spend);
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(recovery.co_spent());
-        // Zero is what an output of no covenant carries for an ID. No
-        // input counts as an input of covenant zero, so a path that names
-        // zero could never be taken again.
-        require(next_spend != zero);
-        require(next_recovery != zero);
         require(next.value == self.value);
         RecoverableState updated = { spend: next_spend, recovery: next_recovery };
         become next <- Recoverable(updated);

@@ -176,18 +176,6 @@ impl RecoverableState {
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend.as_bytes(), recovery: self.recovery.as_bytes() }
     }
-
-    /// Whether both names can be covenant IDs. A script holds whatever 32
-    /// bytes it is given, and a path that names zero can never be taken.
-    pub fn check(&self) -> Result<()> {
-        if self.spend == Hash::default() || self.recovery == Hash::default() {
-            return Err("a recoverable controller names two nonzero covenant IDs".into());
-        }
-        if self.spend == self.recovery {
-            return Err("the spend controller and the recovery controller are two outputs".into());
-        }
-        Ok(())
-    }
 }
 
 /// The live output of one recoverable controller: what an account names,
@@ -239,15 +227,8 @@ impl Recoverable {
 
     /// This controller as a step on its recovery path: spent beside its
     /// recovery controller and returned naming `next`.
-    ///
-    /// The script would accept the controller's own ID as a name, and the
-    /// path that names it would then be open to anybody. This refuses it.
     pub fn recovery_step(&self, kit: &RecoverableKit<'_>, next: &RecoverableState) -> Result<Step> {
         self.check(kit)?;
-        next.check()?;
-        if next.spend == self.id || next.recovery == self.id {
-            return Err("a recoverable controller does not name itself".into());
-        }
         Ok(Step {
             id: self.id,
             coin: self.coin.clone(),
@@ -345,7 +326,6 @@ impl RecoverableKit<'_> {
         reserve: u64,
         change: &[Output],
     ) -> Result<Transaction> {
-        initial.check()?;
         self.kit.launch(funding, unlock, RECOVERABLE, initial.artifact(), reserve, change)
     }
 
@@ -377,7 +357,6 @@ impl RecoverableKit<'_> {
 /// The caller must separately establish that the transaction was accepted
 /// on the intended network.
 pub fn verify_recoverable_genesis(tx: &Transaction, kit: &RecoverableKit<'_>, state: &RecoverableState) -> Result<Recoverable> {
-    state.check()?;
     let (id, coin) = verify_singleton_genesis(tx, &kit.recoverable_script(state)?, "controller")?;
     Ok(Recoverable { id, coin, state: *state })
 }

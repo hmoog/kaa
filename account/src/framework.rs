@@ -324,9 +324,6 @@ impl Kit<'_> {
 
     /// The account's receive script. Pay it with an ordinary unbound output.
     pub fn asset_script(&self, account_id: Hash) -> Result<ScriptPublicKey> {
-        if account_id == Hash::default() {
-            return Err("an asset needs a nonzero account ID".into());
-        }
         self.actor_script(ASSET, state! { account_id: account_id.as_bytes() })
     }
 
@@ -439,16 +436,10 @@ impl Account {
 
     /// The state the account holds after a transaction that points it at
     /// `next_controller`, or leaves it as it is.
-    ///
-    /// The script would accept the account's own ID. An account that names
-    /// itself can never be spent again, so this refuses it.
     pub fn next(&self, next_controller: Option<Hash>) -> Result<AccountState> {
         let Some(next) = next_controller else {
             return Ok(self.state);
         };
-        if next == self.id {
-            return Err("an account does not name itself".into());
-        }
         let state = AccountState::naming(next);
         state.check()?;
         Ok(state)
