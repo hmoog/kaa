@@ -532,8 +532,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_control
 fn a_step_is_made_only_of_a_controller_that_is_what_it_says() {
     // The signing library takes a step as it is given: it cannot read
     // one. So this package's library makes a step only of a
-    // controller that is the live output it claims to be, and no repair
-    // that installs the controller's own ID.
+    // controller that is the live output it claims to be.
     fn refusal<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
         match result {
             Ok(_) => panic!("not refused"),
@@ -558,30 +557,22 @@ fn a_step_is_made_only_of_a_controller_that_is_what_it_says() {
         assert_eq!(refusal(wrong.recovery_step(&kits.rec, &controller.state)), why);
     }
 
-    // The script would accept the controller's own ID as a name, and
-    // that path would then be open to anybody.
+    // What it is, it hands out. A repair's names are not judged: the
+    // library makes the step for the controller's own ID, for zero and
+    // for one output in both slots, as the script accepts each of them.
+    // Whoever signs the repair vouches for what they lead to.
+    agreeing(kits, controller);
+    let zero = kaspa_consensus_core::Hash::default();
     for next in [
+        RecoverableState { spend: other.id(), ..controller.state },
         RecoverableState { spend: controller.id, ..controller.state },
         RecoverableState { recovery: controller.id, ..controller.state },
+        RecoverableState { spend: zero, ..controller.state },
+        RecoverableState { recovery: zero, ..controller.state },
+        RecoverableState { spend: other.id(), recovery: other.id() },
     ] {
-        assert_eq!(refusal(controller.recovery_step(&kits.rec, &next)), "a recoverable controller does not name itself");
+        repaired(kits, controller, &next);
     }
-
-    // Nor a repair whose names could not be two controllers: a zero
-    // name, which no output carries, or one output for both slots.
-    let zero = kaspa_consensus_core::Hash::default();
-    for next in [RecoverableState { spend: zero, ..controller.state }, RecoverableState { recovery: zero, ..controller.state }] {
-        assert_eq!(refusal(controller.recovery_step(&kits.rec, &next)), "a recoverable controller names two nonzero covenant IDs");
-    }
-    let one_for_both = RecoverableState { spend: other.id(), recovery: other.id() };
-    assert_eq!(
-        refusal(controller.recovery_step(&kits.rec, &one_for_both)),
-        "the spend controller and the recovery controller are two outputs"
-    );
-
-    // What it is, it hands out.
-    agreeing(kits, controller);
-    repaired(kits, controller, &RecoverableState { spend: other.id(), ..controller.state });
 }
 
 // ---------------------------------------------------------------------------

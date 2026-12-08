@@ -66,15 +66,11 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     let (tx, entries) = spend(&kit, &moved, &second, None, &[before, after], &[pay(8 * KAS - FEE)]);
     assert_accepted(&tx, &entries);
 
-    // Zero is no account's ID. The library gives it no script and no
-    // address.
-    assert!(kit.asset_script(Hash::default()).is_err());
-    assert!(kit.asset_address(Hash::default(), Prefix::Testnet).is_err());
-    assert!(kit.check_assets(Hash::default(), &[]).is_err());
-    // The script itself can be built for zero, past the library. A coin
-    // paid there is not released by an ordinary coin, whose covenant ID
-    // reads as zero, and not by an account.
-    let nowhere = kit.actor_script(ASSET, state! { account_id: [0u8; 32] }).unwrap();
+    // Zero is no account's ID. The library derives a script for it as
+    // for any other 32 bytes. A coin paid there is not released by an
+    // ordinary coin, whose covenant ID reads as zero, and not by an
+    // account.
+    let nowhere = kit.asset_script(Hash::default()).unwrap();
     let nobody = Coin { outpoint: ordinary_coin(0x16, 0).outpoint, utxo: UtxoEntry::new(5 * KAS, nowhere, 0, false, None) };
     let stuck = Extra::asset(&kit, Hash::default(), nobody);
     let (tx, entries) = raw(&[Extra::ordinary(ordinary_coin(0x17, KAS)), stuck.clone()], &[taken(6 * KAS - FEE)]);

@@ -19,7 +19,7 @@ use kaa_controller_recoverable::{CLOSED, RECOVERABLE, SOURCES, ScriptBytes, Scri
 
 /// The size of each compiled script in bytes, as `Scripts::script_bytes`
 /// counts it: the recoverable controller and the placeholder.
-const SCRIPT_BYTES: ScriptBytes = ScriptBytes { recoverable: 257, closed: 109 };
+const SCRIPT_BYTES: ScriptBytes = ScriptBytes { recoverable: 238, closed: 109 };
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -13,8 +13,6 @@
 //! | `require(spend.co_spent());` | `spend` | `without_the_spend_rule_the_spend_path_asks_for_nobody` | A payment with nothing beside the controller: no spend controller has seen it. |
 //! | `require(recovery.co_spent());` | `recover` | `without_the_recovery_rule_anybody_replaces_both_names` | A recovery with nothing beside the controller. A stranger installs two names of their own and then pays. |
 //! | `require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);` | `spend` | `without_the_pin_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say any more. |
-//! | `require(next_spend != zero);` | `recover` | `without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing` | A recovery that installs zero in the spend slot. No input opens the spend path afterwards. |
-//! | `require(next_recovery != zero);` | `recover` | the same test | A recovery that installs zero in the recovery slot. No input opens the recovery path afterwards. |
 //! | `require(next.value == self.value);` | `spend` | `without_the_value_rules_the_controllers_value_leaves_on_either_path` | A spend that pays part of the controller's value to whoever builds it. |
 //! | `require(next.value == self.value);` | `recover` | the same test | A recovery that does the same. |
 //! | `require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);` | `spend` | `the_index_rules_fix_one_layout_and_guard_nothing_else` | A spend whose successor stands at another output index. Nothing else: no transaction was found in which anybody gains by it. |
@@ -104,20 +102,6 @@ const PIN: Cut = Cut {
     replacement: "",
     compiled: "require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);",
 };
-const NO_ZERO_SPEND: Cut = Cut {
-    text: "require(next_spend != zero);",
-    count: 1,
-    entry: "recover",
-    replacement: "",
-    compiled: "require(next_spend != zero);",
-};
-const NO_ZERO_RECOVERY: Cut = Cut {
-    text: "require(next_recovery != zero);",
-    count: 1,
-    entry: "recover",
-    replacement: "",
-    compiled: "require(next_recovery != zero);",
-};
 
 /// The value rule stands once in each entry. The compiler insists that an
 /// entry mentions the value of what it emits, so the rule is replaced and
@@ -134,17 +118,7 @@ const INDEX_IN_SPEND: Cut = Cut { text: INDEX_TEXT, count: 2, entry: "spend", re
 const INDEX_IN_RECOVER: Cut = Cut { entry: "recover", ..INDEX_IN_SPEND };
 
 /// Every `require` of the source.
-const CUTS: [&Cut; 9] = [
-    &INDEX_IN_SPEND,
-    &SPEND_RULE,
-    &PIN,
-    &VALUE_IN_SPEND,
-    &INDEX_IN_RECOVER,
-    &RECOVERY_RULE,
-    &NO_ZERO_SPEND,
-    &NO_ZERO_RECOVERY,
-    &VALUE_IN_RECOVER,
-];
+const CUTS: [&Cut; 7] = [&INDEX_IN_SPEND, &SPEND_RULE, &PIN, &VALUE_IN_SPEND, &INDEX_IN_RECOVER, &RECOVERY_RULE, &VALUE_IN_RECOVER];
 
 /// Where entry declarations start in the source.
 const ENTRY: &str = "\n    entry ";
@@ -348,78 +322,6 @@ fn without_the_pin_the_spend_path_moves_the_account() {
 }
 
 // ---------------------------------------------------------------------------
-// The rules about zero
-// ---------------------------------------------------------------------------
-
-#[test]
-fn without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing() {
-    // Shows: `require(next_spend != zero);` and `require(next_recovery !=
-    // zero);` each stop a recovery that installs zero in one slot. No
-    // input counts as an input of covenant zero, so the path that names
-    // zero has no input that opens it.
-    let zero = Hash::default();
-    for (cut, in_spend_slot) in [(&NO_ZERO_SPEND, true), (&NO_ZERO_RECOVERY, false)] {
-        let zeroed = |scene: &Scene| {
-            let names = scene.controller.state;
-            if in_spend_slot { RecoverableState { spend: zero, ..names } } else { RecoverableState { recovery: zero, ..names } }
-        };
-        let zeroing = |scene: &Scene| scene.recovery(&zeroed(scene), Some(&scene.recoverer)).build();
-        let (shipped, weak) = shipped_and_without(cut);
-        let (tx, entries) = zeroing(&shipped);
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-        let (tx, entries) = zeroing(&weak);
-        assert_accepted(&tx, &entries);
-
-        // Afterwards the path that names zero takes nothing: not the
-        // output it used to name, not another one, and not an ordinary
-        // coin, whose covenant ID reads as zero.
-        let names = zeroed(&weak);
-        let controller = weak.controller.successor(&names, &tx, AT_CONTROLLER).unwrap();
-        let recoverer = weak.recoverer.successor(&tx, AT_NAMED);
-        let closed = Scene { controller, recoverer, ..weak };
-        if in_spend_slot {
-            for beside in [None, Some(&closed.spender), Some(&closed.unnamed)] {
-                let (tx, entries) = closed.payment(beside).build();
-                assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-            }
-            let mut beside_a_coin = closed.payment(None);
-            let (coin, change) = payer();
-            beside_a_coin.inputs.push(coin);
-            beside_a_coin.outputs.push(change);
-            let (tx, entries) = beside_a_coin.build();
-            assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-        } else {
-            // Every recovery here holds an ordinary coin: the one that
-            // pays the fee.
-            let again = closed.renamed(closed.unnamed.id);
-            for beside in [None, Some(&closed.recoverer), Some(&closed.unnamed)] {
-                let (tx, entries) = closed.recovery(&again, beside).build();
-                assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-            }
-        }
-    }
-
-    // What the two rules do not stop. They refuse one value: the one a
-    // name holds when nobody set it. The shipped script accepts a
-    // recovery that installs any other 32 bytes, and a name that no
-    // output carries closes its path just as zero would. What a name
-    // leads to cannot be checked by this script. Whoever writes the names
-    // of a recovery vouches for them.
-    let shipped = scene();
-    let nothing = Hash::from_bytes([0x99; 32]);
-    let dead = RecoverableState { spend: nothing, recovery: nothing };
-    let (tx, entries) = shipped.recovery(&dead, Some(&shipped.recoverer)).build();
-    assert_accepted(&tx, &entries);
-    let controller = shipped.controller.successor(&dead, &tx, AT_CONTROLLER).unwrap();
-    let recoverer = shipped.recoverer.successor(&tx, AT_NAMED);
-    let closed = Scene { controller, recoverer, ..shipped };
-    let (tx, entries) = closed.payment(Some(&closed.spender)).build();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-    let (tx, entries) = closed.recovery(&closed.renamed(closed.unnamed.id), Some(&closed.recoverer)).build();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-}
-
-// ---------------------------------------------------------------------------
 // The rules about the controller's value
 // ---------------------------------------------------------------------------
 
@@ -549,16 +451,15 @@ fn the_index_rules_fix_one_layout_and_guard_nothing_else() {
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
     // What was tried on the recovery path of that copy: other names than
-    // the witness gives, a zero name, a lower value and a missing
-    // recovery controller are refused as before.
+    // the witness gives, a lower value and a missing recovery controller
+    // are refused as before.
     let mut renamed = misplaced_recovery(&weak);
     renamed.outputs[AT_NAMED] = recoverable_output(&weak.kit, &weak.controller, &weak.controller.state, AT_CONTROLLER);
-    let zeroed = misplaced(weak.recovery(&RecoverableState { spend: Hash::default(), ..next }, Some(&weak.recoverer)));
     let mut lowered = misplaced_recovery(&weak);
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[0].value += KAS;
     let unseen = misplaced(weak.recovery(&next, Some(&weak.unnamed)));
-    for attempt in [renamed, zeroed, lowered, unseen] {
+    for attempt in [renamed, lowered, unseen] {
         let (tx, entries) = attempt.build();
         assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     }

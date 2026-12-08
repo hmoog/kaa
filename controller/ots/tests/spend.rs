@@ -189,11 +189,10 @@ fn the_key_points_the_account_at_another_controller() {
     let plan = spend(&moved, &other, other_chain.after(0), vec![asset], vec![pay(4 * KAS - 2 * FEE)]);
     assert_accepted(&signed(&kit, &plan, other_chain.key(0)), &plan.entries());
 
-    // An account does not name itself, and not zero.
-    for wrong in [account.id, Default::default()] {
-        let plan = Spend { next_controller: Some(wrong), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
-        assert!(plan.message(&kit).is_err());
-    }
+    // An account does not name zero. The account's script refuses it,
+    // and the library signs no such move.
+    let plan = Spend { next_controller: Some(Default::default()), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+    assert!(plan.message(&kit).is_err());
 }
 
 #[test]

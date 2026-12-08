@@ -573,8 +573,8 @@ fn what_the_controller_costs() {
     // The numbers as measured. If one of these fails, a script or a
     // layout changed: read the change, then record the new number here
     // and wherever a document quotes it.
-    assert_eq!((bytes.recoverable, bytes.closed), (257, 109));
-    assert_eq!((through.bytes, direct.bytes), (1224, 818));
-    assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (265, 331));
-    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (955, 1697, 2169, 1361));
+    assert_eq!((bytes.recoverable, bytes.closed), (238, 109));
+    assert_eq!((through.bytes, direct.bytes), (1204, 818));
+    assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (245, 311));
+    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (935, 1657, 2109, 1321));
 }
