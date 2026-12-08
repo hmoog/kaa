@@ -249,8 +249,8 @@ no account afterwards: its journal refuses to sign for that account,
 with the reason "the account does not name this controller", and uses
 no key for it.
 
-**A move is as final as a payment.** The library refuses the account's
-own ID and zero as the next controller
+**A move is as final as a payment.** The library refuses zero as the
+next controller, as the account's script does
 (`the_key_points_the_account_at_another_controller` in
 [`tests/spend.rs`](../tests/spend.rs)). It cannot check that the ID
 named is carried by a live controller, that this controller is what it

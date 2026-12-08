@@ -67,7 +67,7 @@ another reason, or at another input, fails the test
 > output 0 holds the script that input 0 held.
 >
 > Beside the output it names for recovery, it comes back holding the two
-> names its witness gives, neither of them zero.
+> names its witness gives.
 >
 > On either path it comes back as exactly one output of its own script,
 > with the value it had, at the output with the index it was spent at.
@@ -132,12 +132,15 @@ All in `paths.rs`.
 - A repair installs exactly the two names of its witness. A successor
   that keeps the old names or holds other names is refused. Shown by
   `a_recovery_installs_the_names_its_witness_gives`.
-- A repair installs no zero name, in either slot or in both. The library
-  opens no controller with a zero name. Shown by
-  `a_recovery_installs_no_zero_name`.
+- A repair may install zero, or a name that no output carries, in
+  either slot or in both. A path that names it then takes nothing: not
+  the output it named before, not another output, not an ordinary coin.
+  Shown by
+  `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`.
 - A path that names zero opens beside nothing: not alone, not beside a
-  fixture output, not beside an ordinary coin. The other path still
-  works. Shown by `a_path_that_names_zero_opens_for_nothing`.
+  fixture output, not beside an ordinary coin. The library opens such a
+  controller as any other. The other path still works. Shown by
+  `a_path_that_names_zero_opens_for_nothing`.
 - On the recovery path the controller's value changes in neither
   direction. Shown by `a_recovery_keeps_the_controllers_value`.
 - On either path the controller cannot be burned, split or turned into
@@ -340,14 +343,13 @@ that signs, the assets and the outputs.
 - **This library makes a step only of a controller that is what it
   says.** `Recoverable::spend_step` and `Recoverable::recovery_step`
   refuse a controller with another covenant ID than its output carries,
-  and one with other names than its script holds. `recovery_step` also
-  refuses a repair that installs the controller's own ID, in either
-  slot, a zero name, or one name in both slots. Shown by
-  `a_step_is_made_only_of_a_controller_that_is_what_it_says`. The
-  refusal of the controller's own ID is in `recovery_step` and not in
-  the script: see
-  [The controller's own covenant ID in a slot](#the-controllers-own-covenant-id-in-a-slot).
-  It does not refuse the ID of the account the controller serves: see
+  and one with other names than its script holds. `recovery_step` does
+  not judge the names a repair installs: it makes the step for the
+  controller's own ID, for zero and for one output in both slots. Shown
+  by `a_step_is_made_only_of_a_controller_that_is_what_it_says`. See
+  [No name is judged](#no-name-is-judged),
+  [The controller's own covenant ID in a slot](#the-controllers-own-covenant-id-in-a-slot)
+  and
   [The account's covenant ID in the spend slot](#the-accounts-covenant-id-in-the-spend-slot).
 - **The signing journal runs the whole path before it binds a key.**
   The signing library cannot read what a step names, because it does
@@ -444,13 +446,6 @@ names the rule that is removed and what then gets through.
   `spend`.** A payment in which the account comes back naming another
   controller. The recovery controller has no say any more. Shown by
   `without_the_pin_the_spend_path_moves_the_account`.
-- **`next_spend != zero` in `recover`.** A repair that installs zero in
-  the spend slot. No input opens the spend path afterwards. Shown by
-  `without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing`.
-- **`next_recovery != zero` in `recover`.** A repair that installs zero
-  in the recovery slot. No input opens the recovery path afterwards.
-  Shown by
-  `without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing`.
 - **`next.value == self.value` in `spend`.** A payment that takes 1 KAS
   out of the controller. Shown by
   `without_the_value_rules_the_controllers_value_leaves_on_either_path`.
@@ -467,7 +462,7 @@ names the rule that is removed and what then gets through.
   `the_index_rules_fix_one_layout_and_guard_nothing_else`.
 
 `every_require_of_the_source_is_in_the_table` counts the `require`s of
-the source against these nine cases. A rule added to the source fails
+the source against these seven cases. A rule added to the source fails
 there until it has a case.
 
 The rules the compiler writes for `emits next` are not in the source and
@@ -486,7 +481,7 @@ All in `generated.rs`. These tests run no transaction.
   each path, the spend entry takes no argument, and the placeholder has
   one entry. Neither source imports anything. Shown by
   `each_app_holds_one_actor_with_the_expected_entries`.
-- The scripts are 257 and 109 bytes. Shown by
+- The scripts are 238 and 109 bytes. Shown by
   `the_script_sizes_are_the_recorded_ones`.
 
 ## What the script leaves open
@@ -494,9 +489,9 @@ All in `generated.rs`. These tests run no transaction.
 ### Whoever can open the recovery path holds the account
 
 The recovery path checks that the recovery controller is among the
-inputs, that the two new names are nonzero, and its own successor: one
-output, at its own index, with its value. It does not look at the rest
-of the transaction. So a repair may also do the following.
+inputs, and its own successor: one output, at its own index, with its
+value. It does not look at the rest of the transaction. So a repair may
+also do the following.
 
 - **Pay out what the account holds.** Beside the recovery controller,
   with both names left as they were, the account's asset leaves to
@@ -598,6 +593,32 @@ script is on its spend path, and the account moves
 in `chain.rs`). The rule costs a lower level one more transaction. It
 does not stop it.
 
+### No name is judged
+
+No script and no library here checks that a name is right. A name is a
+covenant ID, every 32 bytes are one, and a wrong name looks like a
+right one. The ways to get one wrong have no end: the controller's own
+ID, the account's ID, a ring of names, an output that was never opened,
+zero. A list of wrong names would never be complete, so there is none.
+A wrong name is the mistake of whoever already holds the authority to
+write it: whoever opens the controller, and later whoever opens its
+recovery path. They catch it by verifying the opening behind each name
+before they write it. See
+[kaa-account's guide for type authors](../../../account/docs/types.md#a-wrong-name-is-not-caught).
+
+Zero is handled in one kind of place only: where a script reads the
+covenant ID of a fixed input. A coin with no covenant binding reads as
+zero there, the binding is optional, and it is easy to forget. The
+account reads the covenant ID of input 1 and never comes to name zero
+(`an_account_never_comes_to_name_zero` in kaa-account). This script
+reads the covenant ID of no fixed input. It asks for each name at any
+input, and no input counts as an input of covenant zero. So zero is a
+dead name here like any other: a path that names it never opens, and
+it does not open to anybody
+(`a_path_that_names_zero_opens_for_nothing` in `paths.rs`).
+
+The sections below say what each kind of wrong name does.
+
 ### The controller's own covenant ID in a slot
 
 A path asks for an input of the covenant it names. `co_spent()` counts
@@ -619,20 +640,12 @@ stranger. An opening cannot make the same mistake by the same means: the
 covenant ID is derived from the opening output, which holds the names.
 That last point is reasoned from how the ID is derived, not tested.
 
-The script does not refuse it. The library refuses it in one place.
+Neither the script nor the library refuses it.
 `Recoverable::recovery_step`, which hands the controller out as a step
-on its recovery path, makes no step that installs the controller's own
-ID in either slot
+on its recovery path, makes the step of such a repair
 (`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
-`signed_paths.rs`). That refusal is in `recovery_step` and not in the
-script. A repair that is assembled from such a step cannot make this
-mistake. A repair that is built any other way can:
-`recoverable_unlock_recovery` builds the witness for any two names, and
-the test above builds its repairs from it. The library's check of a
-state compares the two names with zero and with each other and with
-nothing else (`RecoverableState::check` in
-[`src/lib.rs`](../src/lib.rs)), and the controller that holds its own
-ID passes the library's check of a live output in that test.
+`signed_paths.rs`). The controller that holds its own ID passes the
+library's check of a live output in the test above.
 
 An account that names itself is frozen, not open: the account stands at
 input 0 and asks for its controller at input 1, and no transaction has
@@ -641,26 +654,17 @@ one output twice
 controller asks for its two outputs at any input, so the same mistake
 opens it.
 
-**A possible extension, not implemented.** Two more rules in `recover`
-would refuse both cases:
-
-```
-require(next_spend != OpInputCovenantId(this.activeInputIndex));
-require(next_recovery != OpInputCovenantId(this.activeInputIndex));
-```
-
-They are not in [`contracts/recoverable.ag`](../contracts/recoverable.ag),
-and no test in this package compiles or runs them.
-
-They would not refuse the account's ID, which is the next section, and
-they would not refuse the same mistake one step removed. Two recoverable
-controllers that name each other for recovery each find the other among
-the inputs. A transaction that spends both on their recovery paths needs
-nothing else. The same holds for any ring of names among recoverable
-controllers. This follows from the rules of the script, and no test in
-this package runs it. A ring cannot be seen from inside one script.
-Whoever writes the names of a repair has to know what each name leads
-to.
+No rule refuses it, and none is to be added: see
+[No name is judged](#no-name-is-judged). A rule against the
+controller's own ID would not refuse the account's ID, which is the
+next section, and it would not refuse the same mistake one step
+removed. Two recoverable controllers that name each other for recovery
+each find the other among the inputs. A transaction that spends both on
+their recovery paths needs nothing else. The same holds for any ring of
+names among recoverable controllers. This follows from the rules of the
+script, and no test in this package runs it. A ring cannot be seen from
+inside one script. Whoever writes the names of a repair has to know what
+each name leads to.
 
 ### The account's covenant ID in the spend slot
 
@@ -676,11 +680,7 @@ payment of three inputs passes: the account, the controller and the
 asset, and nobody who decides. Anybody pays from then on.
 
 Neither the script nor the library refuses it. The test asks
-`Recoverable::recovery_step` for the step of that repair and gets it,
-right after the same function has refused the controller's own ID.
-`recovery_step` cannot refuse the account's ID, because it does not
-know which account the controller serves. The script does not know it
-either.
+`Recoverable::recovery_step` for the step of that repair and gets it.
 
 As with the controller's own ID, only whoever opens the recovery path
 can install such a name. It is a mistake of whoever writes the names of
@@ -695,19 +695,17 @@ This is one more case of a rule that holds throughout: neither the
 script nor a library looks at what a name leads to. Whoever signs a
 repair has to know what each new name is the ID of.
 
-### The zero rules stop zero, and no other name that no output carries
+### Zero, and other names that no output carries
 
-The two zero rules refuse one value: the one a name holds when nobody
-set it. No input counts as an input of covenant zero, so a path that
-names zero opens beside nothing, an ordinary coin included
-(`a_path_that_names_zero_opens_for_nothing` in `paths.rs`).
-
-The shipped script accepts a repair that installs any other 32 bytes. A
-name that no output carries closes its path as zero would. The last part
-of
-`without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing`
-in `necessity.rs` installs such a name in both slots of the shipped
-script. The repair passes, and afterwards neither path opens.
+No input counts as an input of covenant zero, so a path that names zero
+opens beside nothing, an ordinary coin included
+(`a_path_that_names_zero_opens_for_nothing` in `paths.rs`). The script
+accepts a repair that installs zero, or any other 32 bytes. A name that
+no output carries closes its path as zero does.
+`a_recovery_that_installs_zero_closes_that_path_like_any_dead_name` in
+`paths.rs` installs zero, and such a name, in the spend slot, in the
+recovery slot and in both. Each repair passes, and afterwards a path
+that names it does not open.
 
 Such a name closes a path for good wherever nothing can replace it, and
 only the recovery path replaces names:
@@ -729,21 +727,14 @@ vouches for them.
 
 ### One output in both slots
 
-The script does not ask that the two names differ. A repair can install
-one output in both slots. That output then opens both paths: what speaks
-for payments also replaces the names and moves the account
-(`the_script_takes_one_output_for_both_slots_and_the_library_opens_no_such_controller`
-in `paths.rs`).
-
-The library refuses this at an opening and in a step. It does not
-refuse it in a witness. `recoverable_genesis` and
-`verify_recoverable_genesis` call `RecoverableState::check`, which
-refuses two equal names. `Recoverable::recovery_step` calls it for the
-names a repair installs. `recoverable_unlock_recovery` builds the
-witness of a repair without that check. The test covers `check` and
-`recoverable_genesis`.
-`a_step_is_made_only_of_a_controller_that_is_what_it_says` shows that
-`recovery_step` refuses one name twice.
+Neither the script nor the library asks that the two names differ. A
+controller can be opened with one output in both slots, and a repair
+can install one. That output then opens both paths: what speaks for
+payments also replaces the names and moves the account
+(`one_output_in_both_slots_opens_both_paths` in `paths.rs`).
+`Recoverable::recovery_step` makes the step of such a repair
+(`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
+`signed_paths.rs`).
 
 ### The index rule
 
@@ -762,7 +753,6 @@ What was tried against the copies:
 | Spend | The account comes back naming another controller. | refused by the controller |
 | Spend | An output the controller does not name stands in for the spend controller. | refused by the controller |
 | Recovery | The misplaced successor holds other names than the witness gives. | refused by the controller |
-| Recovery | The witness gives a zero name. | refused by the controller |
 | Recovery | The misplaced successor holds less value. | refused by the controller |
 | Recovery | An output the controller does not name stands in for the recovery controller. | refused by the controller |
 
@@ -1012,11 +1002,10 @@ recoverable controller, or for an account behind either.
 - **Whoever can open the recovery path.** It holds the account outright.
 - **Whoever can open the spend path**, for everything the account holds
   at that time.
-- **A mistake in the names of a repair.** A name that no output carries,
-  the controller's own ID, the account's ID, a ring of names, or one
-  output in both slots. The script accepts each. The library's
-  `recovery_step` refuses the controller's own ID and one output in
-  both slots, and nothing else on this list.
+- **A mistake in the names of a repair.** Zero, a name that no output
+  carries, the controller's own ID, the account's ID, a ring of names,
+  or one output in both slots. The script accepts each, and so does the
+  library's `recovery_step`. See [No name is judged](#no-name-is-judged).
 - **A repair that is signed without being read.** A plan marked as a
   repair is signed with every step that changes in it, the controller
   of another account included, if that controller names the same key

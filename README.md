@@ -77,14 +77,14 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 224 tests
+cargo test --workspace                                # 223 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 50 tests
-in `account/`, 110 in `controller/ots/` and 64 in
+in `account/`, 110 in `controller/ots/` and 63 in
 `controller/recoverable/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
@@ -126,10 +126,10 @@ from size alone: see
 | Transaction | Bytes |
 | --- | ---: |
 | A payment of one asset, the one-time-signature controller named by the account | 10,524 |
-| The same payment behind one recoverable controller | 10,930 |
+| The same payment behind one recoverable controller | 10,910 |
 | The same payment from kaspa-ots-chain's vault, for comparison | 9,530 |
-| Level 2 repairs level 1 | 11,350 |
-| Level 3 repairs levels 1 and 2 | 11,822 |
+| Level 2 repairs level 1 | 11,310 |
+| Level 3 repairs levels 1 and 2 | 11,762 |
 
 The first and the third row are the output of the benchmark. The others
 are asserted by `what_a_repair_costs` in

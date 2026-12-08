@@ -159,8 +159,8 @@ and is repaired.
 The vault signs a payment intent and computes its own debit. Here the
 balance sits in outputs of its own, and one signature covers every
 input and every output. A payment is 994 bytes larger than upstream's
-(+10.4%). Behind one recoverable controller the same payment is 10,930
-bytes, 1,400 more than upstream's (+14.7%): that is measured in
+(+10.4%). Behind one recoverable controller the same payment is 10,910
+bytes, 1,380 more than upstream's (+14.5%): that is measured in
 [kaa-controller-recoverable](../recoverable/README.md).
 [docs/type.md](docs/type.md#compared-with-kaspa-ots-chain) has the full
 comparison.

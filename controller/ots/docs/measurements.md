@@ -156,8 +156,8 @@ and its
 [`examples/chain.rs`](../../recoverable/examples/chain.rs).
 
 Two numbers from there. The payment of one asset to one payee with
-change is 10,930 bytes behind one recoverable controller, with 4 inputs
-and 5 outputs. That is 406 bytes more than the 10,524 bytes of the same
+change is 10,910 bytes behind one recoverable controller, with 4 inputs
+and 5 outputs. That is 386 bytes more than the 10,524 bytes of the same
 payment here.
 
 ## The largest payment
@@ -175,8 +175,8 @@ bounds.
   the commitment to every input and output is more code than the
   vault's intent. The account's witness is 195 bytes and the asset's
   65. The rest is the inputs and outputs the split adds.
-- **A recoverable controller in front adds 406 bytes to that payment.**
-  It is then 10,930 bytes, 1,400 more than the vault's (+14.7%). That
+- **A recoverable controller in front adds 386 bytes to that payment.**
+  It is then 10,910 bytes, 1,380 more than the vault's (+14.5%). That
   is measured in the other package, and so is what a repair costs.
 - **The script units of the signing input depend on the signature.**
   A payment of one asset to one payee with change ran 192,234, 192,447,

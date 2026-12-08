@@ -1,6 +1,6 @@
 # Tests
 
-64 tests in six files. Every transaction in them runs in Rusty Kaspa's
+63 tests in six files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key and coin is a public test value.
 
@@ -31,11 +31,11 @@ KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/genera
 
 | File | Tests | What it shows |
 | --- | ---: | --- |
-| [`paths.rs`](paths.rs) | 23 | The two paths of one recoverable controller, and the placeholder. A controller is opened as one output that holds two names. The spend path opens only beside the output named for spending, wherever that output stands, and returns the account and the controller as they were: the account does not move, neither name changes, and the controller's value stays. The recovery path opens only beside the output named for recovery and replaces both names with the two in its witness, never with zero: a path that names zero opens for nothing. It needs neither the account nor the spend controller in the transaction. It may also move the account to another controller, and it also spends what the account holds. A payment and a recovery spend the same controller output. On either path the controller comes back as one output of its own script. The placeholder refuses to be spent, so a path that names it is closed. Last, what the script does not refuse: a recovery that installs the controller's own ID in a slot, which opens that path to anybody, a recovery that installs the account's ID as the spend name, which opens the account to anybody, and one output in both slots. |
+| [`paths.rs`](paths.rs) | 23 | The two paths of one recoverable controller, and the placeholder. A controller is opened as one output that holds two names. The spend path opens only beside the output named for spending, wherever that output stands, and returns the account and the controller as they were: the account does not move, neither name changes, and the controller's value stays. The recovery path opens only beside the output named for recovery and replaces both names with the two in its witness. Zero, or a name that no output carries, closes the path that names it: a path that names zero opens for nothing. It needs neither the account nor the spend controller in the transaction. It may also move the account to another controller, and it also spends what the account holds. A payment and a recovery spend the same controller output. On either path the controller comes back as one output of its own script. The placeholder refuses to be spent, so a path that names it is closed. Last, what the script does not refuse: a recovery that installs the controller's own ID in a slot, which opens that path to anybody, a recovery that installs the account's ID as the spend name, which opens the account to anybody, and one output in both slots. |
 | [`chain.rs`](chain.rs) | 9 | A recovery controller that is itself a recoverable controller. Three levels, the last naming the placeholder. The second level repairs the first, with two controllers of this script in one transaction. A level is opened only by the controller below it, and that one only beside the output it names. The last level repairs every level above it in one transaction. A lower level is repaired without the account. Nothing repairs the last level. A controller stands at any input and its successor at the output of the same index. Beside a controller on its spend path, input 0 comes back with the script it had, whatever stands there. So a repair through a lower level of this script does not move the account in the same transaction, and does in two. The last test prints what the controller costs. |
-| [`necessity.rs`](necessity.rs) | 7 | Each of the nine `require`s of `contracts/recoverable.ag`, removed in a compiled copy: the transaction the shipped script refuses and the copy accepts. The table at the top of the file lists rule, test and what gets through. For the index rule no transaction was found in which anybody gains, and the file records what was tried. The zero rules stop zero and no other name that nothing carries, and the file shows that too. One test counts the `require`s of the source against the cuts. |
+| [`necessity.rs`](necessity.rs) | 6 | Each of the seven `require`s of `contracts/recoverable.ag`, removed in a compiled copy: the transaction the shipped script refuses and the copy accepts. The table at the top of the file lists rule, test and what gets through. For the index rule no transaction was found in which anybody gains, and the file records what was tried. One test counts the `require`s of the source against the cuts. |
 | [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript of the two scripts is current, each app holds one actor with the expected entries, and the scripts have the recorded sizes. |
-| [`signed_paths.rs`](signed_paths.rs) | 17 | The two paths with a key chain in each slot. A payment runs three scripts beside the asset, and one of them checks a signature. Without the controller that signs the account is not spent, and another key chain does not open the spend path. The key chain that spends cannot move the account, cannot change the two names or take the controller's value, cannot put the controller's successor elsewhere and does not open the recovery path, although its key signs each of those transactions exactly. A signature for one account is not good for another behind the same key chain. The two libraries meet over the same scripts. A second key chain named for recovery repairs a stopped account, and it is a master key. A payment signed before a repair spends the same outputs as the repair. An account that names a key chain directly moves behind a recoverable controller. Last, what the two libraries check: a step is made only of a controller that is what it says and of names that could be two controllers, the signing journal runs the whole path before it binds a key, a payment repairs nothing on the side, because the journal signs for a step that comes back changed only when the spend says that it is a repair, and the journal assembles a repair like a payment. |
+| [`signed_paths.rs`](signed_paths.rs) | 17 | The two paths with a key chain in each slot. A payment runs three scripts beside the asset, and one of them checks a signature. Without the controller that signs the account is not spent, and another key chain does not open the spend path. The key chain that spends cannot move the account, cannot change the two names or take the controller's value, cannot put the controller's successor elsewhere and does not open the recovery path, although its key signs each of those transactions exactly. A signature for one account is not good for another behind the same key chain. The two libraries meet over the same scripts. A second key chain named for recovery repairs a stopped account, and it is a master key. A payment signed before a repair spends the same outputs as the repair. An account that names a key chain directly moves behind a recoverable controller. Last, what the two libraries check: a step is made only of a controller that is what it says, whatever names a repair installs, the signing journal runs the whole path before it binds a key, a payment repairs nothing on the side, because the journal signs for a step that comes back changed only when the spend says that it is a repair, and the journal assembles a repair like a payment. |
 | [`signed_chain.rs`](signed_chain.rs) | 5 | Three levels with a key chain at every level, the last naming the placeholder. The second level repairs the first under one signature. A level is opened only by the controller below it, and that one only by its own key chain. The last level repairs every level above it in one transaction. A lower level is repaired without the account, in a transaction built by hand. The last test prints what a repair costs. |
 
 `generated.rs` runs no transaction. It compares files, sizes and
@@ -59,18 +59,18 @@ given: a transaction built by hand commits no compute budget.
 
 | What | Bytes |
 | --- | ---: |
-| Script of the recoverable controller | 257 |
+| Script of the recoverable controller | 238 |
 | Script of the placeholder | 109 |
-| Witness of the recoverable controller on its spend path | 265 |
-| Witness of the recoverable controller on its recovery path | 331 |
-| A payment of one asset through the controller, 4 inputs | 1224 |
+| Witness of the recoverable controller on its spend path | 245 |
+| Witness of the recoverable controller on its recovery path | 311 |
+| A payment of one asset through the controller, 4 inputs | 1204 |
 | The same payment by an account that names the fixture directly, 3 inputs | 818 |
-| A recovery beside the fixture, without the account, 3 inputs | 955 |
-| The second level repairs the first, beside the account, 5 inputs | 1697 |
-| The third level repairs the second and the first, beside the account, 6 inputs | 2169 |
-| The third level repairs the second, without the account, 4 inputs | 1361 |
+| A recovery beside the fixture, without the account, 3 inputs | 935 |
+| The second level repairs the first, beside the account, 5 inputs | 1657 |
+| The third level repairs the second and the first, beside the account, 6 inputs | 2109 |
+| The third level repairs the second, without the account, 4 inputs | 1321 |
 
-The controller adds 406 bytes to a payment, and one more level adds 472
+The controller adds 386 bytes to a payment, and one more level adds 452
 bytes to a repair.
 
 ### With a key chain in the slots
@@ -84,12 +84,12 @@ assembles each of the four transactions.
 | Transaction | Inputs | Outputs | Bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
 | A payment of one asset by an account that names the key chain directly | 3 | 4 | 10,524 | `[1594, 192291, 192]` |
-| The same payment behind a recoverable controller | 4 | 5 | 10,930 | `[1594, 758, 195850, 192]` |
-| The second level repairs the first | 5 | 5 | 11,350 | `[1594, 2356, 758, 197093, 192]` |
-| The third level repairs both above it | 6 | 6 | 11,822 | `[1594, 2356, 2356, 758, 201845, 192]` |
+| The same payment behind a recoverable controller | 4 | 5 | 10,910 | `[1594, 720, 195591, 192]` |
+| The second level repairs the first | 5 | 5 | 11,310 | `[1594, 2016, 720, 197296, 192]` |
+| The third level repairs both above it | 6 | 6 | 11,762 | `[1594, 2016, 2016, 720, 201874, 192]` |
 
-One level adds 406 bytes to a payment, as with the fixture. The test
-also prints the three script sizes: 257 bytes for the recoverable
+One level adds 386 bytes to a payment, as with the fixture. The test
+also prints the three script sizes: 238 bytes for the recoverable
 controller, 109 for the placeholder and 7,604 for the one-time-signature
 controller. The units of the controller that signs change with the
 signature. `cargo run --example chain` prints the same byte counts with

@@ -44,7 +44,7 @@ the same in all six.
 
 ## The recoverable controller
 
-Source: [`contracts/recoverable.ag`](../contracts/recoverable.ag), 257
+Source: [`contracts/recoverable.ag`](../contracts/recoverable.ag), 238
 bytes compiled (`the_script_sizes_are_the_recorded_ones` in
 `generated.rs`). The Silverscript the compiler makes of it is checked in
 as
@@ -63,7 +63,7 @@ imports nothing, and each of its two paths holds one rule that asks for
 a named output (`each_app_holds_one_actor_with_the_expected_entries` in
 `generated.rs`).
 
-The source holds nine `require`s, four in `spend` and five in `recover`.
+The source holds seven `require`s, four in `spend` and three in `recover`.
 `every_require_of_the_source_is_in_the_table` in `necessity.rs` counts
 them against the cases of that file. Each case compiles a copy of the
 contract without one rule and lays out one transaction twice. The
@@ -168,7 +168,7 @@ what the fee is are for the spend controller to authenticate.
 ### The recovery path
 
 The entry `recover(next_spend, next_recovery)` takes the two names the
-controller holds afterwards. Its five `require`s, in the order of the
+controller holds afterwards. Its three `require`s, in the order of the
 source:
 
 1. **The successor stands at the output with the index the controller is
@@ -196,32 +196,7 @@ source:
    `without_the_recovery_rule_anybody_replaces_both_names` in
    `necessity.rs`.
 
-3. **The new spend name is not zero.**
-
-   ```
-   require(next_spend != zero);
-   ```
-
-   Zero is what an output of no covenant carries for an ID, and no input
-   counts as an input of covenant zero. A spend path that names zero has
-   no input that opens it.
-
-   Shown by `a_recovery_installs_no_zero_name` and
-   `a_path_that_names_zero_opens_for_nothing` in `paths.rs`. Removed in
-   `without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing`
-   in `necessity.rs`.
-
-4. **The new recovery name is not zero.**
-
-   ```
-   require(next_recovery != zero);
-   ```
-
-   The same for the recovery path. Only the recovery path replaces
-   names, so a recovery path that names zero stays closed. Shown and
-   removed by the same three tests.
-
-5. **The successor holds the value the controller held.**
+3. **The successor holds the value the controller held.**
 
    ```
    require(next.value == self.value);
@@ -243,9 +218,6 @@ names than the witness gives, is refused
 `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`
 in `paths.rs`).
 
-The line `byte[32] zero = byte[32](next_spend ^ next_spend);` is no
-rule. It makes the 32 zero bytes the two zero rules compare with.
-
 What the path does not look at matters as much as what it checks:
 
 - **Input 0 and output 0.** A repair may also move the account to
@@ -255,8 +227,12 @@ What the path does not look at matters as much as what it checks:
 - **The rest of the transaction.** A repair may also pay out what the
   account holds (`the_recovery_path_also_spends_what_the_account_holds`
   in `paths.rs`).
-- **What the two names lead to.** The path installs any two nonzero
-  names. [security.md](security.md) lists what that lets through.
+- **What the two names are.** The path installs any two names. Zero, or
+  a name that no output carries, closes the path that names it: no
+  input counts as an input of covenant zero
+  (`a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`
+  and `a_path_that_names_zero_opens_for_nothing` in `paths.rs`).
+  [security.md](security.md) lists what else that lets through.
 - **The account and the spend controller.** Neither has to be in the
   transaction. A repair that replaces the spend controller spends the
   controller and the recovery controller, and a coin pays the fee
@@ -483,16 +459,19 @@ in `signed_paths.rs`).
 Whoever relies on a controller checks its opening.
 `verify_recoverable_genesis` accepts a funding transaction only if:
 
-1. the two names are nonzero and differ;
-2. the transaction binds exactly one output;
-3. that output holds the controller's script with the two names stated;
-4. its covenant ID is the one derived for a lineage that starts with
+1. the transaction binds exactly one output;
+2. that output holds the controller's script with the two names stated;
+3. its covenant ID is the one derived for a lineage that starts with
    this output alone.
 
+It does not judge the two names
+(`a_path_that_names_zero_opens_for_nothing` and
+`one_output_in_both_slots_opens_both_paths` in `paths.rs` open
+controllers that name zero and one output in both slots).
 `a_controller_is_opened_as_one_output_that_holds_the_two_names` in
 `paths.rs` runs the check. The same transaction is no opening of a
 controller with the two names swapped, and no opening of a placeholder.
-`verify_closed_genesis` checks points 2 to 4 for a placeholder
+`verify_closed_genesis` checks the same three points for a placeholder
 (`the_placeholder_is_one_output_and_refuses_to_be_spent` in `paths.rs`).
 
 The check says what a lineage started as. Every later output of the
@@ -544,7 +523,7 @@ controllers of the second and the third.
 | 3 | C2 on its spend path | C2 on its recovery path | a coin that pays the fee |
 | 4 | an asset of the account, which pays the fee | C3 on its spend path | |
 | 5 | | an asset of the account, which pays the fee | |
-| Size | 5 inputs, 1697 bytes | 6 inputs, 2169 bytes | 4 inputs, 1361 bytes |
+| Size | 5 inputs, 1657 bytes | 6 inputs, 2109 bytes | 4 inputs, 1321 bytes |
 
 The tests, all in `chain.rs`:
 
@@ -632,22 +611,21 @@ What each checks before it makes a step:
   other names than its script holds. The signing library takes a step
   as it is given, so a wrong step would otherwise surface only when a
   script runs.
-- **`recovery_step`: neither new name is the controller's own ID.** The
-  script accepts such a repair, and the path that names the ID is then
-  open to anybody
+- **`recovery_step`: nothing about the new names.** It makes the step
+  of a repair that installs the controller's own ID, zero, or one
+  output in both slots, as the script accepts each of them. The
+  controller's own ID opens the path that names it to anybody
   (`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
-  in `paths.rs`). This refusal is in the library and not in the script.
-  A repair built from `recoverable_unlock_recovery` without
-  `recovery_step` still installs it.
-- **`recovery_step`: the two new names pass `RecoverableState::check`.**
-  Neither is zero, and they differ. The script refuses a zero name
-  itself. It does not refuse one output in both slots.
+  in `paths.rs`). Zero closes it
+  (`a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`
+  in `paths.rs`). One output in both slots opens both paths
+  (`one_output_in_both_slots_opens_both_paths` in `paths.rs`).
 
 `a_step_is_made_only_of_a_controller_that_is_what_it_says` in
-`signed_paths.rs` shows the first two points: the two refusals of a
-controller that is not what it says, for both constructors, and the
-refusal of the controller's own ID in either slot. It also shows that
-`recovery_step` refuses a zero name and one name twice.
+`signed_paths.rs` shows both points: the two refusals of a controller
+that is not what it says, for both constructors, and the steps
+`recovery_step` makes for the controller's own ID and for zero in
+either slot, and for one output in both slots.
 
 Neither constructor looks at what a name leads to. A name that no
 output carries, and a ring of names, pass both. So does the covenant ID
@@ -655,8 +633,7 @@ of the account the controller serves. `recovery_step` makes a step that
 installs it as the spend name, and after that repair anybody pays from
 the account with no further controller in the transaction
 (`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
-in `paths.rs`). The constructor cannot refuse that name, because it
-does not know which account the controller serves. See
+in `paths.rs`). See
 [security.md](security.md#the-accounts-covenant-id-in-the-spend-slot).
 
 ### The signing library cannot read what a step names
@@ -789,7 +766,7 @@ controllers of the key chains of the three levels.
 | 3 | an asset | K2, which signs | level 3 on its spend path |
 | 4 | | an asset | K3, which signs |
 | 5 | | | an asset |
-| Size | 4 inputs, 5 outputs, 10,930 bytes | 5 inputs, 5 outputs, 11,350 bytes | 6 inputs, 6 outputs, 11,822 bytes |
+| Size | 4 inputs, 5 outputs, 10,910 bytes | 5 inputs, 5 outputs, 11,310 bytes | 6 inputs, 6 outputs, 11,762 bytes |
 
 The tests, in order:
 `a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature`
@@ -841,22 +818,22 @@ such a repair before it binds a key.
 
 | What | Bytes |
 | --- | ---: |
-| Script of the recoverable controller | 257 |
+| Script of the recoverable controller | 238 |
 | Script of the placeholder | 109 |
-| Witness of the recoverable controller on its spend path | 265 |
-| Witness of the recoverable controller on its recovery path | 331 |
-| A payment of one asset through the controller, 4 inputs | 1224 |
+| Witness of the recoverable controller on its spend path | 245 |
+| Witness of the recoverable controller on its recovery path | 311 |
+| A payment of one asset through the controller, 4 inputs | 1204 |
 | The same payment by an account that names the fixture directly, 3 inputs | 818 |
 
-The controller adds 406 bytes to a payment: one input and one output.
-One more level adds 472 bytes to a repair. Transaction bytes are the
+The controller adds 386 bytes to a payment: one input and one output.
+One more level adds 452 bytes to a repair. Transaction bytes are the
 estimated serialized size. Every spend controller and every recovery
 controller in these transactions is the fixture, whose witness is 76
 bytes, so the totals say nothing about an account behind a controller
 that verifies a signature.
 
-The same run prints the script units of each input: 758 for the
-controller on its spend path at input 1, and 2356 on its recovery path.
+The same run prints the script units of each input: 720 for the
+controller on its spend path at input 1, and 2016 on its recovery path.
 No assertion pins these two numbers. No mass is given, because a
 transaction built by hand in these tests commits no compute budget.
 
@@ -872,19 +849,19 @@ not asserted.
 | Transaction | With the fixture | With a key chain | Script units of each input with a key chain, in order |
 | --- | --- | --- | --- |
 | A payment of one asset by an account that names its controller directly | 3 inputs, 3 outputs, 818 bytes | 3 inputs, 4 outputs, 10,524 bytes | `[1594, 192291, 192]` |
-| The same payment behind one recoverable controller | 4 inputs, 4 outputs, 1224 bytes | 4 inputs, 5 outputs, 10,930 bytes | `[1594, 758, 195850, 192]` |
-| The second level repairs the first, beside the account | 5 inputs, 5 outputs, 1697 bytes | 5 inputs, 5 outputs, 11,350 bytes | `[1594, 2356, 758, 197093, 192]` |
-| The third level repairs the second and the first, beside the account | 6 inputs, 6 outputs, 2169 bytes | 6 inputs, 6 outputs, 11,822 bytes | `[1594, 2356, 2356, 758, 201845, 192]` |
+| The same payment behind one recoverable controller | 4 inputs, 4 outputs, 1204 bytes | 4 inputs, 5 outputs, 10,910 bytes | `[1594, 720, 195591, 192]` |
+| The second level repairs the first, beside the account | 5 inputs, 5 outputs, 1657 bytes | 5 inputs, 5 outputs, 11,310 bytes | `[1594, 2016, 720, 197296, 192]` |
+| The third level repairs the second and the first, beside the account | 6 inputs, 6 outputs, 2109 bytes | 6 inputs, 6 outputs, 11,762 bytes | `[1594, 2016, 2016, 720, 201874, 192]` |
 
 The payments with a key chain have a payee and change. The fixture's
 pay the whole asset out and have one output fewer.
 
-One level adds 406 bytes to a payment in both columns. With a key chain
+One level adds 386 bytes to a payment in both columns. With a key chain
 it is the same level: one input, one output and a script that checks no
-signature. It runs 758 script units on its spend path and 2356 on its
+signature. It runs 720 script units on its spend path and 2016 on its
 recovery path here as well. Nearly all the rest of a transaction is the
 controller that signs: its script is 7,604 bytes, and it runs between
-192291 and 201845 units in these four transactions. That number changes
+192291 and 201874 units in these four transactions. That number changes
 with the signature. The walkthrough prints other units for the same
 layouts, and the same byte counts.
 

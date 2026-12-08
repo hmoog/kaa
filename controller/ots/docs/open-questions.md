@@ -57,13 +57,13 @@ Open for this package:
   The tests, the demo and the benchmark here use the direct layout
   because it shows this controller by itself.
 - What a wallet must check and show before a key signs a move of the
-  account. The library refuses the account's own ID and zero. It cannot
-  check that the controller named is live, is what it is taken for, or
-  is the owner's.
+  account. The library refuses zero, as the account's script does, and
+  no other ID. It cannot check that the controller named is live, is
+  what it is taken for, or is the owner's.
 - Whether the recovery rule should be a second entry in the script that
   signs, in place of a controller of its own between the account and
   that script. A payment would then have one input less. What that
-  saves was not measured here. A recoverable controller adds 406 bytes
+  saves was not measured here. A recoverable controller adds 386 bytes
   to a payment today ([measurements.md](measurements.md)). Two things
   speak against the second entry. A repair would spend the stopped
   controller and reveal its whole script. And every script that signs

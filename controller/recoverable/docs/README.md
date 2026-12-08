@@ -3,7 +3,7 @@
 | Document | What it covers |
 | --- | --- |
 | [controller.md](controller.md) | The two scripts rule by rule, with the test that shows each rule. What the compiler writes for `emits next`. Where a controller stands beside an account and without one. The order of openings. The placeholder. How controllers nest. How the library of whatever signs uses the controller as a step: the two step constructors and what each refuses, and why a step that changes is signed for only in a plan marked as a repair. What the controller costs, with the fixture and with a key chain in the slots. **Start here.** |
-| [security.md](security.md) | What is established and by which test, with the fixture in the slots and with a real signature scheme there. What the two libraries check, and what their checks do not cover. What the script leaves open: the recovery path as a master key, the controller's own ID in a slot, the account's ID in the spend slot, names that no output carries, one output in both slots, the index rule. Races and history. What happens to a spend controller that was replaced. Assumptions, and what is not established. |
+| [security.md](security.md) | What is established and by which test, with the fixture in the slots and with a real signature scheme there. What the two libraries check, and what their checks do not cover. What the script leaves open: the recovery path as a master key, why no name is judged, the controller's own ID in a slot, the account's ID in the spend slot, names that no output carries, one output in both slots, the index rule. Races and history. What happens to a spend controller that was replaced. Assumptions, and what is not established. |
 
 Elsewhere in the package:
 

@@ -240,6 +240,36 @@ Three things to get right:
   of. Whoever relies on the account verifies each opening, down to the
   last.
 
+## A wrong name is not caught
+
+A name is a covenant ID held in a state: the controller an account
+names, the two outputs a recoverable controller names, the account an
+asset names. No shipped script and no library here checks that a name
+is right. Every 32 bytes are a possible covenant ID, and a wrong one
+looks like a right one, so a list of wrong names would never be
+complete. The account's own ID freezes the account
+(`an_account_that_names_itself_is_frozen`). A recoverable controller's
+own ID in one of its slots opens that path to anybody
+(`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
+in kaa-controller-recoverable). A wrong name is the mistake of whoever
+already holds the authority to write it. They catch it by verifying the
+opening behind a name before they write it (rule 3 above).
+
+Zero is the one value that is handled, and only where a script reads the
+covenant ID of a fixed input. A coin with no covenant binding reads as
+zero there. The binding is optional and easy to forget, so a held ID of
+zero would be met by any ordinary coin at that input. The account reads
+the covenant ID of input 1 and never comes to name zero
+(`an_account_never_comes_to_name_zero`). The one-time-signature
+controller reads the covenant ID of input 0 and refuses zero there
+(`an_ordinary_coin_cannot_stand_in_for_the_account` and
+`a_controller_acts_for_an_account_in_front_of_it` in
+kaa-controller-ots). Where a script asks for a name at any input, with
+`co_spent()`, zero is a dead name like any other: no input counts as an
+input of covenant zero, so a path that names zero never opens
+(`a_path_that_names_zero_opens_for_nothing` in
+kaa-controller-recoverable).
+
 ## Things that go wrong
 
 Found while building the prototype of this framework and its first type.
@@ -247,11 +277,8 @@ Each is a mistake a type can make, not one the framework can prevent.
 
 - **Zero is a covenant ID.** `OpInputCovenantId` returns zero for every
   ordinary coin. A check like "input 2 carries the ID I hold" passes for
-  any coin if the held ID is zero. Refuse zero wherever an ID is stored.
-- **A name that is zero closes a path.** `co_spent()` on a zero ID is
-  never true: no input counts as an input of covenant zero. A controller
-  that delegates and lets a zero name be installed can never take that
-  path again.
+  any coin if the held ID is zero. Refuse zero wherever a held ID is
+  compared with the covenant ID of a fixed input.
 - **Reading a place without pinning it.** "The script of output 0" means
   the account's successor only because the account pins it there. A
   type's own successor needs the same care: pin its place or sign it.
@@ -323,7 +350,8 @@ needs tests of your own:
 - [ ] The signed message names the account and the controller.
 - [ ] Every entry returns exactly one successor of the same actor, in an
       app with that one actor.
-- [ ] No stored ID can be zero.
+- [ ] Wherever the script compares a held ID with the covenant ID of a
+      fixed input, that ID cannot be zero.
 - [ ] The type says who may move the account, and what happens when keys
       are lost.
 - [ ] The controller's opening is verified before its ID is written into

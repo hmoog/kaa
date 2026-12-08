@@ -36,25 +36,26 @@ and this crate needs nothing of it.
 | Constructor | The step | What it refuses |
 | --- | --- | --- |
 | `Recoverable::spend_step(kit)` | The controller on its spend path. It comes back as it is: the successor's script is the one its output holds. | A controller that is not the live output it claims to be: another covenant ID than its output carries, or other names than its script holds. |
-| `Recoverable::recovery_step(kit, next)` | The controller on its recovery path. It comes back naming `next`. | The same. A `next` that `RecoverableState::check` refuses: a zero name, or one name twice. A `next` that names the controller's own ID in either slot. |
+| `Recoverable::recovery_step(kit, next)` | The controller on its recovery path. It comes back naming `next`. | The same, and nothing about `next`. |
 
 `a_step_is_made_only_of_a_controller_that_is_what_it_says` in
 [`tests/signed_paths.rs`](../tests/signed_paths.rs) shows the refusals
 of a controller that is not what it says, for both constructors, and
-the refusal of the controller's own ID, of a zero name and of one name
-twice.
+that `recovery_step` makes the step of a repair that installs the
+controller's own ID, zero, or one output in both slots.
 
-The script would accept the controller's own ID as a name, and the path
-that names it would then be open to anybody. That refusal is in
-`recovery_step` only. It is not in the script and not in
-`recoverable_unlock_recovery`.
-
-`recovery_step` does not look at what a new name leads to. It makes a
-step that installs the covenant ID of the account the controller
-serves, and after that repair anybody pays from the account. It cannot
-refuse that name, because it does not know which account that is
+`recovery_step` does not judge a name and does not look at what it
+leads to. The script accepts the controller's own ID as a name, and the
+path that names it is then open to anybody
+(`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
+in [`tests/paths.rs`](../tests/paths.rs)). `recovery_step` makes a step
+that installs the covenant ID of the account the controller serves, and
+after that repair anybody pays from the account
 (`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
-in [`tests/paths.rs`](../tests/paths.rs)).
+in [`tests/paths.rs`](../tests/paths.rs)). A wrong name is the mistake
+of whoever writes it, and no list of wrong names would be complete:
+see
+[kaa-account's guide for type authors](../../../account/docs/types.md#a-wrong-name-is-not-caught).
 
 The signing library cannot read what a step names, because it does not
 know a step's type. It takes a step as it is given. The step's own
@@ -78,14 +79,16 @@ has the details.
 
 ## What the library checks, and what it leaves to the caller
 
-- `RecoverableState::check` refuses a zero name and two equal names.
-  `recoverable_genesis`, `verify_recoverable_genesis` and
-  `recovery_step` call it, so the library opens and accepts no such
-  controller and makes no step that installs such names.
+- No function here judges a name. `recoverable_genesis`,
+  `verify_recoverable_genesis` and `recovery_step` take any two names,
+  zero and one output in both slots included
+  (`a_path_that_names_zero_opens_for_nothing` and
+  `one_output_in_both_slots_opens_both_paths` in
+  [`tests/paths.rs`](../tests/paths.rs)).
 - `recoverable_unlock_recovery` builds the witness of a repair for any
-  two names and does not check them. The script refuses a zero name and
-  no other. [docs/security.md](../docs/security.md) lists what a repair
-  can install.
+  two names, and the script refuses none.
+  [docs/security.md](../docs/security.md) lists what a repair can
+  install.
 - Neither step constructor looks at what a name leads to. A name that
   no output carries passes both.
 - The crate assembles no payment and no repair. It hands out scripts,
