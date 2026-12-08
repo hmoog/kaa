@@ -1,0 +1,266 @@
+//! The life of an account that names a one-time-signature controller
+//! directly: open, receive, pay, pay again, start a fresh chain, and move
+//! to another controller.
+
+mod common;
+
+use common::*;
+use kaa_account::vm::{Measurement, execute};
+use kaa_controller_ots::{Coin, Effects, MessageBytes, MessageError, OtsState, Spend, SpendMessage, verify_ots_controller_genesis};
+use kaspa_consensus_core::{
+    hashing::covenant_id::covenant_id,
+    tx::{CovenantBinding, TransactionOutput},
+};
+use kaspa_ots_chain::ots::verify_v2;
+
+#[test]
+fn an_account_receives_at_its_address_and_pays_by_one_signature() {
+    let kit = kit();
+    let chain = Chain::new(0x10, 3);
+    let (account, signer) = open_account(&kit, 0x11, chain.head());
+
+    // Anyone pays the account at its address. Nothing of the account moves.
+    let asset = deposit(&kit, account.id, 0x12, 10 * KAS);
+
+    // The owner pays 3 KAS out and takes the rest back at the same address.
+    let plan = spend(&account, &signer, chain.after(0), vec![asset], vec![pay(3 * KAS), change(&kit, account.id, 7 * KAS - FEE)]);
+    let message = plan.message(&kit).unwrap().bytes().unwrap();
+    let signature = chain.key(0).sign_v2(&message);
+    // The signature is upstream's, over upstream's digest.
+    assert!(verify_v2(chain.key(0).public_key(), &message, &signature));
+
+    let tx = plan.prove(&kit, &signature).unwrap();
+    let units = execute(&tx, &plan.entries()).unwrap();
+    // The account, the controller it names and one asset. Only the
+    // controller checks a signature.
+    assert_eq!(units.len(), 3);
+    assert_eq!((plan.signer_index(), plan.first_free()), (AT_OTS_CONTROLLER, FIRST_FREE));
+    let measured = Measurement::take(&tx, &plan.entries()).unwrap();
+    assert_eq!(measured.fee_sompi, FEE);
+    measured.check_relay_fee().unwrap();
+
+    // Both come back: the account unchanged, the controller one key on.
+    let (next_account, next_signer) = plan.successors(&tx).unwrap();
+    next_account.check(&kit).unwrap();
+    assert_eq!(next_account.state, account.state);
+    assert_eq!(next_signer.state, OtsState { guard: chain.after(0) });
+    next_signer.check_named_by(&kit, &next_account).unwrap();
+    let (account, signer) = (next_account, next_signer);
+
+    // The change is an asset like any other deposit.
+    let change_coin = kaa_controller_ots::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
+    let plan = spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
+    let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
+    let (account, signer) = plan.successors(&tx).unwrap();
+
+    // The chain's last key commits to no predecessor. Its signature
+    // installs the head of a fresh chain.
+    let fresh = Chain::new(0x40, 2);
+    let asset = deposit(&kit, account.id, 0x13, 2 * KAS);
+    let plan = spend(&account, &signer, fresh.head(), vec![asset], vec![pay(2 * KAS - FEE)]);
+    let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 2)).unwrap();
+    let (account, signer) = plan.successors(&tx).unwrap();
+    assert_eq!(signer.state.guard, fresh.head());
+
+    // And the fresh chain signs from there.
+    let asset = deposit(&kit, account.id, 0x14, 2 * KAS);
+    let plan = spend(&account, &signer, fresh.after(0), vec![asset], vec![pay(2 * KAS - FEE)]);
+    plan.prove(&kit, &signature_of(&kit, &plan, &fresh, 0)).unwrap();
+}
+
+fn signature_of(
+    kit: &kaa_controller_ots::OtsKit<'_>,
+    plan: &kaa_controller_ots::Spend,
+    chain: &Chain,
+    index: usize,
+) -> kaa_controller_ots::Signature {
+    signature(kit, plan, chain.key(index))
+}
+
+#[test]
+fn the_controller_genesis_is_one_output_of_this_script() {
+    let kit = kit();
+    let chain = Chain::new(0x20, 2);
+    let state = OtsState { guard: chain.head() };
+    let opening = kit.ots_controller_genesis(&funding(0x21, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let signer = verify_ots_controller_genesis(&opening, &kit, &state).unwrap();
+    assert_eq!(signer.coin.utxo.covenant_id, Some(signer.id));
+
+    // Another guard, or none.
+    assert!(verify_ots_controller_genesis(&opening, &kit, &OtsState { guard: chain.after(0) }).is_err());
+    assert!(verify_ots_controller_genesis(&opening, &kit, &OtsState { guard: [0; 32] }).is_err());
+    assert!(
+        kit.ots_controller_genesis(&funding(0x22, 1, RESERVE + FEE), ordinary_unlock(), &OtsState { guard: [0; 32] }, RESERVE, &[])
+            .is_err()
+    );
+
+    // Two outputs under one ID are no controller: a signature for one
+    // leaves the other behind with a used key, unless both stand in the
+    // same transaction.
+    let mut twins = opening.clone();
+    twins.outputs.push(twins.outputs[0].clone());
+    twins.finalize();
+    assert!(verify_ots_controller_genesis(&twins, &kit, &state).is_err());
+
+    // The engine itself accepts an opening of two outputs under one ID,
+    // and the script, which fixes no input, lets one signature spend
+    // both in one transaction: each stands at its own index and comes
+    // back there. Nothing is gained by it. It is why the library opens
+    // and accepts one output only.
+    let fund = funding(0x23, 7, 2 * RESERVE + FEE);
+    let script = kit.ots_controller_script(&state).unwrap();
+    let mut created = vec![TransactionOutput::new(RESERVE, script.clone()), TransactionOutput::new(RESERVE, script)];
+    let id = covenant_id(fund.outpoint, created.iter().enumerate().map(|(index, output)| (index as u32, output)));
+    for output in &mut created {
+        output.covenant = Some(CovenantBinding::new(0, id));
+    }
+    let (opening, entries) = raw(&[Extra::ordinary(fund)], &created, &[], 0);
+    assert_accepted(&opening, &entries);
+    assert!(verify_ots_controller_genesis(&opening, &kit, &state).is_err());
+
+    let previous = chain.after(0);
+    let next = kit.ots_controller_script(&OtsState { guard: previous }).unwrap();
+    let inputs = [0, 1].map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
+    let outputs = [0, 1].map(|index| TransactionOutput::with_covenant(RESERVE, next.clone(), Some(CovenantBinding::new(index, id))));
+    let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
+    let message = SpendMessage {
+        controller_id: id.as_bytes(),
+        // Input 0 carries the same ID.
+        account_id: id.as_bytes(),
+        guard: state.guard,
+        previous,
+        effects: Effects::of_transaction(&tx, &entries, kit.bounds()).unwrap().commitment(kit.bounds()).unwrap(),
+    };
+    let unlock = kit.ots_controller_unlock(&state, previous, &chain.key(0).sign_v2(&message.bytes().unwrap())).unwrap();
+    for input in &mut tx.inputs {
+        input.signature_script = unlock.clone();
+    }
+    tx.finalize();
+    assert_accepted(&tx, &entries);
+
+    // Each comes back at its own index and nowhere else: with the two
+    // successors admitted crosswise, both refuse.
+    let mut crossed = tx.clone();
+    for (index, output) in crossed.outputs.iter_mut().enumerate() {
+        output.covenant = Some(CovenantBinding::new(1 - index as u16, id));
+    }
+    crossed.finalize();
+    for index in 0..entries.len() {
+        assert_rejected(&crossed, &entries, index);
+    }
+}
+
+#[test]
+fn the_key_points_the_account_at_another_controller() {
+    // An account that names this controller directly belongs to its key
+    // chain altogether: the signature covers the account's successor, and
+    // nothing else has a say. So the key can hand the account to another
+    // controller, and that is how such an account changes its signature
+    // scheme or moves behind a controller with a recovery path. The
+    // account ID and the address stay.
+    let kit = kit();
+    let chain = Chain::new(0x60, 2);
+    let (account, signer) = open_account(&kit, 0x61, chain.head());
+    let other_chain = Chain::new(0x68, 2);
+    let other = open_ots_controller(&kit, 0x62, other_chain.head());
+    let asset = deposit(&kit, account.id, 0x63, 4 * KAS);
+
+    let plan = Spend { next_controller: Some(other.id), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+    // The fee comes out of an asset: neither successor may shrink.
+    let plan = Spend { assets: vec![asset.clone()], outputs: vec![change(&kit, account.id, 4 * KAS - FEE)], ..plan };
+    let tx = signed(&kit, &plan, chain.key(0));
+    assert_accepted(&tx, &plan.entries());
+    let (moved, left_behind) = plan.successors(&tx).unwrap();
+    assert_eq!(moved.id, account.id);
+    assert_eq!(moved.state.controller, other.id.as_bytes());
+    other.check_named_by(&kit, &moved).unwrap();
+    assert!(left_behind.check_named_by(&kit, &moved).is_err());
+
+    // The old chain has a key left and no account any more. The library
+    // refuses to sign with it, and the account's script refuses the
+    // transaction if it is built anyway.
+    let asset = kaa_controller_ots::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
+    let late = spend(&moved, &left_behind, chain.head(), vec![asset.clone()], vec![pay(4 * KAS - 2 * FEE)]);
+    assert_eq!(late.message(&kit).unwrap_err().to_string(), "the account does not name this controller");
+    let layout = Raw::honest(&kit, &late);
+    assert_rejected(&layout.owner_signed(&kit, chain.key(1)), &layout.entries(), AT_ACCOUNT);
+
+    // The new one signs for it.
+    let plan = spend(&moved, &other, other_chain.after(0), vec![asset], vec![pay(4 * KAS - 2 * FEE)]);
+    assert_accepted(&signed(&kit, &plan, other_chain.key(0)), &plan.entries());
+
+    // An account does not name itself, and not zero.
+    for wrong in [account.id, Default::default()] {
+        let plan = Spend { next_controller: Some(wrong), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+        assert!(plan.message(&kit).is_err());
+    }
+}
+
+#[test]
+fn the_smallest_spend_is_the_account_and_its_controller() {
+    // No asset and no payee: the account and its controller, and their
+    // two successors. The scripts accept it and the library signs it. It
+    // pays no fee, so it is not a transaction to relay: neither successor
+    // may shrink, and a real spend takes its fee out of an asset.
+    let kit = kit();
+    let chain = Chain::new(0x70, 2);
+    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let plan = spend(&account, &signer, chain.after(0), vec![], vec![]);
+    let tx = signed(&kit, &plan, chain.key(0));
+    assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
+    assert_accepted(&tx, &plan.entries());
+    assert_eq!(plan.effects(&kit).unwrap().fee().unwrap(), 0);
+    assert!(plan.prove(&kit, &signature_of(&kit, &plan, &chain, 0)).is_err());
+
+    // With less there is nothing for the library to sign.
+    let mut less = tx.clone();
+    less.inputs.truncate(1);
+    less.outputs.truncate(1);
+    less.finalize();
+    assert_eq!(Effects::of_transaction(&less, &plan.entries()[..1], kit.bounds()).unwrap_err(), MessageError::Empty);
+}
+
+#[test]
+fn the_message_is_the_bytes_the_protocol_document_gives() {
+    let kit = kit();
+    let chain = Chain::new(0x30, 2);
+    let (account, signer) = open_account(&kit, 0x31, chain.head());
+    let asset = deposit(&kit, account.id, 0x32, 4 * KAS);
+    let plan = spend(&account, &signer, chain.after(0), vec![asset], vec![pay(4 * KAS - FEE)]);
+
+    let message = plan.message(&kit).unwrap();
+    let bytes: MessageBytes = message.bytes().unwrap();
+    assert_eq!(bytes.len(), 170);
+    assert_eq!(&bytes[..10], b"KOA1/spend");
+    assert_eq!(bytes[10..42], signer.id.as_bytes());
+    assert_eq!(bytes[42..74], account.id.as_bytes());
+    assert_eq!(bytes[74..106], chain.head());
+    assert_eq!(bytes[106..138], chain.after(0));
+    assert_eq!(bytes[138..], plan.effects(&kit).unwrap().commitment(&bounds()).unwrap());
+    // The hand-built form used by the attack tests is the same bytes.
+    assert_eq!(Raw::honest(&kit, &plan).message(), bytes);
+    // And so is the transaction it describes.
+    let key = chain.key(0);
+    let signature = key.sign_v2(&bytes);
+    let raw = Raw::honest(&kit, &plan);
+    let built = raw.build(&kit, &signature);
+    assert_accepted(&built, &raw.entries());
+}
+
+#[test]
+fn a_lock_time_is_signed_and_carried() {
+    let kit = kit();
+    let chain = Chain::new(0x50, 2);
+    let (account, signer) = open_account(&kit, 0x51, chain.head());
+    let asset = deposit(&kit, account.id, 0x52, 4 * KAS);
+    let mut plan = spend(&account, &signer, chain.after(0), vec![asset], vec![pay(4 * KAS - FEE)]);
+    plan.lock_time = 1_234_567;
+    let without = spend(&plan.account, &plan.signer, plan.previous, plan.assets.clone(), plan.outputs.clone());
+    assert_ne!(plan.message(&kit).unwrap(), without.message(&kit).unwrap());
+
+    // The script widens the lock time to the same eight bytes the library
+    // signs. The engine here does not enforce the lock itself.
+    let tx = signed(&kit, &plan, chain.key(0));
+    assert_eq!(tx.lock_time, 1_234_567);
+    assert_accepted(&tx, &plan.entries());
+}

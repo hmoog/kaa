@@ -1,0 +1,8 @@
+/target/
+build/
+*.wallet
+*.wallet-*
+
+# Reference material that is no part of this repository.
+/.context/
+/.idea/

@@ -1,0 +1,33 @@
+// A test fixture: a controller that holds no key and passes the question
+// on. It names one other controller and asks for it among the inputs,
+// the way an account asks for its controller. It comes back as it is, at
+// the output with the index it is spent at.
+//
+// It stands for any controller on the path between an account and the
+// one-time-signature controller: this package ships none and knows
+// none. The tests put it there to show that the controller that signs
+// works behind a controller whose script it has never seen.
+//
+// It has no rule about the account. So whoever opens the controller it
+// names decides everything, the account's successor included. A real
+// controller of this kind says what each of its paths may change, as
+// kaa-controller-recoverable does.
+//
+// This is a test fixture, not a shipped type.
+
+state PassState {
+    cov_id named;
+}
+
+actor Pass owns PassState {
+    entry pass() emits next: Pass {
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(named.co_spent());
+        require(next.value == self.value);
+        become next <- self;
+    }
+}
+
+app KaaPassFixture {
+    actor Pass;
+}

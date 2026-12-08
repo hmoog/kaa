@@ -1,0 +1,69 @@
+
+running 10 tests
+test a_fors_tree_accepts_its_secret_and_refuses_others ... compiled in 13.308605748s
+ok
+test a_merkle_path_accepts_its_leaf_and_refuses_others ... ok
+test a_wots_layer_accepts_its_signature_and_refuses_others ... ok
+test a_wots_layer_handles_the_extreme_digits ... ok
+test measurements ... 
+script bytes, of which 54 are an actor that checks nothing
+  Base        54   net      0
+  Wots     11124   net  11070
+  Merkle     843   net    789
+  Fors      1164   net   1110
+  Tower    77067   net  77013
+
+Base: witness 60 bytes, transaction 295 bytes, 232 units
+
+Wots (script units by chain steps run)
+  test node     210 steps   168743 units  witness 11744 bytes  transaction 11979 bytes
+  fewest steps   45 steps    96131 units  witness 11744 bytes  transaction 11979 bytes
+  most steps    510 steps   300707 units  witness 11744 bytes  transaction 11979 bytes
+  439.9 units a step, 76333 units that do not depend on the digits
+  the test node by that line: 168722
+
+Merkle (height 9)
+  leaf    0   10205 units  witness 1042 bytes
+  leaf  301   10296 units  witness 1044 bytes
+  leaf  511   10312 units  witness 1044 bytes
+
+Fors (one tree of height 12)
+  leaf    0   14980 units  witness 1416 bytes
+  leaf 2748   15017 units  witness 1418 bytes
+  leaf 4095   15037 units  witness 1418 bytes
+
+Tower (seven WOTS+ layers in one script)
+  1920 steps  1407814 units  witness 81048 bytes  transaction 81283 bytes
+  script bytes a layer: 11002
+  units less 439.9 a step: 563113, a layer 80445
+  budget 140: 81283 bytes, compute mass 95653, transient mass 325132, storage mass 0, relay fee floor 16256600 sompi, 3 a block by mass
+ok
+test other_ways_to_write_a_chain_step_are_larger ... 
+Wots script bytes by how a chain step is written (525 steps in the script)
+  kept: a prefix per chain, a literal byte per step    11124   17.0 bytes a step
+  the step's byte converted from a number             11649   18.0
+  a loop over the steps                               14799   24.0
+  no prefix per chain                                 20049   34.0
+ok
+test seven_layers_in_one_script_run ... ok
+test sha256_here_is_the_standards_and_the_engines ... ok
+test the_reference_agrees_with_itself_and_with_the_second_reference ... ok
+test what_the_compiler_refuses ... 
+`int b = a > 0 ? 1 : 2; require(b > 0);` with (int a):
+    probe.ag:4:23: unexpected character `?`
+`require(path.length == 9);` with (byte[16][] path):
+    probe.ag:3:29: multi-dimensional declaration types are not supported yet
+`byte[] b = byte[](5); require(byte[](a + b).length == 2);` with (byte[] a):
+    generated Silverscript for actor `P` failed to compile: unsupported feature: cannot cast int to byte[]; use 'value as byte[N]' instead
+`byte[] b = byte[](a + 0x00); require(b.length == 17);` with (byte[16] a):
+    generated Silverscript for actor `P` failed to compile: unsupported feature: arithmetic requires matching int or temporal operands, got byte[16] and int
+`int b = unsigned(a.slice(0, 1)); require(b > 0);` with (byte[] a):
+    generated Silverscript for actor `P` failed to compile: unsupported feature: unsigned() argument 'value' expects byte, got byte[]
+`require(sig.length == 1);` with (byte[] sig):
+    generated Silverscript for actor `P` failed to compile: unsupported feature: variable name 'sig' is reserved for a builtin
+`byte[] b = 0x; require(byte[](a + b).length == 1);` with (byte[] a):
+    probe.ag:4:20: invalid hex literal `0x`
+ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 410.76s
+

@@ -1,0 +1,152 @@
+# The account and the asset
+
+This document describes the two scripts of the framework rule by rule, how
+an account is opened, and what its address is. For what an account type
+must do, see [types.md](types.md).
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| **Account** | One output whose covenant ID is the account ID. It holds one value: the covenant ID of its controller. |
+| **Account ID** | The covenant ID of the account output. Consensus derives it from the funding transaction when the account is opened. It never changes. |
+| **Asset** | An ordinary output at the account's receive address. It holds native KAS. Tokens are not assets: they are outputs of their own token's script that name the account as owner. See [tokens.md](tokens.md). |
+| **Account ID** | The covenant ID of the account's lineage. The account's identity: tokens name it as their owner. |
+| **Receive address** | The P2SH address of the asset script for one account ID. The account ID in the form a KAS output can carry. |
+| **Account type** | A script that decides who may spend an account. Not part of this framework. |
+| **Controller** | The live output of an account type, with a covenant ID of its own. An account names exactly one. |
+
+A type is a script. A controller is one output that runs it. Two
+controllers of the same type are two different outputs with two different
+IDs, and an account that names one does not follow the other.
+
+## The account
+
+Source: [`contracts/account.ag`](../contracts/account.ag), 155 bytes
+compiled.
+
+The account has one entry, `use(next_controller)`. Its rules:
+
+| Rule | What it means | What it is for |
+| --- | --- | --- |
+| `id != zero` | The output belongs to a covenant. | A coin outside every covenant that happens to hold this script is not an account. Under the pinned compiler a rule the compiler writes already refuses it, so this is defence in depth. |
+| `this.activeInputIndex == 0` | The account is input 0. | A type reads input 0 as the account it acts for. And at input 0 the account can never be its own input 1, so an account that names itself is frozen, not open. |
+| `OpAuthOutputIdx(0, 0) == 0` | The account's successor is output 0. | A type authenticates "output 0" as the account's next state. That is only sound if the account's successor cannot be anywhere else. |
+| `OpInputCovenantId(1) == controller` | Input 1 carries the covenant ID the account names. | This is the whole authorization: the account follows that output and nothing else. |
+| `next_controller != zero` | The account does not come to name zero. | Zero is the covenant ID of every ordinary coin. An account naming zero would follow any coin at all. |
+| `next.value == self.value` | The account keeps its value. | Nobody drains the account's own reserve or pads it. |
+| `emits next: Account` (compiler) | Exactly one successor, holding the account script with the controller ID the witness gave. | The lineage stays one output of this script. "An input with the account's ID" keeps meaning the account. |
+
+The account does not check a signature and does not look at any other
+input or output. It does not decide whether its controller ID may change:
+it takes the ID its witness gives. Whether that witness is acceptable is
+decided by whatever stands at input 1, which must authenticate output 0.
+
+Every rule except the first has a test that removes it from a copy of the
+contract and shows a transaction the weakened copy accepts and the real
+contract refuses. See [security.md](security.md).
+
+### What it costs
+
+| | Witness bytes | Script units |
+| --- | ---: | ---: |
+| The account, in every transaction | 195 | 1,594 |
+| Each asset | 65 | 192 |
+
+Each further asset adds 119 bytes to the transaction. These numbers are
+the same under every type and are pinned by
+[`tests/costs.rs`](../tests/costs.rs). The account also holds a reserve in
+sompi, which every transaction returns to it unchanged.
+
+## The asset
+
+Source: [`contracts/asset.ag`](../contracts/asset.ag), 59 bytes compiled.
+
+The asset has one rule: `account_id.co_spent()`. The transaction must
+have an input that carries the account's covenant ID.
+
+That is sufficient only because of what the account guarantees. The
+account's lineage holds exactly one live output, so the input with the
+account's ID is the account. And the account is spent only beside the
+controller it names.
+
+An asset is plain P2SH with no covenant binding. Paying one is an ordinary
+payment: one output, no special inputs, no knowledge of covenants. The
+library treats only such unbound outputs as assets
+([`Kit::check_assets`](../src/framework.rs)). The script itself does not
+look at its own covenant ID, so a coin somebody created with the asset
+script *and* a covenant binding can also be spent beside the account. That
+harms nobody: it is a gift to the account in an unusual wrapping.
+
+## The account ID and the address
+
+The account ID is the account's identity. It is the covenant ID of the
+account's lineage, fixed when the account is opened.
+
+A KAS output has no owner field. It is locked by a script. The asset
+script says "the account with this ID is among the inputs" and nothing
+else, and the receive address of an account is the P2SH address of that
+script holding its account ID. So the address is the account ID in the
+form a KAS output can carry.
+
+- It depends on the account ID and on nothing else.
+- It does not change when the account moves to another controller, another
+  key or another type.
+- Anybody who has the account ID and the compiled asset script derives
+  it: [`Kit::asset_address`](../src/framework.rs). The reverse does not
+  work. The address is a hash, and the ID cannot be read back from it.
+
+What to give out:
+
+| Sender | Gets | Pays |
+| --- | --- | --- |
+| Of KAS, with any wallet | The address | An ordinary payment |
+| Of KAS, with a wallet that knows this framework | The account ID | The same payment, to the address it derives |
+| Of KCC-20 tokens | The account ID | A token output whose owner is the ID, under KCC-2's `covenant-id/v1` |
+| Of KCC-20 tokens, who has only the address | The address | A token output whose owner is the script hash in the address, under `p2sh/v1` |
+
+The account moves tokens of both kinds ([tokens.md](tokens.md)). The ID
+and the script hash in the address are both 32 bytes, and each is right
+under one scheme only. Whatever shows them to a sender has to say which
+is which: tokens sent to the one under the other's scheme cannot be
+moved by anybody.
+
+## Opening an account
+
+An account is opened by one funding transaction that creates exactly one
+output: the account script naming a controller, bound to a new covenant
+ID. The controller is opened first, because the account needs its ID.
+
+Whoever relies on an account checks its opening with
+[`verify_account_genesis`](../src/genesis.rs):
+
+1. The transaction binds exactly one output.
+2. That output holds the account script naming the expected controller.
+3. Its covenant ID is the one consensus derives for a lineage that starts
+   with this output alone.
+
+This check is load-bearing. The script's rule against naming zero guards
+every later step, not the start: an account opened naming zero follows any
+ordinary coin from its first transaction. And an asset script cannot tell
+a genuine account ID from any other 32 bytes. An address is only as good
+as the opening behind its account ID.
+
+The caller must separately establish that the funding transaction was
+accepted on the intended network, and must pin the account ID it gets
+back. Anyone can open another genuine account that names the same
+controller.
+
+## One transaction
+
+Every transaction of an account has the same frame:
+
+| Place | What stands there | Enforced by |
+| --- | --- | --- |
+| Input 0 | The account | the account |
+| Input 1 | The controller the account names | the account |
+| Inputs 2.. | Assets, tokens the account holds, and whatever else the type allows | the type |
+| Output 0 | The account's successor | the account |
+| Outputs 1.. | Whatever the type returns and allows | the type |
+
+A transaction holds one account. Two accounts cannot share one, because
+both would have to be input 0.

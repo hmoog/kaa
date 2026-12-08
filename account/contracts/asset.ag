@@ -1,0 +1,26 @@
+// An asset: native KAS that belongs to an account.
+//
+// This is an ordinary P2SH script with no covenant binding, so any wallet
+// can pay it and a deposit touches nothing but the payer's own inputs. Its
+// address is the account's receive address. The script commits only to the
+// account's covenant ID. It knows nothing about signature schemes, keys or
+// controllers, so the address never changes.
+//
+// Spending requires an input that carries the account's covenant ID. The
+// account's lineage holds exactly one live output, the account itself, and
+// the account lets itself be spent only beside the controller it names.
+// That is what makes presence sufficient here.
+
+state AssetState {
+    cov_id account_id;
+}
+
+actor Asset owns AssetState {
+    entry spend() emits none {
+        require(account_id.co_spent());
+    }
+}
+
+app KaaAsset {
+    actor Asset;
+}

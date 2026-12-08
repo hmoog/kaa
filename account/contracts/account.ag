@@ -1,0 +1,55 @@
+// The account: one small output whose covenant ID is the account ID.
+//
+// It is a router. It holds no key, verifies no signature and has no rule
+// about what a transaction may do. It names one other output by covenant
+// ID, its controller, and lets itself be spent only beside that output.
+// Everything else is the controller's business: which signature scheme
+// approves a spend, what a signature covers, who may point the account at
+// another controller, and how a lost key is replaced.
+//
+// A controller is the live output of an account type: a script somebody
+// wrote and opened. This file knows no type. docs/types.md says what a type
+// must do to be safe to name.
+//
+// Assets and tokens ask only for this account, so two things here protect
+// them. The lineage holds exactly one output, so "an input with the
+// account's ID" can only be this one. And nothing but the named controller
+// spends it.
+//
+// A spend may write another controller's ID into the account. The account
+// does not decide whether it may: whatever stands at input 1 under the
+// controller's ID does, and it must authenticate the successor at output 0.
+//
+// What an ID leads to cannot be checked here. Whoever writes one into an
+// account vouches for it. An account is exactly as sound as the controller
+// it names.
+
+state AccountState {
+    byte[32] controller;
+}
+
+actor Account owns AccountState {
+    // The account comes back holding `next_controller`: the ID it held, or
+    // another one.
+    entry use(byte[32] next_controller) emits next: Account {
+        byte[32] id = OpInputCovenantId(this.activeInputIndex);
+        byte[32] zero = byte[32](id ^ id);
+        require(id != zero);
+        // More than a layout rule. A controller takes input 0 as the account
+        // it acts for and output 0 as that account's successor. And at
+        // input 0 the account can never be its own input 1, so an account
+        // that names itself is frozen and not open to anybody.
+        require(this.activeInputIndex == 0);
+        require(OpAuthOutputIdx(0, 0) == 0);
+        require(OpInputCovenantId(1) == controller);
+        // Zero is the covenant ID of every ordinary coin.
+        require(next_controller != zero);
+        require(next.value == self.value);
+        AccountState updated = { controller: next_controller };
+        become next <- Account(updated);
+    }
+}
+
+app KaaAccount {
+    actor Account;
+}

@@ -1,0 +1,10 @@
+pragma silverscript ^0.1.0;
+
+contract Asset(byte[32] init_account_id) {
+    byte[32] account_id = init_account_id;
+
+    entry spend() {
+        require(OpAuthOutputCount(this.activeInputIndex) == 0);
+        require(OpCovInputCount(account_id) > 0);
+    }
+}

@@ -1,0 +1,73 @@
+// The one-time-signature controller.
+//
+// It holds the head of a chain of one-time keys and is spent by one
+// signature of the next key of that chain, over the exact transaction.
+// The proof format, the key chain and its link rule are those of
+// kaspa-ots-chain's receive vault, used unchanged: the verifier is
+// imported from that project, not copied.
+//
+// It is an endpoint: it names no other controller and does not know who
+// names it. An account can name it directly, and then it stands at
+// input 1 and signs everything the account does. Or a controller that
+// holds no key can name it, such as a recoverable controller
+// (kaa-controller-recoverable) for its spend path or its recovery
+// path, and then it stands behind that one. Whoever names it checks no
+// signature. It asks for this output among the inputs and leaves the rest
+// to this script. So this script owes what kaa-account's docs/types.md
+// asks of a type:
+//   1. every entry authenticates everything the transaction does with what
+//      the account holds, the account's own successor included;
+//   2. every entry returns exactly one successor of the same lineage;
+//   3. the lineage starts with one output and holds this script only.
+// It has one entry, which signs every input and every output. So rule 1
+// holds without knowing what an asset or a token is, and without knowing
+// where this output stands or who named it.
+//
+// What kaspa-ots-chain's vault does itself, the account framework does
+// here. Funds are received at the account's address and held in outputs
+// of their own, so this script holds no balance and has no deposit entry,
+// no payment modes and no receipts. It answers one question: did the
+// holder of the key chain sign this transaction?
+
+import "../../../upstream/kaspa-ots-chain/contracts/ots.ag";
+import "./effects.ag";
+
+state OtsState {
+    // blake3("KOC1/link" + previous guard + next one-time public key)
+    byte[32] guard;
+}
+
+actor OtsController owns OtsState {
+    // `previous` is the guard the chain falls back to: the commitment to
+    // the key that signs after this one. The last key of a chain commits to
+    // zero instead, and then `previous` is the head of a fresh chain, which
+    // the signature installs.
+    entry authorize(byte[32] previous, byte[32] salt, byte[] proof) emits next: OtsController {
+        byte[32] id = OpInputCovenantId(this.activeInputIndex);
+        byte[32] zero = byte[32](id ^ id);
+        require(id != zero);
+        require(previous != zero);
+        // A one-time key signs once, so the guard it opened moves on.
+        require(previous != guard);
+        // Whatever sits at input 0 is the account this signature is for. An
+        // asset only follows it if it carries that asset's account ID.
+        byte[32] account = OpInputCovenantId(0);
+        require(account != zero);
+
+        byte[32] effects = checked_effects(zero);
+        byte[] message = byte[](byte[]("KOA1/spend") + id + account + guard + previous + effects);
+        byte[32] digest = blake3(byte[](byte[]("KOC2/msg") + salt + message));
+        byte[32] pk = recover_key(digest, proof);
+        if (blake3(byte[](byte[]("KOC1/link") + previous + pk)) != guard) {
+            require(blake3(byte[](byte[]("KOC1/link") + zero + pk)) == guard);
+        }
+
+        require(next.value == self.value);
+        OtsState updated = { guard: previous };
+        become next <- OtsController(updated);
+    }
+}
+
+app KaaControllerOts {
+    actor OtsController;
+}

@@ -1,0 +1,9 @@
+[submodule "upstream/argent-lang/argent"]
+	path = upstream/argent-lang/argent
+	url = https://github.com/argent-lang/argent
+[submodule "upstream/kaspa-ots-chain"]
+	path = upstream/kaspa-ots-chain
+	url = https://github.com/michaelsutton/kaspa-ots-chain
+[submodule "upstream/kcc20-reference"]
+	path = upstream/kcc20-reference
+	url = https://github.com/argent-lang/kcc20-reference

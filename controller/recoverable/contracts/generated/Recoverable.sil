@@ -1,0 +1,30 @@
+pragma silverscript ^0.1.0;
+
+contract Recoverable(byte[32] init_spend, byte[32] init_recovery) {
+    byte[32] spend = init_spend;
+
+    byte[32] recovery = init_recovery;
+
+    entry spend() {
+        require(OpAuthOutputCount(this.activeInputIndex) == 1);
+        int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(OpCovInputCount(spend) > 0);
+        require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);
+        require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
+        require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);
+    }
+
+    entry recover(byte[32] next_spend, byte[32] next_recovery) {
+        require(OpAuthOutputCount(this.activeInputIndex) == 1);
+        int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
+        byte[32] zero = byte[32](next_spend ^ next_spend);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(OpCovInputCount(recovery) > 0);
+        require(next_spend != zero);
+        require(next_recovery != zero);
+        require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
+        State updated = State {spend: next_spend, recovery: next_recovery};
+        validateOutputState(gen__next_output_idx, updated);
+    }
+}

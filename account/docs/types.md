@@ -1,0 +1,333 @@
+# Writing an account type
+
+An account type is a script that decides who may spend an account. This
+document is the interface between the framework and a type: what a type
+may rely on, what it owes, and how to build and test one with this crate.
+
+Two worked examples are sibling packages:
+[`kaa-controller-ots`](../../controller/ots), a controller that
+verifies hash-based one-time signatures, and
+[`kaa-controller-recoverable`](../../controller/recoverable), a
+controller that holds no key and names two further controllers. Neither
+depends on the other. [Endpoints and steps](#endpoints-and-steps) says
+how two such types meet in one transaction.
+
+## What a type is
+
+A type is one script, compiled as an app of its own. A **controller** is
+a live output that runs it, in a covenant lineage of its own. An account
+names one controller by covenant ID.
+
+The framework never sees a type's script. The account checks one thing:
+the output at input 1 carries the covenant ID the account holds. From
+there on the controller's script is the only thing between anybody and
+everything the account holds.
+
+## What a type may rely on
+
+These hold for every transaction, whatever the type is. Each is enforced
+by the account or the asset script and shown by a test in
+[`tests/`](../tests/README.md).
+
+1. **Nothing of an account moves without its controller.** An asset is
+   spent only in a transaction that spends its account. The account is
+   spent only as input 0, beside the output it names at input 1.
+2. **Input 0 is the account you act for.** A controller's script runs at
+   input 1. If input 0 carries a nonzero covenant ID, then any asset in
+   the transaction that names that ID is released by this spend, and no
+   asset of any other account is.
+3. **Output 0 is the account's next state.** The account comes back as
+   exactly one output, at output 0, with its script and its value. The
+   only thing that can differ is the controller ID it holds. So a
+   controller that authenticates the script of output 0 has authenticated
+   which controller the account names next.
+4. **The account's script is constant.** It is the same 155 bytes under
+   every type. Only the controller ID inside it varies, so anyone can
+   compute, off chain, the script the account holds for any controller ID
+   ([`Kit::account_script`](../src/framework.rs)).
+
+## What a type owes
+
+### 1. Every entry authenticates everything the transaction does with what the account holds
+
+The controller's presence releases every asset of the account. Presence
+is not authorization. An entry that verifies a signature over "pay 5 KAS
+to Bob" and nothing else lets anybody add a second asset as an input and
+a second output to themselves.
+
+So an entry must be complete. There are two sound ways:
+
+- **Sign the whole transaction.** Commit to every input and every output,
+  the account's successor at output 0 included. This is complete without
+  knowing what an asset or a token is.
+- **Sign a part, and prove the rest harmless.** Commit to a leading part
+  of the inputs and outputs, and require that every input outside it is
+  locked by a plain key and nothing else. A key-locked coin has no script
+  logic. It cannot be an asset of this account. This is how a sponsor can
+  add a fee without a new signature from the owner.
+
+Anything looser needs an argument for why an input the entry did not look
+at cannot be the account's. "It is not an asset" is not enough: a token
+held by the account is released the same way, and a type cannot recognize
+every token script.
+
+The signed message must also name:
+
+- **The account.** A controller can be named by several accounts. A
+  signature for one must not serve another. Input 0's outpoint or its
+  covenant ID fixes it.
+- **The controller.** Two controllers of one type can hold the same key.
+  The controller's covenant ID or outpoint fixes it.
+- **Output 0.** Otherwise whoever relays the transaction chooses which
+  controller the account names next.
+
+### When the account holds tokens
+
+An account can hold KCC-20 tokens ([tokens.md](tokens.md)). A token is
+released the way an asset is: by the account's presence, and for a token
+held at the address by any one asset beside it. The token's script then
+checks that amounts are conserved. It does not check where the tokens
+go, and no witness of a token input holds a secret. So rule 1 covers
+tokens, and two parts of it carry the weight:
+
+- **Token outputs are authenticated like any output.** The new owner of
+  a token is in the script of its output. An entry that authenticates the
+  value, the covenant ID and the script of every output has fixed who
+  gets which tokens. One that authenticates only "the payments" has not.
+- **No input the entry did not authenticate can be a token of the
+  account.** If anything may follow the authenticated inputs, it must be
+  of a form that cannot be a token: locked by a plain key. A token input
+  is a script, so that rule refuses it, as it refuses an asset.
+
+Nothing here needs a type to know what a token is. A type that signs the
+whole transaction, or signs a part and admits only key-locked coins
+beyond it, holds tokens safely without a line about them.
+
+Two things a type may want to add in its wallet, not in its script:
+
+- A type whose keys sign once should refuse token inputs that are open
+  to KCC-20's borrowed receive: anybody can replace such an output before
+  the transaction confirms, and the key is then spent for nothing.
+  [`kcc20::check_closed_to_borrowing`](../src/kcc20.rs) is that check.
+- A token input is about 4 KB of witness with the reference program. A
+  type with bounds on inputs and outputs counts token inputs and outputs
+  against them.
+
+### 2. Every entry returns exactly one successor of the same type
+
+The account names a covenant ID. That ID must keep meaning "one output
+that runs this type's script".
+
+- An entry that returns **no** successor ends the lineage. The account
+  then names an ID that no output carries, and is stuck for good.
+- An entry that returns **two** makes two controllers under one ID.
+- An entry that returns a successor running **another script** hands the
+  account to that script.
+
+In Argent this is `emits next: YourActor` on every entry, in an app that
+holds that one actor.
+
+### 3. The lineage starts as one output of this type
+
+"This controller is of type T" is a statement about the controller's
+whole history. It is true if the lineage started with exactly one output
+running T's script and every entry of T returns one successor of T.
+
+The start is checked off chain, by whoever writes the controller's ID
+into an account: [`verify_singleton_genesis`](../src/genesis.rs) with
+the type's script. Nothing on chain checks it. An account cannot see what
+an ID leads to.
+
+## What a type decides
+
+The framework has no opinion on any of these. A type should have one, and
+say so.
+
+| Question | Why it matters |
+| --- | --- |
+| **How is replay prevented?** | A controller is an output, so each state is spent once. A type whose key signs more than once needs the signed message to fix the controller's state or the transaction's inputs. |
+| **Who may move the account to another controller?** | Whoever can make an entry accept another script at output 0. If the everyday key signs output 0 like any other output, the everyday key can. A type that wants a separate role for this needs a separate entry. |
+| **What if the keys or the state are lost?** | The framework has no way out past the controller. Recovery is a rule of the type, or there is none. |
+| **Who pays the fee?** | A type that signs the whole transaction fixes the fee at signing time. A type that lets a sponsor append key-locked inputs does not. |
+| **May one controller serve several accounts?** | It works if the signed message names the account. Then one key state serves them all, and a spend of one advances the state for all. |
+| **How large may a transaction be?** | Script loops are unrolled at compile time. The bounds on inputs and outputs are part of the script and of its size. |
+
+## A controller that delegates
+
+A controller does not have to hold a key. It can do what an account
+does, one level down: name another output and ask for it among the
+inputs.
+
+| Output | Rule |
+| --- | --- |
+| The account | spent only beside its controller |
+| The controller | spent only beside the output it names, or beside one of several it names, each on a path of its own |
+| What it names | verifies whatever it verifies: a signature, a policy |
+
+A `cov_id` in the controller's state and one line are all it takes:
+
+```
+require(spend.co_spent());
+```
+
+This buys two things. A transaction carries only the scripts it uses: a
+controller with a spend path and a recovery path, each behind an output
+of its own, never reveals the recovery script in an everyday spend. And
+the parts are separate types. The controller knows nothing about
+signatures, and what it names can be replaced without touching the
+account or its address.
+
+It costs one input and one output per level: 414 bytes of every
+transaction for the fixture in
+[`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
+[`tests/router.rs`](../tests/router.rs).
+[`kaa-controller-recoverable`](../../controller/recoverable)
+ships this pattern as a type of its own, with a spend path and a
+recovery path. Its script fixes no input index, so controllers of it
+nest.
+
+### Endpoints and steps
+
+Names lead from the account to a controller, and from there perhaps to
+another. Two words for what stands on that path:
+
+- An **endpoint** names nobody. It decides by itself: it checks a
+  signature, or a policy, or refuses everything. Every path of names has
+  to end in one.
+- A **step** is a controller on the way to an endpoint. It checks no
+  signature. It asks for the output it names among the inputs.
+
+Write the two as separate types and neither needs to know the other.
+The endpoint signs the whole transaction, so it covers every step
+without reading one. A step asks for a covenant ID, so any endpoint can
+stand behind it. The same endpoint serves an account that names it
+directly, with two scripts beside an asset, and an account that names a
+step in front of it. For that, an endpoint's script must not fix the
+input it stands at. It stands at input 1 when the account names it, and
+one place further back behind each step. A rule that puts its successor
+at the output with the index of its own input holds in every place.
+
+In the library the two meet in [`Step`](../src/framework.rs): the
+step's output, the complete script that spends it, and the script of its
+successor. A step's witness holds no signature, so it is known before
+anything is signed. The crate of a step makes one, and the crate of an
+endpoint lays the steps between the account and its own controller in
+the transaction it signs. That crate cannot read what a step names. The
+step's own script refuses a transaction without the output it names, so
+a signer that must not waste a key runs the whole transaction before it
+signs.
+
+One thing it can read: whether the step comes back under the script it
+had (`Step::changed`). A step that comes back as it was leaves its
+controller as the transaction found it. A step that comes back changed
+does something lasting, and it may be a controller the account does not
+lead to at all: a step's script passes wherever the output it names is
+among the inputs. So a signing library should sign over a changed step
+only when its caller says that this is meant.
+
+Three things to get right:
+
+- **Presence is still not authorization.** A delegating controller checks
+  no signature. Rule 1 moves to whatever it pulls in: that output must
+  authenticate everything the transaction does, the delegating
+  controller's own successor included. A controller that pulls in an
+  output which merely exists has authorized nothing.
+- **Say what each path may change.** A path that leaves output 0 open
+  lets whoever opens that path move the account. The fixture pins output
+  0 on its spend path and leaves it open on its recovery path.
+- **Verify every opening.** An account ID leads to a controller, and that
+  one to further IDs. Nothing on chain checks what a named ID is the ID
+  of. Whoever relies on the account verifies each opening, down to the
+  last.
+
+## Things that go wrong
+
+Found while building the prototype of this framework and its first type.
+Each is a mistake a type can make, not one the framework can prevent.
+
+- **Zero is a covenant ID.** `OpInputCovenantId` returns zero for every
+  ordinary coin. A check like "input 2 carries the ID I hold" passes for
+  any coin if the held ID is zero. Refuse zero wherever an ID is stored.
+- **A name that is zero closes a path.** `co_spent()` on a zero ID is
+  never true: no input counts as an input of covenant zero. A controller
+  that delegates and lets a zero name be installed can never take that
+  path again.
+- **Reading a place without pinning it.** "The script of output 0" means
+  the account's successor only because the account pins it there. A
+  type's own successor needs the same care: pin its place or sign it.
+- **The covenant ID of an output is signed, the binding is not.** A
+  script can read which covenant an output belongs to. It cannot read
+  which input of that covenant admits it. Sign the ID, and leave the
+  rest to that covenant's own rules.
+- **Appended inputs.** If anything may follow the signed inputs, then
+  what may follow must be closed: key-locked coins only. A check that
+  stops after a fixed number of appended inputs is a hole one input wide.
+- **A decoy successor.** A type that authenticates "some output holds
+  the account script naming C" without fixing which output can be shown
+  a decoy while the real successor names something else. Output 0 is the
+  real one.
+
+## Building a type with this crate
+
+A type's own crate depends on `kaa-account` and compiles its own app.
+
+```rust
+let framework = Framework::compile(build_dir)?;          // account + asset
+let my_type = argent::build_file("contracts/my_type.ag", build_dir)?;
+let kit = framework.kit(&[&my_type])?;                    // one builder over all three
+```
+
+| Step | Use |
+| --- | --- |
+| Open a controller | [`Kit::launch`](../src/framework.rs) with the type's actor and state |
+| Verify it | [`verify_singleton_genesis`](../src/genesis.rs) with the controller's script |
+| Open the account that names it | `Kit::account_genesis`, then `verify_account_genesis` |
+| Start a transaction | `Account::begin`: the account as input 0 and its successor as output 0 |
+| Add the controller | `TxContext::actor_input` and `actor_output` with the type's actor |
+| Add controllers of other types on the way to yours | A [`Step`](../src/framework.rs) from each one's crate: `TxContext::input` with its witness, `Step::created` for its successor |
+| Check your own output | `check_live`, `continued` |
+| Add assets | `Kit::check_assets`, `Kit::asset_input` |
+| Add token transfers | `Framework::kit_holding` for the kit, then `kcc20::check`, `kcc20::append_inputs`, `kcc20::append_outputs` |
+| Commit to output 0 | `Account::created`: the successor as an output description |
+| Commit to token inputs and outputs | `kcc20::coins`, `kcc20::created` |
+| Run and measure | `vm::execute`, `vm::Measurement` |
+| Build what the runtime refuses | `framework::entry_witness`, for tests of refusals |
+
+The actor of a type in a kit is named `<app in snake case>::<Actor>`.
+
+## Testing a type
+
+The tests of this package use an *open* type that checks nothing
+([`tests/contracts/open.ag`](../tests/contracts/open.ag)). What holds
+with an open controller is the framework's. Everything else is yours, and
+needs tests of your own:
+
+- **Tamper tests.** Take a validly signed transaction and change one
+  thing: an amount, a payee, an added input, an added output, the
+  account's successor. Each must be refused by your script. If accounts
+  of your type may hold tokens, include a token output sent to somebody
+  else and a token input that somebody appends.
+- **Replay tests.** The same signature on the controller's next state, on
+  another controller with the same key, on another account that names the
+  same controller.
+- **Necessity tests.** Remove one `require` at a time from a copy of your
+  contract and show a transaction that now gets through.
+  [`tests/necessity.rs`](../tests/necessity.rs) does this for the
+  framework. A rule nobody can show an attack for is worth a second look,
+  in both directions.
+
+## Checklist
+
+- [ ] Every entry authenticates every input and output it does not prove
+      harmless, output 0 and every token output included.
+- [ ] The signed message names the account and the controller.
+- [ ] Every entry returns exactly one successor of the same actor, in an
+      app with that one actor.
+- [ ] No stored ID can be zero.
+- [ ] The type says who may move the account, and what happens when keys
+      are lost.
+- [ ] The controller's opening is verified before its ID is written into
+      an account. If the controller delegates, so is the opening of
+      every output it names, and each of those authenticates the whole
+      transaction.
+- [ ] Tamper, replay and necessity tests exist and pass.

@@ -1,0 +1,692 @@
+# kaa-controller-recoverable
+
+A controller for [kaa-account](../../account/README.md) that holds no
+key and names two controllers.
+
+> **Status: experimental research code.** It is not production
+> infrastructure and it is not audited. Do not use it with real funds
+> and do not deploy it to mainnet. Every result here is an execution in
+> Rusty Kaspa's script engine, run locally with covenant rules on. That
+> is not acceptance by a node. Nothing has been submitted to a node or
+> to any network. No security claim is made beyond what the tests show,
+> and no claim of post-quantum security is made.
+
+In kaa-account an **account** is a small output that names one other
+output, its **controller**, by covenant ID and is spent only beside it.
+The **recoverable controller** of this package does the same thing
+one level down. It names two outputs, a **spend controller** and a
+**recovery controller**, and is spent only beside one of them. It checks
+no signature. Who may spend the account is decided by the two outputs it
+names.
+
+In the words of
+[kaa-account's guide for type authors](../../account/docs/types.md#endpoints-and-steps),
+the recoverable controller is a **step**: a controller on the way from
+the account to the one that decides. It holds no key, names two
+controllers and is spent only beside one of them. An **endpoint** is a
+controller that names nobody and decides by itself: it checks a
+signature, or it refuses everything. Whatever a recoverable controller
+names has to end in an endpoint that authenticates the whole
+transaction, or in one that refuses everything. This package ships
+one endpoint, the placeholder, which refuses everything. An endpoint
+that checks a signature is a script of another package, and the
+library here knows none. Its tests and its example take one as a
+dev-dependency:
+[With a real signature scheme in the slots](#with-a-real-signature-scheme-in-the-slots).
+
+![An asset is spent only beside its account, the account only beside its recoverable controller, and that controller only beside the spend controller or the recovery controller it names. On the spend path the account and the controller come back as they were. On the recovery path the controller comes back holding two new names.](docs/images/paths.svg)
+
+"Spend controller" and "recovery controller" are the two **slots** of a
+recoverable controller: whatever output it names for its spend path and
+for its recovery path. They are not scripts of this package. This
+package holds two scripts.
+
+| Script | Size | Holds | Rule |
+| --- | ---: | --- | --- |
+| [`recoverable.ag`](contracts/recoverable.ag) | 257 bytes | two covenant IDs: its spend controller and its recovery controller | The recoverable controller. Spent only beside one of the two outputs it names. Comes back as one output of its own script, with its value, at the output with the index it is spent at. |
+| [`closed.ag`](contracts/closed.ag) | 109 bytes | a tag | The **placeholder**. It refuses every transaction. |
+
+A test is named below with its file under [`tests/`](tests/README.md).
+`paths.rs`, `chain.rs`, `necessity.rs` and `generated.rs` put a fixture
+that checks nothing in the slots. `signed_paths.rs` and
+`signed_chain.rs` put a real signature scheme there. Two test names
+stand in both `chain.rs` and `signed_chain.rs`, so the file is always
+given.
+
+## The two paths
+
+The witness picks the path, so anybody can pick either. That gives
+nothing away, because the script authorizes nothing. A path opens only
+beside the output named for it, and that output decides.
+
+| | Spend path | Recovery path |
+| --- | --- | --- |
+| Opens beside | the spend controller | the recovery controller |
+| The entry takes | no argument | the two names the controller holds afterwards |
+| The controller comes back | as it was: both names and its value | holding the two names of the witness, neither of them zero, with its value |
+| Input 0 | comes back at output 0 with the script it had. Beside the account that is the account, which still names this controller. | is not looked at |
+| The rest of the transaction | is not looked at | is not looked at |
+
+What the tests show for the spend path, all in `paths.rs`:
+
+- It opens beside the output named for spending and beside no other
+  (`beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_were`,
+  `only_the_output_it_names_for_spending_opens_the_spend_path`).
+- It does not move the account, changes neither name and keeps the
+  controller's value (`the_spend_path_does_not_move_the_account`,
+  `the_spend_path_changes_neither_name`,
+  `the_spend_path_keeps_the_controllers_value`).
+
+What the tests show for the recovery path, all in `paths.rs`:
+
+- It opens beside the output named for recovery and beside no other, and
+  needs neither the account nor the spend controller in the transaction
+  (`beside_its_recovery_controller_the_controller_comes_back_holding_two_new_names`,
+  `only_the_output_it_names_for_recovery_opens_the_recovery_path`).
+- It installs exactly the two names of its witness, never zero, and
+  keeps the controller's value
+  (`a_recovery_installs_the_names_its_witness_gives`,
+  `a_recovery_installs_no_zero_name`,
+  `a_recovery_keeps_the_controllers_value`).
+- It does not look at the rest of the transaction. A transaction that
+  takes it may also move the account to another controller and pay out
+  what the account holds
+  (`a_recovery_may_also_move_the_account_to_another_controller`,
+  `the_recovery_path_also_spends_what_the_account_holds`).
+
+So the two paths are not two limited roles. Whoever can open the
+recovery path holds the account. [docs/security.md](docs/security.md)
+says what follows from that.
+
+The two named outputs are separate outputs so that a transaction carries
+only the script it uses. A payment in the tests has four inputs: the
+account, the controller, the spend controller and an asset
+(`what_the_controller_costs` in `chain.rs` prints them). A repair that
+replaces the spend controller has three, and neither the account nor the
+spend controller is one of them
+(`beside_its_recovery_controller_the_controller_comes_back_holding_two_new_names`
+in `paths.rs`).
+
+[docs/controller.md](docs/controller.md) goes through the script rule by
+rule.
+
+## What may stand in a slot
+
+A slot holds a covenant ID, not a script. An output with the same script
+and the same value in another lineage does not open a path
+(`only_the_output_it_names_for_spending_opens_the_spend_path` in
+`paths.rs`). So a slot takes any output. Three kinds are meant.
+
+![A recoverable controller has a spend slot and a recovery slot. Either slot takes a controller that verifies a signature, the placeholder, or another recoverable controller.](docs/images/slots.svg)
+
+| In the slot | The path that names it |
+| --- | --- |
+| A controller that verifies a signature | opens when that controller's script accepts the transaction |
+| The placeholder | is closed |
+| Another recoverable controller | opens when that controller is spent, on either of its own paths |
+
+- **A controller that verifies a signature.** An endpoint. None is in
+  this package, and the library knows none.
+  [`kaa-controller-ots`](../ots/README.md) is one.
+  It does not build on this package. The tests of the two together
+  are here, in `signed_paths.rs` and `signed_chain.rs`.
+- **The placeholder.** In the recovery slot it closes the recovery path,
+  and in the spend slot the spend path
+  (`a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path`
+  and
+  `a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path`
+  in `paths.rs`).
+- **Another recoverable controller.** The tests put one into a recovery
+  slot (`the_second_level_repairs_the_first` and
+  `the_last_level_repairs_every_level_above_it_in_one_transaction` in
+  `chain.rs`, and with a key chain at every level in
+  `signed_chain.rs`). A recoverable controller in a spend slot is not
+  tested.
+
+**What a controller in a slot owes.** It must authenticate everything
+the transaction does: every input and every output, the successors of
+the account and of the recoverable controller included. Co-spending
+shows that an output is there. It does not show that its owner agreed to
+this transaction. The recoverable controller checks the first and never
+the second. This is the first rule of
+[kaa-account's guide for type authors](../../account/docs/types.md),
+one level down.
+
+Four of the test files show this from the other side. Both slots hold a
+fixture that checks nothing
+([`tests/contracts/open.ag`](tests/contracts/open.ag)), and with it
+anybody pays out what the account holds
+(`beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_were`
+in `paths.rs`).
+
+A controller in a slot is opened and verified like any other. Nothing on
+chain checks what a named ID is the ID of, so whoever relies on an
+account verifies each opening down to the last
+(`a_controller_is_opened_as_one_output_that_holds_the_two_names` and
+`the_placeholder_is_one_output_and_refuses_to_be_spent` in `paths.rs`).
+
+## Chains of recoveries
+
+A recovery controller that is itself a recoverable controller has a
+spend controller and a recovery controller of its own. Each recoverable
+controller in such a chain is a **level**, and a transaction that takes
+a recovery path is a **repair**. The tests chain three levels, and the
+last names the placeholder.
+
+![An account names the controller of the first level. Each level names a spend controller and, for recovery, the controller of the level below. The last level names the placeholder. Beside it, the inputs of the two repairs: the second level repairs the first, and the third level repairs the second and the first.](docs/images/chain.svg)
+
+A level's recovery path asks for the controller of the level below among
+the inputs. That controller is spent only beside one of the two outputs
+it names. So a repair holds two or three controllers of the same script,
+and the script fixes no input index. It puts its successor at the output
+with the index it is spent at
+(`the_controller_stands_at_any_input_and_its_successor_at_the_output_of_the_same_index`
+in `chain.rs`).
+
+The repairs the tests run, as they lay them out. C1, C2 and C3 are the
+controllers of the three levels. S2 and S3 are the spend controllers of
+the second and the third level.
+
+| Input | Repair 1: the second level repairs the first | Repair 2: the third level repairs the second and the first | Repair 3: the third level repairs the second, without the account |
+| --- | --- | --- | --- |
+| 0 | the account | the account | C3 on its spend path |
+| 1 | C1 on its recovery path | C1 on its recovery path | C2 on its recovery path |
+| 2 | S2 | S3 | S3 |
+| 3 | C2 on its spend path | C2 on its recovery path | a coin that pays the fee |
+| 4 | an asset of the account, which pays the fee | C3 on its spend path | |
+| 5 | | an asset of the account, which pays the fee | |
+| Size | 5 inputs, 1697 bytes | 6 inputs, 2169 bytes | 4 inputs, 1361 bytes |
+
+The tests, all in `chain.rs`:
+
+- Repair 1 is `the_second_level_repairs_the_first`.
+- Repair 2 is
+  `the_last_level_repairs_every_level_above_it_in_one_transaction`.
+- Repair 3 is `a_lower_level_is_repaired_without_the_account`.
+
+What comes back for an input stands at the output of the same index.
+The account and a controller on its spend path come back as they were. A
+controller on its recovery path comes back naming a fresh spend
+controller.
+
+What else `chain.rs` shows:
+
+- A level is opened only by the controller below it, and that one only
+  beside an output it names
+  (`a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`).
+- Nothing repairs the last level, which names the placeholder
+  (`the_last_level_names_the_placeholder_and_nothing_repairs_it`).
+- Beside a controller on its spend path, output 0 holds the script of
+  input 0, whatever stands there
+  (`beside_a_controller_on_its_spend_path_input_0_comes_back_with_the_script_it_had`).
+  So a repair through a lower level of this script does not move the
+  account in the same transaction. It does in two
+  (`a_repair_by_a_level_of_this_script_moves_the_account_in_two_transactions_and_not_in_one`).
+
+Every spend controller in a chain is a key to the account, and a lower
+one does everything a higher one does. See
+[docs/security.md](docs/security.md).
+
+## With a real signature scheme in the slots
+
+The library of this package knows no endpoint that checks a
+signature. Its tests and its example take
+[`kaa-controller-ots`](../ots/README.md) as a
+dev-dependency: a one-time-signature controller. It holds the guard of
+a chain of one-time keys and is spent by one signature of the next key
+over the whole transaction. It is an endpoint. It names nobody and
+knows nothing of this package. Below, a **key chain** is such a
+chain of keys together with the controller that holds its guard.
+
+Neither library depends on the other. A recoverable controller hands
+itself out as a step, on its spend path or on its recovery path
+(`Recoverable::spend_step` and `Recoverable::recovery_step`, see
+[`src/`](src/README.md)). The signing library lays the steps between
+the account and the controller that signs, and that controller signs
+all of it. A payment, a repair and a move of the account are the same
+assembly with other steps, and a repair has to be marked as one. Each
+library takes a kit of its own over the same apps, and a script is the
+same bytes through either
+(`the_two_libraries_meet_over_the_same_scripts` in `signed_paths.rs`).
+
+The one-time-signature controller's script fixes no input index. Like
+the recoverable controller, it puts its successor at the output with
+the index it is spent at. So it stands wherever the steps leave it: at
+input 1 when an account names it directly, at input 2 behind one level,
+and at inputs 3 and 4 in the two repairs of a chain below. Two of them
+can stand in one transaction. That last point is shown in
+[its own package](../ots/docs/security.md), not
+here.
+
+Everything in this section is execution in the script engine, as
+everywhere in this package. The signature scheme is taken as it is.
+What is and is not established about it is in
+[kaa-controller-ots's `docs/security.md`](../ots/docs/security.md).
+No claim of post-quantum security is made for the composition.
+
+### The spend path
+
+All in `signed_paths.rs`. A recoverable controller names one key chain
+for spending and a second one for recovery.
+
+- A payment has four inputs: the account, the recoverable controller on
+  its spend path, the controller that signs and an asset. Three scripts
+  run beside the asset, and one of them checks a signature. The
+  recoverable controller's witness holds no secret and is the same
+  bytes for every payment. The controller that signs runs more than 50
+  times the script units of the recoverable controller
+  (`a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature`).
+- With nobody who signs, the recoverable controller refuses. The
+  account and the asset have no objection
+  (`without_the_controller_that_signs_the_account_is_not_spent`).
+- Another key chain does not open the path, however good its signature
+  is for its own controller
+  (`another_key_chain_does_not_open_the_spend_path`).
+- The key chain that spends cannot move the account
+  (`the_key_chain_that_spends_cannot_move_the_account`), cannot change
+  either name, take the controller's value or add to it
+  (`the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value`),
+  cannot put the controller's successor elsewhere
+  (`the_key_chain_that_spends_cannot_put_the_controllers_successor_elsewhere`)
+  and does not open the recovery path
+  (`the_key_chain_that_spends_does_not_open_the_recovery_path`). Its
+  key signs each of those transactions exactly as it stands. The
+  recoverable controller refuses each.
+- Two accounts, each behind a recoverable controller of its own, name
+  one key chain for spending. A signature for a payment of the first
+  does not spend the second: the signed message names the account, and
+  the controller that signs refuses
+  (`a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain`).
+
+### The recovery path
+
+All in `signed_paths.rs`.
+
+- The key chain named for recovery signs a repair: the recoverable
+  controller takes its recovery path and comes back naming a fresh key
+  chain for spending. The account keeps its ID, and the fresh key chain
+  pays from it. The key chain that was replaced opens nothing any more.
+  Its own script still accepts its key, and the recoverable controller
+  no longer names it
+  (`a_second_key_chain_named_for_recovery_repairs_a_stopped_account`).
+- That key chain is a master key. With both names left as they are it
+  pays the account's asset to an ordinary address, and it moves the
+  account to a controller of its choosing. It does not open the spend
+  path (`the_key_chain_named_for_recovery_is_a_master_key`). It is a
+  master key for every controller that names it for recovery, not only
+  for the one of the account in the transaction: see
+  [What the two libraries check](#what-the-two-libraries-check).
+- A payment and a repair spend the same output of the account and the
+  same output of the recoverable controller, and each passes the script
+  engine (`a_payment_signed_before_a_repair_is_void_after_it`). So at
+  most one of the two confirms, and a payment signed before a repair is
+  void after it. That last step is the rule of the UTXO set. No script
+  run shows it.
+
+### An account that names a key chain directly
+
+An account can also name a one-time-signature controller itself. Then
+two scripts run beside an asset, and the key chain decides everything
+the account does, including which controller the account names next.
+Such an account has no recovery path: a stopped key chain is the end of
+it. That follows from the account's own rule and is the subject of
+[kaa-controller-ots](../ots/README.md). No test here
+shows it. A recovery path exists only behind a recoverable controller.
+
+Such an account gets one later, without a new address. A recoverable
+controller is opened that names the same key chain for spending and a
+second one for recovery, and the key chain signs the account over to
+it. The account keeps its ID, and its address is derived from the ID
+alone. From then on the signing library refuses a payment by the key
+chain alone. The key chain pays through the recoverable controller as
+before and cannot move the account back out, and the second key chain
+repairs it
+(`an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_controller`
+in `signed_paths.rs`, and steps 2 to 5 of the walkthrough below).
+
+### What the two libraries check
+
+In `signed_paths.rs`, unless another file is given. These are checks
+of two libraries, not rules of a script.
+
+- This library makes a step only of a controller that is the live
+  output it claims to be. It makes no step of a repair that installs
+  the controller's own ID, a zero name, or one name in both slots. The
+  script would accept the first of these, and the path that names the
+  ID would then be open to anybody
+  (`a_step_is_made_only_of_a_controller_that_is_what_it_says`).
+- It does not look at what a new name leads to. A repair that installs
+  the account's own ID as the spend name gets its step, and afterwards
+  anybody pays from the account with no further controller in the
+  transaction. The library cannot refuse that name, because it does not
+  know which account a controller serves
+  (`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
+  in `paths.rs`).
+- The signing library cannot read what a step names, because it does
+  not know a step's type. It refuses what it can see: an account that
+  does not name the first step of the path. A step that names another
+  key chain passes its check. The step's own script refuses, and the
+  signing journal runs every input of the assembled transaction before
+  it binds a key. So a path that does not lead to the journal's
+  controller costs no key
+  (`the_journal_runs_the_whole_path_before_it_binds_a_key`).
+- The signing library signs for a step that comes back changed only
+  when the spend says that it is a repair. A step's script passes
+  wherever the output it names is among the inputs, whether or not the
+  account leads to it. So a transaction that pays from one account can
+  carry, as a further step, the controller of another account on its
+  recovery path, if that controller names the same key chain for
+  recovery. Every script of that transaction passes. The signing
+  library cannot read what a step names. It can read that a step comes
+  back under another script than it has, and it refuses such a step
+  unless the spend is marked as a repair (the field `repair` of its
+  `Spend`). So a journal that is asked for a payment changes no
+  controller but its own, and the refusal binds no key
+  (`a_payment_repairs_nothing_on_the_side`).
+- A repair that has the account in it is the same assembly as a
+  payment, marked as a repair. The journal of the key chain named for
+  recovery runs the repair, checks its mass and the default relay fee
+  floor, and binds a key only then. Asked for the same repair as a
+  payment, it refuses and binds no key
+  (`the_journal_assembles_a_repair_like_a_payment`).
+
+That mark is all the signing library asks for. With the mark it signs
+for any step that changes, whichever controller that is. The second
+half of `a_payment_repairs_nothing_on_the_side` shows it: the same
+transaction, asked for as a repair, is signed, every input passes, and
+the other account then stands behind a stranger's key chain. So whoever
+lets a key sign a repair has to read it step by step: which steps
+change, and what each new name is the ID of. A key chain named for
+recovery is a master key for every controller that names it.
+
+The mark says that a controller changes, not which path it takes. A
+key chain named for recovery that leaves both names as they are needs
+no mark to pay out the account's asset or to move the account
+(`the_key_chain_named_for_recovery_is_a_master_key`: no step changes
+there, the test helper sets no mark, and the signing library signs).
+
+The journal's own limits are not lifted by any of this. Never restore
+an old copy of a journal and never run two: either can sign twice with
+one key. A transaction that never confirms uses up its key. A repair
+that is signed and then loses against a payment is such a transaction,
+and so is a payment that loses against a repair. That follows from the
+rule of the UTXO set and is not run here. See
+[kaa-controller-ots's `docs/wallet.md`](../ots/docs/wallet.md).
+
+### A key chain at every level
+
+![Three levels, each a recoverable controller that names the controller of a key chain to spend and the level below to recover. The last level names a placeholder. Beside them, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2. One signature covers each whole transaction, and only the controller of the key chain checks a signature.](docs/images/repair.svg)
+
+All in `signed_chain.rs`. Three levels are chained. Level 1 is the one
+the account names. Each level names a key chain of its own for spending
+and the level below for recovery, and level 3 names the placeholder.
+
+- **Level 2 repairs level 1.** Five inputs: the account, level 1 on its
+  recovery path, level 2 on its spend path, the controller of key chain
+  2 and an asset. Key chain 2 signs the whole transaction. Level 1
+  comes back naming a fresh key chain, which then pays
+  (`a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above`).
+- **A level is opened only by the level below it, and that one only by
+  its own key chain.** Key chain 2 without level 2 among the inputs
+  does not open level 1: the signature is good, and level 1 refuses.
+  Level 2 beside key chain 3 lets level 1 pass and refuses itself
+  (`a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_own_key_chain`).
+- **Level 3 repairs levels 1 and 2 in one transaction**, under one
+  signature of key chain 3. Six inputs. Both fresh key chains work
+  afterwards: the first pays, and the second repairs level 1 once more
+  (`the_last_level_repairs_every_level_above_it_in_one_transaction`).
+- **Level 2 is repaired without the account in the transaction.** Level
+  3 stands at input 0 on its spend path, level 2 at input 1 on its
+  recovery path, the controller of key chain 3 at input 2, and an
+  ordinary coin pays the fee. The signed message names the covenant ID
+  of whatever stands at input 0, and here that is level 3
+  (`a_lower_level_is_repaired_without_the_account`). This transaction
+  is built by hand and signed with a key held in memory, because the
+  signing library starts a transaction at an account. So no journal
+  runs such a repair before it binds a key.
+
+Every key chain of a lower level is a key to the account, like a key
+chain named for recovery itself. No test here pays out an account's
+asset through a lower level with a real key chain. `chain.rs` shows it
+with the fixture in place of every key: see
+[docs/security.md](docs/security.md).
+
+### What a level and a repair cost
+
+`what_a_repair_costs` in `signed_chain.rs` prints the sizes below with
+`--nocapture`, and the walkthrough prints them with the fee and the
+relay fee floor. The table is the walkthrough's output. Transaction
+bytes are the estimated serialized size. The fee is 0.05 KAS each time.
+
+| Transaction | Inputs | Outputs | Bytes | Relay fee floor (sompi) | Script units of each input, in order |
+| --- | ---: | ---: | ---: | ---: | --- |
+| A payment of one asset by an account that names the key chain directly | 3 | 4 | 10,524 | 2,104,800 | `[1594, 192218, 192]` |
+| The same payment behind one level | 4 | 5 | 10,930 | 2,186,000 | `[1594, 758, 195803, 192]` |
+| Level 2 repairs level 1 | 5 | 5 | 11,350 | 2,270,000 | `[1594, 2356, 758, 197281, 192]` |
+| Level 3 repairs levels 1 and 2 | 6 | 6 | 11,822 | 2,364,400 | `[1594, 2356, 2356, 758, 201746, 192]` |
+
+One level adds 406 bytes to a payment: one input and one output, and a
+script that checks no signature. That is the number
+`what_the_controller_costs` in `chain.rs` measures with the fixture.
+A level runs 758 script units on its spend path and 2356 on its
+recovery path. Nearly everything else is the controller that signs.
+Its script is 7,604 bytes, and its script units differ from one
+signature to the next: the test prints 195850 for the payment behind
+one level, and the walkthrough 195803.
+
+The test asserts the four byte counts. The relay fee floors are those
+of the walkthrough, where the account and every controller hold 20 KAS.
+In the tests they hold 2 KAS, and the test prints no floor.
+
+### The walkthrough
+
+`cargo run --example chain` goes through eight steps with a signing
+journal for every key chain and prints what each one shows
+([`examples/`](examples/README.md)). Every key in it is a public demo
+value, and nothing is submitted anywhere.
+
+1. **Compile the framework, the recoverable controller and an endpoint
+   that signs.** The account is 155 bytes and the asset 59
+   (kaa-account), the recoverable controller 257 and the placeholder
+   109 (this package), the one-time-signature controller 7,604
+   (kaa-controller-ots). Neither library depends on the other.
+2. **An account that names a key chain directly.** A payment of 10 KAS
+   has 3 inputs and 4 outputs and is 10,524 bytes: the account, the
+   controller that signs, and the asset. Nothing stands between the
+   account and its key chain. If that journal is lost, so is the
+   account.
+3. **Open three levels of recovery.** Level 1 names key chain 1 to
+   spend and level 2 to recover. Level 2 names key chain 2 and level 3.
+   Level 3 names key chain 3 and a placeholder that refuses everything.
+   Level 1 names the key chain the account already has. Nothing of the
+   account has moved yet.
+4. **Key chain 1 signs the account over to level 1.** 3 inputs, 3
+   outputs, 10,472 bytes. The account names level 1 now. Its ID stayed,
+   and so did its address.
+5. **Pay through level 1.** 4 inputs, 5 outputs, 10,930 bytes: the same
+   payment with one more input and output, level 1 on its spend path,
+   which checks no signature. That level adds 406 bytes to the payment.
+   Key chain 1 cannot take the account back out: its journal runs that
+   transaction and refuses. No key was used for it.
+6. **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.**
+   The spend has to say that it is a repair. Asked for it as a payment,
+   the journal refuses. 5 inputs, 5 outputs, 11,350 bytes: the account,
+   level 1 on its recovery path, level 2 on its spend path, key chain
+   2, the asset. Key chain 2 signed all of it. Its journal ran the
+   repair in the script engine before it bound a key. If the lost
+   journal turns up and is asked to pay, it runs the payment and
+   refuses. The fresh key chain pays 10 KAS from the same account and
+   the same address: 4 inputs, 5 outputs, 10,930 bytes.
+7. **Key chains 1 and 2 are both lost. Level 3 repairs both levels in
+   one transaction.** 6 inputs, 6 outputs, 11,822 bytes: the account,
+   levels 1 and 2 on their recovery paths, level 3 on its spend path,
+   key chain 3, the asset. Level 2 among the inputs is all that level
+   1's recovery path asks for, so one signature repairs both.
+8. **Nothing repairs the last level.** Level 3 takes its recovery path
+   beside the placeholder it names. Its own script passes. The
+   placeholder is refused by the script engine. One refused input makes
+   the transaction invalid. If key chain 3 is lost, level 3 stays as it
+   is.
+
+Every transaction the example signs passes in the script engine under
+the budget committed for each input. Step 8 is built by hand and runs
+with no limit. All of it is local execution. See
+[docs/security.md](docs/security.md) for what is and is not
+established.
+
+## What the tests establish, and what they do not
+
+64 tests in six files. Every transaction in them runs in Rusty Kaspa's
+script engine with covenant rules on. [`tests/README.md`](tests/README.md)
+describes the files and how a refusal is checked.
+
+| File | Tests | What it establishes |
+| --- | ---: | --- |
+| [`paths.rs`](tests/paths.rs) | 23 | The two paths of one recoverable controller, the placeholder, and what the script does not refuse. |
+| [`chain.rs`](tests/chain.rs) | 9 | Three levels, the repairs above, where a controller stands, and what the controller costs. |
+| [`necessity.rs`](tests/necessity.rs) | 7 | Each of the nine `require`s of the script removed in a compiled copy, with the transaction the shipped script refuses and the copy accepts. |
+| [`generated.rs`](tests/generated.rs) | 3 | The checked-in Silverscript is current, each app holds one actor with the expected entries, and the scripts have the recorded sizes. |
+| [`signed_paths.rs`](tests/signed_paths.rs) | 17 | The two paths with a key chain in each slot: what the two scripts enforce together, an account that moves behind a recoverable controller, and what the two libraries check. |
+| [`signed_chain.rs`](tests/signed_chain.rs) | 5 | Three levels with a key chain at every level, the repairs, and what a repair costs. |
+
+The first four establish what the recoverable controller's script
+enforces by itself. Wherever a slot names a live output in them, that
+output is the fixture, the placeholder or a recoverable controller. So
+anybody can build every transaction. The last two establish what that
+script and one signature scheme enforce together, for the transactions
+they run.
+
+What they do not establish:
+
+- **Acceptance by a node.** No node, no mempool and no relay is
+  exercised. In the first four files every input runs with no limit on
+  script units and no mass is computed. In the last two the signing
+  library commits a compute budget for each input of a transaction it
+  assembles, and its journal checks the mass limits and the default
+  relay fee floor before it binds a key. That is the library's own
+  arithmetic, not a node's.
+- **Anything about the signature scheme itself, or about any other.**
+  None lives here. The last two files take the one-time-signature
+  controller as it is. No recovery scheme but a second key chain is
+  tested.
+- **That no other transaction gets through.** The tests are concrete
+  transactions, not a proof.
+- **That only one of a payment and a repair confirms.** Each passes the
+  script engine and both spend the controller's one output
+  (`a_payment_and_a_recovery_spend_the_same_controller_output` in
+  `paths.rs`, `a_payment_signed_before_a_repair_is_void_after_it` in
+  `signed_paths.rs`). That an output is spent once is the rule of the
+  UTXO set.
+- **That the index rule guards nothing but the layout.** No transaction
+  was found in which anybody gains without it
+  (`the_index_rules_fix_one_layout_and_guard_nothing_else` in
+  `necessity.rs`). That is a list of attempts.
+- **A repair without the account, signed through a journal.** The one
+  such repair with a real key chain is built by hand
+  (`a_lower_level_is_repaired_without_the_account` in
+  `signed_chain.rs`).
+- **Chains of more than three levels, a recoverable controller in a
+  spend slot, tokens, and several accounts that name one recoverable
+  controller.** No test here covers them. kaa-controller-ots moves a
+  token from behind a step in its
+  [`tests/path.rs`](../ots/tests/path.rs). That step
+  is a fixture, not a recoverable controller.
+
+The tests also record what the script accepts and a reader might not
+expect. A repair may install the controller's own covenant ID in a slot,
+which opens that path to anybody
+(`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
+in `paths.rs`). Only the library refuses that: it makes no step of such
+a repair (`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
+`signed_paths.rs`). A repair may install the account's own covenant ID
+as the spend name, which opens the account to anybody, and here the
+library makes the step
+(`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
+in `paths.rs`). A repair may install one output in both slots
+(`the_script_takes_one_output_for_both_slots_and_the_library_opens_no_such_controller`
+in `paths.rs`). It may install a name that no output carries, which
+closes that path
+(`without_the_zero_rules_a_recovery_installs_zero_and_that_path_opens_for_nothing`
+in `necessity.rs`). Neither the script nor a library looks at what a
+name leads to. [docs/security.md](docs/security.md) has the full list.
+
+## What was measured
+
+`what_the_controller_costs` in `chain.rs` prints these and fails if one
+of them changes. Transaction bytes are the estimated serialized size.
+Every spend controller and every recovery controller in them is the
+fixture, whose witness is 76 bytes. So the totals say nothing about an
+account behind a controller that verifies a signature. No mass is given:
+a transaction built by hand commits no compute budget. The same
+transactions with a key chain in the slots are in
+[What a level and a repair cost](#what-a-level-and-a-repair-cost).
+
+| What | Bytes |
+| --- | ---: |
+| Script of the recoverable controller | 257 |
+| Script of the placeholder | 109 |
+| Witness of the recoverable controller on its spend path | 265 |
+| Witness of the recoverable controller on its recovery path | 331 |
+| A payment of one asset through the controller, 4 inputs | 1224 |
+| The same payment by an account that names the fixture directly, 3 inputs | 818 |
+| A repair beside the fixture, without the account, 3 inputs | 955 |
+| The second level repairs the first, beside the account, 5 inputs | 1697 |
+| The third level repairs the second and the first, beside the account, 6 inputs | 2169 |
+| The third level repairs the second, without the account, 4 inputs | 1361 |
+
+The controller adds 406 bytes to a payment, and one more level adds 472
+bytes to a repair.
+
+## Try it
+
+This package is one of three in the kaa workspace. The
+[root README](../../README.md) says how to get the upstream submodules
+and lists the pinned versions. The contracts are written in
+[Argent](https://github.com/argent-lang/argent), and the tests compile
+them through this crate when they run.
+
+The library depends on Argent and on kaa-account. kaa-controller-ots is
+a dev-dependency: only the tests and the example use it, and the
+library knows no endpoint that signs. It brings kaspa-ots-chain with
+it, whose verifier its contract imports. Cargo reads the manifest of a
+dev-dependency for every command, so the library alone does not build
+either when the kaspa-ots-chain submodule is missing.
+
+From this folder:
+
+```sh
+cargo test                                           # everything, 64 tests
+cargo test --test necessity                          # one file
+cargo test --test chain -- --nocapture               # prints the sizes it measures, with the fixture
+cargo test --test signed_chain -- --nocapture        # prints the sizes with a key chain at every level
+cargo test --test generated -- --nocapture           # prints the two script sizes
+KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/generated/
+cargo run --example chain                            # the walkthrough above
+```
+
+The first build takes several minutes: it compiles Rusty Kaspa's script
+engine. The four test files with the fixture run in seconds. The two
+that sign take longer. Every key and coin in the tests and in the
+example is a public test value, and nothing is submitted anywhere.
+
+The [root README](../../README.md#pinned-versions) has the pinned
+versions for the whole workspace. The generated Silverscript of both
+scripts is checked in under [`contracts/generated/`](contracts/README.md),
+and a test fails if it is not what the pinned compiler produces.
+
+## Package layout
+
+| Folder | What is in it |
+| --- | --- |
+| [`contracts/`](contracts/README.md) | The two scripts, `recoverable.ag` and `closed.ag`, and their generated Silverscript. |
+| [`src/`](src/README.md) | The Rust crate: the two scripts' outputs, their witnesses, their openings, the check of an opening, and the controller as a step for the library of whatever signs. |
+| [`tests/`](tests/README.md) | The two paths, chains of recoveries, each rule removed, and the generated files, with a fixture in the slots. The two paths and a chain again with a real signature scheme in the slots. `tests/contracts/open.ag` is a test fixture: a controller that checks nothing. |
+| [`examples/`](examples/README.md) | `chain.rs`, the walkthrough: an account that names a key chain directly moves behind three levels and is repaired by them. |
+| [`docs/`](docs/README.md) | The script rule by rule, the security properties, and the figures. |
+
+## Related packages
+
+| Package | What it is |
+| --- | --- |
+| [`kaa-account`](../../account/README.md) | The framework: the account and the asset. Its [guide for type authors](../../account/docs/types.md) says what a controller owes and what endpoints and steps are. It holds `Step`, the one type the two controller libraries share. |
+| [`kaa-controller-ots`](../ots/README.md) | A one-time-signature controller: an endpoint that signs the whole transaction. An account names it directly, or it stands behind a recoverable controller. It does not build on this package. This package takes it as a dev-dependency for its tests and its example. |

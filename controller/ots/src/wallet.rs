@@ -1,0 +1,487 @@
+//! A local signing journal for one chain of one-time keys.
+//!
+//! A covenant lets an output be spent once, but nothing on chain stops its
+//! key from signing two different transactions before either confirms. Two
+//! signatures under one key can expose enough chain values to forge a
+//! third. This file is the only thing that prevents it, so every rule here
+//! fails closed.
+//!
+//! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked
+//! file, a guard table and one preallocated record per key, a keyed tag
+//! over each, and a synced reservation before a signature leaves the
+//! process. Two things differ. The record holds the exact signed message
+//! and points at the stored plan, so an interrupted payment can be rebuilt.
+//! And [`Wallet::authorize`] runs the transaction in the script engine
+//! before it binds the key.
+//!
+//! One file is one chain, and a chain stands behind one controller. The
+//! journal does not know which one that is. It signs for whichever spend
+//! presents its next guard, so give a chain's head to one controller
+//! only.
+//!
+//! # What is guaranteed
+//!
+//! On one local filesystem that honors file locks and durable writes, with
+//! one copy of the file:
+//!
+//! * One message per key. A signature is returned only after a record that
+//!   binds its key to the exact message has been written and `sync_all` has
+//!   returned. A bound key never signs another message. Asking again for
+//!   the same message returns the identical signature. No function frees a
+//!   record.
+//! * No key for a transaction that did not run. [`Wallet::authorize`]
+//!   checks the plan, signs in memory, and runs the complete transaction
+//!   in the script engine under its committed budgets, the mass limits and
+//!   the default relay fee floor. Only then is the key bound and the
+//!   signature returned. A spend that fails
+//!   any of that leaves the key free, and the signature made for it is
+//!   dropped without leaving the process.
+//! * Chain order. A key signs only after the key before it has signed. The
+//!   guard a key opens comes to exist on chain through its predecessor's
+//!   signature alone, so a request that skips ahead describes a
+//!   controller that cannot be live.
+//! * Fail closed. A record that does not verify under the file's keyed tag
+//!   never signs again, whatever it held. A damaged header or guard table
+//!   refuses to open.
+//!
+//! # What is not
+//!
+//! WARNING: never restore an older copy of this file, and never run a
+//! second writable copy of it. A copy taken before a signature has no
+//! memory of that signature and will sign another message with the same
+//! key. A local file cannot detect either, and it does not solve
+//! filesystem rollback or synchronization between devices.
+//!
+//! * The master secret is stored unencrypted, and is not wiped from memory.
+//!   Anyone who can read the file derives every key. On Unix the file is
+//!   created with mode 0600. Encrypt and control access at the storage
+//!   layer.
+//! * The engine runs against the UTXO entries the caller supplies. Nothing
+//!   here talks to a node, so the journal cannot know that an input exists
+//!   or is unspent. A key bound to a transaction that never confirms is
+//!   used up, and the chain stops there: there is no skip branch, as in
+//!   kaspa-ots-chain. The fee of a signed transaction cannot be raised:
+//!   not by signing again, and not by anybody else, because the signature
+//!   covers the whole transaction.
+//! * Only the last key of a chain can install the head of another chain:
+//!   the controller's script takes a foreign guard from no other key. The
+//!   journal checks that the replacement is nonzero and not a guard of its
+//!   own. It cannot check that a fresh journal for it exists, is unused and
+//!   is yours. A wrong replacement locks the controller for good.
+//! * A crash while a record is being written can leave that slot damaged.
+//!   No signature was released for it, and none ever will be. If it was
+//!   the next key, the controller's guard waits for a key that never
+//!   signs, and no later key fits that guard: the chain is stuck.
+//! * A stuck chain is stuck for good when the account names this
+//!   controller directly: nothing else can spend the account. An account
+//!   that names a recoverable controller (kaa-controller-recoverable)
+//!   with this controller for its spend path has a second way: whatever
+//!   that controller names for its recovery path replaces this one, and
+//!   the account and its address stay.
+
+use std::{
+    fs::{File, OpenOptions, TryLockError},
+    io::{Read, Seek, SeekFrom, Write},
+    path::Path,
+};
+
+use kaspa_consensus_core::tx::Transaction;
+use kaspa_ots_chain::ots::{Signature, SigningKey, link};
+
+use crate::{
+    Result, Word,
+    message::{MESSAGE_BYTES, MessageBytes, SpendMessage},
+    scripts::OtsKit,
+    spend::Spend,
+};
+
+const MAGIC: &[u8; 8] = b"KOAWLT01";
+// Every derivation is keyed BLAKE3 under the file's master, with a domain
+// that names this protocol version. The slot domain also takes the slot
+// number, so no two keys of a chain, and no two versions, share a seed.
+const SLOT_DOMAIN: &[u8] = b"KOA1/wallet/slot";
+const TABLE_DOMAIN: &[u8] = b"KOA1/wallet/table";
+const RECORD_DOMAIN: &[u8] = b"KOA1/wallet/record";
+const PLAN_DOMAIN: &[u8] = b"KOA1/wallet/plan";
+/// Magic, slot count, master, guard table tag.
+const HEADER_BYTES: u64 = 8 + 4 + 32 + 32;
+/// Free or bound, the signed message, where its plan is stored and how long
+/// that is.
+const RECORD_BODY: usize = 1 + MESSAGE_BYTES + 8 + 4;
+const RECORD_BYTES: usize = RECORD_BODY + 32;
+const ZERO: Word = [0; 32];
+pub const MAX_SLOTS: u32 = 4096;
+/// Stored plans are public spend descriptions. This bound only stops a
+/// damaged length field from causing a huge allocation.
+const MAX_PLAN_BYTES: u32 = 1 << 20;
+
+const BOUND: &str = "slot already bound to a different message";
+const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
+
+fn keyed(master: &Word, domain: &[u8], parts: &[&[u8]]) -> Word {
+    let mut hasher = blake3::Hasher::new_keyed(master);
+    hasher.update(domain);
+    for part in parts {
+        hasher.update(part);
+    }
+    *hasher.finalize().as_bytes()
+}
+
+fn slot_key(master: &Word, slot: u32) -> SigningKey {
+    SigningKey::from_seed(keyed(master, SLOT_DOMAIN, &[&slot.to_le_bytes()]))
+}
+
+fn table_tag(master: &Word, count: u32, table: &[u8]) -> Word {
+    keyed(master, TABLE_DOMAIN, &[MAGIC, &count.to_le_bytes(), table])
+}
+
+/// What a slot is bound to once its signature may have left the process.
+#[derive(Clone, PartialEq, Eq)]
+struct Binding {
+    message: MessageBytes,
+    plan_offset: u64,
+    plan_len: u32,
+}
+
+fn record(master: &Word, slot: u32, binding: Option<&Binding>) -> [u8; RECORD_BYTES] {
+    let mut out = [0; RECORD_BYTES];
+    if let Some(binding) = binding {
+        out[0] = 1;
+        out[1..1 + MESSAGE_BYTES].copy_from_slice(&binding.message);
+        let at = 1 + MESSAGE_BYTES;
+        out[at..at + 8].copy_from_slice(&binding.plan_offset.to_le_bytes());
+        out[at + 8..at + 12].copy_from_slice(&binding.plan_len.to_le_bytes());
+    }
+    let tag = keyed(master, RECORD_DOMAIN, &[&slot.to_le_bytes(), &out[..RECORD_BODY]]);
+    out[RECORD_BODY..].copy_from_slice(&tag);
+    out
+}
+
+/// Where a guard sits in the chain and whether its key is already committed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotStatus {
+    /// Slots count down from the head. Slot 1 holds the last key.
+    pub slot: u32,
+    /// A signature for this slot may exist outside the wallet.
+    pub bound: bool,
+    /// The last key of the chain. It can only install a replacement.
+    pub terminal: bool,
+}
+
+/// A released signature and the transaction it was proven against.
+#[derive(Clone, Debug)]
+pub struct Authorized {
+    pub signature: Signature,
+    pub transaction: Transaction,
+}
+
+pub struct Wallet {
+    file: File,
+    master: Word,
+    guards: Vec<Word>,
+}
+
+/// The public part only: the master and what derives from it stay out.
+impl std::fmt::Debug for Wallet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Wallet").field("slots", &self.guards.len()).finish_non_exhaustive()
+    }
+}
+
+impl Wallet {
+    /// Create a wallet with a fresh random master and `slots` one-time keys.
+    /// Refuses to overwrite an existing file.
+    pub fn create(path: &Path, slots: u32) -> Result<Self> {
+        let mut master = ZERO;
+        getrandom::getrandom(&mut master).map_err(|error| format!("operating system random source: {error}"))?;
+        Self::create_with_master(path, slots, master)
+    }
+
+    /// Create a wallet from a caller-supplied master. For reproducible demos
+    /// and tests only: a master known to anyone else protects nothing.
+    pub fn create_with_master(path: &Path, slots: u32, master: Word) -> Result<Self> {
+        if !(1..=MAX_SLOTS).contains(&slots) {
+            return Err(format!("slot count must be between 1 and {MAX_SLOTS}").into());
+        }
+        // kaspa-ots-chain's chain: the last key commits to a zero
+        // predecessor, every other key to the guard that follows it.
+        let mut table = Vec::with_capacity(slots as usize * 32);
+        let mut guard = ZERO;
+        for slot in 1..=slots {
+            guard = link(guard, slot_key(&master, slot).public_key());
+            table.extend_from_slice(&guard);
+        }
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path)?;
+        file.lock()?;
+        file.write_all(MAGIC)?;
+        file.write_all(&slots.to_le_bytes())?;
+        file.write_all(&master)?;
+        file.write_all(&table_tag(&master, slots, &table))?;
+        file.write_all(&table)?;
+        for slot in 1..=slots {
+            file.write_all(&record(&master, slot, None))?;
+        }
+        file.sync_all()?;
+        #[cfg(unix)]
+        {
+            let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            File::open(parent)?.sync_all()?;
+        }
+        let guards = table.as_chunks::<32>().0.to_vec();
+        Ok(Self { file, master, guards })
+    }
+
+    /// Open and exclusively lock a wallet, waiting for another signer to
+    /// finish. The lock is held until the value is dropped, across every
+    /// read, reservation and signature.
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = OpenOptions::new().read(true).write(true).open(path)?;
+        file.lock()?;
+        Self::read(file)
+    }
+
+    /// As [`Wallet::open`], but refuse at once while another signer holds
+    /// the file.
+    pub fn try_open(path: &Path) -> Result<Self> {
+        let file = OpenOptions::new().read(true).write(true).open(path)?;
+        match file.try_lock() {
+            Ok(()) => Self::read(file),
+            Err(TryLockError::WouldBlock) => Err("wallet is locked by another signer".into()),
+            Err(TryLockError::Error(error)) => Err(error.into()),
+        }
+    }
+
+    fn read(mut file: File) -> Result<Self> {
+        let mut magic = [0; 8];
+        file.read_exact(&mut magic)?;
+        if &magic != MAGIC {
+            return Err("unrecognized wallet file".into());
+        }
+        let mut count = [0; 4];
+        file.read_exact(&mut count)?;
+        let count = u32::from_le_bytes(count);
+        if !(1..=MAX_SLOTS).contains(&count) {
+            return Err("damaged wallet header".into());
+        }
+        // Stored plans follow the fixed part, so the file may be longer.
+        let fixed = HEADER_BYTES + u64::from(count) * (32 + RECORD_BYTES as u64);
+        if file.metadata()?.len() < fixed {
+            return Err("incomplete or damaged wallet".into());
+        }
+        let mut master = ZERO;
+        let mut tag = ZERO;
+        let mut table = vec![0; count as usize * 32];
+        file.read_exact(&mut master)?;
+        file.read_exact(&mut tag)?;
+        file.read_exact(&mut table)?;
+        if tag != table_tag(&master, count, &table) {
+            return Err("damaged wallet guard table".into());
+        }
+        let guards = table.as_chunks::<32>().0.to_vec();
+        Ok(Self { file, master, guards })
+    }
+
+    /// The guard to open a controller with, or to install at another
+    /// chain's last key.
+    pub fn head(&self) -> Word {
+        *self.guards.last().expect("a wallet has at least one slot")
+    }
+
+    pub fn slots(&self) -> u32 {
+        self.guards.len() as u32
+    }
+
+    fn slot(&self, guard: Word) -> Result<u32> {
+        self.guards
+            .iter()
+            .position(|known| *known == guard)
+            .map(|index| index as u32 + 1)
+            .ok_or_else(|| "this wallet holds no key for the current guard".into())
+    }
+
+    fn predecessor(&self, slot: u32) -> Word {
+        if slot == 1 { ZERO } else { self.guards[slot as usize - 2] }
+    }
+
+    fn offset(&self, slot: u32) -> u64 {
+        HEADER_BYTES + 32 * self.guards.len() as u64 + u64::from(slot - 1) * RECORD_BYTES as u64
+    }
+
+    fn fixed_bytes(&self) -> u64 {
+        self.offset(self.slots() + 1)
+    }
+
+    fn binding(&mut self, slot: u32) -> Result<Option<Binding>> {
+        self.file.seek(SeekFrom::Start(self.offset(slot)))?;
+        let mut stored = [0; RECORD_BYTES];
+        self.file.read_exact(&mut stored)?;
+        let damaged = || -> Box<dyn std::error::Error> { "damaged reservation; this slot cannot sign".into() };
+        let binding = match stored[0] {
+            0 => None,
+            1 => {
+                let at = 1 + MESSAGE_BYTES;
+                Some(Binding {
+                    message: stored[1..at].try_into()?,
+                    plan_offset: u64::from_le_bytes(stored[at..at + 8].try_into()?),
+                    plan_len: u32::from_le_bytes(stored[at + 8..at + 12].try_into()?),
+                })
+            }
+            _ => return Err(damaged()),
+        };
+        // Recomputing the whole record also rejects a free slot with stray bytes.
+        if stored != record(&self.master, slot, binding.as_ref()) {
+            return Err(damaged());
+        }
+        Ok(binding)
+    }
+
+    /// Bind `slot` to `message` durably, or confirm it is already bound to
+    /// exactly that message. Returns only after the binding is synced.
+    fn reserve(&mut self, slot: u32, message: &MessageBytes, plan: &[u8]) -> Result<()> {
+        match self.binding(slot)? {
+            Some(bound) if bound.message != *message => return Err(BOUND.into()),
+            Some(_) => {}
+            None => {
+                let plan_len = u32::try_from(plan.len()).ok().filter(|len| *len <= MAX_PLAN_BYTES).ok_or("plan too large")?;
+                // The plan goes to the end of the file first. A crash here
+                // leaves unreferenced bytes and a free slot.
+                let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_bytes());
+                self.file.seek(SeekFrom::Start(plan_offset))?;
+                self.file.write_all(plan)?;
+                self.file.write_all(&keyed(&self.master, PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]))?;
+                self.file.sync_all()?;
+                let binding = Binding { message: *message, plan_offset, plan_len };
+                self.file.seek(SeekFrom::Start(self.offset(slot)))?;
+                self.file.write_all(&record(&self.master, slot, Some(&binding)))?;
+            }
+        }
+        // An earlier process may have died after writing and before syncing.
+        // Make even a matching record durable before any secret is exposed.
+        self.file.sync_all()?;
+        Ok(())
+    }
+
+    /// Report the slot for `guard`, defaulting to the head.
+    pub fn status(&mut self, guard: Option<Word>) -> Result<SlotStatus> {
+        let slot = self.slot(guard.unwrap_or(self.head()))?;
+        Ok(SlotStatus { slot, bound: self.binding(slot)?.is_some(), terminal: slot == 1 })
+    }
+
+    /// The `previous` word of a spend by the key that opens `guard`: the
+    /// guard the controller holds afterwards.
+    ///
+    /// With no `replacement` that is the commitment to the next key of this
+    /// chain. The last key has no next key and needs a replacement: the
+    /// head of a fresh wallet for another chain. No other key can install
+    /// one, because the controller's script accepts a guard from
+    /// outside the chain from the last key only.
+    pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
+        match (self.slot(guard)?, replacement) {
+            (1, None) => Err("the last key of a chain must install a replacement".into()),
+            (1, Some(head)) if head == ZERO || self.guards.contains(&head) => Err(NOT_NEW.into()),
+            (1, Some(head)) => Ok(head),
+            (_, Some(_)) => Err("only the last key of a chain can install a replacement".into()),
+            (slot, None) => Ok(self.predecessor(slot)),
+        }
+    }
+
+    /// The only successor a key may sign: the next guard of its own chain,
+    /// or for the last key a guard this wallet has never held. Reinstalling
+    /// one of this wallet's guards would ask a key to sign twice.
+    fn check_successor(&self, slot: u32, previous: Word) -> Result<()> {
+        if slot == 1 {
+            if previous == ZERO || self.guards.contains(&previous) {
+                return Err(NOT_NEW.into());
+            }
+        } else if previous != self.predecessor(slot) {
+            return Err("successor is not this chain's next guard; only the last key can install another".into());
+        }
+        Ok(())
+    }
+
+    /// Whether the key before `slot` has signed. Until it has, no
+    /// controller can hold the guard that `slot` opens.
+    fn check_order(&mut self, slot: u32) -> Result<()> {
+        if slot < self.slots() && self.binding(slot + 1)?.is_none() {
+            return Err("an earlier key of this chain has not signed yet".into());
+        }
+        Ok(())
+    }
+
+    fn key(&self, slot: u32, guard: Word) -> Result<SigningKey> {
+        let key = slot_key(&self.master, slot);
+        if link(self.predecessor(slot), key.public_key()) != guard {
+            return Err("signing implementation does not match this wallet's guard".into());
+        }
+        Ok(key)
+    }
+
+    /// Reserve the key for `message.guard` and sign the message. `plan` is
+    /// stored beside the reservation and returned by [`Wallet::pending`].
+    ///
+    /// Signing the same message again returns the same signature. Any other
+    /// message for a bound key is refused.
+    ///
+    /// This binds a key without running any transaction. A message whose
+    /// transaction can never confirm uses the key up all the same. Prefer
+    /// [`Wallet::authorize`].
+    pub fn sign(&mut self, message: &SpendMessage, plan: &[u8]) -> Result<Signature> {
+        let slot = self.slot(message.guard)?;
+        self.check_successor(slot, message.previous)?;
+        let bytes = message.bytes()?;
+        self.check_order(slot)?;
+        let key = self.key(slot, message.guard)?;
+        self.reserve(slot, &bytes, plan)?;
+        Ok(key.sign_v2(&bytes))
+    }
+
+    /// Sign `spend` and return the executed transaction.
+    ///
+    /// The signature is first produced in memory and the complete
+    /// transaction is run through the script engine, its mass limits and
+    /// the default relay fee floor. Only then is the key bound and the
+    /// signature returned. A spend that could never confirm for a reason
+    /// visible here leaves the key free.
+    pub fn authorize(&mut self, kit: &OtsKit<'_>, spend: &Spend) -> Result<Authorized> {
+        let message = spend.message(kit)?;
+        let slot = self.slot(message.guard)?;
+        self.check_successor(slot, message.previous)?;
+        let bytes = message.bytes()?;
+        if self.binding(slot)?.is_some_and(|bound| bound.message != bytes) {
+            return Err(BOUND.into());
+        }
+        self.check_order(slot)?;
+        let key = self.key(slot, message.guard)?;
+        let signature = key.sign_v2(&bytes);
+        let transaction = spend.prove(kit, &signature)?;
+        self.reserve(slot, &bytes, &serde_json::to_vec(spend)?)?;
+        Ok(Authorized { signature, transaction })
+    }
+
+    /// The plan stored when the key for `guard` was bound, if it is bound.
+    /// Use it to rebuild and rebroadcast an interrupted payment.
+    pub fn pending(&mut self, guard: Word) -> Result<Option<Vec<u8>>> {
+        let slot = self.slot(guard)?;
+        let Some(binding) = self.binding(slot)? else {
+            return Ok(None);
+        };
+        if binding.plan_len > MAX_PLAN_BYTES || binding.plan_offset < self.fixed_bytes() {
+            return Err("damaged plan reference".into());
+        }
+        let mut stored = vec![0; binding.plan_len as usize + 32];
+        self.file.seek(SeekFrom::Start(binding.plan_offset))?;
+        self.file.read_exact(&mut stored).map_err(|_| "stored plan is incomplete")?;
+        let (plan, tag) = stored.split_at(binding.plan_len as usize);
+        if tag != keyed(&self.master, PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]) {
+            return Err("stored plan is damaged; supply the original spend to retry".into());
+        }
+        Ok(Some(plan.to_vec()))
+    }
+}

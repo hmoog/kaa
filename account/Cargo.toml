@@ -1,0 +1,25 @@
+[package]
+name = "kaa-account"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Experimental account abstraction framework for Kaspa covenants: an account that names its controller"
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace = true
+argent-runtime.workspace = true
+kaspa-addresses.workspace = true
+kaspa-consensus-core.workspace = true
+kaspa-txscript.workspace = true
+kaspa-txscript-errors.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+silverscript-abi.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+# Test keys only: the token fixtures need a key holder's public key.
+secp256k1.workspace = true
+tempfile.workspace = true

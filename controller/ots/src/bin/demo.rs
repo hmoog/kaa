@@ -1,0 +1,412 @@
+//! A walkthrough of an account that names a one-time-signature
+//! controller directly: open the controller and the account, receive,
+//! pay, receive and pay KCC-20 tokens, and hand the account to another
+//! key chain.
+//!
+//! Everything runs offline in Rusty Kaspa's script engine. No transaction is
+//! submitted anywhere. The journals are created in a temporary directory
+//! from public demo masters: these keys protect nothing.
+//!
+//! The token is the KCC-20 reference implementation's public-mint program,
+//! read from the `kcc20-reference` checkout under `upstream/`.
+//!
+//! The same controller behind a controller with a recovery path, and a
+//! chain of such controllers, is walked through in
+//! `controller/recoverable/examples/chain.rs`.
+
+use std::path::Path;
+
+use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
+use kaa_account::{
+    Framework, Prefix,
+    genesis::verify_account_genesis,
+    vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
+};
+use kaa_controller_ots::{
+    Account, AccountState, Coin, OtsController, OtsKit, OtsState, Output, Result, Scripts, Spend, Wallet, Word,
+    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    verify_ots_controller_genesis,
+};
+use kaspa_consensus_core::{
+    Hash,
+    hashing::sighash_type::SIG_HASH_ALL,
+    sign::sign_input,
+    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
+};
+
+const KAS: u64 = 100_000_000;
+/// What the account and its controller each hold. See
+/// docs/measurements.md for why this is not smaller.
+const RESERVE: u64 = 20 * KAS;
+const FEE: u64 = 5_000_000;
+/// Public demo masters. Never use a master anyone else knows.
+const FIRST_MASTER: Word = [0x11; 32];
+const SECOND_MASTER: Word = [0x22; 32];
+
+/// The x-only public key of the secp256k1 generator. Anyone can sign for
+/// it. It stands for every ordinary wallet in this walkthrough.
+fn ordinary_key() -> Word {
+    hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
+        .expect("a hex constant")
+        .try_into()
+        .expect("32 bytes")
+}
+
+/// The script of that key: anyone can spend it.
+fn ordinary_script() -> ScriptPublicKey {
+    let mut script = vec![0x20];
+    script.extend(ordinary_key());
+    script.push(0xac);
+    ScriptPublicKey::from_vec(0, script)
+}
+
+fn funding(tag: u8, value: u64) -> Coin {
+    Coin {
+        outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), 0),
+        utxo: UtxoEntry::new(value, ordinary_script(), 1, false, None),
+    }
+}
+
+/// The secret of the generator key: the number one.
+fn generator_secret() -> [u8; 32] {
+    let mut secret = [0; 32];
+    secret[31] = 1;
+    secret
+}
+
+fn generator_signs(tx: &MutableTransaction<Transaction>, index: usize) -> Vec<u8> {
+    sign_input(&tx.as_verifiable(), index, &generator_secret(), SIG_HASH_ALL)
+}
+
+fn ordinary_unlock() -> InputSigScript<'static> {
+    InputSigScript::with_transaction(generator_signs)
+}
+
+fn kas(sompi: u64) -> String {
+    let text = format!("{}.{:08}", sompi / KAS, sompi % KAS);
+    format!("{} KAS", text.trim_end_matches('0').trim_end_matches('.'))
+}
+
+fn short(word: &[u8]) -> String {
+    format!("{}..", hex::encode(&word[..6]))
+}
+
+fn step(number: usize, title: &str) {
+    println!("\n{number}. {title}");
+}
+
+fn open_ots_controller(kit: &OtsKit<'_>, tag: u8, guard: Word) -> Result<OtsController> {
+    let state = OtsState { guard };
+    let tx = kit.ots_controller_genesis(&funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    verify_ots_controller_genesis(&tx, kit, &state)
+}
+
+/// An ordinary payment of `value` to the account's address.
+fn deposit(kit: &OtsKit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
+    let coin = funding(tag, value + FEE);
+    let context =
+        TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(kit.asset_script(account)?, None, value);
+    let mut tx = kit.build(&context)?;
+    commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
+    execute(&tx, std::slice::from_ref(&coin.utxo))?;
+    Coin::from_output(&tx, 0)
+}
+
+/// What a token output carries in KAS. See docs/measurements.md for why
+/// this is not smaller.
+const TOKEN_SOMPI: u64 = 20 * KAS;
+
+/// `amount` tokens owned by the ordinary key, closed to borrowed receive.
+fn key_held(amount: u64) -> TokenState {
+    TokenState {
+        amount,
+        owner: ordinary_key(),
+        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
+        borrow_scheme: kcc20::BORROW_DISABLED,
+        borrow_guard: [0; 32],
+        extension_commitment: [0; 32],
+    }
+}
+
+/// Launch a token of the reference program and mint 500 to the ordinary
+/// key. The minter is public: it asks nobody.
+fn mint_to_ordinary_key(kit: &OtsKit<'_>, token: &Token) -> Result<TokenCoin> {
+    let app = token.actor().split("::").next().unwrap_or_default();
+    let (minter, seed) = (format!("{app}::PublicMint"), format!("{app}::TokenSeed"));
+    let allowance = |remaining: i64| {
+        state! { remaining: remaining, mint_amount: 1_000_000i64, owner: ordinary_key(), extension_commitment: [0u8; 32] }
+    };
+    let coin = funding(0xa1, 2 * KAS + FEE);
+    let launch = TxContext::new()
+        .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
+        .actor_genesis_output(0, "launch::token", minter.as_str(), allowance(21_000_000), KAS)
+        .actor_genesis_output(
+            0,
+            "launch::token",
+            seed.as_str(),
+            state! { owner: ordinary_key(), extension_commitment: [0u8; 32] },
+            KAS,
+        );
+    let launched = Coin::from_output(&kit.build(&launch)?, 0)?;
+    let token_id = launched.utxo.covenant_id.ok_or("the minter carries a covenant ID")?;
+
+    let state = key_held(500);
+    let coin = funding(0xa2, TOKEN_SOMPI + FEE);
+    let binding = CovenantBinding::new(0, token_id);
+    let mint = TxContext::new()
+        .actor_input(
+            minter.as_str(),
+            allowance(21_000_000),
+            EntryCall::new("mint").args(args![state.artifact()?]),
+            launched.outpoint,
+            launched.utxo.clone(),
+            0,
+        )
+        .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
+        .actor_output(minter.as_str(), allowance(21_000_000 - 500), binding, launched.utxo.amount)
+        .actor_output(token.actor(), state.artifact()?, binding, TOKEN_SOMPI);
+    let tx = kit.build(&mint)?;
+    execute(&tx, &[launched.utxo, coin.utxo])?;
+    Ok(TokenCoin { coin: Coin::from_output(&tx, 1)?, state })
+}
+
+/// An ordinary KCC-20 transfer: the ordinary key signs `from` over to `to`.
+fn key_transfer(kit: &OtsKit<'_>, token: &Token, from: &TokenCoin, to: TokenState) -> Result<(Transaction, Vec<UtxoEntry>)> {
+    let coin = funding(0xa3, KAS + FEE);
+    let next = vec![to.artifact()?];
+    let call = EntryCall::new("transfer").args_with(|tx, index| {
+        // The path byte, then the signature and its type without the push.
+        let mut witness = vec![kcc20::PATH_NORMAL];
+        witness.extend_from_slice(&generator_signs(tx, index)[1..]);
+        args![next.clone(), witness]
+    });
+    let context = TxContext::new()
+        .actor_input(token.actor(), from.state.artifact()?, call, from.coin.outpoint, from.coin.utxo.clone(), 0)
+        .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
+        .actor_output(token.actor(), to.artifact()?, CovenantBinding::new(0, from.token_id()?), from.coin.utxo.amount)
+        .output(ordinary_script(), None, KAS);
+    let mut tx = kit.build(&context)?;
+    let entries = vec![from.coin.utxo.clone(), coin.utxo];
+    commit_storage_mass(&mut tx, &entries)?;
+    execute(&tx, &entries)?;
+    Ok((tx, entries))
+}
+
+/// Whether `after` is `before` again: the same script, value and covenant.
+fn as_it_was(before: &Coin, after: &Coin) -> bool {
+    let (before, after) = (&before.utxo, &after.utxo);
+    before.script_public_key == after.script_public_key && before.amount == after.amount && before.covenant_id == after.covenant_id
+}
+
+fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
+    let measured = Measurement::take(tx, entries)?;
+    println!(
+        "   {} inputs, {} outputs, {} bytes, fee {}, relay floor {} sompi",
+        measured.inputs,
+        measured.outputs,
+        measured.estimated_tx_bytes,
+        kas(measured.fee_sompi),
+        measured.relay_fee_floor_sompi
+    );
+    println!("   every input passed in the script engine under its committed budget: {:?} units", measured.script_units);
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    println!("kaa-controller-ots walkthrough. Offline, public demo keys, nothing is submitted.");
+    let work = tempfile::tempdir()?;
+
+    step(1, "Compile the framework and the one-time-signature controller");
+    let framework = Framework::compile(&work.path().join("build"))?;
+    let ots = Scripts::compile(&work.path().join("build"))?;
+    // The token program is somebody else's. Its source is compiled here and
+    // taken only if the result is the program its checkout publishes.
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
+    let token = Token::rebuild(
+        &reference.join("fixtures/public-mint/kcc20.json"),
+        &reference.join("contracts/public_mint.ag"),
+        &work.path().join("token"),
+    )
+    .map_err(|error| format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display()))?;
+    let kit = ots.kit_holding(&framework, &[], &[&token])?;
+    for (name, bytes) in framework.script_bytes() {
+        println!("   {name}: {bytes} bytes (kaa-account)");
+    }
+    println!("   OtsController: {} bytes (this package)", ots.script_bytes()?);
+
+    step(2, "Create a signing journal with six one-time keys");
+    let mut wallet = Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
+    println!("   head guard {}", short(&wallet.head()));
+    println!("   The journal binds each key to one message before a signature leaves it.");
+
+    step(3, "Open a one-time-signature controller that holds the head guard, and verify it");
+    let signer = open_ots_controller(&kit, 0x41, wallet.head())?;
+    println!("   controller ID {}", short(&signer.id.as_bytes()));
+    println!("   It verifies the one-time signatures. It names nobody: it is an endpoint.");
+
+    step(4, "Open the account that names the controller, and verify it");
+    let state = AccountState::naming(signer.id);
+    let opening = kit.account_genesis(&funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    let account: Account = verify_account_genesis(&opening, &kit, signer.id)?;
+    let address = kit.asset_address(account.id, Prefix::Testnet)?;
+    println!("   account ID {}", short(&account.id.as_bytes()));
+    println!("   receive address {address}");
+    println!("   The address is derived from the account ID alone. The account holds no key.");
+    println!("   It names the controller itself, so the key chain decides everything the account does.");
+
+    step(5, "Two ordinary wallets pay the address");
+    let first = deposit(&kit, account.id, 0x71, 100 * KAS)?;
+    let second = deposit(&kit, account.id, 0x72, 50 * KAS)?;
+    println!("   {} and {} arrive as two assets.", kas(first.utxo.amount), kas(second.utxo.amount));
+    println!("   Neither payment touched the account or its controller.");
+
+    step(6, "Pay 120 KAS out of both assets with one signature");
+    let plan = Spend {
+        account: account.clone(),
+        path: vec![],
+        repair: false,
+        signer: signer.clone(),
+        next_controller: None,
+        previous: wallet.previous(signer.state.guard, None)?,
+        assets: vec![first, second],
+        outputs: vec![Output::unbound(120 * KAS, ordinary_script()), Output::unbound(30 * KAS - FEE, kit.asset_script(account.id)?)],
+        transfers: vec![],
+        lock_time: 0,
+    };
+    let authorized = wallet.authorize(&kit, &plan)?;
+    let payment = authorized.transaction;
+    show(&payment, &plan.entries())?;
+    println!("   The signature covers all {} inputs and all {} outputs.", payment.inputs.len(), payment.outputs.len());
+    let again = wallet.authorize(&kit, &plan)?;
+    println!("   Asked again for the same spend, the journal returns the same signature: {}", again.signature == authorized.signature);
+    let mut other = plan.clone();
+    other.outputs[0].value -= KAS;
+    other.outputs[1].value += KAS;
+    println!("   Asked for a different spend with the same key, it refuses: {}", wallet.authorize(&kit, &other).is_err());
+
+    let mut tampered = payment.clone();
+    tampered.outputs[plan.first_free()].value -= 1;
+    tampered.finalize();
+    let refused = execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    println!("   One sompi taken from the payee in the signed transaction: the controller refuses: {refused}");
+
+    let (next_account, next_signer) = plan.successors(&payment)?;
+    // Each check compares the output in the transaction with the script
+    // of the state it is said to hold.
+    next_account.check(&kit)?;
+    next_signer.check_named_by(&kit, &next_account)?;
+    println!("   Two outputs come back. Output 0 is the account as it was: {}", as_it_was(&account.coin, &next_account.coin));
+    println!(
+        "   Output 1 is the controller, one key on: its guard {} became {}",
+        short(&signer.state.guard),
+        short(&next_signer.state.guard)
+    );
+    let (account, signer) = (next_account, next_signer);
+    let change = Coin::from_output(&payment, plan.first_free() as u32 + 1)?;
+
+    step(7, "A token holder pays 500 KCC-20 tokens to the account ID");
+    let senders = mint_to_ordinary_key(&kit, &token)?;
+    let by_id = TokenState::held_by(account.id, 500, [0; 32]);
+    let (sent, entries) = key_transfer(&kit, &token, &senders, by_id)?;
+    show(&sent, &entries)?;
+    println!("   The token output's owner is the account ID itself: {}", by_id.owner == account.id.as_bytes());
+    println!("   The address above is that ID in the form a KAS output can carry. A token output carries the ID.");
+    println!("   An ordinary KCC-20 transfer. It touched neither the account nor its controller.");
+    let tokens = TokenCoin { coin: Coin::from_output(&sent, 0)?, state: by_id };
+
+    step(8, "Pay 300 tokens and 5 KAS with one signature");
+    let kept = TokenState::held_by(account.id, 200, [0; 32]);
+    // 5 KAS of the asset go to the payee and the rest comes back, less the
+    // fee. The KAS in the token output that came in is split between the
+    // two token outputs that replace it.
+    let back = change.utxo.amount - 5 * KAS - FEE;
+    let plan = Spend {
+        account: account.clone(),
+        path: vec![],
+        repair: false,
+        signer: signer.clone(),
+        next_controller: None,
+        previous: wallet.previous(signer.state.guard, None)?,
+        assets: vec![change],
+        outputs: vec![Output::unbound(5 * KAS, ordinary_script()), Output::unbound(back, kit.asset_script(account.id)?)],
+        transfers: vec![Transfer {
+            inputs: vec![tokens],
+            outputs: vec![
+                TokenOutput { state: key_held(300), value: TOKEN_SOMPI / 2 },
+                TokenOutput { state: kept, value: TOKEN_SOMPI / 2 },
+            ],
+        }],
+        lock_time: 0,
+    };
+    let authorized = wallet.authorize(&kit, &plan)?;
+    let paid = authorized.transaction;
+    show(&paid, &plan.entries())?;
+    println!("   The token verifies no signature. It asks for the account among the inputs, as an asset does.");
+    // The token outputs follow the payee and the change.
+    let to_payee = plan.first_free() + plan.outputs.len();
+    let mut tampered = paid.clone();
+    tampered.outputs[to_payee].script_public_key = token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
+    tampered.finalize();
+    let refused = execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    println!("   The 300 tokens sent to another key in the signed transaction: the controller refuses: {refused}");
+    let (account, signer) = plan.successors(&paid)?;
+    let change = Coin::from_output(&paid, plan.first_free() as u32 + 1)?;
+
+    step(9, "Hand the account to a second key chain with one signature");
+    let mut second_wallet = Wallet::create_with_master(&work.path().join("second.wallet"), 4, SECOND_MASTER)?;
+    let second_signer = open_ots_controller(&kit, 0xb1, second_wallet.head())?;
+    println!("   second controller ID {}", short(&second_signer.id.as_bytes()));
+    let plan = Spend {
+        account: account.clone(),
+        path: vec![],
+        repair: false,
+        signer: signer.clone(),
+        next_controller: Some(second_signer.id),
+        previous: wallet.previous(signer.state.guard, None)?,
+        assets: vec![change.clone()],
+        outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.asset_script(account.id)?)],
+        transfers: vec![],
+        lock_time: 0,
+    };
+    let handed = wallet.authorize(&kit, &plan)?.transaction;
+    show(&handed, &plan.entries())?;
+    let (moved, left_behind) = plan.successors(&handed)?;
+    second_signer.check_named_by(&kit, &moved)?;
+    println!("   The account names the second controller now. Its ID stayed: {}", moved.id == account.id);
+    println!("   Its address stayed: {}", kit.asset_address(moved.id, Prefix::Testnet)? == address);
+    println!("   Nothing but the first key chain had a say: an account that names this controller belongs to its keys.");
+    let change = Coin::from_output(&handed, plan.first_free() as u32)?;
+    let pay = |signer: &OtsController, previous: Word| -> Result<Spend> {
+        Ok(Spend {
+            account: moved.clone(),
+            path: vec![],
+            repair: false,
+            signer: signer.clone(),
+            next_controller: None,
+            previous,
+            assets: vec![change.clone()],
+            outputs: vec![
+                Output::unbound(KAS, ordinary_script()),
+                Output::unbound(change.utxo.amount - KAS - FEE, kit.asset_script(moved.id)?),
+            ],
+            transfers: vec![],
+            lock_time: 0,
+        })
+    };
+    let late = pay(&left_behind, wallet.previous(left_behind.state.guard, None)?)?;
+    let Err(refusal) = wallet.authorize(&kit, &late) else {
+        return Err("the first key chain still signed for the account".into());
+    };
+    println!("   The first chain has keys left. Asked to pay from the account, its journal refuses: {refusal}");
+    println!("   No key was used for that: {}", !wallet.status(Some(left_behind.state.guard))?.bound);
+    let plan = pay(&second_signer, second_wallet.previous(second_signer.state.guard, None)?)?;
+    let paid = second_wallet.authorize(&kit, &plan)?.transaction;
+    show(&paid, &plan.entries())?;
+    println!("   The second chain pays 1 KAS from the same account.");
+
+    println!("\nA stopped key chain is the end of an account that names its controller directly: nothing else can spend it.");
+    println!("kaa-controller-recoverable puts a controller with a recovery path between the account and this one.");
+    println!("Its examples/chain.rs walks through that, with this controller at every level.");
+    println!("\nShown here by local execution only. See docs/security.md for what is and is not established.");
+    Ok(())
+}

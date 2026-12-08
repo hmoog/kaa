@@ -1,0 +1,327 @@
+//! The asset: what the receive script and the address scheme give.
+//!
+//! Every controller here is of the open test type, which checks nothing.
+//! So whatever keeps an asset in place below is the asset's script and the
+//! account's, and nothing else. The last test is the other side: what the
+//! two scripts leave to the type.
+
+mod common;
+
+use argent_runtime::state;
+use common::*;
+use kaa_account::{Account, AccountState, Coin, Output, framework::ASSET};
+use kaspa_addresses::{Prefix, Version};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{TransactionOutput, UtxoEntry},
+};
+use kaspa_txscript::pay_to_address_script;
+
+/// An output that pays `value` to somebody who is not in the test.
+fn taken(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, other_script())
+}
+
+#[test]
+fn the_receive_address_depends_on_the_account_id_alone() {
+    let kit = kit();
+    let (account, first) = open_account(&kit, 0x11);
+    let script = kit.asset_script(account.id).unwrap();
+    let address = kit.asset_address(account.id, Prefix::Testnet).unwrap();
+
+    // The address is the P2SH address of the script. Any wallet can pay it.
+    assert_eq!(address.version, Version::ScriptHash);
+    assert_eq!(address.prefix, Prefix::Testnet);
+    assert_eq!(pay_to_address_script(&address), script);
+    // The network changes how the address is spelled, and not the script.
+    let mainnet = kit.asset_address(account.id, Prefix::Mainnet).unwrap();
+    assert_ne!(mainnet.to_string(), address.to_string());
+    assert_eq!(pay_to_address_script(&mainnet), script);
+
+    // Two accounts have two addresses, even when both name one controller.
+    let sibling = open_account_naming(&kit, 0x12, first.id);
+    assert_eq!(sibling.state, account.state);
+    assert_ne!(kit.asset_script(sibling.id).unwrap(), script);
+    assert_ne!(kit.asset_address(sibling.id, Prefix::Testnet).unwrap(), address);
+
+    // No type is in the script. A kit that knows no type derives the same.
+    let bare = framework().kit(&[]).unwrap();
+    assert_eq!(bare.asset_script(account.id).unwrap(), script);
+
+    // The account is pointed at another controller. Its script changes and
+    // its ID does not, so its address does not.
+    let before = deposit(&kit, account.id, 0x13, 5 * KAS);
+    let second = open_controller(&kit, 0x14);
+    let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
+    assert_accepted(&tx, &entries);
+    let moved = account.successor(&AccountState::naming(second.id), &tx).unwrap();
+    assert_eq!(moved.id, account.id);
+    assert_ne!(moved.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
+    assert_eq!(kit.asset_address(moved.id, Prefix::Testnet).unwrap(), address);
+
+    // What was paid before the move and what is paid after sit at one
+    // script, and leave together beside the moved account.
+    let after = deposit(&kit, moved.id, 0x15, 3 * KAS);
+    assert_eq!(after.utxo.script_public_key, before.utxo.script_public_key);
+    let (tx, entries) = spend(&kit, &moved, &second, None, &[before, after], &[pay(8 * KAS - FEE)]);
+    assert_accepted(&tx, &entries);
+
+    // Zero is no account's ID. The library gives it no script and no
+    // address.
+    assert!(kit.asset_script(Hash::default()).is_err());
+    assert!(kit.asset_address(Hash::default(), Prefix::Testnet).is_err());
+    assert!(kit.check_assets(Hash::default(), &[]).is_err());
+    // The script itself can be built for zero, past the library. A coin
+    // paid there is not released by an ordinary coin, whose covenant ID
+    // reads as zero, and not by an account.
+    let nowhere = kit.actor_script(ASSET, state! { account_id: [0u8; 32] }).unwrap();
+    let nobody = Coin { outpoint: ordinary_coin(0x16, 0).outpoint, utxo: UtxoEntry::new(5 * KAS, nowhere, 0, false, None) };
+    let stuck = Extra::asset(&kit, Hash::default(), nobody);
+    let (tx, entries) = raw(&[Extra::ordinary(ordinary_coin(0x17, KAS)), stuck.clone()], &[taken(6 * KAS - FEE)]);
+    assert_rejected(&tx, &entries, 1);
+    let (mut inputs, outputs) = honest(&kit, &moved, &second, &[], &[taken(5 * KAS - FEE)]);
+    inputs.push(stuck);
+    let (tx, entries) = raw(&inputs, &outputs);
+    assert_rejected(&tx, &entries, 2);
+}
+
+#[test]
+fn a_deposit_is_an_ordinary_payment() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x21);
+
+    // The payer needs the address and nothing else: no contract, no kit,
+    // nothing from the account's owner.
+    let address = kit.asset_address(account.id, Prefix::Testnet).unwrap();
+    let payer = ordinary_coin(0x22, 5 * KAS + FEE);
+    let (tx, entries) = raw(&[Extra::ordinary(payer.clone())], &[TransactionOutput::new(5 * KAS, pay_to_address_script(&address))]);
+    assert_accepted(&tx, &entries);
+
+    // One ordinary input, signed by the payer. The account has no key, and
+    // none was used.
+    assert_eq!(tx.inputs.len(), 1);
+    assert_eq!(tx.inputs[0].previous_outpoint, payer.outpoint);
+    assert_eq!(entries[0].script_public_key, ordinary_script());
+    assert_eq!(entries[0].covenant_id, None);
+    // One output, which belongs to no covenant.
+    assert_eq!(tx.outputs.len(), 1);
+    assert_eq!(tx.outputs[0].covenant, None);
+    // Neither the account nor the controller is spent. Both are where they
+    // were, and a deposit never waits for either.
+    for untouched in [&account.coin, &controller.coin] {
+        assert!(tx.inputs.iter().all(|input| input.previous_outpoint != untouched.outpoint));
+    }
+
+    // What the payment made is an asset of the account.
+    let asset = Coin::from_output(&tx, 0).unwrap();
+    assert_eq!(asset.utxo.covenant_id, None);
+    kit.check_assets(account.id, std::slice::from_ref(&asset)).unwrap();
+    // The fixture the other tests deposit with makes the same output.
+    assert_eq!(deposit_tx(&kit, account.id, 0x22, 5 * KAS).0.outputs, tx.outputs);
+
+    // It leaves beside the account, which was not asked when it came.
+    let (tx, entries) = spend(&kit, &account, &controller, None, &[asset], &[pay(5 * KAS - FEE)]);
+    assert_accepted(&tx, &entries);
+}
+
+#[test]
+fn an_asset_is_spent_only_beside_its_account() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x31);
+    let asset = deposit(&kit, account.id, 0x32, 5 * KAS);
+    let held = Extra::asset(&kit, account.id, asset.clone());
+
+    // Alone.
+    let (tx, entries) = raw(std::slice::from_ref(&held), &[taken(5 * KAS - FEE)]);
+    assert_rejected(&tx, &entries, 0);
+
+    // Beside an ordinary coin, in front of it or behind it.
+    let coin = Extra::ordinary(ordinary_coin(0x33, KAS));
+    let (tx, entries) = raw(&[coin.clone(), held.clone()], &[taken(6 * KAS - FEE)]);
+    assert_passes(&tx, &entries, 0);
+    assert_rejected(&tx, &entries, 1);
+    let (tx, entries) = raw(&[held.clone(), coin], &[taken(6 * KAS - FEE)]);
+    assert_rejected(&tx, &entries, 0);
+
+    // Beside the controller its account names, without the account. The
+    // controller has no objection: it is of the open type. The asset asks
+    // for the account, and not for whatever the account follows.
+    let (tx, entries) =
+        raw(&[Extra::controller(&controller), held.clone()], &[controller_output(&kit, &controller, 0), taken(5 * KAS - FEE)]);
+    assert_passes(&tx, &entries, 0);
+    assert_rejected(&tx, &entries, 1);
+
+    // Beside a coin that holds the account's script and is not the account.
+    // Anybody can pay to that script. The asset asks for the ID, which a
+    // payment cannot put on a coin, and such a coin cannot be spent anyway.
+    let copy = Account {
+        coin: Coin {
+            outpoint: ordinary_coin(0x34, 0).outpoint,
+            utxo: UtxoEntry::new(RESERVE, account.coin.utxo.script_public_key.clone(), 0, false, None),
+        },
+        ..account.clone()
+    };
+    let (tx, entries) = raw(
+        &[Extra::account(&kit, &copy, copy.state.controller), Extra::controller(&controller), held.clone()],
+        &[
+            TransactionOutput::new(RESERVE, copy.coin.utxo.script_public_key.clone()),
+            controller_output(&kit, &controller, 1),
+            taken(5 * KAS - FEE),
+        ],
+    );
+    assert_rejected(&tx, &entries, 0);
+    assert_rejected(&tx, &entries, 2);
+
+    // Beside another account, in a transaction that is complete without
+    // it: the other account, its controller and its own asset. All three
+    // pass. The asset of the first account does not.
+    let (other, others) = open_account(&kit, 0x35);
+    let own = deposit(&kit, other.id, 0x36, 3 * KAS);
+    let (mut inputs, outputs) = honest(&kit, &other, &others, std::slice::from_ref(&own), &[taken(8 * KAS - FEE)]);
+    inputs.push(held.clone());
+    let (tx, entries) = raw(&inputs, &outputs);
+    for index in 0..3 {
+        assert_passes(&tx, &entries, index);
+    }
+    assert_rejected(&tx, &entries, 3);
+
+    // The same asset under the other account's witness: the receive script
+    // is the hash of one redeem script, and that one names the first
+    // account.
+    *inputs.last_mut().unwrap() = Extra::asset(&kit, other.id, asset.clone());
+    let (tx, entries) = raw(&inputs, &outputs);
+    assert_rejected(&tx, &entries, 3);
+
+    // Beside another account that names the very same controller. An asset
+    // belongs to an account, and not to a controller.
+    let sibling = open_account_naming(&kit, 0x37, controller.id);
+    let (mut inputs, outputs) = honest(&kit, &sibling, &controller, &[], &[taken(5 * KAS - FEE)]);
+    inputs.push(held);
+    let (tx, entries) = raw(&inputs, &outputs);
+    assert_passes(&tx, &entries, 0);
+    assert_passes(&tx, &entries, 1);
+    assert_rejected(&tx, &entries, 2);
+
+    // Beside its account.
+    let (tx, entries) = spend(&kit, &account, &controller, None, &[asset], &[pay(5 * KAS - FEE)]);
+    assert_accepted(&tx, &entries);
+}
+
+#[test]
+fn one_account_input_releases_many_assets_anywhere_behind_the_controller() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x41);
+    let assets: Vec<Coin> = (0..6).map(|n| deposit(&kit, account.id, 0x42 + n, u64::from(n + 1) * KAS)).collect();
+    let total = 21 * KAS;
+    assert_eq!(assets.iter().map(|asset| asset.utxo.amount).sum::<u64>(), total);
+
+    // Six deposits from six payers leave in one transaction. The account
+    // is spent once.
+    let (tx, entries) = spend(&kit, &account, &controller, None, &assets, &[pay(total - FEE)]);
+    assert_accepted(&tx, &entries);
+    assert_eq!(tx.inputs.len(), 8);
+    assert_eq!(entries.iter().filter(|entry| entry.covenant_id == Some(account.id)).count(), 1);
+
+    // An asset has no place of its own. Here ordinary coins stand between
+    // the controller and the assets, and between one asset and the next.
+    let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
+    inputs.push(Extra::ordinary(ordinary_coin(0x51, KAS)));
+    inputs.push(Extra::asset(&kit, account.id, assets[0].clone()));
+    inputs.push(Extra::ordinary(ordinary_coin(0x52, KAS)));
+    inputs.push(Extra::asset(&kit, account.id, assets[1].clone()));
+    let (tx, entries) = raw(&inputs, &outputs);
+    assert_accepted(&tx, &entries);
+
+    // Inputs 0 and 1 are taken. An asset in front of the controller, or in
+    // front of the account, still finds its account and passes. The
+    // account is what refuses: it is input 0 and its controller is input 1.
+    let asset = Extra::asset(&kit, account.id, assets[2].clone());
+    let (tx, entries) = raw(
+        &[Extra::account(&kit, &account, account.state.controller), asset.clone(), Extra::controller(&controller)],
+        &[account_output(&kit, &account, &account.state, RESERVE, 0), controller_output(&kit, &controller, 2), taken(3 * KAS - FEE)],
+    );
+    assert_passes(&tx, &entries, 1);
+    assert_rejected(&tx, &entries, 0);
+    let (tx, entries) = raw(
+        &[asset, Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[taken(3 * KAS - FEE), account_output(&kit, &account, &account.state, RESERVE, 1), controller_output(&kit, &controller, 2)],
+    );
+    assert_passes(&tx, &entries, 0);
+    assert_rejected(&tx, &entries, 1);
+}
+
+#[test]
+fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_assets() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x61);
+    let other = open_account_naming(&kit, 0x62, controller.id);
+    let asset = deposit(&kit, account.id, 0x63, 5 * KAS);
+    kit.check_assets(account.id, &[]).unwrap();
+    kit.check_assets(account.id, std::slice::from_ref(&asset)).unwrap();
+
+    // A coin of another account, even of one that names the same
+    // controller. One wrong coin refuses the list.
+    let theirs = deposit(&kit, other.id, 0x64, 5 * KAS);
+    assert!(kit.check_assets(account.id, &[asset.clone(), theirs.clone()]).is_err());
+    kit.check_assets(other.id, &[theirs]).unwrap();
+
+    // An ordinary coin, and the account itself.
+    assert!(kit.check_assets(account.id, &[ordinary_coin(0x65, KAS)]).is_err());
+    assert!(kit.check_assets(account.id, std::slice::from_ref(&account.coin)).is_err());
+
+    // The right script on a coin that carries a covenant ID. Anybody can
+    // fund one: here the asset script is the first output of a lineage of
+    // its own.
+    let funded = kit
+        .launch(&funding(0x66, 1, 5 * KAS + FEE), ordinary_unlock(), ASSET, state! { account_id: account.id.as_bytes() }, 5 * KAS, &[])
+        .unwrap();
+    let bound = Coin::from_output(&funded, 0).unwrap();
+    assert_eq!(bound.utxo.script_public_key, asset.utxo.script_public_key);
+    assert!(bound.utxo.covenant_id.is_some());
+    assert!(kit.check_assets(account.id, std::slice::from_ref(&bound)).is_err());
+    // This refusal is the library's and not the script's. The script does
+    // not look at its own covenant ID, and beside the account the coin
+    // passes. A deposit is an unbound output, and the library holds every
+    // asset to that.
+    let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
+    inputs.push(Extra::asset(&kit, account.id, bound));
+    let (tx, entries) = raw(&inputs, &outputs);
+    assert_accepted(&tx, &entries);
+}
+
+#[test]
+fn with_an_open_controller_anybody_moves_an_asset_anywhere() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x71);
+    let asset = deposit(&kit, account.id, 0x72, 5 * KAS);
+
+    // Somebody who holds no key writes this transaction: the account, its
+    // controller and the asset go in, and the asset comes out at a script
+    // of their choosing. The fee comes out of the asset too.
+    let (tx, entries) =
+        spend(&kit, &account, &controller, None, std::slice::from_ref(&asset), &[Output::unbound(5 * KAS - FEE, other_script())]);
+    assert_accepted(&tx, &entries);
+
+    // There is no signature in it. No input is an ordinary coin, and each
+    // witness is rebuilt here from public values by a function that takes
+    // no key.
+    assert_eq!(tx.inputs.len(), 3);
+    assert_eq!(tx.inputs[0].signature_script, kit.account_unlock(&account.state, account.state.controller).unwrap());
+    assert_eq!(tx.inputs[1].signature_script, controller.unlock());
+    assert_eq!(tx.inputs[2].signature_script, kit.asset_unlock(account.id).unwrap());
+
+    // The same somebody can take the account along: it comes back naming a
+    // controller of theirs.
+    let theirs = open_controller(&kit, 0x73);
+    let (tx, entries) =
+        spend(&kit, &account, &controller, Some(theirs.id), &[asset], &[Output::unbound(5 * KAS - FEE, other_script())]);
+    assert_accepted(&tx, &entries);
+
+    // This is not a defect of the account or of the asset. It is the trust
+    // statement of the framework: an account is exactly as sound as the
+    // controller it names. The asset asks for the account. The account asks
+    // for its controller. The controller here is of the open type and asks
+    // for nothing. Who may spend, what a signature covers and where an
+    // asset may go are a type's to decide, and the framework decides none
+    // of them.
+}

@@ -1,0 +1,119 @@
+# The crate
+
+`kaa-controller-ots` as a Rust library and two binaries. Nothing here
+talks to a node: callers supply outpoints and UTXO entries they have
+verified on their intended network.
+
+The crate depends on kaa-account, for the framework, on
+kaspa-ots-chain, for the signer and the verifier's source, and on
+Argent, for the compiler and its runtime. It does not
+depend on kaa-controller-recoverable and knows no step. A step
+reaches it as a `kaa_account::Step`, which the step's own crate makes.
+
+| Module | What it holds |
+| --- | --- |
+| [`lib.rs`](lib.rs) | The crate's description and its re-exports: this crate's own types, kaa-account's `Account`, `AccountState`, `Coin`, `Output`, `Result`, `Step`, `Word` and its module `kcc20`, and kaspa-ots-chain's `Signature`, `SigningKey` and `link`. |
+| [`scripts.rs`](scripts.rs) | `Scripts` compiles the one script of this package. `Scripts::kit(framework, others)` and `Scripts::kit_holding(framework, others, tokens)` make an `OtsKit`: the framework's `Kit` with this script in it, the apps of whatever steps stand in a transaction, and the token programs a wallet moves. `OtsKit` derefs to that `Kit`. `Scripts::app()` hands the compiled app to a kit that somebody else assembles. `OtsController` and `OtsState` describe the output. For it there is the witness that spends it (`ots_controller_unlock`), the transaction that opens it (`ots_controller_genesis`) and the check of that opening (`verify_ots_controller_genesis`). `OtsController::check` says whether an output is the live controller it claims to be, `check_named_by` also whether an account names it, and `successor` reads it back after a transaction it signed at a given input. |
+| [`message.rs`](message.rs) | The exact bytes a signature covers: `Effects`, `SpendMessage`, `Bounds`. Must match the contracts byte for byte. |
+| [`spend.rs`](spend.rs) | `Spend`: one transaction of an account that this controller signs, from plan to assembled and executed transaction. It holds the account, the `path` of steps between the account and the controller, the `signer`, the controller the account names afterwards (`next_controller`), the guard the signer holds afterwards (`previous`), the KAS assets it spends, its outputs, the KCC-20 transfers it makes and the lock time. |
+| [`wallet.rs`](wallet.rs) | `Wallet`: the signing journal that binds each one-time key to one message. Read [docs/wallet.md](../docs/wallet.md) before using it. |
+
+| Binary | What it does |
+| --- | --- |
+| [`bin/demo.rs`](bin/demo.rs) | `cargo run --bin demo`: a walkthrough of nine steps with journals, for an account that names the controller directly. The two openings, two deposits, a payment, tokens received and paid, and the account handed to a second key chain. |
+| [`bin/bench.rs`](bin/bench.rs) | `cargo run --bin bench`: prints the tables of [docs/measurements.md](../docs/measurements.md), for payments of an account that names the controller directly. |
+
+## The signing path
+
+```
+Spend ──check──▶ SpendMessage ──bytes──▶ 170-byte message
+                                              │
+                         kaspa-ots-chain's SigningKey::sign_v2
+                                              │
+Spend + Signature ──assemble──▶ Transaction ──prove──▶ executed in the script engine
+```
+
+The inputs of a `Spend` are the account, the path, the signing
+controller, the assets and the token inputs, in that order. The signer
+stands at input `Spend::signer_index()`, which is 1 plus the length of
+the path, and `Spend::first_free()` is one more. `Spend::successors`
+reads the account and the signer back from the transaction. The
+successor of a step is read with `Step::successor`.
+
+`Spend::check` checks what the library can see before a key is used:
+the account names the first step of the path, or the signer when the
+path is empty. Every step carries its covenant ID. No controller stands
+twice. The guard moves on. Every further input is an asset or a token
+of this account. The scripts enforce the same rules. Checking first
+gives a signer a reason instead of a failed execution
+(`the_library_refuses_what_it_can_see_is_wrong_with_a_path` in
+[`tests/path.rs`](../tests/path.rs)).
+
+`Spend::check` cannot read what a step names, because this crate does
+not know a step's type. The step's own script refuses a transaction
+without the output it names. `Wallet::authorize` runs every input in
+the script engine and binds the key only after the transaction has
+passed. `Wallet::sign` and `Spend::message` run nothing
+(`the_journal_runs_a_path_before_it_binds_a_key` in
+[`tests/path.rs`](../tests/path.rs)). Signing with a raw `SigningKey`,
+as the tests and the benchmark do, bypasses the journal and with it the
+one-time guarantee.
+
+A step's script passes wherever the output it names is among the
+inputs, whether or not the account leads to it. So a path can carry a
+controller that has nothing to do with the payment, on a path of its
+own that changes it, and every script passes. The library reads one
+thing about that: whether a step comes back under the script it has
+(`Step::changed` of kaa-account). `Spend::check` refuses a step that
+comes back changed unless the spend says `repair: true`. A spend that
+does not say so changes no controller but the one that signs, and the
+account only as `next_controller` says. With `repair: true` the library
+signs for any changed step: whoever sets it has to read which steps
+change and into what
+(`the_library_refuses_what_it_can_see_is_wrong_with_a_path` here, and
+`a_payment_repairs_nothing_on_the_side` in the sibling package's
+[`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs)).
+
+## Payments, moves and repairs are one assembly
+
+What a `Spend` does follows from its fields.
+
+- With an empty path and no `next_controller` it is a payment of an
+  account that names the signer. Both binaries and every test file but
+  [`tests/path.rs`](../tests/path.rs) use an empty path.
+- With `next_controller` it also points the account at another
+  controller. The signature covers that either way. Whether the
+  transaction passes is up to the scripts: named directly, the key
+  decides (`a_key_of_the_chain_can_move_the_account` in
+  [`tests/wallet_journal.rs`](../tests/wallet_journal.rs), demo step 9).
+- With steps in the path the signer stands behind them. A step says
+  what its controller holds afterwards. A recoverable controller on its
+  recovery path is such a step, so a repair that has the account in it
+  is the same assembly as a payment with `repair: true`, and the
+  journal runs it before it binds a key. That is shown in the sibling
+  package
+  (`the_journal_assembles_a_repair_like_a_payment` in its
+  [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs)).
+
+A transaction with no account at input 0 is no `Spend`. The parts to
+build one by hand are here: `Effects` and `SpendMessage` give the bytes
+to sign, and `ots_controller_unlock` gives the witness of the
+controller that signs. With a journal, such a message is signed by
+`Wallet::sign`, which binds the key before any script has run. See
+[docs/wallet.md](../docs/wallet.md#spends-behind-steps-and-repairs).
+
+`SpendMessage` names the controller that signs in `controller_id` and
+the covenant ID of whatever stands at input 0 in `account_id`. The
+smallest spend the library accepts has two inputs and two outputs: the
+account, the controller and their successors. `MessageError::Empty`
+refuses less (`the_smallest_spend_is_the_account_and_its_controller` in
+[`tests/spend.rs`](../tests/spend.rs)).
+
+## Tokens
+
+Tokens are not this crate's code. `kcc20` is kaa-account's module,
+re-exported: it reads a token program, lays a transfer out and checks it.
+`Spend` puts the transfer's inputs and outputs after the assets and the
+other outputs, and the signature covers them like every other input and
+output. Both binaries read the reference token from the submodule
+`upstream/kcc20-reference`.

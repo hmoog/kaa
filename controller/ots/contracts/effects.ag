@@ -1,0 +1,68 @@
+// What a signature of this controller covers: the whole transaction.
+//
+// Kaspa Script has no opcode that returns a hash of the spending
+// transaction, so the controller rebuilds one from per-field
+// introspection over a bounded layout. docs/protocol.md gives the exact
+// bytes and src/message.rs reproduces them.
+//
+// Layout enforced here: the successor stands at the output with the
+// index this controller is spent at. The controller itself may stand at
+// any input. It is an endpoint: it names nobody, so nothing here knows
+// what stands between it and the account.
+//
+// Where the others stand is fixed by their own scripts. The account is
+// input 0 and asks for the controller it names at input 1. That is this
+// controller when the account names it directly. Otherwise it is the
+// first of the controllers on the path to this one, each of which asks
+// for the next among the inputs.
+//
+// Every input is signed by outpoint and every output by value, covenant
+// ID and script, the successors like every other: the account's
+// successor script fixes which controller the account names afterwards,
+// and the successor script of a controller on the path fixes which
+// controllers that one names. The transaction has nothing the signature
+// does not cover.
+//
+// A signed output may belong to another covenant. That is how the account
+// moves what it holds under somebody else's rules, such as a token. The
+// covenant ID is part of what is signed, so nobody can add a binding to an
+// output or take one away afterwards.
+//
+// The loops are unrolled by the compiler, so the bounds are part of the
+// script.
+const int MAX_INPUTS = 16;
+const int MAX_OUTPUTS = 8;
+
+fn checked_effects(byte[32] zero) -> byte[32] {
+    require(tx.version == 1);
+    require(OpTxSubnetId() == byte[20](zero.slice(0, 20)));
+    require(OpTxGas() == 0);
+    require(OpTxPayloadLen() == 0);
+    require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+    // A loop below covers no more than its bound. The compiler checks each
+    // range too, at this revision. These lines do not rely on that: an
+    // input past a bound would be one nobody signed.
+    require(tx.inputs.length <= MAX_INPUTS);
+    require(tx.outputs.length <= MAX_OUTPUTS);
+
+    // Fixed-width records need no framing. The outpoint fixes the spent
+    // UTXO. The value is repeated so that a signer misled about an amount
+    // produces a signature the chain rejects.
+    byte[] spent = byte[]("KOA1/in");
+    for (i, 0, tx.inputs.length, MAX_INPUTS) {
+        spent = byte[](spent + tx.inputs[i].outpointTxId
+            + (tx.inputs[i].outpointIndex as byte[8])
+            + (tx.inputs[i].value as byte[8]) + OpTxInputSeq(i));
+    }
+
+    // Scripts vary in length, so each record carries its script length.
+    // The covenant ID is zero for an output that belongs to no covenant.
+    byte[] created = byte[]("KOA1/out");
+    for (j, 0, tx.outputs.length, MAX_OUTPUTS) {
+        byte[] script = tx.outputs[j].scriptPubKey;
+        created = byte[](created + (tx.outputs[j].value as byte[8]) + OpOutputCovenantId(j)
+            + (script.length as byte[8]) + script);
+    }
+
+    return blake3(byte[](byte[]("KOA1/fx") + (OpTxLockTime() as byte[8]) + blake3(spent) + blake3(created)));
+}

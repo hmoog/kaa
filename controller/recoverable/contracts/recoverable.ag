@@ -1,0 +1,86 @@
+// The recoverable controller. It holds no key: it names two controllers.
+//
+// An account names one controller and is spent only beside it. This
+// controller does the same thing one level down. It names two further
+// outputs by covenant ID and is spent only beside one of them:
+//
+//   spend      beside the spend controller, which speaks for everyday
+//              transactions. The account and this controller come back
+//              as they were.
+//   recover    beside the recovery controller, which may replace both
+//              names.
+//
+// The witness picks the path, so anybody can pick either. That gives
+// nothing away, because this script authorizes nothing. Whatever is
+// named must itself authenticate everything the transaction does:
+// co-spending shows that an output is there, not that its owner agreed to
+// this transaction.
+//
+// The two are separate outputs so that a transaction carries only the
+// script it uses. An everyday spend reveals the spend controller's
+// script and never the recovery controller's.
+//
+// Either slot takes anything that authenticates a transaction: a
+// controller that verifies a signature, the placeholder that refuses
+// (contracts/closed.ag), or another controller of this script, which
+// names the key that speaks for it and a recovery controller of its own.
+// That last case is why this script fixes no input index: two controllers
+// of this script stand in one transaction when the lower one repairs the
+// upper one.
+//
+// Layout enforced here:
+//   the successor stands at the output with the index this controller is
+//   spent at, with the same value
+// The account's own script puts the account at input 0 and output 0 and
+// its controller at input 1, so beside its account this controller is
+// input 1 and its successor output 1.
+
+state RecoverableState {
+    // The covenant ID of the spend controller.
+    cov_id spend;
+    // The covenant ID of the recovery controller.
+    cov_id recovery;
+}
+
+actor Recoverable owns RecoverableState {
+    entry spend() emits next: Recoverable {
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(spend.co_spent());
+        // Input 0 comes back as it was. With the account there, the
+        // account keeps naming this controller: whoever holds the spend
+        // key cannot take the account away from its recovery controller.
+        require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    // `next_spend` and `next_recovery` are the names this controller
+    // holds afterwards. This script does not judge them beyond zero:
+    // whoever opens this path is trusted with the account. A name that
+    // no output carries closes its path. This controller's own ID would
+    // open its path to anybody, because this controller is itself an
+    // input of its own covenant.
+    //
+    // Nothing here restricts input 0, so a recovery may also move the
+    // account to another controller. A recovery controller that is
+    // itself a controller of this script agrees through its spend path,
+    // which returns input 0 as it was. Such a recovery moves the account
+    // in a second transaction, not in the same one.
+    entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Recoverable {
+        byte[32] zero = byte[32](next_spend ^ next_spend);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(recovery.co_spent());
+        // Zero is what an output of no covenant carries for an ID. No
+        // input counts as an input of covenant zero, so a path that names
+        // zero could never be taken again.
+        require(next_spend != zero);
+        require(next_recovery != zero);
+        require(next.value == self.value);
+        RecoverableState updated = { spend: next_spend, recovery: next_recovery };
+        become next <- Recoverable(updated);
+    }
+}
+
+app KaaControllerRecoverable {
+    actor Recoverable;
+}
