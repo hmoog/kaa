@@ -37,7 +37,7 @@ and
 | The signed bytes | [src/message.rs](../src/message.rs) | The message and the commitment the script rebuilds, reproduced off chain. |
 | The assembly of a spend | [src/spend.rs](../src/spend.rs) | From a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), the controller that signs, assets and tokens. |
 | The signing journal | [src/wallet.rs](../src/wallet.rs) | One local file that binds each one-time key to one message. |
-| Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 110 tests in nine files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
+| Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 123 tests in ten files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
 
 Not implemented: a recovery path, and any limit on what the key chain
 may do. This package ships no step: the one in

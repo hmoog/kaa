@@ -1,6 +1,6 @@
 # Tests
 
-110 tests in nine files. Every transaction in them runs in Rusty Kaspa's
+123 tests in ten files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key, seed and coin is a public test value.
 
@@ -25,6 +25,7 @@ and the assets follow from input 2.
 | [`path.rs`](path.rs) | 6 | The controller behind controllers it does not know. A fixture stands between the account and the controller, once and twice. The controller signs one input further back for each, its signature covers every step, and a token moves from behind a step. The library refuses what it can see is wrong with a path, a step that comes back changed among it unless the spend says it is a repair, and the journal runs the rest in the script engine before it binds a key. |
 | [`generated.rs`](generated.rs) | 5 | The checked-in Silverscript is current, the app holds one actor with one entry, the bounds in the contract are the shipped ones, the script has the recorded size, and the verifier is kaspa-ots-chain's file, imported and unchanged. |
 | [`wallet_journal.rs`](wallet_journal.rs) | 23 | The signing journal: one message per key, crash points, damaged files, two processes, no secrets in output. A key of the chain can move the account, and nobody raises a signed fee. And what it cannot prevent or repair: a restored copy that signs twice, and a stuck chain, which is the end of an account that names the controller directly. |
+| [`engine_hash.rs`](engine_hash.rs) | 13 | An experiment, not the shipped script. The fixture [`contracts/engine_hash.ag`](contracts/engine_hash.ag) is a copy of the controller that signs the engine's own signing hash of the transaction in the place of the commitment `effects.ag` builds in loops. A signature by a public helper key, checked with `OpCheckSig` against the engine's hash and with `OpCheckSigFromStack` against a value in the witness, ties the two together. The reference payment passes. A transaction changed after signing is refused with the old witness, with a fresh helper signature, and with the new hash in the witness. A copy without either helper check accepts one of these. The hash leaves out the amounts of the other inputs. Spends past the shipped bounds pass. `measured_beside_the_shipped_controller` prints sizes and mass beside the shipped controller with `-- --nocapture`. Its outputs hold the benchmark's 20 KAS, so that the shipped rows are the benchmark's. |
 
 `generated.rs` runs no transaction. It compares files, sizes and
 sources.

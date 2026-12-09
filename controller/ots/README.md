@@ -220,7 +220,7 @@ or contract reads a file of it.
 From this folder:
 
 ```sh
-cargo test                       # 110 tests
+cargo test                       # 123 tests
 cargo run --bin demo             # the walkthrough below
 cargo run --bin bench            # the tables of docs/measurements.md
 ```

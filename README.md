@@ -77,14 +77,14 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 224 tests
+cargo test --workspace                                # 237 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 51 tests
-in `account/`, 110 in `controller/ots/` and 63 in
+in `account/`, 123 in `controller/ots/` and 63 in
 `controller/recoverable/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
