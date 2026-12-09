@@ -179,6 +179,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, assets: usize, payees: usize
         outputs,
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     })
 }
 
@@ -365,6 +366,7 @@ fn token_spend(
         outputs: change,
         transfers: vec![Transfer { inputs, outputs }],
         lock_time: 0,
+        beside: vec![],
     };
     Ok((opened, plan))
 }

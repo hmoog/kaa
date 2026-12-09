@@ -44,7 +44,7 @@ mod keys;
 
 use common::*;
 use kaa_account::{Account, Coin, Controller, Step};
-use kaa_controller_ots::{OtsState, Spend, Wallet};
+use kaa_controller_ots::{Beside, OtsState, Spend, Wallet};
 use kaa_controller_recoverable::{Recoverable, RecoverableState};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
 use keys::*;
@@ -152,18 +152,21 @@ fn another_key_chain_does_not_open_the_spend_path() {
     // asset to themselves. Their signature is good for their own
     // controller. The account's recoverable controller does not name it.
     //
-    // The signing library has no check of its own against this. It does
-    // not know a step's type, so it cannot read what a step names. The
-    // step's own script does, and the library runs every script when it
-    // assembles, so it does not hand out this transaction either.
+    // The signing library refuses to sign it: the step says which
+    // controller it asks for, and that one is not in the spend. A step
+    // that does not say so is refused by its own script, and the library
+    // runs every script when it assembles, so it does not hand out this
+    // transaction either.
     let scene = pair(0x12);
     let kits = &scene.kits;
     let stranger = Keys::open(kits, 0xa0);
     let plan = scene.paying(&stranger, vec![agreeing(kits, &scene.controller)]);
-    plan.check(&kits.ots).unwrap();
+    assert_eq!(plan.check(&kits.ots).unwrap_err().to_string(), "the step at input 1 asks for a controller this spend does not hold");
+    let silent = Spend { path: vec![Step { asks_for: None, ..plan.path[0].clone() }], ..plan.clone() };
+    silent.check(&kits.ots).unwrap();
+    assert!(silent.assemble(&kits.ots, &stranger.signature(kits, &silent)).is_err());
     let (tx, entries) = stranger.signed_unrun(kits, &plan);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-    assert!(plan.assemble(&kits.ots, &stranger.signature(kits, &plan)).is_err());
 }
 
 #[test]
@@ -537,9 +540,11 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_control
 
 #[test]
 fn a_step_is_made_only_of_a_controller_that_is_what_it_says() {
-    // The signing library takes a step as it is given: it cannot read
-    // one. So this package's library makes a step only of a
-    // controller that is the live output it claims to be.
+    // The signing library takes a step as it is given, and reads only
+    // what the step says of itself. So this package's library makes a
+    // step only of a controller that is the live output it claims to be,
+    // and no repair whose names could not open its paths for their
+    // controllers alone.
     fn refusal<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
         match result {
             Ok(_) => panic!("not refused"),
@@ -564,22 +569,68 @@ fn a_step_is_made_only_of_a_controller_that_is_what_it_says() {
         assert_eq!(refusal(wrong.recovery_step(&kits.rec, &controller.state)), why);
     }
 
-    // What it is, it hands out. A repair's names are not judged: the
-    // library makes the step for the controller's own ID, for zero and
-    // for one output in both slots, as the script accepts each of them.
-    // Whoever signs the repair vouches for what they lead to.
-    agreeing(kits, controller);
-    let zero = kaspa_consensus_core::Hash::default();
+    // The script would accept the controller's own ID as a name, and
+    // that path would then be open to anybody.
     for next in [
-        RecoverableState { spend: other.id(), ..controller.state },
         RecoverableState { spend: controller.id, ..controller.state },
         RecoverableState { recovery: controller.id, ..controller.state },
-        RecoverableState { spend: zero, ..controller.state },
-        RecoverableState { recovery: zero, ..controller.state },
-        RecoverableState { spend: other.id(), recovery: other.id() },
     ] {
-        repaired(kits, controller, &next);
+        assert_eq!(refusal(controller.recovery_step(&kits.rec, &next)), "a recoverable controller does not name itself");
     }
+
+    // Nor a repair whose names could not be two controllers: a zero
+    // name, which no output carries, or one output for both slots.
+    let zero = kaspa_consensus_core::Hash::default();
+    for next in [RecoverableState { spend: zero, ..controller.state }, RecoverableState { recovery: zero, ..controller.state }] {
+        assert_eq!(refusal(controller.recovery_step(&kits.rec, &next)), "a recoverable controller names two nonzero covenant IDs");
+    }
+    let one_for_both = RecoverableState { spend: other.id(), recovery: other.id() };
+    assert_eq!(
+        refusal(controller.recovery_step(&kits.rec, &one_for_both)),
+        "the spend controller and the recovery controller are two outputs"
+    );
+
+    // What it is, it hands out.
+    agreeing(kits, controller);
+    repaired(kits, controller, &RecoverableState { spend: other.id(), ..controller.state });
+}
+
+#[test]
+fn a_repair_that_names_an_account_of_the_spend_is_refused() {
+    // Shows: `recovery_step` makes a step that installs the account's ID,
+    // as it does not know which account the controller serves. The spend
+    // knows, and the signing library refuses to sign a step that comes
+    // back naming an account of the spend: a path that names the account
+    // asks for nothing but the account, which every payment holds. Signed
+    // by hand past the library, every input passes
+    // (`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
+    // in paths.rs shows what follows).
+    let scene = pair(0x1a);
+    let kits = &scene.kits;
+    let named = RecoverableState { spend: scene.account.id, ..scene.controller.state };
+    let plan = scene.keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &named)]);
+    let refusal = plan.message(&kits.ots).unwrap_err().to_string();
+    assert_eq!(refusal, "the step at input 1 comes back naming an account of the spend");
+    let (tx, entries) = scene.rescue.signed_unrun(kits, &plan);
+    assert_accepted(&tx, &entries);
+}
+
+#[test]
+fn a_way_that_goes_round_in_a_circle_is_refused() {
+    // Shows: the signing library follows each step to the controller it
+    // says it asks for. Two steps that say they ask for each other lead
+    // no account to the signing controller, and the library says so. No
+    // recoverable controller hands out such steps; a caller who writes
+    // them does.
+    let scene = pair(0x1b);
+    let kits = &scene.kits;
+    let twin = recoverable(kits, 0xbb, scene.spending.id(), scene.rescue.id());
+    let path = vec![
+        Step { asks_for: Some(twin.id), ..agreeing(kits, &scene.controller) },
+        Step { asks_for: Some(scene.controller.id), ..agreeing(kits, &twin) },
+    ];
+    let refusal = scene.paying(&scene.spending, path).message(&kits.ots).unwrap_err().to_string();
+    assert_eq!(refusal, "the way from an account to the signing controller goes round in a circle");
 }
 
 // ---------------------------------------------------------------------------
@@ -597,10 +648,12 @@ fn journal(kits: &Kits, directory: &std::path::Path, tag: u8) -> (Wallet, kaa_co
 #[test]
 fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // A one-time key is gone once it has signed. The signing library
-    // cannot read what a step names, so its journal signs in memory, runs
-    // every input of the assembled transaction and binds the key only if
-    // all of them pass. A path that does not lead to the journal's
-    // controller costs no key.
+    // reads what a step says it asks for, and refuses a step that asks
+    // for a controller the spend does not hold. What a step does not say,
+    // the library cannot read, so its journal signs in memory, runs every
+    // input of the assembled transaction and binds the key only if all of
+    // them pass. A path that does not lead to the journal's controller
+    // costs no key.
     let kits = kits();
     let directory = tempfile::tempdir().unwrap();
     let (mut wallet, signer) = journal(&kits, directory.path(), 0x50);
@@ -620,6 +673,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         outputs: vec![paid_out(10 * KAS - FEE)],
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     };
     let free = |wallet: &mut Wallet| !wallet.status(None).unwrap().bound;
     let refusal = |wallet: &mut Wallet, spend: &Spend| match wallet.authorize(&kits.ots, spend) {
@@ -644,18 +698,17 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     );
     assert!(free(&mut wallet));
 
-    // What only a script can see, the scripts refuse before the key is
-    // bound: the recovery path, which is not this chain's to take.
+    // The recovery path, which is not this chain's to take: the step says
+    // that it asks for the rescue chain.
+    let asks_elsewhere = "the step at input 1 asks for a controller this spend does not hold";
     let next = RecoverableState { spend: rescue.id(), recovery: signer.id };
     let not_its_own = Spend { repair: true, ..plan(vec![repaired(&kits, &controller, &next)]) };
-    refusal(&mut wallet, &not_its_own);
+    assert_eq!(refusal(&mut wallet, &not_its_own), asks_elsewhere);
     assert!(free(&mut wallet));
 
-    // Nor can the library see that a step names another key chain. A
-    // second account stands behind a controller that names the other
+    // A second account stands behind a controller that names another
     // chain for spending, and this journal is asked to sign for it. The
-    // account names the step, so the library has no objection. The step
-    // refuses, and the key stays free.
+    // step says what it asks for, and the library refuses.
     let foreign = recoverable(&kits, 0x52, rescue.id(), signer.id);
     let theirs = open_account_naming(&kits.rec, 0x52, foreign.id);
     let taking = Spend {
@@ -663,9 +716,19 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         assets: vec![deposit(&kits.rec, theirs.id, 0x52, 10 * KAS)],
         ..plan(vec![agreeing(&kits, &foreign)])
     };
-    taking.check(&kits.ots).unwrap();
-    refusal(&mut wallet, &taking);
+    assert_eq!(refusal(&mut wallet, &taking), asks_elsewhere);
     assert!(free(&mut wallet));
+
+    // What only a script can see, the scripts refuse before the key is
+    // bound: the same steps, handed over without saying what they ask
+    // for. The library has no objection; the steps refuse, and the key
+    // stays free.
+    for spend in [&not_its_own, &taking] {
+        let silent = Spend { path: vec![Step { asks_for: None, ..spend.path[0].clone() }], ..spend.clone() };
+        silent.check(&kits.ots).unwrap();
+        refusal(&mut wallet, &silent);
+        assert!(free(&mut wallet));
+    }
 
     // The honest payment binds the key and comes back executed.
     let honest = plan(vec![agreeing(&kits, &controller)]);
@@ -685,10 +748,13 @@ fn a_payment_repairs_nothing_on_the_side() {
     // stranger's chain. Every script of that transaction passes: the key
     // chain is that controller's recovery controller.
     //
-    // The signing library cannot read what a step names. It can read
-    // that a step comes back changed, and it signs for one only when the
-    // spend says that it is a repair. So a journal that is asked for a
-    // payment changes no controller but its own.
+    // The signing library reads that a step comes back changed, and signs
+    // for one only when the spend says that it is a repair. It reads what
+    // each step says it asks for, and signs only when every step is on
+    // the way from an account of the spend to the signing controller. So
+    // a journal that is asked for a payment changes no controller but its
+    // own, and one asked for a repair moves no account the caller did not
+    // name.
     let kits = kits();
     let directory = tempfile::tempdir().unwrap();
     let (mut wallet, daily) = journal(&kits, directory.path(), 0x54);
@@ -711,6 +777,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         outputs: vec![paid_out(10 * KAS - FEE)],
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     };
     assert_eq!(
         wallet.authorize(&kits.ots, &plan).map(|_| ()).unwrap_err().to_string(),
@@ -718,17 +785,29 @@ fn a_payment_repairs_nothing_on_the_side() {
     );
     assert!(!wallet.status(None).unwrap().bound);
 
-    // Said to be a repair, the same plan is signed and every input
-    // passes. The second account now stands behind the stranger's chain.
-    // That is what a chain named for recovery can do: it is a master key
-    // for every controller that names it, and whoever lets it sign a
-    // repair has to read which steps change.
+    // Said to be a repair, the library still refuses: the second
+    // controller is on no way from an account of the spend to the
+    // journal's controller.
     let said = Spend { repair: true, ..plan };
-    let authorized = wallet.authorize(&kits.ots, &said).unwrap();
-    assert_accepted(&authorized.transaction, &said.entries());
+    assert_eq!(
+        wallet.authorize(&kits.ots, &said).map(|_| ()).unwrap_err().to_string(),
+        "the step at input 2 is on no account's way to the signing controller"
+    );
+    assert!(!wallet.status(None).unwrap().bound);
+
+    // With the second account named as well, it stands right before its
+    // controller, the plan is signed and every input passes. The second
+    // account now stands behind the stranger's chain. That is what a
+    // chain named for recovery can do: it is a master key for every
+    // controller that names it, and whoever lets it sign a repair has to
+    // read which steps change.
+    let named = Spend { beside: vec![Beside::new(theirs.clone())], ..said };
+    assert_eq!((named.beside_indexes(), named.step_indexes(), named.signer_index()), (vec![2], vec![1, 3], 4));
+    let authorized = wallet.authorize(&kits.ots, &named).unwrap();
+    assert_accepted(&authorized.transaction, &named.entries());
     assert!(wallet.status(None).unwrap().bound);
-    let second = second.successor(&taken, &authorized.transaction, 2).unwrap();
-    second.check_named_by(&kits.rec, &theirs).unwrap();
+    let second = second.successor(&taken, &authorized.transaction, 3).unwrap();
+    second.check_named_by(&kits.rec, &named.beside_successors(&authorized.transaction).unwrap()[0]).unwrap();
     assert_eq!(second.state.spend, stranger.id());
 }
 
@@ -758,6 +837,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
         outputs: vec![to_the_account(&kits, &account, 10 * KAS - FEE)],
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     };
     // The spend has to say that it is a repair. Asked for the same
     // transaction as a payment, the journal refuses and binds no key.

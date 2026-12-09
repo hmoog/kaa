@@ -24,7 +24,7 @@ use kaa_account::{
     genesis::verify_singleton_genesis,
     vm::{Budget, commit_storage_mass, execute_input},
 };
-use kaa_controller_recoverable::{BESIDE_ACCOUNT, Closed, ClosedState, Kit, Recoverable, RecoverableState, Scripts};
+use kaa_controller_recoverable::{BESIDE_ACCOUNT, Closed, ClosedState, Kit, RECOVERABLE, Recoverable, RecoverableState, Scripts};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -237,6 +237,17 @@ pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Hash) -> 
     let state = RecoverableState { spend, recovery };
     let tx = Recoverable::genesis(kit, &funding(tag, 2, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     Recoverable::verify_genesis(&tx, kit, &state).unwrap()
+}
+
+/// Fund a recoverable controller holding `state` past the library's
+/// checks of its names, as the script takes it, and return the opening
+/// with the controller. For a controller the library refuses to open, to
+/// show what the script does with it. The opening is checked against the
+/// script the library derives.
+pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableState) -> (Transaction, Recoverable) {
+    let opening = kit.launch(&funding(tag, 2, RESERVE + FEE), ordinary_unlock(), RECOVERABLE, state.artifact(), RESERVE, &[]).unwrap();
+    let (id, coin) = verify_singleton_genesis(&opening, &Recoverable::script(kit, &state).unwrap(), "controller").unwrap();
+    (opening, Recoverable::new(id, coin, state))
 }
 
 /// Fund a placeholder and return it verified.

@@ -153,6 +153,26 @@ impl RecoverableState {
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend.as_bytes(), recovery: self.recovery.as_bytes() }
     }
+
+    /// Whether the names can be two controllers of the controller with
+    /// covenant ID `id`. The script holds whatever 32 bytes it is given.
+    /// A path that names zero is never taken, because no input counts as
+    /// an input of covenant zero. One output in both slots opens both
+    /// paths with what was meant to open one. The controller's own ID
+    /// opens its path to anybody, because the controller is always among
+    /// the inputs when it is spent.
+    pub fn check(&self, id: Hash) -> Result<()> {
+        if self.spend == Hash::default() || self.recovery == Hash::default() {
+            return Err("a recoverable controller names two nonzero covenant IDs".into());
+        }
+        if self.spend == self.recovery {
+            return Err("the spend controller and the recovery controller are two outputs".into());
+        }
+        if self.spend == id || self.recovery == id {
+            return Err("a recoverable controller does not name itself".into());
+        }
+        Ok(())
+    }
 }
 
 /// The live output of one recoverable controller: what an account names,
@@ -190,6 +210,11 @@ impl Controller for Recoverable {
     fn artifact(state: &RecoverableState) -> BTreeMap<String, ArtifactValue> {
         state.artifact()
     }
+
+    /// [`RecoverableState::check`].
+    fn check_state(state: &RecoverableState, id: Hash) -> Result<()> {
+        state.check(id)
+    }
 }
 
 impl Recoverable {
@@ -222,19 +247,25 @@ impl Recoverable {
             unlock: Self::unlock_spend(kit, &self.state)?,
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: true,
+            asks_for: Some(self.state.spend),
+            names: vec![self.state.spend, self.state.recovery],
         })
     }
 
     /// This controller as a step on its recovery path: spent beside its
-    /// recovery controller and returned naming `next`.
+    /// recovery controller and returned naming `next`. Refused if
+    /// [`RecoverableState::check`] refuses `next`.
     pub fn recovery_step(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Step> {
         self.check(kit)?;
+        next.check(self.id)?;
         Ok(Step {
             id: self.id,
             coin: self.coin.clone(),
             unlock: Self::unlock_recovery(kit, &self.state, next)?,
             script: Self::script(kit, next)?,
             holds_input_before: false,
+            asks_for: Some(self.state.recovery),
+            names: vec![next.spend, next.recovery],
         })
     }
 }

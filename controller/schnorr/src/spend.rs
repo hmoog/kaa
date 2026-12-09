@@ -23,8 +23,9 @@ impl Endpoint for SchnorrController {
     type Signature = [u8; SIGNATURE_BYTES];
     const ENTRY: &'static str = "authorize";
 
-    fn check_spend(_spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
-        Ok(())
+    /// The next key must be a key: [`crate::SchnorrState::check`].
+    fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
+        spend.next.check().map_err(|_| "the next key is not an x-only public key of secp256k1".into())
     }
 
     fn message(_spend: &Spend, m: SigningHash) -> Result<SigningHash> {

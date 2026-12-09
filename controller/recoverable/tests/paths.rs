@@ -283,6 +283,11 @@ fn a_recovery_that_installs_zero_closes_that_path_like_any_dead_name() {
     // path that names it takes nothing: not the output it used to name,
     // not another one, and not an ordinary coin, whose covenant ID reads
     // as zero. A name that no output carries does the same.
+    //
+    // The library makes no step that installs zero, or one name in both
+    // slots: `recovery_step` refuses both. A name that no output carries
+    // is a nonzero name like any other to it. The recoveries below are
+    // built by hand, past the library.
     let nothing = Hash::from_bytes([0x99; 32]);
     for dead in [Hash::default(), nothing] {
         for (spend_slot, recovery_slot) in [(true, false), (false, true), (true, true)] {
@@ -292,6 +297,12 @@ fn a_recovery_that_installs_zero_closes_that_path_like_any_dead_name() {
                 spend: if spend_slot { dead } else { names.spend },
                 recovery: if recovery_slot { dead } else { names.recovery },
             };
+            let made = scene.controller.recovery_step(&scene.kit, &next).map(|_| ()).map_err(|error| error.to_string());
+            match (dead == Hash::default(), spend_slot && recovery_slot) {
+                (true, _) => assert_eq!(made.unwrap_err(), "a recoverable controller names two nonzero covenant IDs"),
+                (false, true) => assert_eq!(made.unwrap_err(), "the spend controller and the recovery controller are two outputs"),
+                (false, false) => made.unwrap(),
+            }
             let (tx, entries) = scene.recovery(&next, Some(&scene.recoverer)).build();
             assert_accepted(&tx, &entries);
             let controller = scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap();
@@ -324,14 +335,21 @@ fn a_recovery_that_installs_zero_closes_that_path_like_any_dead_name() {
 
 #[test]
 fn a_path_that_names_zero_opens_for_nothing() {
-    // Shows: a controller that names zero for spending is opened as any
-    // other. Its spend path is refused beside nothing, beside a fixture
-    // output and beside an ordinary coin, which carries no covenant ID.
-    // Its recovery path works, and installs a spend controller that
-    // opens the spend path.
+    // Shows: why the library refuses zero. It opens no controller that
+    // names zero, and takes no opening of one for a controller. One
+    // opened by hand, past the library, naming zero for spending: its
+    // spend path is refused beside nothing, beside a fixture output and
+    // beside an ordinary coin, which carries no covenant ID. Its recovery
+    // path works, and installs a spend controller that opens the spend
+    // path.
     let kit = kit();
     let (recoverer, unnamed) = (Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
-    let controller = open_recoverable(&kit, 0x31, Hash::default(), recoverer.id);
+    let names = RecoverableState { spend: Hash::default(), recovery: recoverer.id };
+    let why = "a recoverable controller names two nonzero covenant IDs";
+    let refused = Recoverable::genesis(&kit, &funding(0x31, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]);
+    assert_eq!(refused.unwrap_err().to_string(), why);
+    let (opening, controller) = open_recoverable_unchecked(&kit, 0x31, names);
+    assert_eq!(Recoverable::verify_genesis(&opening, &kit, &names).unwrap_err().to_string(), why);
     let account = open_account_naming(&kit, 0x41, controller.id);
     let asset = deposit(&kit, account.id, 0x51, 10 * KAS);
     // The scene's spender is never used below: the spend slot holds zero.
@@ -608,8 +626,9 @@ fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() 
     // input. So that path is open afterwards with nothing beside the
     // controller. Only what opens the recovery path can install such a
     // name: it is a mistake of whoever writes the names of a recovery,
-    // not a way in for a stranger. Neither the script nor the library's
-    // `recovery_step` refuses it.
+    // not a way in for a stranger. The library's `recovery_step` refuses
+    // to make such a step. The script does not, and a witness built
+    // without that function installs the name.
     //
     // An account that names itself is frozen, because the account asks
     // for its controller at input 1 and stands at input 0. This script
@@ -618,7 +637,8 @@ fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() 
     // The controller's own ID in the spend slot: anybody pays.
     let scene = scene();
     let own = scene.renamed(scene.controller.id);
-    scene.controller.recovery_step(&scene.kit, &own).unwrap();
+    let why = "a recoverable controller does not name itself";
+    assert_eq!(scene.controller.recovery_step(&scene.kit, &own).unwrap_err().to_string(), why);
     let (tx, entries) = scene.recovery(&own, Some(&scene.recoverer)).build();
     assert_accepted(&tx, &entries);
     let renewed = scene.controller.successor(&own, &tx, AT_CONTROLLER).unwrap();
@@ -631,6 +651,7 @@ fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() 
     // names, and what they name then pays.
     let scene = common::scene();
     let own = RecoverableState { recovery: scene.controller.id, ..scene.controller.state };
+    assert_eq!(scene.controller.recovery_step(&scene.kit, &own).unwrap_err().to_string(), why);
     let (tx, entries) = scene.recovery(&own, Some(&scene.recoverer)).build();
     assert_accepted(&tx, &entries);
     let renewed = scene.controller.successor(&own, &tx, AT_CONTROLLER).unwrap();
@@ -651,11 +672,16 @@ fn a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody() {
     // asks for nothing but the account. Anybody pays from then on, with
     // no further controller in the transaction.
     //
-    // Neither the script nor `recovery_step` looks at what a name leads
-    // to. Whoever signs a repair has to know what each new name is the ID
-    // of.
+    // `recovery_step` refuses the controller's own ID and cannot refuse
+    // this one: it does not know which account the controller serves.
+    // The spend builder knows the accounts of a spend, and refuses a step
+    // that comes back naming one of them
+    // (`a_repair_that_names_an_account_of_the_spend_is_refused` in
+    // signed_paths.rs). The script does not look at what a name leads to.
     let scene = scene();
     let named = scene.renamed(scene.account.id);
+    let why = "a recoverable controller does not name itself";
+    assert_eq!(scene.controller.recovery_step(&scene.kit, &scene.renamed(scene.controller.id)).unwrap_err().to_string(), why);
     scene.controller.recovery_step(&scene.kit, &named).unwrap();
     let (tx, entries) = scene.recovery(&named, Some(&scene.recoverer)).build();
     assert_accepted(&tx, &entries);
@@ -671,14 +697,21 @@ fn a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody() {
 
 #[test]
 fn one_output_in_both_slots_opens_both_paths() {
-    // Shows: neither the script nor the library asks that the two names
-    // differ. The library opens a controller that names one output in
-    // both slots, and a recovery can install one output in both slots.
-    // That output then opens both paths: what speaks for everyday
-    // transactions also replaces the names and moves the account.
+    // Shows: the script does not ask that the two names differ. The
+    // library does: it opens no controller that names one output in both
+    // slots, takes no opening of one for a controller, and makes no step
+    // that installs one. Past the library, a recovery can install one
+    // output in both slots, and that output then opens both paths: what
+    // speaks for everyday transactions also replaces the names and moves
+    // the account.
     let scene = scene();
     let both = RecoverableState { spend: scene.unnamed.id, recovery: scene.unnamed.id };
-    assert_eq!(open_recoverable(&scene.kit, 0x32, scene.unnamed.id, scene.unnamed.id).state, both);
+    let why = "the spend controller and the recovery controller are two outputs";
+    let refused = Recoverable::genesis(&scene.kit, &funding(0x32, 2, RESERVE + FEE), ordinary_unlock(), &both, RESERVE, &[]);
+    assert_eq!(refused.unwrap_err().to_string(), why);
+    let (opening, _) = open_recoverable_unchecked(&scene.kit, 0x32, both);
+    assert_eq!(Recoverable::verify_genesis(&opening, &scene.kit, &both).unwrap_err().to_string(), why);
+    assert_eq!(scene.controller.recovery_step(&scene.kit, &both).unwrap_err().to_string(), why);
 
     let (tx, entries) = scene.recovery(&both, Some(&scene.recoverer)).build();
     assert_accepted(&tx, &entries);

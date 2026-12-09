@@ -4,17 +4,20 @@
 
 mod common;
 
+use argent_runtime::state;
 use common::*;
 use kaa_account::{
+    framework::ASSET,
     spend::fee,
     vm::{Measurement, execute},
 };
-use kaa_controller_ots::{Coin, Controller, MessageBytes, OtsController, OtsState, Spend, SpendMessage};
+use kaa_controller_ots::{Coin, Controller, MessageBytes, OtsController, OtsState, Output, Spend, SpendMessage};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
-    tx::{CovenantBinding, Transaction, TransactionOutput},
+    tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},
 };
 use kaspa_ots_chain::ots::verify_v2;
+use kaspa_txscript::opcodes::codes::OpReturn;
 
 #[test]
 fn an_account_receives_at_its_address_and_pays_by_one_signature() {
@@ -203,10 +206,47 @@ fn the_key_points_the_account_at_another_controller() {
     let plan = spend(&moved, &other, other_chain.after(0), vec![asset], vec![pay(4 * KAS - 2 * FEE)]);
     assert_accepted(&signed(&kit, &plan, other_chain.key(0)), &plan.entries());
 
-    // An account does not name zero. The account's script refuses it,
-    // and the library signs no such move.
-    let plan = Spend { next_controller: Some(Default::default()), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
-    assert!(plan.message(&kit).is_err());
+    // An account does not name itself, and not zero. The account's
+    // script refuses zero, and the library signs neither move.
+    for (wrong, why) in [(account.id, "an account does not name itself"), (Default::default(), "an account names a controller")] {
+        let plan = Spend { next_controller: Some(wrong), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+        assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
+    }
+}
+
+#[test]
+fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself() {
+    // Shows: the library refuses an output of the caller's that no
+    // transaction can spend: a script that starts with OP_RETURN, one
+    // that does not parse, and the receive script of account ID zero,
+    // which no account has. The scripts take each of them, as an output
+    // is the payer's business. It refuses an output of the caller's that
+    // continues the lineage of an input as well: the builder makes the
+    // successor of every input that has one, and a second output of a
+    // lineage is refused by the scripts that keep theirs one output.
+    let kit = kit();
+    let chain = Chain::new(0x78, 2);
+    let (account, signer) = open_account(&kit, 0x79, chain.head());
+    let asset = deposit(&kit, account.id, 0x7a, 4 * KAS);
+    let paying = |output: Output| spend(&account, &signer, chain.after(0), vec![asset.clone()], vec![pay(3 * KAS - FEE), output]);
+    let burnt = "an output pays to a script that no transaction can spend";
+    for script in [
+        ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
+        ScriptPublicKey::new(0, ScriptVec::from_slice(&[0x4c])),
+        kit.actor_script(ASSET, state! { account_id: [0u8; 32] }).unwrap(),
+    ] {
+        let plan = paying(Output::unbound(KAS, script));
+        assert_eq!(plan.message(&kit).unwrap_err().to_string(), burnt);
+        let layout = Raw::honest(&kit, &plan);
+        assert_accepted(&layout.owner_signed(&kit, chain.key(0)), &layout.entries());
+    }
+    let lineage = "an output continues the lineage of an input: the builder makes every successor itself";
+    for id in [account.id, signer.id] {
+        let plan = paying(Output { value: KAS, script: ordinary_script(), covenant: Some(CovenantBinding::new(0, id)) });
+        assert_eq!(plan.message(&kit).unwrap_err().to_string(), lineage);
+    }
+    // An ordinary payment of the same value is signed.
+    paying(pay(KAS)).message(&kit).unwrap();
 }
 
 #[test]

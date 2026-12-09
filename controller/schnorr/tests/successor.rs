@@ -13,7 +13,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Coin, Output, Word};
-use kaa_controller_schnorr::{Controller, SchnorrState, Spend};
+use kaa_controller_schnorr::{Controller, SCHNORR_CONTROLLER, SchnorrController, SchnorrState, Spend};
 use kaspa_consensus_core::tx::Transaction;
 use kaspa_txscript_errors::TxScriptError;
 
@@ -142,19 +142,25 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
 
 #[test]
 fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
-    // Shows: neither the script nor the library judges the next key. 32
-    // bytes of zero are no x coordinate of a point on the curve, so no
-    // secret key has them as its public key. The owner signs a payment
-    // that installs them: the library builds it and every input passes.
-    // After that the engine refuses any signature for the controller,
-    // with an error about the key: the controller and the account that
-    // names it are frozen. A wrong key is the mistake of whoever writes it,
-    // as a wrong name is in kaa-account.
+    // Shows: the script does not judge the next key, and the library
+    // does. 32 bytes of zero are no x coordinate of a point on the curve,
+    // so no secret key has them as its public key. The library refuses
+    // to sign a payment that installs them. Signed by hand past the
+    // library, every input passes. After that the engine refuses any
+    // signature for the controller, with an error about the key: the
+    // controller and the account that names it are frozen.
     assert!(secp256k1::XOnlyPublicKey::from_slice(&[0; 32]).is_err());
     let scene = scene(0x49);
     let kit = &scene.kit;
     let first = scene.plan([0; 32], scene.payment().outputs);
-    let (tx, entries) = scene.signed(&first);
+    let why = "the next key is not an x-only public key of secp256k1";
+    assert_eq!(first.signing_hash(kit).unwrap_err().to_string(), why);
+    assert_eq!(first.sign(kit, &scene.owner).unwrap_err().to_string(), why);
+    let mut tx = first.unsigned(kit).unwrap();
+    let entries = first.entries();
+    let account = &first.account;
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
     assert_accepted(&tx, &entries);
     let (_, frozen) = first.successors(&tx).unwrap();
     assert_eq!(frozen.state.key, [0; 32]);
@@ -171,4 +177,20 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     }
     // The library assembles nothing for it.
     assert!(second.assemble(kit, &second.sign(kit, &scene.owner).unwrap()).is_err());
+}
+
+#[test]
+fn a_controller_is_opened_only_for_an_x_only_key() {
+    // Shows: the library opens no controller for 32 bytes that are no
+    // x-only public key, and takes no opening of one, made past it, for a
+    // controller. Such a controller is frozen from the start, as the test
+    // above shows for one that installs such a key.
+    let kit = kit();
+    let state = SchnorrState { key: [0; 32] };
+    let why = "the key is not an x-only public key of secp256k1";
+    let funding = funding(0x4b, 1, RESERVE + FEE);
+    let refused = SchnorrController::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]);
+    assert_eq!(refused.unwrap_err().to_string(), why);
+    let opening = kit.launch(&funding, ordinary_unlock(), SCHNORR_CONTROLLER, state.artifact(), RESERVE, &[]).unwrap();
+    assert_eq!(SchnorrController::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
 }

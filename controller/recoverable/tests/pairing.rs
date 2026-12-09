@@ -18,7 +18,8 @@
 //! same transaction. One key chain that two recoverable controllers name
 //! for spending spends from both accounts in one transaction, and one that
 //! a second controller names for recovery moves the second account in a
-//! payment of the first.
+//! payment of the first. The signing library builds either only when the
+//! caller names both accounts.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant
 //! rules on. It is not acceptance by a node. Every key is a public test
@@ -28,13 +29,14 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, AccountState, Coin};
+use kaa_account::{Account, AccountState, Beside, Coin, Step};
+use kaa_controller_ots::Spend;
 use kaa_controller_recoverable::{Kit, Recoverable, RecoverableState};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
-use keys::{Keys, Kits};
+use keys::{Keys, Kits, agreeing, paid_out, repaired};
 
 // ---------------------------------------------------------------------------
 // Every order, and what the rules say about it
@@ -375,6 +377,26 @@ fn a_level_on_its_spend_path_keeps_itself_wherever_it_stands() {
 // One key chain behind two recoverable controllers
 // ---------------------------------------------------------------------------
 
+/// `account` handed to a signing library as a step, coming back holding
+/// `next`: what a caller who does not name the account would do to put
+/// it in a transaction.
+fn as_step(kit: &Kit<'_>, account: &Account, next: &AccountState) -> Step {
+    Step {
+        id: account.id,
+        coin: account.coin.clone(),
+        unlock: Account::unlock(kit, &account.state, next.controller).unwrap(),
+        script: Account::script(kit, next).unwrap(),
+        holds_input_before: false,
+        asks_for: None,
+        names: vec![],
+    }
+}
+
+/// The refusal of `plan`'s signing library, as text.
+fn refusal(kits: &Kits, plan: &Spend) -> String {
+    plan.message(&kits.ots).unwrap_err().to_string()
+}
+
 #[test]
 fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction() {
     // Two accounts, each behind a recoverable controller of its own, and
@@ -420,6 +442,28 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     let (mut tx, entries) = both(&AccountState::naming(rescue.id()));
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_refused_by(&tx, &entries, &[3]);
+
+    // The signing library builds it only when the caller names both
+    // accounts. Asked to pay from the first account through both
+    // controllers, it refuses: the second controller is on no way from an
+    // account of the spend to the key chain. The second account handed
+    // over as a step is an account the spend does not name.
+    let first_path = vec![keys::agreeing(&kits, &first_controller), keys::agreeing(&kits, &second_controller)];
+    let plan = spending.plan(&first, first_path, vec![first_asset], vec![paid_out(20 * KAS - FEE)]);
+    assert_eq!(refusal(&kits, &plan), "the step at input 2 is on no account's way to the signing controller");
+    let smuggled =
+        Spend { path: vec![plan.path[0].clone(), as_step(kit, &second, &second.state), plan.path[1].clone()], ..plan.clone() };
+    assert_eq!(refusal(&kits, &smuggled), "input 2 is an account, and the spend does not name it");
+    // Named, the second account stands right before its own controller,
+    // as above, and both assets leave under one signature.
+    let named = Spend { beside: vec![Beside::new(second.clone()).assets(vec![second_asset])], ..plan };
+    assert_eq!(
+        (named.account_index(), named.step_indexes(), named.beside_indexes(), named.signer_index()),
+        (0, vec![1, 3], vec![2], 4)
+    );
+    let (tx, entries) = spending.signed(&kits, &named);
+    assert_accepted(&tx, &entries);
+    assert_eq!(named.beside_successors(&tx).unwrap()[0].state, second.state);
 }
 
 #[test]
@@ -450,11 +494,75 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
             recoverable_output(kit, &second_controller, &second_controller.state, 3),
         ),
         shared.by_hand(&kits, 4),
-        (Extra::asset(kit, first.id, asset), pay(10 * KAS - FEE)),
+        (Extra::asset(kit, first.id, asset.clone()), pay(10 * KAS - FEE)),
     ])
     .build();
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
     let moved = second.successor(&AccountState::naming(theirs.id()), &tx, 2).unwrap();
     assert_eq!(moved.state.controller, theirs.id().as_bytes());
+
+    // The signing library builds it only when the caller names both
+    // accounts. Without the second account, the second controller on its
+    // recovery path is on no way from an account of the spend to the key
+    // chain. The second account handed over as a step, coming back
+    // naming the signer's choice, is an account the spend does not name.
+    let first_path = vec![agreeing(&kits, &first_controller), repaired(&kits, &second_controller, &second_controller.state)];
+    let plan = shared.plan(&first, first_path, vec![asset], vec![paid_out(10 * KAS - FEE)]);
+    assert_eq!(refusal(&kits, &plan), "the step at input 2 is on no account's way to the signing controller");
+    let taken = AccountState::naming(theirs.id());
+    let smuggled =
+        Spend { path: vec![plan.path[0].clone(), as_step(kit, &second, &taken), plan.path[1].clone()], repair: true, ..plan.clone() };
+    let at = smuggled.step_indexes()[1];
+    assert_eq!(refusal(&kits, &smuggled), format!("input {at} is an account, and the spend does not name it"));
+    // Named, with the controller it names afterwards, the second account
+    // stands right before its own controller, as above, and moves.
+    let named = Spend { beside: vec![Beside::new(second.clone()).next_controller(Some(theirs.id()))], ..plan };
+    assert_eq!(
+        (named.account_index(), named.step_indexes(), named.beside_indexes(), named.signer_index()),
+        (0, vec![1, 3], vec![2], 4)
+    );
+    let (tx, entries) = shared.signed(&kits, &named);
+    assert_accepted(&tx, &entries);
+    assert_eq!(named.beside_successors(&tx).unwrap()[0].state, taken);
+}
+
+#[test]
+fn a_further_account_is_signed_for_only_as_the_spend_names_it() {
+    // Shows: what the signing library asks of an account named beside
+    // the spend's own. It stands in the spend once, it names a step of the
+    // path, no other account of the spend names that step, and its assets
+    // are its own.
+    let kits = keys::kits();
+    let kit = &kits.rec;
+    let spending = Keys::open(&kits, 0x70);
+    let rescue = Keys::open(&kits, 0x71);
+    let first_controller = keys::recoverable(&kits, 0x70, spending.id(), rescue.id());
+    let second_controller = keys::recoverable(&kits, 0x71, spending.id(), rescue.id());
+    let first = open_account_naming(kit, 0x70, first_controller.id);
+    let second = open_account_naming(kit, 0x71, second_controller.id);
+    let asset = deposit(kit, first.id, 0x70, 10 * KAS);
+    let path = vec![agreeing(&kits, &first_controller), agreeing(&kits, &second_controller)];
+    let plan = spending.plan(&first, path, vec![asset.clone()], vec![paid_out(10 * KAS - FEE)]);
+    let with = |beside: Vec<Beside>| Spend { beside, ..plan.clone() };
+
+    // The spend's own account again, and the second account twice.
+    assert_eq!(refusal(&kits, &with(vec![Beside::new(first.clone())])), "an account stands in the spend once");
+    let twice = vec![Beside::new(second.clone()), Beside::new(second.clone())];
+    assert_eq!(refusal(&kits, &with(twice)), "an account stands in the spend once");
+    // An account that names no step of the path.
+    let elsewhere = open_account_naming(kit, 0x72, rescue.id());
+    assert_eq!(refusal(&kits, &with(vec![Beside::new(elsewhere)])), "a further account names no step of the path");
+    // An account that names the step the spend's own account names.
+    let sharing = open_account_naming(kit, 0x73, first_controller.id);
+    assert_eq!(refusal(&kits, &with(vec![Beside::new(sharing)])), "two accounts in one transaction name one controller");
+    // The spend's own account coming back naming the second, which would
+    // then ask for an account where only a controller can stand.
+    let naming = Spend { next_controller: Some(second.id), ..with(vec![Beside::new(second.clone())]) };
+    assert_eq!(refusal(&kits, &naming), "an account comes back naming an account of the spend");
+    // An asset of the spend's own account, handed over as the second's.
+    let theirs = Beside::new(second.clone()).assets(vec![asset]);
+    assert!(refusal(&kits, &with(vec![theirs])).contains("is not an unbound asset of this account"));
+    // Named as it is, the second account is signed for.
+    with(vec![Beside::new(second)]).message(&kits.ots).unwrap();
 }

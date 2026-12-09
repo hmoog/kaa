@@ -90,7 +90,7 @@ use kaspa_ots_chain::ots::{Signature, SigningKey, link};
 
 use crate::{
     Kit, Result, Word,
-    message::{MESSAGE_BYTES, MessageBytes, SpendMessage},
+    message::{MESSAGE_BYTES, MessageBytes},
     spend::Spend,
 };
 
@@ -422,22 +422,28 @@ impl Wallet {
         Ok(key)
     }
 
-    /// Reserve the key for `message.guard` and sign the message. `plan` is
-    /// stored beside the reservation and returned by [`Wallet::pending`].
+    /// Reserve the key for the message of `spend` and sign it, after every
+    /// check of the spend builder ([`Spend::message`]). The spend is stored
+    /// beside the reservation and returned by [`Wallet::pending`].
     ///
     /// Signing the same message again returns the same signature. Any other
     /// message for a bound key is refused.
     ///
-    /// This binds a key without running any transaction. A message whose
+    /// This binds a key without running the transaction. A spend whose
     /// transaction can never confirm uses the key up all the same. Prefer
     /// [`Wallet::authorize`].
-    pub fn sign(&mut self, message: &SpendMessage, plan: &[u8]) -> Result<Signature> {
+    ///
+    /// The journal signs a spend and no bare message: a message carries
+    /// the signing hash of a transaction the journal cannot see, and so
+    /// could cover an account the caller did not name.
+    pub fn sign(&mut self, kit: &Kit<'_>, spend: &Spend) -> Result<Signature> {
+        let message = spend.message(kit)?;
         let slot = self.slot(message.guard)?;
         self.check_successor(slot, message.previous)?;
         let bytes = message.bytes()?;
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
-        self.reserve(slot, &bytes, plan)?;
+        self.reserve(slot, &bytes, &serde_json::to_vec(spend)?)?;
         Ok(key.sign_v2(&bytes))
     }
 

@@ -143,6 +143,8 @@ fn a_step_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes
         unlock: controller.unlock(),
         script: controller.script(&kit),
         holds_input_before: holds,
+        asks_for: None,
+        names: vec![],
     };
     let moved = AccountState::naming(elsewhere.id);
 

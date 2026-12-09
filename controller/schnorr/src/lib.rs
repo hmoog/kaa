@@ -24,7 +24,7 @@ pub mod spend;
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
-pub use kaa_account::{Account, AccountState, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
+pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
 use kaa_account::{Framework, kcc20::Token};
 use kaspa_consensus_core::Hash;
 /// The key a spend signs with: a key pair of the `secp256k1` crate.
@@ -116,9 +116,9 @@ impl Scripts {
 #[serde(deny_unknown_fields)]
 pub struct SchnorrState {
     /// An x-only public key, as BIP-340 and the script engine take it.
-    /// The script holds whatever 32 bytes it is given, and so does this
-    /// crate: 32 bytes that are no key on the curve are installed like a
-    /// key, and nothing signs for them.
+    /// The script holds whatever 32 bytes it is given: 32 bytes that are
+    /// no key on the curve are installed like a key, and nothing signs
+    /// for them. This crate refuses them ([`SchnorrState::check`]).
     pub key: Word,
 }
 
@@ -126,6 +126,14 @@ impl SchnorrState {
     /// The state that holds the x-only public key of `keypair`.
     pub fn of_key(keypair: &Keypair) -> Self {
         Self { key: keypair.x_only_public_key().0.serialize() }
+    }
+
+    /// Whether the key is an x-only public key of secp256k1. The script
+    /// holds any 32 bytes, and no signature verifies under 32 bytes that
+    /// are no key: a controller holding them never signs again.
+    pub fn check(&self) -> Result<()> {
+        secp256k1::XOnlyPublicKey::from_slice(&self.key).map_err(|_| "the key is not an x-only public key of secp256k1")?;
+        Ok(())
     }
 
     /// The state as the Argent runtime takes it, for code that builds a
@@ -169,6 +177,11 @@ impl Controller for SchnorrController {
 
     fn artifact(state: &SchnorrState) -> BTreeMap<String, ArtifactValue> {
         state.artifact()
+    }
+
+    /// [`SchnorrState::check`].
+    fn check_state(state: &SchnorrState, _id: Hash) -> Result<()> {
+        state.check()
     }
 }
 

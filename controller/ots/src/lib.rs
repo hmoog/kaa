@@ -24,7 +24,7 @@ pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
-pub use kaa_account::{Account, AccountState, Coin, Controller, Endpoint, Kit, Output, Result, Step, Word, kcc20};
+pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Endpoint, Kit, Output, Result, Step, Word, kcc20};
 pub use kaspa_ots_chain::ots::{Signature, SigningKey, link};
 pub use message::{MessageBytes, MessageError, SpendMessage};
 pub use scripts::{OTS_CONTROLLER, OtsController, OtsState, Scripts};

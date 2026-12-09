@@ -104,6 +104,17 @@ impl MaskedSchnorrState {
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { commitment: self.commitment }
     }
+
+    /// Whether the commitment is nonzero. The script holds any 32 bytes.
+    /// Zero is what a wallet writes when it forgot to write anything, and
+    /// it is the commitment of no key anybody holds: a controller holding
+    /// it never signs again.
+    pub fn check(&self) -> Result<()> {
+        if self.commitment == [0; 32] {
+            return Err("a masked Schnorr controller holds a nonzero commitment".into());
+        }
+        Ok(())
+    }
 }
 
 /// The live output of one masked Schnorr controller.
@@ -140,6 +151,11 @@ impl Controller for MaskedSchnorrController {
 
     fn artifact(state: &MaskedSchnorrState) -> BTreeMap<String, ArtifactValue> {
         state.artifact()
+    }
+
+    /// [`MaskedSchnorrState::check`].
+    fn check_state(state: &MaskedSchnorrState, _id: Hash) -> Result<()> {
+        state.check()
     }
 }
 

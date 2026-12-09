@@ -101,6 +101,7 @@ fn what_the_reference_payment_costs() {
         ],
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     };
     let signature = plan.sign(&kit, &owner).unwrap();
     let mut tx = plan.prove(&kit, &signature).unwrap();

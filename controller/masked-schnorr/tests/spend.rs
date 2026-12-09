@@ -313,7 +313,7 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
 fn the_same_commitment_again_is_refused() {
     // Shows: a spend that leaves the commitment it opened in place is
     // refused, also when the key signs exactly that transaction. The
-    // library does not assemble it either.
+    // library refuses to sign it and says why.
     let scene = scene();
     let (mut tx, entries) = payment_layout(&scene, &scene.key.state()).build();
     sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &scene.key.state());
@@ -321,8 +321,8 @@ fn the_same_commitment_again_is_refused() {
 
     let mut plan = scene.payment();
     plan.next.commitment = scene.key.commitment();
-    let m = plan.signing_hash(&scene.kit).unwrap();
-    assert!(plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
+    let refusal = plan.signing_hash(&scene.kit).unwrap_err().to_string();
+    assert_eq!(refusal, "the next commitment is the one the controller holds");
 }
 
 #[test]
@@ -411,9 +411,11 @@ fn the_key_points_the_account_at_another_controller() {
 fn the_library_checks_what_it_is_handed() {
     // Shows: the library refuses a plan whose account does not name the
     // controller, whose controller is not the live output it claims, or
-    // whose asset belongs to another account. It does not judge the
-    // commitment it installs: the script refuses the current one, and an
-    // older one is the wallet's to avoid.
+    // whose asset belongs to another account, and a commitment of zero,
+    // to install or to open a controller with. The current commitment
+    // again is refused by the script and the library
+    // (`the_same_commitment_again_is_refused`). An older one is the
+    // wallet's to avoid: the library holds no history.
     let scene = scene();
     let other = open_controller(&scene.kit, 0x62, Key(0x11));
     let mut plan = scene.payment();
@@ -428,6 +430,15 @@ fn the_library_checks_what_it_is_handed() {
     let mut plan = scene.payment();
     plan.assets = vec![deposit(&scene.kit, stranger.id, 0x64, 10 * KAS)];
     assert!(plan.signing_hash(&scene.kit).is_err());
+
+    let zero = MaskedSchnorrState { commitment: [0; 32] };
+    let why = "a masked Schnorr controller holds a nonzero commitment";
+    let mut plan = scene.payment();
+    plan.next = zero;
+    assert_eq!(plan.signing_hash(&scene.kit).unwrap_err().to_string(), why);
+    let opening =
+        MaskedSchnorrController::genesis(&scene.kit, &funding(0x65, 1, RESERVE + FEE), ordinary_unlock(), &zero, RESERVE, &[]);
+    assert_eq!(opening.unwrap_err().to_string(), why);
 
     // An older commitment is no error to the library.
     let mut plan = scene.payment();

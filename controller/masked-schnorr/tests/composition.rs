@@ -89,6 +89,7 @@ fn through(account: &Account, step: Step, signer: &MaskedSchnorrController, next
         outputs,
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     }
 }
 
@@ -179,7 +180,8 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
     // controller, this controller, and the asset, which pays the fee.
     // Every input passes. The fresh spend controller, another masked
     // Schnorr controller, then pays through the recoverable controller,
-    // and the one it replaced opens nothing.
+    // and the one it replaced opens nothing. The library signs the changed
+    // step only in a spend that says it is a repair.
     let scene = scene();
     let kit = &scene.kits.masked;
     let fresh = open_controller(kit, 0x60, Key(0x61));
@@ -188,6 +190,8 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
     assert!(step.changed());
     let fee_only = vec![change(kit, scene.account.id, scene.asset.utxo.amount - FEE)];
     let repair = Spend { repair: true, ..through(&scene.account, step, &scene.recoverer, Key(0x42), scene.asset.clone(), fee_only) };
+    let unsaid = Spend { repair: false, ..repair.clone() }.signing_hash(kit).unwrap_err().to_string();
+    assert_eq!(unsaid, "a step comes back changed, and the spend does not say it is a repair");
     let tx = signed(kit, &repair, RECOVERY_KEY);
     let entries = repair.entries();
     assert_accepted(&tx, &entries);
@@ -211,11 +215,13 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
     let paid = signed(kit, &payment, Key(0x61));
     assert_accepted(&paid, &payment.entries());
 
-    // The spend controller it replaced signs the same payment and the
-    // recoverable controller refuses: it no longer names that one.
+    // The library refuses to sign the same payment for the spend
+    // controller it replaced: the recoverable controller's step asks for
+    // the fresh one. Signed by hand, the recoverable controller refuses:
+    // it no longer names that one.
     let old = through(&account, step, &scene.spender, Key(0x32), asset, outputs);
-    let m = old.signing_hash(kit).unwrap();
-    assert!(old.assemble(kit, &SPEND_KEY.signed(&m)).is_err());
+    let refusal = old.signing_hash(kit).unwrap_err().to_string();
+    assert_eq!(refusal, "the step at input 1 asks for a controller this spend does not hold");
     let (mut by_hand, entries) = Layout {
         inputs: vec![
             Extra::account(kit, &account, account.state.controller),

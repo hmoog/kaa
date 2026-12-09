@@ -134,6 +134,7 @@ impl Keys {
             outputs,
             transfers: vec![],
             lock_time: 0,
+            beside: vec![],
         }
     }
 
@@ -177,9 +178,15 @@ impl Keys {
         for (step, at) in plan.path.iter().zip(plan.step_indexes()) {
             inputs[at] = Some(Extra { coin: step.coin.clone(), unlock: step.unlock.clone() });
         }
+        for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
+            inputs[at] = Some(Extra::account(&kits.rec, &beside.account, beside.next().unwrap().controller));
+        }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
         inputs.extend(plan.assets.iter().map(|asset| Extra::asset(&kits.rec, plan.account.id, asset.clone())));
+        for beside in &plan.beside {
+            inputs.extend(beside.assets.iter().map(|asset| Extra::asset(&kits.rec, beside.account.id, asset.clone())));
+        }
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();

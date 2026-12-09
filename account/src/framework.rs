@@ -271,6 +271,18 @@ pub struct Step {
     /// layout that breaks it: see [`Step::check_laid_in`].
     #[serde(default)]
     pub holds_input_before: bool,
+    /// The controller the step's script asks for among the inputs, as the
+    /// step's library knows it: the next step on the way to the
+    /// controller that signs, or that controller. `None` if its library
+    /// does not say. A spend refuses a step that asks for a controller the
+    /// spend does not hold, and a step on no account's way.
+    #[serde(default)]
+    pub asks_for: Option<Hash>,
+    /// The covenant IDs the step's successor names, as the step's library
+    /// knows them. A spend refuses a step that comes back changed and
+    /// names an account of the spend.
+    #[serde(default)]
+    pub names: Vec<Hash>,
 }
 
 impl Step {
@@ -401,7 +413,13 @@ impl Kit<'_> {
     }
 
     /// The account's receive script. Pay it with an ordinary unbound output.
+    ///
+    /// Refused for zero: no account has that ID, and a coin paid there is
+    /// released by nothing.
     pub fn asset_script(&self, account_id: Hash) -> Result<ScriptPublicKey> {
+        if account_id == Hash::default() {
+            return Err("an asset needs a nonzero account ID".into());
+        }
         self.actor_script(ASSET, state! { account_id: account_id.as_bytes() })
     }
 
@@ -596,10 +614,16 @@ impl Account {
 
     /// The state the account holds after a transaction that points it at
     /// `next_controller`, or leaves it as it is.
+    ///
+    /// The script would accept the account's own ID. An account that names
+    /// itself can never be spent again, so this refuses it, and zero.
     pub fn next(&self, next_controller: Option<Hash>) -> Result<AccountState> {
         let Some(next) = next_controller else {
             return Ok(self.state);
         };
+        if next == self.id {
+            return Err("an account does not name itself".into());
+        }
         let state = AccountState::naming(next);
         state.check()?;
         Ok(state)

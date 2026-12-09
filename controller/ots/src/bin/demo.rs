@@ -270,6 +270,7 @@ fn main() -> Result<()> {
         outputs: vec![Output::unbound(120 * KAS, ordinary_script()), Output::unbound(30 * KAS - FEE, kit.asset_script(account.id)?)],
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     };
     let authorized = wallet.authorize(&kit, &plan)?;
     let payment = authorized.transaction;
@@ -335,6 +336,7 @@ fn main() -> Result<()> {
             ],
         }],
         lock_time: 0,
+        beside: vec![],
     };
     let authorized = wallet.authorize(&kit, &plan)?;
     let paid = authorized.transaction;
@@ -365,6 +367,7 @@ fn main() -> Result<()> {
         outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.asset_script(account.id)?)],
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     };
     let handed = wallet.authorize(&kit, &plan)?.transaction;
     show(&handed, &plan.entries())?;
@@ -389,6 +392,7 @@ fn main() -> Result<()> {
             ],
             transfers: vec![],
             lock_time: 0,
+            beside: vec![],
         })
     };
     let late = pay(&left_behind, wallet.previous(left_behind.state.guard, None)?)?;

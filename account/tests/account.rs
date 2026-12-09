@@ -288,10 +288,12 @@ fn an_account_that_names_itself_is_frozen() {
     let (account, controller) = open_account(&kit, 0x71);
     let asset = deposit(&kit, account.id, 0x72, 5 * KAS);
 
-    // Neither the library nor the script refuses it: the account's own
-    // ID is a nonzero ID like any other.
-    let own = account.next(Some(account.id)).unwrap();
-    assert_eq!(own, AccountState::naming(account.id));
+    // The library refuses to build it.
+    assert_eq!(account.next(Some(account.id)).unwrap_err().to_string(), "an account does not name itself");
+
+    // The script does not: the account's own ID is a nonzero ID like any
+    // other.
+    let own = AccountState::naming(account.id);
     let (tx, entries) = raw(
         &[Extra::account(&kit, &account, account.id.as_bytes()), Extra::controller(&controller)],
         &[account_output(&kit, &account, &own, RESERVE, 0), controller_output(&kit, &controller, 1)],

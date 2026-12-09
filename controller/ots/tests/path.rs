@@ -92,6 +92,8 @@ impl Pass {
             unlock: entry_witness(pass_type(), PASS_CONTRACT, Self::state(self.named), "pass", &[]).unwrap(),
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: false,
+            asks_for: Some(self.named),
+            names: vec![self.named],
         }
     }
 }
@@ -417,23 +419,30 @@ fn the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_tha
 
 #[test]
 fn the_journal_runs_a_path_before_it_binds_a_key() {
-    // What a step names is not something the library can read: it does
-    // not know the step's type. A step that names another controller
-    // refuses the transaction in the script engine, and the journal runs
-    // the whole transaction there before it binds a one-time key.
+    // What a step names the library reads only as far as the step says
+    // it: it does not know the step's type. A step that says it asks for
+    // a controller the spend does not hold is refused before anything is
+    // signed. One that does not say so refuses the transaction in the
+    // script engine, and the journal runs the whole transaction there
+    // before it binds a one-time key.
     let kit = path_kit();
     let directory = tempfile::tempdir().unwrap();
     let mut wallet = Wallet::create_with_master(&directory.path().join("path.journal"), 4, [0x6a; 32]).unwrap();
     let signer = open_ots_controller(&kit, 0x61, wallet.head());
     let stranger = open_ots_controller(&kit, 0x62, Chain::new(0x68, 2).head());
 
-    // The account names a step that names the stranger's controller.
+    // The account names a step that names the stranger's controller. The
+    // step says what it asks for, and the library refuses: the stranger's
+    // controller is not in the spend.
     let astray = Pass::open(&kit, 0x63, stranger.id);
     let account = open_account_naming(&kit, 0x63, astray.id);
     let asset = deposit(&kit, account.id, 0x63, 10 * KAS);
     let previous = wallet.previous(wallet.head(), None).unwrap();
-    let plan = Spend { path: vec![astray.step()], ..spend(&account, &signer, previous, vec![asset], vec![pay(10 * KAS - FEE)]) };
-    // The library has no objection of its own.
+    let said = Spend { path: vec![astray.step()], ..spend(&account, &signer, previous, vec![asset], vec![pay(10 * KAS - FEE)]) };
+    assert_eq!(said.message(&kit).unwrap_err().to_string(), "the step at input 1 asks for a controller this spend does not hold");
+    // A step whose library does not say what it asks for: the library
+    // has no objection of its own.
+    let plan = Spend { path: vec![Step { asks_for: None, ..astray.step() }], ..said.clone() };
     let message = plan.message(&kit).unwrap();
     assert!(wallet.authorize(&kit, &plan).is_err());
     assert!(!wallet.status(None).unwrap().bound);
@@ -442,7 +451,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     // what it builds. Built by hand, the step is the one input that
     // refuses.
     let mut careless = Wallet::create_with_master(&directory.path().join("copy.journal"), 4, [0x6a; 32]).unwrap();
-    let signature = careless.sign(&message, b"a test signs what cannot confirm").unwrap();
+    let signature = careless.sign(&kit, &plan).unwrap();
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
     let mut inputs = vec![

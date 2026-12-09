@@ -26,7 +26,7 @@ pub use controller::Controller;
 pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Step};
 /// What [`Kit::asset_address`] takes and returns.
 pub use kaspa_addresses::{Address, Prefix};
-pub use spend::{Endpoint, Signer, SigningHash, Spend, TransactionChanged};
+pub use spend::{Beside, Endpoint, Signer, SigningHash, Spend, TransactionChanged};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

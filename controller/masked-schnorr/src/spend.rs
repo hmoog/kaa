@@ -27,7 +27,15 @@ impl Endpoint for MaskedSchnorrController {
     type Signature = MaskedSignature;
     const ENTRY: &'static str = "authorize";
 
-    fn check_spend(_spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
+    /// The next commitment is nonzero
+    /// ([`crate::MaskedSchnorrState::check`]) and not the one the
+    /// controller holds, which the script refuses as well: the key that
+    /// signs now is revealed by this spend.
+    fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
+        spend.next.check()?;
+        if spend.next == spend.signer.state {
+            return Err("the next commitment is the one the controller holds".into());
+        }
         Ok(())
     }
 

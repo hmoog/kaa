@@ -249,6 +249,7 @@ pub fn plan(account: &Account, signer: &MaskedSchnorrController, next: Key, asse
         outputs,
         transfers: vec![],
         lock_time: 0,
+        beside: vec![],
     }
 }
 

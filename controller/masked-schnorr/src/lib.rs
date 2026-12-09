@@ -31,7 +31,7 @@ pub mod scripts;
 pub mod signing;
 pub mod spend;
 
-pub use kaa_account::{Account, AccountState, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
+pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
 pub use scripts::{MASKED_SCHNORR_CONTROLLER, MaskedSchnorrController, MaskedSchnorrState, SOURCES, Scripts};
 pub use signing::{KEY_TAG, MaskedSignature, SigningError, commitment, public_key};
 pub use spend::Spend;

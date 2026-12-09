@@ -241,6 +241,7 @@ impl Scene {
             outputs,
             transfers: vec![],
             lock_time: 0,
+            beside: vec![],
         }
     }
 
