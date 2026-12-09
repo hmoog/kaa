@@ -52,5 +52,5 @@
   <text x="30" y="452" font-size="13">Same: the signature scheme, its verifier, the key chain and its link rule, copied here with one-byte tags of this package's own.</text>
   <text x="30" y="474" font-size="13">Different: what is signed. The vault signs a payment intent and computes the rest. Here one signature covers every input and output.</text>
   <text x="30" y="496" font-size="13">Cost: one payment is 9,584 bytes here and 9,530 there, 54 bytes more (+0.6%).</text>
-  <text x="30" y="518" font-size="13">Not here: several payers, and a fee that somebody else pays or raises.</text>
+  <text x="30" y="518" font-size="13">Not here: a fee that somebody else pays or raises. Several payers work, but only built by hand.</text>
 </svg>

@@ -262,7 +262,7 @@ notes(f, 452, [
     "Same: the signature scheme, its verifier, the key chain and its link rule, copied here with one-byte tags of this package's own.",
     "Different: what is signed. The vault signs a payment intent and computes the rest. Here one signature covers every input and output.",
     f"Cost: one payment is {PAYMENT} bytes here and {UP_PAYMENT} there, {DIFFERENCE} bytes more ({PERCENT}).",
-    "Not here: several payers, and a fee that somebody else pays or raises.",
+    "Not here: a fee that somebody else pays or raises. Several payers work, but only built by hand.",
 ], step=22)
 figs.append(f)
 

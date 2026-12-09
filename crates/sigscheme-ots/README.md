@@ -234,7 +234,7 @@ real: never restore an old copy of a journal, never run two.
 
 ## Try it
 
-This package is one of three in the kaa workspace. The
+This package is one of five in the kaa workspace. The
 [root README](../../README.md) says how to get the upstream submodules
 and lists the pinned versions. This package needs both of them: Argent,
 and the KCC-20 reference token for its token tests, the demo and the
