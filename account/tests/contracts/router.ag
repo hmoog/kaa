@@ -23,9 +23,11 @@ actor Router owns RouterState {
         require(this.activeInputIndex == 1);
         require(OpAuthOutputIdx(1, 0) == 1);
         require(spend.co_spent());
-        // The key that spends cannot move the account away from this
-        // router, and so not away from its recovery.
-        require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);
+        // The input right before this one, where an account that names
+        // this router stands, comes back as it was. The key that spends
+        // cannot move the account away from this router, and so not away
+        // from its recovery.
+        require(tx.outputs[this.activeInputIndex - 1].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
         require(next.value == self.value);
         become next <- self;
     }

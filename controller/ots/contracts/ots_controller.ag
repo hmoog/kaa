@@ -7,8 +7,9 @@
 // imported from that project, not copied.
 //
 // It is an endpoint: it names no other controller and does not know who
-// names it. An account can name it directly, and then it stands at
-// input 1 and signs everything the account does. Or a controller that
+// names it. An account can name it directly, and then it stands at the
+// input right after the account and signs everything the account does. Or
+// a controller that
 // holds no key can name it, such as a recoverable controller
 // (kaa-controller-recoverable) for its spend path or its recovery
 // path, and then it stands behind that one. Whoever names it checks no
@@ -58,16 +59,21 @@ actor OtsController owns OtsState {
     // zero instead, and then `previous` is the head of a fresh chain, which
     // the signature installs. `m` is the engine's signing hash of this
     // input and `helper` a signature of it by the helper key.
-    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {
+    // `account_input` is the input the account stands at: right before this
+    // one when the account names this controller, further before it behind
+    // each controller in between.
+    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
         require(previous != zero);
         // A one-time key signs once, so the guard it opened moves on.
         require(previous != guard);
-        // Whatever sits at input 0 is the account this signature is for. An
-        // asset only follows it if it carries that asset's account ID.
-        byte[32] account = OpInputCovenantId(0);
+        // Whatever sits at that input is the account this signature is
+        // for. Its covenant ID is in the signed message, so a witness that
+        // points at another input fails the signature. An asset only
+        // follows it if it carries that asset's account ID.
+        byte[32] account = OpInputCovenantId(account_input);
         require(account != zero);
         // The successor stands at the output with the index this
         // controller is spent at. Where the others stand is fixed by their

@@ -192,8 +192,9 @@ fn the_controller_signs_from_behind_two_steps() {
     assert_eq!(tx.inputs.len(), 5);
     assert_accepted(&tx, &plan.entries());
 
-    // The account asks for the first step at input 1. Behind that the
-    // order is the library's: no script fixes it. With the two steps
+    // The account asks for the first step at the input right after it,
+    // input 1 here. Behind that the order is the library's: no script
+    // here fixes it. With the two steps
     // exchanged the library refuses the plan.
     let mut swapped = plan.clone();
     swapped.path.swap(0, 1);
@@ -219,7 +220,7 @@ fn the_controller_signs_from_behind_two_steps() {
         sighash: m,
     };
     let signature = chain.key(0).sign_v2(&message.bytes().unwrap());
-    put_witness(&kit, &mut tx, 3, &scene.signer.state, chain.after(0), &signature, m);
+    put_witness(&kit, &mut tx, 3, AT_ACCOUNT, &scene.signer.state, chain.after(0), &signature, m);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     for index in 1..entries.len() {
         run(&tx, &entries, index).unwrap();
@@ -412,7 +413,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
         Extra { coin: astray.coin.clone(), unlock: astray.step().unlock },
         Extra {
             coin: signer.coin.clone(),
-            unlock: kit.ots_controller_unlock(&signer.state, previous, &signature, message.sighash).unwrap(),
+            unlock: kit.ots_controller_unlock(&signer.state, AT_ACCOUNT, previous, &signature, message.sighash).unwrap(),
         },
     ];
     inputs.extend(layout.extras.iter().cloned());

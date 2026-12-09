@@ -64,13 +64,12 @@ const ASSET_SOURCE: &str = "asset.ag";
 /// weakened copy. The compiler insists that an entry mentions the value of
 /// what it emits, so the value rule is replaced and not just removed.
 const ID_IS_NOT_ZERO: (&str, &str) = ("require(id != zero);", "");
-const IS_INPUT_ZERO: (&str, &str) = ("require(this.activeInputIndex == 0);", "");
-const SUCCESSOR_IS_OUTPUT_ZERO: (&str, &str) = ("require(OpAuthOutputIdx(0, 0) == 0);", "");
-const CONTROLLER_IS_INPUT_ONE: (&str, &str) = ("require(OpInputCovenantId(1) == controller);", "");
+const SUCCESSOR_AT_ITS_INDEX: (&str, &str) = ("require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);", "");
+const CONTROLLER_RIGHT_AFTER: (&str, &str) = ("require(OpInputCovenantId(this.activeInputIndex + 1) == controller);", "");
 const NEXT_IS_NOT_ZERO: (&str, &str) = ("require(next_controller != zero);", "");
 const VALUE_IS_KEPT: (&str, &str) = ("require(next.value == self.value);", "unrestricted(next.value);");
-const ACCOUNT_CHECKS: [(&str, &str); 6] =
-    [ID_IS_NOT_ZERO, IS_INPUT_ZERO, SUCCESSOR_IS_OUTPUT_ZERO, CONTROLLER_IS_INPUT_ONE, NEXT_IS_NOT_ZERO, VALUE_IS_KEPT];
+const ACCOUNT_CHECKS: [(&str, &str); 5] =
+    [ID_IS_NOT_ZERO, SUCCESSOR_AT_ITS_INDEX, CONTROLLER_RIGHT_AFTER, NEXT_IS_NOT_ZERO, VALUE_IS_KEPT];
 
 /// The one `require` of the asset.
 const ACCOUNT_IS_SPENT: (&str, &str) = ("require(account_id.co_spent());", "");
@@ -173,7 +172,14 @@ fn the_account_follows_only_the_controller_it_names() {
     // account. No controller is in the transaction, so whatever its type
     // asks for, it is not asked. This check is the only thing between an
     // account and whoever writes that transaction.
-    admits(weakened(ACCOUNT_SOURCE, CONTROLLER_IS_INPUT_ONE), |kit| {
+    //
+    // Why the controller must stand right after the account, and not just
+    // anywhere among the inputs, cannot be shown with the open type: a
+    // controller that holds no key reads the input before its own as the
+    // account it serves. `controller/recoverable/tests/relative.rs` runs
+    // the account that asks for its controller anywhere, and a key that
+    // spends moves it away from its recovery controller.
+    admits(weakened(ACCOUNT_SOURCE, CONTROLLER_RIGHT_AFTER), |kit| {
         let (account, _) = open_account(kit, 0x21);
         let asset = deposit(kit, account.id, 0x22, 5 * KAS);
         let theirs = open_controller(kit, 0x23);
@@ -186,68 +192,11 @@ fn the_account_follows_only_the_controller_it_names() {
 }
 
 #[test]
-fn the_account_is_input_zero() {
-    let weak = weakened(ACCOUNT_SOURCE, IS_INPUT_ZERO);
+fn the_account_comes_back_at_the_output_of_its_own_index() {
+    let weak = weakened(ACCOUNT_SOURCE, SUCCESSOR_AT_ITS_INDEX);
 
-    // An account that names itself. Under the real contracts it is frozen:
-    // it asks for its own ID at input 1, its lineage holds one output, and
-    // that output is input 0. Without the pin the account is its own input
-    // 1. Anybody spends it, behind an output of their own that holds input
-    // 0 and output 0, and takes its assets. Frozen becomes open to
-    // everybody.
-    admits(weak, |kit| {
-        let (account, controller) = open_account(kit, 0x31);
-        let asset = deposit(kit, account.id, 0x32, 5 * KAS);
-        // The account's own ID is written into it. Both copies allow that.
-        let own = AccountState::naming(account.id);
-        let (tx, entries) = raw(
-            &[Extra::account(kit, &account, account.id.as_bytes()), Extra::controller(&controller)],
-            &[account_output(kit, &account, &own, RESERVE, 0), controller_output(kit, &controller, 1)],
-        );
-        assert_accepted(&tx, &entries);
-        let frozen = Account { id: account.id, coin: Coin::from_output(&tx, 0).unwrap(), state: own };
-
-        // A stranger opens a controller, which anybody can, and puts it in
-        // front. The account never named it.
-        let front = open_controller(kit, 0x33);
-        let (tx, entries) = raw(
-            &[Extra::controller(&front), Extra::account(kit, &frozen, front.id.as_bytes()), Extra::asset(kit, account.id, asset)],
-            &[
-                controller_output(kit, &front, 0),
-                account_output(kit, &frozen, &AccountState::naming(front.id), RESERVE, 1),
-                taken(5 * KAS - FEE),
-            ],
-        );
-        (tx, entries, 1)
-    });
-
-    // The second reason needs no account that names itself. A type takes
-    // input 0 as the account it acts for, and what it approves names that
-    // account. Two accounts name one controller here, and the second is
-    // spent at input 2, behind the first, with one of its assets. An
-    // approval for the first account would move the second. With the pin
-    // an account is spent only as input 0, so a transaction holds one
-    // account, and nothing of any other account can be in it.
-    admits(weak, |kit| {
-        let (first, controller) = open_account(kit, 0x34);
-        let second = open_account_naming(kit, 0x35, controller.id);
-        let asset = deposit(kit, second.id, 0x36, 5 * KAS);
-        let (mut inputs, mut outputs) = honest(kit, &first, &controller, &[], &[]);
-        inputs.push(Extra::account(kit, &second, second.state.controller));
-        inputs.push(Extra::asset(kit, second.id, asset));
-        outputs.push(account_output(kit, &second, &second.state, RESERVE, 2));
-        outputs.push(taken(5 * KAS - FEE));
-        let (tx, entries) = raw(&inputs, &outputs);
-        (tx, entries, 2)
-    });
-}
-
-#[test]
-fn the_account_comes_back_at_output_zero() {
-    let weak = weakened(ACCOUNT_SOURCE, SUCCESSOR_IS_OUTPUT_ZERO);
-
-    // Output 0 is somebody's coin and the account's successor is further
-    // back.
+    // The account is input 0, output 0 is somebody's coin and the
+    // account's successor is further back.
     admits(weak, |kit| {
         let (account, controller) = open_account(kit, 0x41);
         let asset = deposit(kit, account.id, 0x42, 5 * KAS);
@@ -257,16 +206,19 @@ fn the_account_comes_back_at_output_zero() {
         (tx, entries, 0)
     });
 
-    // What the pin is for cannot be shown with the open type, where nothing
-    // is signed. A type may authenticate "the script of output 0" as the
-    // account's next state. That is sound only because the account pins
-    // its successor there. Without the pin, output 0 can be a decoy: a coin
-    // outside every covenant that holds the script a signer approved, while
-    // the real successor sits further back and names a controller of
-    // whoever carries the signature. A type that reads only the script of
-    // output 0 finds what was signed. Here is that layout. The decoy holds
-    // the account's present script, and the account leaves for another
-    // controller.
+    // What the rule is for cannot be shown with the open type, where
+    // nothing is signed. A type may authenticate "the script of the output
+    // with the account's index" as the account's next state, as the spend
+    // path of a recoverable controller does. That is sound only because
+    // the account puts its successor there. Without the rule that output
+    // can be a decoy: a coin outside every covenant that holds the script
+    // a signer approved, while the real successor sits further back and
+    // names a controller of whoever carries the signature. A type that
+    // reads only the script of that output finds what was signed. Here is
+    // that layout, with the account at input 0. The decoy holds the
+    // account's present script, and the account leaves for another
+    // controller. `controller/recoverable/tests/necessity.rs` runs it
+    // against a recoverable controller.
     admits(weak, |kit| {
         let (account, controller) = open_account(kit, 0x43);
         let theirs = open_controller(kit, 0x44);
@@ -323,6 +275,17 @@ fn an_account_never_comes_to_name_zero() {
             Extra::asset(&copy, open.id, asset),
         ],
         &[account_output(&copy, &open, &AccountState::naming(theirs.id), RESERVE, 0), taken(6 * KAS - FEE)],
+    );
+    assert_accepted(&tx, &entries);
+    // The same at another index: the coin right after the account is all
+    // it asks for.
+    let (tx, entries) = raw(
+        &[
+            Extra::ordinary(ordinary_coin(0x58, KAS)),
+            Extra::account(&copy, &open, open.state.controller),
+            Extra::ordinary(ordinary_coin(0x59, KAS)),
+        ],
+        &[taken(KAS - FEE), account_output(&copy, &open, &zero, RESERVE, 1), taken(KAS - FEE)],
     );
     assert_accepted(&tx, &entries);
 
@@ -393,7 +356,8 @@ fn a_copy_of_the_account_outside_every_covenant_is_never_spent() {
     // none that the script engine counts.
     //
     // The coin gets every chance here: it is input 0, the controller it
-    // names is input 1, and output 0 holds its script and its value.
+    // names is right after it, and output 0 holds its script and its
+    // value.
     let orphan = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x71);
         let coin = Coin {

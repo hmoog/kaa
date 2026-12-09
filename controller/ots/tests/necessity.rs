@@ -3,8 +3,8 @@
 //!
 //! The subject is the script that signs: `contracts/ots_controller.ag`. In
 //! every case here the account names the controller directly: the account
-//! is input 0 and the controller is input 1. A controller that holds no key
-//! can stand between the two. The rules of such a one are removed one by
+//! is input 0 and the controller stands right after it at input 1. A
+//! controller that holds no key can stand between the two. The rules of such a one are removed one by
 //! one in its own package (`controller/recoverable/tests/necessity.rs`).
 //!
 //! Every case compiles a copy of the script with one rule removed, then runs
@@ -17,8 +17,9 @@
 //!
 //! "Every input" includes the account at input 0, which stands there as it
 //! is shipped. The account has rules of its own (`contracts/account.ag` in
-//! kaa-account): it is input 0, its successor is output 0 with the same
-//! value, and the controller it names is input 1. A transaction that broke
+//! kaa-account): its successor stands at the output of its own index with
+//! the same value, and the controller it names stands right after it. A
+//! transaction that broke
 //! one of them would show nothing about the controller, so no transaction
 //! that a weakened copy must accept does. Two cases differ and say so. One
 //! has no account in its transaction: it is about the rule that asks for
@@ -64,7 +65,7 @@
 //! each under its own ID. One case builds that transaction against the
 //! shipped script, with nothing cut, and every input passes. Nobody gains
 //! by it: each signature covers the whole transaction, and the account
-//! still asks for the controller it names at input 1.
+//! still asks for the controller it names right after it.
 //!
 //! Rules with no attack found (and what covers for each):
 //!
@@ -73,9 +74,10 @@
 //!   the input's own covenant.
 //! - the controller ID in the message: the signing hash covers the
 //!   controller's outpoint and its successor's covenant ID. And the account
-//!   names one controller: `require(OpInputCovenantId(1) == controller)` in
-//!   its script refuses any other at input 1. The field, the hash or that
-//!   rule would each do alone. With all three gone a signature passes with
+//!   names one controller:
+//!   `require(OpInputCovenantId(this.activeInputIndex + 1) == controller)`
+//!   in its script refuses any other right after it. The field, the hash
+//!   or that rule would each do alone. With all three gone a signature passes with
 //!   another controller that holds the same guard.
 //! - the account ID in the message: the signing hash covers the account's
 //!   outpoint and its successor's covenant ID. Either would do alone.
@@ -348,7 +350,7 @@ fn redirected(kit: &OtsKit<'_>, helper: Option<Rewitness>) -> Attack {
     if let Some(helper) = helper {
         let (m, helper) = helper(layout.sighash(), sighash(&tx, &entries, AT_OTS_CONTROLLER));
         tx.inputs[AT_OTS_CONTROLLER].signature_script =
-            kit.ots_controller_unlock_with_helper(&layout.signer.state, layout.previous, &signature, m, &helper).unwrap();
+            kit.ots_controller_unlock_with_helper(&layout.signer.state, AT_ACCOUNT, layout.previous, &signature, m, &helper).unwrap();
         tx.finalize();
     }
     (tx, entries, AT_OTS_CONTROLLER)
@@ -506,8 +508,7 @@ fn the_controller_keeps_its_reserve() {
     // Signed by the owner: the fee comes out of what the controller holds.
     // A controller is recreated by every spend, so a reserve that may
     // shrink shrinks until the output is too small to recreate. The
-    // account at input 0 has the same rule for itself and none for
-    // output 1.
+    // account has the same rule for itself and none for the controller.
     necessary(cut(OTS, "require(next.value == self.value);").with("unrestricted(next.value);"), |kit| {
         let (chain, account, signer, asset) = funded(kit);
         let mut layout = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![asset], vec![pay(10 * KAS)]));
@@ -518,9 +519,9 @@ fn the_controller_keeps_its_reserve() {
 
 #[test]
 fn a_controller_acts_for_an_account_in_front_of_it() {
-    // Signed by a careless owner. Whatever sits at input 0 is the account
-    // a controller signs for, and what it signs names that covenant ID. A
-    // coin outside every covenant carries zero. Nobody is robbed: without
+    // Signed by a careless owner. Whatever sits at the input the witness
+    // points at is the account a controller signs for, and what it signs
+    // names that covenant ID. A coin outside every covenant carries zero. Nobody is robbed: without
     // this rule a key is used up, and the controller moves on, with no
     // account in the transaction and under a message that names none.
     //
@@ -531,9 +532,10 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
     // the rule keeps out is a message that names no covenant at all.
     //
     // The transaction has two inputs: an ordinary coin and the controller.
-    // The controller stands at input 1, where an account would ask for it.
-    // No account is there to ask, and the coin's script asks for nothing
-    // but its own signature.
+    // The controller stands at input 1, where an account at input 0 would
+    // ask for it, and its witness points at input 0. No account is there
+    // to ask, and the coin's script asks for nothing but its own
+    // signature.
     necessary(cut(OTS, "require(account != zero);"), |kit| {
         let (chain, account, signer, _) = funded(kit);
         let front = ordinary_coin(0x7c, KAS);
@@ -546,7 +548,7 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
             Extra::ordinary(front),
             Extra {
                 coin: signer.coin.clone(),
-                unlock: kit.ots_controller_unlock(&signer.state, layout.previous, &signature, m).unwrap(),
+                unlock: kit.ots_controller_unlock(&signer.state, AT_ACCOUNT, layout.previous, &signature, m).unwrap(),
             },
         ];
         let (tx, entries) = raw(&inputs, &layout.outputs, &[], 0);
@@ -594,7 +596,7 @@ fn two_sign(
         sighash: m,
     };
     let signature = chain.key(0).sign_v2(&theirs.bytes().unwrap());
-    layout.extras[0].unlock = kit.ots_controller_unlock(&other.state, chain.after(0), &signature, m).unwrap();
+    layout.extras[0].unlock = kit.ots_controller_unlock(&other.state, AT_ACCOUNT, chain.after(0), &signature, m).unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
 }
 
@@ -602,14 +604,15 @@ fn two_sign(
 fn a_second_controller_may_sign_along() {
     // Nothing is cut here. No rule says at which input a controller
     // stands, so two one-time-signature controllers can stand in one
-    // transaction: the one the account names at input 1, and a second one
-    // at input 2 that signs the same transaction under its own ID. Every
-    // input of it passes the shipped script.
+    // transaction: the one the account names right after it, and a second
+    // one behind that, which signs the same transaction under its own ID.
+    // Every input of it passes the shipped script.
     //
     // Nobody gains by it. Each signature covers the whole transaction
     // through the signing hash of its own input, so the second controller
-    // adds nothing that the first has not signed and takes nothing away. And the account still asks for the controller it
-    // names at input 1, so the second one decides nothing for the account.
+    // adds nothing that the first has not signed and takes nothing away.
+    // And the account still asks for the controller it names right after
+    // it, so the second one decides nothing for the account.
     // It uses up a key of its own chain.
     let kit = kit();
     let (chain, account, signer, asset) = funded(&kit);
@@ -623,8 +626,8 @@ fn a_second_controller_may_sign_along() {
     // The other half: the second controller in the place of the first. The
     // one the account names still signs, at input 2. Both signatures are
     // good and both controllers pass, and the asset passes. The account
-    // refuses: `require(OpInputCovenantId(1) == controller);` in its
-    // script.
+    // refuses: `require(OpInputCovenantId(this.activeInputIndex + 1) ==
+    // controller);` in its script.
     let (tx, entries) = two_sign(&kit, &account, asset, (&second, &other), (&signer, &chain));
     assert_eq!(entries.len(), 4);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
@@ -755,10 +758,11 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
     build.refuses(born);
 
     // In these transactions the account at input 0 refuses as well: it
-    // asks for the ID it names at input 1, and the copy carries none.
+    // asks for the ID it names right after it, and the copy carries none.
     // That is no cover for the rule. A copy need not stand behind that
-    // account: whatever carries a covenant ID at input 0 is an account to
-    // its script, and then only the copy's own script refuses.
+    // account: whatever carries a covenant ID at the input its witness
+    // points at is an account to its script, and then only the copy's own
+    // script refuses.
     for attack in [orphaned(&kit()), born(&kit())] {
         assert_rejected(&attack.0, &attack.1, AT_OTS_CONTROLLER);
         assert_rejected(&attack.0, &attack.1, AT_ACCOUNT);
@@ -859,8 +863,9 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     build.refuses(|kit| shown_to_a_twin(kit, fields, [1, 1]));
     // The second controller in the place of the first, behind the first
     // account. Two inputs refuse. The account does: it names one
-    // controller and asks for that ID at input 1
-    // (`require(OpInputCovenantId(1) == controller);` in account.ag). The
+    // controller and asks for that ID at the input right after it
+    // (`require(OpInputCovenantId(this.activeInputIndex + 1) == controller);`
+    // in account.ag). The
     // controller does: the signing hash covers the first controller's
     // outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
@@ -889,7 +894,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // payment is the one the owner signed. What moves is the wrong
     // controller: the second gives up a key nobody used for it, and the
     // first still waits for a key that has signed.
-    let naming = cut(ACCOUNT, "require(OpInputCovenantId(1) == controller);");
+    let naming = cut(ACCOUNT, "require(OpInputCovenantId(this.activeInputIndex + 1) == controller);");
     necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| shown_to_a_twin(kit, fields, [0, 1]));
 }
 

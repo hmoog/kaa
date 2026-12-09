@@ -24,9 +24,9 @@ fn the_account_and_each_asset_cost_a_fixed_amount_under_every_type() {
     let (three, entries) = spend(&kit, &account, &controller, None, &assets, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
-    // The account's witness: its 155-byte script, the controller ID it
+    // The account's witness: its 153-byte script, the controller ID it
     // holds, the one it names next, and push framing. No signature.
-    assert_eq!(one.input_script_bytes[0], 195);
+    assert_eq!(one.input_script_bytes[0], 193);
     assert_eq!(one.script_units[0], three.script_units[0]);
     // An asset's witness: its 59-byte script and push framing.
     assert_eq!(one.input_script_bytes[2], 65);
@@ -44,7 +44,7 @@ fn the_account_and_each_asset_cost_a_fixed_amount_under_every_type() {
 }
 
 /// Script units the account's entry uses, as the pinned engine counts them.
-const ACCOUNT_UNITS: u64 = 1594;
+const ACCOUNT_UNITS: u64 = 1582;
 /// Script units an asset's entry uses.
 const ASSET_UNITS: u64 = 192;
 /// Transaction bytes one more asset input adds.

@@ -128,7 +128,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         let m = sighash(tx, &entries, at);
         let message =
             SpendMessage { controller_id: id.as_bytes(), account_id: id.as_bytes(), guard: state.guard, previous, sighash: m };
-        kit.ots_controller_unlock(&state, previous, &chain.key(0).sign_v2(&message.bytes().unwrap()), m).unwrap()
+        kit.ots_controller_unlock(&state, 0, previous, &chain.key(0).sign_v2(&message.bytes().unwrap()), m).unwrap()
     };
     // One signature does not spend both: the signing hash names the input
     // it is made for, so input 1 has another `m` than input 0.

@@ -172,37 +172,43 @@ impl Keys {
         assert!(plan.transfers.is_empty() && plan.lock_time == 0, "built by hand without tokens and without a lock time");
         let kit = &kits.ots;
         let next = plan.account_next().unwrap();
-        let mut inputs = vec![Extra::account(&kits.rec, &plan.account, next.controller)];
-        inputs.extend(plan.path.iter().map(|step| Extra { coin: step.coin.clone(), unlock: step.unlock.clone() }));
+        // Each input where the signing library puts it.
+        let mut inputs = vec![None; plan.signer_index()];
+        inputs[plan.account_index()] = Some(Extra::account(&kits.rec, &plan.account, next.controller));
+        for (step, at) in plan.path.iter().zip(plan.step_indexes()) {
+            inputs[at] = Some(Extra { coin: step.coin.clone(), unlock: step.unlock.clone() });
+        }
+        let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
         inputs.extend(plan.assets.iter().map(|asset| Extra::asset(&kits.rec, plan.account.id, asset.clone())));
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
         let m = signing_hash(&tx, &entries, at).unwrap();
-        tx.inputs[at].signature_script = kit.ots_controller_unlock(&plan.signer.state, plan.previous, signature, m).unwrap();
+        tx.inputs[at].signature_script =
+            kit.ots_controller_unlock(&plan.signer.state, plan.account_index(), plan.previous, signature, m).unwrap();
         tx.finalize();
         (tx, entries)
     }
 
     /// Sign exactly `tx` with the next key, as a careless or coerced
-    /// holder of the chain might, and write the witness of this chain's
-    /// controller at input `index`. For a transaction the signing library
-    /// would not assemble.
-    pub fn sign_exactly(&self, kits: &Kits, tx: &mut Transaction, entries: &[UtxoEntry], index: usize) {
+    /// holder of the chain might, for the account at input `account`, and
+    /// write the witness of this chain's controller at input `index`. For
+    /// a transaction the signing library would not assemble.
+    pub fn sign_exactly(&self, kits: &Kits, tx: &mut Transaction, entries: &[UtxoEntry], index: usize, account: usize) {
         let kit = &kits.ots;
         let previous = self.chain.after(self.used);
         let m = signing_hash(tx, entries, index).unwrap();
         let message = SpendMessage {
             controller_id: self.signer.id.as_bytes(),
-            // Whatever stands at input 0 takes the account's place.
-            account_id: entries[0].covenant_id.unwrap_or_default().as_bytes(),
+            // Whatever stands at that input takes the account's place.
+            account_id: entries[account].covenant_id.unwrap_or_default().as_bytes(),
             guard: self.signer.state.guard,
             previous,
             sighash: m,
         };
         let signature = self.key().sign_v2(&message.bytes().unwrap());
-        tx.inputs[index].signature_script = kit.ots_controller_unlock(&self.signer.state, previous, &signature, m).unwrap();
+        tx.inputs[index].signature_script = kit.ots_controller_unlock(&self.signer.state, account, previous, &signature, m).unwrap();
         tx.finalize();
     }
 

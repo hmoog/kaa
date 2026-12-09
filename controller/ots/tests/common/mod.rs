@@ -365,7 +365,9 @@ impl Raw {
             Extra { coin: self.account.coin.clone(), unlock: kit.account_unlock(&self.account.state, self.next_controller).unwrap() },
             Extra {
                 coin: self.signer.coin.clone(),
-                unlock: kit.ots_controller_unlock_with_helper(&self.signer.state, self.previous, signature, m, helper).unwrap(),
+                unlock: kit
+                    .ots_controller_unlock_with_helper(&self.signer.state, AT_ACCOUNT, self.previous, signature, m, helper)
+                    .unwrap(),
             },
         ];
         inputs.extend(self.extras.iter().cloned());
@@ -386,18 +388,21 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
 }
 
 /// Put into input `at` of `tx` the witness of the controller `signer` with
-/// `signature` over a message with `m`, the helper signature over `m`, and
-/// `previous` for its successor.
+/// `signature` over a message with `m`, for the account at input
+/// `account`, the helper signature over `m`, and `previous` for its
+/// successor.
+#[allow(clippy::too_many_arguments)]
 pub fn put_witness(
     kit: &OtsKit<'_>,
     tx: &mut Transaction,
     at: usize,
+    account: usize,
     signer: &OtsState,
     previous: Word,
     signature: &Signature,
     m: Word,
 ) {
-    tx.inputs[at].signature_script = kit.ots_controller_unlock(signer, previous, signature, m).unwrap();
+    tx.inputs[at].signature_script = kit.ots_controller_unlock(signer, account, previous, signature, m).unwrap();
     tx.finalize();
 }
 

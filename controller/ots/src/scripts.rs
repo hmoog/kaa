@@ -181,12 +181,19 @@ impl OtsKit<'_> {
     }
 
     /// The signature script that spends a controller holding `state` with
-    /// `signature` over a message with `m`, and leaves it holding the guard
-    /// `previous`. It carries the helper signature over `m`. This is the
-    /// direct form of what [`crate::Spend`] builds through the Argent
-    /// runtime.
-    pub fn ots_controller_unlock(&self, state: &OtsState, previous: Word, signature: &Signature, m: Word) -> Result<Vec<u8>> {
-        self.ots_controller_unlock_with_helper(state, previous, signature, m, &helper_signature(&m))
+    /// `signature` over a message with `m`, for the account at input
+    /// `account_input`, and leaves it holding the guard `previous`. It
+    /// carries the helper signature over `m`. This is the direct form of
+    /// what [`crate::Spend`] builds through the Argent runtime.
+    pub fn ots_controller_unlock(
+        &self,
+        state: &OtsState,
+        account_input: usize,
+        previous: Word,
+        signature: &Signature,
+        m: Word,
+    ) -> Result<Vec<u8>> {
+        self.ots_controller_unlock_with_helper(state, account_input, previous, signature, m, &helper_signature(&m))
     }
 
     /// As [`OtsKit::ots_controller_unlock`], with `helper` in the place of
@@ -194,12 +201,14 @@ impl OtsKit<'_> {
     pub fn ots_controller_unlock_with_helper(
         &self,
         state: &OtsState,
+        account_input: usize,
         previous: Word,
         signature: &Signature,
         m: Word,
         helper: &[u8],
     ) -> Result<Vec<u8>> {
         let args = [
+            ArtifactValue::Int(i64::try_from(account_input)?),
             ArtifactValue::Bytes(previous.to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),

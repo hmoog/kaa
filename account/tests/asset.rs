@@ -228,22 +228,24 @@ fn one_account_input_releases_many_assets_anywhere_behind_the_controller() {
     let (tx, entries) = raw(&inputs, &outputs);
     assert_accepted(&tx, &entries);
 
-    // Inputs 0 and 1 are taken. An asset in front of the controller, or in
-    // front of the account, still finds its account and passes. The
-    // account is what refuses: it is input 0 and its controller is input 1.
+    // An asset in front of the account passes as well, and so does the
+    // account behind it, with its controller right after it.
     let asset = Extra::asset(&kit, account.id, assets[2].clone());
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, account.state.controller), asset.clone(), Extra::controller(&controller)],
-        &[account_output(&kit, &account, &account.state, RESERVE, 0), controller_output(&kit, &controller, 2), taken(3 * KAS - FEE)],
+        &[asset.clone(), Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[taken(3 * KAS - FEE), account_output(&kit, &account, &account.state, RESERVE, 1), controller_output(&kit, &controller, 2)],
+    );
+    assert_accepted(&tx, &entries);
+
+    // An asset between the account and its controller still finds its
+    // account and passes. The account is what refuses: its controller is
+    // not right after it.
+    let (tx, entries) = raw(
+        &[Extra::account(&kit, &account, account.state.controller), asset, Extra::controller(&controller)],
+        &[account_output(&kit, &account, &account.state, RESERVE, 0), taken(3 * KAS - FEE), controller_output(&kit, &controller, 2)],
     );
     assert_passes(&tx, &entries, 1);
     assert_rejected(&tx, &entries, 0);
-    let (tx, entries) = raw(
-        &[asset, Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
-        &[taken(3 * KAS - FEE), account_output(&kit, &account, &account.state, RESERVE, 1), controller_output(&kit, &controller, 2)],
-    );
-    assert_passes(&tx, &entries, 0);
-    assert_rejected(&tx, &entries, 1);
 }
 
 #[test]

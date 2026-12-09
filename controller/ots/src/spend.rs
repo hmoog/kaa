@@ -5,7 +5,6 @@
 use argent_runtime::{EntryCall, TxContext, args};
 use kaa_account::{
     Account, AccountState, Coin, Output, Result, Step, Word,
-    framework::CONTROLLER_INPUT,
     kcc20::{self, Transfer},
     vm::{Measurement, commit_storage_mass},
 };
@@ -27,17 +26,30 @@ use crate::{
 /// signs, the controller that signs, what the account gives up, and every
 /// output after the successors.
 ///
-/// The inputs are the account, the path, the signing controller, the
-/// assets and then the token outputs, in that order. The successors of
-/// the first three stand at the outputs of the same indexes.
+/// The inputs are, in this order: the account, the path, the signing
+/// controller, the assets and then the token outputs. So the account is
+/// input 0 and the controller it names input 1. A spend that changes a
+/// step of the path puts every later step that comes back as it was in
+/// front of the account instead, from input 0 on, in the order of the
+/// path. Every successor stands at the output with the index of its
+/// input.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spend {
     pub account: Account,
-    /// The controllers between the account and the one that signs, in the
-    /// order the transaction spends them. The account names the first,
-    /// each is meant to name the next, and the last to name `signer`.
-    /// Empty when the account names `signer` itself.
+    /// The controllers between the account and the one that signs. The
+    /// account names the first, each is meant to name the next, and the
+    /// last to name `signer`. Empty when the account names `signer`
+    /// itself.
+    ///
+    /// The account's script puts the first right after the account. A
+    /// later step that comes back as it was may require that the input
+    /// right before it comes back with the script it had, as the spend
+    /// path of kaa-controller-recoverable does. In a spend that changes no
+    /// step every input before it does. In one that changes a step, every
+    /// such step stands in front of the account, at input 0 or right
+    /// after another such step. [`Spend::step_indexes`] says where each
+    /// one stands.
     ///
     /// This crate does not know their types, so it cannot read what a
     /// step names. The crate of each makes its step. A step's script
@@ -81,10 +93,50 @@ pub struct Spend {
 }
 
 impl Spend {
+    /// Whether step `at` of the path stands in front of the account: in a
+    /// spend that changes a step, every step after the first that comes
+    /// back as it was.
+    fn leads(&self, at: usize, step: &Step) -> bool {
+        at > 0 && !step.changed() && self.path.iter().any(Step::changed)
+    }
+
+    /// Where the account stands, and its successor: behind the steps that
+    /// stand in front of it. Input 0 unless the spend changes a step and
+    /// has a later step that comes back as it was: a repair through a
+    /// lower level.
+    pub fn account_index(&self) -> usize {
+        self.path.iter().enumerate().filter(|(at, step)| self.leads(*at, step)).count()
+    }
+
+    /// Where each step of the path stands, and its successor, in the order
+    /// of the path. The steps in front of the account stand from input 0
+    /// on, the others from the input right after the account on, each
+    /// group in the order of the path.
+    pub fn step_indexes(&self) -> Vec<usize> {
+        let (mut front, mut behind) = (0, self.account_index() + 1);
+        let next = |slot: &mut usize| {
+            *slot += 1;
+            *slot - 1
+        };
+        self.path
+            .iter()
+            .enumerate()
+            .map(|(at, step)| if self.leads(at, step) { next(&mut front) } else { next(&mut behind) })
+            .collect()
+    }
+
+    /// The steps in the order the transaction spends them, each with its
+    /// input index.
+    fn laid_out(&self) -> Vec<(usize, &Step)> {
+        let mut steps: Vec<(usize, &Step)> = self.step_indexes().into_iter().zip(&self.path).collect();
+        steps.sort_by_key(|(index, _)| *index);
+        steps
+    }
+
     /// Where the signing controller stands, and its successor: behind the
-    /// account and the path.
+    /// account and every step.
     pub fn signer_index(&self) -> usize {
-        CONTROLLER_INPUT + self.path.len()
+        self.path.len() + 1
     }
 
     /// The first input and the first output after the account, the path
@@ -104,10 +156,13 @@ impl Spend {
     }
 
     /// The account and the signing controller after this spend confirms in
-    /// `tx`. The successor of step `i` of the path is output `1 + i`:
-    /// [`Step::successor`] reads it.
+    /// `tx`. The successor of step `i` of the path is the output with index
+    /// `step_indexes()[i]`: [`Step::successor`] reads it.
     pub fn successors(&self, tx: &Transaction) -> Result<(Account, OtsController)> {
-        Ok((self.account.successor(&self.account_next()?, tx)?, self.signer.successor(&self.signer_next(), tx, self.signer_index())?))
+        Ok((
+            self.account.successor_at(&self.account_next()?, tx, self.account_index())?,
+            self.signer.successor(&self.signer_next(), tx, self.signer_index())?,
+        ))
     }
 
     /// Check what a signer must know is true before it uses a key: the
@@ -171,14 +226,19 @@ impl Spend {
         kcc20::Layout { first_input: first + self.assets.len(), asset: (!self.assets.is_empty()).then_some(first) }
     }
 
-    /// Every input in order: the account, the path, the signing
-    /// controller, the assets, then the token outputs the transfers spend.
-    fn coins(&self) -> impl Iterator<Item = &Coin> {
-        std::iter::once(&self.account.coin)
-            .chain(self.path.iter().map(|step| &step.coin))
-            .chain(std::iter::once(&self.signer.coin))
-            .chain(&self.assets)
-            .chain(kcc20::coins(&self.transfers))
+    /// Every input in order: the steps in front of the account, the
+    /// account, the other steps, the signing controller, the assets, then
+    /// the token outputs the transfers spend.
+    fn coins(&self) -> Vec<&Coin> {
+        let steps = self.laid_out();
+        let account = self.account_index();
+        let mut coins: Vec<&Coin> = steps[..account].iter().map(|(_, step)| &step.coin).collect();
+        coins.push(&self.account.coin);
+        coins.extend(steps[account..].iter().map(|(_, step)| &step.coin));
+        coins.push(&self.signer.coin);
+        coins.extend(&self.assets);
+        coins.extend(kcc20::coins(&self.transfers));
+        coins
     }
 
     /// The signing controller's successor, as the signature commits to it.
@@ -193,8 +253,10 @@ impl Spend {
     /// Every output in order: the successors first, then `outputs`, then
     /// the token outputs.
     fn created(&self, kit: &OtsKit<'_>) -> Result<Vec<Output>> {
-        let mut outputs = vec![self.account.created(kit, &self.account_next()?)?];
-        outputs.extend(self.path.iter().enumerate().map(|(at, step)| step.created(CONTROLLER_INPUT + at)));
+        let account = self.account_index();
+        let mut outputs: Vec<Output> = self.laid_out().into_iter().take(account).map(|(at, step)| step.created(at)).collect();
+        outputs.push(self.account.created_at(kit, &self.account_next()?, account)?);
+        outputs.extend(self.laid_out().into_iter().skip(account).map(|(at, step)| step.created(at)));
         outputs.push(self.signer_created(kit)?);
         outputs.extend(self.outputs.iter().cloned());
         outputs.extend(kcc20::created(kit, &self.transfers, self.layout())?);
@@ -205,7 +267,8 @@ impl Spend {
     /// budgets or storage mass: what the engine's signing hash covers. The
     /// assembled transaction differs from it in those alone.
     pub fn unsigned(&self, kit: &OtsKit<'_>) -> Result<Transaction> {
-        let inputs = self.coins().map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0)).collect();
+        let inputs =
+            self.coins().into_iter().map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0)).collect();
         let outputs = self
             .created(kit)?
             .into_iter()
@@ -231,11 +294,13 @@ impl Spend {
 
     /// The spent UTXO entries in input order.
     pub fn entries(&self) -> Vec<UtxoEntry> {
-        self.coins().map(|coin| coin.utxo.clone()).collect()
+        self.coins().into_iter().map(|coin| coin.utxo.clone()).collect()
     }
 
     fn context<'a>(&self, kit: &OtsKit<'_>, signature: &Signature, m: Word) -> Result<TxContext<'a>> {
         let signer = &self.signer;
+        let account = self.account_index();
+        let account_input = i64::try_from(account)?;
         let (previous, salt, proof) = (self.previous, signature.salt, signature.proof.clone());
         // The runtime hands over the transaction before any witness is in
         // it. Its signing hash must be the `m` that was signed.
@@ -243,16 +308,23 @@ impl Spend {
             if signing_hash(&tx.tx, &tx.entries.iter().flatten().cloned().collect::<Vec<_>>(), index)? != m {
                 return Err(MessageError::TransactionChanged);
             }
-            Ok::<_, MessageError>(args![previous, salt, proof.clone(), m, helper_signature(&m)])
+            Ok::<_, MessageError>(args![account_input, previous, salt, proof.clone(), m, helper_signature(&m)])
         });
-        let mut context = self.account.begin(&self.account_next()?).lock_time(self.lock_time);
-        for (at, step) in self.path.iter().enumerate() {
-            let created = step.created(CONTROLLER_INPUT + at);
-            context = context.input(step.coin.outpoint, step.coin.utxo.clone(), step.unlock.clone(), 0).output(
+        let step = |context: TxContext<'a>, at: usize, step: &Step| {
+            let created = step.created(at);
+            context.input(step.coin.outpoint, step.coin.utxo.clone(), step.unlock.clone(), 0).output(
                 created.script,
                 created.covenant,
                 created.value,
-            );
+            )
+        };
+        let mut context = TxContext::new().lock_time(self.lock_time);
+        for (at, laid) in self.laid_out().into_iter().take(account) {
+            context = step(context, at, laid);
+        }
+        context = self.account.enter(context, &self.account_next()?, account);
+        for (at, laid) in self.laid_out().into_iter().skip(account) {
+            context = step(context, at, laid);
         }
         context = context
             .actor_input(OTS_CONTROLLER, signer.state.artifact(), sign, signer.coin.outpoint, signer.coin.utxo.clone(), 0)

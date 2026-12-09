@@ -10,8 +10,9 @@
 //! says what still refuses then and what does not.
 //!
 //! The account names the controller directly: the account is input 0, the
-//! controller is input 1 and nothing stands between them. So the key
-//! decides everything the account does, its successor included. What a
+//! controller stands right after it at input 1, and nothing stands between
+//! them. So the key decides everything the account does, its successor
+//! included. What a
 //! controller between the two adds is tested where such a controller
 //! lives, for example in `kaa-controller-recoverable`.
 //!
@@ -95,7 +96,14 @@ impl Scene {
             let mut fresh = tx.clone();
             fresh.inputs[AT_OTS_CONTROLLER].signature_script = self
                 .kit
-                .ots_controller_unlock_with_helper(&self.signer.state, self.raw.previous, &self.signature, m, &helper_signature(&new))
+                .ots_controller_unlock_with_helper(
+                    &self.signer.state,
+                    AT_ACCOUNT,
+                    self.raw.previous,
+                    &self.signature,
+                    m,
+                    &helper_signature(&new),
+                )
                 .unwrap();
             fresh.finalize();
             assert_rejected(&fresh, &self.entries, AT_OTS_CONTROLLER);
@@ -572,7 +580,8 @@ fn exchanged(scene: &Scene, a: usize, b: usize) -> (Transaction, Vec<UtxoEntry>)
 
 /// `tx` with the controller's witness at input `at` replaced by one in
 /// which the owner's key signs the transaction as it stands, as a careless
-/// or coerced owner might. The message names what the script will read:
+/// or coerced owner might. The witness says that the account stands at
+/// input 0, and the message names what the script will read there:
 /// whatever input 0 carries for a covenant ID is the account.
 fn signed_as_it_stands(scene: &Scene, tx: &Transaction, entries: &[UtxoEntry], at: usize) -> Transaction {
     let m = sighash(tx, entries, at);
@@ -585,29 +594,31 @@ fn signed_as_it_stands(scene: &Scene, tx: &Transaction, entries: &[UtxoEntry], a
     };
     let signature = scene.chain.key(0).sign_v2(&message.bytes().unwrap());
     let mut tx = tx.clone();
-    put_witness(&scene.kit, &mut tx, at, &scene.signer.state, scene.raw.previous, &signature, m);
+    put_witness(&scene.kit, &mut tx, at, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, &signature, m);
     tx
 }
 
 #[test]
-fn the_account_is_input_zero_and_its_controller_input_one() {
+fn the_account_and_its_controller_stand_together() {
     let scene = scene();
     // The account and its controller in each other's place. Both refuse.
-    // The account runs at input 0 and nowhere else. The controller signed
-    // another order of the inputs, and it takes whatever input 0 carries
-    // for the account, which is now itself.
+    // The account at input 1 asks for the controller it names at input 2,
+    // and finds an asset. The controller signed another order of the
+    // inputs, and its witness points at input 0 for the account, which
+    // now carries the controller itself.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, AT_OTS_CONTROLLER);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
 
-    // The account behind an asset. It refuses to run there, and the
-    // controller finds no account at input 0.
+    // The account behind the assets, as the last input. No input stands
+    // after it, and it refuses. The controller finds no account at input
+    // 0, where its witness points.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, SECOND_ASSET);
     assert_rejected(&tx, &entries, SECOND_ASSET);
     assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
 
     // The controller behind an asset. The account looks for the controller
-    // it names at input 1 and finds the asset. The controller signed
+    // it names right after it and finds the asset. The controller signed
     // another order.
     let (tx, entries) = exchanged(&scene, AT_OTS_CONTROLLER, FIRST_ASSET);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
@@ -620,9 +631,8 @@ fn the_account_is_input_zero_and_its_controller_input_one() {
     assert_rejected(&signed, &entries, FIRST_ASSET);
     // With the successor moved behind the payee as well, and that signed,
     // the controller is content at input 2. What refuses now is the
-    // account alone. It asks for the controller it names at input 1, and
-    // when it names the controller directly that rule is what keeps the
-    // two side by side.
+    // account alone. It asks for the controller it names right after it,
+    // and that rule is what keeps the two side by side.
     let mut moved = tx.clone();
     moved.outputs.swap(AT_OTS_CONTROLLER, PAYEE);
     moved.finalize();
@@ -679,9 +689,10 @@ fn the_account_cannot_be_left_out() {
     }
 
     // The owner's key signs this transaction as the script reads it: the
-    // controller's own ID stands where the account ID does, because the
-    // controller is what input 0 carries. Then the controller passes. Its
-    // script has no rule that keeps it from input 0. It moves nothing of
+    // witness points at input 0, and the controller's own ID stands where
+    // the account ID does, because the controller is what input 0
+    // carries. Then the controller passes. Its script has no rule that
+    // keeps it from input 0. It moves nothing of
     // the account that way: the assets still refuse, because no input
     // carries their account's ID.
     let tx = signed_as_it_stands(&scene, &tx, &entries, 0);
@@ -715,7 +726,7 @@ fn with_front(scene: &Scene, front: Extra, first: TransactionOutput, signature: 
     outputs[AT_ACCOUNT] = first;
     let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
     let m = sighash(&tx, &entries, AT_OTS_CONTROLLER);
-    put_witness(&scene.kit, &mut tx, AT_OTS_CONTROLLER, &scene.signer.state, scene.raw.previous, signature, m);
+    put_witness(&scene.kit, &mut tx, AT_OTS_CONTROLLER, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, signature, m);
     (tx, entries)
 }
 
@@ -766,7 +777,7 @@ fn an_asset_follows_only_its_own_account_even_when_the_owner_signs() {
 
     // The owner's key signs it. The controller verifies a signature and
     // knows nothing of assets, so it passes. So does the second account,
-    // which sees the controller it names at input 1. The first account's
+    // which sees the controller it names right after it. The first account's
     // assets do not: their account is not in the transaction.
     let mut read = scene.raw.clone();
     read.account = second.clone();
@@ -820,7 +831,7 @@ fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Trans
     const PLACEHOLDER: [u8; 64] = [0x5a; 64];
     let encoded = scene
         .kit
-        .ots_controller_unlock_with_helper(&scene.signer.state, scene.raw.previous, &scene.signature, m, &PLACEHOLDER)
+        .ots_controller_unlock_with_helper(&scene.signer.state, AT_ACCOUNT, scene.raw.previous, &scene.signature, m, &PLACEHOLDER)
         .unwrap();
     let pushed = [&[64u8][..], &PLACEHOLDER].concat();
     let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();

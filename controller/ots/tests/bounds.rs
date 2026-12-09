@@ -15,10 +15,10 @@
 //! Observed with the pinned compiler, as the first two tests print them
 //! under `--nocapture`:
 //!
-//!   30 assets, 1 payee    32 inputs, 3 outputs    12,993 tx bytes
-//!       controller 379,169 script units, compute mass 17,793
-//!   1 asset, 12 payees    3 inputs, 14 outputs    10,114 tx bytes
-//!       controller 379,062 script units, compute mass 18,874
+//!   30 assets, 1 payee    32 inputs, 3 outputs    13,001 tx bytes
+//!       controller 379,128 script units, compute mass 17,801
+//!   1 asset, 12 payees    3 inputs, 14 outputs    10,122 tx bytes
+//!       controller 379,201 script units, compute mass 18,882
 //!
 //! The numbers are measurements, not limits the tests assert.
 

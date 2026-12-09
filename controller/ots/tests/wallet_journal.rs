@@ -1096,11 +1096,12 @@ fn a_stuck_chain_stays_stuck() {
     // is stuck with its chain, for good.
     //
     // Here is the transaction that would repair it, built in full. A
-    // controller opened with the head of a fresh journal stands at input 1
-    // and signs for the account to name it from now on. The fresh journal
-    // does not sign that, and its key stays free. Signed with no journal,
-    // the new controller passes and so does the asset. The account
-    // refuses: it asks for the controller it names at input 1.
+    // controller opened with the head of a fresh journal stands at input 1,
+    // right after the account, and signs for the account to name it from
+    // now on. The fresh journal does not sign that, and its key stays
+    // free. Signed with no journal, the new controller passes and so does
+    // the asset. The account refuses: it asks for the controller it names
+    // at the input right after it.
     //
     // An account that names a recoverable controller
     // (kaa-controller-recoverable) with this controller for its spend

@@ -26,11 +26,15 @@ pub const ACCOUNT: &str = "Account";
 pub const ASSET: &str = "kaa_asset::Asset";
 const ASSET_CONTRACT: &str = "Asset";
 
-/// Where the account stands in every transaction that spends it. The
-/// account's script enforces all three.
+/// Where [`Account::begin`] puts the account, the controller it names and
+/// the account's successor. The account's script enforces less: the
+/// account stands at any input, its successor at the output with the same
+/// index, and the controller it names at the input right after it. These
+/// three are the library's layout for one account, with the account in
+/// front.
 pub const ACCOUNT_INPUT: usize = 0;
-pub const CONTROLLER_INPUT: usize = 1;
-pub const ACCOUNT_OUTPUT: usize = 0;
+pub const CONTROLLER_INPUT: usize = ACCOUNT_INPUT + 1;
+pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
 
 /// Every contract source, relative to `contracts/`.
 pub const SOURCES: [&str; 2] = ["account.ag", "asset.ag"];
@@ -447,13 +451,22 @@ impl Account {
 
     /// Start a transaction of this account: the account as input 0 and its
     /// successor, holding `next`, as output 0. The caller appends the
-    /// controller as input 1 and whatever else the transaction holds.
+    /// controller the account names as input 1, and whatever else the
+    /// transaction holds.
     pub fn begin<'a>(&self, next: &AccountState) -> TxContext<'a> {
+        self.enter(TxContext::new(), next, ACCOUNT_INPUT)
+    }
+
+    /// Append the account to `context` as input `index`, and its successor,
+    /// holding `next`, as output `index`. `context` must hold `index`
+    /// inputs and `index` outputs already. The caller appends the controller
+    /// the account names right after it, as input `index + 1`.
+    pub fn enter<'a>(&self, context: TxContext<'a>, next: &AccountState, index: usize) -> TxContext<'a> {
         let call = EntryCall::new("use").args(args![next.controller]);
-        TxContext::new().actor_input(ACCOUNT, self.state.artifact(), call, self.coin.outpoint, self.coin.utxo.clone(), 0).actor_output(
+        context.actor_input(ACCOUNT, self.state.artifact(), call, self.coin.outpoint, self.coin.utxo.clone(), 0).actor_output(
             ACCOUNT,
             next.artifact(),
-            CovenantBinding::new(ACCOUNT_INPUT as u16, self.id),
+            CovenantBinding::new(index as u16, self.id),
             self.coin.utxo.amount,
         )
     }
@@ -461,19 +474,28 @@ impl Account {
     /// The account's successor as output 0, as a controller that signs
     /// outputs commits to it.
     pub fn created(&self, kit: &Kit<'_>, next: &AccountState) -> Result<Output> {
+        self.created_at(kit, next, ACCOUNT_OUTPUT)
+    }
+
+    /// The account's successor for an account spent at input `index`: the
+    /// output with the same index.
+    pub fn created_at(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output> {
         Ok(Output {
             value: self.coin.utxo.amount,
             script: kit.account_script(next)?,
-            covenant: Some(CovenantBinding::new(ACCOUNT_INPUT as u16, self.id)),
+            covenant: Some(CovenantBinding::new(index as u16, self.id)),
         })
     }
 
-    /// The account after a transaction that leaves it holding `next`.
+    /// The account after a transaction that spent it at input 0 and leaves
+    /// it holding `next`.
     pub fn successor(&self, next: &AccountState, tx: &Transaction) -> Result<Account> {
-        let coin = Coin::from_output(tx, ACCOUNT_OUTPUT as u32)?;
-        if coin.utxo.covenant_id != Some(self.id) {
-            return Err("output 0 does not continue this account".into());
-        }
-        Ok(Account { id: self.id, coin, state: *next })
+        self.successor_at(next, tx, ACCOUNT_OUTPUT)
+    }
+
+    /// The account after a transaction that spent it at input `index` and
+    /// leaves it holding `next`: its successor is output `index`.
+    pub fn successor_at(&self, next: &AccountState, tx: &Transaction, index: usize) -> Result<Account> {
+        Ok(Account { id: self.id, coin: continued(tx, index, self.id, "account")?, state: *next })
     }
 }

@@ -217,7 +217,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         let (from, to) = if taken { (AT_CONTROLLER, honest.first_free()) } else { (honest.first_free(), AT_CONTROLLER) };
         tx.outputs[from].value -= KAS;
         tx.outputs[to].value += KAS;
-        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER);
+        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
         assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     }
 }
@@ -270,7 +270,7 @@ fn the_key_chain_that_spends_cannot_put_the_controllers_successor_elsewhere() {
     for (what, change, refusing) in cases {
         let (mut tx, entries) = scene.spending.signed_unrun(kits, &honest);
         change(&mut tx);
-        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER);
+        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
         println!("{what}: refused by {refusing:?}");
         assert_refused_by(&tx, &entries, refusing);
     }

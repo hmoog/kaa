@@ -301,11 +301,13 @@ fn main() -> Result<()> {
     println!("   The spend has to say that it is a repair. Asked for it as a payment, the journal refuses: {unsaid}");
     let repaired = second.sign(&kits, &plan)?;
     show(&repaired, &plan.entries())?;
-    println!("   Inputs: the account, level 1 on its recovery path, level 2 on its spend path, key chain 2, the asset.");
+    println!("   Inputs: level 2 on its spend path, the account, level 1 on its recovery path, key chain 2, the asset.");
+    println!("   Level 2 holds the input right before it. Level 1 comes back changed, so level 2 stands at input 0.");
     println!("   Key chain 2 signed all of it. Its journal ran the repair in the script engine before it bound a key.");
     let (account, asset) = (plan.successors(&repaired)?.0, change(&repaired)?);
-    let level1 = level1.successor(&next, &repaired, 1)?;
-    let level2 = level2.successor(&level2.state, &repaired, 2)?;
+    let at = plan.step_indexes();
+    let level1 = level1.successor(&next, &repaired, at[0])?;
+    let level2 = level2.successor(&level2.state, &repaired, at[1])?;
     println!("   Level 1 names the fresh key chain now: {}", level1.state.spend == fresh.id());
 
     let late = first.plan(&kits, &account, vec![level1.spend_step(&kits.rec)?], &asset, 10 * KAS)?;
@@ -330,11 +332,12 @@ fn main() -> Result<()> {
     let plan = Spend { repair: true, ..third.plan(&kits, &account, path, &asset, 0)? };
     let repaired = third.sign(&kits, &plan)?;
     show(&repaired, &plan.entries())?;
-    println!("   Inputs: the account, levels 1 and 2 on their recovery paths, level 3 on its spend path, key chain 3, the asset.");
+    println!("   Inputs: level 3 on its spend path, the account, levels 1 and 2 on their recovery paths, key chain 3, the asset.");
     println!("   Level 2 among the inputs is all that level 1's recovery path asks for, so one signature repairs both.");
-    let level1 = level1.successor(&first_next, &repaired, 1)?;
-    let level2 = level2.successor(&second_next, &repaired, 2)?;
-    let level3 = level3.successor(&level3.state, &repaired, 3)?;
+    let at = plan.step_indexes();
+    let level1 = level1.successor(&first_next, &repaired, at[0])?;
+    let level2 = level2.successor(&second_next, &repaired, at[1])?;
+    let level3 = level3.successor(&level3.state, &repaired, at[2])?;
     println!(
         "   Level 1 names fresh key chain {}, level 2 names fresh key chain {}.",
         short(&level1.state.spend.as_bytes()),

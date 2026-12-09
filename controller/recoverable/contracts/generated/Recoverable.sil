@@ -10,7 +10,9 @@ contract Recoverable(byte[32] init_spend, byte[32] init_recovery) {
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(OpCovInputCount(spend) > 0);
-        require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);
+        if (this.activeInputIndex > 0) {
+            require(tx.outputs[this.activeInputIndex - 1].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+        }
         require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
         require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);
     }

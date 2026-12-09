@@ -32,6 +32,7 @@
 
 mod common;
 
+use argent_runtime::{EntryCall, TxContext};
 use common::*;
 use kaa_account::{
     Account, Coin, Framework, Kit, Output, Prefix,
@@ -425,6 +426,74 @@ fn tokens_held_by_covenant_id_move_beside_the_account() {
 }
 
 #[test]
+fn tokens_move_with_the_account_away_from_input_0() {
+    // The account stands at any input. Here a coin of whoever pays the fee
+    // stands at input 0, the account at input 1, its controller right
+    // after it, then the asset and two token outputs in one transfer: one
+    // held by the account ID, which asks for an input of the account's
+    // lineage anywhere, and one held at the account's address, whose
+    // witness points at the asset. The runtime runs every input as it
+    // builds.
+    let kit = token_kit();
+    let mut scene = Scene::new(&kit);
+    let id = scene.id();
+    let by_id = scene.by_id(&kit, 0x74, 500);
+    let at_address = scene.at_address(&kit, 0x75, 300);
+    let transfers = [transfer(vec![by_id, at_address], vec![key_held(&BOB, 500), key_held(&ALICE, 300)])];
+    kcc20::check(&kit, id, &transfers, true).unwrap();
+    let payer = ordinary_coin(0x76, KAS);
+    let controller = &scene.controller;
+    let mut context = scene
+        .account
+        .enter(
+            TxContext::new().input(payer.outpoint, payer.utxo.clone(), ordinary_unlock(), 0).output(
+                ordinary_script(),
+                None,
+                KAS - FEE,
+            ),
+            &scene.account.state,
+            1,
+        )
+        .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
+        .actor_output(OPEN, controller.state(), CovenantBinding::new(2, controller.id), controller.coin.utxo.amount);
+    context = kit.asset_input(context, id, &scene.asset).unwrap();
+    let layout = Layout { first_input: 4, asset: Some(3) };
+    context = kcc20::append_inputs(context, &kit, id, &transfers, layout).unwrap();
+    let back = change(&kit, id, 10 * KAS - TOKEN_FEE);
+    context = context.output(back.script, back.covenant, back.value);
+    context = kcc20::append_outputs(context, &kit, &transfers, layout).unwrap();
+    let tx = kit.build(&context).unwrap();
+    let entries: Vec<UtxoEntry> = [&payer, &scene.account.coin, &controller.coin, &scene.asset]
+        .into_iter()
+        .chain(kcc20::coins(&transfers))
+        .map(|coin| coin.utxo.clone())
+        .collect();
+    assert_accepted(&tx, &entries);
+    assert_eq!((tx.inputs.len(), tx.outputs.len()), (6, 6));
+    let account = scene.account.successor_at(&scene.account.state, &tx, 1).unwrap();
+    assert_eq!(account.id, id);
+    for (index, state) in [(4, key_held(&BOB, 500)), (5, key_held(&ALICE, 300))] {
+        assert_eq!(tx.outputs[index].script_public_key, token().script(&kit, &state).unwrap());
+    }
+
+    // Without the account the same tokens do not move: the coin stands in
+    // its place, and the token held by the account ID refuses, as does the
+    // asset. Built by hand, because the runtime runs what it builds.
+    let mut inputs =
+        vec![Extra::ordinary(payer.clone()), Extra::ordinary(ordinary_coin(0x77, RESERVE)), Extra::controller(controller)];
+    inputs.push(Extra::asset(&kit, id, scene.asset.clone()));
+    let mut outputs = tx.outputs.clone();
+    outputs[1] = TransactionOutput::new(RESERVE, ordinary_script());
+    for (input, witness) in tx.inputs[4..].iter().zip(kcc20::coins(&transfers)) {
+        inputs.push(Extra { coin: witness.clone(), unlock: input.signature_script.clone() });
+    }
+    let (without, entries) = raw(&inputs, &outputs);
+    for index in [3, 4] {
+        assert_rejected(&without, &entries, index);
+    }
+}
+
+#[test]
 fn several_token_outputs_merge_in_one_transaction() {
     let kit = token_kit();
     let mut scene = Scene::new(&kit);
@@ -678,8 +747,8 @@ fn a_tokens_safety_rests_on_one_rule_of_the_asset_and_one_of_the_account() {
     let (tx, entries) = with_an_asset_alone(&copy.kit_holding(&[open_type()], &[token()]).unwrap());
     assert_accepted(&tx, &entries);
 
-    // Tokens held by covenant ID, the account, and at input 1 a controller
-    // that the account does not name.
+    // Tokens held by covenant ID, the account, and right after it a
+    // controller that the account does not name.
     let beside_another_controller = |kit: &Kit<'_>| {
         let mut scene = Scene::new(kit);
         let held = scene.by_id(kit, 0x74, 500);
@@ -697,7 +766,7 @@ fn a_tokens_safety_rests_on_one_rule_of_the_asset_and_one_of_the_account() {
     };
     let (tx, entries) = beside_another_controller(&token_kit());
     assert_rejected(&tx, &entries, ACCOUNT);
-    let copy = framework_without("account.ag", "require(OpInputCovenantId(1) == controller);");
+    let copy = framework_without("account.ag", "require(OpInputCovenantId(this.activeInputIndex + 1) == controller);");
     let (tx, entries) = beside_another_controller(&copy.kit_holding(&[open_type()], &[token()]).unwrap());
     assert_accepted(&tx, &entries);
 }

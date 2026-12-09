@@ -48,13 +48,13 @@ struct Recorded {
 const RECORDED: Recorded = Recorded {
     script_bytes: 143,
     opening: (301, 1_671, 1_204, 1_502),
-    witness_bytes: [195, 248, 65],
-    script_units: [1_594, 101_439, 192],
-    tx_bytes: 1_043,
-    compute_mass: 3_513,
-    transient_mass: 4_172,
+    witness_bytes: [193, 248, 65],
+    script_units: [1_582, 101_439, 192],
+    tx_bytes: 1_041,
+    compute_mass: 3_511,
+    transient_mass: 4_164,
     storage_mass: 2_631,
-    relay_fee_floor: 351_300,
+    relay_fee_floor: 351_100,
     per_block: 142,
 };
 

@@ -131,45 +131,68 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
     assert_rejected(&tx, &entries, 0);
     assert_passes(&tx, &entries, 1);
 
-    // With its controller in the transaction, but not at input 1.
+    // With its controller in the transaction, but not right after it.
     let (tx, entries) = raw(
         &[Extra::account(&kit, &account, account.state.controller), fee, Extra::controller(&controller)],
         &[returned, TransactionOutput::new(KAS - FEE, ordinary_script()), controller_output(&kit, &controller, 2)],
     );
     assert_rejected(&tx, &entries, 0);
+
+    // With its controller right before it.
+    let (tx, entries) = raw(
+        &[Extra::controller(&controller), Extra::account(&kit, &account, account.state.controller)],
+        &[controller_output(&kit, &controller, 0), account_output(&kit, &account, &account.state, RESERVE, 1)],
+    );
+    assert_rejected(&tx, &entries, 1);
 }
 
 #[test]
-fn the_account_is_input_zero() {
+fn the_account_stands_at_any_input_with_its_controller_right_after_it() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x41);
+    let coin = |tag: u8| Extra::ordinary(ordinary_coin(tag, KAS));
+    let change = || TransactionOutput::new(KAS - FEE, ordinary_script());
 
-    // The controller first and the account second, each with its successor
-    // in the matching place.
+    // Behind one ordinary coin and behind two, with its controller right
+    // after it and each successor at the output of its input's index.
+    let (tx, entries) = raw(
+        &[coin(0x42), Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[change(), account_output(&kit, &account, &account.state, RESERVE, 1), controller_output(&kit, &controller, 2)],
+    );
+    assert_accepted(&tx, &entries);
+    let (tx, entries) = raw(
+        &[coin(0x43), coin(0x44), Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[change(), change(), account_output(&kit, &account, &account.state, RESERVE, 2), controller_output(&kit, &controller, 3)],
+    );
+    assert_accepted(&tx, &entries);
+    let next = account.successor_at(&account.state, &tx, 2).unwrap();
+    next.check(&kit).unwrap();
+
+    // A coin between the account and its controller.
+    let (tx, entries) = raw(
+        &[coin(0x45), Extra::account(&kit, &account, account.state.controller), coin(0x46), Extra::controller(&controller)],
+        &[change(), account_output(&kit, &account, &account.state, RESERVE, 1), change(), controller_output(&kit, &controller, 3)],
+    );
+    assert_rejected(&tx, &entries, 1);
+
+    // The account as the last input: there is no input after it.
     let (tx, entries) = raw(
         &[Extra::controller(&controller), Extra::account(&kit, &account, account.state.controller)],
         &[controller_output(&kit, &controller, 0), account_output(&kit, &account, &account.state, RESERVE, 1)],
     );
     assert_rejected(&tx, &entries, 1);
 
-    // An ordinary coin in front of both.
+    // At input 1, with its successor at output 0 and the coin's change at
+    // output 1.
     let (tx, entries) = raw(
-        &[
-            Extra::ordinary(ordinary_coin(0x42, KAS)),
-            Extra::account(&kit, &account, account.state.controller),
-            Extra::controller(&controller),
-        ],
-        &[
-            TransactionOutput::new(KAS - FEE, ordinary_script()),
-            account_output(&kit, &account, &account.state, RESERVE, 1),
-            controller_output(&kit, &controller, 2),
-        ],
+        &[coin(0x47), Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[account_output(&kit, &account, &account.state, RESERVE, 1), change(), controller_output(&kit, &controller, 2)],
     );
     assert_rejected(&tx, &entries, 1);
 }
 
 #[test]
-fn the_account_comes_back_at_output_zero_with_its_value() {
+fn the_account_comes_back_at_the_output_of_its_own_index_with_its_value() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x51);
     let asset = deposit(&kit, account.id, 0x52, 5 * KAS);
@@ -184,8 +207,9 @@ fn the_account_comes_back_at_output_zero_with_its_value() {
     let (tx, entries) = build(&[returned.clone(), controller_back.clone(), payment.clone()]);
     assert_accepted(&tx, &entries);
 
-    // The successor somewhere else. A controller that authenticates output
-    // 0 as the account's successor must be able to rely on the place.
+    // The successor somewhere else. A controller that authenticates the
+    // output with the account's index as the account's successor must be
+    // able to rely on the place.
     let (tx, entries) = build(&[payment.clone(), controller_back.clone(), returned.clone()]);
     assert_rejected(&tx, &entries, 0);
 
@@ -276,16 +300,49 @@ fn an_account_that_names_itself_is_frozen() {
     let frozen = kaa_account::Account { id: account.id, coin: Coin::from_output(&tx, 0).unwrap(), state: own };
     let left = controller.successor(&tx);
 
-    // It is input 0, and asks for itself at input 1. No transaction has one
-    // output twice, so nothing spends it again: not its old controller, not
-    // an ordinary coin.
+    // It asks for itself at the input right after it. No transaction has
+    // one output twice, so nothing spends it again: not its old
+    // controller, not an ordinary coin, at input 0 or behind another
+    // input.
     for beside in [Extra::controller(&left), Extra::ordinary(ordinary_coin(0x73, KAS))] {
         let (tx, entries) = raw(
-            &[Extra::account(&kit, &frozen, frozen.state.controller), beside, Extra::asset(&kit, account.id, asset.clone())],
+            &[Extra::account(&kit, &frozen, frozen.state.controller), beside.clone(), Extra::asset(&kit, account.id, asset.clone())],
             &[account_output(&kit, &frozen, &frozen.state, RESERVE, 0), TransactionOutput::new(5 * KAS, ordinary_script())],
         );
         assert_rejected(&tx, &entries, 0);
+        let (tx, entries) = raw(
+            &[
+                Extra::ordinary(ordinary_coin(0x75, KAS)),
+                Extra::account(&kit, &frozen, frozen.state.controller),
+                beside,
+                Extra::asset(&kit, account.id, asset.clone()),
+            ],
+            &[
+                TransactionOutput::new(KAS - FEE, ordinary_script()),
+                account_output(&kit, &frozen, &frozen.state, RESERVE, 1),
+                TransactionOutput::new(5 * KAS, ordinary_script()),
+            ],
+        );
+        assert_rejected(&tx, &entries, 1);
     }
+
+    // A stranger opens a controller, which anybody can, puts it right
+    // after the account and writes its ID into the account's witness.
+    // The account never named it, and still asks for its own ID.
+    let front = open_controller(&kit, 0x76);
+    let (tx, entries) = raw(
+        &[
+            Extra::account(&kit, &frozen, front.id.as_bytes()),
+            Extra::controller(&front),
+            Extra::asset(&kit, account.id, asset.clone()),
+        ],
+        &[
+            account_output(&kit, &frozen, &AccountState::naming(front.id), RESERVE, 0),
+            controller_output(&kit, &front, 1),
+            TransactionOutput::new(5 * KAS - FEE, ordinary_script()),
+        ],
+    );
+    assert_rejected(&tx, &entries, 0);
 
     // Frozen is not open. The asset stays where it is.
     let (tx, entries) = raw(

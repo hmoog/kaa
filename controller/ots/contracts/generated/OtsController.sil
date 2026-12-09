@@ -54,7 +54,7 @@ contract OtsController(byte[32] init_guard) {
         return(blake3(gen__glob_ends));
     }
 
-    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) {
+    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
@@ -62,7 +62,7 @@ contract OtsController(byte[32] init_guard) {
         require(id != zero);
         require(previous != zero);
         require(previous != guard);
-        byte[32] account = OpInputCovenantId(0);
+        byte[32] account = OpInputCovenantId(account_input);
         require(account != zero);
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         pubkey helper_key = pubkey(byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798));

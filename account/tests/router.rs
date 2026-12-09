@@ -410,7 +410,8 @@ fn a_router_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
 fn the_router_does_not_say_where_the_controller_stands() {
     // `co_spent` asks for an input of that lineage anywhere in the
     // transaction. A controller that cares where it stands pins its own
-    // place, as a type does at input 1 today.
+    // place, as this router does at input 1, right after an account at
+    // input 0.
     let scene = scene();
     let (tx, entries) = raw(
         &[scene.account_in(), scene.router.spend(), scene.asset(), Extra::controller(&scene.spender)],

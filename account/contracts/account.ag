@@ -16,9 +16,17 @@
 // account's ID" can only be this one. And nothing but the named controller
 // spends it.
 //
+// The account stands at any input, and the controller it names stands at
+// the input right after it. So several accounts act in one transaction,
+// each beside its own controller, and an account and its controller always
+// stand together: a controller that holds no key, such as a recoverable
+// controller, finds the account it serves at the input right before its
+// own.
+//
 // A spend may write another controller's ID into the account. The account
-// does not decide whether it may: whatever stands at input 1 under the
-// controller's ID does, and it must authenticate the successor at output 0.
+// does not decide whether it may: whatever stands right after it under the
+// controller's ID does, and it must authenticate the account's successor
+// at the output with the account's own index.
 //
 // What an ID leads to cannot be checked here. Whoever writes one into an
 // account vouches for it. An account is exactly as sound as the controller
@@ -35,14 +43,16 @@ actor Account owns AccountState {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
-        // More than a layout rule. A controller takes input 0 as the account
-        // it acts for and output 0 as that account's successor. And at
-        // input 0 the account can never be its own input 1, so an account
-        // that names itself is frozen and not open to anybody.
-        require(this.activeInputIndex == 0);
-        require(OpAuthOutputIdx(0, 0) == 0);
-        require(OpInputCovenantId(1) == controller);
-        // Zero is the covenant ID of every ordinary coin.
+        // The successor stands at the output with the index of this input,
+        // and the controller at the input right after it. More than a
+        // layout rule: a controller that holds no key reads the input
+        // before its own as the account it serves. And the account never
+        // stands right after itself, so an account that names itself is
+        // frozen and not open to anybody.
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(OpInputCovenantId(this.activeInputIndex + 1) == controller);
+        // Zero is the covenant ID of every ordinary coin, and an ordinary
+        // coin can stand right after the account.
         require(next_controller != zero);
         require(next.value == self.value);
         AccountState updated = { controller: next_controller };

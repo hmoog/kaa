@@ -76,6 +76,6 @@ fn each_app_holds_one_actor_with_one_entry() {
 }
 
 #[test]
-fn the_compiled_scripts_are_155_and_59_bytes() {
-    assert_eq!(built().framework.script_bytes(), [("Account".to_string(), 155), ("Asset".to_string(), 59)]);
+fn the_compiled_scripts_are_153_and_59_bytes() {
+    assert_eq!(built().framework.script_bytes(), [("Account".to_string(), 153), ("Asset".to_string(), 59)]);
 }

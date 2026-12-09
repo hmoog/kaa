@@ -18,7 +18,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6577;
+const SCRIPT_BYTES: usize = 6586;
 
 /// BLAKE3 of `kaspa-ots-chain/contracts/ots.ag` at commit 1ceab42: the
 /// verifier this script imports.
@@ -77,7 +77,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {"
+                "\n    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {"
             )
             .count(),
         1
