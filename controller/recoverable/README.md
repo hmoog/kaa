@@ -43,7 +43,7 @@ package holds two scripts.
 
 | Script | Size | Holds | Rule |
 | --- | ---: | --- | --- |
-| [`recoverable.ag`](contracts/recoverable.ag) | 238 bytes | two covenant IDs: its spend controller and its recovery controller | The recoverable controller. Spent only beside one of the two outputs it names. Comes back as one output of its own script, with its value, at the output with the index it is spent at. |
+| [`recoverable.ag`](contracts/recoverable.ag) | 247 bytes | two covenant IDs: its spend controller and its recovery controller | The recoverable controller. Spent only beside one of the two outputs it names. Comes back as one output of its own script, with its value, at the output with the index it is spent at. |
 | [`closed.ag`](contracts/closed.ag) | 109 bytes | a tag | The **placeholder**. It refuses every transaction. |
 
 A test is named below with its file under [`tests/`](tests/README.md).
@@ -64,7 +64,7 @@ beside the output named for it, and that output decides.
 | Opens beside | the spend controller | the recovery controller |
 | The entry takes | no argument | the two names the controller holds afterwards |
 | The controller comes back | as it was: both names and its value | holding the two names of the witness, with its value |
-| Input 0 | comes back at output 0 with the script it had. Beside the account that is the account, which still names this controller. | is not looked at |
+| The input right before the controller | comes back at the output of its index with the script it had. An account that names this controller stands there, so it still names this controller. At input 0 nothing stands there, and nothing is asked. | is not looked at |
 | The rest of the transaction | is not looked at | is not looked at |
 
 What the tests show for the spend path, all in `paths.rs`:
@@ -192,11 +192,17 @@ the second and the third level.
 | --- | --- | --- | --- |
 | 0 | the account | the account | C3 on its spend path |
 | 1 | C1 on its recovery path | C1 on its recovery path | C2 on its recovery path |
-| 2 | S2 | S3 | S3 |
-| 3 | C2 on its spend path | C2 on its recovery path | a coin that pays the fee |
+| 2 | S2 | C2 on its recovery path | S3 |
+| 3 | C2 on its spend path | S3 | a coin that pays the fee |
 | 4 | an asset of the account, which pays the fee | C3 on its spend path | |
 | 5 | | an asset of the account, which pays the fee | |
-| Size | 5 inputs, 1657 bytes | 6 inputs, 2109 bytes | 4 inputs, 1321 bytes |
+| Size | 5 inputs, 1673 bytes | 6 inputs, 2134 bytes | 4 inputs, 1339 bytes |
+
+The account stands right before the controller it names. A controller
+on its spend path stands at input 0 or right after an input that comes
+back as it was: here its spend controller. Every order of the inputs of
+the first two repairs is run in `pairing.rs`, and the orders that pass
+are exactly those.
 
 The tests, all in `chain.rs`:
 
@@ -217,12 +223,13 @@ What else `chain.rs` shows:
   (`a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`).
 - Nothing repairs the last level, which names the placeholder
   (`the_last_level_names_the_placeholder_and_nothing_repairs_it`).
-- Beside a controller on its spend path, output 0 holds the script of
-  input 0, whatever stands there
-  (`beside_a_controller_on_its_spend_path_input_0_comes_back_with_the_script_it_had`).
-  So a repair through a lower level of this script does not move the
-  account in the same transaction. It does in two
-  (`a_repair_by_a_level_of_this_script_moves_the_account_in_two_transactions_and_not_in_one`).
+- Beside a controller on its spend path, the input right before it
+  comes back with the script it had, whatever stands there
+  (`beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`).
+  The account stands right before the level it names, not right before
+  a lower level. So a repair through a lower level of this script moves
+  the account in the same transaction
+  (`a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction`).
 
 Every spend controller in a chain is a key to the account, and a lower
 one does everything a higher one does. See
@@ -242,7 +249,7 @@ chain of keys together with the controller that holds its guard.
 Neither library depends on the other. A recoverable controller hands
 itself out as a step, on its spend path or on its recovery path
 (`Recoverable::spend_step` and `Recoverable::recovery_step`, see
-[`src/`](src/README.md)). The signing library lays the steps between
+[`src/`](src/README.md)). The signing library lays the steps out beside
 the account and the controller that signs, and that controller signs
 all of it. A payment, a repair and a move of the account are the same
 assembly with other steps, and a repair has to be marked as one. Each
@@ -252,10 +259,10 @@ same bytes through either
 
 The one-time-signature controller's script fixes no input index. Like
 the recoverable controller, it puts its successor at the output with
-the index it is spent at. So it stands wherever the steps leave it: at
-input 1 when an account names it directly, at input 2 behind one level,
-and at inputs 3 and 4 in the two repairs of a chain below. Two of them
-can stand in one transaction. That last point is shown in
+the index it is spent at. So it stands wherever the steps leave it:
+right after the account when the account names it directly, at input 2
+behind one level, and at inputs 3 and 4 in the two repairs of a chain
+below. Two of them can stand in one transaction. That last point is shown in
 [its own package](../ots/docs/security.md), not
 here.
 
@@ -420,9 +427,11 @@ All in `signed_chain.rs`. Three levels are chained. Level 1 is the one
 the account names. Each level names a key chain of its own for spending
 and the level below for recovery, and level 3 names the placeholder.
 
-- **Level 2 repairs level 1.** Five inputs: the account, level 1 on its
-  recovery path, level 2 on its spend path, the controller of key chain
-  2 and an asset. Key chain 2 signs the whole transaction. Level 1
+- **Level 2 repairs level 1.** Five inputs: level 2 on its spend path,
+  the account, level 1 on its recovery path, the controller of key chain
+  2 and an asset. Level 2 stands at input 0: it holds the input right
+  before it, and level 1 comes back changed. Key chain 2 signs the whole
+  transaction. Level 1
   comes back naming a fresh key chain, which then pays
   (`a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above`).
 - **A level is opened only by the level below it, and that one only by
@@ -434,20 +443,22 @@ and the level below for recovery, and level 3 names the placeholder.
   signature of key chain 3. Six inputs. Both fresh key chains work
   afterwards: the first pays, and the second repairs level 1 once more
   (`the_last_level_repairs_every_level_above_it_in_one_transaction`).
+  Level 3 stands at input 0 and the account at input 1.
 - **Level 2 is repaired without the account in the transaction.** Level
   3 stands at input 0 on its spend path, level 2 at input 1 on its
   recovery path, the controller of key chain 3 at input 2, and an
   ordinary coin pays the fee. The signed message names the covenant ID
-  of whatever stands at input 0, and here that is level 3
+  of the input the witness points at, input 0 here, level 3
   (`a_lower_level_is_repaired_without_the_account`). This transaction
   is built by hand and signed with a key held in memory, because the
   signing library starts a transaction at an account. So no journal
   runs such a repair before it binds a key.
 
 Every key chain of a lower level is a key to the account, like a key
-chain named for recovery itself. No test here pays out an account's
-asset through a lower level with a real key chain. `chain.rs` shows it
-with the fixture in place of every key: see
+chain named for recovery itself. In one transaction it repairs every
+level above its own, pays out the account's asset and moves the
+account. It does not reach its own level or a lower one
+(`what_the_key_chain_of_each_level_does_in_one_transaction`). See
 [docs/security.md](docs/security.md).
 
 ### What a level and a repair cost
@@ -459,19 +470,21 @@ bytes are the estimated serialized size. The fee is 0.05 KAS each time.
 
 | Transaction | Inputs | Outputs | Bytes | Relay fee floor (sompi) | Script units of each input, in order |
 | --- | ---: | ---: | ---: | ---: | --- |
-| A payment of one asset by an account that names the key chain directly | 3 | 4 | 9,595 | 1,919,000 | `[1594, 379265, 192]` |
-| The same payment behind one level | 4 | 5 | 9,981 | 1,996,200 | `[1594, 720, 379254, 192]` |
-| Level 2 repairs level 1 | 5 | 5 | 10,381 | 2,076,200 | `[1594, 2016, 720, 379308, 192]` |
-| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,833 | 2,166,600 | `[1594, 2016, 2016, 720, 379120, 192]` |
+| A payment of one asset by an account that names the key chain directly | 3 | 4 | 9,603 | 1,920,600 | `[1582, 379301, 192]` |
+| The same payment behind one level | 4 | 5 | 9,998 | 1,999,600 | `[1582, 742, 379215, 192]` |
+| Level 2 repairs level 1 | 5 | 5 | 10,407 | 2,081,400 | `[653, 1597, 2070, 379152, 192]` |
+| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,868 | 2,173,600 | `[653, 1597, 2070, 2070, 379126, 192]` |
 
-One level adds 386 bytes to a payment: one input and one output, and a
+One level adds 395 bytes to a payment: one input and one output, and a
 script that checks no signature. That is the number
 `what_the_controller_costs` in `chain.rs` measures with the fixture.
-A level runs 720 script units on its spend path and 2016 on its
-recovery path. Nearly everything else is the controller that signs.
-Its script is 6,577 bytes, and its script units differ from one
-signature to the next: the test prints 379058 for the payment behind
-one level, and the walkthrough 379254.
+A level runs 742 script units on its spend path at input 1, 653 at
+input 0, where it reads no input before it, and 2070 on its recovery
+path. In the repairs the account stands at input 1 and runs 1597 units,
+against 1582 at input 0. Nearly everything else is the controller that
+signs. Its script is 6,586 bytes, and its script units differ from one
+signature to the next: the test prints 379189 for the payment behind
+one level, and the walkthrough 379215.
 
 The test asserts the four byte counts. The relay fee floors are those
 of the walkthrough, where the account and every controller hold 20 KAS.
@@ -485,12 +498,12 @@ journal for every key chain and prints what each one shows
 value, and nothing is submitted anywhere.
 
 1. **Compile the framework, the recoverable controller and an endpoint
-   that signs.** The account is 155 bytes and the asset 59
-   (kaa-account), the recoverable controller 238 and the placeholder
-   109 (this package), the one-time-signature controller 6,577
+   that signs.** The account is 153 bytes and the asset 59
+   (kaa-account), the recoverable controller 247 and the placeholder
+   109 (this package), the one-time-signature controller 6,586
    (kaa-controller-ots). Neither library depends on the other.
 2. **An account that names a key chain directly.** A payment of 10 KAS
-   has 3 inputs and 4 outputs and is 9,595 bytes: the account, the
+   has 3 inputs and 4 outputs and is 9,603 bytes: the account, the
    controller that signs, and the asset. Nothing stands between the
    account and its key chain. If that journal is lost, so is the
    account.
@@ -500,26 +513,28 @@ value, and nothing is submitted anywhere.
    Level 1 names the key chain the account already has. Nothing of the
    account has moved yet.
 4. **Key chain 1 signs the account over to level 1.** 3 inputs, 3
-   outputs, 9,543 bytes. The account names level 1 now. Its ID stayed,
+   outputs, 9,551 bytes. The account names level 1 now. Its ID stayed,
    and so did its address.
-5. **Pay through level 1.** 4 inputs, 5 outputs, 9,981 bytes: the same
+5. **Pay through level 1.** 4 inputs, 5 outputs, 9,998 bytes: the same
    payment with one more input and output, level 1 on its spend path,
-   which checks no signature. That level adds 386 bytes to the payment.
+   which checks no signature. That level adds 395 bytes to the payment.
    Key chain 1 cannot take the account back out: its journal runs that
    transaction and refuses. No key was used for it.
 6. **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.**
    The spend has to say that it is a repair. Asked for it as a payment,
-   the journal refuses. 5 inputs, 5 outputs, 10,381 bytes: the account,
-   level 1 on its recovery path, level 2 on its spend path, key chain
-   2, the asset. Key chain 2 signed all of it. Its journal ran the
+   the journal refuses. 5 inputs, 5 outputs, 10,407 bytes: level 2 on
+   its spend path, the account, level 1 on its recovery path, key chain
+   2, the asset. Level 2 holds the input right before it. Level 1 comes
+   back changed, so level 2 stands at input 0. Key chain 2 signed all
+   of it. Its journal ran the
    repair in the script engine before it bound a key. If the lost
    journal turns up and is asked to pay, it runs the payment and
    refuses. The fresh key chain pays 10 KAS from the same account and
-   the same address: 4 inputs, 5 outputs, 9,981 bytes.
+   the same address: 4 inputs, 5 outputs, 9,998 bytes.
 7. **Key chains 1 and 2 are both lost. Level 3 repairs both levels in
-   one transaction.** 6 inputs, 6 outputs, 10,833 bytes: the account,
-   levels 1 and 2 on their recovery paths, level 3 on its spend path,
-   key chain 3, the asset. Level 2 among the inputs is all that level
+   one transaction.** 6 inputs, 6 outputs, 10,868 bytes: level 3 on its
+   spend path, the account, levels 1 and 2 on their recovery paths, key
+   chain 3, the asset. Level 2 among the inputs is all that level
    1's recovery path asks for, so one signature repairs both.
 8. **Nothing repairs the last level.** Level 3 takes its recovery path
    beside the placeholder it names. Its own script passes. The
@@ -621,18 +636,18 @@ transactions with a key chain in the slots are in
 
 | What | Bytes |
 | --- | ---: |
-| Script of the recoverable controller | 238 |
+| Script of the recoverable controller | 247 |
 | Script of the placeholder | 109 |
-| Witness of the recoverable controller on its spend path | 245 |
-| Witness of the recoverable controller on its recovery path | 311 |
-| A payment of one asset through the controller, 4 inputs | 1204 |
-| The same payment by an account that names the fixture directly, 3 inputs | 818 |
-| A repair beside the fixture, without the account, 3 inputs | 935 |
-| The second level repairs the first, beside the account, 5 inputs | 1657 |
-| The third level repairs the second and the first, beside the account, 6 inputs | 2109 |
-| The third level repairs the second, without the account, 4 inputs | 1321 |
+| Witness of the recoverable controller on its spend path | 254 |
+| Witness of the recoverable controller on its recovery path | 320 |
+| A payment of one asset through the controller, 4 inputs | 1211 |
+| The same payment by an account that names the fixture directly, 3 inputs | 816 |
+| A repair beside the fixture, without the account, 3 inputs | 944 |
+| The second level repairs the first, beside the account, 5 inputs | 1673 |
+| The third level repairs the second and the first, beside the account, 6 inputs | 2134 |
+| The third level repairs the second, without the account, 4 inputs | 1339 |
 
-The controller adds 386 bytes to a payment, and one more level adds 452
+The controller adds 395 bytes to a payment, and one more level adds 461
 bytes to a repair.
 
 ## Try it
@@ -653,7 +668,7 @@ either when the kaspa-ots-chain submodule is missing.
 From this folder:
 
 ```sh
-cargo test                                           # everything, 63 tests
+cargo test                                           # everything, 79 tests
 cargo test --test necessity                          # one file
 cargo test --test chain -- --nocapture               # prints the sizes it measures, with the fixture
 cargo test --test signed_chain -- --nocapture        # prints the sizes with a key chain at every level
@@ -663,8 +678,9 @@ cargo run --example chain                            # the walkthrough above
 ```
 
 The first build takes several minutes: it compiles Rusty Kaspa's script
-engine. The four test files with the fixture run in seconds. The two
-that sign take longer. Every key and coin in the tests and in the
+engine. `paths.rs`, `chain.rs` and `generated.rs` run in seconds. The
+files that sign take longer, and `pairing.rs` the longest: it runs
+every order of the inputs of four transactions. Every key and coin in the tests and in the
 example is a public test value, and nothing is submitted anywhere.
 
 The [root README](../../README.md#pinned-versions) has the pinned

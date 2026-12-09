@@ -32,16 +32,18 @@ given. [controller.md](controller.md) explains each rule of the script.
 The library of this package holds no signature scheme and knows no
 endpoint that checks one.
 
-In the first four files, wherever a slot names a live output, that
+In `paths.rs`, `chain.rs` and `generated.rs`, and in every test of
+`necessity.rs` but one, wherever a slot names a live output, that
 output is one of three things: the fixture of
 [`tests/contracts/open.ag`](../tests/contracts/open.ag), which checks
 nothing, the placeholder, or a recoverable controller. Anybody can build
-every transaction in them. So what those files establish is what the
+every transaction in them. So what those tests establish is what the
 recoverable controller's script enforces by itself. They establish
 nothing about who may spend an account. That is decided by whatever
 stands in the slots.
 
-The last two files put a real signature scheme in the slots: the
+`signed_paths.rs` and `signed_chain.rs` put a real signature scheme in
+the slots: the
 one-time-signature controller of
 [kaa-controller-ots](../../ots/README.md), which
 this crate takes as a dev-dependency. A **key chain** below is a chain
@@ -49,6 +51,10 @@ of one-time keys together with the controller that holds its guard. It
 is an endpoint: it names nobody and is spent by one signature of its
 next key over the whole transaction. What those two files establish is
 what the two scripts enforce together, in the transactions they run.
+`pairing.rs` and `relative.rs` use the fixture or a key chain test by
+test, and so does the test of `necessity.rs` about the condition around
+the rule for the input before the controller. `relative.rs` also runs
+copies of the scripts of a design that was not shipped.
 The scheme itself is taken as it is.
 [Its own `docs/security.md`](../../ots/docs/security.md)
 says what is and is not established about it.
@@ -64,7 +70,8 @@ another reason, or at another input, fails the test
 > spends one of the two outputs it names.
 >
 > Beside the output it names for spending, it comes back as it was, and
-> output 0 holds the script that input 0 held.
+> the input right before it, if there is one, comes back with the script
+> it had.
 >
 > Beside the output it names for recovery, it comes back holding the two
 > names its witness gives.
@@ -190,13 +197,15 @@ placeholder. The spend controller of each level is the fixture.
   the same index. A successor at another output is refused by its
   controller. Shown by
   `the_controller_stands_at_any_input_and_its_successor_at_the_output_of_the_same_index`.
-- Beside a controller on its spend path, output 0 holds the script of
-  input 0, whatever stands there. Shown by
-  `beside_a_controller_on_its_spend_path_input_0_comes_back_with_the_script_it_had`.
-- A repair through a lower level of this script does not move the
-  account in the same transaction. It does in two. It pays out the
-  account's asset in one. Shown by
-  `a_repair_by_a_level_of_this_script_moves_the_account_in_two_transactions_and_not_in_one`.
+- Beside a controller on its spend path, the input right before it comes
+  back with the script it had, whatever stands there. At input 0 the
+  controller asks for nothing of the kind. Shown by
+  `beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`.
+- A repair through a lower level of this script moves the account and
+  pays out the account's asset in the same transaction. The level below
+  never stands right after the account, which stands right before the
+  level that is repaired. Shown by
+  `a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction`.
 
 ### With a real signature scheme in the slots
 
@@ -303,10 +312,10 @@ An account that names a key chain directly:
 A chain of three levels with a key chain in every spend slot, all in
 `signed_chain.rs`. The last level names the placeholder.
 
-- The second level repairs the first. Five inputs: the account, the
-  first level's controller on its recovery path, the second level's on
-  its spend path, the controller of the second level's key chain at
-  input 3, and an asset. One signature covers all of it. The fresh key
+- The second level repairs the first. Five inputs: the second level's
+  controller on its spend path at input 0, the account, the first
+  level's controller on its recovery path, the controller of the second
+  level's key chain at input 3, and an asset. One signature covers all of it. The fresh key
   chain then pays, and the first level still names the second for
   recovery. Shown by
   `a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above`.
@@ -316,7 +325,9 @@ A chain of three levels with a key chain in every spend slot, all in
   chain refuses, while the first level's controller passes. Shown by
   `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_own_key_chain`.
 - The third level repairs the second and the first in one transaction
-  of six inputs, under one signature of its key chain at input 4. Both
+  of six inputs, under one signature of its key chain at input 4. The
+  third level's controller stands at input 0 and the account at input
+  1. Both
   fresh key chains work afterwards: the first pays, and the second
   repairs the first level once more. Shown by
   `the_last_level_repairs_every_level_above_it_in_one_transaction`.
@@ -326,12 +337,80 @@ A chain of three levels with a key chain in every spend slot, all in
   second level's takes its recovery path at input 1, the third level's
   key chain signs at input 2, and an ordinary coin pays the fee. Both
   recoverable controllers pass before anything is signed. The signed
-  message names the covenant ID of what stands at input 0, here the
-  third level's controller. This transaction is built by hand. Shown by
+  message names the covenant ID of the input the witness points at,
+  input 0 here, the third level's controller. This transaction is built by hand. Shown by
   `a_lower_level_is_repaired_without_the_account`.
 
-The fifth test of that file, `what_a_repair_costs`, prints sizes. See
+- What the key chain of each level does in one transaction, if a thief
+  holds it. The first level's pays out the account's asset, and its
+  controller refuses a move of the account and a repair of itself. The
+  second level's repairs the first and moves the account, and its
+  signature does not reach the second level. The third level's repairs
+  both above it and moves the account, and does not reach the third
+  level. Shown by
+  `what_the_key_chain_of_each_level_does_in_one_transaction`.
+
+The sixth test of that file, `what_a_repair_costs`, prints sizes. See
 [controller.md](controller.md#what-it-costs).
+
+### Where the account stands
+
+All in `pairing.rs`, except where named. The account stands at any
+input and asks for its controller at the input right after it. These
+tests lay the inputs out in every order and run every input. In each
+order the inputs that refuse are exactly the ones the two rules name:
+the account refuses unless the controller it names stands right after
+it, and a controller on its spend path refuses unless it stands at
+input 0 or the input right before it comes back with the script it had.
+
+- A payment behind one recoverable controller, with a key chain, an
+  asset and a coin of whoever pays the fee: 120 orders. 24 pass with
+  the account as it was, and none with the account moved by the key
+  chain that spends. Shown by
+  `wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_move_the_account`.
+- A repair of the first level by the second, with the fixture in the
+  spend slots: 120 orders, 12 pass, the same 12 with the account kept
+  and with the account moved. Shown by
+  `wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide`.
+- A repair of both levels above by the third: 720 orders, 48 pass, the
+  same with the account kept and moved. Shown by
+  `wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide`.
+- A level on its spend path keeps itself, its names and its value at
+  whatever input it stands. Shown by
+  `a_level_on_its_spend_path_keeps_itself_wherever_it_stands`.
+- Two accounts behind controllers of their own that name one key chain
+  for spending pay in one transaction under one signature of that key
+  chain. Each controller holds its own account in place: the second
+  account moved under that signature is refused by its controller.
+  Shown by
+  `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`.
+- A key chain that the first account's controller names for spending
+  and the second account's names for recovery moves the second account
+  in a payment of the first, under one signature. Shown by
+  `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first`.
+
+The design that this one replaced, and what was wrong with it, is in
+`relative.rs`. Its copies let the account ask for its controller
+anywhere among the inputs, and the spend path hold input 0:
+
+- The key chain that spends puts a coin or the recoverable controller
+  at input 0 and moves the account to a controller of its choosing.
+  Every input passes. Shown by
+  `in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`.
+- An index of the account in the witness of the spend path does not
+  close it: the key chain writes that witness. Shown by
+  `an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it`.
+- The shipped scripts refuse each of these moves. The shipped account
+  beside the spend path that held input 0 is moved behind a coin.
+  Shown by `the_shipped_scripts_refuse_each_of_these_moves` and
+  `with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behind_a_coin`.
+- Also shown for the rejected design: one signature moves two accounts
+  that name the same controller, an account that names its own ID is
+  open to anybody, and one that comes to name zero is frozen. Shown by
+  `in_the_rejected_design_one_signature_moves_two_accounts_that_name_the_same_controller`,
+  `an_account_that_names_its_own_id_is_open_to_anybody_in_the_rejected_design`
+  and
+  `an_account_that_comes_to_name_zero_is_frozen_in_the_rejected_design`.
 
 ### What the libraries check
 
@@ -443,9 +522,11 @@ names the rule that is removed and what then gets through.
 - **`recovery.co_spent()` in `recover`.** A repair with nothing beside
   the controller. A stranger installs two names and then pays. Shown by
   `without_the_recovery_rule_anybody_replaces_both_names`.
-- **`tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey` in
-  `spend`.** A payment in which the account comes back naming another
-  controller. The recovery controller has no say any more. Shown by
+- **`tx.outputs[this.activeInputIndex - 1].scriptPubKey ==
+  tx.inputs[this.activeInputIndex - 1].scriptPubKey` in `spend`.** A
+  payment in which the account comes back naming another controller.
+  The recovery controller has no say any more. The copy keeps the
+  condition around the rule, with nothing in it. Shown by
   `without_the_pin_the_spend_path_moves_the_account`.
 - **`next.value == self.value` in `spend`.** A payment that takes 1 KAS
   out of the controller. Shown by
@@ -466,6 +547,24 @@ names the rule that is removed and what then gets through.
 the source against these seven cases. A rule added to the source fails
 there until it has a case.
 
+Two more tests of `necessity.rs` say what the rule about the input
+before the controller rests on:
+
+- **The condition around it.** At input 0 the rule asks for nothing. A
+  copy that refuses input 0 instead (`require(this.activeInputIndex >
+  0);`) is 246 bytes, one less, and moves no account. But no order of
+  the four inputs of a repair of the first level by the second passes
+  it, where the shipped script passes two, both with the second level at
+  input 0. The copy needs one more input, a coin of whoever pays the
+  fee, right before the second level. Shown by
+  `with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input`.
+- **The account's rule about its successor.** With a copy of the
+  account that does not put its successor at the output of its own
+  index, a decoy at that output holds the account's script as it was,
+  the rule is met, and the account leaves to another controller. The
+  shipped account refuses the same transaction. Shown by
+  `without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy`.
+
 The rules the compiler writes for `emits next` are not in the source and
 cannot be removed this way. They are shown by
 `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`
@@ -482,7 +581,7 @@ All in `generated.rs`. These tests run no transaction.
   each path, the spend entry takes no argument, and the placeholder has
   one entry. Neither source imports anything. Shown by
   `each_app_holds_one_actor_with_the_expected_entries`.
-- The scripts are 238 and 109 bytes. Shown by
+- The scripts are 247 and 109 bytes. Shown by
   `the_script_sizes_are_the_recorded_ones`.
 
 ## What the script leaves open
@@ -540,11 +639,13 @@ Whatever stands in the recovery slot must therefore authenticate the
 whole repair itself: the two names, the account's successor if the
 account is in the transaction, and every other input and output.
 
-### The spend path returns input 0 as it was, and no more
+### The spend path returns the input before it as it was, and no more
 
-The spend path requires that output 0 holds the script of input 0.
-Beside its account, input 0 is the account, and an account's script
-holds the ID of its controller. The controller itself comes back with
+The spend path requires that the input right before the controller
+comes back with the script it had. An account that names the
+controller stands there: the account asks for its controller at the
+input right after its own. And an account's script holds the ID of its
+controller. The controller itself comes back with
 its script and its value. So the key that spends cannot move the
 account, cannot replace either name and cannot take the controller's
 value (`the_spend_path_does_not_move_the_account`,
@@ -565,7 +666,7 @@ in `signed_paths.rs`).
 
 This protection exists only behind a recoverable controller. An account
 that names a key chain directly has no recoverable controller in its
-transactions, and nothing pins output 0. Its key chain decides
+transactions, and nothing holds its successor. Its key chain decides
 everything the account does, including which controller the account
 names next:
 `an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_controller`
@@ -581,18 +682,40 @@ pays out every asset: that is what the spend path is for. A repair
 replaces a spend controller. It does not bring back what that spend
 controller already paid out.
 
-The rule holds for whatever stands at input 0
-(`beside_a_controller_on_its_spend_path_input_0_comes_back_with_the_script_it_had`
-in `chain.rs`). In a chain that has a consequence. A lower level agrees
-through its spend path, so a repair through a lower level of this script
-moves the account in a second transaction, not in the same one. In the
-first transaction the lower level installs, as the upper level's
-recovery controller, an output of another script. In the second that
-output opens the upper level's recovery path, no controller of this
-script is on its spend path, and the account moves
-(`a_repair_by_a_level_of_this_script_moves_the_account_in_two_transactions_and_not_in_one`
-in `chain.rs`). The rule costs a lower level one more transaction. It
-does not stop it.
+The rule holds for whatever stands right before the controller
+(`beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`
+in `chain.rs`), and only for that input. In every order of the inputs
+of a payment the account stands right before the controller that it
+names, or refuses, and so the controller holds it in place
+(`wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_move_the_account`
+in `pairing.rs`).
+
+In a chain the rule holds no account for a lower level. A lower level
+agrees through its spend path, and the account stands right before the
+level it names, which is the level that is repaired. So a repair through
+a lower level of this script moves the account in the same transaction
+(`a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction`
+in `chain.rs`). The key chain of the second level, and of the third,
+repairs every level above its own and moves the account under one
+signature
+(`what_the_key_chain_of_each_level_does_in_one_transaction` in
+`signed_chain.rs`).
+
+The rule this replaces held input 0, and with it an account at input 0
+behind which a lower level stood. A repair through a lower level then
+moved the account only in a second transaction: in the first the lower
+level installed an output of another script as the upper level's
+recovery controller, and in the second that output moved the account.
+That was a delay of one transaction, not a limit, and no document here
+claimed more. With the account free to stand at any
+input, that rule held a coin or a controller in front of the account,
+and the key chain that spends moved the account away from its recovery
+controller
+(`in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`
+in `relative.rs`;
+`with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behind_a_coin`
+runs the shipped account beside that rule). See
+[kaa-account's open questions](../../../account/docs/open-questions.md#2-several-accounts-in-one-transaction).
 
 ### No name is judged
 
@@ -608,11 +731,11 @@ before they write it. See
 [kaa-account's guide for type authors](../../../account/docs/types.md#a-wrong-name-is-not-caught).
 
 Zero is handled in one kind of place only: where a script reads the
-covenant ID of a fixed input. A coin with no covenant binding reads as
-zero there, the binding is optional, and it is easy to forget. The
-account reads the covenant ID of input 1 and never comes to name zero
-(`an_account_never_comes_to_name_zero` in kaa-account). This script
-reads the covenant ID of no fixed input. It asks for each name at any
+covenant ID of one input it picks. A coin with no covenant binding
+reads as zero there, the binding is optional, and it is easy to forget.
+The account reads the covenant ID of the input right after it and never
+comes to name zero (`an_account_never_comes_to_name_zero` in
+kaa-account). This script reads the covenant ID of no input it picks. It asks for each name at any
 input, and no input counts as an input of covenant zero. So zero is a
 dead name here like any other: a path that names it never opens, and
 it does not open to anybody
@@ -648,8 +771,8 @@ on its recovery path, makes the step of such a repair
 `signed_paths.rs`). The controller that holds its own ID passes the
 library's check of a live output in the test above.
 
-An account that names itself is frozen, not open: the account stands at
-input 0 and asks for its controller at input 1, and no transaction has
+An account that names itself is frozen, not open: the account asks for
+its controller at the input right after its own, and no transaction has
 one output twice
 ([kaa-account](../../../account/docs/security.md)). A recoverable
 controller asks for its two outputs at any input, so the same mistake
@@ -766,9 +889,9 @@ The recovery path of a level opens when the controller of the level
 below is among the inputs, on either of that controller's paths. So:
 
 - The spend controller of the second level repairs the first
-  (`the_second_level_repairs_the_first` in `chain.rs`) and pays out what
-  the account holds
-  (`a_repair_by_a_level_of_this_script_moves_the_account_in_two_transactions_and_not_in_one`
+  (`the_second_level_repairs_the_first` in `chain.rs`), and in the same
+  transaction pays out what the account holds and moves the account
+  (`a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction`
   in `chain.rs`).
 - The spend controller of the third level repairs the second and the
   first in one transaction
@@ -787,13 +910,22 @@ and the third level's key chain repairs the second and the first in one
 transaction
 (`the_last_level_repairs_every_level_above_it_in_one_transaction`). So
 the key chain of every lower level is a master key for the account, as
-the key chain named for recovery is. The repairs of that file return
-the account's asset to the account's address. Paying it out through a
-lower level, and moving the account through one in two transactions,
-are shown with the fixture only.
+the key chain named for recovery is. In one transaction each lower
+level's key chain repairs every level above its own, pays out the
+account's asset and moves the account, and reaches no level of its own
+or below
+(`what_the_key_chain_of_each_level_does_in_one_transaction`). A second
+transaction adds nothing to that: what a key chain reaches depends on
+the controllers that name it, and it changes none at its own level or
+below. That last point is reasoned from the rules of the script.
 
-No test pays out the account's asset through the third level. By the
-same rules it would pass. That is reasoned, not tested.
+Where a lower level may stand in a repair is run in every order of the
+inputs, with the fixture in the spend slots
+(`wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide`
+and
+`wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide`
+in `pairing.rs`). Each order that passes with the account as it was also
+passes with the account moved.
 
 ## Races and history
 
@@ -922,9 +1054,8 @@ good, whether an account still leads to it or not.
 - **Acceptance by a node.** No node, no mempool and no relay is
   exercised. The tests run every input with no limit on script units. A
   transaction built by hand commits no compute budget, and no mass is
-  computed for it. That is every transaction of the four files with the
-  fixture, and every transaction the other two build by hand, the
-  refused ones among them. The signing library commits the compute
+  computed for it. That is every transaction the tests build by hand,
+  the refused ones among them. The signing library commits the compute
   budget it measured for each input, and the storage mass, of a
   transaction it assembles. Its journal runs a transaction under those
   budgets and checks the mass limits and the default relay fee floor
@@ -949,8 +1080,6 @@ good, whether an account still leads to it or not.
   signing library starts a transaction at an account. The one such
   repair with a real key chain is built by hand and signed with a key
   held in memory.
-- **A lower level that pays out or moves the account, with a real key
-  chain.** Shown with the fixture only.
 - **That an account which names a key chain directly cannot be
   repaired.** Reasoned from the account's rule. No test here.
 - **A ring of names** among recoverable controllers. Reasoned, not run.
@@ -969,7 +1098,11 @@ good, whether an account still leads to it or not.
   step is a fixture, not a recoverable controller.
 - **Several accounts that name one recoverable controller.** The script
   does not know which account it serves. No test here opens two accounts
-  behind one controller. In
+  behind one controller. By the account's rule they never act in one
+  transaction: each needs the controller right after itself. That is
+  shown for the one-time-signature controller in kaa-controller-ots
+  (`two_accounts_that_name_one_controller_never_act_in_one_transaction`),
+  and reasoned for this script. In
   `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain`
   each of the two accounts has a recoverable controller of its own.
 - **Behavior under reorganization**, and two transactions of one

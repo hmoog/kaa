@@ -6,7 +6,7 @@ own with one actor.
 
 | File | Actor | Entries | Compiled | What it is |
 | --- | --- | --- | ---: | --- |
-| [`recoverable.ag`](recoverable.ag) | `Recoverable` | `spend()`, `recover(next_spend, next_recovery)` | 238 bytes | The recoverable controller. It holds the covenant IDs of its spend controller and of its recovery controller and is spent only beside one of them. |
+| [`recoverable.ag`](recoverable.ag) | `Recoverable` | `spend()`, `recover(next_spend, next_recovery)` | 247 bytes | The recoverable controller. It holds the covenant IDs of its spend controller and of its recovery controller and is spent only beside one of them. |
 | [`closed.ag`](closed.ag) | `Closed` | `never()` | 109 bytes | The placeholder. It refuses every transaction, so a path that names an output of it is closed. |
 
 Neither file imports anything, and neither verifies a signature. The
