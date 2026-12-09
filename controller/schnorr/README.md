@@ -1,0 +1,148 @@
+# kaa-controller-schnorr
+
+A Schnorr controller for [kaa-account](../../account). It holds one
+x-only public key and is spent only under a BIP-340 signature by that
+key over the whole transaction. The signature is checked by the script
+engine's own `OpCheckSig` against the engine's signing hash, with the
+hash type "all" fixed by the script. The witness names the key the
+controller holds afterwards: the same key or another.
+
+It is an endpoint: it names no other controller and decides by itself,
+by checking a signature. An account names it directly, and then its key
+decides everything the account does. Or a step stands in front of it,
+such as a [recoverable controller](../recoverable/README.md). This crate
+knows no step.
+
+> **Status: experimental research code.** It is not audited and it is
+> not production-ready financial infrastructure. Do not use it with real
+> funds and do not deploy it to mainnet. Everything here is shown by
+> running Rusty Kaspa's script engine locally with covenant rules on.
+> That is not acceptance by a node, and nothing has been submitted to a
+> node or to any network. The controller has had no independent review.
+> Every spend shows its public key, and no claim of post-quantum
+> security is made.
+
+![One payment of an account that names the Schnorr controller: the account at input 0, the controller at input 1 and an asset at input 2; the account as it was, the controller holding the next key, a payment and change as outputs; one signature covers every input and output.](docs/images/payment.svg)
+
+The figure is written by
+[`tools/figures/make_schnorr.py`](../../tools/figures/make_schnorr.py).
+
+## The outputs of an account that names it
+
+| Output | The rule of its script | Script |
+| --- | --- | --- |
+| Asset, one per payment received | spent only beside its account | kaa-account's |
+| Account | spent only beside the controller it names | kaa-account's |
+| Schnorr controller | spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all"; comes back at the output of its own index, with its value, holding the next key | 143 bytes, this package's |
+
+The script is [`contracts/schnorr_controller.ag`](contracts/schnorr_controller.ag):
+one entry, `authorize(signature, next_key)`, with three `require`s.
+
+1. The successor stands at the output with the index the controller is
+   spent at.
+2. The 64-byte signature, with the byte 0x01 for "all" appended by the
+   script, is a signature by `key` over the engine's signing hash of
+   this input.
+3. The successor keeps the controller's value.
+
+The compiler adds that there is exactly one successor and that it holds
+this script with `next_key`. The script does not read the account. The
+signing hash covers the account's input and its successor, so a
+signature binds them all the same.
+
+## What the tests show
+
+A test is named with its file under [`tests/`](tests/README.md). Every
+transaction runs in Rusty Kaspa's script engine, and in every test that
+changes a transaction, the inputs that refuse it are named and every
+other input passes.
+
+- An account pays by one signature, and the controller comes back with
+  its key and its value (`an_account_pays_by_one_schnorr_signature` in
+  `spend.rs`).
+- A signed transaction cannot be changed: not an output, not an amount
+  or the fee, not the lock time, and nothing can be added or left out
+  (`refusals.rs`, `a_lock_time_is_signed_and_carried` in `spend.rs`).
+- No other signature takes its place: not one by another key, not one
+  for another transaction, not one under a weaker hash type, not one of
+  another length (`refusals.rs`).
+- The same signature does not serve another account that names the same
+  controller, nor another controller with the same key
+  (`binding.rs`).
+- The next key is fixed by the signature, nobody else changes it, and
+  after it is replaced the old key spends nothing
+  (`successor.rs`).
+- Without the signature check anybody pays from the account. Without
+  the hash type the script fixes, one signature by the key under a
+  weaker type lets anybody redirect the payment. The index rule and the
+  value rule guard against the key holder only, and
+  [security.md](docs/security.md#each-rule-is-necessary) says why they
+  are kept (`necessity.rs`).
+- The controller signs a payment as the spend controller behind a
+  recoverable controller, and a repair as its recovery controller
+  (`composition.rs`).
+
+[docs/security.md](docs/security.md) gives every property with its
+test, the assumptions and what is not verified.
+
+## What it costs
+
+The reference payment, one asset of 100 KAS, a payee and change, with
+the account naming the controller directly
+(`what_the_reference_payment_costs` in `measurements.rs`):
+
+| | Measured |
+| --- | ---: |
+| Transaction bytes | 1,043 |
+| Controller witness bytes | 248 |
+| Compute, transient, storage mass | 3,513 / 4,172 / 2,631 |
+| Relay fee floor | 351,300 sompi |
+| Transactions per block, by mass alone | 142 |
+
+[docs/measurements.md](docs/measurements.md) has the whole run, the
+command and the comparison with the one-time-signature controller.
+
+## What it does not protect against
+
+Whoever holds the key holds the account: it can pay out everything and
+point the account at another controller. A lost key, or a next key that
+nobody can sign for, is the end of an account that names this
+controller directly. The public key stands in the controller's script,
+so every spend shows it. A recovery path exists only
+behind a step such as a recoverable controller.
+[security.md](docs/security.md#what-this-controller-does-not-protect-against)
+has the list.
+
+## Try it
+
+The [root README](../../README.md) says how to get the upstream
+submodules and lists the pinned versions. This package needs Argent.
+
+From this folder:
+
+```sh
+cargo test                                         # 39 tests
+cargo test --test measurements -- --nocapture      # the table of docs/measurements.md
+KAA_UPDATE_GENERATED=1 cargo test --test generated # rewrites contracts/generated/
+```
+
+The first build takes several minutes: it compiles Rusty Kaspa's script
+engine. The tests use public test keys from fixed seeds and synthetic
+funding. Nothing is submitted anywhere.
+
+## Package layout
+
+| Folder | What is in it |
+| --- | --- |
+| [`contracts/`](contracts/README.md) | The script: `schnorr_controller.ag`. Its generated Silverscript is `generated/SchnorrController.sil`. |
+| [`src/`](src/README.md) | The Rust crate: the script, its output and its opening, the signing hash, a deterministic signature, and the assembly of a spend. |
+| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, and the controller in the slots of a recoverable controller. |
+| [`docs/`](docs/README.md) | The exact protocol, the security properties and the measurements. |
+
+## Related packages
+
+| Package | What it is |
+| --- | --- |
+| [kaa-account](../../account) | The framework: the account and the asset. Its [`docs/types.md`](../../account/docs/types.md) says what a controller owes it, and what an endpoint and a step are. |
+| [kaa-controller-ots](../ots/README.md) | The one-time-signature controller, an endpoint whose key signs once. Its tests check the same signing hash in more ways. |
+| [kaa-controller-recoverable](../recoverable/README.md) | The recoverable controller: a step with a recovery path. This crate does not depend on it. The composition tests here take it as a dev-dependency. |
