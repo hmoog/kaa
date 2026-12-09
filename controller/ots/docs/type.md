@@ -30,26 +30,29 @@ stands between the two.
 | --- | --- |
 | Source | [`contracts/ots_controller.ag`](../contracts/ots_controller.ag) |
 | Actor, state, entry | `OtsController`, `OtsState`, `authorize` |
-| Compiled script | 6,577 bytes |
-| Place in a transaction | any input, with its successor at the output of the same index. Input 1 when the account names it, and one place further back for each step in front of it. |
+| Compiled script | 6,586 bytes |
+| Place in a transaction | any input, with its successor at the output of the same index. Right after the account when the account names it, input 1 in the library's layout. Behind steps the library puts it at input 1 plus the number of steps. |
 | Rule | spent by one signature of the next one-time key over the whole transaction |
 
 ## Where it stands
 
-![Where the one-time-signature controller stands: named by the account, at input 1, or behind a step that holds no key.](images/composition.svg)
+![Where the one-time-signature controller stands: named by the account, right after it, or behind a step that holds no key.](images/composition.svg)
 
 An account names one controller and is spent only beside it: the
-account's script asks for the covenant ID it names at input 1. What it
-names is an endpoint or a step.
+account's script asks for the covenant ID it names at the input right
+after its own. What it names is an endpoint or a step.
 
 - An **endpoint** names nobody. It decides by itself. This controller
   is one: it checks a signature.
 - A **step** is a controller on the way from the account to an
   endpoint. It holds no key and checks no signature. It asks for the
   output it names among the inputs.
-- The **path** is what stands between the account and the endpoint that
-  signs, in the order of the inputs. It is empty when the account names
-  the endpoint itself.
+- The **path** is the steps from the account to the endpoint that signs,
+  in the order of the names. It is empty when the account names the
+  endpoint itself. In a payment the library lays the path out between
+  the account and the endpoint, in that order. In a transaction that
+  changes a step it puts the later steps that come back as they were in
+  front of the account (see [Behind steps](#behind-steps)).
 
 Neither the account nor a step checks a signature. So the endpoint has
 to authenticate everything the transaction does, and this one does: it
@@ -57,18 +60,21 @@ signs every input and every output.
 
 | | Named by the account | Behind steps |
 | --- | --- | --- |
-| The controller's input | 1 | 1 plus the number of steps |
+| The controller's input | right after the account: 1 in the library's layout | 1 plus the number of steps in the library's layout |
 | What its key chain decides | everything the account does, the controller the account names afterwards included | what the steps allow: each step's own script says what a transaction beside it may change |
 | Recovery path | none | only where a step has one |
 | Shown here by | every test file but one, the demo and the benchmark | [tests/path.rs](../tests/path.rs), with a test fixture as the step |
 
 The script is the same in either place. It does not read where it
-stands or who named it.
+stands or who named it. Its witness says where the account stands, and
+the account ID it reads there is signed.
 
 ## Named by the account
 
-The account is input 0, the controller is input 1, and nothing stands
-between them. The key chain then decides everything the account does.
+The account stands right before the controller, and nothing stands
+between them. In the library's layout the account is input 0 and the
+controller input 1. The key chain then decides everything the account
+does.
 
 - **It pays.** See [One payment](#one-payment).
 - **It points the account at another controller.** The signature covers
@@ -119,21 +125,24 @@ and anyone can write another
 [tests/adversarial.rs](../tests/adversarial.rs)). The controller's
 witness holds the signature.
 
-The account's script puts the account at input 0 and the controller it
-names at input 1. The one-time-signature controller's script fixes no
-input for itself. The two exchanged with each other, or one of them
-exchanged with an asset, are refused: by the account, which runs at
-input 0 only and asks for its controller at input 1, and by the
-controller, which signed another order of the inputs. When the owner's
-key signs a transaction with the controller at input 2 and its
-successor at output 2, the controller is content there, and the account
-alone refuses
-(`the_account_is_input_zero_and_its_controller_input_one` in
-[tests/adversarial.rs](../tests/adversarial.rs)).
+The account's script asks for the controller it names at the input
+right after the account. The one-time-signature controller's script
+fixes no input for itself. The two exchanged with each other, or one of
+them exchanged with an asset, are refused: by the account, which finds
+no controller of its name right after it, and by the controller, which
+signed another order of the inputs. When the owner's key signs a
+transaction with the controller at input 2 and its successor at output
+2, the controller is content there, and the account alone refuses
+(`the_account_and_its_controller_stand_together` in
+[tests/adversarial.rs](../tests/adversarial.rs)). The account may stand
+further back, behind a coin, with the controller right after it, and
+the witness saying so
+(`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
+in [tests/layouts.rs](../tests/layouts.rs)).
 
 In a payment with one asset the one-time-signature controller's witness
-is 8,800 bytes and its script runs about 379,000 units. The transaction
-has 3 inputs and 4 outputs and is 9,595 bytes
+is 8,810 bytes and its script runs about 379,000 units. The transaction
+has 3 inputs and 4 outputs and is 9,603 bytes
 ([measurements.md](measurements.md)).
 
 `an_account_receives_at_its_address_and_pays_by_one_signature` in
@@ -146,13 +155,13 @@ first signature.
 
 [`contracts/ots_controller.ag`](../contracts/ots_controller.ag) has one
 actor, `OtsController`, with one entry,
-`authorize(previous, salt, proof, m, helper)`. In order, it:
+`authorize(account_input, previous, salt, proof, m, helper)`. In order, it:
 
 1. reads its own covenant ID and requires it nonzero;
 2. requires that the guard moves on: `previous` is neither zero nor the
    current guard;
-3. reads the covenant ID of input 0 and requires it nonzero. Whatever
-   stands at input 0 is the account the signature is for;
+3. reads the covenant ID of input `account_input` and requires it
+   nonzero. Whatever stands there is the account the signature is for;
 4. requires its successor at the output with the index it is spent at;
 5. checks the helper signature twice with the helper key, whose secret
    is public: with `OpCheckSig` against the engine's own signing hash
@@ -241,8 +250,8 @@ objection, and the controller refuses
 (`assets_cannot_be_swapped_added_or_removed` in
 [tests/adversarial.rs](../tests/adversarial.rs)).
 
-The successors are signed like every other output. The script of
-output 0 fixes which controller the account names afterwards, and the
+The successors are signed like every other output. The script of the
+account's successor fixes which controller the account names afterwards, and the
 script of a step's successor fixes what that step names afterwards. So
 nobody who holds a signed transaction changes either
 (`only_the_key_changes_the_accounts_successor` in
@@ -253,11 +262,14 @@ another matter. Named by the account, it may sign any successor for the
 account. Behind a step, the step's own script has a say as well.
 
 The message a key signs also names two covenant IDs: the controller's
-own, and that of whatever stands at input 0. In a spend of an account
-input 0 is the account, so the message says which account the
-signature is for
+own, and that of whatever stands at the input the witness points at. In
+a spend of an account that input is the account, so the message says
+which account the signature is for
 (`the_account_id_alone_separates_otherwise_identical_transactions` in
-[tests/replay.rs](../tests/replay.rs)). An ordinary coin at input 0 is
+[tests/replay.rs](../tests/replay.rs)). A witness that points at
+another input than the one the key signed for fails the signature
+(`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
+in [tests/layouts.rs](../tests/layouts.rs)). An ordinary coin there is
 refused, because it carries no covenant ID
 (`an_ordinary_coin_cannot_stand_in_for_the_account` in
 [tests/adversarial.rs](../tests/adversarial.rs)). Without that rule a
@@ -284,12 +296,14 @@ the script must fix which of them are spent.
 
 The script has one rule about where things stand: the controller's one
 successor stands at the output with the index the controller is spent
-at. No rule says at which input the controller
-stands. An earlier version of the script fixed input 2 and output 2.
+at. No rule says at which input the controller stands, and the input of
+the account is whatever the witness says. An earlier version of the
+script fixed input 2 and output 2, and the one before this read the
+account at input 0.
 
-The rule is relative so that one script serves in every place: at
-input 1 when the account names it, and one place further back for each
-step in front of it.
+The rule is relative so that one script serves in every place: right
+after the account when the account names it, and behind the steps
+otherwise.
 
 `the_controllers_successor_stands_at_its_own_index` in
 [tests/necessity.rs](../tests/necessity.rs) removes the rule. Without
@@ -304,26 +318,30 @@ signs it.
 Three things follow from there being no rule about the input.
 
 - **Two one-time-signature controllers can stand in one transaction.**
-  The one the account names is input 1 and a second one is input 2.
-  Each signs the signing hash of its own input under its own ID, and
-  every input passes the shipped script. Nobody gains by it. The second controller
-  adds nothing that the first has not signed, decides nothing for the
-  account, and uses up a key of its own chain. With the two exchanged,
-  both signatures are good and the account refuses: it asks for the
-  controller it names at input 1
+  The one the account names stands right after it and a second one
+  behind that. Each signs the signing hash of its own input under its
+  own ID, and every input passes the shipped script. Nobody gains by
+  it. The second controller adds nothing that the first has not signed,
+  decides nothing for the account, and uses up a key of its own chain.
+  With the two exchanged, both signatures are good and the account
+  refuses: it asks for the controller it names right after it
   (`a_second_controller_may_sign_along` in
-  [tests/necessity.rs](../tests/necessity.rs)).
+  [tests/necessity.rs](../tests/necessity.rs)). Two accounts, each
+  with a controller of its own, pay in one transaction the same way,
+  and each signature is needed
+  (`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
+  in [tests/layouts.rs](../tests/layouts.rs)).
 - **The controller can stand at input 0 with no account in the
-  transaction.** The message names the covenant ID of whatever stands
-  at input 0, so its key then signs with the controller's own ID where
-  the account ID stands, and its script passes. Nothing of an account
+  transaction.** With its witness pointing at input 0, the message
+  names the controller's own covenant ID where the account ID stands,
+  and its script passes when its key signs that. Nothing of an account
   moves that way: an asset asks for its account among the inputs and
   refuses. A key is used up (`the_account_cannot_be_left_out` in
   [tests/adversarial.rs](../tests/adversarial.rs)). The library's
   `Spend` does not build such a transaction.
 - **What refuses a controller the account does not name is the
   account.** This script has no rule about who names it. The account's
-  script asks for the covenant ID it names at input 1. A controller
+  script asks for the covenant ID it names right after it. A controller
   under another ID passes its own script when its key signs, and the
   account refuses
   (`the_controller_id_alone_separates_otherwise_identical_transactions`
@@ -370,6 +388,17 @@ comes back as it is at the output with the index it is spent at.
   says `repair: true` (same test). Without it a spend changes no
   controller but the one that signs. With it the library signs for
   every changed step, and reading them is the caller's part.
+- **In a spend that changes a step, the later steps that come back as
+  they were stand in front of the account.** The library puts them at
+  input 0 and on, in the order of the path, then the account, then the
+  other steps, then this controller. A recoverable controller on its
+  spend path holds the input right before it, so it has to stand at
+  input 0 or right after an input that comes back with its script.
+  With recoverable controllers this is run in the sibling package
+  (`a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above`
+  and `the_last_level_repairs_every_level_above_it_in_one_transaction`
+  in its [tests/signed_chain.rs](../../recoverable/tests/signed_chain.rs)).
+  This controller still stands at input 1 plus the number of steps.
 - **The library cannot read what a step names**, because it does not
   know a step's type. A step that names another controller refuses the
   transaction in the script engine. `Wallet::authorize` runs every
@@ -482,15 +511,15 @@ same.
 | Pay | three routes: direct, by a receipt settled in a second transaction, or as a credit with both vaults in one transaction | a signed output, anywhere in the transaction. Another account is paid at its address. |
 | What the signature fixes | amount, destination, allowance for fees | every input and every output |
 | Fee paid by somebody else | yes: a sponsor's input beside the vault | no: nothing can be added to a signed transaction |
-| Several payers in one transaction | yes | no: an account is input 0, so a transaction holds one account |
+| Several payers in one transaction | yes | yes, each account right before a controller of its own, each signature over the whole transaction. Built by hand in a test; the library builds one account's spend. |
 | A signed payment survives a deposit arriving first | yes: the intent does not name the vault's outpoint | yes: a deposit spends nothing of the account |
 | A key used up on a transaction that never confirms | no recovery or skip branch | no skip branch, and no recovery path for an account that names this controller. Behind a recoverable controller a repair: the sibling package's subject. |
 | Change the signature scheme | open another vault and move the funds | one signature of the key chain points the account at another controller, and the account and its address stay. Run here only with controllers of this script. |
 | Tokens | none: the vault holds KAS | KCC-20 tokens under the same account ID, moved by the same signature |
 
-A one-asset payment to an ordinary script is 9,595 bytes here and
-9,530 bytes there, as that project publishes it: 65 bytes more
-(+0.7%). [measurements.md](measurements.md) has the table.
+A one-asset payment to an ordinary script is 9,603 bytes here and
+9,530 bytes there, as that project publishes it: 73 bytes more
+(+0.8%). [measurements.md](measurements.md) has the table.
 
 A form in which somebody else pays the fee answers a real problem: a
 one-time key cannot sign twice, so a transaction that does not confirm
@@ -613,7 +642,7 @@ one-time-signature controller with theirs.
   (`the_journal_assembles_a_repair_like_a_payment` in the sibling
   package's
   [tests/signed_paths.rs](../../recoverable/tests/signed_paths.rs)).
-  A transaction with no account at input 0 is no `Spend`. It is
+  A transaction with no account, or with two, is no `Spend`. It is
   assembled by hand, and `Wallet::sign` binds its key before any script
   has run.
 - **A key can be used up where it decides nothing.** The script lets
@@ -640,13 +669,18 @@ one-time-signature controller with theirs.
   value (`the_controller_keeps_its_reserve` in
   [tests/necessity.rs](../tests/necessity.rs)). So the reserve of a
   controller that no account names any more stays locked.
-- **No bound in the script, one account per transaction.** The script
+- **No bound in the script, one account per spend of the library.** The script
   sets no bound on inputs or outputs: a spend of 32 inputs and one of
   14 outputs pass (`a_spend_of_more_than_sixteen_inputs_passes`,
   `a_spend_of_more_than_eight_outputs_passes` in
   [tests/bounds.rs](../tests/bounds.rs)). The mass limits of a
   transaction bound it. Each step in front of the controller takes one
-  input and one output. One account per transaction.
+  input and one output. A `Spend` holds one account. Two accounts with
+  controllers of their own pay in one transaction built by hand
+  (`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
+  in [tests/layouts.rs](../tests/layouts.rs)), and two accounts that
+  name this one controller never act in one transaction
+  (`two_accounts_that_name_one_controller_never_act_in_one_transaction`).
 - **The amounts of the other inputs are not signed.** The engine's
   signing hash covers the outpoint of every input and the amount of the
   controller's own only. A wallet told a wrong amount for an asset

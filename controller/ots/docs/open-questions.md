@@ -63,7 +63,7 @@ Open for this package:
 - Whether the recovery rule should be a second entry in the script that
   signs, in place of a controller of its own between the account and
   that script. A payment would then have one input less. What that
-  saves was not measured here. A recoverable controller adds 386 bytes
+  saves was not measured here. A recoverable controller adds 395 bytes
   to a payment today ([measurements.md](measurements.md)). Two things
   speak against the second entry. A repair would spend the stopped
   controller and reveal its whole script. And every script that signs
@@ -80,7 +80,7 @@ controller was built:
 
 The result of that measurement: feasible on paper, and large. About
 98 kB of script and about 108 kB a transaction, where a payment of the
-one-time-signature controller is 9,595 bytes. Both figures are
+one-time-signature controller is 9,603 bytes. Both figures are
 extrapolated from three slices of the verifier that were built and run.
 The slices were not checked against the test vectors of FIPS 205, and
 nothing was submitted to a node.
@@ -126,7 +126,8 @@ What the library does not assemble is a transaction without an account.
 A `Spend` holds one. Two kinds of such a transaction are known:
 
 - The repair of a lower level alone. A recoverable controller stands at
-  input 0 and takes the account's place in the message. The other
+  input 0, the witness points there, and it takes the account's place
+  in the message. The other
   package builds one by hand and signs it with a key held in memory
   (`a_lower_level_is_repaired_without_the_account` in its
   [`tests/signed_chain.rs`](../../recoverable/tests/signed_chain.rs)).
@@ -142,8 +143,8 @@ key. See [wallet.md](wallet.md#spends-behind-steps-and-repairs).
 Open:
 
 - A plan for a transaction without an account, as `Spend` is one for a
-  transaction with one: what stands at input 0, which controllers take
-  which path, and who pays the fee.
+  transaction with one: what stands where, which input the message
+  names, which controllers take which path, and who pays the fee.
 - The checks a signer needs before it uses a key for one: that each
   controller in it names the next, and that every new name is an
   output whose opening was verified.
@@ -211,7 +212,7 @@ chosen once, at the opening. It is not topped up and not drawn on.
 Storage mass penalizes small outputs, and two come back in every
 payment. With small reserves, storage mass and not size sets the relay
 fee floor. For a payment of one asset to one payee with change, the
-floor is 7,796,600 sompi with 1 KAS in each of the two and 1,919,000
+floor is 7,796,600 sompi with 1 KAS in each of the two and 1,920,600
 sompi from 5 KAS up ([measurements.md](measurements.md), "The
 reserve"). Other amounts in the other inputs and outputs change the
 figures.
@@ -254,33 +255,37 @@ Open:
 - How a relying party learns that the account was pointed at another
   controller, or that a repair happened, and what it was.
 
-## 9. Several payers, and one signature per transaction
+## 9. Several payers in one transaction
 
 kaspa-ots-chain can put several vaults into one transaction: two vaults
 batching payments, or one vault crediting another. Each vault computes
 its own debit from its own output, so they do not interfere.
 
-Here a transaction holds one account. The account is input 0 and its
-controller input 1, by the framework's script. This controller's own
-script fixes no input, so two one-time-signature controllers can stand
-in one transaction, and each signs all of it through the signing hash
-of its own input
-(`a_second_controller_may_sign_along` in
-[tests/necessity.rs](../tests/necessity.rs)). That does not make two
-payers. The second controller brings no account of its own and decides
-nothing for the one at input 0, which asks for the controller it names
-at input 1. And an asset follows only its own account
+Here an account stands at any input and asks for the controller it
+names at the input right after it. This controller's witness says where
+the account stands, and the account ID it reads there is signed. So two
+accounts, each with a controller of its own, pay in one transaction,
+and each signature is needed
+(`two_accounts_with_controllers_of_their_own_pay_in_one_transaction` in
+[tests/layouts.rs](../tests/layouts.rs)). Two accounts that name this
+one controller never act in one transaction
+(`two_accounts_that_name_one_controller_never_act_in_one_transaction`).
+An asset follows only its own account
 (`an_asset_follows_only_its_own_account_even_when_the_owner_signs` in
 [tests/adversarial.rs](../tests/adversarial.rs)). Paying another
 account is a payment to its address, which is simpler than a
-vault-to-vault credit. Batching payers is not possible.
+vault-to-vault credit. Question 2 of
+[kaa-account's open questions](../../../account/docs/open-questions.md)
+says why the account and its controller stand together.
 
-Getting it back needs the fixed places to go in the framework: question
-2 of
-[kaa-account's open questions](../../../account/docs/open-questions.md).
-What signing would then look like has not been worked out. If each
-payer signed the whole transaction, each would bind a one-time key to a
-transaction that confirms only when every other payer has signed too.
+Open:
+
+- The library builds no such transaction. A `Spend` holds one account,
+  and the test builds the transaction by hand.
+- How the payers sign. Each signs the whole transaction, so each binds
+  a one-time key to a transaction that confirms only when every other
+  payer has signed too. A payer that signs first and is then left alone
+  has used up a key. A protocol for that has not been worked out.
 
 ## 10. An opcode for the transaction ID
 
@@ -306,7 +311,7 @@ controller's value would still tie that one to an output.
 What it would save is an estimate, not a measurement. At commit
 `d061e75` a copy of the script without the two helper checks was
 measured on the payment of one asset: 9,544 bytes and compute mass
-12,714, against 9,595 and 14,765 for the shipped script
+12,714, against 9,595 and 14,765 for the shipped script of that commit
 ([measurements.md](measurements.md#compared-with-the-loop-built-commitment)).
 That copy still carries `m` and the helper signature in its witness, 98
 bytes with their pushes. Without them the payment would be about 9,446
@@ -390,8 +395,8 @@ Decided: no.
 
 The script fixes no input. It asks for its successor at the output
 with the index it is spent at, and it takes the covenant ID of
-whatever input 0 carries for the account it signs for. At input 0 that
-is its own ID. A key that signs such a message passes the script
+whatever input its witness names for the account it signs for. At
+input 0, with its witness pointing there, that is its own ID. A key that signs such a message passes the script
 (`the_account_cannot_be_left_out` in
 [tests/adversarial.rs](../tests/adversarial.rs)). Nothing of an account
 moves that way, because an asset or a token asks for its account among
@@ -402,8 +407,8 @@ library's `Spend` does not build such a transaction.
 The reason is the principle in kaa-account's guide for type authors,
 [A wrong name is not caught](../../../account/docs/types.md#a-wrong-name-is-not-caught):
 the scripts do not guard against the mistakes of whoever already holds
-the authority to make them, beyond zero at a fixed input. A signature
-at input 0 is such a mistake: the holder of the key signs with the
+the authority to make them, beyond zero at the input a script reads. A
+signature at input 0 is such a mistake: the holder of the key signs with the
 controller's own ID where an account's ID belongs. A position is not a
 name, but the same reasoning applies.
 

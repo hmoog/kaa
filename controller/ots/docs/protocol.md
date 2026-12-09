@@ -23,7 +23,7 @@ The script is a P2SH script with one entry. A witness is the signature
 script of the input. It holds, in this order:
 
 ```
-push(previous) || push(salt) || push(proof) || push(m) || push(helper) || push(dispatch tag) || push(script)
+push(account_input) || push(previous) || push(salt) || push(proof) || push(m) || push(helper) || push(dispatch tag) || push(script)
 ```
 
 `push(x)` is the script engine's canonical data push of `x`. The
@@ -34,11 +34,12 @@ The script is the compiled script with its state.
 [`src/scripts.rs`](../src/scripts.rs) builds the witness.
 
 ```
-authorize(previous, salt, proof, m, helper)
+authorize(account_input, previous, salt, proof, m, helper)
 ```
 
 | Argument | Type | Meaning |
 | --- | --- | --- |
+| `account_input` | integer | The input at which the account stands. The covenant ID read there goes into the message. |
 | `previous` | 32 bytes, nonzero, not the current guard | The guard the controller holds afterwards. The name is kaspa-ots-chain's: the chain is built from its last key backwards, so the guard that signs *next* is the one built *before*. |
 | `salt` | 32 bytes | The signer's salt, as in kaspa-ots-chain. |
 | `proof` | 2,048 bytes | 64 chain values of 32 bytes, as in kaspa-ots-chain. |
@@ -54,25 +55,26 @@ refused before either signature check runs
 in [`tests/generated.rs`](../tests/generated.rs), which finds the check
 in the compiled script).
 
-The witness holds no count of inputs or outputs and no index. The
-signing hash covers as many inputs and outputs as the transaction has,
-and the script reads its own place from the input it runs at. With the
-6,577-byte script the witness is 8,800 bytes.
+The witness holds no count of inputs or outputs. It holds one index:
+where the account stands. The signing hash covers as many inputs and
+outputs as the transaction has, and the script reads its own place from
+the input it runs at. With the 6,586-byte script and the account at
+input 0 the witness is 8,810 bytes.
 
 ## The message
 
 170 bytes, fixed length:
 
 ```
-"KOA1/spend" || controller ID || ID at input 0 || guard || previous || m
-     10              32               32            32        32       32
+"KOA1/spend" || controller ID || account ID || guard || previous || m
+     10              32              32          32        32       32
 ```
 
 | Bytes | Field | Source on chain |
 | --- | --- | --- |
 | 0 to 9 | `KOA1/spend` | A constant of the script. |
 | 10 to 41 | controller ID | The covenant ID of the active input: the one-time-signature controller that signs, at whatever input it stands. Nonzero. |
-| 42 to 73 | ID at input 0 | The covenant ID of whatever stands at input 0. Nonzero. In a spend of an account that is the account ID. |
+| 42 to 73 | account ID | The covenant ID of whatever stands at input `account_input`. Nonzero. In a spend of an account that is the account ID. A witness that points at another input than the one the key signed for fails the signature (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [`tests/layouts.rs`](../tests/layouts.rs)). |
 | 74 to 105 | guard | The controller's state. |
 | 106 to 137 | previous | The witness. |
 | 138 to 169 | `m` | The witness, checked against the engine's signing hash of the active input. |
@@ -83,10 +85,11 @@ entry and one message.
 In the library the message is `SpendMessage`, and its fields for bytes
 10 to 41 and 42 to 73 are called `controller_id` and `account_id`. The
 second name fits a spend of an account, which is all that `Spend`
-builds. The script reads input 0 and does not know what an account is.
-In `the_account_cannot_be_left_out`
+builds. The script reads the input the witness names and does not know
+what an account is. In `the_account_cannot_be_left_out`
 ([`tests/adversarial.rs`](../tests/adversarial.rs)) the controller
-itself is input 0, and its own covenant ID stands in both fields.
+itself is input 0, the witness points there, and its own covenant ID
+stands in both fields.
 
 No step has a field of its own in the message. The signing hash covers
 each one: the outpoint of its input, and the value, script and covenant
@@ -238,9 +241,9 @@ stands at the output with the index the controller is spent at
 (`the_controllers_successor_stands_at_its_own_index` in
 [`tests/necessity.rs`](../tests/necessity.rs) and in
 [`tests/adversarial.rs`](../tests/adversarial.rs)). The script has no
-rule about the input it stands at. So it passes at input 1 beside an
-account that names it, further back behind steps, at input 2 beside
-another one-time-signature controller at input 1
+rule about the input it stands at. So it passes right after an account
+that names it, further back behind steps, at input 2 beside another
+one-time-signature controller at input 1
 (`a_second_controller_may_sign_along`), and at input 0 with no account
 in the transaction (`the_account_cannot_be_left_out`).
 
@@ -248,10 +251,10 @@ The script fixes nothing else about where things stand. The signing
 hash covers every input and every output in the order they have. What stands where is
 fixed by the scripts that stand there:
 
-- The account's script, which is the framework's, puts the account at
-  input 0, the controller it names at input 1 and its successor at
-  output 0 with the same value
-  (`the_account_is_input_zero_and_its_controller_input_one`,
+- The account's script, which is the framework's, puts the controller
+  it names at the input right after the account and the account's
+  successor at the output with the account's index, with the same value
+  (`the_account_and_its_controller_stand_together`,
   `outputs_cannot_be_added_removed_or_reordered` and
   `amounts_cannot_be_changed` in
   [`tests/adversarial.rs`](../tests/adversarial.rs)).
@@ -267,23 +270,32 @@ fixed by the scripts that stand there:
 The scripts fix few positions. Everything else is in the order the
 signer chose, and the signature covers it in that order.
 [`src/spend.rs`](../src/spend.rs) builds a `Spend` like this, with n
-steps in its `path`. n is 0 when the account names the controller.
+steps in its `path`. n is 0 when the account names the controller. In
+a payment, and in every spend that changes no step, k is 0. In a spend
+that changes a step, k is the number of steps after the first that come
+back as they were: those stand in front of the account.
 
 | Inputs | |
 | --- | --- |
-| 0 | the account |
-| 1 to n | the steps of the path, in order: the one the account names first |
+| 0 to k - 1 | the steps after the first that come back as they were, in the order of the path |
+| k | the account (`Spend::account_index`) |
+| k + 1 to n | the other steps, in the order of the path: the one the account names first (`Spend::step_indexes` gives each step's input) |
 | 1 + n | the one-time-signature controller that signs (`Spend::signer_index`) |
 | 2 + n and on | the account's KAS assets (`Spend::first_free`) |
 | then | KCC-20 token outputs the account holds: one transfer after another, the input that leads each transfer first |
 
 | Outputs | |
 | --- | --- |
-| 0 | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
-| 1 to n | each step's successor at the index of its input, with the value it had and the script the step gives |
+| k | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
+| each step's input | that step's successor, with the value it had and the script the step gives |
 | 1 + n | the one-time-signature controller's successor, with the value it had and the guard `previous` |
 | 2 + n and on | payments and change |
 | then | the token outputs of each transfer, in the same order as the transfers |
+
+The steps in front of the account are for the recoverable controller:
+on its spend path it holds the input right before it, so it stands at
+input 0 or right after an input that comes back as it was. In a repair
+the step right after the account comes back changed.
 
 The layout of this package's tests, demo and benchmark is the one
 with no step: the account at input 0, the controller at input 1, the
@@ -306,7 +318,7 @@ token's covenant ID and the input that admits it. That is how one
 signature fixes where tokens go.
 
 A token that names the account ID asks for an input of the account's
-lineage, and the account at input 0 is one. A token held at the
+lineage, and the account is one, wherever it stands. A token held at the
 account's address names, in its own witness, the index of an input
 locked to the address. The library points it at the first asset: input
 2 when the account names the controller. That witness is not signed and
@@ -324,8 +336,8 @@ with the index of its input, and so does every step.
 | `the_controller_signs_from_behind_two_steps` | the account, the step the account names, the step that one names, the one-time-signature controller, an asset |
 | `a_token_moves_from_behind_a_step` | the account, the step, the one-time-signature controller, an asset, a token |
 
-The account asks for the first step at input 1. Behind that the order
-is the library's. Neither the fixture nor this controller has a rule
+The account asks for the first step at the input right after it, input
+1 here. Behind that the order is the library's. Neither the fixture nor this controller has a rule
 about the input it stands at. With the two steps exchanged, the account
 refuses and every other input passes
 (`the_controller_signs_from_behind_two_steps`).

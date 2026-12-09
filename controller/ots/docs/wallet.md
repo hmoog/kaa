@@ -331,7 +331,7 @@ an older copy and signs a second message with a used key.
 `a_stuck_chain_stays_stuck` damages the record of the next key and
 shows that no other key fits the guard. It then builds in full the
 transaction that would repair the account: a controller on a fresh
-journal stands at input 1 and signs for the account to name it. The
+journal stands at input 1, right after the account, and signs for the account to name it. The
 fresh journal refuses to sign that and keeps its key. Signed with no
 journal, the account refuses it and no other input does.
 

@@ -105,7 +105,7 @@ What a `Spend` does follows from its fields.
   (`the_journal_assembles_a_repair_like_a_payment` in its
   [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs)).
 
-A transaction with no account at input 0 is no `Spend`. The parts to
+A transaction with no account, or with two, is no `Spend`. The parts to
 build one by hand are here: `signing_hash` and `SpendMessage` give the
 bytes to sign, and `ots_controller_unlock` gives the witness of the
 controller that signs, with `m` and the helper signature. With a journal, such a message is signed by
@@ -113,8 +113,13 @@ controller that signs, with `m` and the helper signature. With a journal, such a
 [docs/wallet.md](../docs/wallet.md#spends-behind-steps-and-repairs).
 
 `SpendMessage` names the controller that signs in `controller_id` and
-the covenant ID of whatever stands at input 0 in `account_id`, and
-`m` in `sighash`. The smallest spend the library builds has two inputs
+the covenant ID of whatever stands at the account's input in
+`account_id`, and `m` in `sighash`. `ots_controller_unlock` takes that
+input as `account_input`: the script reads the covenant ID there. A
+`Spend` gives it as `Spend::account_index`. That is input 0, unless the
+spend changes a step and has later steps that come back as they were:
+those stand in front of the account, from input 0 on
+(`Spend::step_indexes` gives where each step stands). The smallest spend the library builds has two inputs
 and two outputs: the account, the controller and their successors. A
 `Spend` always holds both
 (`the_smallest_spend_is_the_account_and_its_controller` in

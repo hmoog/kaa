@@ -31,13 +31,13 @@ placeholder are a package of their own,
 This crate does not build on that one. That one takes this crate as a
 dev-dependency, for its tests and its example.
 
-![Where the one-time-signature controller stands: named by the account, at input 1, or behind a step that holds no key.](docs/images/composition.svg)
+![Where the one-time-signature controller stands: named by the account, right after it, or behind a step that holds no key.](docs/images/composition.svg)
 
 | Output | The rule of its script | Script |
 | --- | --- | --- |
 | Asset, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
-| Account | spent only beside the controller it names | 155 bytes, kaa-account's |
-| One-time-signature controller | spent by one signature of the next one-time key over the whole transaction | 6,577 bytes, this package's |
+| Account | spent only beside the controller it names, right after it | 153 bytes, kaa-account's |
+| One-time-signature controller | spent by one signature of the next one-time key over the whole transaction | 6,586 bytes, this package's |
 
 ## How it composes
 
@@ -49,14 +49,18 @@ everything the transaction does without knowing what stands beside it.
 [kaa-account's `docs/types.md`](../../account/docs/types.md#endpoints-and-steps)
 defines the words endpoint, step and path.
 
-- **Named by the account.** The account is input 0, the controller is
-  input 1 and the assets follow from input 2. The path is empty. This
-  is the layout of the tests, the demo and the benchmark of this
-  package.
+- **Named by the account.** The controller stands right after the
+  account, and its witness says where the account stands. The path is
+  empty. In the layout of the tests, the demo and the benchmark of this
+  package the account is input 0, the controller input 1 and the assets
+  follow from input 2. The account may stand further back
+  (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
+  in [`tests/layouts.rs`](tests/layouts.rs)).
 - **Behind steps.** The account names the first step, each step names
-  the next, and the last names this controller. The controller stands
-  one input further back for each step, and its signature covers every
-  step like everything else in the transaction
+  the next, and the last names this controller. In the library's
+  layout the controller stands one input further back for each step,
+  and its signature covers every step like everything else in the
+  transaction
   (`the_controller_signs_from_behind_a_step_it_does_not_know`,
   `the_controller_signs_from_behind_two_steps` and
   `the_signature_covers_every_step` in
@@ -79,12 +83,19 @@ one transaction, each signing the whole of it under its own ID
 (`a_second_controller_may_sign_along` in
 [`tests/necessity.rs`](tests/necessity.rs)). Nobody gains by that: each
 signature covers the whole transaction, and the account still asks for
-the controller it names at input 1. With the two controllers exchanged
-the account refuses.
+the controller it names right after it. With the two controllers
+exchanged the account refuses. Two accounts, each right before a
+controller of its own, pay in one transaction, and each signature is
+needed. Two accounts that name one controller never act in one
+transaction: each needs it right after itself
+(`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
+and `two_accounts_that_name_one_controller_never_act_in_one_transaction`
+in [`tests/layouts.rs`](tests/layouts.rs)).
 
 The controller can also stand at input 0 with no account in the
-transaction. Its key then signs with the controller's own ID where the
-account ID stands, and its script passes. Nothing of an account moves
+transaction. With its witness pointing at input 0, its key then signs
+with the controller's own ID where the account ID stands, and its
+script passes. Nothing of an account moves
 that way: an asset asks for its account among the inputs and refuses. A
 key is used up (`the_account_cannot_be_left_out` in
 [`tests/adversarial.rs`](tests/adversarial.rs)). The library's `Spend`
@@ -105,11 +116,11 @@ exists only behind a recoverable controller, and that is the subject of
 
 ![One payment: the account, the one-time-signature controller and an asset are the inputs, and one signature covers every input and every output.](docs/images/payment.svg)
 
-A payment of an account that names the controller has the account at
-input 0 and the one-time-signature controller at input 1. The assets it
-pays from follow. Outputs 0 and 1 are the two successors: the account
-as it was, and the one-time-signature controller holding the guard of
-the next key
+A payment of an account that names the controller has, as the library
+lays it out, the account at input 0 and the one-time-signature
+controller at input 1. The assets it pays from follow. Outputs 0 and 1
+are the two successors: the account as it was, and the
+one-time-signature controller holding the guard of the next key
 (`an_account_receives_at_its_address_and_pays_by_one_signature` in
 [`tests/spend.rs`](tests/spend.rs)).
 
@@ -128,9 +139,10 @@ the owner signs. Nobody can pay it or raise it afterwards
 [`tests/wallet_journal.rs`](tests/wallet_journal.rs)).
 
 With one asset, one payee and change, a payment has 3 inputs and 4
-outputs and is 9,595 bytes. The one-time-signature controller's
-witness is 8,800 of them: its script, the 2,048-byte proof, the salt
-and the arguments, `m` and the helper signature among them. [docs/measurements.md](docs/measurements.md) has
+outputs and is 9,603 bytes. The one-time-signature controller's
+witness is 8,810 of them: its script, the 2,048-byte proof, the salt
+and the arguments, the account's input, `m` and the helper signature
+among them. [docs/measurements.md](docs/measurements.md) has
 every number and how to reproduce it.
 
 ## Recovery
@@ -156,16 +168,17 @@ and is repaired.
 | --- | --- | --- |
 | Signature scheme, verifier, key chain, link rule | its own | the same, unchanged |
 | Receive | a donor spends the vault, or an inbox address swept by a second transaction | an ordinary 267-byte payment to a fixed address |
-| Pay an ordinary address | 9,530 bytes (published there) | 9,595 bytes |
-| Somebody else pays the fee, or several payers share a transaction | yes | no |
+| Pay an ordinary address | 9,530 bytes (published there) | 9,603 bytes |
+| Somebody else pays the fee | yes | no |
+| Several payers share a transaction | yes | yes, each account right before a controller of its own; built by hand in a test, not by the library |
 | Tokens | none | KCC-20 tokens under the same account ID, moved by the same signature |
 | A key chain that has stopped | no skip or recovery branch | none either. A repair exists only behind a recoverable controller, which is the sibling package's subject. |
 
 The vault signs a payment intent and computes its own debit. Here the
 balance sits in outputs of its own, and one signature covers every
-input and every output. A payment is 65 bytes larger than upstream's
-(+0.7%). Behind one recoverable controller the same payment is 9,981
-bytes, 451 more than upstream's (+4.7%): that is measured in
+input and every output. A payment is 73 bytes larger than upstream's
+(+0.8%). Behind one recoverable controller the same payment is 9,998
+bytes, 468 more than upstream's (+4.9%): that is measured in
 [kaa-controller-recoverable](../recoverable/README.md).
 [docs/type.md](docs/type.md#compared-with-kaspa-ots-chain) has the full
 comparison.
@@ -229,7 +242,7 @@ or contract reads a file of it.
 From this folder:
 
 ```sh
-cargo test                       # 116 tests
+cargo test                       # 119 tests
 cargo run --bin demo             # the walkthrough below
 cargo run --bin bench            # the tables of docs/measurements.md
 ```
@@ -250,13 +263,13 @@ controller directly, and prints what each one shows.
 5. Two ordinary wallets pay the address: 100 KAS and 50 KAS, two
    assets.
 6. Pay 120 KAS out of both assets with one signature: 4 inputs, 4
-   outputs, 9,714 bytes. The journal returns the same signature for
+   outputs, 9,722 bytes. The journal returns the same signature for
    the same spend and refuses a different spend under the same key.
 7. A token holder pays 500 KCC-20 tokens to the account ID.
 8. Pay 300 tokens and 5 KAS with one signature: 4 inputs, 6 outputs,
-   14,082 bytes.
+   14,090 bytes.
 9. Hand the account to a second key chain with one signature: 3 inputs,
-   3 outputs, 9,543 bytes. The account's ID and address stay. The
+   3 outputs, 9,551 bytes. The account's ID and address stay. The
    first chain has keys left, and its journal refuses to pay from the
    account without using one. The second chain pays.
 
@@ -383,8 +396,9 @@ matter first:
   means to. It takes each amount from the transaction that created the
   outpoint
   ([docs/security.md](docs/security.md#what-the-signing-hash-covers)).
-- **One account per transaction.** The script sets no bound on inputs
-  or outputs. The mass limits do.
+- **One account per spend of the library.** A `Spend` holds one account.
+  Two accounts in one transaction are built by hand. The script sets no
+  bound on inputs or outputs. The mass limits do.
 
 ## Pinned versions
 

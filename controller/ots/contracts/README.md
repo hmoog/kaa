@@ -9,7 +9,7 @@ and one entry.
 | [`ots_controller.ag`](ots_controller.ag) | The actor `OtsController`, its state `OtsState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It imports kaspa-ots-chain's verifier. |
 | [`generated/`](generated/) | `OtsController.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
-Compiled, the script is 6,577 bytes.
+Compiled, the script is 6,586 bytes.
 `the_script_size_is_the_recorded_one` in
 [`tests/generated.rs`](../tests/generated.rs) records the size.
 kaspa-ots-chain's vault, which holds the same verifier, is 7,073 bytes
