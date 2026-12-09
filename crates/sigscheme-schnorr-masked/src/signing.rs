@@ -6,9 +6,11 @@
 
 use kaa_account::{SigningHash, Word};
 
-/// The domain tag of the commitment, ASCII without a terminator. It is
-/// this package's own and appears nowhere else in the workspace.
-pub const KEY_TAG: &[u8] = b"KAA1/masked-schnorr/key";
+/// The tag of the commitment, the one tag of this package: one byte,
+/// spelled here and in [`commitment`] only. `key_commitment` of
+/// `contracts/commitment.ag` spells the same byte. A format that changes
+/// gets a new byte, and a byte that is retired is never used again.
+const KEY: u8 = 0x01;
 
 /// What can go wrong with a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,13 +29,14 @@ impl std::fmt::Display for SigningError {
 
 impl std::error::Error for SigningError {}
 
-/// `BLAKE3("KAA1/masked-schnorr/key" || key)`, all 32 bytes: what a
-/// controller holds for the x-only public key `key`. It stays a function:
-/// it is a hash of 32 bytes. [`crate::SchnorrMaskedState::of_key`] is the
-/// state that holds it.
+/// `BLAKE3(KEY || key)`, all 32 bytes, with this package's one-byte key
+/// tag: what a controller holds for the x-only public key `key`. The
+/// script computes it with `key_commitment` of `contracts/commitment.ag`.
+/// It stays a function: it is a hash of 32 bytes.
+/// [`crate::SchnorrMaskedState::of_key`] is the state that holds it.
 pub fn commitment(key: &Word) -> Word {
     let mut hasher = blake3::Hasher::new();
-    hasher.update(KEY_TAG);
+    hasher.update(&[KEY]);
     hasher.update(key);
     *hasher.finalize().as_bytes()
 }

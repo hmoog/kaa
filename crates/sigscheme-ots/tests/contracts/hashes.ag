@@ -1,0 +1,42 @@
+// A test fixture: the tagged hashes of this package that a script
+// computes, each through its own function in contracts/ots.ag, compared
+// with bytes handed in. Each entry passes only if the function gives
+// exactly those bytes. tests/tags.rs hands in what the library, src/ots.rs,
+// computes for the same input. So an entry that passes shows that the Rust
+// and the Argent function of one tagged hash give the same bytes.
+//
+// It comes back as it is, at the output with the index it is spent at.
+// This is a test fixture, not a shipped type.
+
+import "../../contracts/ots.ag";
+
+state HashesState {
+    byte[32] unused;
+}
+
+actor Hashes owns HashesState {
+    entry spend_digest_is(byte[32] salt, byte[] message, byte[32] expected) emits next: Hashes {
+        require(spend_digest(salt, message) == expected);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    entry link_is(byte[32] previous, byte[32] pk, byte[32] expected) emits next: Hashes {
+        require(link(previous, pk) == expected);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    entry key_is(byte[32] digest, byte[] proof, byte[32] expected) emits next: Hashes {
+        require(recover_key(digest, proof) == expected);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(next.value == self.value);
+        become next <- self;
+    }
+}
+
+app KaaHashesFixture {
+    actor Hashes;
+}

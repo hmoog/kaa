@@ -105,8 +105,8 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     twin.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, twin_id));
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.sighash(), raw.sighash());
-    assert_ne!(twin.message()[10..42], raw.message()[10..42]);
-    assert_eq!(twin.message()[42..138], raw.message()[42..138]);
+    assert_ne!(twin.message()[..32], raw.message()[..32]);
+    assert_eq!(twin.message()[32..128], raw.message()[32..128]);
 
     assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS);
     // The twin's key holder could sign it: the controller has no objection
@@ -144,10 +144,10 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     // otherwise the same. The hash differs too: it covers the outpoint of
     // the account, and the controller's outpoint is the only one the two
     // transactions share.
-    assert_eq!(replay.message()[..42], raw.message()[..42]);
-    assert_ne!(replay.message()[42..74], raw.message()[42..74]);
-    assert_eq!(replay.message()[74..138], raw.message()[74..138]);
-    assert_ne!(replay.message()[138..], raw.message()[138..]);
+    assert_eq!(replay.message()[..32], raw.message()[..32]);
+    assert_ne!(replay.message()[32..64], raw.message()[32..64]);
+    assert_eq!(replay.message()[64..128], raw.message()[64..128]);
+    assert_ne!(replay.message()[128..], raw.message()[128..]);
     let (first_inputs, second_inputs) = (outpoints(&raw), outpoints(&replay));
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
     assert_eq!(second_inputs[AT_OTS], first_inputs[AT_OTS]);
@@ -229,7 +229,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     // not fit.
     let same = spend(&happened_account, &happened_signer, chain.after(1), vec![deposits[1].clone()], vec![pay(10 * KAS - FEE)]);
     let replay = Raw::honest(&kit, &same);
-    assert_eq!(replay.message()[..138], raw.message()[..138]);
+    assert_eq!(replay.message()[..128], raw.message()[..128]);
     assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
 }
 

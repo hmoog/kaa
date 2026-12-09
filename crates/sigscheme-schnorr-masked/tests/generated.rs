@@ -6,12 +6,12 @@
 
 use std::{fs, path::Path, sync::OnceLock};
 
-use kaa_sigscheme_schnorr_masked::{KEY_TAG, SCHNORR_MASKED, SOURCES, Scripts};
+use kaa_sigscheme_schnorr_masked::{SCHNORR_MASKED, SOURCES, Scripts};
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 191;
+const SCRIPT_BYTES: usize = 174;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -114,24 +114,37 @@ fn the_app_holds_one_actor_with_one_entry() {
 
     // Every source the library compiles exists, and every source is
     // compiled.
-    let on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
+    let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))
         .collect();
-    assert_eq!(on_disk, SOURCES);
+    on_disk.sort();
+    let mut sources = SOURCES.to_vec();
+    sources.sort();
+    assert_eq!(on_disk, sources);
+    // `sigscheme.ag` imports `commitment.ag` and nothing else, and that
+    // file holds one function and nothing an app holds.
+    assert_eq!(source.matches("import ").count(), 1);
+    assert_eq!(source.matches("\nimport \"commitment.ag\";\n").count(), 1);
+    let commitment = read("commitment.ag");
+    assert_eq!(commitment.matches("\nfn ").count(), 1);
+    for absent in ["import ", "state ", "actor ", "app ", "entry "] {
+        assert_eq!(commitment.matches(absent).count(), 0, "{absent}");
+    }
 }
 
 #[test]
 fn the_script_reads_no_account_and_no_other_input() {
     // Shows: the script names no other input and no output but its own
-    // successor. It reads no covenant ID, imports nothing, has no loop and
-    // asks for no other output among the inputs. What binds the account,
-    // the coins and every other output is the signature check against the
-    // engine's signing hash.
-    let source = read("sigscheme.ag");
-    for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "import ", "for (", "checkMsgSig"] {
-        assert_eq!(source.matches(absent).count(), 0, "{absent}");
+    // successor. It reads no covenant ID, has no loop and asks for no
+    // other output among the inputs. What binds the account, the coins and
+    // every other output is the signature check against the engine's
+    // signing hash.
+    for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "for (", "checkMsgSig"] {
+        for name in SOURCES {
+            assert_eq!(read(name).matches(absent).count(), 0, "{absent} in {name}");
+        }
     }
     let ops = opcodes();
     for code in [codes::OpInputCovenantId, codes::OpOutputCovenantId, codes::OpCovInputCount, codes::OpCovInputIdx] {
@@ -154,8 +167,8 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
     // handed the 64 bytes of the witness with the byte 0x01 appended and
     // followed by `OpVerify`. No other signature opcode is in it. The
     // length of each argument, 32, 64 and 32 bytes, is checked on entry,
-    // before the check. The commitment is one BLAKE3 over the tag, pushed
-    // once, and the key.
+    // before the check. The commitment is one BLAKE3 over the one-byte
+    // tag and the key.
     let ops = opcodes();
     let found: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == codes::OpCheckSig).map(|(at, _)| at).collect();
     assert_eq!(found.len(), 1);
@@ -163,7 +176,7 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
     // What the check is handed: the signature with 0x01 appended, then
     // the key, picked from the stack.
     let before: Vec<&str> = ops[at - 4..at].iter().map(|(_, text)| text.as_str()).collect();
-    assert_eq!(before.join(" "), "OpData1 0x01 OpCat Op5 OpPick");
+    assert_eq!(before.join(" "), "OpData1 0x01 OpCat Op7 OpPick");
     assert_eq!(ops[at + 1].0, codes::OpVerify);
     for code in [
         codes::OpCheckSigVerify,
@@ -188,35 +201,52 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
         .collect();
     assert_eq!(sized, ["OpData1 0x20", "OpData1 0x40", "OpData1 0x20"]);
 
-    let tag = format!("OpData{} 0x{}", KEY_TAG.len(), hex::encode(KEY_TAG));
-    assert_eq!(ops.iter().filter(|(_, text)| *text == tag).count(), 1);
-    assert_eq!(ops.iter().filter(|(value, _)| *value == codes::OpBlake3).count(), 1);
-    let source = read("sigscheme.ag");
-    assert_eq!(source.matches(&format!("byte[](\"{}\")", std::str::from_utf8(KEY_TAG).unwrap())).count(), 1);
+    let hashed: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == codes::OpBlake3).map(|(at, _)| at).collect();
+    assert_eq!(hashed.len(), 1);
+    // What it hashes: the tag, pushed as one byte, and the key, which the
+    // function takes as its argument.
+    let before: Vec<&str> = ops[hashed[0] - 3..hashed[0]].iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(before.join(" "), "OpData1 0x01 OpOver OpCat");
 }
 
 #[test]
-fn the_tag_is_this_packages_own() {
-    // Shows: the tag of the commitment is new. It is none of the
-    // one-time-signature sigscheme's `KOA` tags or kaspa-ots-chain's `KOC`
-    // tags, and no source of another package in this workspace spells it.
-    let tag = std::str::from_utf8(KEY_TAG).unwrap();
-    assert!(!tag.starts_with("KOA") && !tag.starts_with("KOC"));
-    let workspace = root().join("../..");
-    let mut stack = vec![workspace.join("crates")];
-    let mut read_files = 0;
-    while let Some(path) = stack.pop() {
-        if path.is_dir() {
-            if path.file_name().is_some_and(|name| name == "target") || path.ends_with("crates/sigscheme-schnorr-masked") {
-                continue;
-            }
-            stack.extend(fs::read_dir(&path).unwrap().map(|entry| entry.unwrap().path()));
-        } else if path.extension().is_some_and(|extension| extension == "ag" || extension == "rs" || extension == "sil") {
-            read_files += 1;
-            assert!(!fs::read_to_string(&path).unwrap().contains(tag), "{}", path.display());
-        }
+fn the_tag_is_one_private_byte_spelled_in_one_function() {
+    // Shows: the package's one tag, the key tag of the commitment, is a
+    // private one-byte constant of `src/signing.rs`, spelled once, in
+    // `commitment`. In script the same byte is spelled once, in
+    // `key_commitment` of `contracts/commitment.ag`, and `sigscheme.ag`
+    // calls that function and hashes nothing itself. Packages number their
+    // tags each for themselves, so the byte says nothing about the tags of
+    // another package. `the_script_makes_the_commitment_the_library_makes`
+    // in tests/spend.rs runs the two functions against each other.
+    let signing = fs::read_to_string(root().join("src/signing.rs")).unwrap();
+    let declared: Vec<&str> = signing.lines().filter(|line| line.contains("const KEY: ")).collect();
+    assert_eq!(declared, ["const KEY: u8 = 0x01;"]);
+    let lines: Vec<&str> = signing.lines().collect();
+    let spelled: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains("[KEY]") && !line.trim_start().starts_with("//"))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(spelled.len(), 1);
+    let function = lines[..spelled[0]].iter().rev().find(|line| line.starts_with("pub fn ") || line.starts_with("fn ")).unwrap();
+    assert!(function.starts_with("pub fn commitment("), "{function}");
+    for name in ["src/lib.rs", "src/scripts.rs", "src/spend.rs"] {
+        assert_eq!(fs::read_to_string(root().join(name)).unwrap().matches(": u8 = ").count(), 0, "{name}");
     }
-    assert!(read_files > 20);
+
+    let commitment = read("commitment.ag");
+    assert_eq!(commitment.matches("byte[1](0x01)").count(), 1);
+    assert_eq!(
+        commitment
+            .matches("\nfn key_commitment(byte[32] key) -> byte[32] {\n    return blake3(byte[](byte[1](0x01) + key));\n}")
+            .count(),
+        1
+    );
+    let source = read("sigscheme.ag");
+    assert_eq!(source.matches("blake3(").count(), 0);
+    assert_eq!(source.matches("require(key_commitment(key) == commitment);").count(), 1);
 }
 
 /// The opcodes of the compiled script, by value, with their text.

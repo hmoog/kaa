@@ -337,10 +337,10 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     // transactions share.
     let message = |plan: &Spend| plan.message(&kits.ots).unwrap().bytes().unwrap();
     let (signed, presented) = (message(&plan), message(&other));
-    assert_eq!(presented[..42], signed[..42]);
-    assert_ne!(presented[42..74], signed[42..74]);
-    assert_eq!(presented[74..138], signed[74..138]);
-    assert_ne!(presented[138..], signed[138..]);
+    assert_eq!(presented[..32], signed[..32]);
+    assert_ne!(presented[32..64], signed[32..64]);
+    assert_eq!(presented[64..128], signed[64..128]);
+    assert_ne!(presented[128..], signed[128..]);
     let inputs =
         |plan: &Spend| plan.unsigned(&kits.ots).unwrap().inputs.iter().map(|input| input.previous_outpoint).collect::<Vec<_>>();
     let (first_inputs, second_inputs) = (inputs(&plan), inputs(&other));
@@ -377,7 +377,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     let script = Recoverable::script(&kits.rec, &names).unwrap();
     assert_eq!(Recoverable::script(&kit(), &names).unwrap(), script);
     let wider = kaa_sigscheme_ots::Scripts::compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-        Ok(source.replace("byte[](\"KOA1/spend\")", "byte[](\"KOA1/spend/other\")"))
+        Ok(source.replace(" + previous + m);", " + previous + m + m);"))
     })
     .unwrap();
     assert_ne!(wider.script_bytes().unwrap(), ots_scripts().script_bytes().unwrap());

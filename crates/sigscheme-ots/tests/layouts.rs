@@ -53,7 +53,7 @@ impl Signer {
     /// signing hash `m`. Assembled by hand, because the library refuses a
     /// message for the account ID zero.
     fn signature(&self, account: Hash, m: Word) -> Signature {
-        let mut message = b"KOA1/spend".to_vec();
+        let mut message = Vec::new();
         for word in [self.controller.id.as_bytes(), account.as_bytes(), self.controller.state.guard, self.previous(), m] {
             message.extend_from_slice(&word);
         }

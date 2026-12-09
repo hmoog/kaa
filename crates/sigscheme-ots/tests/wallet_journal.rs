@@ -132,8 +132,15 @@ const TOO_EARLY: &str = "an earlier key of this chain has not signed yet";
 const LOCKED: &str = "locked by another signer";
 
 // The file, as src/wallet.rs lays it out.
+/// What the file starts with: the crate's name and the version of the
+/// format.
+const MAGIC: &[u8] = b"kaa-sigscheme-ots/v1/wallet";
+/// Where the slot count, the master and the guard table's tag start.
+const COUNT: u64 = MAGIC.len() as u64;
+const MASTER_AT: u64 = COUNT + 4;
+const TABLE_TAG: u64 = MASTER_AT + 32;
 /// Magic, slot count, master, guard table tag.
-const HEADER: u64 = 8 + 4 + 32 + 32;
+const HEADER: u64 = TABLE_TAG + 32;
 const MESSAGE: u64 = MESSAGE_BYTES as u64;
 /// Free or bound, the message, plan offset, plan length, tag.
 const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;
@@ -153,8 +160,14 @@ fn keyed(master: &Word, domain: &[u8], parts: &[&[u8]]) -> Word {
     *hasher.finalize().as_bytes()
 }
 
+/// The domain of a key's seed: the crate's full name, the version of the
+/// format and what is derived.
+fn domain(what: &str) -> Vec<u8> {
+    format!("{}/v1/wallet/{what}", env!("CARGO_PKG_NAME")).into_bytes()
+}
+
 fn slot_seed(master: &Word, slot: u32) -> Word {
-    keyed(master, b"KOA1/wallet/slot", &[&slot.to_le_bytes()])
+    keyed(master, &domain("slot"), &[&slot.to_le_bytes()])
 }
 
 fn slot_key(master: &Word, slot: u32) -> SigningKey {
@@ -174,8 +187,10 @@ fn a_journal_is_created_once_and_reopens_as_it_was() {
     drop(created);
 
     let pristine = fs::read(&fixture.path).unwrap();
-    assert_eq!(&pristine[..8], b"KOAWLT01");
-    assert_eq!(pristine[8..12], 3u32.to_le_bytes());
+    assert_eq!(&pristine[..MAGIC.len()], MAGIC);
+    assert_eq!(pristine[COUNT as usize..MASTER_AT as usize], 3u32.to_le_bytes());
+    // The sizes docs/wallet.md gives: the header and one record.
+    assert_eq!((HEADER, RECORD), (95, 205));
     // Nothing but the header, the guard table and one record per key.
     assert_eq!(pristine.len() as u64, record_offset(3, 4));
     assert_eq!(pristine[(HEADER + 64) as usize..(HEADER + 96) as usize], head);
@@ -232,19 +247,20 @@ fn one_signer_holds_the_file_at_a_time() {
 }
 
 #[test]
-fn the_chain_is_upstreams_and_each_key_comes_from_the_master_by_slot() {
+fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
     let (fixture, kit, _, signer, plan, _) = funded_from_master(3);
     let mut wallet = Wallet::open(&fixture.path).unwrap();
 
-    // One seed per slot, under this protocol's own domain.
+    // One seed per slot, under a domain that carries the crate's full
+    // name and the version of the format.
+    assert_eq!(domain("slot"), b"kaa-sigscheme-ots/v1/wallet/slot");
     let seeds: Vec<Word> = (1..=3).map(|slot| slot_seed(&MASTER, slot)).collect();
     assert!(seeds[0] != seeds[1] && seeds[1] != seeds[2] && seeds[0] != seeds[2]);
-    for domain in [&b"KOC1/wallet/slot"[..], b"KOC2/wallet/slot", b"KSA3/wallet/slot"] {
-        assert_ne!(keyed(&MASTER, domain, &[&3u32.to_le_bytes()]), seeds[2]);
-    }
-    // kaspa-ots-chain's chain, built as tests/common's `Chain` builds it:
-    // the last key commits to a zero predecessor, every other key to the
-    // guard that follows it. Slot 3 signs first.
+    // The domain of the earlier format gives other seeds.
+    assert_ne!(keyed(&MASTER, b"KOA1/wallet/slot", &[&3u32.to_le_bytes()]), seeds[2]);
+    // The chain, built as tests/common's `Chain` builds it: the last key
+    // commits to a zero predecessor, every other key to the guard that
+    // follows it. Slot 3 signs first.
     let mut guards = Vec::new();
     let mut guard = [0; 32];
     for seed in &seeds {
@@ -280,7 +296,7 @@ fn journals_derive_independent_keys() {
     assert_ne!(a.head(), b.head());
     assert_eq!((a.slots(), b.slots()), (3, 3));
     drop((a, b));
-    assert_ne!(peek(&left.path, 12, 32), peek(&right.path, 12, 32));
+    assert_ne!(peek(&left.path, MASTER_AT, 32), peek(&right.path, MASTER_AT, 32));
 }
 
 // ---------------------------------------------------------------------------
@@ -413,10 +429,10 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     assert_eq!(wallet.status(guard).unwrap(), SlotStatus { slot: 3, bound: true, terminal: false });
 }
 
-/// The script with one byte of its message tag changed: a script that
+/// The script with two words of its message exchanged: a script that
 /// expects another message than this crate signs.
 fn odd_script() -> &'static Scripts {
-    const TAG: &str = "byte[](\"KOA1/spend\")";
+    const WORDS: &str = "byte[](id + account + guard";
     static BUILT: OnceLock<(tempfile::TempDir, Scripts)> = OnceLock::new();
     &BUILT
         .get_or_init(|| {
@@ -425,8 +441,8 @@ fn odd_script() -> &'static Scripts {
                 if name != "sigscheme.ag" {
                     return Ok(source);
                 }
-                assert_eq!(source.matches(TAG).count(), 1, "`{TAG}` must occur exactly once");
-                Ok(source.replace(TAG, "byte[](\"KOA1/spenx\")"))
+                assert_eq!(source.matches(WORDS).count(), 1, "`{WORDS}` must occur exactly once");
+                Ok(source.replace(WORDS, "byte[](account + id + guard"))
             })
             .unwrap();
             (directory, odd)
@@ -723,11 +739,11 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     record.extend_from_slice(&message);
     record.extend_from_slice(&plan_offset.to_le_bytes());
     record.extend_from_slice(&(stored_plan.len() as u32).to_le_bytes());
-    let tag = keyed(&MASTER, b"KOA1/wallet/record", &[&slot.to_le_bytes(), &record]);
+    let tag = keyed(&MASTER, &domain("record"), &[&slot.to_le_bytes(), &record]);
     record.extend_from_slice(&tag);
     assert_eq!(record.len() as u64, RECORD);
     let mut appended = stored_plan.clone();
-    appended.extend_from_slice(&keyed(&MASTER, b"KOA1/wallet/plan", &[&slot.to_le_bytes(), &stored_plan]));
+    appended.extend_from_slice(&keyed(&MASTER, &domain("plan"), &[&slot.to_le_bytes(), &stored_plan]));
     poke(&fixture.path, plan_offset, &appended);
     poke(&fixture.path, record_offset(2, 2), &record);
 
@@ -921,28 +937,28 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
     let (fixture, ..) = funded(2);
     let pristine = fs::read(&fixture.path).unwrap();
     // The magic, the slot count, the master, the table tag, the table.
-    for position in [0u64, 7, 8, 12, 43, 44, 75, HEADER, HEADER + 63] {
+    for position in [0u64, COUNT - 1, COUNT, MASTER_AT, TABLE_TAG - 1, TABLE_TAG, HEADER - 1, HEADER, HEADER + 63] {
         fs::write(&fixture.path, &pristine).unwrap();
         flip(&fixture.path, SeekFrom::Start(position));
         assert!(Wallet::open(&fixture.path).is_err(), "byte {position}");
         assert!(Wallet::try_open(&fixture.path).is_err(), "byte {position}");
     }
     // Truncation anywhere inside the fixed part.
-    for length in [0, 7, 11, HEADER as usize, (HEADER + 64) as usize, pristine.len() - 1] {
+    for length in [0, COUNT as usize - 1, MASTER_AT as usize - 1, HEADER as usize, (HEADER + 64) as usize, pristine.len() - 1] {
         fs::write(&fixture.path, &pristine[..length]).unwrap();
         assert!(Wallet::open(&fixture.path).is_err(), "length {length}");
     }
     // A slot count of zero or beyond the format's bound.
     for count in [0u32, MAX_SLOTS + 1, u32::MAX] {
         fs::write(&fixture.path, &pristine).unwrap();
-        poke(&fixture.path, 8, &count.to_le_bytes());
+        poke(&fixture.path, COUNT, &count.to_le_bytes());
         refused(Wallet::open(&fixture.path), "damaged wallet header");
     }
-    // A journal of kaspa-ots-chain, or of the earlier prototype, bound its
-    // keys to other messages. It is not read as this one.
-    assert_eq!(&pristine[..8], b"KOAWLT01");
+    // A journal of the earlier format bound its keys to other messages
+    // and derived them under other domains. It is not read as this one.
+    assert_eq!(&pristine[..MAGIC.len()], MAGIC);
     assert_eq!(pristine.len() as u64, record_offset(2, 3));
-    for magic in [b"KOCWLT01", b"KOCWLT02", b"KSAWLT03", b"KOAWLT02"] {
+    for magic in [&b"KOAWLT01"[..], b"kaa-sigscheme-ots/v2/wallet", b"kaa-sigscheme-otz/v1/wallet"] {
         fs::write(&fixture.path, &pristine).unwrap();
         poke(&fixture.path, 0, magic);
         refused(Wallet::open(&fixture.path), "unrecognized wallet file");
@@ -1015,7 +1031,7 @@ fn no_secret_appears_in_errors_debug_output_or_stored_plans() {
     seen.push(error(wallet.authorize(&kit, &plan)));
     seen.push(error(wallet.status(None)));
     drop(wallet);
-    for position in [0, 8, 12, 44, HEADER] {
+    for position in [0, COUNT, MASTER_AT, TABLE_TAG, HEADER] {
         fs::write(&fixture.path, &pristine).unwrap();
         flip(&fixture.path, SeekFrom::Start(position));
         seen.push(error(Wallet::open(&fixture.path)));
@@ -1055,7 +1071,7 @@ fn a_restored_snapshot_can_sign_twice_and_the_journal_cannot_know() {
 
     // And the master is in the file as it is, with no encryption. Whoever
     // reads the file derives every key.
-    assert_eq!(snapshot[12..44], MASTER);
+    assert_eq!(snapshot[MASTER_AT as usize..TABLE_TAG as usize], MASTER);
 }
 
 #[test]

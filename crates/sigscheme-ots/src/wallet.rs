@@ -94,16 +94,20 @@ use crate::{
     spend::Spend,
 };
 
-const MAGIC: &[u8; 8] = b"KOAWLT01";
+/// The file starts with the crate's name and the version of its format.
+/// A journal of the earlier format, which started with `KOAWLT01`, is not
+/// read.
+const MAGIC: &[u8] = b"kaa-sigscheme-ots/v1/wallet";
 // Every derivation is keyed BLAKE3 under the file's master, with a domain
-// that names this protocol version. The slot domain also takes the slot
-// number, so no two keys of a chain, and no two versions, share a seed.
-const SLOT_DOMAIN: &[u8] = b"KOA1/wallet/slot";
-const TABLE_DOMAIN: &[u8] = b"KOA1/wallet/table";
-const RECORD_DOMAIN: &[u8] = b"KOA1/wallet/record";
-const PLAN_DOMAIN: &[u8] = b"KOA1/wallet/plan";
+// that carries the crate's full name and the version of the format. The
+// slot domain also takes the slot number, so no two keys of a chain, no
+// two versions and no two packages share a seed.
+const SLOT_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/slot";
+const TABLE_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/table";
+const RECORD_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/record";
+const PLAN_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/plan";
 /// Magic, slot count, master, guard table tag.
-const HEADER_BYTES: u64 = 8 + 4 + 32 + 32;
+const HEADER_BYTES: u64 = MAGIC.len() as u64 + 4 + 32 + 32;
 /// Free or bound, the signed message, where its plan is stored and how long
 /// that is.
 const RECORD_BODY: usize = 1 + MESSAGE_BYTES + 8 + 4;
@@ -258,9 +262,9 @@ impl Wallet {
     }
 
     fn read(mut file: File) -> Result<Self> {
-        let mut magic = [0; 8];
+        let mut magic = [0; MAGIC.len()];
         file.read_exact(&mut magic)?;
-        if &magic != MAGIC {
+        if magic != MAGIC {
             return Err("unrecognized wallet file".into());
         }
         let mut count = [0; 4];

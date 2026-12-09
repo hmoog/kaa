@@ -2,8 +2,8 @@
 //!
 //! An [`Ots`] holds a hash chain of one-time keys, and one signature of the
 //! next key covers the exact transaction. The signature scheme, its
-//! verifier and its key chain are copied from kaspa-ots-chain: [`ots`] and
-//! `contracts/ots.ag`.
+//! verifier and its key chain are copied from kaspa-ots-chain, with tags of
+//! this package's own: [`ots`] and `contracts/ots.ag`.
 //!
 //! It is a sigscheme: it names no other controller and does not know who
 //! names it. An account names it directly, and then its key signs

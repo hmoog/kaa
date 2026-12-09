@@ -86,8 +86,9 @@
 //!   outpoint and the script it spends, which holds the guard.
 //! - `previous` in the message: the successor's script holds it, and the
 //!   signing hash covers output 1 like every output.
-//! - the `KOA1/spend` tag: it separates these bytes from anything else the
-//!   same key might sign. Nothing here signs anything else.
+//! - the spend tag in the digest a key signs (`spend_digest` in
+//!   `contracts/ots.ag`): it keeps that digest apart from the other hashes
+//!   of this package. Nothing here hashes the same bytes otherwise.
 
 mod common;
 
@@ -100,7 +101,9 @@ use argent_runtime::TxBuilder;
 use common::*;
 use kaa_account::Framework;
 use kaa_sigscheme_ots::{
-    Account, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link, message::helper_signature,
+    Account, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link,
+    message::helper_signature,
+    ots::{TARGET_SUM, digits_of},
 };
 use kaspa_consensus_core::{
     Hash,
@@ -112,6 +115,9 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
+/// The verifier and the tagged hashes the script computes, in this
+/// package. One case cuts the spend tag there.
+const VERIFIER: &str = "ots.ag";
 /// The account's source, in the framework's package. One case cuts a
 /// rule there and says so.
 const ACCOUNT: &str = "account.ag";
@@ -244,8 +250,8 @@ fn necessary_in(cuts: &[Cut], weak: Fields, attack: impl Fn(&Kit<'_>, Fields) ->
 // What is signed, field by field
 // ---------------------------------------------------------------------------
 
-/// Which parts a signed message holds. The shipped script's message holds
-/// all of them.
+/// Which parts a signed message holds, and whether the digest a key signs
+/// holds the spend tag. The shipped script's holds all of them.
 #[derive(Clone, Copy)]
 struct Fields {
     tag: bool,
@@ -260,8 +266,8 @@ struct Fields {
 const ALL: Fields = Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
 
 /// The cut that takes each field out of the script.
-const NO_SIGNER: Cut = cut(SOURCE, "byte[](\"KOA1/spend\") + id + account").with("byte[](\"KOA1/spend\") + account");
-const NO_ACCOUNT: Cut = cut(SOURCE, " + id + account + guard").with(" + id + guard");
+const NO_SIGNER: Cut = cut(SOURCE, "byte[](id + account").with("byte[](account");
+const NO_ACCOUNT: Cut = cut(SOURCE, "byte[](id + account + guard").with("byte[](id + guard");
 const NO_GUARD: Cut = cut(SOURCE, " + account + guard + previous").with(" + account + previous");
 const NO_PREVIOUS: Cut = cut(SOURCE, " + guard + previous + m").with(" + guard + m");
 const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
@@ -271,18 +277,20 @@ const ENGINE_CHECK: Cut = cut(SOURCE, "        require(checkSig(sig(byte[65](byt
 const STACK_CHECK: Cut = cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
 const ONE_TIME_CHECK: Cut = cut(
     SOURCE,
-    "        byte[32] digest = blake3(byte[](byte[](\"KOC2/msg\") + salt + message));
+    "        byte[32] digest = spend_digest(salt, message);
         byte[32] pk = recover_key(digest, proof);
-        if (blake3(byte[](byte[](\"KOC1/link\") + previous + pk)) != guard) {
-            require(blake3(byte[](byte[](\"KOC1/link\") + zero + pk)) == guard);
+        if (link(previous, pk) != guard) {
+            require(link(zero, pk) == guard);
         }
 ",
 );
+/// The spend tag, out of the digest a key signs.
+const NO_TAG: Cut = cut(VERIFIER, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
 
 /// The message bytes for `layout` with only `fields` in them, assembled
 /// without the wallet-side sanity checks.
 fn message(layout: &Raw, fields: Fields) -> Vec<u8> {
-    let mut bytes = if fields.tag { b"KOA1/spend".to_vec() } else { Vec::new() };
+    let mut bytes = Vec::new();
     if fields.signer {
         bytes.extend_from_slice(&layout.signer.id.as_bytes());
     }
@@ -303,7 +311,23 @@ fn message(layout: &Raw, fields: Fields) -> Vec<u8> {
 
 /// The signature of key `index` of `chain` over `layout` in `fields`.
 fn signature(layout: &Raw, chain: &Chain, index: usize, fields: Fields) -> Signature {
-    chain.key(index).sign(&message(layout, fields))
+    if fields.tag { chain.key(index).sign(&message(layout, fields)) } else { untagged(chain, index, &message(layout, fields)) }
+}
+
+/// The signature of key `index` of `chain` over `message` with no tag in
+/// the digest, `BLAKE3(salt || message)`, as a script with the spend tag
+/// cut verifies it. The library signs with the tag only, so the salt is
+/// ground here and the chain values come from the key.
+fn untagged(chain: &Chain, index: usize, message: &[u8]) -> Signature {
+    (0u64..)
+        .find_map(|counter| {
+            let salt = *blake3::hash(&counter.to_le_bytes()).as_bytes();
+            let digest = *blake3::Hasher::new().update(&salt).update(message).finalize().as_bytes();
+            let digits = digits_of(&digest);
+            let sum: u16 = digits.iter().map(|digit| u16::from(*digit)).sum();
+            (sum == TARGET_SUM).then(|| Signature { salt, proof: chain.key(index).chain_values(&digits) })
+        })
+        .unwrap()
 }
 
 /// Sign `layout` in `fields` with key `index` of `chain` and build it.
@@ -444,7 +468,7 @@ fn the_one_time_key_must_open_the_guard() {
     // to. The stranger pays itself and installs a chain of its own, which
     // makes the controller the stranger's, and with it the account and
     // everything it holds or comes to hold.
-    let fallback = "require(blake3(byte[](byte[](\"KOC1/link\") + zero + pk)) == guard);";
+    let fallback = "require(link(zero, pk) == guard);";
     // The rule is an `if` around this line. With the line gone, a key that
     // fails the first comparison is asked nothing more.
     necessary(cut(SOURCE, fallback).with("require(previous != zero);"), |kit| {
@@ -478,23 +502,20 @@ fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
     // installs. The second admits a chain's last key, whose guard commits
     // to zero, and lets it install the head of a fresh chain. A script with
     // one half only refuses the other kind of key outright.
-    let rule = "        if (blake3(byte[](byte[](\"KOC1/link\") + previous + pk)) != guard) {\n            \
-                require(blake3(byte[](byte[](\"KOC1/link\") + zero + pk)) == guard);\n        }\n";
+    let rule = "        if (link(previous, pk) != guard) {\n            require(link(zero, pk) == guard);\n        }\n";
     let continuing = |kit: &Kit<'_>| {
         let (chain, layout) = payment(kit);
         (sign(kit, &layout, &chain, 0, ALL), layout.entries(), AT_OTS)
     };
     let last = |kit: &Kit<'_>| terminal_installs(kit, Chain::new(0x40, 2).head());
 
-    let chain_only =
-        weakened(&[cut(SOURCE, rule).with("        require(blake3(byte[](byte[](\"KOC1/link\") + previous + pk)) == guard);\n")]);
+    let chain_only = weakened(&[cut(SOURCE, rule).with("        require(link(previous, pk) == guard);\n")]);
     let (tx, entries, _) = continuing(&chain_only.kit());
     assert_accepted(&tx, &entries);
     // Its accounts would freeze at the last key of their first chain.
     chain_only.refuses(last);
 
-    let last_only =
-        weakened(&[cut(SOURCE, rule).with("        require(blake3(byte[](byte[](\"KOC1/link\") + zero + pk)) == guard);\n")]);
+    let last_only = weakened(&[cut(SOURCE, rule).with("        require(link(zero, pk) == guard);\n")]);
     let (tx, entries, _) = last(&last_only.kit());
     assert_accepted(&tx, &entries);
     last_only.refuses(continuing);
@@ -974,33 +995,18 @@ fn the_successor_guard_is_covered_by_the_signed_output() {
 
 #[test]
 fn the_tag_separates_domains_and_nothing_else() {
-    // The tag is a constant prefix. Removing it lets nothing through that
-    // could be built here. What it does is keep these bytes apart from
-    // anything else the same key might sign. That matters because the
-    // signature is upstream's and is made in upstream's digest domain,
-    // "KOC2/msg", which upstream's vault also signs in.
+    // The spend tag is the first byte of what the digest a key signs
+    // hashes. Removing it lets nothing through that could be built here.
+    // What it does is keep that digest apart from the other hashes of this
+    // package: a guard, the commitment to the chain ends, a chain step.
+    // In this script their inputs also differ from the digest's in length.
     let untagged = Fields { tag: false, ..ALL };
-    let build = weakened(&[cut(SOURCE, "byte[](\"KOA1/spend\") + ")]);
+    let build = weakened(&[NO_TAG]);
     build.works(untagged);
     for (kit, own, foreign) in [(kit(), ALL, untagged), (build.kit(), untagged, ALL)] {
         let (chain, layout) = payment(&kit);
-        // A message in the other format is another message.
+        // A signature over the digest of the other format is refused.
         assert_rejected(&sign(&kit, &layout, &chain, 0, foreign), &layout.entries(), AT_OTS);
-        // Tried: an intent of upstream's vault, signed by the same key for
-        // the same covenant ID, guard and predecessor. Its bytes start
-        // "KOC2/pay" and it is refused with or without the tag.
-        let mut intent = b"KOC2/pay".to_vec();
-        intent.extend_from_slice(&layout.signer.id.as_bytes());
-        intent.extend_from_slice(&layout.signer.state.guard);
-        intent.extend_from_slice(&layout.previous);
-        for number in [1u64, 10 * KAS - FEE, FEE] {
-            intent.extend_from_slice(&number.to_le_bytes());
-        }
-        intent.push(0);
-        let payee = other_script();
-        intent.extend_from_slice(&payee.version().to_be_bytes());
-        intent.extend_from_slice(payee.script());
-        assert_rejected(&layout.build(&kit, &chain.key(0).sign(&intent)), &layout.entries(), AT_OTS);
         // The tampering every other case tries is refused all the same.
         let mut tx = sign(&kit, &layout, &chain, 0, own);
         assert_accepted(&tx, &layout.entries());

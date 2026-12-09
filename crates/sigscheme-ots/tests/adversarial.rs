@@ -24,7 +24,9 @@ mod common;
 
 use common::*;
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word, message::helper_signature,
+    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, SpendMessage, Word,
+    message::helper_signature,
+    ots::{digits_of, spend_digest},
 };
 use kaspa_consensus_core::{
     Hash,
@@ -400,15 +402,9 @@ fn covenant_bindings_cannot_be_added_or_removed() {
     scene.refuses(|tx| tx.outputs[AT_OTS].covenant = None);
 }
 
-// The KOC key derivation, repeated here so that a test can craft proofs an
-// honest signer never would. See kaspa-ots-chain/docs/cryptography.md.
-
-fn chain_start(seed: &Word, index: u8) -> Word {
-    let mut hasher = blake3::Hasher::new_keyed(seed);
-    hasher.update(b"KOC1/start");
-    hasher.update(&[index]);
-    *hasher.finalize().as_bytes()
-}
+// What a test needs to craft proofs an honest signer never would: the
+// digits of a digest, the chain values of a key at any digits, and one
+// step of a chain, which is BLAKE3 of 32 bytes with no tag.
 
 fn hash_steps(mut word: Word, steps: u8) -> Word {
     for _ in 0..steps {
@@ -417,28 +413,14 @@ fn hash_steps(mut word: Word, steps: u8) -> Word {
     word
 }
 
-/// The 64 base-16 digits of the message digest for `salt` and `message`.
+/// The 64 base-16 digits of the digest a key signs for `salt` and `message`.
 fn digits(salt: &Word, message: &[u8]) -> [u8; 64] {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(b"KOC2/msg");
-    hasher.update(salt);
-    hasher.update(message);
-    let digest = hasher.finalize();
-    let mut digits = [0; 64];
-    for (byte, pair) in digest.as_bytes().iter().zip(digits.as_chunks_mut::<2>().0) {
-        pair[0] = byte >> 4;
-        pair[1] = byte & 15;
-    }
-    digits
+    digits_of(&spend_digest(salt, message))
 }
 
 /// The proof words a holder of `seed` reveals for `digits`, whatever their sum.
 fn proof_for(seed: &Word, digits: &[u8; 64]) -> Vec<u8> {
-    let mut proof = Vec::with_capacity(2048);
-    for (index, digit) in digits.iter().enumerate() {
-        proof.extend_from_slice(&hash_steps(chain_start(seed, index as u8), *digit));
-    }
-    proof
+    SigningKey::from_seed(*seed).chain_values(digits)
 }
 
 #[test]

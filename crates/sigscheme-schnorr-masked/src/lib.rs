@@ -2,8 +2,9 @@
 //! [kaa-account](../kaa_account/index.html) that holds a commitment to a
 //! Schnorr key.
 //!
-//! A [`SchnorrMasked`] holds `BLAKE3("KAA1/masked-schnorr/key"
-//! || key)` of a BIP-340 x-only public key, not the key. It is spent by a
+//! A [`SchnorrMasked`] holds a BLAKE3 commitment, under a one-byte tag of
+//! this package's own ([`commitment`]), to a BIP-340 x-only public key,
+//! not the key. It is spent by a
 //! witness that reveals the key, a signature by it over the engine's
 //! signing hash of the controller's input with hash type "all", and the
 //! commitment its successor holds, which must differ from the current
@@ -33,5 +34,5 @@ pub mod spend;
 
 pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Kit, Output, Policy, Result, SigScheme, Signer, Word};
 pub use scripts::{SCHNORR_MASKED, SOURCES, SchnorrMasked, SchnorrMaskedState, Scripts};
-pub use signing::{KEY_TAG, MaskedSignature, SigningError, commitment, public_key};
+pub use signing::{MaskedSignature, SigningError, commitment, public_key};
 pub use spend::Spend;

@@ -69,9 +69,9 @@ impl fmt::Display for Cut {
 }
 
 const COMMITMENT: Cut = Cut {
-    text: "require(blake3(byte[](byte[](\"KAA1/masked-schnorr/key\") + key)) == commitment);",
+    text: "require(key_commitment(key) == commitment);",
     replacement: "",
-    compiled: "require(blake3(byte[](byte[](\"KAA1/masked-schnorr/key\") + key)) == commitment);",
+    compiled: "require(key_commitment(key) == commitment);",
 };
 const SIGNATURE: Cut = Cut {
     text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",

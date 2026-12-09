@@ -1,14 +1,36 @@
-// The verifier of the one-time signature.
+// The verifier of the one-time signature, and every tagged hash of this
+// package that a script computes.
 //
 // A copy of kaspa-ots-chain's contracts/ots.ag at commit 1ceab42
 // (github.com/michaelsutton/kaspa-ots-chain). That project's
 // docs/cryptography.md describes the structure, and src/ots.rs of this
-// package is the signer. What differs: the function that hashes one chain
-// value up to its chain end is called `chain_end` here, and the comments
-// say chain end where kaspa-ots-chain says endpoint. The tags are
-// kaspa-ots-chain's.
+// package is the signer. What differs:
+//
+// - The tags. kaspa-ots-chain tags each hash with a string. Here each
+//   has one byte of this package's own, the byte src/ots.rs uses for the
+//   same hash, spelled in the one function of this file that makes the
+//   hash and nowhere else: spend_digest for the digest a one-time key
+//   signs, link for a guard, and recover_key for the commitment to the 64
+//   chain ends, which is the public key.
+// - spend_digest and link are not in kaspa-ots-chain's ots.ag. They are
+//   here so that each tagged hash a script computes has one function.
+// - The function that hashes one chain value up to its chain end is
+//   called `chain_end` here, and the comments say chain end where
+//   kaspa-ots-chain says endpoint.
 //
 // It holds functions only, and sigscheme.ag imports it.
+
+// The digest a one-time key signs: the spend tag, the salt and the
+// message, which sigscheme.ag builds.
+fn spend_digest(byte[32] salt, byte[] message) -> byte[32] {
+    return blake3(byte[](byte[1](0x01) + salt + message));
+}
+
+// A guard: the link tag, the guard that follows and the one-time public
+// key.
+fn link(byte[32] previous, byte[32] pk) -> byte[32] {
+    return blake3(byte[](byte[1](0x02) + previous + pk));
+}
 
 // Exactly 15 - digit rounds: each zero bit in the low nibble contributes
 // its place value. Keeping the hashes in groups of at most four limits the
@@ -53,8 +75,9 @@ fn recover_key(byte[32] digest, byte[] proof) -> byte[32] {
     require(sum == 480);
 
     // Assemble groups of sixteen chain ends to avoid copying the entire
-    // growing buffer for each pair. The public key is one flat hash.
-    byte[] ends = byte[]("KOC1/pk");
+    // growing buffer for each pair. The public key is one flat hash: the
+    // key tag and the chain ends in order.
+    byte[] ends = byte[](byte[1](0x03));
     for (group, 0, 4, 4) {
         byte[] group_ends = byte[]("");
         byte[] digits = digest.slice(8 * group, 8 * group + 8);

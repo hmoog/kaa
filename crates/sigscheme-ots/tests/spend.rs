@@ -274,15 +274,14 @@ fn the_message_is_the_bytes_the_protocol_document_gives() {
 
     let message = plan.message(&kit).unwrap();
     let bytes: MessageBytes = message.bytes().unwrap();
-    assert_eq!(bytes.len(), 170);
-    assert_eq!(&bytes[..10], b"KOA1/spend");
-    assert_eq!(bytes[10..42], signer.id.as_bytes());
-    assert_eq!(bytes[42..74], account.id.as_bytes());
-    assert_eq!(bytes[74..106], chain.head());
-    assert_eq!(bytes[106..138], chain.after(0));
+    assert_eq!(bytes.len(), 160);
+    assert_eq!(bytes[..32], signer.id.as_bytes());
+    assert_eq!(bytes[32..64], account.id.as_bytes());
+    assert_eq!(bytes[64..96], chain.head());
+    assert_eq!(bytes[96..128], chain.after(0));
     // The last word is the engine's signing hash of the controller's
     // input, taken before any witness is in the transaction.
-    assert_eq!(bytes[138..], sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS));
+    assert_eq!(bytes[128..], sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS));
     // The hand-built form used by the attack tests is the same bytes.
     assert_eq!(Raw::honest(&kit, &plan).message(), bytes);
     // And so is the transaction it describes.

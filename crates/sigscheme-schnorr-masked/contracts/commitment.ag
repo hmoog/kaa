@@ -1,0 +1,11 @@
+// The commitment to a key, the one tagged hash of this package.
+//
+// BLAKE3 over this package's key tag, one byte, and the 32-byte x-only
+// public key. The tag is spelled here and in `commitment` of
+// src/signing.rs, which computes the same bytes, and nowhere else.
+//
+// It holds this one function, and sigscheme.ag imports it.
+
+fn key_commitment(byte[32] key) -> byte[32] {
+    return blake3(byte[](byte[1](0x01) + key));
+}

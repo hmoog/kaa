@@ -14,9 +14,7 @@ use kaa_account::{
     spend::signing_hash,
     vm::{Measurement, execute},
 };
-use kaa_sigscheme_schnorr_masked::{
-    Account, AccountState, Coin, Controller, KEY_TAG, SchnorrMasked, SchnorrMaskedState, Spend, commitment,
-};
+use kaa_sigscheme_schnorr_masked::{Account, AccountState, Coin, Controller, SchnorrMasked, SchnorrMaskedState, Spend, commitment};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{PopulatedTransaction, Transaction, TransactionOutput},
@@ -45,12 +43,29 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     doubled.finalize();
     assert!(SchnorrMasked::verify_genesis(&doubled, &kit, &state).is_err());
 
-    // The commitment is the tagged hash of the x-only key, all 32 bytes.
-    let mut tagged = KEY_TAG.to_vec();
-    tagged.extend_from_slice(&key.public());
-    assert_eq!(state.commitment, *blake3::hash(&tagged).as_bytes());
+    // The state holds the library's commitment of the x-only key.
     assert_eq!(SchnorrMaskedState::of_key(&key.public()), state);
-    assert_eq!(KEY_TAG, b"KAA1/masked-schnorr/key");
+}
+
+#[test]
+fn the_script_makes_the_commitment_the_library_makes() {
+    // Shows: the script's `key_commitment` (contracts/commitment.ag) gives
+    // the bytes of the library's `commitment` for the key a spend reveals.
+    // Each controller here holds the library's commitment of its key, and
+    // the script's first rule compares its own commitment of the revealed
+    // key with it. Each payment passes in the script engine. A key that is
+    // not the one the commitment was made of is refused
+    // (`a_key_that_does_not_match_the_commitment_is_refused`).
+    let kit = kit();
+    for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
+        let signer = open_controller(&kit, tag, key);
+        assert_eq!(signer.state.commitment, commitment(&key.public()));
+        let account = open_account_naming(&kit, tag + 1, signer.id);
+        let coin = deposit(&kit, account.id, tag + 2, 10 * KAS);
+        let plan = plan(&account, &signer, Key(0x12), vec![coin], vec![pay(10 * KAS - FEE)]);
+        let tx = signed(&kit, &plan, key);
+        execute(&tx, &plan.entries()).unwrap();
+    }
 }
 
 #[test]

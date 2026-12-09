@@ -336,8 +336,7 @@ impl Raw {
     /// The message bytes with `m`, assembled without the wallet-side
     /// sanity checks.
     pub fn message_with(&self, m: Word) -> Vec<u8> {
-        let mut bytes = b"KOA1/spend".to_vec();
-        bytes.extend_from_slice(&self.signer.id.as_bytes());
+        let mut bytes = self.signer.id.as_bytes().to_vec();
         bytes.extend_from_slice(&self.account.id.as_bytes());
         bytes.extend_from_slice(&self.signer.state.guard);
         bytes.extend_from_slice(&self.previous);

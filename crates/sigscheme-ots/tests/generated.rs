@@ -11,14 +11,14 @@ use std::{fs, path::Path};
 use common::*;
 use kaa_sigscheme_ots::{
     Scripts,
-    message::{HELPER_PUBLIC_KEY, HELPER_SECRET, SPEND_TAG},
+    message::{HELPER_PUBLIC_KEY, HELPER_SECRET},
     scripts::{OTS, SOURCES},
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6586;
+const SCRIPT_BYTES: usize = 6567;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -87,8 +87,8 @@ fn the_app_holds_one_actor_with_one_entry() {
     // `m`.
     assert_eq!(source.matches("require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));").count(), 1);
     assert_eq!(source.matches("require(checkMsgSig(datasig(helper), m, helper_key));").count(), 1);
-    assert_eq!(source.matches("byte[] message = byte[](byte[](\"KOA1/spend\") + id + account + guard + previous + m);").count(), 1);
-    assert_eq!(source.matches("byte[32] digest = blake3(byte[](byte[](\"KOC2/msg\") + salt + message));").count(), 1);
+    assert_eq!(source.matches("byte[] message = byte[](id + account + guard + previous + m);").count(), 1);
+    assert_eq!(source.matches("byte[32] digest = spend_digest(salt, message);").count(), 1);
     assert_eq!(source.matches("byte[32] pk = recover_key(digest, proof);").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
 }
@@ -111,10 +111,6 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
     assert_eq!(x_only(&HELPER_SECRET), HELPER_PUBLIC_KEY);
     assert_eq!(HELPER_SECRET[..31], [0; 31]);
     assert_eq!(HELPER_SECRET[31], 1);
-
-    // The message tag is spelled once, where the Rust side expects it.
-    let spelled = format!("byte[](\"{}\")", std::str::from_utf8(SPEND_TAG).unwrap());
-    assert_eq!(source.matches(&spelled).count(), 1);
 
     // Every source the build copies exists, and every source is copied.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))

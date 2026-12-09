@@ -7,9 +7,8 @@
 
 use kaa_account::Word;
 
-pub const SPEND_TAG: &[u8] = b"KOA1/spend";
-/// The tag and five 32-byte words.
-pub const MESSAGE_BYTES: usize = SPEND_TAG.len() + 5 * 32;
+/// Five 32-byte words.
+pub const MESSAGE_BYTES: usize = 5 * 32;
 /// One signed message.
 pub type MessageBytes = [u8; MESSAGE_BYTES];
 
@@ -82,10 +81,12 @@ pub struct SpendMessage {
 }
 
 impl SpendMessage {
-    /// `"KOA1/spend" || controller || account || guard || previous || m`
+    /// `controller || account || guard || previous || m`
     ///
-    /// The signature is over `BLAKE3("KOC2/msg" || salt || these bytes)`,
-    /// which is what [`crate::ots::SigningKey::sign`] computes.
+    /// The message holds no tag. The key signs
+    /// `BLAKE3(SPEND || salt || these bytes)`, [`crate::ots::spend_digest`],
+    /// with this package's one-byte spend tag, and
+    /// [`crate::ots::SigningKey::sign`] computes it.
     pub fn bytes(&self) -> Result<[u8; MESSAGE_BYTES], MessageError> {
         for (word, name) in [
             (&self.controller_id, "controller ID"),
@@ -102,7 +103,7 @@ impl SpendMessage {
         }
         let mut bytes = [0; MESSAGE_BYTES];
         let mut at = 0;
-        for part in [SPEND_TAG, &self.controller_id, &self.account_id, &self.guard, &self.previous, &self.sighash] {
+        for part in [&self.controller_id, &self.account_id, &self.guard, &self.previous, &self.sighash] {
             bytes[at..at + part.len()].copy_from_slice(part);
             at += part.len();
         }

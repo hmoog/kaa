@@ -15,7 +15,8 @@ pub const SCHNORR_MASKED: &str = "kaa_sigscheme_schnorr_masked::SigScheme";
 const CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-pub const SOURCES: [&str; 1] = ["sigscheme.ag"];
+/// `sigscheme.ag` imports `commitment.ag`.
+pub const SOURCES: [&str; 2] = ["sigscheme.ag", "commitment.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
