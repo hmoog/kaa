@@ -12,9 +12,10 @@
 //! account and this one as a path of [`Step`](kaa_account::Step)s, which
 //! the crate of each makes. This crate knows no step.
 //!
-//! This crate holds the script, its output and opening, the signing hash
-//! and the signature, and the assembly of a transaction. It holds no key:
-//! keys come from the caller.
+//! This crate holds the script, its output and opening, the signature, and
+//! what this controller adds to kaa-account's spend builder
+//! ([`kaa_account::Endpoint`] and [`kaa_account::Signer`]). It holds no
+//! key: keys come from the caller.
 //!
 //! Experimental research code. See `README.md`.
 
@@ -22,20 +23,15 @@ pub mod spend;
 
 use std::{collections::BTreeMap, path::Path};
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_account::{
-    Account, Coin, Framework, Kit, Output, Result, Word, check_live, continued, framework::entry_witness,
-    genesis::verify_singleton_genesis,
-};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{ScriptPublicKey, Transaction},
-};
-/// What [`sign`] and [`x_only`] take: a key pair of the `secp256k1` crate.
+use argent_runtime::{Artifact, ArtifactValue, state};
+pub use kaa_account::{Account, AccountState, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
+use kaa_account::{Framework, kcc20::Token};
+use kaspa_consensus_core::Hash;
+/// The key a spend signs with: a key pair of the `secp256k1` crate.
 pub use secp256k1::Keypair;
 use serde::{Deserialize, Serialize};
 
-pub use spend::{Spend, TransactionChanged, signing_hash};
+pub use spend::Spend;
 
 /// The actor, qualified by its app.
 pub const SCHNORR_CONTROLLER: &str = "kaa_controller_schnorr::SchnorrController";
@@ -85,36 +81,29 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The app, for a kit that somebody else assembles.
-    pub fn app(&self) -> &Artifact {
-        &self.schnorr
+    /// The apps of this package, for a kit that somebody else assembles.
+    pub fn apps(&self) -> Vec<&Artifact> {
+        vec![&self.schnorr]
     }
 
     /// A kit over the framework, this script and the given apps: the
     /// controllers that stand between an account and this one, and
     /// whatever else a transaction of the account may contain.
-    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<SchnorrKit<'a>> {
-        let mut apps = vec![&self.schnorr];
+    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
+        self.kit_holding(framework, others, &[])
+    }
+
+    /// As [`Scripts::kit`], for a wallet that also moves tokens of these
+    /// KCC-20 programs.
+    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
+        let mut apps = self.apps();
         apps.extend_from_slice(others);
-        Ok(SchnorrKit { kit: framework.kit(&apps)?, scripts: self })
+        framework.kit_holding(&apps, tokens)
     }
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
         Ok(self.schnorr.sil_abi.contracts.get(SCHNORR_CONTRACT).ok_or("missing SchnorrController contract")?.compiled.bytecode.len())
-    }
-}
-
-/// The framework's kit with this script in it.
-pub struct SchnorrKit<'a> {
-    kit: Kit<'a>,
-    scripts: &'a Scripts,
-}
-
-impl<'a> std::ops::Deref for SchnorrKit<'a> {
-    type Target = Kit<'a>;
-    fn deref(&self) -> &Self::Target {
-        &self.kit
     }
 }
 
@@ -134,6 +123,11 @@ pub struct SchnorrState {
 }
 
 impl SchnorrState {
+    /// The state that holds the x-only public key of `keypair`.
+    pub fn of_key(keypair: &Keypair) -> Self {
+        Self { key: keypair.x_only_public_key().0.serialize() }
+    }
+
     /// The state as the Argent runtime takes it, for code that builds a
     /// transaction with this controller in it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
@@ -152,99 +146,38 @@ pub struct SchnorrController {
     pub state: SchnorrState,
 }
 
+impl Controller for SchnorrController {
+    type State = SchnorrState;
+    const ACTOR: &'static str = SCHNORR_CONTROLLER;
+    const WHAT: &'static str = "Schnorr controller";
+
+    fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
+        Self { id, coin, state }
+    }
+
+    fn id(&self) -> Hash {
+        self.id
+    }
+
+    fn coin(&self) -> &Coin {
+        &self.coin
+    }
+
+    fn state(&self) -> &SchnorrState {
+        &self.state
+    }
+
+    fn artifact(state: &SchnorrState) -> BTreeMap<String, ArtifactValue> {
+        state.artifact()
+    }
+}
+
 impl SchnorrController {
-    /// Whether this is the live output it claims to be.
-    pub fn check(&self, kit: &SchnorrKit<'_>) -> Result<()> {
-        check_live(&self.coin, self.id, &kit.schnorr_controller_script(&self.state)?, "Schnorr controller")
-    }
-
-    /// As [`SchnorrController::check`], and whether `account` names it.
-    pub fn check_named_by(&self, kit: &SchnorrKit<'_>, account: &Account) -> Result<()> {
-        self.check(kit)?;
-        if account.state.controller != self.id.as_bytes() {
-            return Err("the account does not name this controller".into());
-        }
-        Ok(())
-    }
-
-    /// The controller after a transaction that spent it at input `index`
-    /// and leaves it holding `next`. Its script puts the successor at the
-    /// output of the same index.
-    pub fn successor(&self, next: &SchnorrState, tx: &Transaction, index: usize) -> Result<SchnorrController> {
-        Ok(SchnorrController { id: self.id, coin: continued(tx, index, self.id, "Schnorr controller")?, state: *next })
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Keys and signatures
-// ---------------------------------------------------------------------------
-
-/// The x-only public key of `keypair`: what a controller holds for it.
-pub fn x_only(keypair: &Keypair) -> Word {
-    keypair.x_only_public_key().0.serialize()
-}
-
-/// A BIP-340 signature of `m` by `keypair`, without auxiliary randomness:
-/// the same key and the same `m` always give the same 64 bytes. `m` is
-/// the engine's signing hash of the controller's input
-/// ([`signing_hash`]). The script appends the hash type byte itself.
-pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SIGNATURE_BYTES] {
-    secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair).serialize()
-}
-
-// ---------------------------------------------------------------------------
-// Script, witness and opening
-// ---------------------------------------------------------------------------
-
-impl SchnorrKit<'_> {
-    /// The P2SH script of a Schnorr controller holding `state`.
-    pub fn schnorr_controller_script(&self, state: &SchnorrState) -> Result<ScriptPublicKey> {
-        self.actor_script(SCHNORR_CONTROLLER, state.artifact())
-    }
-
     /// The signature script that spends a controller holding `state` with
     /// `signature` and leaves it holding `next_key`. This is the direct
     /// form of what [`Spend`] builds through the Argent runtime.
-    pub fn schnorr_controller_unlock(
-        &self,
-        state: &SchnorrState,
-        signature: &[u8; SIGNATURE_BYTES],
-        next_key: Word,
-    ) -> Result<Vec<u8>> {
+    pub fn unlock(kit: &Kit<'_>, state: &SchnorrState, signature: &[u8; SIGNATURE_BYTES], next_key: Word) -> Result<Vec<u8>> {
         let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-        entry_witness(&self.scripts.schnorr, SCHNORR_CONTRACT, state.artifact(), "authorize", &args)
+        kit.unlock(SCHNORR_CONTROLLER, state.artifact(), "authorize", &args)
     }
-
-    /// Fund a new Schnorr controller holding `initial`. `funding` is input
-    /// 0 and authorizes the single output, which is output 0. `change`
-    /// outputs follow it.
-    ///
-    /// It names nobody. Open it before the account or the controller that
-    /// will name it, which needs its covenant ID.
-    pub fn schnorr_controller_genesis(
-        &self,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &SchnorrState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction> {
-        self.launch(funding, unlock, SCHNORR_CONTROLLER, initial.artifact(), reserve, change)
-    }
-}
-
-/// Verify the singleton Schnorr controller in an accepted funding
-/// transaction and return it with its covenant ID.
-///
-/// "This output is spent by a signature of this key" means exactly that
-/// this check passed: the lineage starts with one output, and that output
-/// holds the script with `state`. Every later output of the lineage holds
-/// the same script, because its one entry returns one successor of
-/// itself.
-///
-/// The caller must separately establish that the transaction was accepted
-/// on the intended network.
-pub fn verify_schnorr_controller_genesis(tx: &Transaction, kit: &SchnorrKit<'_>, state: &SchnorrState) -> Result<SchnorrController> {
-    let (id, coin) = verify_singleton_genesis(tx, &kit.schnorr_controller_script(state)?, "Schnorr controller")?;
-    Ok(SchnorrController { id, coin, state: *state })
 }

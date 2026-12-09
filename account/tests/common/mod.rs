@@ -11,7 +11,7 @@ use argent_runtime::{Artifact, ArtifactValue, BuilderError, EntryCall, InputSigS
 use kaa_account::{
     Account, AccountState, Coin, Framework, Kit, Output, Word,
     framework::entry_witness,
-    genesis::{verify_account_genesis, verify_singleton_genesis},
+    genesis::verify_singleton_genesis,
     kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
     vm::{Budget, commit_storage_mass, execute_input},
 };
@@ -144,13 +144,13 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
 
 /// The funding transaction of an account that names `controller`.
 pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction {
-    kit.account_genesis(&funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &AccountState::naming(controller), RESERVE, &[]).unwrap()
+    Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &AccountState::naming(controller), RESERVE, &[]).unwrap()
 }
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    verify_account_genesis(&account_genesis(kit, tag, controller), kit, controller).unwrap()
+    Account::verify_genesis(&account_genesis(kit, tag, controller), kit, &AccountState::naming(controller)).unwrap()
 }
 
 /// Fund a controller of the open type and the account that names it.
@@ -220,7 +220,7 @@ pub struct Extra {
 
 impl Extra {
     pub fn account(kit: &Kit<'_>, account: &Account, next_controller: Word) -> Self {
-        Self { unlock: kit.account_unlock(&account.state, next_controller).unwrap(), coin: account.coin.clone() }
+        Self { unlock: Account::unlock(kit, &account.state, next_controller).unwrap(), coin: account.coin.clone() }
     }
 
     pub fn controller(controller: &Controller) -> Self {
@@ -259,7 +259,7 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
 /// The account's successor as an output: bound to input `input` under the
 /// account ID, holding `state` and `value`.
 pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState, value: u64, input: u16) -> TransactionOutput {
-    TransactionOutput::with_covenant(value, kit.account_script(state).unwrap(), Some(CovenantBinding::new(input, account.id)))
+    TransactionOutput::with_covenant(value, Account::script(kit, state).unwrap(), Some(CovenantBinding::new(input, account.id)))
 }
 
 /// The controller's successor as an output, bound to input `input`.
@@ -530,7 +530,7 @@ pub fn token_layout(assets: usize) -> Layout {
 /// follow the assets and the token outputs follow `outputs`.
 ///
 /// Nothing is checked first, so that a test can lay out what
-/// [`kcc20::check`] refuses. The Argent runtime runs every input in Rusty
+/// [`Transfer::check_all`] refuses. The Argent runtime runs every input in Rusty
 /// Kaspa's script engine, in order, before it hands out a transaction. It
 /// returns the transaction and its spent entries, or the error that names
 /// the first input whose script refused.
@@ -551,16 +551,16 @@ pub fn try_token_spend(
     for asset in assets {
         context = kit.asset_input(context, account.id, asset).unwrap();
     }
-    context = kcc20::append_inputs(context, kit, account.id, transfers, layout).unwrap();
+    context = Transfer::append_inputs(context, kit, account.id, transfers, layout).unwrap();
     for output in outputs {
         context = context.output(output.script.clone(), output.covenant, output.value);
     }
-    context = kcc20::append_outputs(context, kit, transfers, layout).unwrap();
+    context = Transfer::append_outputs(context, kit, transfers, layout).unwrap();
     let mut tx = kit.build(&context)?;
     let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
         .into_iter()
         .chain(assets)
-        .chain(kcc20::coins(transfers))
+        .chain(Transfer::coins(transfers))
         .map(|coin| coin.utxo.clone())
         .collect();
     commit_storage_mass(&mut tx, &entries).unwrap();

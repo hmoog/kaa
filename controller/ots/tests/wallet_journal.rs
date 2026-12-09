@@ -17,7 +17,7 @@ use std::{
 use common::*;
 use kaa_account::vm::{Measurement, execute};
 use kaa_controller_ots::{
-    Account, AccountState, OtsController, OtsKit, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
+    Account, AccountState, Kit, OtsController, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
     message::MESSAGE_BYTES,
     wallet::{MAX_SLOTS, SlotStatus, Wallet},
 };
@@ -39,7 +39,7 @@ impl Fixture {
     }
 }
 
-type Funded = (Fixture, OtsKit<'static>, Account, OtsController, Spend, Spend);
+type Funded = (Fixture, Kit<'static>, Account, OtsController, Spend, Spend);
 
 /// A wallet, an account that names a controller opened with the wallet's
 /// head, and two spends of the account's one 10 KAS asset. The account and
@@ -255,7 +255,7 @@ fn the_chain_is_upstreams_and_each_key_comes_from_the_master_by_slot() {
     assert_eq!(signer.state.guard, guards[2]);
     assert_eq!(wallet.previous(guards[2], None).unwrap(), guards[1]);
     assert_eq!(wallet.previous(guards[1], None).unwrap(), guards[0]);
-    assert_eq!(plan.previous, guards[1]);
+    assert_eq!(plan.next.guard, guards[1]);
 
     // The journal's signature is the one that slot's key gives with no
     // journal, and the script takes it.
@@ -308,7 +308,7 @@ fn authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signa
     }
     // One key went into it. The next is untouched.
     assert_eq!(wallet.status(Some(signer.state.guard)).unwrap(), SlotStatus { slot: 3, bound: true, terminal: false });
-    assert_eq!(wallet.status(Some(plan.previous)).unwrap(), SlotStatus { slot: 2, bound: false, terminal: false });
+    assert_eq!(wallet.status(Some(plan.next.guard)).unwrap(), SlotStatus { slot: 2, bound: false, terminal: false });
 }
 
 #[test]
@@ -382,7 +382,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize(&kit, &misdescribed), "one-time-signature controller UTXO does not carry");
     // A controller said to hold a guard its output does not hold: the next
     // of this chain, or one the wallet has never seen.
-    for claimed in [plan.previous, [0x55; 32]] {
+    for claimed in [plan.next.guard, [0x55; 32]] {
         let mut misdescribed = plan.clone();
         misdescribed.signer.state.guard = claimed;
         refused(wallet.authorize(&kit, &misdescribed), "one-time-signature controller UTXO does not hold");
@@ -404,12 +404,12 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize(&kit, &foreign_chain), NO_KEY);
     // A successor the chain does not allow: the guard it already holds,
     // zero, a later guard of its own, or a guard from elsewhere.
-    let later = wallet.previous(plan.previous, None).unwrap();
+    let later = wallet.previous(plan.next.guard, None).unwrap();
     for (previous, reason) in
         [(state.guard, "cannot stay in place"), ([0; 32], "nonzero guard"), (later, NOT_NEXT), ([0x44; 32], NOT_NEXT)]
     {
         let mut skipped = plan.clone();
-        skipped.previous = previous;
+        skipped.next.guard = previous;
         refused(wallet.authorize(&kit, &skipped), reason);
     }
 
@@ -526,7 +526,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     // A key that is not the last one stays on its chain.
     refused(wallet.previous(head, Some(fresh_wallet.head())), "only the last key of a chain can install a replacement");
     let mut early = plan.clone();
-    early.previous = fresh_wallet.head();
+    early.next.guard = fresh_wallet.head();
     refused(wallet.authorize(&kit, &early), NOT_NEXT);
     assert!(!wallet.status(None).unwrap().bound);
     // The script says the same to a signer with no journal: the key's
@@ -565,7 +565,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     assert_eq!((rolled_account.id, rolled_account.state), (account.id, account.state));
     // A rollover is one message like any other: another head is refused.
     let mut elsewhere = rollover.clone();
-    elsewhere.previous = [0x44; 32];
+    elsewhere.next.guard = [0x44; 32];
     refused(wallet.authorize(&kit, &elsewhere), BOUND);
 
     // The old wallet has nothing left to sign with. The fresh one continues.
@@ -610,7 +610,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     let honest = Raw::honest(&kit, &stays);
     let mut layout = honest.clone();
     layout.next_controller = target.id.as_bytes();
-    layout.outputs[AT_ACCOUNT].script_public_key = kit.account_script(&AccountState::naming(target.id)).unwrap();
+    layout.outputs[AT_ACCOUNT].script_public_key = Account::script(&kit, &AccountState::naming(target.id)).unwrap();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 
@@ -685,7 +685,7 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), size);
     assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, first.signature);
     assert_eq!(wallet.status(Some(guard)).unwrap(), SlotStatus { slot: 3, bound: true, terminal: false });
-    assert!(!wallet.status(Some(plan.previous)).unwrap().bound);
+    assert!(!wallet.status(Some(plan.next.guard)).unwrap().bound);
     let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
     assert_eq!(stored, plan);
 }
@@ -711,8 +711,8 @@ fn an_interrupted_payment_is_rebuilt_from_the_stored_plan() {
     assert_eq!(rebuilt.signature, released.signature);
     refused(wallet.authorize(&kit, &other), BOUND);
     // Keys further down the chain are untouched.
-    assert!(!wallet.status(Some(plan.previous)).unwrap().bound);
-    assert!(wallet.pending(plan.previous).unwrap().is_none());
+    assert!(!wallet.status(Some(plan.next.guard)).unwrap().bound);
+    assert!(wallet.pending(plan.next.guard).unwrap().is_none());
 }
 
 #[test]
@@ -843,7 +843,7 @@ fn a_damaged_reservation_never_releases_a_signature() {
         refused(wallet.status(None), DAMAGED);
         // The key after it stays out of reach too: nothing shows that the
         // damaged one ever signed.
-        let onward = SpendMessage { guard: plan.previous, previous: [0x44; 32], ..plan.message(&kit).unwrap() };
+        let onward = SpendMessage { guard: plan.next.guard, previous: [0x44; 32], ..plan.message(&kit).unwrap() };
         refused(wallet.sign(&onward, b""), DAMAGED);
     }
 
@@ -915,7 +915,7 @@ fn a_record_from_another_journal_or_another_slot_does_not_verify() {
     poke(&ours.path, record_offset(2, 1), &our_record);
     let mut wallet = Wallet::open(&ours.path).unwrap();
     assert!(wallet.status(None).unwrap().bound);
-    refused(wallet.status(Some(plan.previous)), DAMAGED);
+    refused(wallet.status(Some(plan.next.guard)), DAMAGED);
     // And our own free record of the other slot does not free this one.
     let free_last = pristine[record_offset(2, 1) as usize..record_offset(2, 2) as usize].to_vec();
     drop(wallet);
@@ -1005,8 +1005,8 @@ fn no_secret_appears_in_errors_debug_output_or_stored_plans() {
     seen.push(error(wallet.sign(&other.message(&kit).unwrap(), b"")));
     seen.push(error(wallet.status(Some([0x99; 32]))));
     seen.push(error(wallet.previous(guard, Some([0x44; 32]))));
-    seen.push(error(wallet.previous(plan.previous, None)));
-    seen.push(error(wallet.previous(plan.previous, Some(guard))));
+    seen.push(error(wallet.previous(plan.next.guard, None)));
+    seen.push(error(wallet.previous(plan.next.guard, Some(guard))));
     let mut overspend = plan.clone();
     overspend.outputs[0].value = 11 * KAS;
     seen.push(error(wallet.authorize(&kit, &overspend)));

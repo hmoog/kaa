@@ -14,15 +14,18 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction},
 };
 
-use crate::{Account, AccountState, Coin, Kit, Result};
+use crate::{Coin, Result};
 
 /// Verify that `tx` binds exactly one output, that it holds `script`, and
 /// that it carries the covenant ID consensus derives for a lineage that
 /// starts with it alone. Returns that ID and the output. `what` names the
 /// lineage in errors.
 ///
-/// An account type uses this for its controllers: "this controller is of
-/// type T" means exactly that its genesis passed here with T's script.
+/// [`crate::Account::verify_genesis`] and
+/// [`crate::Controller::verify_genesis`] rest on it: "this controller is
+/// of type T" means exactly that its genesis passed here with T's script.
+/// It stays a function: it asks a transaction a question, and a
+/// transaction is not a type of this crate.
 ///
 /// The transaction may carry ordinary change at any index.
 pub fn verify_singleton_genesis(tx: &Transaction, script: &ScriptPublicKey, what: &str) -> Result<(Hash, Coin)> {
@@ -50,21 +53,4 @@ pub fn verify_singleton_genesis(tx: &Transaction, script: &ScriptPublicKey, what
         return Err("funding transaction ID does not match its contents".into());
     }
     Ok((binding.covenant_id, Coin::from_output(tx, index)?))
-}
-
-/// Verify the singleton account in an accepted funding transaction and
-/// return it with its account ID.
-///
-/// The output must hold the account script naming `controller`. Verify that
-/// controller first, with its type's own check: an account is exactly as
-/// sound as the output it names.
-///
-/// The caller must separately establish that the transaction was accepted on
-/// the intended network, and must pin the returned account ID. Anyone can
-/// fund another genuine account that names the same controller.
-pub fn verify_account_genesis(tx: &Transaction, kit: &Kit<'_>, controller: Hash) -> Result<Account> {
-    let state = AccountState::naming(controller);
-    state.check()?;
-    let (id, coin) = verify_singleton_genesis(tx, &kit.account_script(&state)?, "account")?;
-    Ok(Account { id, coin, state })
 }

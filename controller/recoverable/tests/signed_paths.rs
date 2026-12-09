@@ -43,8 +43,8 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, Coin, Step};
-use kaa_controller_ots::{Spend, Wallet};
+use kaa_account::{Account, Coin, Controller, Step};
+use kaa_controller_ots::{OtsState, Spend, Wallet};
 use kaa_controller_recoverable::{Recoverable, RecoverableState};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
 use keys::*;
@@ -111,7 +111,7 @@ fn a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature() {
     // The recoverable controller's witness holds no secret and nothing
     // about the transaction: it is the same bytes for every payment, and
     // anybody can write it.
-    assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, kits.rec.recoverable_unlock_spend(&controller.state).unwrap());
+    assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, Recoverable::unlock_spend(&kits.rec, &controller.state).unwrap());
 
     // It comes back with the same script and the same value.
     assert_eq!(tx.outputs[AT_CONTROLLER].script_public_key, controller.coin.utxo.script_public_key);
@@ -203,7 +203,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
     // account. Or no controller at all where the successor stands: an
     // ordinary script, or the account's receive address. The step is the
     // spend path's witness with another script for its successor.
-    let renamed = |names: RecoverableState| kits.rec.recoverable_script(&names).unwrap();
+    let renamed = |names: RecoverableState| Recoverable::script(&kits.rec, &names).unwrap();
     for script in [
         renamed(RecoverableState { spend: other.id(), ..controller.state }),
         renamed(RecoverableState { recovery: unnamed.id, ..controller.state }),
@@ -364,7 +364,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     let kits = kits();
     let id = kaspa_consensus_core::Hash::from_bytes([0x5a; 32]);
     let account = kaa_account::AccountState::naming(id);
-    assert_eq!(kits.rec.account_script(&account).unwrap(), kits.ots.account_script(&account).unwrap());
+    assert_eq!(Account::script(&kits.rec, &account).unwrap(), Account::script(&kits.ots, &account).unwrap());
     assert_eq!(kits.rec.asset_script(id).unwrap(), kits.ots.asset_script(id).unwrap());
 
     // The recoverable controller's script does not change with what
@@ -372,18 +372,18 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     // the kit, and the same beside a signing script compiled from an
     // edited copy, which is another script and so another type.
     let names = RecoverableState { spend: id, recovery: kaspa_consensus_core::Hash::from_bytes([0xa5; 32]) };
-    let script = kits.rec.recoverable_script(&names).unwrap();
-    assert_eq!(kit().recoverable_script(&names).unwrap(), script);
+    let script = Recoverable::script(&kits.rec, &names).unwrap();
+    assert_eq!(Recoverable::script(&kit(), &names).unwrap(), script);
     let wider = kaa_controller_ots::Scripts::compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
         Ok(source.replace("byte[](\"KOA1/spend\")", "byte[](\"KOA1/spend/other\")"))
     })
     .unwrap();
     assert_ne!(wider.script_bytes().unwrap(), ots_scripts().script_bytes().unwrap());
-    assert_eq!(scripts().kit(framework(), &[wider.app()]).unwrap().recoverable_script(&names).unwrap(), script);
+    assert_eq!(Recoverable::script(&scripts().kit(framework(), &wider.apps()).unwrap(), &names).unwrap(), script);
 
     // The signing scheme's app is another app than this package's two.
-    let own = scripts().apps().map(|artifact| artifact.app.clone());
-    assert!(!own.contains(&ots_scripts().app().app), "{own:?}");
+    let own: Vec<String> = scripts().apps().iter().map(|artifact| artifact.app.clone()).collect();
+    assert!(!own.contains(&ots_scripts().apps()[0].app), "{own:?}");
 }
 
 // ---------------------------------------------------------------------------
@@ -615,7 +615,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         repair: false,
         signer: signer.clone(),
         next_controller: None,
-        previous,
+        next: OtsState { guard: previous },
         assets: vec![asset.clone()],
         outputs: vec![paid_out(10 * KAS - FEE)],
         transfers: vec![],
@@ -706,7 +706,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         repair: false,
         signer: daily.clone(),
         next_controller: None,
-        previous: wallet.previous(wallet.head(), None).unwrap(),
+        next: OtsState { guard: wallet.previous(wallet.head(), None).unwrap() },
         assets: vec![asset],
         outputs: vec![paid_out(10 * KAS - FEE)],
         transfers: vec![],
@@ -753,7 +753,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
         repair: true,
         signer: rescue.clone(),
         next_controller: None,
-        previous: wallet.previous(wallet.head(), None).unwrap(),
+        next: OtsState { guard: wallet.previous(wallet.head(), None).unwrap() },
         assets: vec![asset],
         outputs: vec![to_the_account(&kits, &account, 10 * KAS - FEE)],
         transfers: vec![],

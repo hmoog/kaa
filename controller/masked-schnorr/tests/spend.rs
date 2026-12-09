@@ -10,10 +10,12 @@
 mod common;
 
 use common::*;
-use kaa_account::vm::{Measurement, execute};
+use kaa_account::{
+    spend::signing_hash,
+    vm::{Measurement, execute},
+};
 use kaa_controller_masked_schnorr::{
-    Account, AccountState, Coin, KEY_TAG, MaskedSchnorrController, MaskedSchnorrState, Spend, commitment, signing_hash,
-    verify_controller_genesis,
+    Account, AccountState, Coin, Controller, KEY_TAG, MaskedSchnorrController, MaskedSchnorrState, Spend, commitment,
 };
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -29,19 +31,19 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let key = Key(0x11);
     let state = key.state();
     let tx = controller_opening(&kit, 0x20, &state);
-    let controller = verify_controller_genesis(&tx, &kit, &state).unwrap();
+    let controller = MaskedSchnorrController::verify_genesis(&tx, &kit, &state).unwrap();
     assert_eq!(controller.coin.utxo.covenant_id, Some(controller.id));
     assert_eq!(controller.coin.utxo.amount, RESERVE);
     controller.check(&kit).unwrap();
 
     // The same opening is not one of another state.
-    assert!(verify_controller_genesis(&tx, &kit, &Key(0x12).state()).is_err());
+    assert!(MaskedSchnorrController::verify_genesis(&tx, &kit, &Key(0x12).state()).is_err());
 
     // An opening with a second output of the same script is refused.
     let mut doubled = tx.clone();
     doubled.outputs.push(doubled.outputs[0].clone());
     doubled.finalize();
-    assert!(verify_controller_genesis(&doubled, &kit, &state).is_err());
+    assert!(MaskedSchnorrController::verify_genesis(&doubled, &kit, &state).is_err());
 
     // The commitment is the tagged hash of the x-only key, all 32 bytes.
     let mut tagged = KEY_TAG.to_vec();
@@ -74,7 +76,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let scene = scene();
     let plan = scene.payment();
     let m = plan.signing_hash(&scene.kit).unwrap();
-    let tx = plan.prove(&scene.kit, &scene.key.public(), &scene.key.sign(&m)).unwrap();
+    let tx = plan.prove(&scene.kit, &scene.key.signed(&m)).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     execute(&tx, &entries).unwrap();
@@ -116,9 +118,9 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
     let scene = scene();
     let key = scene.key.public();
     let tx = controller_opening(&scene.kit, 0x20, &scene.key.state());
-    assert_eq!(tx.outputs[0].script_public_key, scene.kit.controller_script(&scene.key.state()).unwrap());
+    assert_eq!(tx.outputs[0].script_public_key, MaskedSchnorrController::script(&scene.kit, &scene.key.state()).unwrap());
     let account =
-        scene.kit.account_genesis(&funding(0x21, 3, RESERVE + FEE), ordinary_unlock(), &scene.account.state, RESERVE, &[]).unwrap();
+        Account::genesis(&scene.kit, &funding(0x21, 3, RESERVE + FEE), ordinary_unlock(), &scene.account.state, RESERVE, &[]).unwrap();
     let (deposit, _) = deposit_tx(&scene.kit, scene.account.id, 0x70, KAS);
     for tx in [&tx, &account, &deposit] {
         for output in &tx.outputs {
@@ -210,7 +212,7 @@ fn the_witness_is_the_layout_the_protocol_document_gives() {
     // for the opcode that pushes more than 75 bytes and one for its length.
     assert_eq!(witness.len(), 33 + 65 + 33 + 5 + 2 + script_bytes);
     // The kit builds the same bytes directly.
-    let direct = scene.kit.controller_unlock(&scene.signer.state, &scene.key.public(), &scene.key.sign(&m), &scene.next.state());
+    let direct = MaskedSchnorrController::unlock(&scene.kit, &scene.signer.state, &scene.key.signed(&m), &scene.next.state());
     assert_eq!(*witness, direct.unwrap());
 }
 
@@ -229,7 +231,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     // The old key signs the next transaction exactly, and the controller
     // refuses: the key does not open the commitment it holds.
     let m = next_plan.signing_hash(&scene.kit).unwrap();
-    assert!(next_plan.assemble(&scene.kit, &scene.key.public(), &scene.key.sign(&m)).is_err());
+    assert!(next_plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
     let mut layout = Layout {
         inputs: vec![
             Extra::account(&scene.kit, &account, account.state.controller),
@@ -304,7 +306,7 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
     // The library refuses to assemble it, as it runs what it builds.
     let plan = scene.payment();
     let m = plan.signing_hash(&scene.kit).unwrap();
-    assert!(plan.assemble(&scene.kit, &stranger.public(), &stranger.sign(&m)).is_err());
+    assert!(plan.assemble(&scene.kit, &stranger.signed(&m)).is_err());
 }
 
 #[test]
@@ -318,9 +320,9 @@ fn the_same_commitment_again_is_refused() {
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
     let mut plan = scene.payment();
-    plan.next_commitment = scene.key.commitment();
+    plan.next.commitment = scene.key.commitment();
     let m = plan.signing_hash(&scene.kit).unwrap();
-    assert!(plan.assemble(&scene.kit, &scene.key.public(), &scene.key.sign(&m)).is_err());
+    assert!(plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
 }
 
 #[test]
@@ -429,6 +431,6 @@ fn the_library_checks_what_it_is_handed() {
 
     // An older commitment is no error to the library.
     let mut plan = scene.payment();
-    plan.next_commitment = commitment(&Key(0x10).public());
+    plan.next.commitment = commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
 }

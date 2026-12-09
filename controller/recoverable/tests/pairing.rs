@@ -29,7 +29,7 @@ mod keys;
 
 use common::*;
 use kaa_account::{Account, AccountState, Coin};
-use kaa_controller_recoverable::{Recoverable, RecoverableKit, RecoverableState};
+use kaa_controller_recoverable::{Kit, Recoverable, RecoverableState};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -167,14 +167,14 @@ fn sweep(
 
 /// The account's input, and its successor at output `at`: as it is, or
 /// naming `elsewhere`.
-fn account_at(kit: &RecoverableKit<'_>, account: &Account, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
+fn account_at(kit: &Kit<'_>, account: &Account, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
     let state = if moved { AccountState::naming(elsewhere) } else { account.state };
-    (Extra::account(kit, account, state.controller), back(&account.coin, kit.account_script(&state).unwrap(), account.id, at))
+    (Extra::account(kit, account, state.controller), back(&account.coin, Account::script(kit, &state).unwrap(), account.id, at))
 }
 
 /// The account's asset, and its value less the fee back at the account's
 /// address.
-fn asset_back(kit: &RecoverableKit<'_>, account: &Account, asset: &Coin) -> (Extra, TransactionOutput) {
+fn asset_back(kit: &Kit<'_>, account: &Account, asset: &Coin) -> (Extra, TransactionOutput) {
     let change = TransactionOutput::new(asset.utxo.amount - FEE, kit.asset_script(account.id).unwrap());
     (Extra::asset(kit, account.id, asset.clone()), change)
 }
@@ -402,7 +402,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
             agreeing(&first_controller, 1),
             (
                 Extra::account(kit, &second, second_state.controller),
-                back(&second.coin, kit.account_script(second_state).unwrap(), second.id, 2),
+                back(&second.coin, Account::script(kit, second_state).unwrap(), second.id, 2),
             ),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),
@@ -455,6 +455,6 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     .build();
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
-    let moved = second.successor_at(&AccountState::naming(theirs.id()), &tx, 2).unwrap();
+    let moved = second.successor(&AccountState::naming(theirs.id()), &tx, 2).unwrap();
     assert_eq!(moved.state.controller, theirs.id().as_bytes());
 }

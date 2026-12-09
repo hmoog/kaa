@@ -4,37 +4,23 @@
 //! from its witness and checks the same signature with `OpCheckSig`.
 //! `docs/protocol.md` gives the bytes.
 
-use kaa_account::Word;
-use kaspa_consensus_core::{
-    hashing::{
-        sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
-        sighash_type::SIG_HASH_ALL,
-    },
-    tx::{PopulatedTransaction, Transaction, UtxoEntry},
-};
+use kaa_account::{SigningHash, Word};
 
 /// The domain tag of the commitment, ASCII without a terminator. It is
 /// this package's own and appears nowhere else in the workspace.
 pub const KEY_TAG: &[u8] = b"KAA1/masked-schnorr/key";
 
-/// What can go wrong between a plan and its signature.
+/// What can go wrong with a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SigningError {
-    /// One spent UTXO entry is needed per input, and the index must be one
-    /// of them.
-    EntryCountMismatch,
     /// 32 bytes that are no secret key of secp256k1.
     InvalidSecretKey,
-    /// The transaction's signing hash is not the one that was signed.
-    TransactionChanged,
 }
 
 impl std::fmt::Display for SigningError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::EntryCountMismatch => write!(f, "one spent UTXO entry is required per input"),
             Self::InvalidSecretKey => write!(f, "not a secret key of secp256k1"),
-            Self::TransactionChanged => write!(f, "the transaction differs from the one signed"),
         }
     }
 }
@@ -42,7 +28,9 @@ impl std::fmt::Display for SigningError {
 impl std::error::Error for SigningError {}
 
 /// `BLAKE3("KAA1/masked-schnorr/key" || key)`, all 32 bytes: what a
-/// controller holds for the x-only public key `key`.
+/// controller holds for the x-only public key `key`. It stays a function:
+/// it is a hash of 32 bytes. [`crate::MaskedSchnorrState::of_key`] is the
+/// state that holds it.
 pub fn commitment(key: &Word) -> Word {
     let mut hasher = blake3::Hasher::new();
     hasher.update(KEY_TAG);
@@ -50,34 +38,38 @@ pub fn commitment(key: &Word) -> Word {
     *hasher.finalize().as_bytes()
 }
 
-/// The engine's signing hash of input `index` of `tx`, hash type "all":
-/// what `OpCheckSig` checks the signature against. `entries` are the spent
-/// UTXOs in input order.
-///
-/// It does not cover the witnesses, the committed compute budgets or the
-/// storage mass, so it can be taken before they are set.
-pub fn signing_hash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<Word, SigningError> {
-    if tx.inputs.len() != entries.len() || index >= entries.len() {
-        return Err(SigningError::EntryCountMismatch);
-    }
-    let reused = SigHashReusedValuesUnsync::new();
-    Ok(calc_schnorr_signature_hash(&PopulatedTransaction::new(tx, entries.to_vec()), index, SIG_HASH_ALL, &reused).as_bytes())
-}
-
 fn keypair(secret: &Word) -> Result<secp256k1::Keypair, SigningError> {
     secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret).map_err(|_| SigningError::InvalidSecretKey)
 }
 
 /// The x-only public key of `secret`: what a spend reveals, and what
-/// [`commitment`] is taken of.
+/// [`commitment`] is taken of. It stays a function of 32 bytes, as
+/// [`commitment`] does.
 pub fn public_key(secret: &Word) -> Result<Word, SigningError> {
     Ok(keypair(secret)?.x_only_public_key().0.serialize())
 }
 
-/// A BIP-340 signature of `m` by `secret`, without auxiliary randomness,
-/// so that the same key and the same `m` always give the same 64 bytes.
-/// The script appends the hash type byte itself.
-pub fn sign(secret: &Word, m: &Word) -> Result<[u8; 64], SigningError> {
-    let keypair = keypair(secret)?;
-    Ok(secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair).serialize())
+/// What a spend's witness carries of a signature: the x-only public key
+/// it reveals, and a BIP-340 signature by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MaskedSignature {
+    pub key: Word,
+    pub signature: [u8; 64],
+}
+
+impl MaskedSignature {
+    /// A BIP-340 signature of `m` by `secret`, without auxiliary
+    /// randomness, so that the same key and `m` always give the same 64
+    /// bytes, and the public key it reveals. The script appends the hash
+    /// type byte itself. `m` comes from a spend's checks: there is no other
+    /// way to get one.
+    pub fn sign(secret: &Word, m: &SigningHash) -> Result<Self, SigningError> {
+        let keypair = keypair(secret)?;
+        Ok(Self {
+            key: keypair.x_only_public_key().0.serialize(),
+            signature: secp256k1::SECP256K1
+                .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), &keypair)
+                .serialize(),
+        })
+    }
 }

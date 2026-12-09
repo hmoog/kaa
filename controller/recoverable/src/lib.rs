@@ -34,15 +34,10 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_account::{
-    Account, Coin, Framework, Kit, Output, Result, Step, Word, check_live, continued, framework::entry_witness,
-    genesis::verify_singleton_genesis, kcc20::Token,
-};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{ScriptPublicKey, Transaction},
-};
+use argent_runtime::{Artifact, ArtifactValue, state};
+pub use kaa_account::{Account, AccountState, Coin, Controller, Kit, Output, Result, Step, Word};
+use kaa_account::{Framework, kcc20::Token};
+use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
 /// The two actors, each qualified by its app.
@@ -109,29 +104,24 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The two apps, for a kit that somebody else assembles.
-    pub fn apps(&self) -> [&Artifact; 2] {
-        [&self.recoverable, &self.closed]
+    /// The apps of this package, for a kit that somebody else assembles.
+    pub fn apps(&self) -> Vec<&Artifact> {
+        vec![&self.recoverable, &self.closed]
     }
 
     /// A kit over the framework, these scripts and the given apps: the
     /// controllers that stand in the two slots, and whatever else a
     /// transaction may contain.
-    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<RecoverableKit<'a>> {
+    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(framework, others, &[])
     }
 
     /// As [`Scripts::kit`], for a wallet that also moves tokens of these
     /// KCC-20 programs.
-    pub fn kit_holding<'a>(
-        &'a self,
-        framework: &'a Framework,
-        others: &[&'a Artifact],
-        tokens: &[&'a Token],
-    ) -> Result<RecoverableKit<'a>> {
-        let mut apps = self.apps().to_vec();
+    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
+        let mut apps = self.apps();
         apps.extend_from_slice(others);
-        Ok(RecoverableKit { kit: framework.kit_holding(&apps, tokens)?, scripts: self })
+        framework.kit_holding(&apps, tokens)
     }
 
     /// Compiled size of each script, with its state left blank.
@@ -140,19 +130,6 @@ impl Scripts {
             Ok(artifact.sil_abi.contracts.get(contract).ok_or_else(|| format!("missing {contract} contract"))?.compiled.bytecode.len())
         };
         Ok(ScriptBytes { recoverable: size(&self.recoverable, RECOVERABLE_CONTRACT)?, closed: size(&self.closed, CLOSED_CONTRACT)? })
-    }
-}
-
-/// The framework's kit with these scripts in it.
-pub struct RecoverableKit<'a> {
-    kit: Kit<'a>,
-    scripts: &'a Scripts,
-}
-
-impl<'a> std::ops::Deref for RecoverableKit<'a> {
-    type Target = Kit<'a>;
-    fn deref(&self) -> &Self::Target {
-        &self.kit
     }
 }
 
@@ -189,27 +166,47 @@ pub struct Recoverable {
     pub state: RecoverableState,
 }
 
+impl Controller for Recoverable {
+    type State = RecoverableState;
+    const ACTOR: &'static str = RECOVERABLE;
+    const WHAT: &'static str = "controller";
+
+    fn new(id: Hash, coin: Coin, state: RecoverableState) -> Self {
+        Self { id, coin, state }
+    }
+
+    fn id(&self) -> Hash {
+        self.id
+    }
+
+    fn coin(&self) -> &Coin {
+        &self.coin
+    }
+
+    fn state(&self) -> &RecoverableState {
+        &self.state
+    }
+
+    fn artifact(state: &RecoverableState) -> BTreeMap<String, ArtifactValue> {
+        state.artifact()
+    }
+}
+
 impl Recoverable {
-    /// Whether this is the live controller output it claims to be.
-    pub fn check(&self, kit: &RecoverableKit<'_>) -> Result<()> {
-        check_live(&self.coin, self.id, &kit.recoverable_script(&self.state)?, "controller")
+    /// The signature script that takes the spend path of a controller
+    /// holding `state`. It holds nothing: the path asks for the spend
+    /// controller among the inputs, and that controller decides.
+    pub fn unlock_spend(kit: &Kit<'_>, state: &RecoverableState) -> Result<Vec<u8>> {
+        kit.unlock(RECOVERABLE, state.artifact(), "spend", &[])
     }
 
-    /// As [`Recoverable::check`], and whether `account` names it.
-    pub fn check_named_by(&self, kit: &RecoverableKit<'_>, account: &Account) -> Result<()> {
-        self.check(kit)?;
-        if account.state.controller != self.id.as_bytes() {
-            return Err("the account does not name this controller".into());
-        }
-        Ok(())
-    }
-
-    /// The controller after a transaction that spent it at input `index`
-    /// and leaves it holding `next`. Its script puts the successor at the
-    /// output of the same index. The spend path leaves the state as it
-    /// is.
-    pub fn successor(&self, next: &RecoverableState, tx: &Transaction, index: usize) -> Result<Recoverable> {
-        Ok(Recoverable { id: self.id, coin: continued(tx, index, self.id, "controller")?, state: *next })
+    /// The signature script that takes the recovery path of a controller
+    /// holding `state` and leaves it holding `next`. It holds no secret:
+    /// the path asks for the recovery controller among the inputs, and
+    /// that controller decides.
+    pub fn unlock_recovery(kit: &Kit<'_>, state: &RecoverableState, next: &RecoverableState) -> Result<Vec<u8>> {
+        let args = [ArtifactValue::Bytes(next.spend.as_bytes().to_vec()), ArtifactValue::Bytes(next.recovery.as_bytes().to_vec())];
+        kit.unlock(RECOVERABLE, state.artifact(), "recover", &args)
     }
 
     /// This controller as a step on its spend path: spent beside its
@@ -217,12 +214,12 @@ impl Recoverable {
     /// whatever signs the transaction, which lays the step in. The path
     /// asks that the input right before it come back as it was, so the
     /// step says so: [`Step::holds_input_before`].
-    pub fn spend_step(&self, kit: &RecoverableKit<'_>) -> Result<Step> {
+    pub fn spend_step(&self, kit: &Kit<'_>) -> Result<Step> {
         self.check(kit)?;
         Ok(Step {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: kit.recoverable_unlock_spend(&self.state)?,
+            unlock: Self::unlock_spend(kit, &self.state)?,
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: true,
         })
@@ -230,13 +227,13 @@ impl Recoverable {
 
     /// This controller as a step on its recovery path: spent beside its
     /// recovery controller and returned naming `next`.
-    pub fn recovery_step(&self, kit: &RecoverableKit<'_>, next: &RecoverableState) -> Result<Step> {
+    pub fn recovery_step(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Step> {
         self.check(kit)?;
         Ok(Step {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: kit.recoverable_unlock_recovery(&self.state, next)?,
-            script: kit.recoverable_script(next)?,
+            unlock: Self::unlock_recovery(kit, &self.state, next)?,
+            script: Self::script(kit, next)?,
             holds_input_before: false,
         })
     }
@@ -271,108 +268,36 @@ pub struct Closed {
     pub state: ClosedState,
 }
 
-impl Closed {
-    /// Whether this is the placeholder output it claims to be.
-    pub fn check(&self, kit: &RecoverableKit<'_>) -> Result<()> {
-        check_live(&self.coin, self.id, &kit.closed_script(&self.state)?, "placeholder")
+impl Controller for Closed {
+    type State = ClosedState;
+    const ACTOR: &'static str = CLOSED;
+    const WHAT: &'static str = "placeholder";
+
+    fn new(id: Hash, coin: Coin, state: ClosedState) -> Self {
+        Self { id, coin, state }
+    }
+
+    fn id(&self) -> Hash {
+        self.id
+    }
+
+    fn coin(&self) -> &Coin {
+        &self.coin
+    }
+
+    fn state(&self) -> &ClosedState {
+        &self.state
+    }
+
+    fn artifact(state: &ClosedState) -> BTreeMap<String, ArtifactValue> {
+        state.artifact()
     }
 }
 
-// ---------------------------------------------------------------------------
-// Scripts, witnesses and openings
-// ---------------------------------------------------------------------------
-
-impl RecoverableKit<'_> {
-    /// The P2SH script of a recoverable controller holding `state`.
-    pub fn recoverable_script(&self, state: &RecoverableState) -> Result<ScriptPublicKey> {
-        self.kit.actor_script(RECOVERABLE, state.artifact())
-    }
-
-    /// The P2SH script of a placeholder holding `state`.
-    pub fn closed_script(&self, state: &ClosedState) -> Result<ScriptPublicKey> {
-        self.kit.actor_script(CLOSED, state.artifact())
-    }
-
-    /// The signature script that takes the spend path of a controller
-    /// holding `state`. It holds nothing: the path asks for the spend
-    /// controller among the inputs, and that controller decides.
-    pub fn recoverable_unlock_spend(&self, state: &RecoverableState) -> Result<Vec<u8>> {
-        entry_witness(&self.scripts.recoverable, RECOVERABLE_CONTRACT, state.artifact(), "spend", &[])
-    }
-
-    /// The signature script that takes the recovery path of a controller
-    /// holding `state` and leaves it holding `next`. It holds no secret:
-    /// the path asks for the recovery controller among the inputs, and
-    /// that controller decides.
-    pub fn recoverable_unlock_recovery(&self, state: &RecoverableState, next: &RecoverableState) -> Result<Vec<u8>> {
-        let args = [ArtifactValue::Bytes(next.spend.as_bytes().to_vec()), ArtifactValue::Bytes(next.recovery.as_bytes().to_vec())];
-        entry_witness(&self.scripts.recoverable, RECOVERABLE_CONTRACT, state.artifact(), "recover", &args)
-    }
-
+impl Closed {
     /// The only signature script a placeholder has. Its script refuses
     /// it: this exists so that a test can show that.
-    pub fn closed_unlock(&self, state: &ClosedState) -> Result<Vec<u8>> {
-        entry_witness(&self.scripts.closed, CLOSED_CONTRACT, state.artifact(), "never", &[])
+    pub fn unlock(kit: &Kit<'_>, state: &ClosedState) -> Result<Vec<u8>> {
+        kit.unlock(CLOSED, state.artifact(), "never", &[])
     }
-
-    /// Fund a new recoverable controller that names the two controllers
-    /// in `initial`. `funding` is input 0 and authorizes the single
-    /// output, which is output 0. `change` outputs follow it.
-    ///
-    /// A controller does not name the account it serves. Open it before
-    /// the account, or the controller, that will name it, and after the
-    /// two it names.
-    pub fn recoverable_genesis(
-        &self,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &RecoverableState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction> {
-        self.kit.launch(funding, unlock, RECOVERABLE, initial.artifact(), reserve, change)
-    }
-
-    /// Fund a new placeholder, laid out as
-    /// [`RecoverableKit::recoverable_genesis`] lays out its transaction.
-    /// `reserve` stays in the output for good.
-    pub fn closed_genesis(
-        &self,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &ClosedState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction> {
-        self.kit.launch(funding, unlock, CLOSED, initial.artifact(), reserve, change)
-    }
-}
-
-/// Verify the singleton recoverable controller in an accepted funding
-/// transaction and return it with its covenant ID.
-///
-/// "This controller names these two outputs" means exactly that this
-/// check passed: the lineage starts with one output, and that output
-/// holds the controller script with `state`. Every later output of the
-/// lineage holds the same script, because each of its two entries returns
-/// one successor of itself. What the two names lead to is a separate
-/// question, answered by the check of each one's own opening.
-///
-/// The caller must separately establish that the transaction was accepted
-/// on the intended network.
-pub fn verify_recoverable_genesis(tx: &Transaction, kit: &RecoverableKit<'_>, state: &RecoverableState) -> Result<Recoverable> {
-    let (id, coin) = verify_singleton_genesis(tx, &kit.recoverable_script(state)?, "controller")?;
-    Ok(Recoverable { id, coin, state: *state })
-}
-
-/// Verify the singleton placeholder in an accepted funding transaction
-/// and return it with its covenant ID.
-///
-/// "This path is closed" means exactly that this check passed for the
-/// output a controller names for it: the lineage starts with one output,
-/// and that output holds the placeholder script, which refuses every
-/// transaction.
-pub fn verify_closed_genesis(tx: &Transaction, kit: &RecoverableKit<'_>, state: &ClosedState) -> Result<Closed> {
-    let (id, coin) = verify_singleton_genesis(tx, &kit.closed_script(state)?, "placeholder")?;
-    Ok(Closed { id, coin, state: *state })
 }

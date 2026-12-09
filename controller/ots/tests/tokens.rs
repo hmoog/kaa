@@ -27,7 +27,7 @@ mod common;
 use common::*;
 use kaa_account::vm::Measurement;
 use kaa_controller_ots::{
-    Account, Coin, OtsController, OtsKit, Output, Spend,
+    Account, Coin, Kit, OtsController, OtsState, Output, Spend,
     kcc20::{self, TokenCoin, TokenState, Transfer},
     wallet::Wallet,
 };
@@ -77,12 +77,12 @@ struct Scene {
 }
 
 impl Scene {
-    fn new(kit: &OtsKit<'_>) -> Self {
+    fn new(kit: &Kit<'_>) -> Self {
         Self::on(kit, Chain::new(0x10, 10))
     }
 
     /// As [`Scene::new`], on a chain of the caller's choosing.
-    fn on(kit: &OtsKit<'_>, chain: Chain) -> Self {
+    fn on(kit: &Kit<'_>, chain: Chain) -> Self {
         let (account, signer) = open_account(kit, 0x71, chain.head());
         let asset = deposit(kit, account.id, 0x72, 10 * KAS);
         Self { chain, account, signer, asset, minter: Minter::launch(kit, 0x73) }
@@ -99,7 +99,7 @@ impl Scene {
 
     /// `amount` tokens at the account's address: what a sender pays who
     /// knows only the address.
-    fn address(&self, kit: &OtsKit<'_>, amount: u64) -> TokenState {
+    fn address(&self, kit: &Kit<'_>, amount: u64) -> TokenState {
         TokenState::held_at(kit, self.id(), amount, EXTENSION).unwrap()
     }
 
@@ -115,19 +115,19 @@ impl Scene {
     }
 
     /// Mint `amount` tokens to the account's address.
-    fn at_address(&mut self, kit: &OtsKit<'_>, tag: u8, amount: u64) -> TokenCoin {
+    fn at_address(&mut self, kit: &Kit<'_>, tag: u8, amount: u64) -> TokenCoin {
         let state = self.address(kit, amount);
         self.minter.mint(kit, tag, state)
     }
 
     /// Mint `amount` tokens to the account's covenant ID.
-    fn by_id(&mut self, kit: &OtsKit<'_>, tag: u8, amount: u64) -> TokenCoin {
+    fn by_id(&mut self, kit: &Kit<'_>, tag: u8, amount: u64) -> TokenCoin {
         let state = self.covenant(amount);
         self.minter.mint(kit, tag, state)
     }
 
     /// Spend the asset for the fee and move `tokens`.
-    fn moving(&self, kit: &OtsKit<'_>, tokens: Transfer) -> Spend {
+    fn moving(&self, kit: &Kit<'_>, tokens: Transfer) -> Spend {
         let back = change(kit, self.id(), left_over(&tokens));
         let mut plan = self.spending(vec![self.asset.clone()], vec![back]);
         plan.transfers = vec![tokens];
@@ -143,7 +143,7 @@ fn untouched(entries: &[UtxoEntry], ours: &[Hash]) -> bool {
 /// Assert that the library refuses `plan` before any key is used, for a
 /// reason that mentions `reason`.
 #[track_caller]
-fn refused(kit: &OtsKit<'_>, plan: &Spend, reason: &str) {
+fn refused(kit: &Kit<'_>, plan: &Spend, reason: &str) {
     let error = plan.check(kit).expect_err("the library accepted the spend").to_string();
     assert!(error.contains(reason), "refused for another reason: {error}");
     assert!(plan.message(kit).is_err());
@@ -434,7 +434,7 @@ fn two_tokens_move_in_one_spend() {
 /// keeps the rest at the address, with its transaction. The inputs are the
 /// account, its controller, the asset and the token. The outputs are the
 /// two successors, the asset's change and the two token outputs.
-fn payment(kit: &OtsKit<'_>, scene: &mut Scene) -> (Spend, Transaction) {
+fn payment(kit: &Kit<'_>, scene: &mut Scene) -> (Spend, Transaction) {
     let held = scene.at_address(kit, 0x74, 500);
     let kept = scene.address(kit, 200);
     let plan = scene.moving(kit, Transfer { inputs: vec![held], outputs: vec![to(key_held(&BOB, 300)), to(kept)] });
@@ -542,7 +542,7 @@ fn which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule() {
 /// the index the token input will have. Held by the account's ID, the
 /// tokens need nothing more in the witness. Held at the address, the
 /// witness points at the asset at input 2.
-fn loot(kit: &OtsKit<'_>, scene: &mut Scene, tag: u8, leader: usize, at_address: bool) -> (Extra, Vec<TransactionOutput>) {
+fn loot(kit: &Kit<'_>, scene: &mut Scene, tag: u8, leader: usize, at_address: bool) -> (Extra, Vec<TransactionOutput>) {
     let (held, owner): (TokenCoin, &[u8]) =
         if at_address { (scene.at_address(kit, tag, 500), &[ASSET as u8]) } else { (scene.by_id(kit, tag, 500), &[]) };
     let taken = [to(key_held(&THIEF, 500))];
@@ -651,7 +651,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // The library refuses to sign for it.
     let other_chain = Chain::new(0x60, 3);
     let other = open_ots_controller(&kit, 0x78, other_chain.head());
-    let foreign = Spend { signer: other.clone(), previous: other_chain.after(0), ..transfer.clone() };
+    let foreign = Spend { signer: other.clone(), next: OtsState { guard: other_chain.after(0) }, ..transfer.clone() };
     assert!(foreign.check(&kit).is_err());
     assert!(foreign.message(&kit).is_err());
     // Signed all the same, by hand, with a key of that controller's chain,
@@ -707,7 +707,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     assert_rejected(&tx, &entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
-    let plan = Spend { signer: other, previous: other_chain.after(0), ..late };
+    let plan = Spend { signer: other, next: OtsState { guard: other_chain.after(0) }, ..late };
     let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     assert_accepted(&tx, &plan.entries());
 }
@@ -786,7 +786,7 @@ fn borrowable(state: TokenState) -> TokenState {
 /// signs for her own. Returns the transaction, what it spent, and the
 /// output that replaces `open`.
 fn top_up(
-    kit: &OtsKit<'_>,
+    kit: &Kit<'_>,
     token_id: Hash,
     open: &TokenCoin,
     alice: &TokenCoin,
@@ -942,7 +942,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
 
 /// A spend of `assets` deposits of 5 KAS and three token outputs of the
 /// account, to `payees` ordinary outputs and `created` token outputs.
-fn sized(kit: &OtsKit<'_>, scene: &mut Scene, assets: usize, payees: usize, created: usize) -> Spend {
+fn sized(kit: &Kit<'_>, scene: &mut Scene, assets: usize, payees: usize, created: usize) -> Spend {
     let coins: Vec<Coin> = (0..assets).map(|index| deposit(kit, scene.id(), 0xb0 + index as u8, 5 * KAS)).collect();
     let tokens = vec![scene.at_address(kit, 0x74, 300), scene.by_id(kit, 0x75, 200), scene.at_address(kit, 0x76, 100)];
     // Three token outputs come in. What the transfer frees goes to the payees.

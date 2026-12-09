@@ -6,8 +6,8 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{
-    Artifact, ArtifactBundle, ArtifactValue, EntryCall, InputSigScript, TxBuilder, TxContext, args, covenant_engine_flags,
-    materialize_redeem_script, state,
+    Artifact, ArtifactBundle, ArtifactValue, EntryCall, InputSigScript, TxBuilder, TxContext, args, artifact_app_alias,
+    covenant_engine_flags, materialize_redeem_script, state,
 };
 use kaspa_addresses::{Address, Prefix};
 use kaspa_consensus_core::{
@@ -18,7 +18,13 @@ use kaspa_txscript::{extract_script_pub_key_address, pay_to_script_hash_signatur
 use serde::{Deserialize, Serialize};
 use silverscript_abi::encode_entry_sig_script;
 
-use crate::{Result, Word, kcc20::Token, vm::commit_storage_mass};
+use crate::{
+    Result, Word,
+    genesis::verify_singleton_genesis,
+    kcc20::Token,
+    spend::{Endpoint, Spend},
+    vm::commit_storage_mass,
+};
 
 /// The account actor. Its app is the primary one of every kit.
 pub const ACCOUNT: &str = "Account";
@@ -86,10 +92,12 @@ impl Framework {
     /// the framework is compiled with it.
     pub fn kit_holding<'a>(&'a self, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
         let mut bundle = ArtifactBundle::new(&self.account)?.with_artifact(&self.asset)?;
+        let mut apps = vec![&self.account, &self.asset];
         for artifact in others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)) {
             bundle = bundle.with_artifact(artifact)?;
+            apps.push(artifact);
         }
-        Ok(Kit { builder: TxBuilder::from_bundle(&bundle)?, framework: self, tokens: tokens.to_vec() })
+        Ok(Kit { builder: TxBuilder::from_bundle(&bundle)?, framework: self, apps, tokens: tokens.to_vec() })
     }
 
     /// Compiled size of each script with placeholder state, by name.
@@ -102,11 +110,20 @@ impl Framework {
     }
 }
 
-/// A transaction builder over the framework and the apps it was given,
-/// plus the script derivations a wallet needs.
+/// A transaction builder over the framework and the apps it was given:
+/// account types, steps, endpoints and token programs. Every library of
+/// this workspace takes the same kit. It derives the script of an output
+/// of any of its apps ([`Kit::actor_script`]), the witness that spends one
+/// ([`Kit::unlock`]) and the opening of a new lineage ([`Kit::launch`]).
+/// The types of each library call these with their own actor and state:
+/// see [`crate::Controller`].
+///
+/// The asset belongs to no type. Its script, address, witness and input
+/// depend on an account ID alone, and are here.
 pub struct Kit<'a> {
     builder: TxBuilder<'a>,
     framework: &'a Framework,
+    apps: Vec<&'a Artifact>,
     tokens: Vec<&'a Token>,
 }
 
@@ -131,7 +148,7 @@ impl AccountState {
         Self { controller: controller.as_bytes() }
     }
 
-    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+    pub(crate) fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { controller: self.controller }
     }
 
@@ -167,6 +184,28 @@ impl Coin {
                 output.covenant.map(|binding| binding.covenant_id),
             ),
         })
+    }
+
+    /// Output `index` of `tx`, if it continues the covenant `id`. `what`
+    /// names the covenant in errors.
+    pub fn continued(tx: &Transaction, index: usize, id: Hash, what: &str) -> Result<Self> {
+        let coin = Self::from_output(tx, index as u32)?;
+        if coin.utxo.covenant_id != Some(id) {
+            return Err(format!("output {index} does not continue this {what}").into());
+        }
+        Ok(coin)
+    }
+
+    /// Whether this is a live output of the covenant `id` under `script`.
+    /// The code of a controller asks this of its own output.
+    pub fn check_live(&self, id: Hash, script: &ScriptPublicKey, what: &str) -> Result<()> {
+        if self.utxo.covenant_id != Some(id) || id == Hash::default() {
+            return Err(format!("{what} UTXO does not carry the stated covenant ID").into());
+        }
+        if self.utxo.script_public_key != *script {
+            return Err(format!("{what} UTXO does not hold its script with the stated state").into());
+        }
+        Ok(())
     }
 }
 
@@ -258,7 +297,7 @@ impl Step {
     /// The step's output after a transaction that spent it at input
     /// `index`.
     pub fn successor(&self, tx: &Transaction, index: usize) -> Result<Coin> {
-        continued(tx, index, self.id, "step")
+        Coin::continued(tx, index, self.id, "step")
     }
 
     /// Whether `tx`, which spends `entries` in input order, lays the step
@@ -295,64 +334,6 @@ fn check_entries(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
     Ok(())
 }
 
-/// Where each of `accounts` stands in `tx`, which spends `entries` in
-/// input order, checked against the account's script before anything is
-/// signed: each account is one input, the input right after it carries
-/// the covenant ID it names, and its successor stands at the output with
-/// its own index. The script refuses the rest anyway. Checking here gives
-/// a reason instead of a failed execution.
-///
-/// Refused as well: two of `accounts` that name one controller. A
-/// controller is one input, and it stands right after one account only,
-/// so the scripts refuse that transaction in every order of its inputs.
-pub fn check_paired(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account]) -> Result<Vec<usize>> {
-    check_entries(tx, entries)?;
-    for (at, account) in accounts.iter().enumerate() {
-        if accounts[..at].iter().any(|other| other.state.controller == account.state.controller) {
-            return Err("two accounts in one transaction name one controller".into());
-        }
-    }
-    let mut indexes = Vec::with_capacity(accounts.len());
-    for account in accounts {
-        let mut spent = tx.inputs.iter().enumerate().filter(|(_, input)| input.previous_outpoint == account.coin.outpoint);
-        let index = match (spent.next(), spent.next()) {
-            (Some((index, _)), None) => index,
-            (None, _) => return Err("the account is not an input of this transaction".into()),
-            (Some(_), Some(_)) => return Err("the account is spent twice".into()),
-        };
-        let named = Hash::from_bytes(account.state.controller);
-        if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(named) {
-            return Err(format!("the input right after the account at input {index} is not the controller it names").into());
-        }
-        if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, account.id)) {
-            return Err(format!("the account at input {index} does not come back at output {index}").into());
-        }
-        indexes.push(index);
-    }
-    Ok(indexes)
-}
-
-/// Whether `coin` is a live output of the covenant `id` under `script`.
-/// The code of a controller asks this of its own output.
-pub fn check_live(coin: &Coin, id: Hash, script: &ScriptPublicKey, what: &str) -> Result<()> {
-    if coin.utxo.covenant_id != Some(id) || id == Hash::default() {
-        return Err(format!("{what} UTXO does not carry the stated covenant ID").into());
-    }
-    if coin.utxo.script_public_key != *script {
-        return Err(format!("{what} UTXO does not hold its script with the stated state").into());
-    }
-    Ok(())
-}
-
-/// Output `index` of `tx`, if it continues the covenant `id`.
-pub fn continued(tx: &Transaction, index: usize, id: Hash, what: &str) -> Result<Coin> {
-    let coin = Coin::from_output(tx, index as u32)?;
-    if coin.utxo.covenant_id != Some(id) {
-        return Err(format!("output {index} does not continue this {what}").into());
-    }
-    Ok(coin)
-}
-
 /// The live output of one account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -368,7 +349,9 @@ pub struct Account {
 ///
 /// This is the direct form of what [`TxBuilder`] builds for an actor input.
 /// It lets a caller construct transactions the runtime would refuse to
-/// build, which is what a test of a refusal needs.
+/// build, which is what a test of a refusal needs. [`Kit::unlock`] is the
+/// same for an actor of a kit's apps. This one takes any compiled app,
+/// which is somebody else's type, so it stays a function.
 pub fn entry_witness(
     artifact: &Artifact,
     contract: &str,
@@ -399,14 +382,39 @@ impl Kit<'_> {
         Ok(self.builder.genesis_output(actor, state, 1)?.script_public_key)
     }
 
-    /// The P2SH script of an account holding `state`.
-    pub fn account_script(&self, state: &AccountState) -> Result<ScriptPublicKey> {
-        self.actor_script(ACCOUNT, state.artifact())
+    /// The signature script that spends an output of `actor` holding
+    /// `state` through `entry` with `args`: [`entry_witness`] with the
+    /// actor's app, which must be one of this kit's. `actor` is qualified
+    /// by its app unless it is the account.
+    pub fn unlock(&self, actor: &str, state: BTreeMap<String, ArtifactValue>, entry: &str, args: &[ArtifactValue]) -> Result<Vec<u8>> {
+        let (app, contract) = actor.split_once("::").unwrap_or(("", actor));
+        let artifact = match app {
+            "" => &self.framework.account,
+            app => self
+                .apps
+                .iter()
+                .copied()
+                .find(|artifact| artifact_app_alias(&artifact.app) == app && artifact.sil_abi.contracts.contains_key(contract))
+                .ok_or_else(|| format!("no app of this kit holds {actor}"))?,
+        };
+        entry_witness(artifact, contract, state, entry, args)
     }
 
     /// The account's receive script. Pay it with an ordinary unbound output.
     pub fn asset_script(&self, account_id: Hash) -> Result<ScriptPublicKey> {
         self.actor_script(ASSET, state! { account_id: account_id.as_bytes() })
+    }
+
+    /// The script hash inside the account's receive address: what a KCC-2
+    /// `p2sh/v1` authority value holds for it.
+    pub fn address_commitment(&self, account_id: Hash) -> Result<Word> {
+        let script = self.asset_script(account_id)?;
+        let program = script.script();
+        // Version 0, then: OP_BLAKE2B, push 32 bytes, the hash, OP_EQUAL.
+        if script.version() != 0 || program.len() != 35 || program[..2] != [0xaa, 0x20] || program[34] != 0x87 {
+            return Err("the account's receive script is not a pay-to-script-hash script".into());
+        }
+        Ok(program[2..34].try_into()?)
     }
 
     /// The account's receive address: the address of [`Kit::asset_script`].
@@ -416,13 +424,6 @@ impl Kit<'_> {
     /// is a hash, so the ID cannot be read back from it.
     pub fn asset_address(&self, account_id: Hash, prefix: Prefix) -> Result<Address> {
         Ok(extract_script_pub_key_address(&self.asset_script(account_id)?, prefix)?)
-    }
-
-    /// The signature script that spends an account holding `state` and
-    /// leaves it naming `next_controller`. It holds no secret: the account
-    /// only looks for the output it names.
-    pub fn account_unlock(&self, state: &AccountState, next_controller: Word) -> Result<Vec<u8>> {
-        entry_witness(&self.framework.account, ACCOUNT, state.artifact(), "use", &[ArtifactValue::Bytes(next_controller.to_vec())])
     }
 
     /// The signature script that spends an asset of `account_id`. It holds
@@ -486,12 +487,27 @@ impl Kit<'_> {
         commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo))?;
         Ok(tx)
     }
+}
 
-    /// Fund a new account that names a controller already open. Open and
-    /// verify the controller first: the account needs its covenant ID, and
-    /// is exactly as sound as the output behind it.
-    pub fn account_genesis(
-        &self,
+impl Account {
+    /// The P2SH script of an account holding `state`.
+    pub fn script(kit: &Kit<'_>, state: &AccountState) -> Result<ScriptPublicKey> {
+        kit.actor_script(ACCOUNT, state.artifact())
+    }
+
+    /// The signature script that spends an account holding `state` and
+    /// leaves it naming `next_controller`. It holds no secret: the account
+    /// only looks for the output it names.
+    pub fn unlock(kit: &Kit<'_>, state: &AccountState, next_controller: Word) -> Result<Vec<u8>> {
+        kit.unlock(ACCOUNT, state.artifact(), "use", &[ArtifactValue::Bytes(next_controller.to_vec())])
+    }
+
+    /// Fund a new account that names a controller already open: `funding`
+    /// is input 0 and authorizes it, and it is output 0. `change` outputs
+    /// follow it. Open and verify the controller first: the account needs
+    /// its covenant ID, and is exactly as sound as the output behind it.
+    pub fn genesis(
+        kit: &Kit<'_>,
         funding: &Coin,
         unlock: InputSigScript<'_>,
         initial: &AccountState,
@@ -499,21 +515,83 @@ impl Kit<'_> {
         change: &[Output],
     ) -> Result<Transaction> {
         initial.check()?;
-        self.launch(funding, unlock, ACCOUNT, initial.artifact(), reserve, change)
+        kit.launch(funding, unlock, ACCOUNT, initial.artifact(), reserve, change)
     }
-}
 
-impl Account {
+    /// Verify the singleton account in an accepted funding transaction and
+    /// return it with its account ID.
+    ///
+    /// The output must hold the account script with `state`. Verify the
+    /// controller it names first, with its type's own check: an account is
+    /// exactly as sound as the output it names.
+    ///
+    /// The caller must separately establish that the transaction was
+    /// accepted on the intended network, and must pin the returned account
+    /// ID. Anyone can fund another genuine account that names the same
+    /// controller.
+    pub fn verify_genesis(tx: &Transaction, kit: &Kit<'_>, state: &AccountState) -> Result<Account> {
+        state.check()?;
+        let (id, coin) = verify_singleton_genesis(tx, &Self::script(kit, state)?, "account")?;
+        Ok(Account { id, coin, state: *state })
+    }
+
     /// Whether this is the live account output it claims to be.
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
         let utxo = &self.coin.utxo;
         if utxo.covenant_id != Some(self.id) || self.id == Hash::default() {
             return Err("account UTXO does not carry the account ID".into());
         }
-        if utxo.script_public_key != kit.account_script(&self.state)? {
+        if utxo.script_public_key != Self::script(kit, &self.state)? {
             return Err("account UTXO does not hold the stated controller".into());
         }
         Ok(())
+    }
+
+    /// Whether the account stands at input `index` of `tx`. A controller
+    /// whose witness says where its account stands, as the
+    /// one-time-signature controller's does, needs this to hold.
+    pub fn check_input(&self, tx: &Transaction, index: usize) -> Result<()> {
+        if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
+            return Err(format!("the witness points at input {index}, and the account it acts for is not there").into());
+        }
+        Ok(())
+    }
+
+    /// Where each of `accounts` stands in `tx`, which spends `entries` in
+    /// input order, checked against the account's script before anything is
+    /// signed: each account is one input, the input right after it carries
+    /// the covenant ID it names, and its successor stands at the output with
+    /// its own index. The script refuses the rest anyway. Checking here gives
+    /// a reason instead of a failed execution.
+    ///
+    /// Refused as well: two of `accounts` that name one controller. A
+    /// controller is one input, and it stands right after one account only,
+    /// so the scripts refuse that transaction in every order of its inputs.
+    pub fn check_paired(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account]) -> Result<Vec<usize>> {
+        check_entries(tx, entries)?;
+        for (at, account) in accounts.iter().enumerate() {
+            if accounts[..at].iter().any(|other| other.state.controller == account.state.controller) {
+                return Err("two accounts in one transaction name one controller".into());
+            }
+        }
+        let mut indexes = Vec::with_capacity(accounts.len());
+        for account in accounts {
+            let mut spent = tx.inputs.iter().enumerate().filter(|(_, input)| input.previous_outpoint == account.coin.outpoint);
+            let index = match (spent.next(), spent.next()) {
+                (Some((index, _)), None) => index,
+                (None, _) => return Err("the account is not an input of this transaction".into()),
+                (Some(_), Some(_)) => return Err("the account is spent twice".into()),
+            };
+            let named = Hash::from_bytes(account.state.controller);
+            if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(named) {
+                return Err(format!("the input right after the account at input {index} is not the controller it names").into());
+            }
+            if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, account.id)) {
+                return Err(format!("the account at input {index} does not come back at output {index}").into());
+            }
+            indexes.push(index);
+        }
+        Ok(indexes)
     }
 
     /// The state the account holds after a transaction that points it at
@@ -539,7 +617,7 @@ impl Account {
     /// holding `next`, as output `index`. Refused unless `context` holds
     /// `index` inputs and `index` outputs already. The caller appends the
     /// controller the account names right after it, as input `index + 1`;
-    /// [`check_paired`] checks the finished transaction.
+    /// [`Account::check_paired`] checks the finished transaction.
     pub fn enter<'a>(&self, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
         if context.inputs.len() != index || context.outputs.len() != index {
             return Err(format!(
@@ -562,31 +640,27 @@ impl Account {
         )
     }
 
-    /// The account's successor as output 0, as a controller that signs
-    /// outputs commits to it.
-    pub fn created(&self, kit: &Kit<'_>, next: &AccountState) -> Result<Output> {
-        self.created_at(kit, next, ACCOUNT_OUTPUT)
-    }
-
-    /// The account's successor for an account spent at input `index`: the
-    /// output with the same index.
-    pub fn created_at(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output> {
+    /// The account's successor for an account spent at input `index`, the
+    /// output with the same index, as a controller that signs outputs
+    /// commits to it.
+    pub fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output> {
         Ok(Output {
             value: self.coin.utxo.amount,
-            script: kit.account_script(next)?,
+            script: Self::script(kit, next)?,
             covenant: Some(CovenantBinding::new(index as u16, self.id)),
         })
     }
 
-    /// The account after a transaction that spent it at input 0 and leaves
-    /// it holding `next`.
-    pub fn successor(&self, next: &AccountState, tx: &Transaction) -> Result<Account> {
-        self.successor_at(next, tx, ACCOUNT_OUTPUT)
-    }
-
     /// The account after a transaction that spent it at input `index` and
     /// leaves it holding `next`: its successor is output `index`.
-    pub fn successor_at(&self, next: &AccountState, tx: &Transaction, index: usize) -> Result<Account> {
-        Ok(Account { id: self.id, coin: continued(tx, index, self.id, "account")?, state: *next })
+    pub fn successor(&self, next: &AccountState, tx: &Transaction, index: usize) -> Result<Account> {
+        Ok(Account { id: self.id, coin: Coin::continued(tx, index, self.id, "account")?, state: *next })
+    }
+
+    /// Start a spend of this account that `signer` signs and leaves
+    /// holding `next`: the builder [`Spend`]. With nothing more it pays
+    /// nothing and changes nothing but the signer.
+    pub fn spend<E: Endpoint>(&self, signer: E, next: E::State) -> Spend<E> {
+        Spend::new(self.clone(), signer, next)
     }
 }

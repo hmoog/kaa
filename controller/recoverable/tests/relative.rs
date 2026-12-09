@@ -36,13 +36,9 @@ use std::sync::OnceLock;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::{Account, AccountState, Framework, Word, check_paired, framework::entry_witness};
-use kaa_controller_ots::{
-    OtsController, OtsKit, OtsState, Signature, SpendMessage,
-    message::{helper_signature, signing_hash},
-    verify_ots_controller_genesis,
-};
-use kaa_controller_recoverable::{Recoverable, RecoverableKit, Scripts};
+use kaa_account::{Account, AccountState, Coin, Controller, Framework, Word, framework::entry_witness, spend::signing_hash};
+use kaa_controller_ots::{Kit, OtsController, OtsState, Signature, SpendMessage, message::helper_signature};
+use kaa_controller_recoverable::{Recoverable, Scripts};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -135,8 +131,8 @@ fn copies() -> &'static Copies {
 /// recoverable controller of `recoverable` and the shipped
 /// one-time-signature controller.
 struct Kits {
-    rec: RecoverableKit<'static>,
-    ots: OtsKit<'static>,
+    rec: Kit<'static>,
+    ots: Kit<'static>,
     /// Whether the recoverable controller is the copy with an index in
     /// the witness of its spend path.
     indexed: bool,
@@ -150,7 +146,7 @@ fn kits_with(recoverable: &'static Scripts, indexed: bool) -> Kits {
     let copies = copies();
     let ots = keys::ots_scripts();
     Kits {
-        rec: recoverable.kit(&copies.framework, &[ots.app(), open_type()]).unwrap(),
+        rec: recoverable.kit(&copies.framework, &[ots.apps(), vec![open_type()]].concat()).unwrap(),
         ots: ots.kit(&copies.framework, &recoverable.apps()).unwrap(),
         indexed,
     }
@@ -184,8 +180,8 @@ impl Signer {
     fn open(kits: &Kits, tag: u8) -> Self {
         let chain = Chain::new(tag, 3);
         let state = OtsState { guard: chain.head() };
-        let tx = kits.ots.ots_controller_genesis(&funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-        Self { controller: verify_ots_controller_genesis(&tx, &kits.ots, &state).unwrap(), chain, used: 0 }
+        let tx = OtsController::genesis(&kits.ots, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+        Self { controller: OtsController::verify_genesis(&tx, &kits.ots, &state).unwrap(), chain, used: 0 }
     }
 
     fn id(&self) -> Hash {
@@ -203,7 +199,7 @@ impl Signer {
 
     /// The successor, one key on, admitted by input `index`.
     fn output(&self, kits: &Kits, index: usize) -> TransactionOutput {
-        let script = kits.ots.ots_controller_script(&OtsState { guard: self.previous() }).unwrap();
+        let script = OtsController::script(&kits.ots, &OtsState { guard: self.previous() }).unwrap();
         back(&self.controller.coin, script, self.id(), index)
     }
 
@@ -256,7 +252,7 @@ impl Signer {
 
 /// The account coming back holding `state`, admitted by input `index`.
 fn account_back(kits: &Kits, account: &Account, state: &AccountState, index: usize) -> TransactionOutput {
-    back(&account.coin, kits.rec.account_script(state).unwrap(), account.id, index)
+    back(&account.coin, Account::script(&kits.rec, state).unwrap(), account.id, index)
 }
 
 /// The account as it is.
@@ -382,8 +378,8 @@ fn in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_i
     let (tx, entries) = scene.signed(moved, 2, 1);
     assert_accepted(&tx, &entries);
     let account = account_after(&scene.account, theirs.id(), &tx, 1);
-    let named = kits.rec.account_script(&AccountState::naming(theirs.id())).unwrap();
-    assert_eq!(kaa_account::continued(&tx, 1, scene.account.id, "account").unwrap().utxo.script_public_key, named);
+    let named = Account::script(&kits.rec, &AccountState::naming(theirs.id())).unwrap();
+    assert_eq!(Coin::continued(&tx, 1, scene.account.id, "account").unwrap().utxo.script_public_key, named);
     assert_eq!(tx.outputs[0].script_public_key, scene.controller.coin.utxo.script_public_key);
 
     // Anything else at input 0 that comes back with its script does as
@@ -495,7 +491,7 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
     let ots = keys::ots_scripts();
     let pinned = &copies().pinned_at_zero;
     let kits = Kits {
-        rec: pinned.kit(framework(), &[ots.app(), open_type()]).unwrap(),
+        rec: pinned.kit(framework(), &[ots.apps(), vec![open_type()]].concat()).unwrap(),
         ots: ots.kit(framework(), &pinned.apps()).unwrap(),
         indexed: false,
     };
@@ -539,7 +535,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let moved = |at: usize| {
         (
             Extra::account(kit, &account, theirs.id().as_bytes()),
-            back(&account.coin, kit.account_script(&AccountState::naming(theirs.id())).unwrap(), account.id, at),
+            back(&account.coin, Account::script(kit, &AccountState::naming(theirs.id())).unwrap(), account.id, at),
         )
     };
     let kept = |at: usize| (Extra::spending(kit, &controller), recoverable_output(kit, &controller, &controller.state, at));
@@ -559,20 +555,20 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     // The recoverable controller at input 0 and the account at input 1:
     // the account refuses, because input 2 is not its controller.
     let (tx, entries) = run(vec![kept(0), moved(1), spending.by_hand(&kits, 2), paid()], 2, 1, &[1]);
-    let refusal = check_paired(&tx, &entries, &[&account]).unwrap_err().to_string();
+    let refusal = Account::check_paired(&tx, &entries, &[&account]).unwrap_err().to_string();
     assert_eq!(refusal, "the input right after the account at input 1 is not the controller it names");
     // A coin at input 0, the account at input 1 and the recoverable
     // controller right after it: the controller holds input 1, and
     // refuses.
     let (coin, change) = payer();
     let (tx, entries) = run(vec![(coin, change), moved(1), kept(2), spending.by_hand(&kits, 3), paid()], 3, 1, &[2]);
-    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
+    assert_eq!(Account::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
     held(&tx, &entries, 2);
     // The account at input 0, the controller right after it and a coin
     // behind them: the controller holds input 0, and refuses.
     let (coin, change) = payer();
     let (tx, entries) = run(vec![moved(0), kept(1), (coin, change), spending.by_hand(&kits, 3), paid()], 3, 0, &[1]);
-    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), [0]);
+    assert_eq!(Account::check_paired(&tx, &entries, &[&account]).unwrap(), [0]);
     held(&tx, &entries, 1);
 }
 

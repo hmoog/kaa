@@ -13,7 +13,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Coin, Output, Word};
-use kaa_controller_schnorr::{SchnorrState, Spend};
+use kaa_controller_schnorr::{Controller, SchnorrState, Spend};
 use kaspa_consensus_core::tx::Transaction;
 use kaspa_txscript_errors::TxScriptError;
 
@@ -24,7 +24,14 @@ fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
     let rest = Output::unbound(change.utxo.amount - KAS - FEE, scene.kit.asset_script(account.id).unwrap());
-    Spend { account, signer, next_key, outputs: vec![paid_out(KAS), rest], assets: vec![change], ..plan.clone() }
+    Spend {
+        account,
+        signer,
+        next: SchnorrState { key: next_key },
+        outputs: vec![paid_out(KAS), rest],
+        assets: vec![change],
+        ..plan.clone()
+    }
 }
 
 #[test]
@@ -107,7 +114,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     let old = second.sign(kit, &scene.owner).unwrap();
     assert!(second.assemble(kit, &old).is_err());
     let mut tx = paid.clone();
-    put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next_key);
+    put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next.key);
     assert_refused_by(&tx, &second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -129,7 +136,7 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
     let fresh = second.sign(kit, &scene.owner).unwrap();
     let paid = second.prove(kit, &fresh).unwrap();
     let mut replayed = paid.clone();
-    put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next_key);
+    put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next.key);
     assert_refused_by(&replayed, &second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -158,7 +165,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let account = &second.account;
     put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
     for signer in [&scene.owner, &key(0x4a)] {
-        sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next_key);
+        sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
         assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
         assert_passes(&tx, &entries, AT_ACCOUNT);
     }

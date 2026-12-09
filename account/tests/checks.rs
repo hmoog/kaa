@@ -2,7 +2,7 @@
 //!
 //! The account's script refuses a layout that does not pair it with its
 //! controller. The library checks the same before a signer uses a key,
-//! and gives a reason instead of a failed execution: [`check_paired`] for
+//! and gives a reason instead of a failed execution: [`Account::check_paired`] for
 //! a finished transaction, [`Account::enter`] for the place an account is
 //! appended at, and [`Step::check_laid_in`] for a step that asks the
 //! input before it to come back as it was. Each layout the library
@@ -15,7 +15,7 @@ mod common;
 
 use argent_runtime::TxContext;
 use common::*;
-use kaa_account::{Account, AccountState, Step, check_paired};
+use kaa_account::{Account, AccountState, Step};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 fn coin(tag: u8) -> Extra {
@@ -27,7 +27,7 @@ fn change() -> TransactionOutput {
 }
 
 fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account], reason: &str) {
-    let error = check_paired(tx, entries, accounts).unwrap_err().to_string();
+    let error = Account::check_paired(tx, entries, accounts).unwrap_err().to_string();
     assert!(error.contains(reason), "{error}");
 }
 
@@ -43,7 +43,7 @@ fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
     // finds it at input 1, and the scripts accept.
     let (tx, entries) =
         raw(&[coin(0x92), me(), at(Extra::controller(&controller))], &[change(), kept(1), controller_output(&kit, &controller, 2)]);
-    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Account::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
     assert_accepted(&tx, &entries);
 
     // A coin between the account and its controller.
@@ -111,7 +111,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
             controller_output(&kit, &own, 3),
         ],
     );
-    assert_eq!(check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
+    assert_eq!(Account::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
     assert_accepted(&tx, &entries);
 }
 

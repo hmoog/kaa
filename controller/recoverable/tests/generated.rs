@@ -115,7 +115,10 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
 
     // Two apps, not one app under two names, and the library qualifies
     // each actor by its own app.
-    assert_eq!(scripts.apps().map(|artifact| artifact.app.as_str()), ["KaaControllerRecoverable", "KaaControllerClosed"]);
+    assert_eq!(
+        scripts.apps().iter().map(|artifact| artifact.app.as_str()).collect::<Vec<_>>(),
+        ["KaaControllerRecoverable", "KaaControllerClosed"]
+    );
     assert_eq!(RECOVERABLE, "kaa_controller_recoverable::Recoverable");
     assert_eq!(CLOSED, "kaa_controller_closed::Closed");
 

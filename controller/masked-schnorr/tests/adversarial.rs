@@ -16,7 +16,8 @@
 mod common;
 
 use common::*;
-use kaa_controller_masked_schnorr::{AccountState, Word, signing_hash};
+use kaa_account::spend::signing_hash;
+use kaa_controller_masked_schnorr::{Account, AccountState, Word};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -132,7 +133,7 @@ fn the_successors_cannot_be_changed() {
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
     let moved = AccountState::naming(elsewhere.id);
     let bent = paid.bent(|tx| {
-        tx.inputs[AT_ACCOUNT].signature_script = scene.kit.account_unlock(&scene.account.state, moved.controller).unwrap();
+        tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(&scene.kit, &scene.account.state, moved.controller).unwrap();
         tx.outputs[AT_ACCOUNT] = account_output(&scene.kit, &scene.account, &moved);
     });
     assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);
@@ -216,7 +217,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let asset = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
     let plan = plan(&second, &scene.signer, scene.next, vec![asset], vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = scene.kit.account_unlock(&second.state, second.state.controller).unwrap();
+    tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(&scene.kit, &second.state, second.state.controller).unwrap();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script = scene.kit.asset_unlock(second.id).unwrap();
     tx.finalize();
@@ -242,7 +243,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let asset = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
     let plan = plan(&account, &twin, scene.next, vec![asset], vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = scene.kit.account_unlock(&account.state, account.state.controller).unwrap();
+    tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(&scene.kit, &account.state, account.state.controller).unwrap();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script = scene.kit.asset_unlock(account.id).unwrap();
     tx.finalize();

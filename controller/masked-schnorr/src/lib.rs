@@ -20,9 +20,10 @@
 //! account and this one as a path of [`Step`](kaa_account::Step)s, which
 //! the crate of each makes.
 //!
-//! This crate holds the script, the commitment, the signing hash and the
-//! signature, and the assembly of a transaction. Keys come from the
-//! caller. It fetches nothing and stores nothing.
+//! This crate holds the script, the commitment and the signature, and what
+//! this controller adds to kaa-account's spend builder
+//! ([`kaa_account::Endpoint`] and [`kaa_account::Signer`]). Keys come from
+//! the caller. It fetches nothing and stores nothing.
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.
 
@@ -30,10 +31,7 @@ pub mod scripts;
 pub mod signing;
 pub mod spend;
 
-pub use kaa_account::{Account, AccountState, Coin, Output, Result, Step, Word};
-pub use scripts::{
-    MASKED_SCHNORR_CONTROLLER, MaskedSchnorrController, MaskedSchnorrKit, MaskedSchnorrState, SOURCES, Scripts,
-    verify_controller_genesis,
-};
-pub use signing::{KEY_TAG, SigningError, commitment, public_key, sign, signing_hash};
+pub use kaa_account::{Account, AccountState, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
+pub use scripts::{MASKED_SCHNORR_CONTROLLER, MaskedSchnorrController, MaskedSchnorrState, SOURCES, Scripts};
+pub use signing::{KEY_TAG, MaskedSignature, SigningError, commitment, public_key};
 pub use spend::Spend;

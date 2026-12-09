@@ -1,18 +1,15 @@
 //! The script of this package, compiled, its output, its witness and how
-//! it is opened.
+//! it is opened: [`MaskedSchnorrController`] implements kaa-account's
+//! `Controller`.
 
 use std::{collections::BTreeMap, path::Path};
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_account::{
-    Account, Coin, Framework, Kit, Output, Result, Word, check_live, continued, framework::entry_witness,
-    genesis::verify_singleton_genesis,
-};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{ScriptPublicKey, Transaction},
-};
+use argent_runtime::{Artifact, ArtifactValue, state};
+use kaa_account::{Coin, Controller, Framework, Kit, Result, Word, kcc20::Token};
+use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
+
+use crate::signing::MaskedSignature;
 
 /// The actor, qualified by its app.
 pub const MASKED_SCHNORR_CONTROLLER: &str = "kaa_controller_masked_schnorr::MaskedSchnorrController";
@@ -58,36 +55,29 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The app, for a kit that somebody else assembles.
-    pub fn app(&self) -> &Artifact {
-        &self.masked
+    /// The apps of this package, for a kit that somebody else assembles.
+    pub fn apps(&self) -> Vec<&Artifact> {
+        vec![&self.masked]
     }
 
     /// A kit over the framework, this script and the given apps: the
     /// controllers that stand between an account and this one, and
     /// whatever else a transaction of the account may contain.
-    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<MaskedSchnorrKit<'a>> {
-        let mut apps = vec![&self.masked];
+    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
+        self.kit_holding(framework, others, &[])
+    }
+
+    /// As [`Scripts::kit`], for a wallet that also moves tokens of these
+    /// KCC-20 programs.
+    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
+        let mut apps = self.apps();
         apps.extend_from_slice(others);
-        Ok(MaskedSchnorrKit { kit: framework.kit(&apps)?, scripts: self })
+        framework.kit_holding(&apps, tokens)
     }
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
         Ok(self.masked.sil_abi.contracts.get(CONTRACT).ok_or("missing MaskedSchnorrController contract")?.compiled.bytecode.len())
-    }
-}
-
-/// The framework's kit with this script in it.
-pub struct MaskedSchnorrKit<'a> {
-    kit: Kit<'a>,
-    scripts: &'a Scripts,
-}
-
-impl<'a> std::ops::Deref for MaskedSchnorrKit<'a> {
-    type Target = Kit<'a>;
-    fn deref(&self) -> &Self::Target {
-        &self.kit
     }
 }
 
@@ -127,93 +117,48 @@ pub struct MaskedSchnorrController {
     pub state: MaskedSchnorrState,
 }
 
-impl MaskedSchnorrController {
-    /// Whether this is the live output it claims to be.
-    pub fn check(&self, kit: &MaskedSchnorrKit<'_>) -> Result<()> {
-        check_live(&self.coin, self.id, &kit.controller_script(&self.state)?, "masked Schnorr controller")
+impl Controller for MaskedSchnorrController {
+    type State = MaskedSchnorrState;
+    const ACTOR: &'static str = MASKED_SCHNORR_CONTROLLER;
+    const WHAT: &'static str = "masked Schnorr controller";
+
+    fn new(id: Hash, coin: Coin, state: MaskedSchnorrState) -> Self {
+        Self { id, coin, state }
     }
 
-    /// As [`MaskedSchnorrController::check`], and whether `account` names
-    /// it.
-    pub fn check_named_by(&self, kit: &MaskedSchnorrKit<'_>, account: &Account) -> Result<()> {
-        self.check(kit)?;
-        if account.state.controller != self.id.as_bytes() {
-            return Err("the account does not name this controller".into());
-        }
-        Ok(())
+    fn id(&self) -> Hash {
+        self.id
     }
 
-    /// The controller after a transaction that spent it at input `index`
-    /// and leaves it holding `next`. Its script puts the successor at the
-    /// output of the same index.
-    pub fn successor(&self, next: &MaskedSchnorrState, tx: &Transaction, index: usize) -> Result<MaskedSchnorrController> {
-        Ok(MaskedSchnorrController { id: self.id, coin: continued(tx, index, self.id, "masked Schnorr controller")?, state: *next })
+    fn coin(&self) -> &Coin {
+        &self.coin
+    }
+
+    fn state(&self) -> &MaskedSchnorrState {
+        &self.state
+    }
+
+    fn artifact(state: &MaskedSchnorrState) -> BTreeMap<String, ArtifactValue> {
+        state.artifact()
     }
 }
 
-// ---------------------------------------------------------------------------
-// Script, witness and opening
-// ---------------------------------------------------------------------------
-
-impl MaskedSchnorrKit<'_> {
-    /// The P2SH script of a masked Schnorr controller holding `state`.
-    pub fn controller_script(&self, state: &MaskedSchnorrState) -> Result<ScriptPublicKey> {
-        self.actor_script(MASKED_SCHNORR_CONTROLLER, state.artifact())
-    }
-
+impl MaskedSchnorrController {
     /// The signature script that spends a controller holding `state` with
-    /// the x-only public key `key`, `signature` by it, and leaves it
-    /// holding `next`. This is the direct form of what [`crate::Spend`]
+    /// `signature`, the key it reveals and the signature by it, and leaves
+    /// it holding `next`. This is the direct form of what [`crate::Spend`]
     /// builds through the Argent runtime.
-    pub fn controller_unlock(
-        &self,
+    pub fn unlock(
+        kit: &Kit<'_>,
         state: &MaskedSchnorrState,
-        key: &Word,
-        signature: &[u8; 64],
+        signature: &MaskedSignature,
         next: &MaskedSchnorrState,
     ) -> Result<Vec<u8>> {
         let args = [
-            ArtifactValue::Bytes(key.to_vec()),
-            ArtifactValue::Bytes(signature.to_vec()),
+            ArtifactValue::Bytes(signature.key.to_vec()),
+            ArtifactValue::Bytes(signature.signature.to_vec()),
             ArtifactValue::Bytes(next.commitment.to_vec()),
         ];
-        entry_witness(&self.scripts.masked, CONTRACT, state.artifact(), "authorize", &args)
+        kit.unlock(MASKED_SCHNORR_CONTROLLER, state.artifact(), "authorize", &args)
     }
-
-    /// Fund a new masked Schnorr controller. `funding` is input 0 and
-    /// authorizes the single output, which is output 0. `change` outputs
-    /// follow it.
-    ///
-    /// It names nobody. Open it before the account or the controller that
-    /// will name it, which needs its covenant ID.
-    pub fn controller_genesis(
-        &self,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &MaskedSchnorrState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction> {
-        self.launch(funding, unlock, MASKED_SCHNORR_CONTROLLER, initial.artifact(), reserve, change)
-    }
-}
-
-/// Verify the singleton masked Schnorr controller in an accepted funding
-/// transaction and return it with its covenant ID.
-///
-/// "This output is spent by the key `state` commits to" means exactly that
-/// this check passed: the lineage starts with one output, and that output
-/// holds the script with `state`. Every later output of the lineage holds
-/// the same script, because its one entry returns one successor of
-/// itself.
-///
-/// The caller must separately establish that the transaction was accepted
-/// on the intended network.
-pub fn verify_controller_genesis(
-    tx: &Transaction,
-    kit: &MaskedSchnorrKit<'_>,
-    state: &MaskedSchnorrState,
-) -> Result<MaskedSchnorrController> {
-    let (id, coin) = verify_singleton_genesis(tx, &kit.controller_script(state)?, "masked Schnorr controller")?;
-    Ok(MaskedSchnorrController { id, coin, state: *state })
 }

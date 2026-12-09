@@ -19,13 +19,11 @@ use std::path::Path;
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_account::{
     Framework, Prefix,
-    genesis::verify_account_genesis,
     vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
 };
 use kaa_controller_ots::{
-    Account, AccountState, Coin, OtsController, OtsKit, OtsState, Output, Result, Scripts, Spend, Wallet, Word,
+    Account, AccountState, Coin, Controller, Kit, OtsController, OtsState, Output, Result, Scripts, Spend, Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    verify_ots_controller_genesis,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -95,14 +93,14 @@ fn step(number: usize, title: &str) {
     println!("\n{number}. {title}");
 }
 
-fn open_ots_controller(kit: &OtsKit<'_>, tag: u8, guard: Word) -> Result<OtsController> {
+fn open_ots_controller(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<OtsController> {
     let state = OtsState { guard };
-    let tx = kit.ots_controller_genesis(&funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    verify_ots_controller_genesis(&tx, kit, &state)
+    let tx = OtsController::genesis(kit, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    OtsController::verify_genesis(&tx, kit, &state)
 }
 
 /// An ordinary payment of `value` to the account's address.
-fn deposit(kit: &OtsKit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
+fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context =
         TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(kit.asset_script(account)?, None, value);
@@ -130,7 +128,7 @@ fn key_held(amount: u64) -> TokenState {
 
 /// Launch a token of the reference program and mint 500 to the ordinary
 /// key. The minter is public: it asks nobody.
-fn mint_to_ordinary_key(kit: &OtsKit<'_>, token: &Token) -> Result<TokenCoin> {
+fn mint_to_ordinary_key(kit: &Kit<'_>, token: &Token) -> Result<TokenCoin> {
     let app = token.actor().split("::").next().unwrap_or_default();
     let (minter, seed) = (format!("{app}::PublicMint"), format!("{app}::TokenSeed"));
     let allowance = |remaining: i64| {
@@ -171,7 +169,7 @@ fn mint_to_ordinary_key(kit: &OtsKit<'_>, token: &Token) -> Result<TokenCoin> {
 }
 
 /// An ordinary KCC-20 transfer: the ordinary key signs `from` over to `to`.
-fn key_transfer(kit: &OtsKit<'_>, token: &Token, from: &TokenCoin, to: TokenState) -> Result<(Transaction, Vec<UtxoEntry>)> {
+fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let coin = funding(0xa3, KAS + FEE);
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
@@ -246,8 +244,8 @@ fn main() -> Result<()> {
 
     step(4, "Open the account that names the controller, and verify it");
     let state = AccountState::naming(signer.id);
-    let opening = kit.account_genesis(&funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    let account: Account = verify_account_genesis(&opening, &kit, signer.id)?;
+    let opening = Account::genesis(&kit, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    let account: Account = Account::verify_genesis(&opening, &kit, &AccountState::naming(signer.id))?;
     let address = kit.asset_address(account.id, Prefix::Testnet)?;
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
@@ -267,7 +265,7 @@ fn main() -> Result<()> {
         repair: false,
         signer: signer.clone(),
         next_controller: None,
-        previous: wallet.previous(signer.state.guard, None)?,
+        next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         assets: vec![first, second],
         outputs: vec![Output::unbound(120 * KAS, ordinary_script()), Output::unbound(30 * KAS - FEE, kit.asset_script(account.id)?)],
         transfers: vec![],
@@ -326,7 +324,7 @@ fn main() -> Result<()> {
         repair: false,
         signer: signer.clone(),
         next_controller: None,
-        previous: wallet.previous(signer.state.guard, None)?,
+        next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         assets: vec![change],
         outputs: vec![Output::unbound(5 * KAS, ordinary_script()), Output::unbound(back, kit.asset_script(account.id)?)],
         transfers: vec![Transfer {
@@ -362,7 +360,7 @@ fn main() -> Result<()> {
         repair: false,
         signer: signer.clone(),
         next_controller: Some(second_signer.id),
-        previous: wallet.previous(signer.state.guard, None)?,
+        next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         assets: vec![change.clone()],
         outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.asset_script(account.id)?)],
         transfers: vec![],
@@ -383,7 +381,7 @@ fn main() -> Result<()> {
             repair: false,
             signer: signer.clone(),
             next_controller: None,
-            previous,
+            next: OtsState { guard: previous },
             assets: vec![change.clone()],
             outputs: vec![
                 Output::unbound(KAS, ordinary_script()),

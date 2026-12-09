@@ -12,8 +12,7 @@
 mod common;
 
 use common::*;
-use kaa_account::Coin;
-use kaa_controller_schnorr::{sign, signing_hash};
+use kaa_account::{Coin, spend::signing_hash};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},

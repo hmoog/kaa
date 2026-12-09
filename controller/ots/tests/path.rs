@@ -37,7 +37,7 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
 use kaa_account::{Step, framework::entry_witness, genesis::verify_singleton_genesis};
-use kaa_controller_ots::{Account, Coin, OtsController, OtsKit, Spend, SpendMessage, Wallet, kcc20::Transfer};
+use kaa_controller_ots::{Account, Coin, Controller, Kit, OtsController, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
@@ -58,7 +58,7 @@ fn pass_type() -> &'static Artifact {
 
 /// A kit that also holds the fixture, as the wallet of an account behind
 /// such a controller would build it.
-fn path_kit() -> OtsKit<'static> {
+fn path_kit() -> Kit<'static> {
     scripts().kit(framework(), &[pass_type()]).unwrap()
 }
 
@@ -76,7 +76,7 @@ impl Pass {
     }
 
     /// Fund a fixture output that names `named` and return it verified.
-    fn open(kit: &OtsKit<'_>, tag: u8, named: Hash) -> Self {
+    fn open(kit: &Kit<'_>, tag: u8, named: Hash) -> Self {
         let tx = kit.launch(&funding(tag, 5, RESERVE + FEE), ordinary_unlock(), PASS, Self::state(named), RESERVE, &[]).unwrap();
         let script = kit.actor_script(PASS, Self::state(named)).unwrap();
         let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
@@ -105,7 +105,7 @@ struct Behind {
     asset: Coin,
 }
 
-fn behind(kit: &OtsKit<'_>, tag: u8, depth: u8, chain: &Chain) -> Behind {
+fn behind(kit: &Kit<'_>, tag: u8, depth: u8, chain: &Chain) -> Behind {
     let signer = open_ots_controller(kit, tag, chain.head());
     let mut named = signer.id;
     let mut passes = Vec::new();
@@ -173,7 +173,7 @@ fn the_controller_signs_from_behind_a_step_it_does_not_know() {
         path: vec![Step { coin: again, ..step.clone() }],
         repair: false,
         signer,
-        previous: chain.after(1),
+        next: OtsState { guard: chain.after(1) },
         assets: vec![],
         outputs: vec![],
         ..plan.clone()
@@ -446,11 +446,11 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
     let mut inputs = vec![
-        Extra { coin: account.coin.clone(), unlock: kit.account_unlock(&account.state, account.state.controller).unwrap() },
+        Extra { coin: account.coin.clone(), unlock: Account::unlock(&kit, &account.state, account.state.controller).unwrap() },
         Extra { coin: astray.coin.clone(), unlock: astray.step().unlock },
         Extra {
             coin: signer.coin.clone(),
-            unlock: kit.ots_controller_unlock(&signer.state, AT_ACCOUNT, previous, &signature, message.sighash).unwrap(),
+            unlock: OtsController::unlock(&kit, &signer.state, AT_ACCOUNT, previous, &signature, message.sighash).unwrap(),
         },
     ];
     inputs.extend(layout.extras.iter().cloned());

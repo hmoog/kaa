@@ -24,14 +24,11 @@ use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_account::{
-    Account, AccountState, Coin, Framework, Output, Prefix, Result, Step, Word,
-    genesis::verify_account_genesis,
+    Account, AccountState, Coin, Controller, Framework, Output, Prefix, Result, Step, Word,
     vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
 };
-use kaa_controller_ots::{self as ots, OtsController, OtsKit, OtsState, Spend, Wallet, verify_ots_controller_genesis};
-use kaa_controller_recoverable::{
-    ClosedState, Recoverable, RecoverableKit, RecoverableState, Scripts, verify_closed_genesis, verify_recoverable_genesis,
-};
+use kaa_controller_ots::{self as ots, Kit, OtsController, OtsState, Spend, Wallet};
+use kaa_controller_recoverable::{Closed, ClosedState, Recoverable, RecoverableState, Scripts};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -107,8 +104,8 @@ fn step(number: usize, title: &str) {
 /// One kit of each library over the same apps. Each library takes its
 /// own. A script is the same bytes through either.
 struct Kits<'a> {
-    rec: RecoverableKit<'a>,
-    ots: OtsKit<'a>,
+    rec: Kit<'a>,
+    ots: Kit<'a>,
 }
 
 /// A journal of one-time keys and the controller that holds its head.
@@ -123,8 +120,8 @@ impl Keys {
     fn open(kits: &Kits<'_>, work: &Path, tag: u8) -> Result<Self> {
         let journal = Wallet::create_with_master(&work.join(format!("{tag:02x}.journal")), 6, [tag; 32])?;
         let state = OtsState { guard: journal.head() };
-        let tx = kits.ots.ots_controller_genesis(&funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-        Ok(Self { signer: verify_ots_controller_genesis(&tx, &kits.ots, &state)?, journal })
+        let tx = OtsController::genesis(&kits.ots, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+        Ok(Self { signer: OtsController::verify_genesis(&tx, &kits.ots, &state)?, journal })
     }
 
     fn id(&self) -> Hash {
@@ -146,7 +143,7 @@ impl Keys {
             repair: false,
             signer: self.signer.clone(),
             next_controller: None,
-            previous: self.journal.previous(self.signer.state.guard, None)?,
+            next: OtsState { guard: self.journal.previous(self.signer.state.guard, None)? },
             assets: vec![asset.clone()],
             outputs,
             transfers: vec![],
@@ -172,8 +169,8 @@ impl Keys {
 /// already open, and return it verified.
 fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Hash) -> Result<Recoverable> {
     let state = RecoverableState { spend, recovery };
-    let tx = kits.rec.recoverable_genesis(&funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    verify_recoverable_genesis(&tx, &kits.rec, &state)
+    let tx = Recoverable::genesis(&kits.rec, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    Recoverable::verify_genesis(&tx, &kits.rec, &state)
 }
 
 /// An ordinary payment of `value` to the account's address.
@@ -218,7 +215,7 @@ fn main() -> Result<()> {
     let framework = Framework::compile(&work.join("build"))?;
     let scripts = Scripts::compile(&work.join("build"))?;
     let signing = ots::Scripts::compile(&work.join("build"))?;
-    let kits = Kits { rec: scripts.kit(&framework, &[signing.app()])?, ots: signing.kit(&framework, &scripts.apps())? };
+    let kits = Kits { rec: scripts.kit(&framework, &signing.apps())?, ots: signing.kit(&framework, &scripts.apps())? };
     for (name, bytes) in framework.script_bytes() {
         println!("   {name}: {bytes} bytes (kaa-account)");
     }
@@ -231,8 +228,8 @@ fn main() -> Result<()> {
     step(2, "An account that names a key chain directly");
     let mut first = Keys::open(&kits, work, 0x11)?;
     let state = AccountState::naming(first.id());
-    let opening = kits.rec.account_genesis(&funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    let account = verify_account_genesis(&opening, &kits.rec, first.id())?;
+    let opening = Account::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    let account = Account::verify_genesis(&opening, &kits.rec, &AccountState::naming(first.id()))?;
     let address = kits.rec.asset_address(account.id, Prefix::Testnet)?;
     println!("   key chain 1, controller ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
@@ -248,8 +245,8 @@ fn main() -> Result<()> {
     step(3, "Open three levels of recovery");
     let state = ClosedState { tag: [0x33; 32] };
     let opening =
-        kits.rec.closed_genesis(&funding(0x31, PLACEHOLDER_SOMPI + FEE), ordinary_unlock(), &state, PLACEHOLDER_SOMPI, &[])?;
-    let placeholder = verify_closed_genesis(&opening, &kits.rec, &state)?;
+        Closed::genesis(&kits.rec, &funding(0x31, PLACEHOLDER_SOMPI + FEE), ordinary_unlock(), &state, PLACEHOLDER_SOMPI, &[])?;
+    let placeholder = Closed::verify_genesis(&opening, &kits.rec, &state)?;
     let (mut second, mut third) = (Keys::open(&kits, work, 0x22)?, Keys::open(&kits, work, 0x33)?);
     let level3 = open_recoverable(&kits, 0x53, third.id(), placeholder.id)?;
     let level2 = open_recoverable(&kits, 0x52, second.id(), level3.id)?;
@@ -352,14 +349,14 @@ fn main() -> Result<()> {
     let payer = funding(0xb2, KAS);
     let inputs = [
         (&payer, vec![]),
-        (&level3.coin, kits.rec.recoverable_unlock_recovery(&level3.state, &next)?),
-        (&placeholder.coin, kits.rec.closed_unlock(&placeholder.state)?),
+        (&level3.coin, Recoverable::unlock_recovery(&kits.rec, &level3.state, &next)?),
+        (&placeholder.coin, Closed::unlock(&kits.rec, &placeholder.state)?),
     ];
     let outputs = vec![
         TransactionOutput::new(payer.utxo.amount - FEE, ordinary_script()),
         TransactionOutput::with_covenant(
             level3.coin.utxo.amount,
-            kits.rec.recoverable_script(&next)?,
+            Recoverable::script(&kits.rec, &next)?,
             Some(CovenantBinding::new(1, level3.id)),
         ),
         TransactionOutput::with_covenant(

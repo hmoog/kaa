@@ -5,8 +5,11 @@
 mod common;
 
 use common::*;
-use kaa_account::vm::{Measurement, execute};
-use kaa_controller_ots::{Coin, MessageBytes, OtsState, Spend, SpendMessage, message::fee, verify_ots_controller_genesis};
+use kaa_account::{
+    spend::fee,
+    vm::{Measurement, execute},
+};
+use kaa_controller_ots::{Coin, Controller, MessageBytes, OtsController, OtsState, Spend, SpendMessage};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, Transaction, TransactionOutput},
@@ -69,7 +72,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 }
 
 fn signature_of(
-    kit: &kaa_controller_ots::OtsKit<'_>,
+    kit: &kaa_controller_ots::Kit<'_>,
     plan: &kaa_controller_ots::Spend,
     chain: &Chain,
     index: usize,
@@ -82,15 +85,15 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let kit = kit();
     let chain = Chain::new(0x20, 2);
     let state = OtsState { guard: chain.head() };
-    let opening = kit.ots_controller_genesis(&funding(0x21, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    let signer = verify_ots_controller_genesis(&opening, &kit, &state).unwrap();
+    let opening = OtsController::genesis(&kit, &funding(0x21, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let signer = OtsController::verify_genesis(&opening, &kit, &state).unwrap();
     assert_eq!(signer.coin.utxo.covenant_id, Some(signer.id));
 
     // Another guard, or none.
-    assert!(verify_ots_controller_genesis(&opening, &kit, &OtsState { guard: chain.after(0) }).is_err());
-    assert!(verify_ots_controller_genesis(&opening, &kit, &OtsState { guard: [0; 32] }).is_err());
+    assert!(OtsController::verify_genesis(&opening, &kit, &OtsState { guard: chain.after(0) }).is_err());
+    assert!(OtsController::verify_genesis(&opening, &kit, &OtsState { guard: [0; 32] }).is_err());
     assert!(
-        kit.ots_controller_genesis(&funding(0x22, 1, RESERVE + FEE), ordinary_unlock(), &OtsState { guard: [0; 32] }, RESERVE, &[])
+        OtsController::genesis(&kit, &funding(0x22, 1, RESERVE + FEE), ordinary_unlock(), &OtsState { guard: [0; 32] }, RESERVE, &[])
             .is_err()
     );
 
@@ -100,14 +103,14 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let mut twins = opening.clone();
     twins.outputs.push(twins.outputs[0].clone());
     twins.finalize();
-    assert!(verify_ots_controller_genesis(&twins, &kit, &state).is_err());
+    assert!(OtsController::verify_genesis(&twins, &kit, &state).is_err());
 
     // The engine itself accepts an opening of two outputs under one ID,
     // and the script fixes no input, so both can stand in one transaction,
     // each at its own index. It is why the library opens and accepts one
     // output only.
     let fund = funding(0x23, 7, 2 * RESERVE + FEE);
-    let script = kit.ots_controller_script(&state).unwrap();
+    let script = OtsController::script(&kit, &state).unwrap();
     let mut created = vec![TransactionOutput::new(RESERVE, script.clone()), TransactionOutput::new(RESERVE, script)];
     let id = covenant_id(fund.outpoint, created.iter().enumerate().map(|(index, output)| (index as u32, output)));
     for output in &mut created {
@@ -115,10 +118,10 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     }
     let (opening, entries) = raw(&[Extra::ordinary(fund)], &created, &[], 0);
     assert_accepted(&opening, &entries);
-    assert!(verify_ots_controller_genesis(&opening, &kit, &state).is_err());
+    assert!(OtsController::verify_genesis(&opening, &kit, &state).is_err());
 
     let previous = chain.after(0);
-    let next = kit.ots_controller_script(&OtsState { guard: previous }).unwrap();
+    let next = OtsController::script(&kit, &OtsState { guard: previous }).unwrap();
     let inputs = [0, 1].map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
     let outputs = [0, 1].map(|index| TransactionOutput::with_covenant(RESERVE, next.clone(), Some(CovenantBinding::new(index, id))));
     let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
@@ -128,7 +131,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         let m = sighash(tx, &entries, at);
         let message =
             SpendMessage { controller_id: id.as_bytes(), account_id: id.as_bytes(), guard: state.guard, previous, sighash: m };
-        kit.ots_controller_unlock(&state, 0, previous, &chain.key(0).sign_v2(&message.bytes().unwrap()), m).unwrap()
+        OtsController::unlock(&kit, &state, 0, previous, &chain.key(0).sign_v2(&message.bytes().unwrap()), m).unwrap()
     };
     // One signature does not spend both: the signing hash names the input
     // it is made for, so input 1 has another `m` than input 0.
@@ -286,7 +289,7 @@ fn a_lock_time_is_signed_and_carried() {
     let asset = deposit(&kit, account.id, 0x52, 4 * KAS);
     let mut plan = spend(&account, &signer, chain.after(0), vec![asset], vec![pay(4 * KAS - FEE)]);
     plan.lock_time = 1_234_567;
-    let without = spend(&plan.account, &plan.signer, plan.previous, plan.assets.clone(), plan.outputs.clone());
+    let without = spend(&plan.account, &plan.signer, plan.next.guard, plan.assets.clone(), plan.outputs.clone());
     assert_ne!(plan.message(&kit).unwrap(), without.message(&kit).unwrap());
 
     // The engine's signing hash covers the lock time. The engine here does

@@ -6,14 +6,6 @@
 //! exactly. `docs/protocol.md` specifies each field.
 
 use kaa_account::Word;
-use kaspa_consensus_core::{
-    constants::MAX_SOMPI,
-    hashing::{
-        sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
-        sighash_type::SIG_HASH_ALL,
-    },
-    tx::{PopulatedTransaction, Transaction, TransactionOutpoint, UtxoEntry},
-};
 
 pub const SPEND_TAG: &[u8] = b"KOA1/spend";
 /// The tag and five 32-byte words.
@@ -38,83 +30,33 @@ pub const HELPER_PUBLIC_KEY: Word = [
     0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
 ];
 
+/// Why [`SpendMessage::bytes`] refuses a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageError {
-    DuplicateInput(TransactionOutpoint),
-    AmountOutOfRange,
-    /// Inputs do not cover outputs, so no valid transaction spends them.
-    Overspend,
-    EntryCountMismatch,
     ZeroWord(&'static str),
     /// The guard would stay in place. A one-time key signs once.
     GuardUnchanged,
-    /// The transaction's signing hash is not the one that was signed.
-    TransactionChanged,
 }
 
 impl std::fmt::Display for MessageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::DuplicateInput(point) => write!(f, "outpoint {point} appears twice"),
-            Self::AmountOutOfRange => write!(f, "an amount is zero or exceeds the Kaspa supply"),
-            Self::Overspend => write!(f, "outputs exceed inputs"),
-            Self::EntryCountMismatch => write!(f, "one spent UTXO entry is required per input"),
             Self::ZeroWord(name) => write!(f, "{name} must be nonzero"),
             Self::GuardUnchanged => write!(f, "a one-time guard cannot stay in place"),
-            Self::TransactionChanged => write!(f, "the transaction differs from the one signed"),
         }
     }
 }
 
 impl std::error::Error for MessageError {}
 
-/// The engine's signing hash of input `index` of `tx`, with hash type
-/// "all": what `OpCheckSig` checks the helper signature against, and so
-/// the `m` of the witness. `entries` are the spent UTXOs in input order.
-///
-/// It does not cover the witnesses, the committed compute budgets or the
-/// storage mass, so it can be taken before they are set.
-pub fn signing_hash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<Word, MessageError> {
-    if tx.inputs.len() != entries.len() || index >= entries.len() {
-        return Err(MessageError::EntryCountMismatch);
-    }
-    let reused = SigHashReusedValuesUnsync::new();
-    Ok(calc_schnorr_signature_hash(&PopulatedTransaction::new(tx, entries.to_vec()), index, SIG_HASH_ALL, &reused).as_bytes())
-}
-
 /// The helper signature over `m`: BIP-340 by [`HELPER_SECRET`], without
 /// auxiliary randomness, so the same `m` always gives the same 64 bytes.
-/// The script appends the hash type byte itself.
+/// The script appends the hash type byte itself. It stays a function: the
+/// helper key is public and authorizes nothing, so this is a function of
+/// `m` alone.
 pub fn helper_signature(m: &Word) -> [u8; 64] {
     let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &HELPER_SECRET).expect("1 is a valid secret key");
     secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair).serialize()
-}
-
-/// Sompi the inputs of `tx` hold beyond its outputs: the miner's fee.
-/// Refused for a transaction no node would accept: an outpoint spent
-/// twice, an amount out of range, or outputs beyond the inputs.
-pub fn fee(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64, MessageError> {
-    fn total(values: impl Iterator<Item = u64>) -> Result<u64, MessageError> {
-        let mut sum = 0u64;
-        for value in values {
-            if value == 0 || value > MAX_SOMPI {
-                return Err(MessageError::AmountOutOfRange);
-            }
-            sum = sum.checked_add(value).filter(|sum| *sum <= MAX_SOMPI).ok_or(MessageError::AmountOutOfRange)?;
-        }
-        Ok(sum)
-    }
-    if tx.inputs.len() != entries.len() {
-        return Err(MessageError::EntryCountMismatch);
-    }
-    for (index, input) in tx.inputs.iter().enumerate() {
-        if tx.inputs[..index].iter().any(|earlier| earlier.previous_outpoint == input.previous_outpoint) {
-            return Err(MessageError::DuplicateInput(input.previous_outpoint));
-        }
-    }
-    let spent = total(entries.iter().map(|entry| entry.amount))?;
-    let created = total(tx.outputs.iter().map(|output| output.value))?;
-    spent.checked_sub(created).ok_or(MessageError::Overspend)
 }
 
 /// The message one signature covers. Fixed length, so it needs no framing.
@@ -135,7 +77,7 @@ pub struct SpendMessage {
     /// The guard the controller's successor will hold.
     pub previous: Word,
     /// The engine's signing hash of the controller's input, hash type
-    /// "all": the `m` of the witness ([`signing_hash`]).
+    /// "all": the `m` of the witness (kaa-account's `spend::signing_hash`).
     pub sighash: Word,
 }
 

@@ -12,12 +12,9 @@
 
 use std::sync::OnceLock;
 
-use kaa_account::{Account, Coin, Output, Step, Word};
-use kaa_controller_ots::{
-    self as ots, OtsController, OtsKit, OtsState, Signature, SigningKey, Spend, SpendMessage, link, message::signing_hash,
-    verify_ots_controller_genesis,
-};
-use kaa_controller_recoverable::{Recoverable, RecoverableKit, RecoverableState};
+use kaa_account::{Account, Coin, Controller, Output, Step, Word, spend::signing_hash};
+use kaa_controller_ots::{self as ots, Kit, OtsController, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
+use kaa_controller_recoverable::{Recoverable, RecoverableState};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -34,13 +31,13 @@ pub fn ots_scripts() -> &'static ots::Scripts {
 /// package's two and the one-time-signature controller. Each library
 /// takes its own kit. A script is the same bytes through either.
 pub struct Kits {
-    pub rec: RecoverableKit<'static>,
-    pub ots: OtsKit<'static>,
+    pub rec: Kit<'static>,
+    pub ots: Kit<'static>,
 }
 
 pub fn kits() -> Kits {
     Kits {
-        rec: scripts().kit(framework(), &[ots_scripts().app()]).unwrap(),
+        rec: scripts().kit(framework(), &ots_scripts().apps()).unwrap(),
         ots: ots_scripts().kit(framework(), &scripts().apps()).unwrap(),
     }
 }
@@ -82,8 +79,8 @@ impl Chain {
 /// verified.
 pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> OtsController {
     let state = OtsState { guard };
-    let tx = kits.ots.ots_controller_genesis(&funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    verify_ots_controller_genesis(&tx, &kits.ots, &state).unwrap()
+    let tx = OtsController::genesis(&kits.ots, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    OtsController::verify_genesis(&tx, &kits.ots, &state).unwrap()
 }
 
 /// A key chain and the one-time-signature controller that holds its next
@@ -132,7 +129,7 @@ impl Keys {
             path,
             signer: self.signer.clone(),
             next_controller: None,
-            previous: self.chain.after(self.used),
+            next: OtsState { guard: self.chain.after(self.used) },
             assets,
             outputs,
             transfers: vec![],
@@ -188,7 +185,7 @@ impl Keys {
         let at = plan.signer_index();
         let m = signing_hash(&tx, &entries, at).unwrap();
         tx.inputs[at].signature_script =
-            kit.ots_controller_unlock(&plan.signer.state, plan.account_index(), plan.previous, signature, m).unwrap();
+            OtsController::unlock(kit, &plan.signer.state, plan.account_index(), plan.next.guard, signature, m).unwrap();
         tx.finalize();
         (tx, entries)
     }
@@ -210,7 +207,7 @@ impl Keys {
             sighash: m,
         };
         let signature = self.key().sign_v2(&message.bytes().unwrap());
-        tx.inputs[index].signature_script = kit.ots_controller_unlock(&self.signer.state, account, previous, &signature, m).unwrap();
+        tx.inputs[index].signature_script = OtsController::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
         tx.finalize();
     }
 
@@ -218,7 +215,7 @@ impl Keys {
     /// successor one key on at output `index`: the parts of a transaction
     /// built by hand, for [`Keys::sign_exactly`].
     pub fn by_hand(&self, kits: &Kits, index: usize) -> (Extra, TransactionOutput) {
-        let script = kits.ots.ots_controller_script(&OtsState { guard: self.chain.after(self.used) }).unwrap();
+        let script = OtsController::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
         (Extra { coin: self.signer.coin.clone(), unlock: vec![] }, back(&self.signer.coin, script, self.signer.id, index))
     }
 }
@@ -248,7 +245,7 @@ pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
         controller_id: plan.signer.id.as_bytes(),
         account_id: plan.account.id.as_bytes(),
         guard: plan.signer.state.guard,
-        previous: plan.previous,
+        previous: plan.next.guard,
         sighash: signing_hash(&plan.unsigned(&kits.ots).unwrap(), &plan.entries(), plan.signer_index()).unwrap(),
     }
 }

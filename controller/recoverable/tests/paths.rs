@@ -22,8 +22,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{AccountState, Coin};
-use kaa_controller_recoverable::{ClosedState, Recoverable, RecoverableState, verify_closed_genesis, verify_recoverable_genesis};
+use kaa_account::{AccountState, Coin, Controller};
+use kaa_controller_recoverable::{Closed, ClosedState, Recoverable, RecoverableState};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 
 // ---------------------------------------------------------------------------
@@ -41,16 +41,16 @@ fn a_controller_is_opened_as_one_output_that_holds_the_two_names() {
     let (spender, recoverer) = (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22));
     let names = RecoverableState { spend: spender.id, recovery: recoverer.id };
     let coin = funding(0x31, 2, RESERVE + FEE);
-    let opening = kit.recoverable_genesis(&coin, ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let opening = Recoverable::genesis(&kit, &coin, ordinary_unlock(), &names, RESERVE, &[]).unwrap();
     assert_accepted(&opening, std::slice::from_ref(&coin.utxo));
-    let controller = verify_recoverable_genesis(&opening, &kit, &names).unwrap();
+    let controller = Recoverable::verify_genesis(&opening, &kit, &names).unwrap();
     controller.check(&kit).unwrap();
     assert_eq!(controller.coin.utxo.amount, RESERVE);
     assert_eq!(opening.outputs.iter().filter(|output| output.covenant.is_some()).count(), 1);
 
     let swapped = RecoverableState { spend: recoverer.id, recovery: spender.id };
-    assert!(verify_recoverable_genesis(&opening, &kit, &swapped).is_err());
-    assert!(verify_closed_genesis(&opening, &kit, &ClosedState { tag: [0x31; 32] }).is_err());
+    assert!(Recoverable::verify_genesis(&opening, &kit, &swapped).is_err());
+    assert!(Closed::verify_genesis(&opening, &kit, &ClosedState { tag: [0x31; 32] }).is_err());
     // Nor is the output live under names it does not hold.
     let misread = Recoverable { state: swapped, ..controller.clone() };
     assert!(misread.check(&kit).is_err());
@@ -80,10 +80,10 @@ fn beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_
     // The controller's witness holds no secret and nothing about the
     // transaction. It is the same bytes for every spend, and anybody can
     // write it.
-    assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, scene.kit.recoverable_unlock_spend(&scene.controller.state).unwrap());
+    assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, Recoverable::unlock_spend(&scene.kit, &scene.controller.state).unwrap());
 
     // The library reads both successors, and they pay again.
-    let account = scene.account.successor(&scene.account.state, &tx).unwrap();
+    let account = scene.account.successor(&scene.account.state, &tx, 0).unwrap();
     let controller = scene.controller.successor(&scene.controller.state, &tx, AT_CONTROLLER).unwrap();
     controller.check_named_by(&scene.kit, &account).unwrap();
     let spender = scene.spender.successor(&tx, AT_NAMED);
@@ -393,7 +393,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
 
     // The account now names a fixture output directly. It is spent beside
     // that output, and no recoverable controller is in the transaction.
-    let moved = scene.account.successor(&elsewhere, &moving).unwrap();
+    let moved = scene.account.successor(&elsewhere, &moving, 0).unwrap();
     let layout = direct_payment(&scene.kit, &moved, &scene.unnamed, &scene.asset);
     let (tx, entries) = layout.build();
     assert_accepted(&tx, &entries);
@@ -512,14 +512,14 @@ fn the_placeholder_is_one_output_and_refuses_to_be_spent() {
     // place and without.
     let kit = kit();
     let state = ClosedState { tag: [0x71; 32] };
-    let opening = kit.closed_genesis(&funding(0x71, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    let placeholder = verify_closed_genesis(&opening, &kit, &state).unwrap();
+    let opening = Closed::genesis(&kit, &funding(0x71, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let placeholder = Closed::verify_genesis(&opening, &kit, &state).unwrap();
     placeholder.check(&kit).unwrap();
     // Another tag is another script, and a placeholder is no recoverable
     // controller.
-    assert!(verify_closed_genesis(&opening, &kit, &ClosedState { tag: [0x72; 32] }).is_err());
+    assert!(Closed::verify_genesis(&opening, &kit, &ClosedState { tag: [0x72; 32] }).is_err());
     let names = RecoverableState { spend: Hash::from_bytes([1; 32]), recovery: Hash::from_bytes([2; 32]) };
-    assert!(verify_recoverable_genesis(&opening, &kit, &names).is_err());
+    assert!(Recoverable::verify_genesis(&opening, &kit, &names).is_err());
 
     // It comes back as it was, and a coin of whoever builds this pays the
     // fee. Every rule the compiler writes for a successor is met. The

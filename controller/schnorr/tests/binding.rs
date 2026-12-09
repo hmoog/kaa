@@ -17,7 +17,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Account, AccountState, Coin};
-use kaa_controller_schnorr::Spend;
+use kaa_controller_schnorr::{Controller, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 /// `plan` built by hand, input for input and output for output what the
@@ -30,7 +30,7 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
     let next = plan.account_next().unwrap();
     let assets: Vec<(usize, _)> = (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
     put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller)), &assets, &[]);
-    put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next_key);
+    put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next.key);
     (tx, entries)
 }
 
@@ -67,7 +67,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
         tx.inputs[AT_CONTROLLER].signature_script,
         built_with(&scene, &plan, &signature).0.inputs[AT_CONTROLLER].signature_script
     );
-    assert_ne!(theirs.sighash(kit).unwrap(), plan.sighash(kit).unwrap());
+    assert_ne!(theirs.signing_hash(kit).unwrap(), plan.signing_hash(kit).unwrap());
 
     let own = theirs.sign(kit, &scene.owner).unwrap();
     let tx = theirs.prove(kit, &own).unwrap();
@@ -146,15 +146,15 @@ fn only_the_key_changes_the_accounts_successor() {
     let next = Spend {
         account: account.clone(),
         signer: elsewhere.clone(),
-        next_key: elsewhere.state.key,
+        next: SchnorrState { key: elsewhere.state.key },
         assets: vec![change.clone()],
         outputs: vec![paid_out(change.utxo.amount - FEE)],
         ..plan.clone()
     };
     let (paid, entries) = (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
     assert_accepted(&paid, &entries);
-    let stale = Spend { signer: controller.clone(), next_key: controller.state.key, ..next };
-    assert!(stale.sighash(kit).is_err());
+    let stale = Spend { signer: controller.clone(), next: SchnorrState { key: controller.state.key }, ..next };
+    assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
     put_framework_witnesses(kit, &mut tx, &entries, Some((&account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);

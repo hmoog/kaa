@@ -13,8 +13,9 @@
 //! between the account and this one as a path of
 //! [`Step`](kaa_account::Step)s, which the crate of each makes.
 //!
-//! This crate holds the script, the bytes a signature covers, the
-//! assembly of a transaction and a signing journal for the keys.
+//! This crate holds the script, the bytes a signature covers, what this
+//! controller adds to kaa-account's spend builder ([`kaa_account::Endpoint`])
+//! and a signing journal for the keys.
 //!
 //! Experimental research code. See `docs/type.md` and `docs/protocol.md`.
 
@@ -23,9 +24,9 @@ pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
-pub use kaa_account::{Account, AccountState, Coin, Output, Result, Step, Word, kcc20};
+pub use kaa_account::{Account, AccountState, Coin, Controller, Endpoint, Kit, Output, Result, Step, Word, kcc20};
 pub use kaspa_ots_chain::ots::{Signature, SigningKey, link};
 pub use message::{MessageBytes, MessageError, SpendMessage};
-pub use scripts::{OtsController, OtsKit, OtsState, Scripts, verify_ots_controller_genesis};
-pub use spend::{Spend, check_account_input};
+pub use scripts::{OTS_CONTROLLER, OtsController, OtsState, Scripts};
+pub use spend::Spend;
 pub use wallet::{Authorized, SlotStatus, Wallet};

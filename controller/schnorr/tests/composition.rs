@@ -25,8 +25,8 @@ use std::sync::OnceLock;
 
 use common::*;
 use kaa_account::{Account, Coin, Output};
-use kaa_controller_recoverable::{self as recoverable, Recoverable, RecoverableKit, RecoverableState, verify_recoverable_genesis};
-use kaa_controller_schnorr::{SchnorrController, SchnorrKit, Spend};
+use kaa_controller_recoverable::{self as recoverable, Recoverable, RecoverableState};
+use kaa_controller_schnorr::{Controller, Kit, SchnorrController, SchnorrState, Spend};
 
 /// Where the Schnorr controller stands behind one step.
 const AT_SIGNER: usize = 2;
@@ -39,13 +39,13 @@ fn recoverable_scripts() -> &'static recoverable::Scripts {
 /// One kit of each library over the same apps: the framework's two, the
 /// recoverable controller and its placeholder, and the Schnorr controller.
 struct Kits {
-    rec: RecoverableKit<'static>,
-    schnorr: SchnorrKit<'static>,
+    rec: Kit<'static>,
+    schnorr: Kit<'static>,
 }
 
 fn kits() -> Kits {
     Kits {
-        rec: recoverable_scripts().kit(framework(), &[scripts().app()]).unwrap(),
+        rec: recoverable_scripts().kit(framework(), &scripts().apps()).unwrap(),
         schnorr: scripts().kit(framework(), &recoverable_scripts().apps()).unwrap(),
     }
 }
@@ -66,8 +66,8 @@ fn behind(tag: u8) -> Behind {
     let spender = open_controller(&kits.schnorr, tag, public(tag));
     let rescuer = open_controller(&kits.schnorr, tag + 1, public(tag + 1));
     let names = RecoverableState { spend: spender.id, recovery: rescuer.id };
-    let opening = kits.rec.recoverable_genesis(&funding(tag, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
-    let controller = verify_recoverable_genesis(&opening, &kits.rec, &names).unwrap();
+    let opening = Recoverable::genesis(&kits.rec, &funding(tag, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let controller = Recoverable::verify_genesis(&opening, &kits.rec, &names).unwrap();
     let account = open_account_naming(&kits.schnorr, tag, controller.id);
     let asset = deposit(&kits.schnorr, account.id, tag, DEPOSIT);
     Behind { kits, spender, rescuer, controller, account, asset }
@@ -90,9 +90,10 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         repair: false,
         signer: scene.spender.clone(),
         next_controller: None,
-        next_key: scene.spender.state.key,
+        next: SchnorrState { key: scene.spender.state.key },
         assets: vec![scene.asset.clone()],
         outputs: vec![paid_out(DEPOSIT - FEE)],
+        transfers: vec![],
         lock_time: 0,
     };
     assert_eq!(plan.signer_index(), AT_SIGNER);
@@ -100,7 +101,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
     assert_accepted(&tx, &entries);
-    assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, kits.rec.recoverable_unlock_spend(&scene.controller.state).unwrap());
+    assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, Recoverable::unlock_spend(&kits.rec, &scene.controller.state).unwrap());
     let (account, spender) = plan.successors(&tx).unwrap();
     assert_eq!(account.state, scene.account.state);
     assert_eq!(spender.state, scene.spender.state);
@@ -132,12 +133,13 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         repair: true,
         signer: scene.rescuer.clone(),
         next_controller: None,
-        next_key: scene.rescuer.state.key,
+        next: SchnorrState { key: scene.rescuer.state.key },
         assets: vec![scene.asset.clone()],
         outputs: vec![back],
+        transfers: vec![],
         lock_time: 0,
     };
-    assert!(Spend { repair: false, ..repair.clone() }.sighash(&kits.schnorr).is_err());
+    assert!(Spend { repair: false, ..repair.clone() }.signing_hash(&kits.schnorr).is_err());
     let rescue = key(0x74);
     let tx = repair.prove(&kits.schnorr, &repair.sign(&kits.schnorr, &rescue).unwrap()).unwrap();
     assert_accepted(&tx, &repair.entries());
@@ -152,42 +154,11 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         path: vec![controller.spend_step(&kits.rec).unwrap()],
         repair: false,
         signer: fresh.clone(),
-        next_key: fresh.state.key,
+        next: SchnorrState { key: fresh.state.key },
         assets: vec![change.clone()],
         outputs: vec![paid_out(change.utxo.amount - FEE)],
         ..repair
     };
     let paid = payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x75)).unwrap()).unwrap();
     assert_accepted(&paid, &payment.entries());
-}
-
-#[test]
-fn the_library_refuses_a_repair_through_a_lower_level() {
-    // Shows: this library lays the path out behind the account in its
-    // order. When a second level repairs the first, the second stands on
-    // its spend path right after the first, which comes back changed. That
-    // spend path holds the input before it, so the scripts would refuse
-    // the transaction. The library refuses it before anything is signed,
-    // and says why.
-    let scene = behind(0x7a);
-    let kits = &scene.kits;
-    let names = RecoverableState { spend: scene.rescuer.id, recovery: scene.controller.id };
-    let opening = kits.rec.recoverable_genesis(&funding(0x7b, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
-    let first = verify_recoverable_genesis(&opening, &kits.rec, &names).unwrap();
-    let account = open_account_naming(&kits.schnorr, 0x7b, first.id);
-    let asset = deposit(&kits.schnorr, account.id, 0x7b, DEPOSIT);
-    let next = RecoverableState { spend: scene.spender.id, ..names };
-    let repair = Spend {
-        account,
-        path: vec![first.recovery_step(&kits.rec, &next).unwrap(), scene.controller.spend_step(&kits.rec).unwrap()],
-        repair: true,
-        signer: scene.spender.clone(),
-        next_controller: None,
-        next_key: scene.spender.state.key,
-        assets: vec![asset],
-        outputs: vec![paid_out(DEPOSIT - FEE)],
-        lock_time: 0,
-    };
-    let refusal = repair.sign(&kits.schnorr, &key(0x7a)).unwrap_err().to_string();
-    assert_eq!(refusal, "the step at input 2 holds the input before it, and that input does not come back with its script");
 }

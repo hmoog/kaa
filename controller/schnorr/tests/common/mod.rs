@@ -17,13 +17,10 @@ use argent_runtime::{InputSigScript, TxContext};
 use kaa_account::{
     Account, AccountState, Coin, Framework, Output, Word,
     framework::CONTROLLER_INPUT,
-    genesis::verify_account_genesis,
+    spend::signing_hash,
     vm::{Budget, commit_storage_mass, execute_input},
 };
-use kaa_controller_schnorr::{
-    Keypair, SIGNATURE_BYTES, SchnorrController, SchnorrKit, SchnorrState, Scripts, Spend, sign, signing_hash,
-    verify_schnorr_controller_genesis, x_only,
-};
+use kaa_controller_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, SchnorrController, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -75,13 +72,13 @@ pub fn scripts() -> &'static Scripts {
 }
 
 /// The shipped script in a kit with the framework.
-pub fn kit() -> SchnorrKit<'static> {
+pub fn kit() -> Kit<'static> {
     kit_of(scripts())
 }
 
 /// As [`kit`], over another script than the shipped one: a copy with a
 /// rule removed.
-pub fn kit_of(scripts: &'static Scripts) -> SchnorrKit<'static> {
+pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
     scripts.kit(framework(), &[]).unwrap()
 }
 
@@ -92,7 +89,7 @@ pub fn key(seed: u8) -> Keypair {
 
 /// The x-only public key of the test key of `seed`.
 pub fn public(seed: u8) -> Word {
-    x_only(&key(seed))
+    SchnorrState::of_key(&key(seed)).key
 }
 
 // ---------------------------------------------------------------------------
@@ -170,23 +167,23 @@ pub fn paid_out(value: u64) -> Output {
 // ---------------------------------------------------------------------------
 
 /// Fund a Schnorr controller holding `key` and return it verified.
-pub fn open_controller(kit: &SchnorrKit<'_>, tag: u8, key: Word) -> SchnorrController {
+pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> SchnorrController {
     let state = SchnorrState { key };
-    let tx = kit.schnorr_controller_genesis(&funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    verify_schnorr_controller_genesis(&tx, kit, &state).unwrap()
+    let tx = SchnorrController::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    SchnorrController::verify_genesis(&tx, kit, &state).unwrap()
 }
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
-pub fn open_account_naming(kit: &SchnorrKit<'_>, tag: u8, controller: Hash) -> Account {
+pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
     let state = AccountState::naming(controller);
-    let tx = kit.account_genesis(&funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    verify_account_genesis(&tx, kit, controller).unwrap()
+    let tx = Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    Account::verify_genesis(&tx, kit, &AccountState::naming(controller)).unwrap()
 }
 
 /// Pay `value` to the account's receive script from an ordinary wallet and
 /// return the resulting asset.
-pub fn deposit(kit: &SchnorrKit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
+pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
     let funding = funding(tag, 0, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
         kit.asset_script(account_id).unwrap(),
@@ -206,7 +203,7 @@ pub fn deposit(kit: &SchnorrKit<'_>, account_id: Hash, tag: u8, value: u64) -> C
 /// holds the public key of `owner`. The account holds one asset of
 /// [`DEPOSIT`].
 pub struct Scene {
-    pub kit: SchnorrKit<'static>,
+    pub kit: Kit<'static>,
     pub owner: Keypair,
     pub controller: SchnorrController,
     pub account: Account,
@@ -221,9 +218,9 @@ pub fn scene(tag: u8) -> Scene {
 
 /// The scene with the script of `kit`. A copy of a script is another
 /// script, so a scene of a copy shares no output with any other.
-pub fn scene_with(kit: SchnorrKit<'static>, tag: u8) -> Scene {
+pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
     let owner = key(tag);
-    let controller = open_controller(&kit, tag, x_only(&owner));
+    let controller = open_controller(&kit, tag, SchnorrState::of_key(&owner).key);
     let account = open_account_naming(&kit, tag, controller.id);
     let asset = deposit(&kit, account.id, tag, DEPOSIT);
     Scene { kit, owner, controller, account, asset }
@@ -239,9 +236,10 @@ impl Scene {
             repair: false,
             signer: self.controller.clone(),
             next_controller: None,
-            next_key,
+            next: SchnorrState { key: next_key },
             assets: vec![self.asset.clone()],
             outputs,
+            transfers: vec![],
             lock_time: 0,
         }
     }
@@ -275,13 +273,13 @@ pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> Tra
 
 /// The successor of `controller` holding `next_key`, admitted by input
 /// `input`.
-pub fn controller_output(kit: &SchnorrKit<'_>, controller: &SchnorrController, next_key: Word, input: usize) -> TransactionOutput {
-    back(&controller.coin, kit.schnorr_controller_script(&SchnorrState { key: next_key }).unwrap(), controller.id, input)
+pub fn controller_output(kit: &Kit<'_>, controller: &SchnorrController, next_key: Word, input: usize) -> TransactionOutput {
+    back(&controller.coin, SchnorrController::script(kit, &SchnorrState { key: next_key }).unwrap(), controller.id, input)
 }
 
 /// The account's successor holding `state`, admitted by input 0.
-pub fn account_output(kit: &SchnorrKit<'_>, account: &Account, state: &AccountState) -> TransactionOutput {
-    back(&account.coin, kit.account_script(state).unwrap(), account.id, AT_ACCOUNT)
+pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) -> TransactionOutput {
+    back(&account.coin, Account::script(kit, state).unwrap(), account.id, AT_ACCOUNT)
 }
 
 /// A transaction of `coins`, with no witness yet, and `outputs`.
@@ -296,7 +294,7 @@ pub fn unsigned(coins: &[&Coin], outputs: Vec<TransactionOutput>) -> (Transactio
 /// Whoever holds `keypair` can do this for any transaction. A test uses it
 /// to sign what the library would not assemble, or to sign as a stranger.
 pub fn sign_exactly(
-    kit: &SchnorrKit<'_>,
+    kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     index: usize,
@@ -315,7 +313,7 @@ pub fn sign_exactly(
 /// length this builds that witness with a placeholder and puts the
 /// engine's canonical push of `signature` where the placeholder's stands.
 pub fn put_signature(
-    kit: &SchnorrKit<'_>,
+    kit: &Kit<'_>,
     tx: &mut Transaction,
     index: usize,
     controller: &SchnorrController,
@@ -323,10 +321,10 @@ pub fn put_signature(
     next_key: Word,
 ) {
     tx.inputs[index].signature_script = match <&[u8; SIGNATURE_BYTES]>::try_from(signature) {
-        Ok(signature) => kit.schnorr_controller_unlock(&controller.state, signature, next_key).unwrap(),
+        Ok(signature) => SchnorrController::unlock(kit, &controller.state, signature, next_key).unwrap(),
         Err(_) => {
             const PLACEHOLDER: [u8; SIGNATURE_BYTES] = [0x5a; SIGNATURE_BYTES];
-            let encoded = kit.schnorr_controller_unlock(&controller.state, &PLACEHOLDER, next_key).unwrap();
+            let encoded = SchnorrController::unlock(kit, &controller.state, &PLACEHOLDER, next_key).unwrap();
             let pushed = push(&PLACEHOLDER);
             let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
             assert_eq!(at.len(), 1, "the placeholder is pushed once");
@@ -346,7 +344,7 @@ pub fn push(data: &[u8]) -> Vec<u8> {
 /// `assets`. Ordinary coins at the inputs of `ordinary` are signed last,
 /// over the transaction as it then stands.
 pub fn put_framework_witnesses(
-    kit: &SchnorrKit<'_>,
+    kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     account: Option<(&Account, Word)>,
@@ -354,7 +352,7 @@ pub fn put_framework_witnesses(
     ordinary: &[usize],
 ) {
     if let Some((account, next_controller)) = account {
-        tx.inputs[AT_ACCOUNT].signature_script = kit.account_unlock(&account.state, next_controller).unwrap();
+        tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(kit, &account.state, next_controller).unwrap();
     }
     for (index, account_id) in assets {
         tx.inputs[*index].signature_script = kit.asset_unlock(*account_id).unwrap();
@@ -435,4 +433,11 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
             assert_passes(tx, entries, index);
         }
     }
+}
+
+/// A BIP-340 signature of any 32 bytes by `keypair`, made as the library
+/// makes one but without a spend and its checks: for tests that show what
+/// the script does with a signature over something else.
+pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SIGNATURE_BYTES] {
+    secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair).serialize()
 }

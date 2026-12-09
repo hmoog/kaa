@@ -8,15 +8,9 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_account::{
-    Account, Coin, Framework, Kit, Output, Result, Word, check_live, continued, framework::entry_witness,
-    genesis::verify_singleton_genesis, kcc20::Token,
-};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{ScriptPublicKey, Transaction},
-};
+use argent_runtime::{Artifact, ArtifactValue, state};
+use kaa_account::{Coin, Controller, Framework, Kit, Result, Word, kcc20::Token};
+use kaspa_consensus_core::Hash;
 use kaspa_ots_chain::ots::Signature;
 use serde::{Deserialize, Serialize};
 
@@ -69,42 +63,29 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The app, for a kit that somebody else assembles.
-    pub fn app(&self) -> &Artifact {
-        &self.ots
+    /// The apps of this package, for a kit that somebody else assembles.
+    pub fn apps(&self) -> Vec<&Artifact> {
+        vec![&self.ots]
     }
 
     /// A kit over the framework, this script and the given apps: the
     /// controllers that stand between an account and this one, and
     /// whatever else a transaction of the account may contain.
-    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<OtsKit<'a>> {
+    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(framework, others, &[])
     }
 
     /// As [`Scripts::kit`], for a wallet that also moves tokens of these
     /// KCC-20 programs.
-    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<OtsKit<'a>> {
-        let mut apps = vec![&self.ots];
+    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
+        let mut apps = self.apps();
         apps.extend_from_slice(others);
-        Ok(OtsKit { kit: framework.kit_holding(&apps, tokens)?, scripts: self })
+        framework.kit_holding(&apps, tokens)
     }
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
         Ok(self.ots.sil_abi.contracts.get(OTS_CONTRACT).ok_or("missing OtsController contract")?.compiled.bytecode.len())
-    }
-}
-
-/// The framework's kit with this script in it.
-pub struct OtsKit<'a> {
-    kit: Kit<'a>,
-    scripts: &'a Scripts,
-}
-
-impl<'a> std::ops::Deref for OtsKit<'a> {
-    type Target = Kit<'a>;
-    fn deref(&self) -> &Self::Target {
-        &self.kit
     }
 }
 
@@ -122,7 +103,9 @@ pub struct OtsState {
 }
 
 impl OtsState {
-    pub(crate) fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+    /// The state as the Argent runtime takes it, for code that builds a
+    /// transaction with this controller in it.
+    pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { guard: self.guard }
     }
 
@@ -147,59 +130,58 @@ pub struct OtsController {
     pub state: OtsState,
 }
 
-impl OtsController {
-    /// Whether this is the live output it claims to be.
-    pub fn check(&self, kit: &OtsKit<'_>) -> Result<()> {
-        check_live(&self.coin, self.id, &kit.ots_controller_script(&self.state)?, "one-time-signature controller")
+impl Controller for OtsController {
+    type State = OtsState;
+    const ACTOR: &'static str = OTS_CONTROLLER;
+    const WHAT: &'static str = "one-time-signature controller";
+
+    fn new(id: Hash, coin: Coin, state: OtsState) -> Self {
+        Self { id, coin, state }
     }
 
-    /// As [`OtsController::check`], and whether `account` names it.
-    pub fn check_named_by(&self, kit: &OtsKit<'_>, account: &Account) -> Result<()> {
-        self.check(kit)?;
-        if account.state.controller != self.id.as_bytes() {
-            return Err("the account does not name this controller".into());
-        }
-        Ok(())
+    fn id(&self) -> Hash {
+        self.id
     }
 
-    /// The controller after a transaction it signed at input `index`,
-    /// which leaves it holding `next`. Its script puts the successor at
-    /// the output of the same index.
-    pub fn successor(&self, next: &OtsState, tx: &Transaction, index: usize) -> Result<OtsController> {
-        Ok(OtsController { id: self.id, coin: continued(tx, index, self.id, "one-time-signature controller")?, state: *next })
+    fn coin(&self) -> &Coin {
+        &self.coin
+    }
+
+    fn state(&self) -> &OtsState {
+        &self.state
+    }
+
+    fn artifact(state: &OtsState) -> BTreeMap<String, ArtifactValue> {
+        state.artifact()
+    }
+
+    /// A zero guard is refused: [`OtsState::check`].
+    fn check_state(state: &OtsState, _id: Hash) -> Result<()> {
+        state.check()
     }
 }
 
-// ---------------------------------------------------------------------------
-// Script, witness and opening
-// ---------------------------------------------------------------------------
-
-impl OtsKit<'_> {
-    /// The P2SH script of a one-time-signature controller holding `state`.
-    pub fn ots_controller_script(&self, state: &OtsState) -> Result<ScriptPublicKey> {
-        self.actor_script(OTS_CONTROLLER, state.artifact())
-    }
-
+impl OtsController {
     /// The signature script that spends a controller holding `state` with
     /// `signature` over a message with `m`, for the account at input
     /// `account_input`, and leaves it holding the guard `previous`. It
     /// carries the helper signature over `m`. This is the direct form of
     /// what [`crate::Spend`] builds through the Argent runtime.
-    pub fn ots_controller_unlock(
-        &self,
+    pub fn unlock(
+        kit: &Kit<'_>,
         state: &OtsState,
         account_input: usize,
         previous: Word,
         signature: &Signature,
         m: Word,
     ) -> Result<Vec<u8>> {
-        self.ots_controller_unlock_with_helper(state, account_input, previous, signature, m, &helper_signature(&m))
+        Self::unlock_with_helper(kit, state, account_input, previous, signature, m, &helper_signature(&m))
     }
 
-    /// As [`OtsKit::ots_controller_unlock`], with `helper` in the place of
-    /// the helper signature. Tests use it to present a wrong one.
-    pub fn ots_controller_unlock_with_helper(
-        &self,
+    /// As [`OtsController::unlock`], with `helper` in the place of the
+    /// helper signature. Tests use it to present a wrong one.
+    pub fn unlock_with_helper(
+        kit: &Kit<'_>,
         state: &OtsState,
         account_input: usize,
         previous: Word,
@@ -215,41 +197,6 @@ impl OtsKit<'_> {
             ArtifactValue::Bytes(m.to_vec()),
             ArtifactValue::Bytes(helper.to_vec()),
         ];
-        entry_witness(&self.scripts.ots, OTS_CONTRACT, state.artifact(), "authorize", &args)
+        kit.unlock(OTS_CONTROLLER, state.artifact(), "authorize", &args)
     }
-
-    /// Fund a new one-time-signature controller. `funding` is input 0 and
-    /// authorizes the single output, which is output 0. `change` outputs
-    /// follow it.
-    ///
-    /// It names nobody. Open it before the account or the controller
-    /// that will name it, which needs its covenant ID.
-    pub fn ots_controller_genesis(
-        &self,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &OtsState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction> {
-        initial.check()?;
-        self.launch(funding, unlock, OTS_CONTROLLER, initial.artifact(), reserve, change)
-    }
-}
-
-/// Verify the singleton one-time-signature controller in an accepted
-/// funding transaction and return it with its covenant ID.
-///
-/// "This output verifies one-time signatures of this chain" means exactly
-/// that this check passed: the lineage starts with one output, and that
-/// output holds the script with `state`. Every later output of the lineage
-/// holds the same script, because its one entry returns one successor of
-/// itself.
-///
-/// The caller must separately establish that the transaction was accepted
-/// on the intended network.
-pub fn verify_ots_controller_genesis(tx: &Transaction, kit: &OtsKit<'_>, state: &OtsState) -> Result<OtsController> {
-    state.check()?;
-    let (id, coin) = verify_singleton_genesis(tx, &kit.ots_controller_script(state)?, "one-time-signature controller")?;
-    Ok(OtsController { id, coin, state: *state })
 }

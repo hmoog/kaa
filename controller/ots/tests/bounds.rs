@@ -26,10 +26,10 @@ mod common;
 
 use common::*;
 use kaa_account::vm::Measurement;
-use kaa_controller_ots::{Account, Coin, OtsController, OtsKit, Output, Spend};
+use kaa_controller_ots::{Account, Coin, Kit, OtsController, Output, Spend};
 
 /// `count` deposits that together hold `total`.
-fn deposits(kit: &OtsKit<'_>, account: &Account, count: usize, total: u64) -> Vec<Coin> {
+fn deposits(kit: &Kit<'_>, account: &Account, count: usize, total: u64) -> Vec<Coin> {
     (0..count).map(|i| deposit(kit, account.id, 0x80 + i as u8, total / count as u64)).collect()
 }
 
@@ -47,7 +47,7 @@ fn payments(assets: &[Coin], count: usize) -> Vec<Output> {
 /// the fixtures' fee, signed and assembled, and checked as a mempool
 /// would: every script under its committed budget, the mass limits and
 /// the relay fee floor.
-fn proven(kit: &OtsKit<'_>, assets: usize, payees: usize, total: u64) -> Measurement {
+fn proven(kit: &Kit<'_>, assets: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
     let (account, signer): (Account, OtsController) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, assets, total);

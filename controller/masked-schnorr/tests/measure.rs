@@ -16,11 +16,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{
-    genesis::verify_account_genesis,
-    vm::{Measurement, commit_storage_mass},
-};
-use kaa_controller_masked_schnorr::{AccountState, Coin, Output, verify_controller_genesis};
+use kaa_account::vm::{Measurement, commit_storage_mass};
+use kaa_controller_masked_schnorr::{Account, AccountState, Coin, Controller, MaskedSchnorrController, Output};
 
 const RESERVE_20: u64 = 20 * KAS;
 const DEPOSIT: u64 = 100 * KAS;
@@ -58,18 +55,20 @@ fn what_the_reference_payment_costs() {
     let (key, next) = (Key(0x11), Key(0x12));
 
     let state = key.state();
-    let opening = kit.controller_genesis(&funding(0x20, 1, RESERVE_20 + FEE), ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
-    let signer = verify_controller_genesis(&opening, &kit, &state).unwrap();
+    let opening =
+        MaskedSchnorrController::genesis(&kit, &funding(0x20, 1, RESERVE_20 + FEE), ordinary_unlock(), &state, RESERVE_20, &[])
+            .unwrap();
+    let signer = MaskedSchnorrController::verify_genesis(&opening, &kit, &state).unwrap();
     let funding_account = funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening =
-        kit.account_genesis(&funding_account, ordinary_unlock(), &AccountState::naming(signer.id), RESERVE_20, &[]).unwrap();
-    let account = verify_account_genesis(&account_opening, &kit, signer.id).unwrap();
+        Account::genesis(&kit, &funding_account, ordinary_unlock(), &AccountState::naming(signer.id), RESERVE_20, &[]).unwrap();
+    let account = Account::verify_genesis(&account_opening, &kit, &AccountState::naming(signer.id)).unwrap();
     let asset = deposit(&kit, account.id, 0x21, DEPOSIT);
 
     let outputs = vec![pay(PAID), Output::unbound(DEPOSIT - PAID - FEE, kit.asset_script(account.id).unwrap())];
     let plan = plan(&account, &signer, next, vec![asset.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
-    let tx = plan.prove(&kit, &key.public(), &key.sign(&m)).unwrap();
+    let tx = plan.prove(&kit, &key.signed(&m)).unwrap();
     let entries = plan.entries();
 
     // The library committed the storage mass: committing it again changes

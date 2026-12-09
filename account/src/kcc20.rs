@@ -88,7 +88,7 @@ impl TokenState {
     /// inputs.
     pub fn held_at(kit: &Kit<'_>, account: Hash, amount: u64, extension_commitment: Word) -> Result<Self> {
         Ok(Self {
-            owner: address_commitment(kit, account)?,
+            owner: kit.address_commitment(account)?,
             owner_scheme: OWNER_P2SH,
             ..Self::held_by(account, amount, extension_commitment)
         })
@@ -108,18 +108,6 @@ impl TokenState {
     }
 }
 
-/// The script hash inside the account's receive address: what a KCC-2
-/// `p2sh/v1` authority value holds for it.
-pub fn address_commitment(kit: &Kit<'_>, account: Hash) -> Result<Word> {
-    let script = kit.asset_script(account)?;
-    let program = script.script();
-    // Version 0, then: OP_BLAKE2B, push 32 bytes, the hash, OP_EQUAL.
-    if script.version() != 0 || program.len() != 35 || program[..2] != [0xaa, 0x20] || program[34] != 0x87 {
-        return Err("the account's receive script is not a pay-to-script-hash script".into());
-    }
-    Ok(program[2..34].try_into()?)
-}
-
 /// How an account holds a token output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hold {
@@ -132,7 +120,7 @@ enum Hold {
 fn hold(kit: &Kit<'_>, account: Hash, state: &TokenState) -> Result<Option<Hold>> {
     Ok(match state.owner_scheme {
         OWNER_COVENANT_ID if state.owner == account.as_bytes() => Some(Hold::Account),
-        OWNER_P2SH if state.owner == address_commitment(kit, account)? => Some(Hold::Address),
+        OWNER_P2SH if state.owner == kit.address_commitment(account)? => Some(Hold::Address),
         _ => None,
     })
 }
@@ -318,7 +306,7 @@ impl Transfer {
     /// is a token output this account holds, and the token's own rules will
     /// accept the outputs. The token script enforces the same rules. This
     /// gives a reason instead of a failed execution.
-    fn check(&self, kit: &Kit<'_>, account: Hash, has_asset: bool) -> Result<()> {
+    fn check_one(&self, kit: &Kit<'_>, account: Hash, has_asset: bool) -> Result<()> {
         let token_id = self.token_id()?;
         let token = kit.token_of(&self.inputs[0])?;
         if self.inputs.len() > token.max_inputs || self.outputs.is_empty() || self.outputs.len() > token.max_outputs {
@@ -388,7 +376,7 @@ impl Transfer {
 
     /// The token outputs as the transaction creates them. The leader
     /// admits every one of them to the token's lineage.
-    fn created(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<Output>> {
+    fn created_at(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<Output>> {
         let token = kit.token_of(&self.inputs[0])?;
         let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
         self.outputs
@@ -397,7 +385,7 @@ impl Transfer {
             .collect()
     }
 
-    fn append_inputs<'a>(
+    fn append_own_inputs<'a>(
         &self,
         mut context: TxContext<'a>,
         kit: &Kit<'_>,
@@ -433,7 +421,7 @@ impl Transfer {
         Ok(context)
     }
 
-    fn append_outputs<'a>(&self, mut context: TxContext<'a>, kit: &Kit<'_>, leader: usize) -> Result<TxContext<'a>> {
+    fn append_own_outputs<'a>(&self, mut context: TxContext<'a>, kit: &Kit<'_>, leader: usize) -> Result<TxContext<'a>> {
         let token = kit.token_of(&self.inputs[0])?;
         let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
         for output in &self.outputs {
@@ -443,86 +431,96 @@ impl Transfer {
     }
 }
 
-/// Check every transfer of a transaction. Each token appears in at most
-/// one transfer: a token's rules run once per transaction. `has_asset`
-/// says whether one of the account's KAS assets is among the inputs.
-pub fn check(kit: &Kit<'_>, account: Hash, transfers: &[Transfer], has_asset: bool) -> Result<()> {
-    for (index, transfer) in transfers.iter().enumerate() {
-        transfer.check(kit, account, has_asset)?;
-        let token_id = transfer.token_id()?;
-        for earlier in &transfers[..index] {
-            if earlier.token_id()? == token_id {
-                return Err("a transaction holds one transfer per token".into());
+/// The transfers of one transaction, all of the account's tokens it moves.
+/// These take every transfer of a transaction at once: the checks look
+/// across transfers, and the layout puts one after another.
+impl Transfer {
+    /// Check every transfer of a transaction. Each token appears in at most
+    /// one transfer: a token's rules run once per transaction. `has_asset`
+    /// says whether one of the account's KAS assets is among the inputs.
+    pub fn check_all(kit: &Kit<'_>, account: Hash, transfers: &[Transfer], has_asset: bool) -> Result<()> {
+        for (index, transfer) in transfers.iter().enumerate() {
+            transfer.check_one(kit, account, has_asset)?;
+            let token_id = transfer.token_id()?;
+            for earlier in &transfers[..index] {
+                if earlier.token_id()? == token_id {
+                    return Err("a transaction holds one transfer per token".into());
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
-}
 
-/// Whether the transfers keep the account's tokens closed to borrowed
-/// receive.
-///
-/// A type whose keys sign once asks for this. Anyone may replace a token
-/// output that is open to borrowed receive, by topping it up. A signature
-/// over the old output then fits no transaction, and its key is spent for
-/// nothing.
-pub fn check_closed_to_borrowing(kit: &Kit<'_>, account: Hash, transfers: &[Transfer]) -> Result<()> {
-    transfers.iter().try_for_each(|transfer| transfer.check_closed(kit, account))
-}
-
-/// Every token output the transfers spend, in input order.
-pub fn coins(transfers: &[Transfer]) -> impl Iterator<Item = &Coin> {
-    transfers.iter().flat_map(|transfer| &transfer.inputs).map(|input| &input.coin)
-}
-
-/// How many inputs the transfers spend.
-pub fn input_count(transfers: &[Transfer]) -> usize {
-    transfers.iter().map(|transfer| transfer.inputs.len()).sum()
-}
-
-/// How many outputs the transfers create.
-pub fn output_count(transfers: &[Transfer]) -> usize {
-    transfers.iter().map(|transfer| transfer.outputs.len()).sum()
-}
-
-/// The index of each transfer's leader, given where the first token input sits.
-fn leaders(transfers: &[Transfer], first_input: usize) -> impl Iterator<Item = (usize, &Transfer)> {
-    transfers.iter().scan(first_input, |next, transfer| {
-        let leader = *next;
-        *next += transfer.inputs.len();
-        Some((leader, transfer))
-    })
-}
-
-/// The token outputs as the transaction creates them, in output order. A
-/// type that signs outputs signs these.
-pub fn created(kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<Vec<Output>> {
-    let mut outputs = Vec::new();
-    for (leader, transfer) in leaders(transfers, layout.first_input) {
-        outputs.extend(transfer.created(kit, leader)?);
+    /// Whether the transfers keep the account's tokens closed to borrowed
+    /// receive.
+    ///
+    /// A type whose keys sign once asks for this. Anyone may replace a token
+    /// output that is open to borrowed receive, by topping it up. A signature
+    /// over the old output then fits no transaction, and its key is spent for
+    /// nothing.
+    pub fn check_closed_to_borrowing(kit: &Kit<'_>, account: Hash, transfers: &[Transfer]) -> Result<()> {
+        transfers.iter().try_for_each(|transfer| transfer.check_closed(kit, account))
     }
-    Ok(outputs)
-}
 
-/// Append every token input to a transaction under construction, each with
-/// sequence zero. The first of them is input `layout.first_input`.
-pub fn append_inputs<'a>(
-    mut context: TxContext<'a>,
-    kit: &Kit<'_>,
-    account: Hash,
-    transfers: &[Transfer],
-    layout: Layout,
-) -> Result<TxContext<'a>> {
-    for transfer in transfers {
-        context = transfer.append_inputs(context, kit, account, layout.asset)?;
+    /// Every token output the transfers spend, in input order.
+    pub fn coins(transfers: &[Transfer]) -> impl Iterator<Item = &Coin> {
+        transfers.iter().flat_map(|transfer| &transfer.inputs).map(|input| &input.coin)
     }
-    Ok(context)
-}
 
-/// Append every token output to a transaction under construction.
-pub fn append_outputs<'a>(mut context: TxContext<'a>, kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<TxContext<'a>> {
-    for (leader, transfer) in leaders(transfers, layout.first_input) {
-        context = transfer.append_outputs(context, kit, leader)?;
+    /// How many inputs the transfers spend.
+    pub fn input_count(transfers: &[Transfer]) -> usize {
+        transfers.iter().map(|transfer| transfer.inputs.len()).sum()
     }
-    Ok(context)
+
+    /// How many outputs the transfers create.
+    pub fn output_count(transfers: &[Transfer]) -> usize {
+        transfers.iter().map(|transfer| transfer.outputs.len()).sum()
+    }
+
+    /// The index of each transfer's leader, given where the first token input sits.
+    fn leaders(transfers: &[Transfer], first_input: usize) -> impl Iterator<Item = (usize, &Transfer)> {
+        transfers.iter().scan(first_input, |next, transfer| {
+            let leader = *next;
+            *next += transfer.inputs.len();
+            Some((leader, transfer))
+        })
+    }
+
+    /// The token outputs as the transaction creates them, in output order. A
+    /// type that signs outputs signs these.
+    pub fn created(kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<Vec<Output>> {
+        let mut outputs = Vec::new();
+        for (leader, transfer) in Self::leaders(transfers, layout.first_input) {
+            outputs.extend(transfer.created_at(kit, leader)?);
+        }
+        Ok(outputs)
+    }
+
+    /// Append every token input to a transaction under construction, each with
+    /// sequence zero. The first of them is input `layout.first_input`.
+    pub fn append_inputs<'a>(
+        mut context: TxContext<'a>,
+        kit: &Kit<'_>,
+        account: Hash,
+        transfers: &[Transfer],
+        layout: Layout,
+    ) -> Result<TxContext<'a>> {
+        for transfer in transfers {
+            context = transfer.append_own_inputs(context, kit, account, layout.asset)?;
+        }
+        Ok(context)
+    }
+
+    /// Append every token output to a transaction under construction.
+    pub fn append_outputs<'a>(
+        mut context: TxContext<'a>,
+        kit: &Kit<'_>,
+        transfers: &[Transfer],
+        layout: Layout,
+    ) -> Result<TxContext<'a>> {
+        for (leader, transfer) in Self::leaders(transfers, layout.first_input) {
+            context = transfer.append_own_outputs(context, kit, leader)?;
+        }
+        Ok(context)
+    }
 }

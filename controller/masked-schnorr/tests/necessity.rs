@@ -40,10 +40,8 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_account::Result;
-use kaa_controller_masked_schnorr::{
-    Account, Coin, MaskedSchnorrController, MaskedSchnorrKit, Output, SOURCES, Scripts, Spend, signing_hash,
-};
+use kaa_account::{Result, spend::signing_hash};
+use kaa_controller_masked_schnorr::{Account, Coin, Controller, Kit, MaskedSchnorrController, Output, SOURCES, Scripts, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------
@@ -153,7 +151,7 @@ fn shipped_silverscript() -> &'static str {
 
 /// The script with one rule removed, in a kit. Whatever is opened with it
 /// is not a controller of this package.
-fn weakened(cut: &Cut) -> MaskedSchnorrKit<'static> {
+fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
     let copy = Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { cut.apply(&source) } else { Ok(source) })
@@ -163,7 +161,7 @@ fn weakened(cut: &Cut) -> MaskedSchnorrKit<'static> {
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same state gives another output script.
     let state = Key(0x11).state();
-    assert_ne!(weak.controller_script(&state).unwrap(), kit().controller_script(&state).unwrap());
+    assert_ne!(MaskedSchnorrController::script(&weak, &state).unwrap(), MaskedSchnorrController::script(&kit(), &state).unwrap());
     weak
 }
 
@@ -277,7 +275,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
 
     // The second payment, by the same key, from the change of the first.
     let mut plan = weak.payment();
-    plan.next_commitment = weak.key.commitment();
+    plan.next.commitment = weak.key.commitment();
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(signer.state, weak.key.state());
     let asset = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();

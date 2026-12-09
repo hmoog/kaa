@@ -24,7 +24,7 @@ mod common;
 
 use common::*;
 use kaa_controller_ots::{
-    Account, AccountState, Coin, OtsController, OtsKit, OtsState, Signature, SpendMessage, Word, message::helper_signature,
+    Account, AccountState, Coin, Controller, Kit, OtsController, OtsState, Signature, SpendMessage, Word, message::helper_signature,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -46,7 +46,7 @@ const PAYEE: usize = FIRST_FREE;
 const CHANGE: usize = FIRST_FREE + 1;
 
 struct Scene {
-    kit: OtsKit<'static>,
+    kit: Kit<'static>,
     chain: Chain,
     account: Account,
     signer: OtsController,
@@ -94,17 +94,16 @@ impl Scene {
         }
         for m in [signed, new] {
             let mut fresh = tx.clone();
-            fresh.inputs[AT_OTS_CONTROLLER].signature_script = self
-                .kit
-                .ots_controller_unlock_with_helper(
-                    &self.signer.state,
-                    AT_ACCOUNT,
-                    self.raw.previous,
-                    &self.signature,
-                    m,
-                    &helper_signature(&new),
-                )
-                .unwrap();
+            fresh.inputs[AT_OTS_CONTROLLER].signature_script = OtsController::unlock_with_helper(
+                &self.kit,
+                &self.signer.state,
+                AT_ACCOUNT,
+                self.raw.previous,
+                &self.signature,
+                m,
+                &helper_signature(&new),
+            )
+            .unwrap();
             fresh.finalize();
             assert_rejected(&fresh, &self.entries, AT_OTS_CONTROLLER);
         }
@@ -316,7 +315,7 @@ fn only_the_key_changes_the_accounts_successor() {
     // follows whatever the controller beside it approves. The controller
     // refuses, because the owner signed output 0 like every other output.
     // Nobody who holds the signed spend can point the account elsewhere.
-    raw.outputs[AT_ACCOUNT].script_public_key = kit.account_script(&AccountState::naming(elsewhere.id)).unwrap();
+    raw.outputs[AT_ACCOUNT].script_public_key = Account::script(kit, &AccountState::naming(elsewhere.id)).unwrap();
     let tx = raw.build(kit, &scene.signature);
     run(&tx, &raw.entries(), AT_ACCOUNT).unwrap();
     assert_rejected(&tx, &raw.entries(), AT_OTS_CONTROLLER);
@@ -338,7 +337,7 @@ fn the_controllers_successor_cannot_be_changed() {
     let scene = scene();
     let kit = &scene.kit;
     let other = Chain::new(0x60, 2).head();
-    let other_script = kit.ots_controller_script(&OtsState { guard: other }).unwrap();
+    let other_script = OtsController::script(kit, &OtsState { guard: other }).unwrap();
 
     // Another guard in output 1 while the witness names the signed one.
     // The script rebuilds its successor from the witness and finds another.
@@ -705,7 +704,7 @@ fn the_account_cannot_be_left_out() {
     // input passes. That is a whole transaction with no account in it.
     // It moves nothing of any account and uses up a key of the chain.
     let inputs = [Extra { coin: scene.signer.coin.clone(), unlock: vec![] }, Extra::ordinary(ordinary_coin(0xe7, KAS))];
-    let moved_on = scene.kit.ots_controller_script(&OtsState { guard: scene.raw.previous }).unwrap();
+    let moved_on = OtsController::script(&scene.kit, &OtsState { guard: scene.raw.previous }).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(scene.signer.coin.utxo.amount, moved_on, Some(CovenantBinding::new(0, scene.signer.id))),
         TransactionOutput::new(KAS - FEE, ordinary_script()),
@@ -763,10 +762,10 @@ fn an_asset_follows_only_its_own_account_even_when_the_owner_signs() {
     // A second account that names the same controller. Nothing in a script
     // forbids it: an account names whatever its opener chose.
     let second = open_account_naming(kit, 0x7d, scene.signer.id);
-    let front = Extra { coin: second.coin.clone(), unlock: kit.account_unlock(&second.state, second.state.controller).unwrap() };
+    let front = Extra { coin: second.coin.clone(), unlock: Account::unlock(kit, &second.state, second.state.controller).unwrap() };
     let first = TransactionOutput::with_covenant(
         RESERVE,
-        kit.account_script(&second.state).unwrap(),
+        Account::script(kit, &second.state).unwrap(),
         Some(CovenantBinding::new(AT_ACCOUNT as u16, second.id)),
     );
 
@@ -829,10 +828,16 @@ fn redirected(scene: &Scene) -> Transaction {
 /// length. A witness is only pushes, and the engine reads it as written.
 fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Transaction {
     const PLACEHOLDER: [u8; 64] = [0x5a; 64];
-    let encoded = scene
-        .kit
-        .ots_controller_unlock_with_helper(&scene.signer.state, AT_ACCOUNT, scene.raw.previous, &scene.signature, m, &PLACEHOLDER)
-        .unwrap();
+    let encoded = OtsController::unlock_with_helper(
+        &scene.kit,
+        &scene.signer.state,
+        AT_ACCOUNT,
+        scene.raw.previous,
+        &scene.signature,
+        m,
+        &PLACEHOLDER,
+    )
+    .unwrap();
     let pushed = [&[64u8][..], &PLACEHOLDER].concat();
     let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
     assert_eq!(at.len(), 1, "the placeholder is pushed once");

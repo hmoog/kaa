@@ -96,7 +96,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> = entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["key", "signature", "next_commitment"]);
-    assert_eq!(built().scripts.app().app, "KaaControllerMaskedSchnorr");
+    assert_eq!(built().scripts.apps()[0].app, "KaaControllerMaskedSchnorr");
     assert_eq!(MASKED_SCHNORR_CONTROLLER, "kaa_controller_masked_schnorr::MaskedSchnorrController");
 
     // The same in the source.

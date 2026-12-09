@@ -27,7 +27,7 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, Coin, Step};
+use kaa_account::{Account, Coin, Controller, Step};
 use kaa_controller_ots::Spend;
 use kaa_controller_recoverable::{Recoverable, RecoverableState};
 use kaspa_consensus_core::{

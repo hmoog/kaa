@@ -45,7 +45,7 @@ use common::*;
 use kaa_account::{
     Account, AccountState, Coin, Framework, Kit,
     framework::{ACCOUNT, ASSET, SOURCES},
-    genesis::{verify_account_genesis, verify_singleton_genesis},
+    genesis::verify_singleton_genesis,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -298,8 +298,8 @@ fn an_account_never_comes_to_name_zero() {
     let kit = kit();
     let start = state! { controller: zero.controller };
     let funded = kit.launch(&funding(0x55, 3, RESERVE + FEE), ordinary_unlock(), ACCOUNT, start, RESERVE, &[]).unwrap();
-    assert!(verify_account_genesis(&funded, &kit, Hash::default()).is_err());
-    let (id, coin) = verify_singleton_genesis(&funded, &kit.account_script(&zero).unwrap(), "account").unwrap();
+    assert!(Account::verify_genesis(&funded, &kit, &AccountState::naming(Hash::default())).is_err());
+    let (id, coin) = verify_singleton_genesis(&funded, &Account::script(&kit, &zero).unwrap(), "account").unwrap();
     let open = Account { id, coin, state: zero };
     let theirs = open_controller(&kit, 0x56);
     let (tx, entries) = raw(

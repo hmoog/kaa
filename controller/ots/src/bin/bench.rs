@@ -12,13 +12,12 @@ use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, 
 use kaa_account::{
     Framework,
     framework::CONTROLLER_INPUT,
-    genesis::verify_account_genesis,
     vm::{Measurement, commit_storage_mass},
 };
 use kaa_controller_ots::{
-    Account, AccountState, Coin, OtsController, OtsKit, OtsState, Output, Result, Scripts, SigningKey, Spend, Word,
+    Account, AccountState, Coin, Controller, Kit, OtsController, OtsState, Output, Result, Scripts, SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    link, verify_ots_controller_genesis,
+    link,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -122,17 +121,17 @@ struct Opened {
 
 /// Open a one-time-signature controller and the account that names it.
 /// Each holds `reserve`.
-fn open(kit: &OtsKit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
+fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let (seeds, guards) = chain(tag);
 
     let state = OtsState { guard: guards[0] };
     let signer_coin = funding(tag, 1, reserve + FEE);
-    let signer_tx = kit.ots_controller_genesis(&signer_coin, ordinary_unlock(), &state, reserve, &[])?;
-    let signer = verify_ots_controller_genesis(&signer_tx, kit, &state)?;
+    let signer_tx = OtsController::genesis(kit, &signer_coin, ordinary_unlock(), &state, reserve, &[])?;
+    let signer = OtsController::verify_genesis(&signer_tx, kit, &state)?;
 
     let account_coin = funding(tag, 3, reserve + FEE);
-    let account_tx = kit.account_genesis(&account_coin, ordinary_unlock(), &AccountState::naming(signer.id), reserve, &[])?;
-    let account = verify_account_genesis(&account_tx, kit, signer.id)?;
+    let account_tx = Account::genesis(kit, &account_coin, ordinary_unlock(), &AccountState::naming(signer.id), reserve, &[])?;
+    let account = Account::verify_genesis(&account_tx, kit, &AccountState::naming(signer.id))?;
 
     Ok(Opened {
         account,
@@ -147,7 +146,7 @@ fn open(kit: &OtsKit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
 }
 
 /// An ordinary payment of `value` to the account's address.
-fn deposit(kit: &OtsKit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Result<(Transaction, UtxoEntry)> {
+fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Result<(Transaction, UtxoEntry)> {
     let coin = funding(tag, index, value + FEE);
     let context =
         TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(kit.asset_script(account)?, None, value);
@@ -159,7 +158,7 @@ fn deposit(kit: &OtsKit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> 
 /// A payment from `assets` deposits to `payees` outputs of an ordinary
 /// script: 60 KAS of each deposit, in equal parts, with the rest back at
 /// the account's address.
-fn payment(kit: &OtsKit<'_>, opened: &Opened, tag: u8, assets: usize, payees: usize) -> Result<Spend> {
+fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, assets: usize, payees: usize) -> Result<Spend> {
     let mut coins = Vec::with_capacity(assets);
     for index in 0..assets {
         coins.push(Coin::from_output(&deposit(kit, opened.account.id, tag, index as u32, DEPOSIT)?.0, 0)?);
@@ -175,7 +174,7 @@ fn payment(kit: &OtsKit<'_>, opened: &Opened, tag: u8, assets: usize, payees: us
         repair: false,
         signer: opened.signer.clone(),
         next_controller: None,
-        previous: opened.guards[1],
+        next: OtsState { guard: opened.guards[1] },
         assets: coins,
         outputs,
         transfers: vec![],
@@ -183,7 +182,7 @@ fn payment(kit: &OtsKit<'_>, opened: &Opened, tag: u8, assets: usize, payees: us
     })
 }
 
-fn sign(kit: &OtsKit<'_>, opened: &Opened, plan: &Spend) -> Result<kaa_controller_ots::Signature> {
+fn sign(kit: &Kit<'_>, opened: &Opened, plan: &Spend) -> Result<kaa_controller_ots::Signature> {
     Ok(SigningKey::from_seed(opened.seeds[0]).sign_v2(&plan.message(kit)?.bytes()?))
 }
 
@@ -233,7 +232,7 @@ impl<'a> Minter<'a> {
         }
     }
 
-    fn launch(kit: &OtsKit<'_>, token: &'a Token, tag: u8) -> Result<Self> {
+    fn launch(kit: &Kit<'_>, token: &'a Token, tag: u8) -> Result<Self> {
         let supply = 21 * Self::LIMIT;
         let coin = funding(tag, 0, 2 * KAS + FEE);
         let context = TxContext::new()
@@ -253,7 +252,7 @@ impl<'a> Minter<'a> {
 
     /// Mint `state.amount` tokens into a new output holding `state` and
     /// carrying `sompi`.
-    fn mint(&mut self, kit: &OtsKit<'_>, tag: u8, index: u32, state: TokenState, sompi: u64) -> Result<TokenCoin> {
+    fn mint(&mut self, kit: &Kit<'_>, tag: u8, index: u32, state: TokenState, sompi: u64) -> Result<TokenCoin> {
         let coin = funding(tag, index, sompi + FEE);
         let left = self.remaining - state.amount;
         let binding = CovenantBinding::new(0, self.token_id);
@@ -279,7 +278,7 @@ impl<'a> Minter<'a> {
 
 /// An ordinary KCC-20 transfer by the generator key: `from` is spent with
 /// its signature and `to` is created. An ordinary coin pays the fee.
-fn key_transfer(kit: &OtsKit<'_>, token: &Token, from: &TokenCoin, to: TokenState, tag: u8) -> Result<(Transaction, Vec<UtxoEntry>)> {
+fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState, tag: u8) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let coin = funding(tag, 0, KAS + FEE);
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
@@ -310,7 +309,7 @@ enum Held {
 }
 
 impl Held {
-    fn state(self, kit: &OtsKit<'_>, account: Hash, amount: u64) -> Result<TokenState> {
+    fn state(self, kit: &Kit<'_>, account: Hash, amount: u64) -> Result<TokenState> {
         match self {
             Self::Id => Ok(TokenState::held_by(account, amount, [0; 32])),
             Self::Address => TokenState::held_at(kit, account, amount, [0; 32]),
@@ -325,7 +324,7 @@ impl Held {
 /// out of the first token output's own sompi.
 #[allow(clippy::too_many_arguments)]
 fn token_spend(
-    kit: &OtsKit<'_>,
+    kit: &Kit<'_>,
     minter: &mut Minter<'_>,
     tag: u8,
     form: Held,
@@ -361,7 +360,7 @@ fn token_spend(
         repair: false,
         signer: opened.signer.clone(),
         next_controller: None,
-        previous: opened.guards[1],
+        next: OtsState { guard: opened.guards[1] },
         assets,
         outputs: change,
         transfers: vec![Transfer { inputs, outputs }],

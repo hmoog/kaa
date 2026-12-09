@@ -56,8 +56,8 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_account::{Account, AccountState, Framework, Result};
-use kaa_controller_recoverable::{RecoverableKit, RecoverableState, SOURCES, Scripts};
+use kaa_account::{Account, AccountState, Controller, Framework, Result};
+use kaa_controller_recoverable::{Kit, Recoverable, RecoverableState, SOURCES, Scripts};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -209,7 +209,7 @@ fn shipped_silverscript() -> &'static str {
 /// The scripts with one rule of `recoverable.ag` removed, in a kit that
 /// also knows the fixture. Whatever is opened with it is not a controller
 /// of this package.
-fn weakened(cut: &Cut) -> RecoverableKit<'static> {
+fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
     let copy = Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { cut.apply(&source) } else { Ok(source) })
@@ -219,7 +219,7 @@ fn weakened(cut: &Cut) -> RecoverableKit<'static> {
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same names give another output script.
     let names = RecoverableState { spend: Hash::from_bytes([1; 32]), recovery: Hash::from_bytes([2; 32]) };
-    assert_ne!(weak.recoverable_script(&names).unwrap(), kit().recoverable_script(&names).unwrap());
+    assert_ne!(Recoverable::script(&weak, &names).unwrap(), Recoverable::script(&kit(), &names).unwrap());
     weak
 }
 
@@ -321,7 +321,7 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     // In the copy the account has left. It is spent beside the controller
     // it now names, and neither the copy nor the recovery controller the
     // owner chose is in the transaction.
-    let moved = weak.account.successor(&elsewhere(&weak), &tx).unwrap();
+    let moved = weak.account.successor(&elsewhere(&weak), &tx, 0).unwrap();
     let asset = deposit(&weak.kit, moved.id, 0x52, 10 * KAS);
     let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &asset).build();
     assert_accepted(&tx, &entries);
@@ -373,7 +373,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     let accepted = |scripts: &'static Scripts, with_coin: bool| {
         let ots = keys::ots_scripts();
         let kits =
-            keys::Kits { rec: scripts.kit(framework(), &[ots.app()]).unwrap(), ots: ots.kit(framework(), &scripts.apps()).unwrap() };
+            keys::Kits { rec: scripts.kit(framework(), &ots.apps()).unwrap(), ots: ots.kit(framework(), &scripts.apps()).unwrap() };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
         let second_keys = keys::Keys::open(&kits, 0x92);
@@ -442,7 +442,7 @@ fn without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy() {
     let decoyed = |scene: &Scene| {
         let elsewhere = AccountState::naming(scene.unnamed.id);
         let account: &Account = &scene.account;
-        let real = back(&account.coin, scene.kit.account_script(&elsewhere).unwrap(), account.id, AT_ACCOUNT);
+        let real = back(&account.coin, Account::script(&scene.kit, &elsewhere).unwrap(), account.id, AT_ACCOUNT);
         let decoy = TransactionOutput::new(account.coin.utxo.amount, account.coin.utxo.script_public_key.clone());
         let payer = ordinary_coin(0xe1, 3 * KAS);
         Layout {

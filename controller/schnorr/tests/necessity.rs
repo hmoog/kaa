@@ -43,7 +43,7 @@ use std::{fs, path::Path, sync::OnceLock};
 use argent_runtime::ArtifactValue;
 use common::*;
 use kaa_account::{Output, Result, framework::entry_witness};
-use kaa_controller_schnorr::{SOURCES, SchnorrKit, SchnorrState, Scripts, Spend, sign};
+use kaa_controller_schnorr::{Controller, Kit, SOURCES, SchnorrController, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -130,14 +130,14 @@ fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>
     let scripts: &'static Scripts = Box::leak(Box::new(Scripts::compile_edited(work.path(), |_, source| edit(&source)).unwrap()));
     // A copy is another script: the same key gives another output script.
     let state = SchnorrState { key: public(1) };
-    assert_ne!(kit_of(scripts).schnorr_controller_script(&state).unwrap(), kit().schnorr_controller_script(&state).unwrap());
+    assert_ne!(SchnorrController::script(&kit_of(scripts), &state).unwrap(), SchnorrController::script(&kit(), &state).unwrap());
     (scripts, silverscript(work.path()))
 }
 
 /// The scripts with one rule removed. The copy's Silverscript is the
 /// shipped one without the one line the rule compiles to, so that a cut
 /// cannot silently do more.
-fn weakened(cut: &Cut) -> SchnorrKit<'static> {
+fn weakened(cut: &Cut) -> Kit<'static> {
     let (scripts, lines) = copy(|source| cut.apply(source));
     let mut expected = shipped_silverscript().to_vec();
     let at = expected.iter().position(|line| line == cut.compiled).expect("the shipped Silverscript holds the line");
@@ -193,7 +193,7 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     assert_accepted(&tx, &entries);
     assert_eq!(
         tx.outputs[AT_CONTROLLER].script_public_key,
-        weak.kit.schnorr_controller_script(&SchnorrState { key: public(0x5f) }).unwrap()
+        SchnorrController::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap()
     );
 }
 
@@ -212,7 +212,7 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs[AT_PAYEE].value += KAS;
     let account = &scene.account;
     put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
-    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next_key);
+    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
     (tx, entries)
 }
 
@@ -260,7 +260,7 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     let account = &scene.account;
     put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
-    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next_key);
+    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
     (tx, entries)
 }
 
@@ -315,9 +315,9 @@ fn redirected_under_none(scene: &Scene, typed: bool, copied: Option<&Scripts>) -
     put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
     let witness = if typed { [&signature[..], &[SIG_HASH_NONE.to_u8()]].concat() } else { signature.to_vec() };
     match copied {
-        None => put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next_key),
+        None => put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key),
         Some(scripts) => {
-            let args = [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next_key.to_vec())];
+            let args = [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
                 entry_witness(&scripts.schnorr, "SchnorrController", state, "authorize", &args).unwrap();

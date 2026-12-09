@@ -9,18 +9,24 @@
 //!
 //! This crate holds the two scripts that are fixed for the life of an
 //! account, the derivations a wallet needs for them, and the parts an
-//! account type's own code builds transactions from. It knows no type.
+//! account type's own code builds transactions from: the kit, the
+//! [`Controller`] trait every controller implements, and the [`Spend`]
+//! builder every library of an endpoint signs with. It knows no type.
 //!
 //! Experimental research code. See `docs/account.md` and `docs/types.md`.
 
+pub mod controller;
 pub mod framework;
 pub mod genesis;
 pub mod kcc20;
+pub mod spend;
 pub mod vm;
 
-pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Step, check_live, check_paired, continued};
+pub use controller::Controller;
+pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Step};
 /// What [`Kit::asset_address`] takes and returns.
 pub use kaspa_addresses::{Address, Prefix};
+pub use spend::{Endpoint, Signer, SigningHash, Spend, TransactionChanged};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

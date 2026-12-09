@@ -24,7 +24,7 @@ use kaa_account::{
     Output,
     vm::{Measurement, commit_storage_mass},
 };
-use kaa_controller_schnorr::{SchnorrState, Spend};
+use kaa_controller_schnorr::{Account, Controller, SchnorrController, SchnorrState, Spend};
 
 const RESERVE_20: u64 = 20 * KAS;
 const ASSET_100: u64 = 100 * KAS;
@@ -78,13 +78,13 @@ fn what_the_reference_payment_costs() {
 
     // The two openings, measured as the benchmark measures them.
     let controller_coin = funding(0x61, 1, RESERVE_20 + FEE);
-    let controller_tx = kit.schnorr_controller_genesis(&controller_coin, ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
-    let controller = kaa_controller_schnorr::verify_schnorr_controller_genesis(&controller_tx, &kit, &state).unwrap();
+    let controller_tx = SchnorrController::genesis(&kit, &controller_coin, ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
+    let controller = SchnorrController::verify_genesis(&controller_tx, &kit, &state).unwrap();
     let opening = Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = kaa_account::AccountState::naming(controller.id);
-    let account_tx = kit.account_genesis(&account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
-    let account = kaa_account::genesis::verify_account_genesis(&account_tx, &kit, controller.id).unwrap();
+    let account_tx = Account::genesis(&kit, &account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
+    let account = Account::verify_genesis(&account_tx, &kit, &account_state).unwrap();
     let asset = deposit(&kit, account.id, 0x62, ASSET_100);
 
     let plan = Spend {
@@ -93,12 +93,13 @@ fn what_the_reference_payment_costs() {
         repair: false,
         signer: controller.clone(),
         next_controller: None,
-        next_key: state.key,
+        next: SchnorrState { key: state.key },
         assets: vec![asset],
         outputs: vec![
             Output::unbound(60 * KAS, ordinary_script()),
             Output::unbound(ASSET_100 - 60 * KAS - FEE, kit.asset_script(account.id).unwrap()),
         ],
+        transfers: vec![],
         lock_time: 0,
     };
     let signature = plan.sign(&kit, &owner).unwrap();

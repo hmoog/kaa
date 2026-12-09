@@ -89,9 +89,8 @@ use kaspa_consensus_core::tx::Transaction;
 use kaspa_ots_chain::ots::{Signature, SigningKey, link};
 
 use crate::{
-    Result, Word,
+    Kit, Result, Word,
     message::{MESSAGE_BYTES, MessageBytes, SpendMessage},
-    scripts::OtsKit,
     spend::Spend,
 };
 
@@ -449,7 +448,7 @@ impl Wallet {
     /// the default relay fee floor. Only then is the key bound and the
     /// signature returned. A spend that could never confirm for a reason
     /// visible here leaves the key free.
-    pub fn authorize(&mut self, kit: &OtsKit<'_>, spend: &Spend) -> Result<Authorized> {
+    pub fn authorize(&mut self, kit: &Kit<'_>, spend: &Spend) -> Result<Authorized> {
         let message = spend.message(kit)?;
         let slot = self.slot(message.guard)?;
         self.check_successor(slot, message.previous)?;

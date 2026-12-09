@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{AccountState, Coin, genesis::verify_account_genesis};
+use kaa_account::{Account, AccountState, Coin};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput},
@@ -37,15 +37,15 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     let kit = kit();
     let controller = open_controller(&kit, 0x11);
     let opening = account_genesis(&kit, 0x11, controller.id);
-    let account = verify_account_genesis(&opening, &kit, controller.id).unwrap();
+    let account = Account::verify_genesis(&opening, &kit, &AccountState::naming(controller.id)).unwrap();
 
     // The account names another controller than the verifier expects.
     let other = open_controller(&kit, 0x12);
-    assert!(verify_account_genesis(&opening, &kit, other.id).is_err());
+    assert!(Account::verify_genesis(&opening, &kit, &AccountState::naming(other.id)).is_err());
     // An account names an output. Zero is the covenant ID of every coin.
-    assert!(verify_account_genesis(&opening, &kit, Hash::default()).is_err());
+    assert!(Account::verify_genesis(&opening, &kit, &AccountState::naming(Hash::default())).is_err());
     let zero = AccountState { controller: [0; 32] };
-    assert!(kit.account_genesis(&funding(0x13, 3, RESERVE + FEE), ordinary_unlock(), &zero, RESERVE, &[]).is_err());
+    assert!(Account::genesis(&kit, &funding(0x13, 3, RESERVE + FEE), ordinary_unlock(), &zero, RESERVE, &[]).is_err());
 
     // A second output under the same ID: the lineage would not be a
     // singleton, and "an input with the account's ID" would not be one
@@ -53,31 +53,31 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     let mut twins = opening.clone();
     twins.outputs.push(twins.outputs[0].clone());
     twins.finalize();
-    assert!(verify_account_genesis(&twins, &kit, controller.id).is_err());
+    assert!(Account::verify_genesis(&twins, &kit, &AccountState::naming(controller.id)).is_err());
 
     // The ID commits to the output it starts with.
     let mut richer = opening.clone();
     richer.outputs[0].value += 1;
     richer.finalize();
-    assert!(verify_account_genesis(&richer, &kit, controller.id).is_err());
+    assert!(Account::verify_genesis(&richer, &kit, &AccountState::naming(controller.id)).is_err());
 
     // A controller's genesis is no account.
     let not_an_account =
         kit.launch(&funding(0x14, 1, RESERVE + FEE), ordinary_unlock(), OPEN, controller.state(), RESERVE, &[]).unwrap();
-    assert!(verify_account_genesis(&not_an_account, &kit, controller.id).is_err());
+    assert!(Account::verify_genesis(&not_an_account, &kit, &AccountState::naming(controller.id)).is_err());
 
     // Ordinary change beside the account is fine.
     let change = [pay(KAS)];
-    let with_change = kit
-        .account_genesis(
-            &funding(0x15, 3, RESERVE + KAS + FEE),
-            ordinary_unlock(),
-            &AccountState::naming(controller.id),
-            RESERVE,
-            &change,
-        )
-        .unwrap();
-    let second = verify_account_genesis(&with_change, &kit, controller.id).unwrap();
+    let with_change = Account::genesis(
+        &kit,
+        &funding(0x15, 3, RESERVE + KAS + FEE),
+        ordinary_unlock(),
+        &AccountState::naming(controller.id),
+        RESERVE,
+        &change,
+    )
+    .unwrap();
+    let second = Account::verify_genesis(&with_change, &kit, &AccountState::naming(controller.id)).unwrap();
     assert_ne!(second.id, account.id);
 }
 
@@ -90,7 +90,7 @@ fn the_account_is_spent_beside_the_controller_it_names_and_comes_back() {
     assert_accepted(&tx, &entries);
 
     // Output 0 continues the account: same ID, same state, same value.
-    let next = account.successor(&account.state, &tx).unwrap();
+    let next = account.successor(&account.state, &tx, 0).unwrap();
     assert_eq!(next.id, account.id);
     assert_eq!(next.coin.utxo.amount, account.coin.utxo.amount);
     assert_eq!(next.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
@@ -165,7 +165,7 @@ fn the_account_stands_at_any_input_with_its_controller_right_after_it() {
         &[change(), change(), account_output(&kit, &account, &account.state, RESERVE, 2), controller_output(&kit, &controller, 3)],
     );
     assert_accepted(&tx, &entries);
-    let next = account.successor_at(&account.state, &tx, 2).unwrap();
+    let next = account.successor(&account.state, &tx, 2).unwrap();
     next.check(&kit).unwrap();
 
     // A coin between the account and its controller.
@@ -249,7 +249,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     // open type says nothing.
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     assert_accepted(&tx, &entries);
-    let moved = account.successor(&AccountState::naming(second.id), &tx).unwrap();
+    let moved = account.successor(&AccountState::naming(second.id), &tx, 0).unwrap();
     moved.check(&kit).unwrap();
     assert_eq!(moved.id, account.id);
 

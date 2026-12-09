@@ -54,7 +54,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     let second = open_controller(&kit, 0x14);
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     assert_accepted(&tx, &entries);
-    let moved = account.successor(&AccountState::naming(second.id), &tx).unwrap();
+    let moved = account.successor(&AccountState::naming(second.id), &tx, 0).unwrap();
     assert_eq!(moved.id, account.id);
     assert_ne!(moved.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
     assert_eq!(kit.asset_address(moved.id, Prefix::Testnet).unwrap(), address);
@@ -304,7 +304,7 @@ fn with_an_open_controller_anybody_moves_an_asset_anywhere() {
     // witness is rebuilt here from public values by a function that takes
     // no key.
     assert_eq!(tx.inputs.len(), 3);
-    assert_eq!(tx.inputs[0].signature_script, kit.account_unlock(&account.state, account.state.controller).unwrap());
+    assert_eq!(tx.inputs[0].signature_script, Account::unlock(&kit, &account.state, account.state.controller).unwrap());
     assert_eq!(tx.inputs[1].signature_script, controller.unlock());
     assert_eq!(tx.inputs[2].signature_script, kit.asset_unlock(account.id).unwrap());
 
