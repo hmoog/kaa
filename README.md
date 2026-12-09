@@ -33,6 +33,7 @@ folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
 | [`controller/recoverable/`](controller/recoverable/README.md) | `kaa-controller-recoverable` | A controller that holds no key. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
 | [`controller/sphincs/`](controller/sphincs/README.md) | none | A measurement of what a SPHINCS+ verifier would cost in script. No controller exists. |
 | `upstream/` | none | The three projects this one builds on, as git submodules at pinned commits. Nothing in them is changed. |
+| [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
 The two controllers are examples. Neither is part of the framework, and
 neither library depends on the other. Somebody else's controller is a

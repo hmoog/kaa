@@ -6,3 +6,6 @@ build/
 # Reference material that is no part of this repository.
 /.context/
 /.idea/
+
+# Python bytecode written when the tools run.
+__pycache__/
