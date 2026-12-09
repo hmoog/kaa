@@ -1919,6 +1919,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaa-controller-masked-schnorr"
+version = "0.1.0"
+dependencies = [
+ "argent",
+ "argent-runtime",
+ "blake3",
+ "hex",
+ "kaa-account",
+ "kaa-controller-recoverable",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "kaspa-txscript-errors",
+ "secp256k1",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
 name = "kaa-controller-ots"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,29 @@
+[package]
+name = "kaa-controller-masked-schnorr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Experimental controller for kaa-account: an endpoint that holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace = true
+argent-runtime.workspace = true
+# The commitment to a key: see src/signing.rs.
+blake3.workspace = true
+kaa-account.workspace = true
+kaspa-consensus-core.workspace = true
+# BIP-340 signatures over the engine's signing hash: see src/signing.rs.
+secp256k1.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+# The step in front of this controller in tests/composition.rs. The
+# library itself knows no step. A path dependency, because the workspace
+# lists no entry for that package.
+kaa-controller-recoverable = { path = "../recoverable" }
+kaspa-txscript.workspace = true
+kaspa-txscript-errors.workspace = true
+tempfile.workspace = true

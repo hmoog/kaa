@@ -1,0 +1,56 @@
+// The masked Schnorr controller.
+//
+// It holds a commitment to a BIP-340 public key and not the key itself:
+// BLAKE3 over the tag "KAA1/masked-schnorr/key" and the 32-byte x-only
+// key. While the controller sits unspent, only the commitment is on
+// chain. The key appears in the witness of the spend that uses it, and
+// every spend installs a commitment to another key. A key that has been
+// revealed never controls this controller again, unless a wallet installs
+// its commitment once more: this script holds the current commitment and
+// no history, so it cannot tell. docs/security.md says what that does and
+// does not protect.
+//
+// It is an endpoint: it names no other controller and does not know who
+// names it. An account can name it directly, and then it stands at input
+// 1. Or a controller that holds no key names it, such as a recoverable
+// controller (kaa-controller-recoverable), and then it stands behind that
+// one. So this script owes what kaa-account's docs/types.md asks of a
+// type:
+//   1. every entry authenticates everything the transaction does with what
+//      the account holds, the account's own successor included;
+//   2. every entry returns exactly one successor of the same lineage;
+//   3. the lineage starts with one output and holds this script only.
+// Its one entry checks a Schnorr signature with OpCheckSig, which checks
+// it against the engine's signing hash of this input. With hash type
+// "all" that hash covers every input by its outpoint and every output by
+// its value, its script and its covenant binding. So rule 1 holds without
+// reading the account, an asset or a token, and without knowing where
+// this output stands or who named it. The script appends the hash type
+// byte 0x01 itself, so a witness cannot choose a weaker hash type.
+
+state MaskedSchnorrState {
+    // blake3("KAA1/masked-schnorr/key" + x-only public key)
+    byte[32] commitment;
+}
+
+actor MaskedSchnorrController owns MaskedSchnorrState {
+    // `key` is the x-only public key the commitment is made of, `signature`
+    // a BIP-340 signature by it over the engine's signing hash of this
+    // input, and `next_commitment` the commitment the successor holds.
+    entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: MaskedSchnorrController {
+        require(blake3(byte[](byte[]("KAA1/masked-schnorr/key") + key)) == commitment);
+        require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
+        // The key this spend reveals does not control the successor.
+        require(next_commitment != commitment);
+        // The successor stands at the output with the index this controller
+        // is spent at. Where the others stand is fixed by their own scripts.
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(next.value == self.value);
+        MaskedSchnorrState updated = { commitment: next_commitment };
+        become next <- MaskedSchnorrController(updated);
+    }
+}
+
+app KaaControllerMaskedSchnorr {
+    actor MaskedSchnorrController;
+}
