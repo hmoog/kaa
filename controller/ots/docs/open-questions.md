@@ -71,23 +71,47 @@ Open for this package:
 
 ## 2. A SPHINCS+ verifier in script
 
-A controller whose key signs more than once would be another endpoint,
-for an account to name directly or for a recoverable controller to name
-for recovery. Whether a verifier for SLH-DSA-SHA2-128s could be written
-in Argent and run by Kaspa's script engine was measured, and no
-controller was built:
-[kaa-controller-sphincs](../../sphincs/README.md).
+A controller for a hash-based signature whose key signs more than once,
+such as SLH-DSA (SPHINCS+), would be another endpoint, for an account to
+name directly or for a recoverable controller to name for recovery.
+Whether a verifier for SLH-DSA-SHA2-128s (FIPS 205, the smallest
+parameter set) could be written in Argent and run by Kaspa's script
+engine was measured, and no controller was built.
 
-The result of that measurement: feasible on paper, and large. About
-98 kB of script and about 108 kB a transaction, where a payment of the
-one-time-signature controller is 9,603 bytes. Both figures are
-extrapolated from three slices of the verifier that were built and run.
-The slices were not checked against the test vectors of FIPS 205, and
-nothing was submitted to a node.
+The measurement built three slices of the verifier and ran each in the
+script engine with covenant rules on. Each accepted a correct input and
+refused every wrong one that was tried:
 
-Open: the parts that were not built, agreement with the standard, what
-such a signature would cover, and a wallet for its key. See the next
-question for the third.
+| Part | Script bytes | Script units of a run | Witness bytes |
+| --- | ---: | ---: | ---: |
+| One WOTS+ layer | 11,124 | 96,131 to 300,707 | 11,744 |
+| Authentication path, height 9 | 843 | 10,205 to 10,312 | 1,042 to 1,044 |
+| One FORS tree, height 12 | 1,164 | 14,980 to 15,037 | 1,416 to 1,418 |
+
+A whole verifier is seven WOTS+ layers, seven authentication paths, 14
+FORS trees and glue that was not built: the message digest, its split
+into indices, the address of each layer and the compression of the FORS
+roots. Extrapolated from the slices, not measured: about 98,400 bytes of
+script (96,800 to 101,500), about 107,600 bytes a transaction, and a
+transient mass of about 430,400, so that two such transactions fit in a
+block. A payment of the one-time-signature controller is 9,603 bytes.
+About 63% of the script would be the chain steps of the WOTS+ layers:
+Kaspa Script has no loop, so every step is spelled out.
+
+Not established: agreement with the standard (the slices were checked
+against two references written for the measurement from one reading of
+FIPS 205, not against its test vectors), the parts that were not built,
+the stack depth of a whole verifier, and acceptance by a node.
+
+The measurement's code, its two references and the output of its run
+are no longer in the tree. They are in the history at commit `3e273da`,
+under `controller/sphincs/`
+(`git show 3e273da:controller/sphincs/README.md`).
+
+Open: whether to build such a controller at all, and if so the parts
+that were not built, agreement with the standard, what such a signature
+would cover, and a wallet for its key. See the next question for the
+third.
 
 ## 3. Where the binding to the signing hash should live
 

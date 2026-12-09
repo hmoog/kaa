@@ -428,5 +428,4 @@ commit, or if the checked-in generated Silverscript is stale
 | --- | --- |
 | [kaa-account](../../account) | The framework: the account and the asset. Its [`docs/types.md`](../../account/docs/types.md) says what a controller owes it, and what an endpoint and a step are. |
 | [kaa-controller-recoverable](../recoverable/README.md) | The recoverable controller and the placeholder: a step with a recovery path. This crate does not depend on it. Its tests and its example take this crate as a dev-dependency and put this controller in its slots. Its [`docs/controller.md`](../recoverable/docs/controller.md) gives its rules, and its [`docs/security.md`](../recoverable/docs/security.md) says what whoever opens the recovery path can do. |
-| [kaa-controller-sphincs](../sphincs/README.md) | A measurement of what a SPHINCS+ verifier would cost in script. It holds no controller. |
 | kaspa-ots-chain | The project this controller takes its signature from: the submodule `upstream/kaspa-ots-chain`. |

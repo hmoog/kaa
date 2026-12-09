@@ -33,7 +33,6 @@ folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
 | [`controller/schnorr/`](controller/schnorr/README.md) | `kaa-controller-schnorr` | A controller that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`controller/masked-schnorr/`](controller/masked-schnorr/README.md) | `kaa-controller-masked-schnorr` | A controller that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
 | [`controller/recoverable/`](controller/recoverable/README.md) | `kaa-controller-recoverable` | A controller that holds no key. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
-| [`controller/sphincs/`](controller/sphincs/README.md) | none | A measurement of what a SPHINCS+ verifier would cost in script. No controller exists. |
 | `upstream/` | none | The three projects this one builds on, as git submodules at pinned commits. Nothing in them is changed. |
 | [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
@@ -188,4 +187,4 @@ Each package states its own in full. The ones that matter first:
 | see a key that signs many times as a controller | [controller/schnorr/README.md](controller/schnorr/README.md) |
 | see a Schnorr key behind a commitment as a controller | [controller/masked-schnorr/README.md](controller/masked-schnorr/README.md) |
 | see recovery as a controller, and chains of it | [controller/recoverable/README.md](controller/recoverable/README.md) |
-| know what a second signature scheme would cost | [controller/sphincs/README.md](controller/sphincs/README.md) |
+| know what a SPHINCS+ verifier would cost in script | [controller/ots/docs/open-questions.md](controller/ots/docs/open-questions.md#2-a-sphincs-verifier-in-script) |
