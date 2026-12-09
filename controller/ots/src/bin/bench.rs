@@ -16,7 +16,7 @@ use kaa_account::{
     vm::{Measurement, commit_storage_mass},
 };
 use kaa_controller_ots::{
-    Account, AccountState, Bounds, Coin, OtsController, OtsKit, OtsState, Output, Result, Scripts, SigningKey, Spend, Word,
+    Account, AccountState, Coin, OtsController, OtsKit, OtsState, Output, Result, Scripts, SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
     link, verify_ots_controller_genesis,
 };
@@ -156,15 +156,19 @@ fn deposit(kit: &OtsKit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> 
     Ok((tx, coin.utxo))
 }
 
-/// A payment from `assets` deposits to an ordinary script: 60 KAS of each
-/// deposit, with the rest back at the account's address.
-fn payment(kit: &OtsKit<'_>, opened: &Opened, tag: u8, assets: usize) -> Result<Spend> {
+/// A payment from `assets` deposits to `payees` outputs of an ordinary
+/// script: 60 KAS of each deposit, in equal parts, with the rest back at
+/// the account's address.
+fn payment(kit: &OtsKit<'_>, opened: &Opened, tag: u8, assets: usize, payees: usize) -> Result<Spend> {
     let mut coins = Vec::with_capacity(assets);
     for index in 0..assets {
         coins.push(Coin::from_output(&deposit(kit, opened.account.id, tag, index as u32, DEPOSIT)?.0, 0)?);
     }
     let paid = 60 * KAS * assets as u64;
-    let kept = DEPOSIT * assets as u64 - paid;
+    let share = paid / payees as u64;
+    let kept = DEPOSIT * assets as u64 - share * payees as u64;
+    let mut outputs = vec![Output::unbound(share, ordinary_script()); payees];
+    outputs.push(Output::unbound(kept - FEE, kit.asset_script(opened.account.id)?));
     Ok(Spend {
         account: opened.account.clone(),
         path: vec![],
@@ -173,7 +177,7 @@ fn payment(kit: &OtsKit<'_>, opened: &Opened, tag: u8, assets: usize) -> Result<
         next_controller: None,
         previous: opened.guards[1],
         assets: coins,
-        outputs: vec![Output::unbound(paid, ordinary_script()), Output::unbound(kept - FEE, kit.asset_script(opened.account.id)?)],
+        outputs,
         transfers: vec![],
         lock_time: 0,
     })
@@ -396,19 +400,13 @@ fn main() -> Result<()> {
     let framework = Framework::compile(build.path())?;
     let ots = Scripts::compile(build.path())?;
     let kit = ots.kit(&framework, &[])?;
-    let bounds = *kit.bounds();
 
     println!("## Scripts\n");
     println!("| Script | Bytes |\n| --- | ---: |");
     for (name, bytes) in framework.script_bytes() {
         println!("| {name} (kaa-account) | {} |", thousands(bytes as u64));
     }
-    println!(
-        "| OtsController, bounds {} inputs and {} outputs | {} |",
-        bounds.inputs,
-        bounds.outputs,
-        thousands(ots.script_bytes()? as u64)
-    );
+    println!("| OtsController | {} |", thousands(ots.script_bytes()? as u64));
     println!("| Vault (kaspa-ots-chain, measured there) | {} |", thousands(UPSTREAM_VAULT_SCRIPT as u64));
 
     println!("\n## Opening and receiving\n");
@@ -433,11 +431,11 @@ fn main() -> Result<()> {
     println!("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
     let mut one_asset = None;
     let mut sizes = Vec::new();
-    // The account and its controller are inputs of every spend. The rest
-    // of the bound is assets.
-    for (index, assets) in [1, 2, 4, 8, bounds.inputs - FIRST_FREE].into_iter().enumerate() {
+    // The account and its controller are inputs of every spend. The
+    // script has no bound on inputs or outputs.
+    for (index, assets) in [1, 2, 4, 8, 14, 30].into_iter().enumerate() {
         let opened = open(&kit, 0x20 + 8 * index as u8, RESERVE)?;
-        let plan = payment(&kit, &opened, 0x24 + 8 * index as u8, assets)?;
+        let plan = payment(&kit, &opened, 0x24 + 8 * index as u8, assets, 1)?;
         let signature = sign(&kit, &opened, &plan)?;
         let tx = plan.prove(&kit, &signature)?;
         let measured = Measurement::take(&tx, &plan.entries())?;
@@ -470,10 +468,12 @@ fn main() -> Result<()> {
     println!("{MASS_HEAD}");
     println!("{}", mass_row("kaa-controller-ots: one asset, one payee, change", &Row::from(&one_asset)));
     println!("{}", mass_row("kaspa-ots-chain: vault pays ordinary script, self-paid (measured there)", &UPSTREAM_SELF_PAID));
+    let (ours, theirs) = (one_asset.estimated_tx_bytes, UPSTREAM_SELF_PAID.bytes);
     println!(
-        "\nThe payment is {} bytes larger than upstream's ({:+.1}%).",
-        thousands(one_asset.estimated_tx_bytes - UPSTREAM_SELF_PAID.bytes),
-        100.0 * (one_asset.estimated_tx_bytes as f64 / UPSTREAM_SELF_PAID.bytes as f64 - 1.0),
+        "\nThe payment is {} bytes {} than upstream's ({:+.1}%).",
+        thousands(ours.abs_diff(theirs)),
+        if ours >= theirs { "larger" } else { "smaller" },
+        100.0 * (ours as f64 / theirs as f64 - 1.0),
     );
     println!(
         "\nThis compares one kind of payment, not what the two projects can do. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This controller has none: a signature here covers every input and every output."
@@ -601,26 +601,24 @@ fn main() -> Result<()> {
         );
     }
 
-    println!("\n## Loop bounds: what a larger transaction limit costs every payment\n");
-    println!("| Inputs | Outputs | One-time-signature controller script bytes | One-asset payment, tx bytes | Compute mass |");
+    println!("\n## The two signature checks: inputs and outputs\n");
+    println!(
+        "Payments from one or more assets of 100 KAS each, 60 KAS of each paid out in equal parts. The rows vary the inputs with one payee, then the outputs with one asset. Outputs are the two successors, the payees and the change. The relay fee is not checked here: small payees raise the storage mass.\n"
+    );
+    println!("| Inputs | Outputs | Estimated tx bytes | One-time-signature controller script units | Compute mass |");
     println!("| ---: | ---: | ---: | ---: | ---: |");
-    // The one-asset payment has three inputs and four outputs, so no
-    // variant is smaller than that.
-    let variants = [(3, 4), (8, 4), (8, 8), (16, 8), (33, 8), (64, 8), (64, 16)];
-    for (index, (inputs, outputs)) in variants.into_iter().enumerate() {
-        let variant_bounds = Bounds { inputs, outputs };
-        let work = build.path().join(format!("bounds-{index}"));
-        let variant = Scripts::compile_with_bounds(variant_bounds, &work)?;
-        let variant_kit = variant.kit(&framework, &[])?;
-        let opened = open(&variant_kit, 0x80 + 8 * index as u8, RESERVE)?;
-        let plan = payment(&variant_kit, &opened, 0x84 + 8 * index as u8, 1)?;
-        let tx = plan.prove(&variant_kit, &sign(&variant_kit, &opened, &plan)?)?;
+    let shapes = [(1, 1), (6, 1), (14, 1), (30, 1), (1, 5), (1, 13), (1, 29)];
+    for (index, (assets, payees)) in shapes.into_iter().enumerate() {
+        let opened = open(&kit, 0x80 + 8 * index as u8, RESERVE)?;
+        let plan = payment(&kit, &opened, 0x84 + 8 * index as u8, assets, payees)?;
+        let tx = plan.assemble(&kit, &sign(&kit, &opened, &plan)?)?;
         let measured = Measurement::take(&tx, &plan.entries())?;
-        let shipped = if variant_bounds == Bounds::SHIPPED { " (shipped)" } else { "" };
         println!(
-            "| {inputs}{shipped} | {outputs} | {} | {} | {} |",
-            thousands(variant.script_bytes()? as u64),
+            "| {} | {} | {} | {} | {} |",
+            measured.inputs,
+            measured.outputs,
             thousands(measured.estimated_tx_bytes),
+            thousands(measured.script_units[OTS_CONTROLLER_INPUT]),
             thousands(measured.compute_mass)
         );
     }
@@ -632,7 +630,7 @@ fn main() -> Result<()> {
     println!("| ---: | ---: | ---: | ---: |");
     for (index, reserve) in [1, 2, 5, 10, 20, 50].into_iter().enumerate() {
         let opened = open(&kit, 0xc0 + 8 * index as u8, reserve * KAS)?;
-        let plan = payment(&kit, &opened, 0xc4 + 8 * index as u8, 1)?;
+        let plan = payment(&kit, &opened, 0xc4 + 8 * index as u8, 1, 1)?;
         let tx = plan.assemble(&kit, &sign(&kit, &opened, &plan)?)?;
         let measured = Measurement::take(&tx, &plan.entries())?;
         println!(
