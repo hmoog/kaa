@@ -11,13 +11,15 @@ use kaa_account::{
 };
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, Transaction, UtxoEntry},
+    constants::TX_VERSION_TOCCATA,
+    subnets::SUBNETWORK_ID_NATIVE,
+    tx::{CovenantBinding, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
 use kaspa_ots_chain::ots::Signature;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    message::{Effects, SpendMessage, SpentInput},
+    message::{MessageError, SpendMessage, fee, helper_signature, signing_hash},
     scripts::{OTS_CONTROLLER, OtsController, OtsKit, OtsState},
 };
 
@@ -188,28 +190,42 @@ impl Spend {
         })
     }
 
-    /// The complete effects: every input, and every output with the
-    /// successors first.
-    pub fn effects(&self, kit: &OtsKit<'_>) -> Result<Effects> {
-        let spent = |coin: &Coin| SpentInput { outpoint: coin.outpoint, value: coin.utxo.amount, sequence: 0 };
-        let inputs = self.coins().map(spent).collect();
+    /// Every output in order: the successors first, then `outputs`, then
+    /// the token outputs.
+    fn created(&self, kit: &OtsKit<'_>) -> Result<Vec<Output>> {
         let mut outputs = vec![self.account.created(kit, &self.account_next()?)?];
         outputs.extend(self.path.iter().enumerate().map(|(at, step)| step.created(CONTROLLER_INPUT + at)));
         outputs.push(self.signer_created(kit)?);
         outputs.extend(self.outputs.iter().cloned());
         outputs.extend(kcc20::created(kit, &self.transfers, self.layout())?);
-        Ok(Effects { lock_time: self.lock_time, inputs, outputs })
+        Ok(outputs)
+    }
+
+    /// The transaction this spend makes, without witnesses, compute
+    /// budgets or storage mass: what the engine's signing hash covers. The
+    /// assembled transaction differs from it in those alone.
+    pub fn unsigned(&self, kit: &OtsKit<'_>) -> Result<Transaction> {
+        let inputs = self.coins().map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0)).collect();
+        let outputs = self
+            .created(kit)?
+            .into_iter()
+            .map(|output| TransactionOutput::with_covenant(output.value, output.script, output.covenant))
+            .collect();
+        Ok(Transaction::new(TX_VERSION_TOCCATA, inputs, outputs, self.lock_time, SUBNETWORK_ID_NATIVE, 0, vec![]))
     }
 
     /// The message the owner signs for this spend.
     pub fn message(&self, kit: &OtsKit<'_>) -> Result<SpendMessage> {
         self.check(kit)?;
+        let tx = self.unsigned(kit)?;
+        let entries = self.entries();
+        fee(&tx, &entries)?;
         Ok(SpendMessage {
             controller_id: self.signer.id.as_bytes(),
             account_id: self.account.id.as_bytes(),
             guard: self.signer.state.guard,
             previous: self.previous,
-            effects: self.effects(kit)?.commitment(kit.bounds())?,
+            sighash: signing_hash(&tx, &entries, self.signer_index())?,
         })
     }
 
@@ -218,9 +234,17 @@ impl Spend {
         self.coins().map(|coin| coin.utxo.clone()).collect()
     }
 
-    fn context<'a>(&self, kit: &OtsKit<'_>, signature: &Signature) -> Result<TxContext<'a>> {
+    fn context<'a>(&self, kit: &OtsKit<'_>, signature: &Signature, m: Word) -> Result<TxContext<'a>> {
         let signer = &self.signer;
-        let sign = EntryCall::new("authorize").args(args![self.previous, signature.salt, signature.proof.clone()]);
+        let (previous, salt, proof) = (self.previous, signature.salt, signature.proof.clone());
+        // The runtime hands over the transaction before any witness is in
+        // it. Its signing hash must be the `m` that was signed.
+        let sign = EntryCall::new("authorize").try_args_with(move |tx, index| {
+            if signing_hash(&tx.tx, &tx.entries.iter().flatten().cloned().collect::<Vec<_>>(), index)? != m {
+                return Err(MessageError::TransactionChanged);
+            }
+            Ok::<_, MessageError>(args![previous, salt, proof.clone(), m, helper_signature(&m)])
+        });
         let mut context = self.account.begin(&self.account_next()?).lock_time(self.lock_time);
         for (at, step) in self.path.iter().enumerate() {
             let created = step.created(CONTROLLER_INPUT + at);
@@ -248,15 +272,19 @@ impl Spend {
         kcc20::append_outputs(context, kit, &self.transfers, self.layout())
     }
 
-    /// Build the transaction, run every input in Rusty Kaspa's VM, and commit
-    /// the measured compute budgets and storage mass.
+    /// Build the transaction with `signature` over [`Spend::message`], run
+    /// every input in Rusty Kaspa's VM, and commit the measured compute
+    /// budgets and storage mass. The witness carries the signed `m` and the
+    /// helper signature over it. Refused unless the signing hash of the
+    /// final transaction is that `m`.
     pub fn assemble(&self, kit: &OtsKit<'_>, signature: &Signature) -> Result<Transaction> {
-        let mut tx = kit.build(&self.context(kit, signature)?)?;
+        let m = self.message(kit)?.sighash;
+        let mut tx = kit.build(&self.context(kit, signature, m)?)?;
         let entries = self.entries();
-        if Effects::of_transaction(&tx, &entries, kit.bounds())? != self.effects(kit)? {
-            return Err("assembled transaction differs from the signed effects".into());
-        }
         commit_storage_mass(&mut tx, &entries)?;
+        if signing_hash(&tx, &entries, self.signer_index())? != m {
+            return Err(MessageError::TransactionChanged.into());
+        }
         Ok(tx)
     }
 

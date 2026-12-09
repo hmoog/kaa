@@ -3,10 +3,6 @@ pragma silverscript ^0.1.0;
 contract OtsController(byte[32] init_guard) {
     byte[32] guard = init_guard;
 
-    int constant MAX_INPUTS = 16;
-
-    int constant MAX_OUTPUTS = 8;
-
     function endpoint(byte[32] gen__glob_node, int gen__glob_digit): byte[32] {
         byte[32] gen__glob_x = gen__glob_node;
         if (gen__glob_digit % 2 == 0) {
@@ -58,27 +54,7 @@ contract OtsController(byte[32] init_guard) {
         return(blake3(gen__glob_ends));
     }
 
-    function checked_effects(byte[32] gen__glob_zero): byte[32] {
-        require(tx.version == 1);
-        require(OpTxSubnetId() == byte[20](gen__glob_zero.slice(0, 20)));
-        require(OpTxGas() == 0);
-        require(OpTxPayloadLen() == 0);
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
-        require(tx.inputs.length <= MAX_INPUTS);
-        require(tx.outputs.length <= MAX_OUTPUTS);
-        byte[] gen__glob_spent = byte[]("KOA1/in");
-        for (gen__glob_i, 0, tx.inputs.length, MAX_INPUTS) {
-            gen__glob_spent = byte[](gen__glob_spent + tx.inputs[gen__glob_i].outpointTxId + tx.inputs[gen__glob_i].outpointIndex as byte[8] + tx.inputs[gen__glob_i].value as byte[8] + OpTxInputSeq(gen__glob_i));
-        }
-        byte[] gen__glob_created = byte[]("KOA1/out");
-        for (gen__glob_j, 0, tx.outputs.length, MAX_OUTPUTS) {
-            byte[] gen__glob_script = tx.outputs[gen__glob_j].scriptPubKey;
-            gen__glob_created = byte[](gen__glob_created + tx.outputs[gen__glob_j].value as byte[8] + OpOutputCovenantId(gen__glob_j) + gen__glob_script.length as byte[8] + gen__glob_script);
-        }
-        return(blake3(byte[](byte[]("KOA1/fx") + OpTxLockTime() as byte[8] + blake3(gen__glob_spent) + blake3(gen__glob_created))));
-    }
-
-    entry authorize(byte[32] previous, byte[32] salt, byte[] proof) {
+    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
@@ -88,8 +64,11 @@ contract OtsController(byte[32] init_guard) {
         require(previous != guard);
         byte[32] account = OpInputCovenantId(0);
         require(account != zero);
-        byte[32] effects = checked_effects(zero);
-        byte[] message = byte[](byte[]("KOA1/spend") + id + account + guard + previous + effects);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        pubkey helper_key = pubkey(byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798));
+        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));
+        require(checkMsgSig(datasig(helper), m, helper_key));
+        byte[] message = byte[](byte[]("KOA1/spend") + id + account + guard + previous + m);
         byte[32] digest = blake3(byte[](byte[]("KOC2/msg") + salt + message));
         byte[32] pk = recover_key(digest, proof);
         if (blake3(byte[](byte[]("KOC1/link") + previous + pk)) != guard) {

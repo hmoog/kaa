@@ -1,244 +1,130 @@
-//! The exact bytes a one-time key signs for this controller.
+//! The exact bytes a one-time key signs for this controller, and the
+//! helper signature that ties them to the transaction.
 //!
-//! `contracts/effects.ag` and `contracts/ots_controller.ag` rebuild these bytes
-//! from transaction introspection. The encodings here must match
-//! them exactly. `docs/protocol.md` specifies each field.
+//! `contracts/ots_controller.ag` rebuilds the message from its witness and
+//! from transaction introspection. The encodings here must match it
+//! exactly. `docs/protocol.md` specifies each field.
 
-use kaa_account::{Output, Word};
+use kaa_account::Word;
 use kaspa_consensus_core::{
-    constants::{MAX_SOMPI, TX_VERSION_TOCCATA},
-    subnets::SUBNETWORK_ID_NATIVE,
-    tx::{ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
+    constants::MAX_SOMPI,
+    hashing::{
+        sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
+        sighash_type::SIG_HASH_ALL,
+    },
+    tx::{PopulatedTransaction, Transaction, TransactionOutpoint, UtxoEntry},
 };
-use serde::{Deserialize, Serialize};
 
-pub const INPUTS_TAG: &[u8] = b"KOA1/in";
-pub const OUTPUTS_TAG: &[u8] = b"KOA1/out";
-pub const EFFECTS_TAG: &[u8] = b"KOA1/fx";
 pub const SPEND_TAG: &[u8] = b"KOA1/spend";
 /// The tag and five 32-byte words.
 pub const MESSAGE_BYTES: usize = SPEND_TAG.len() + 5 * 32;
 /// One signed message.
 pub type MessageBytes = [u8; MESSAGE_BYTES];
 
-/// Script numbers are signed. Every integer the script widens to eight bytes
-/// must stay within this range for the widened bytes to equal `to_le_bytes`.
-const MAX_SCRIPT_INT: u64 = i64::MAX as u64;
+/// The private key of the helper key: 1. It is public by design and
+/// authorizes nothing. Anyone can sign with it. A helper signature only
+/// shows the script that the `m` of a witness is the engine's signing hash
+/// of the transaction (docs/security.md).
+pub const HELPER_SECRET: Word = {
+    let mut secret = [0; 32];
+    secret[31] = 1;
+    secret
+};
 
-/// How many inputs and outputs one signature can cover. The script's
-/// loops are unrolled, so these numbers are part of the script: a
-/// controller compiled with other bounds is of another type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Bounds {
-    /// Inputs, the account, the controller and whatever stands between
-    /// them included.
-    pub inputs: usize,
-    /// Outputs, their successors included.
-    pub outputs: usize,
-}
-
-impl Bounds {
-    /// The bounds in `contracts/effects.ag`.
-    pub const SHIPPED: Bounds = Bounds { inputs: 16, outputs: 8 };
-}
+/// The helper key's x-only public key, as the script holds it: the x
+/// coordinate of the secp256k1 generator.
+pub const HELPER_PUBLIC_KEY: Word = [
+    0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d,
+    0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageError {
-    /// The account and the controller that signs are two inputs at least,
-    /// and their successors two outputs.
-    Empty,
-    TooManyInputs(usize, usize),
-    TooManyOutputs(usize, usize),
     DuplicateInput(TransactionOutpoint),
     AmountOutOfRange,
-    /// Inputs do not cover outputs, so no valid transaction has these effects.
+    /// Inputs do not cover outputs, so no valid transaction spends them.
     Overspend,
-    LockTimeOutOfRange,
-    /// The transaction uses a field the controller pins to a fixed value.
-    UnsupportedTransaction(&'static str),
     EntryCountMismatch,
     ZeroWord(&'static str),
     /// The guard would stay in place. A one-time key signs once.
     GuardUnchanged,
+    /// The transaction's signing hash is not the one that was signed.
+    TransactionChanged,
 }
 
 impl std::fmt::Display for MessageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Empty => write!(f, "a spend needs the account, the controller that signs and their two successors"),
-            Self::TooManyInputs(n, bound) => write!(f, "{n} inputs exceed the script bound of {bound}"),
-            Self::TooManyOutputs(n, bound) => write!(f, "{n} outputs exceed the script bound of {bound}"),
             Self::DuplicateInput(point) => write!(f, "outpoint {point} appears twice"),
             Self::AmountOutOfRange => write!(f, "an amount is zero or exceeds the Kaspa supply"),
             Self::Overspend => write!(f, "outputs exceed inputs"),
-            Self::LockTimeOutOfRange => write!(f, "lock time exceeds the script integer range"),
-            Self::UnsupportedTransaction(what) => write!(f, "unsupported transaction: {what}"),
             Self::EntryCountMismatch => write!(f, "one spent UTXO entry is required per input"),
             Self::ZeroWord(name) => write!(f, "{name} must be nonzero"),
             Self::GuardUnchanged => write!(f, "a one-time guard cannot stay in place"),
+            Self::TransactionChanged => write!(f, "the transaction differs from the one signed"),
         }
     }
 }
 
 impl std::error::Error for MessageError {}
 
-/// One spent input as the controller commits to it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SpentInput {
-    pub outpoint: TransactionOutpoint,
-    /// Sompi held by the spent UTXO.
-    pub value: u64,
-    pub sequence: u64,
+/// The engine's signing hash of input `index` of `tx`, with hash type
+/// "all": what `OpCheckSig` checks the helper signature against, and so
+/// the `m` of the witness. `entries` are the spent UTXOs in input order.
+///
+/// It does not cover the witnesses, the committed compute budgets or the
+/// storage mass, so it can be taken before they are set.
+pub fn signing_hash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<Word, MessageError> {
+    if tx.inputs.len() != entries.len() || index >= entries.len() {
+        return Err(MessageError::EntryCountMismatch);
+    }
+    let reused = SigHashReusedValuesUnsync::new();
+    Ok(calc_schnorr_signature_hash(&PopulatedTransaction::new(tx, entries.to_vec()), index, SIG_HASH_ALL, &reused).as_bytes())
 }
 
-/// The node's script serialization: two big-endian version bytes, then the program.
-pub fn versioned_script(script: &ScriptPublicKey) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(2 + script.script().len());
-    bytes.extend_from_slice(&script.version().to_be_bytes());
-    bytes.extend_from_slice(script.script());
-    bytes
+/// The helper signature over `m`: BIP-340 by [`HELPER_SECRET`], without
+/// auxiliary randomness, so the same `m` always gives the same 64 bytes.
+/// The script appends the hash type byte itself.
+pub fn helper_signature(m: &Word) -> [u8; 64] {
+    let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &HELPER_SECRET).expect("1 is a valid secret key");
+    secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair).serialize()
 }
 
-/// Everything the owner signs about a transaction, in transaction order:
-/// the whole transaction. Input 0 is the account and output 0 its
-/// successor. The controller that signs follows, behind whatever
-/// controllers stand between the account and it, and each of them comes
-/// back at the output with the index of its input.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Effects {
-    pub lock_time: u64,
-    pub inputs: Vec<SpentInput>,
-    /// Each with the covenant ID it carries. Which input of that covenant
-    /// admits the output is that covenant's own rule: the script language
-    /// exposes no way to read it, so it is not signed.
-    pub outputs: Vec<Output>,
-}
-
-impl Effects {
-    /// Sompi the inputs hold beyond the outputs: the miner's fee.
-    pub fn fee(&self) -> Result<u64, MessageError> {
-        fn total(values: impl Iterator<Item = u64>) -> Result<u64, MessageError> {
-            let mut sum = 0u64;
-            for value in values {
-                if value == 0 || value > MAX_SOMPI {
-                    return Err(MessageError::AmountOutOfRange);
-                }
-                sum = sum.checked_add(value).filter(|sum| *sum <= MAX_SOMPI).ok_or(MessageError::AmountOutOfRange)?;
+/// Sompi the inputs of `tx` hold beyond its outputs: the miner's fee.
+/// Refused for a transaction no node would accept: an outpoint spent
+/// twice, an amount out of range, or outputs beyond the inputs.
+pub fn fee(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64, MessageError> {
+    fn total(values: impl Iterator<Item = u64>) -> Result<u64, MessageError> {
+        let mut sum = 0u64;
+        for value in values {
+            if value == 0 || value > MAX_SOMPI {
+                return Err(MessageError::AmountOutOfRange);
             }
-            Ok(sum)
+            sum = sum.checked_add(value).filter(|sum| *sum <= MAX_SOMPI).ok_or(MessageError::AmountOutOfRange)?;
         }
-        let spent = total(self.inputs.iter().map(|input| input.value))?;
-        let created = total(self.outputs.iter().map(|output| output.value))?;
-        spent.checked_sub(created).ok_or(MessageError::Overspend)
+        Ok(sum)
     }
-
-    fn check(&self, bounds: &Bounds) -> Result<(), MessageError> {
-        if self.inputs.len() < 2 || self.outputs.len() < 2 {
-            return Err(MessageError::Empty);
-        }
-        if self.inputs.len() > bounds.inputs {
-            return Err(MessageError::TooManyInputs(self.inputs.len(), bounds.inputs));
-        }
-        if self.outputs.len() > bounds.outputs {
-            return Err(MessageError::TooManyOutputs(self.outputs.len(), bounds.outputs));
-        }
-        if self.lock_time > MAX_SCRIPT_INT {
-            return Err(MessageError::LockTimeOutOfRange);
-        }
-        for (index, input) in self.inputs.iter().enumerate() {
-            if self.inputs[..index].iter().any(|earlier| earlier.outpoint == input.outpoint) {
-                return Err(MessageError::DuplicateInput(input.outpoint));
-            }
-        }
-        self.fee().map(|_| ())
+    if tx.inputs.len() != entries.len() {
+        return Err(MessageError::EntryCountMismatch);
     }
-
-    /// `"KOA1/in" || (txid || index LE8 || value LE8 || sequence LE8)*`
-    pub fn inputs_preimage(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(INPUTS_TAG.len() + 56 * self.inputs.len());
-        bytes.extend_from_slice(INPUTS_TAG);
-        for input in &self.inputs {
-            bytes.extend_from_slice(&input.outpoint.transaction_id.as_bytes());
-            bytes.extend_from_slice(&u64::from(input.outpoint.index).to_le_bytes());
-            bytes.extend_from_slice(&input.value.to_le_bytes());
-            bytes.extend_from_slice(&input.sequence.to_le_bytes());
+    for (index, input) in tx.inputs.iter().enumerate() {
+        if tx.inputs[..index].iter().any(|earlier| earlier.previous_outpoint == input.previous_outpoint) {
+            return Err(MessageError::DuplicateInput(input.previous_outpoint));
         }
-        bytes
     }
-
-    /// `"KOA1/out" || (value LE8 || covenant ID || script length LE8 || versioned script)*`
-    pub fn outputs_preimage(&self) -> Vec<u8> {
-        let mut bytes = Vec::from(OUTPUTS_TAG);
-        for output in &self.outputs {
-            let script = versioned_script(&output.script);
-            bytes.extend_from_slice(&output.value.to_le_bytes());
-            bytes.extend_from_slice(&output.covenant_id().as_bytes());
-            bytes.extend_from_slice(&(script.len() as u64).to_le_bytes());
-            bytes.extend_from_slice(&script);
-        }
-        bytes
-    }
-
-    /// `BLAKE3("KOA1/fx" || lock time LE8 || BLAKE3(inputs) || BLAKE3(outputs))`
-    ///
-    /// Refused for effects the script compiled with `bounds` could not
-    /// rebuild, so that no key is spent on them.
-    pub fn commitment(&self, bounds: &Bounds) -> Result<Word, MessageError> {
-        self.check(bounds)?;
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(EFFECTS_TAG);
-        hasher.update(&self.lock_time.to_le_bytes());
-        hasher.update(blake3::hash(&self.inputs_preimage()).as_bytes());
-        hasher.update(blake3::hash(&self.outputs_preimage()).as_bytes());
-        Ok(*hasher.finalize().as_bytes())
-    }
-
-    /// Read the effects of an assembled transaction. `entries` are the spent
-    /// UTXOs in input order. Fields the controller pins must hold
-    /// their pinned values. An output is read with whatever covenant
-    /// binding it has.
-    pub fn of_transaction(tx: &Transaction, entries: &[UtxoEntry], bounds: &Bounds) -> Result<Self, MessageError> {
-        if tx.inputs.len() != entries.len() {
-            return Err(MessageError::EntryCountMismatch);
-        }
-        if tx.version != TX_VERSION_TOCCATA {
-            return Err(MessageError::UnsupportedTransaction("version"));
-        }
-        if tx.subnetwork_id != SUBNETWORK_ID_NATIVE || tx.gas != 0 {
-            return Err(MessageError::UnsupportedTransaction("subnetwork or gas"));
-        }
-        if !tx.payload.is_empty() {
-            return Err(MessageError::UnsupportedTransaction("payload"));
-        }
-        let effects = Self {
-            lock_time: tx.lock_time,
-            inputs: tx
-                .inputs
-                .iter()
-                .zip(entries)
-                .map(|(input, entry)| SpentInput { outpoint: input.previous_outpoint, value: entry.amount, sequence: input.sequence })
-                .collect(),
-            outputs: tx
-                .outputs
-                .iter()
-                .map(|output| Output { value: output.value, script: output.script_public_key.clone(), covenant: output.covenant })
-                .collect(),
-        };
-        effects.check(bounds)?;
-        Ok(effects)
-    }
+    let spent = total(entries.iter().map(|entry| entry.amount))?;
+    let created = total(tx.outputs.iter().map(|output| output.value))?;
+    spent.checked_sub(created).ok_or(MessageError::Overspend)
 }
 
 /// The message one signature covers. Fixed length, so it needs no framing.
 ///
 /// It names the controller that signs, the account it acts for, the guard
-/// the key opens, the guard the controller holds afterwards and the exact
-/// transaction effects. The effects cover the account and every
-/// controller between the account and this one too: their outpoints as
-/// inputs and their successors, scripts included, as outputs.
+/// the key opens, the guard the controller holds afterwards and the
+/// engine's signing hash of the controller's input. That hash covers the
+/// account and every controller between the account and this one too:
+/// their outpoints as inputs and their successors, scripts included, as
+/// outputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpendMessage {
     /// The covenant ID of the controller that signs.
@@ -248,11 +134,13 @@ pub struct SpendMessage {
     pub guard: Word,
     /// The guard the controller's successor will hold.
     pub previous: Word,
-    pub effects: Word,
+    /// The engine's signing hash of the controller's input, hash type
+    /// "all": the `m` of the witness ([`signing_hash`]).
+    pub sighash: Word,
 }
 
 impl SpendMessage {
-    /// `"KOA1/spend" || controller || account || guard || previous || effects`
+    /// `"KOA1/spend" || controller || account || guard || previous || m`
     ///
     /// The signature is upstream's: over `BLAKE3("KOC2/msg" || salt ||
     /// these bytes)`, which is what [`kaspa_ots_chain::ots::SigningKey::sign_v2`]
@@ -273,7 +161,7 @@ impl SpendMessage {
         }
         let mut bytes = [0; MESSAGE_BYTES];
         let mut at = 0;
-        for part in [SPEND_TAG, &self.controller_id, &self.account_id, &self.guard, &self.previous, &self.effects] {
+        for part in [SPEND_TAG, &self.controller_id, &self.account_id, &self.guard, &self.previous, &self.sighash] {
             bytes[at..at + part.len()].copy_from_slice(part);
             at += part.len();
         }

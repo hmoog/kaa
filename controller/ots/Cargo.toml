@@ -18,11 +18,11 @@ kaspa-consensus-core.workspace = true
 kaspa-ots-chain.workspace = true
 kaspa-txscript.workspace = true
 kaspa-txscript-errors.workspace = true
+# The helper signature: BIP-340 by the public helper key, see src/message.rs.
+secp256k1.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
 kaspa-addresses.workspace = true
-# The x-only public key of a test secret: the owner of a key-held token.
-secp256k1.workspace = true

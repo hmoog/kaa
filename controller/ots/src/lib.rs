@@ -25,7 +25,7 @@ pub mod wallet;
 
 pub use kaa_account::{Account, AccountState, Coin, Output, Result, Step, Word, kcc20};
 pub use kaspa_ots_chain::ots::{Signature, SigningKey, link};
-pub use message::{Bounds, Effects, MessageBytes, MessageError, SpendMessage, SpentInput};
+pub use message::{MessageBytes, MessageError, SpendMessage};
 pub use scripts::{OtsController, OtsKit, OtsState, Scripts, verify_ots_controller_genesis};
 pub use spend::Spend;
 pub use wallet::{Authorized, SlotStatus, Wallet};

@@ -20,16 +20,15 @@ use kaspa_consensus_core::{
 use kaspa_ots_chain::ots::Signature;
 use serde::{Deserialize, Serialize};
 
-use crate::message::Bounds;
+use crate::message::helper_signature;
 
 /// The actor, qualified by its app.
 pub const OTS_CONTROLLER: &str = "kaa_controller_ots::OtsController";
 const OTS_CONTRACT: &str = "OtsController";
 
 /// Every contract source of this package, relative to `contracts/`.
-/// `ots_controller.ag` imports `effects.ag` and kaspa-ots-chain's
-/// verifier.
-pub const SOURCES: [&str; 2] = ["ots_controller.ag", "effects.ag"];
+/// `ots_controller.ag` imports kaspa-ots-chain's verifier.
+pub const SOURCES: [&str; 1] = ["ots_controller.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -39,52 +38,25 @@ fn root() -> &'static Path {
 pub struct Scripts {
     /// The one-time-signature controller.
     pub ots: Artifact,
-    /// The loop bounds it was compiled with.
-    pub bounds: Bounds,
 }
 
 impl Scripts {
     /// Compile `contracts/`. The compiler writes the artifact and its
     /// generated Silverscript under `out`.
     pub fn compile(out: &Path) -> Result<Self> {
-        Self::compile_from(&root().join("contracts"), out, Bounds::SHIPPED)
+        Self::compile_from(&root().join("contracts"), out)
     }
 
     /// Compile the contracts in the directory `sources`, laid out as
-    /// `contracts/` is and holding `bounds`.
-    pub fn compile_from(sources: &Path, out: &Path, bounds: Bounds) -> Result<Self> {
-        Ok(Self { ots: argent::build_file(sources.join("ots_controller.ag"), out.join("ots_controller"))?, bounds })
+    /// `contracts/` is.
+    pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
+        Ok(Self { ots: argent::build_file(sources.join("ots_controller.ag"), out.join("ots_controller"))? })
     }
 
     /// Copy the contract sources into `work`, laid out as the imports
-    /// expect, after passing each through `edit`. Returns the compiled
-    /// result, which claims the shipped bounds. Tests use this to remove
-    /// one rule and show what it stops.
+    /// expect, after passing each through `edit`, and compile the copy.
+    /// Tests use this to remove one rule and show what it stops.
     pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
-        Self::compile_copy(work, Bounds::SHIPPED, edit)
-    }
-
-    /// Compile a copy with other loop bounds. That is another script, so
-    /// its outputs are another kind of controller.
-    pub fn compile_with_bounds(bounds: Bounds, work: &Path) -> Result<Self> {
-        let shipped = Bounds::SHIPPED;
-        let line = |name: &str, value: usize| format!("const int {name} = {value};");
-        let rows = [("MAX_INPUTS", shipped.inputs, bounds.inputs), ("MAX_OUTPUTS", shipped.outputs, bounds.outputs)];
-        Self::compile_copy(work, bounds, |name, mut source| {
-            if name != "effects.ag" {
-                return Ok(source);
-            }
-            for (constant, from, to) in rows {
-                if source.matches(&line(constant, from)).count() != 1 {
-                    return Err(format!("effects.ag does not hold the shipped {constant}").into());
-                }
-                source = source.replace(&line(constant, from), &line(constant, to));
-            }
-            Ok(source)
-        })
-    }
-
-    fn compile_copy(work: &Path, bounds: Bounds, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
         let contracts = work.join("controller/ots/contracts");
         let upstream = work.join("upstream/kaspa-ots-chain/contracts");
         std::fs::create_dir_all(&contracts)?;
@@ -94,7 +66,7 @@ impl Scripts {
             let source = std::fs::read_to_string(root().join("contracts").join(name))?;
             std::fs::write(contracts.join(name), edit(name, source)?)?;
         }
-        Self::compile_from(&contracts, &work.join("build"), bounds)
+        Self::compile_from(&contracts, &work.join("build"))
     }
 
     /// The app, for a kit that somebody else assembles.
@@ -203,25 +175,36 @@ impl OtsController {
 // ---------------------------------------------------------------------------
 
 impl OtsKit<'_> {
-    /// The loop bounds of the compiled script.
-    pub fn bounds(&self) -> &Bounds {
-        &self.scripts.bounds
-    }
-
     /// The P2SH script of a one-time-signature controller holding `state`.
     pub fn ots_controller_script(&self, state: &OtsState) -> Result<ScriptPublicKey> {
         self.actor_script(OTS_CONTROLLER, state.artifact())
     }
 
     /// The signature script that spends a controller holding `state` with
-    /// `signature` and leaves it holding the guard `previous`. This is the
+    /// `signature` over a message with `m`, and leaves it holding the guard
+    /// `previous`. It carries the helper signature over `m`. This is the
     /// direct form of what [`crate::Spend`] builds through the Argent
     /// runtime.
-    pub fn ots_controller_unlock(&self, state: &OtsState, previous: Word, signature: &Signature) -> Result<Vec<u8>> {
+    pub fn ots_controller_unlock(&self, state: &OtsState, previous: Word, signature: &Signature, m: Word) -> Result<Vec<u8>> {
+        self.ots_controller_unlock_with_helper(state, previous, signature, m, &helper_signature(&m))
+    }
+
+    /// As [`OtsKit::ots_controller_unlock`], with `helper` in the place of
+    /// the helper signature. Tests use it to present a wrong one.
+    pub fn ots_controller_unlock_with_helper(
+        &self,
+        state: &OtsState,
+        previous: Word,
+        signature: &Signature,
+        m: Word,
+        helper: &[u8],
+    ) -> Result<Vec<u8>> {
         let args = [
             ArtifactValue::Bytes(previous.to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),
+            ArtifactValue::Bytes(m.to_vec()),
+            ArtifactValue::Bytes(helper.to_vec()),
         ];
         entry_witness(&self.scripts.ots, OTS_CONTRACT, state.artifact(), "authorize", &args)
     }

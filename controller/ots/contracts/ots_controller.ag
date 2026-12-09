@@ -19,18 +19,33 @@
 //      the account holds, the account's own successor included;
 //   2. every entry returns exactly one successor of the same lineage;
 //   3. the lineage starts with one output and holds this script only.
-// It has one entry, which signs every input and every output. So rule 1
-// holds without knowing what an asset or a token is, and without knowing
-// where this output stands or who named it.
+// It has one entry, which signs the engine's signing hash of this input.
+// So rule 1 holds without knowing what an asset or a token is, and
+// without knowing where this output stands or who named it.
 //
 // What kaspa-ots-chain's vault does itself, the account framework does
 // here. Funds are received at the account's address and held in outputs
 // of their own, so this script holds no balance and has no deposit entry,
 // no payment modes and no receipts. It answers one question: did the
 // holder of the key chain sign this transaction?
+//
+// Kaspa Script has no opcode that returns a hash of the spending
+// transaction, but OpCheckSig checks a signature against one: the
+// engine's own signing hash of this input. The witness carries a 32-byte
+// value `m` and a Schnorr signature `helper`. The script checks `helper`
+// twice with the same fixed key: with OpCheckSig against the engine's
+// hash, hash type "all", and with OpCheckSigFromStack against `m`. Then
+// the one-time key signs `m`. docs/protocol.md gives the exact bytes and
+// docs/security.md the argument that ties `m` to the transaction, which
+// has not been reviewed.
+//
+// The helper key is public by design and authorizes nothing: it is the
+// key of the private key 1, whose x-only public key is the x coordinate
+// of the secp256k1 generator. Anyone can make a helper signature. The
+// script appends the hash type byte itself, so a witness cannot choose a
+// weaker hash type.
 
 import "../../../upstream/kaspa-ots-chain/contracts/ots.ag";
-import "./effects.ag";
 
 state OtsState {
     // blake3("KOC1/link" + previous guard + next one-time public key)
@@ -41,8 +56,9 @@ actor OtsController owns OtsState {
     // `previous` is the guard the chain falls back to: the commitment to
     // the key that signs after this one. The last key of a chain commits to
     // zero instead, and then `previous` is the head of a fresh chain, which
-    // the signature installs.
-    entry authorize(byte[32] previous, byte[32] salt, byte[] proof) emits next: OtsController {
+    // the signature installs. `m` is the engine's signing hash of this
+    // input and `helper` a signature of it by the helper key.
+    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
@@ -53,9 +69,17 @@ actor OtsController owns OtsState {
         // asset only follows it if it carries that asset's account ID.
         byte[32] account = OpInputCovenantId(0);
         require(account != zero);
+        // The successor stands at the output with the index this
+        // controller is spent at. Where the others stand is fixed by their
+        // own scripts.
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
 
-        byte[32] effects = checked_effects(zero);
-        byte[] message = byte[](byte[]("KOA1/spend") + id + account + guard + previous + effects);
+        // `m` is the engine's signing hash of this input.
+        pubkey helper_key = pubkey(byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798));
+        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));
+        require(checkMsgSig(datasig(helper), m, helper_key));
+
+        byte[] message = byte[](byte[]("KOA1/spend") + id + account + guard + previous + m);
         byte[32] digest = blake3(byte[](byte[]("KOC2/msg") + salt + message));
         byte[32] pk = recover_key(digest, proof);
         if (blake3(byte[](byte[]("KOC1/link") + previous + pk)) != guard) {
