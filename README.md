@@ -81,13 +81,13 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 348 tests
+cargo test --workspace                                # 353 tests
 cargo run -p kaa-sigscheme-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-sigscheme-ots --bin bench           # the tables of crates/sigscheme-ots/docs/measurements.md
 cargo run -p kaa-policy-recovery --example chain   # three levels, two repairs
 ```
 
-Inside a package folder, `cargo test` runs that package alone: 55 tests
+Inside a package folder, `cargo test` runs that package alone: 60 tests
 in `crates/account/`, 124 in `crates/sigscheme-ots/`, 82 in
 `crates/policy-recovery/`, 42 in `crates/sigscheme-schnorr/` and 45 in
 `crates/sigscheme-schnorr-masked/`. The first build takes several minutes,
