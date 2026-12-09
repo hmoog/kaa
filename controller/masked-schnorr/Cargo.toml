@@ -21,9 +21,8 @@ serde.workspace = true
 [dev-dependencies]
 hex.workspace = true
 # The step in front of this controller in tests/composition.rs. The
-# library itself knows no step. A path dependency, because the workspace
-# lists no entry for that package.
-kaa-controller-recoverable = { path = "../recoverable" }
+# library itself knows no step.
+kaa-controller-recoverable.workspace = true
 kaspa-txscript.workspace = true
 kaspa-txscript-errors.workspace = true
 tempfile.workspace = true

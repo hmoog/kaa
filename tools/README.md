@@ -14,6 +14,7 @@ Every figure under a `docs/images/` folder is written by a generator in
 | `figures/make_ots.py` | [`controller/ots/docs/images/`](../controller/ots/docs/images) |
 | `figures/make_recoverable.py` | [`controller/recoverable/docs/images/`](../controller/recoverable/docs/images) |
 | `figures/make_schnorr.py` | [`controller/schnorr/docs/images/`](../controller/schnorr/docs/images) |
+| `figures/make_masked_schnorr.py` | [`controller/masked-schnorr/docs/images/`](../controller/masked-schnorr/docs/images) |
 
 `figures/svg.py` is their helper. A generator takes the folder to write
 into and writes every figure of its package:
