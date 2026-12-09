@@ -6,8 +6,8 @@
 // the same one.
 //
 // It is an endpoint: it names no other controller and does not know who
-// names it. An account can name it directly, and then it stands at
-// input 1. Or a controller that holds no key can name it, such as a
+// names it. An account can name it directly, and then it stands right
+// after the account. Or a controller that holds no key can name it, such as a
 // recoverable controller (kaa-controller-recoverable), and then it
 // stands behind that one. So this script owes what kaa-account's
 // docs/types.md asks of a type:

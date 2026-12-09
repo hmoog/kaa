@@ -93,10 +93,10 @@ the account naming the controller directly
 
 | | Measured |
 | --- | ---: |
-| Transaction bytes | 1,043 |
+| Transaction bytes | 1,041 |
 | Controller witness bytes | 248 |
-| Compute, transient, storage mass | 3,513 / 4,172 / 2,631 |
-| Relay fee floor | 351,300 sompi |
+| Compute, transient, storage mass | 3,511 / 4,164 / 2,631 |
+| Relay fee floor | 351,100 sompi |
 | Transactions per block, by mass alone | 142 |
 
 [docs/measurements.md](docs/measurements.md) has the whole run, the
@@ -121,7 +121,7 @@ submodules and lists the pinned versions. This package needs Argent.
 From this folder:
 
 ```sh
-cargo test                                         # 39 tests
+cargo test                                         # 40 tests
 cargo test --test measurements -- --nocapture      # the table of docs/measurements.md
 KAA_UPDATE_GENERATED=1 cargo test --test generated # rewrites contracts/generated/
 ```

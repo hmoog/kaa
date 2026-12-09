@@ -1,6 +1,6 @@
 # Tests
 
-39 tests in eight files. Every transaction in them runs in Rusty
+40 tests in eight files. Every transaction in them runs in Rusty
 Kaspa's script engine with covenant rules on. That is local execution,
 not acceptance by a node. Every key and coin is a public test value: a
 key is the secret key whose 32 bytes all equal one seed byte.
@@ -19,7 +19,7 @@ KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/genera
 | [`binding.rs`](binding.rs) | 4 | The signature binds the account without the script reading it. It does not serve another account that names the same controller, nor another controller with the same key. Only the key changes the account's successor. The script passes where no account is. |
 | [`successor.rs`](successor.rs) | 5 | The next key is fixed by the signature and nobody else changes it. The key may stay or be replaced. After a new key is installed, the old one spends nothing. A signature does not serve the controller's next state. 32 bytes that are no key are installed, and then nothing signs. |
 | [`necessity.rs`](necessity.rs) | 5 | Each of the three `require`s of `contracts/schnorr_controller.ag`, removed in a compiled copy: the transaction the shipped script refuses and the copy accepts. And a copy that takes the hash type from the witness. The table at the top of the file lists rule, test and what gets through. One test counts the `require`s of the source against the cuts. |
-| [`composition.rs`](composition.rs) | 2 | With `kaa-controller-recoverable` as a dev-dependency: the controller as the spend controller behind a recoverable controller pays, and as the recovery controller it repairs. |
+| [`composition.rs`](composition.rs) | 3 | With `kaa-controller-recoverable` as a dev-dependency: the controller as the spend controller behind a recoverable controller pays, and as the recovery controller it repairs. The library refuses a repair through a lower level, which the recoverable controller's spend path would refuse. |
 | [`generated.rs`](generated.rs) | 5 | The checked-in Silverscript is current. The app holds one actor with one entry. The source reads no account and no other input or output. The compiled script holds one signature check with the type byte appended. The script has the recorded size. |
 | [`measurements.rs`](measurements.rs) | 1 | What the reference payment costs: script, witness and transaction bytes, script units, masses, the relay fee floor and transactions per block. It prints the table of [docs/measurements.md](../docs/measurements.md) and fails if a number changes. |
 

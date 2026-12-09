@@ -23,7 +23,7 @@ nobody and decides by one signature check.
 | --- | --- | --- |
 | The Schnorr controller | [contracts/schnorr_controller.ag](../contracts/schnorr_controller.ag) | One script of 143 bytes with one entry and three `require`s. Spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all". Its successor stands at the output with the same index, keeps its value and holds the key the witness names. |
 | The library | [src/lib.rs](../src/lib.rs), [src/spend.rs](../src/spend.rs) | The compiled script, its output and opening, the signing hash, a deterministic signature by a key the caller holds, and the assembly of a spend with a path of steps. |
-| Tests | [tests/](../tests/README.md) | 39 tests in eight files. |
+| Tests | [tests/](../tests/README.md) | 40 tests in eight files. |
 
 Not implemented: a recovery path, any limit on what the key may sign,
 KCC-20 transfers in the library, and any record of which keys a
@@ -143,6 +143,7 @@ library. Its controller is a step on the path, made by its own library.
 | --- | --- |
 | As the spend controller behind a recoverable controller, the Schnorr controller signs a payment at input 2, and every input passes. The recoverable controller's witness holds nothing of the signature. A signature by the key named for recovery is refused when the library assembles the payment. | `a_payment_passes_with_the_controller_as_the_spend_controller` |
 | As the recovery controller, it signs a repair: the recoverable controller takes its recovery path and comes back naming a fresh Schnorr controller for spending, and every input passes. The fresh controller then pays from the same account. The library signs for the changed step only in a spend that says it is a repair. | `a_repair_passes_with_the_controller_as_the_recovery_controller` |
+| The library lays the path out behind the account in its order. A repair of one recoverable controller by a second one below it would put the second on its spend path right after the first, which changes, and that spend path holds the input before it. The library refuses it before anything is signed, with that reason. | `the_library_refuses_a_repair_through_a_lower_level` |
 
 What a recoverable controller enforces on each of its paths is its own
 package's subject: see

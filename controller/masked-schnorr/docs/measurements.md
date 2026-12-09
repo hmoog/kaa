@@ -38,12 +38,12 @@ fails if one of the numbers changes.
 | --- | ---: |
 | Script of the masked Schnorr controller | 191 bytes |
 | Witness of the controller's input | 329 bytes |
-| Estimated transaction bytes | 1,124 |
+| Estimated transaction bytes | 1,122 |
 | The controller's script units | 102,035 |
-| Compute mass | 3,594 |
-| Transient mass | 4,496 |
+| Compute mass | 3,592 |
+| Transient mass | 4,488 |
 | Storage mass | 2,631 |
-| Relay fee floor | 359,400 sompi |
+| Relay fee floor | 359,200 sompi |
 | Fee paid | 5,000,000 sompi |
 | Txs/block | 139 |
 
@@ -57,7 +57,7 @@ Each input, in order:
 
 | Input | Witness bytes | Script units |
 | --- | ---: | ---: |
-| 0, the account | 195 | 1,594 |
+| 0, the account | 193 | 1,582 |
 | 1, the masked Schnorr controller | 329 | 102,035 |
 | 2, the asset | 65 | 192 |
 
@@ -89,11 +89,12 @@ fee of 0.05 KAS. So only bytes and script units are given here.
 
 | Transaction | Inputs | Outputs | Estimated tx bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
-| A payment through the recoverable controller's spend path, `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | 4 | 5 | 1,510 | 1,594, 720, 102,035, 192 |
-| A repair through its recovery path, `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | 4 | 4 | 1,524 | 1,594, 2,016, 102,035, 192 |
+| A payment through the recoverable controller's spend path, `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | 4 | 5 | 1,517 | 1,582, 742, 102,035, 192 |
+| A repair through its recovery path, `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | 4 | 4 | 1,531 | 1,582, 2,070, 102,035, 192 |
 
-The recoverable controller's script may change on another branch. These
-numbers are what the script at this commit gives.
+The recoverable controller's spend path holds the input right before
+it, where the account stands. These numbers are what the script at
+this commit gives.
 
 ## Compared with the one-time-signature controller
 
@@ -104,8 +105,8 @@ same workspace for this comparison. Its numbers are in
 
 | The reference payment, named by the account | Estimated tx bytes | Controller witness bytes | Controller script units | Compute mass | Transient mass | Storage mass | Txs/block |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| kaa-controller-ots | 9,595 | 8,800 | 379,231 | 14,765 | 38,380 | 2,631 | 26 |
-| kaa-controller-masked-schnorr | 1,124 | 329 | 102,035 | 3,594 | 4,496 | 2,631 | 139 |
+| kaa-controller-ots | 9,603 | 8,810 | 379,168 | 14,773 | 38,412 | 2,631 | 26 |
+| kaa-controller-masked-schnorr | 1,122 | 329 | 102,035 | 3,592 | 4,488 | 2,631 | 139 |
 
 The two controllers do different things. The one-time-signature
 controller verifies a hash-based one-time signature in script. This

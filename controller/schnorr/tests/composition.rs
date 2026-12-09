@@ -8,12 +8,12 @@
 //! that signs. Neither library knows the other. Each builds a kit of its
 //! own over the same apps.
 //!
-//! The layout is the one both libraries build today: the account at input
-//! 0, the recoverable controller at input 1, the Schnorr controller that
-//! signs at input 2, the asset at input 3. These tests sit in a file of
-//! their own because the recoverable controller's spend path is being
-//! changed on another branch, and the account at input 0 is expected to
-//! keep working.
+//! The layout is the one this library builds: the account at input 0, the
+//! recoverable controller right after it at input 1, the Schnorr
+//! controller that signs at input 2, the asset at input 3. The
+//! recoverable controller's spend path holds the input right before it,
+//! where the account stands. These tests sit in a file of their own
+//! because they depend on the recoverable controller's script.
 //!
 //! Every transaction runs in Rusty Kaspa's script engine with covenant
 //! rules on. That is local execution, not acceptance by a node. Every key

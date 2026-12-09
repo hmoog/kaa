@@ -198,7 +198,8 @@ no loop (`the_script_reads_no_account_and_no_other_input` in
 with no account in the transaction
 (`the_controller_reads_no_account_and_signs_with_none_in_the_transaction`
 in [`tests/spend.rs`](../tests/spend.rs)). Where the account stands is
-the account's own rule: input 0, with its controller at input 1.
+the account's own rule: at any input, with its controller right after
+it. This library puts the account at input 0.
 
 The version, the subnetwork, the gas, the payload and the lock time are
 not rules of the script. Each is in the signing hash, as the table above
@@ -240,6 +241,15 @@ the asset at input 2, and the two successors at outputs 0 and 1
 [`tests/composition.rs`](../tests/composition.rs) puts one recoverable
 controller of kaa-controller-recoverable on the path, so the controller
 stands at input 2.
+
+The steps stand in the order of the path. A step that holds the input
+before it, as the spend path of a recoverable controller does, cannot
+stand right after a step that comes back changed. So this library
+refuses a repair through a lower level before anything is signed
+(`the_library_refuses_a_repair_through_a_lower_level` in
+[`tests/composition.rs`](../tests/composition.rs)). kaa-controller-ots
+lays such a repair out with the unchanged steps in front of the
+account; this library does not.
 
 The library assembles no token transfer. A token input or output is an
 input or an output like any other to the signing hash, so a signature

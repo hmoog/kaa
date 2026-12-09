@@ -14,7 +14,7 @@ svg.KINDS["rosewhite"] = ("#ffffff", "#c2385a")
 out = pathlib.Path(sys.argv[1])
 SCRIPT = "143"               # measurements test: script of the Schnorr controller
 WITNESS = "248"              # measurements test: input 1, witness bytes
-PAYMENT = "1,043"            # measurements test: transaction bytes
+PAYMENT = "1,041"            # measurements test: transaction bytes
 # The amounts of the payment the test measures. It does not print them:
 # tests/measurements.rs, ASSET_100, 60 KAS to the payee, FEE 0.05 KAS.
 DEPOSITED = "100"
@@ -41,8 +41,8 @@ def row(f, x, y, w, kind, title, lines, h):
 
 # ---------------------------------------------------------------- 1. payment
 f = Fig("payment", 960, 520, "One payment of an account that names the Schnorr controller",
-        "One transaction. Inputs: the account at input 0, which names the controller at input 1; the Schnorr controller "
-        "at input 1, which holds one public key and is spent only under a signature by that key over this transaction, "
+        "One transaction. Inputs: the account at input 0, which names the controller and is spent only with it right "
+        "after it; the Schnorr controller at input 1, which holds one public key and is spent only under a signature by that key over this transaction, "
         f"hash type all; and an asset of {DEPOSITED} KAS at input 2, spent only beside the account. Outputs: the account "
         "as it was at output 0; the Schnorr controller at output 1, the index of its own input, with its value, holding "
         f"the key the witness names, which may be the same key; a payment of {PAID} KAS to the payee at output 2; and "
@@ -55,7 +55,7 @@ f.text(50, 50, "One signature over the engine's signing hash of input 1: every i
 header(f, 50, 82, "Inputs")
 header(f, 500, 82, "Outputs")
 H = 62
-ins = [("account", "0  Account", ["names the controller at input 1", "rule: spent only beside that controller"]),
+ins = [("account", "0  Account", ["names the controller at input 1", "rule: spent only with it right after it"]),
        ("rosewhite", "1  Schnorr controller", ["holds one public key", "rule: spent only under a signature by it"]),
        ("asset", f"2  Asset, {DEPOSITED} KAS", ["received at the account's address", "rule: spent only beside the account"])]
 outs = [("account", "0  Account successor", ["the account as it was"]),

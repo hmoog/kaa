@@ -1,6 +1,6 @@
 # Tests
 
-42 tests in six files. Every transaction in them runs in Rusty Kaspa's
+43 tests in six files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key is a public test value derived from a
 fixed byte, every signature is deterministic, and every coin is
@@ -29,7 +29,7 @@ and the assertions that say which inputs refuse.
 | [`necessity.rs`](necessity.rs) | 6 | Each `require` of the contract removed in a compiled copy. |
 | [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript, the size, the opcodes and the tag. Runs no transaction. |
 | [`measure.rs`](measure.rs) | 1 | The benchmark's reference payment. |
-| [`composition.rs`](composition.rs) | 2 | The controller behind a recoverable controller of kaa-controller-recoverable, a dev-dependency. |
+| [`composition.rs`](composition.rs) | 3 | The controller behind a recoverable controller of kaa-controller-recoverable, a dev-dependency. The library refuses a repair through a lower level. |
 
 ## `spend.rs`
 
@@ -110,15 +110,17 @@ lists rule, test and what gets through.
 
 ## `composition.rs`
 
-The account at input 0, a recoverable controller at input 1 as a step
-on the path, this controller at input 2, the asset at input 3. The
-recoverable package's script may change on another branch, which is why
-these tests sit in a file of their own.
+The account at input 0, a recoverable controller right after it at
+input 1 as a step on the path, this controller at input 2, the asset at
+input 3. The recoverable controller's spend path holds the input right
+before it, where the account stands. These tests depend on that
+script, which is why they sit in a file of their own.
 
 | Test | Shows |
 | --- | --- |
-| `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recoverable controller come back as they were, and this controller holds the next commitment. A payment the key signs in which the account names another controller is refused by the recoverable controller alone. |
+| `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recoverable controller come back as they were, and this controller holds the next commitment. A payment in which the account names another controller is refused by the library with a reason, and, signed by the key all the same, by the recoverable controller alone. |
 | `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | A repair passes that installs a fresh spend controller, another masked Schnorr controller, which then pays. The spend controller it replaced signs the same payment and the recoverable controller alone refuses. |
+| `the_library_refuses_a_repair_through_a_lower_level` | The library lays the path out behind the account in its order. A second recoverable controller on its spend path right after a first one that changes is refused before anything is signed, because that spend path holds the input before it. |
 
 ## What the tests do not show
 

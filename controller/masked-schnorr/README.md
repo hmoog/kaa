@@ -29,7 +29,7 @@ package ships no step, and its crate knows none.
 | Output | The rule of its script | Script |
 | --- | --- | --- |
 | Asset, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
-| Account | spent only beside the controller it names | 155 bytes, kaa-account's |
+| Account | spent only with the controller it names right after it | 153 bytes, kaa-account's |
 | Masked Schnorr controller | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 191 bytes, this package's |
 
 ## What the masking protects, and what it does not
@@ -100,11 +100,11 @@ controller ([`tests/adversarial.rs`](tests/adversarial.rs),
 [docs/security.md](docs/security.md#what-the-signing-hash-binds)).
 
 The benchmark's reference payment, with reserves of 20 KAS, one asset
-of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,124
+of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,122
 bytes. The controller's witness is 329 of them, and its script runs
-102,035 script units. Compute mass is 3,594, and 139 such payments fit
+102,035 script units. Compute mass is 3,592, and 139 such payments fit
 in an otherwise empty block by mass alone. The same payment with
-kaa-controller-ots's one-time-signature controller is 9,595 bytes.
+kaa-controller-ots's one-time-signature controller is 9,603 bytes.
 [docs/measurements.md](docs/measurements.md) has every number and the
 command that prints it.
 
@@ -167,7 +167,7 @@ and lists the pinned versions.
 From this folder:
 
 ```sh
-cargo test                                  # 42 tests
+cargo test                                  # 43 tests
 cargo test --test measure -- --nocapture    # the numbers of docs/measurements.md
 ```
 

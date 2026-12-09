@@ -34,15 +34,15 @@ controller input 1 and the asset input 2. The key stays the same.
 | Opening of the controller: transaction bytes | 301 |
 | Opening of the controller: compute, transient, storage mass | 1,671 / 1,204 / 1,502 |
 | Payment: inputs, outputs | 3, 4 |
-| Payment: transaction bytes (estimated serialized size) | 1,043 |
-| Payment: input 0, the account: witness bytes, script units | 195, 1,594 |
+| Payment: transaction bytes (estimated serialized size) | 1,041 |
+| Payment: input 0, the account: witness bytes, script units | 193, 1,582 |
 | Payment: input 1, the Schnorr controller: witness bytes, script units | 248, 101,439 |
 | Payment: input 2, the asset: witness bytes, script units | 65, 192 |
-| Payment: compute mass | 3,513 |
-| Payment: transient mass | 4,172 |
+| Payment: compute mass | 3,511 |
+| Payment: transient mass | 4,164 |
 | Payment: storage mass | 2,631 |
 | Payment: fee | 5,000,000 sompi |
-| Payment: relay fee floor | 351,300 sompi |
+| Payment: relay fee floor | 351,100 sompi |
 | Payment: transactions per block, by mass alone | 142 |
 
 "Transaction bytes" is the engine's estimated serialized size. "Script
@@ -56,7 +56,7 @@ than mass, and none of it was measured.
 The controller's script runs one signature check, and the engine
 charges a signature operation a fixed number of script units, whatever
 the transaction. The account's and the asset's scripts check no
-signature and use 1,594 and 192 units. How the controller's 101,439
+signature and use 1,582 and 192 units. How the controller's 101,439
 units split between the signature check and the rest of its script was
 not measured.
 
@@ -74,17 +74,17 @@ The payment is the same in kind and amount.
 
 | | Schnorr controller | One-time-signature controller |
 | --- | ---: | ---: |
-| Script bytes | 143 | 6,577 |
-| Controller witness bytes | 248 | 8,800 |
-| Controller script units | 101,439 | 379,231 |
-| Transaction bytes | 1,043 | 9,595 |
-| Compute mass | 3,513 | 14,765 |
-| Transient mass | 4,172 | 38,380 |
+| Script bytes | 143 | 6,586 |
+| Controller witness bytes | 248 | 8,810 |
+| Controller script units | 101,439 | 379,168 |
+| Transaction bytes | 1,041 | 9,603 |
+| Compute mass | 3,511 | 14,773 |
+| Transient mass | 4,164 | 38,412 |
 | Storage mass | 2,631 | 2,631 |
-| Relay fee floor (sompi) | 351,300 | 1,919,000 |
+| Relay fee floor (sompi) | 351,100 | 1,920,600 |
 | Transactions per block, by mass alone | 142 | 26 |
 
-The payment is 8,552 bytes smaller. The storage mass is the same,
+The payment is 8,562 bytes smaller. The storage mass is the same,
 because it depends on the amounts of the inputs and outputs, and they
 are the same.
 

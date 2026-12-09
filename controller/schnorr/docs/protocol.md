@@ -204,6 +204,14 @@ input 1, the Schnorr controller at input 2 and the asset at input 3
 `a_repair_passes_with_the_controller_as_the_recovery_controller` in
 `composition.rs`).
 
+The steps stand in the order of the path. A step that holds the input
+before it, as the spend path of a recoverable controller does, cannot
+stand right after a step that comes back changed. So this library
+refuses a repair through a lower level before anything is signed
+(`the_library_refuses_a_repair_through_a_lower_level` in
+`composition.rs`). kaa-controller-ots lays such a repair out with the
+unchanged steps in front of the account; this library does not.
+
 The library's smallest spend is the account and the controller with
 their two successors. The scripts accept it. It pays no fee, and
 `Spend::prove` refuses it

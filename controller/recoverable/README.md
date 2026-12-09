@@ -554,7 +554,7 @@ established.
 
 ## What the tests establish, and what they do not
 
-63 tests in six files. Every transaction in them runs in Rusty Kaspa's
+79 tests in eight files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. [`tests/README.md`](tests/README.md)
 describes the files and how a refusal is checked.
 

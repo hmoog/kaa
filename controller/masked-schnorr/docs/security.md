@@ -24,7 +24,7 @@ names nobody and decides by one signature check.
 | The masked Schnorr controller | [contracts/masked_schnorr_controller.ag](../contracts/masked_schnorr_controller.ag) | One script of 191 bytes with one entry. It holds a BLAKE3 commitment to a BIP-340 x-only public key. It is spent by a witness that gives the key, a signature by it over the engine's signing hash of its input with hash type "all", and the commitment its successor holds, which must differ from the current one. Its successor stands at the output of its own index with its value. |
 | The signed bytes | [src/signing.rs](../src/signing.rs) | The commitment of a key, the signing hash computed with the engine's own function, and a deterministic BIP-340 signature. |
 | The assembly of a spend | [src/spend.rs](../src/spend.rs) | From a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), the controller and the assets. |
-| Tests | [tests/](../tests/README.md) | 42 tests in six files, and the numbers of [measurements.md](measurements.md). |
+| Tests | [tests/](../tests/README.md) | 43 tests in six files, and the numbers of [measurements.md](measurements.md). |
 
 Not implemented: a step of this package's own, a recovery path, KCC-20
 token transfers in the library, and any limit on what the key may sign.
@@ -172,6 +172,7 @@ Behind a recoverable controller of kaa-controller-recoverable the
 controller stands at input 2, and its signature covers the step at
 input 1 like every other input. A payment passes. When the key signs a
 payment in which the account comes back naming another controller, the
+library refuses to sign it and says why, and built by hand the
 recoverable controller refuses it and no other input does
 (`as_the_spend_controller_of_a_recoverable_controller_a_payment_passes`
 in [tests/composition.rs](../tests/composition.rs)). As the recovery
@@ -179,7 +180,14 @@ controller its key signs a repair that names a fresh spend controller,
 which then pays, and the spend controller it replaced is refused by the
 recoverable controller
 (`as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes`
-in [tests/composition.rs](../tests/composition.rs)). What a recoverable
+in [tests/composition.rs](../tests/composition.rs)). The library lays
+the path out behind the account in its order. A repair of one
+recoverable controller by a second one below it would put the second on
+its spend path right after the first, which changes, and that spend
+path holds the input before it. The library refuses that before
+anything is signed
+(`the_library_refuses_a_repair_through_a_lower_level` in
+[tests/composition.rs](../tests/composition.rs)). What a recoverable
 controller enforces is established in
 [its own documents](../../recoverable/docs/security.md).
 
@@ -324,7 +332,7 @@ Offline measurements with the pinned mainnet mass parameters, from
 | What | Observed |
 | --- | --- |
 | Script | 191 bytes. It travels in the witness of every spend: 329 bytes with the key, the signature, the next commitment and the dispatch tag. |
-| The benchmark's reference payment: one asset, a payee and change | 1,124 bytes, compute mass 3,594, transient mass 4,496, storage mass 2,631. 139 fit in an otherwise empty block, by mass alone. |
+| The benchmark's reference payment: one asset, a payee and change | 1,122 bytes, compute mass 3,592, transient mass 4,488, storage mass 2,631. 139 fit in an otherwise empty block, by mass alone. |
 | The controller's script units in that payment | 102,035 |
 
 ## What this controller does not protect against

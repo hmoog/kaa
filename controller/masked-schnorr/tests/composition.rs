@@ -10,8 +10,9 @@
 //! a dev-dependency of this one, and its library knows nothing of this
 //! package.
 //!
-//! These tests sit in a file of their own because the recoverable
-//! controller's script may change. They rely on the layout with the
+//! These tests sit in a file of their own because they depend on the
+//! recoverable controller's script, whose spend path holds the input
+//! right before it, where the account stands. This library puts the
 //! account at input 0. Every key is a public test value, and every input
 //! runs in Rusty Kaspa's script engine. Nothing is submitted anywhere.
 
