@@ -1,5 +1,5 @@
 [submodule "upstream/argent-lang/argent"]
-	path = upstream/argent-lang/argent
+	path = upstream/argent
 	url = https://github.com/argent-lang/argent
 [submodule "upstream/kcc20-reference"]
 	path = upstream/kcc20-reference

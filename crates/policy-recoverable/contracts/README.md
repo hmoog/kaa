@@ -71,7 +71,7 @@ that rule compiles to.
 With `argentc` built in the Argent submodule:
 
 ```sh
-../../upstream/argent-lang/argent/target/debug/argentc build contracts/policy.ag --out build/policy
+../../upstream/argent/target/debug/argentc build contracts/policy.ag --out build/policy
 ```
 
 The Silverscript is then in `build/policy/sil/`. The crate compiles

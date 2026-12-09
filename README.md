@@ -102,7 +102,7 @@ that also rewrites the path dependencies under `upstream/`.
 
 | Pinned | Version |
 | --- | --- |
-| Argent (compiler and runtime) | submodule `upstream/argent-lang/argent` at commit `427df7f` of `github.com/argent-lang/argent` |
+| Argent (compiler and runtime) | submodule `upstream/argent` at commit `427df7f` of `github.com/argent-lang/argent` |
 | kaspa-ots-chain (verifier, signer, link rule) | submodule `upstream/kaspa-ots-chain` at commit `1ceab42` of `github.com/michaelsutton/kaspa-ots-chain`. Its `contracts/ots.ag` has BLAKE3 `d45dfe8a17ce2f9a2f0e6915443a8f03a8d6b082b7a99f822eef728c8fb1f0db`. |
 | KCC-20 reference token (tests, demo and benchmark only) | submodule `upstream/kcc20-reference` at commit `27f8403` of `github.com/argent-lang/kcc20-reference`. Its public-mint program is compiled from source and taken only if it is the published program byte for byte. |
 | `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-txscript-errors` | `=2.1.0` |

@@ -22,8 +22,8 @@ kaa-account = { path = "crates/account" }
 kaa-sigscheme-ots = { path = "crates/sigscheme-ots" }
 kaa-policy-recoverable = { path = "crates/policy-recoverable" }
 
-argent = { path = "upstream/argent-lang/argent" }
-argent-runtime = { path = "upstream/argent-lang/argent/crates/argent-runtime" }
+argent = { path = "upstream/argent" }
+argent-runtime = { path = "upstream/argent/crates/argent-runtime" }
 
 # The Kaspa crate versions are pinned exactly.
 kaspa-addresses = "=2.1.0"
