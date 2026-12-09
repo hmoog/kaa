@@ -1,7 +1,8 @@
 # kaa: account abstraction for Kaspa covenants. Experimental research code.
 #
-# One workspace, five packages. A package is named after its folder:
-# kaa-account is account/, kaa-controller-ots is controller/ots/.
+# One workspace, five packages under crates/. A package is named after its
+# folder: kaa-account is crates/account/, kaa-sigscheme-ots is
+# crates/sigscheme-ots/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
 # members of this workspace. Argent and kaspa-ots-chain are path
@@ -10,7 +11,7 @@
 # that layout.
 [workspace]
 resolver = "3"
-members = ["account", "controller/ots", "controller/recoverable", "controller/schnorr", "controller/masked-schnorr"]
+members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recoverable", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
 exclude = ["upstream", ".context"]
 
 [workspace.package]
@@ -20,9 +21,9 @@ rust-version = "1.94.0"
 publish = false
 
 [workspace.dependencies]
-kaa-account = { path = "account" }
-kaa-controller-ots = { path = "controller/ots" }
-kaa-controller-recoverable = { path = "controller/recoverable" }
+kaa-account = { path = "crates/account" }
+kaa-sigscheme-ots = { path = "crates/sigscheme-ots" }
+kaa-policy-recoverable = { path = "crates/policy-recoverable" }
 
 argent = { path = "upstream/argent-lang/argent" }
 argent-runtime = { path = "upstream/argent-lang/argent/crates/argent-runtime" }

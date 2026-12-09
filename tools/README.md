@@ -10,11 +10,11 @@ Every figure under a `docs/images/` folder is written by a generator in
 
 | Generator | Writes the figures of |
 | --- | --- |
-| `figures/make_account.py` | [`account/docs/images/`](../account/docs/images) |
-| `figures/make_ots.py` | [`controller/ots/docs/images/`](../controller/ots/docs/images) |
-| `figures/make_recoverable.py` | [`controller/recoverable/docs/images/`](../controller/recoverable/docs/images) |
-| `figures/make_schnorr.py` | [`controller/schnorr/docs/images/`](../controller/schnorr/docs/images) |
-| `figures/make_masked_schnorr.py` | [`controller/masked-schnorr/docs/images/`](../controller/masked-schnorr/docs/images) |
+| `figures/make_account.py` | [`crates/account/docs/images/`](../crates/account/docs/images) |
+| `figures/make_ots.py` | [`crates/sigscheme-ots/docs/images/`](../crates/sigscheme-ots/docs/images) |
+| `figures/make_recoverable.py` | [`crates/policy-recoverable/docs/images/`](../crates/policy-recoverable/docs/images) |
+| `figures/make_schnorr.py` | [`crates/sigscheme-schnorr/docs/images/`](../crates/sigscheme-schnorr/docs/images) |
+| `figures/make_masked_schnorr.py` | [`crates/sigscheme-schnorr-masked/docs/images/`](../crates/sigscheme-schnorr-masked/docs/images) |
 
 `figures/svg.py` is their helper. A generator takes the folder to write
 into and writes every figure of its package:

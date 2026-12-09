@@ -1,0 +1,396 @@
+# Protocol: the witness and the bytes one signature covers
+
+This is the exact encoding. The script is
+[`contracts/ots_controller.ag`](../contracts/ots_controller.ag). It
+builds the signed message from transaction introspection and from `m`,
+the engine's own signing hash of its input, which it takes from the
+witness and checks against the engine.
+[`src/message.rs`](../src/message.rs) builds the same bytes off chain.
+`the_message_is_the_bytes_the_protocol_document_gives` in
+[`tests/spend.rs`](../tests/spend.rs) checks the layout of the message
+field by field.
+
+A step in front of this controller verifies no signature and hashes
+nothing. This package ships no step. The witnesses and rules of the
+recoverable controller and of the placeholder are in
+[kaa-policy-recoverable's `docs/controller.md`](../../policy-recoverable/docs/controller.md).
+
+`||` is concatenation. Tags are ASCII without a terminator.
+
+## The witness
+
+The script is a P2SH script with one entry. A witness is the signature
+script of the input. It holds, in this order:
+
+```
+push(account_input) || push(previous) || push(salt) || push(proof) || push(m) || push(helper) || push(dispatch tag) || push(script)
+```
+
+`push(x)` is the script engine's canonical data push of `x`. The
+dispatch tag is four bytes by which a compiled script tells its entries
+apart. The compiler assigns it, and it is part of the compiled script.
+The script is the compiled script with its state.
+`OtsController::unlock` in
+[`src/scripts.rs`](../src/scripts.rs) builds the witness.
+
+```
+authorize(account_input, previous, salt, proof, m, helper)
+```
+
+| Argument | Type | Meaning |
+| --- | --- | --- |
+| `account_input` | integer | The input at which the account stands. The covenant ID read there goes into the message. |
+| `previous` | 32 bytes, nonzero, not the current guard | The guard the controller holds afterwards. The name is kaspa-ots-chain's: the chain is built from its last key backwards, so the guard that signs *next* is the one built *before*. |
+| `salt` | 32 bytes | The signer's salt, as in kaspa-ots-chain. |
+| `proof` | 2,048 bytes | 64 chain values of 32 bytes, as in kaspa-ots-chain. |
+| `m` | 32 bytes | The engine's signing hash of this input, hash type "all". See [`m`](#m-the-engines-signing-hash). |
+| `helper` | 64 bytes | A BIP-340 signature of `m` by the helper key. See [The helper signature](#the-helper-signature). |
+
+The compiled script checks the length of each fixed-size argument on
+entry, `helper` included: a helper of 63 or 65 bytes, or none, is
+refused before either signature check runs
+(`a_helper_signature_of_another_length_is_refused` in
+[`tests/adversarial.rs`](../tests/adversarial.rs), and
+`the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack`
+in [`tests/generated.rs`](../tests/generated.rs), which finds the check
+in the compiled script).
+
+The witness holds no count of inputs or outputs. It holds one index:
+where the account stands. The signing hash covers as many inputs and
+outputs as the transaction has, and the script reads its own place from
+the input it runs at. With the 6,586-byte script and the account at
+input 0 the witness is 8,810 bytes.
+
+## The message
+
+170 bytes, fixed length:
+
+```
+"KOA1/spend" || controller ID || account ID || guard || previous || m
+     10              32              32          32        32       32
+```
+
+| Bytes | Field | Source on chain |
+| --- | --- | --- |
+| 0 to 9 | `KOA1/spend` | A constant of the script. |
+| 10 to 41 | controller ID | The covenant ID of the active input: the one-time-signature controller that signs, at whatever input it stands. Nonzero. |
+| 42 to 73 | account ID | The covenant ID of whatever stands at input `account_input`. Nonzero. In a spend of an account that is the account ID. A witness that points at another input than the one the key signed for fails the signature (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [`tests/layouts.rs`](../tests/layouts.rs)). |
+| 74 to 105 | guard | The controller's state. |
+| 106 to 137 | previous | The witness. |
+| 138 to 169 | `m` | The witness, checked against the engine's signing hash of the active input. |
+
+The tag says "spend" whatever the transaction does: the script has one
+entry and one message.
+
+In the library the message is `SpendMessage`, and its fields for bytes
+10 to 41 and 42 to 73 are called `controller_id` and `account_id`. The
+second name fits a spend of an account, which is all that `Spend`
+builds. The script reads the input the witness names and does not know
+what an account is. In `the_account_cannot_be_left_out`
+([`tests/adversarial.rs`](../tests/adversarial.rs)) the controller
+itself is input 0, the witness points there, and its own covenant ID
+stands in both fields.
+
+No step has a field of its own in the message. The signing hash covers
+each one: the outpoint of its input, and the value, script and covenant
+binding of its output (`the_signature_covers_every_step` in
+[`tests/path.rs`](../tests/path.rs)).
+
+## `m`, the engine's signing hash
+
+```
+m = the engine's Schnorr signing hash of the controller's input, hash type "all" (0x01)
+```
+
+It is the hash `OpCheckSig` checks a Schnorr signature against:
+`calc_schnorr_signature_hash` in `kaspa-consensus-core` 2.1.0, a
+BLAKE2b-256 hash keyed with `TransactionSigningHash`. For a transaction
+of version 1 and hash type "all" it covers, in this order:
+
+| Part | What of it |
+| --- | --- |
+| The version | two bytes |
+| Every input | its outpoint, through one hash over all outpoints |
+| Every input | its sequence, through one hash over all sequences |
+| The controller's own input | its outpoint, the script it spends (version and bytes), its amount and its sequence |
+| Every output | its value, its script (version and bytes), whether it has a covenant binding, and the binding's authorizing input and covenant ID, through one hash over all outputs |
+| The lock time, the subnetwork and the gas | as they stand |
+| The payload | a hash of it, zero for an empty payload |
+| The hash type | one byte, 0x01 |
+
+It does not cover:
+
+- the amount and the script of any other input. The outpoint of each
+  is covered, and the transaction that created an outpoint commits to
+  its amount and script;
+- the signature scripts of the inputs, the witnesses;
+- the compute budget of each input, and the transaction's storage mass
+  commitment.
+
+What follows for a signer is in [security.md](security.md#what-the-signing-hash-covers).
+
+The library computes `m` with that function (kaa-account's
+`spend::signing_hash`),
+at the index of the controller that signs (`Spend::signer_index`), over
+the transaction the spend makes without witnesses, compute budgets and
+storage mass (`Spend::unsigned`). None of the three is in the hash, so
+the assembled transaction has the same `m`
+(`the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed`
+in [`tests/spend.rs`](../tests/spend.rs)). `Spend::assemble` checks it
+again over the assembled transaction and refuses with kaa-account's
+`TransactionChanged` if it differs. `m` is per input: two
+controllers in one transaction sign two different hashes.
+
+## The helper signature
+
+```
+helper key = 79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
+             the x-only public key of the private key 1: the x coordinate of the secp256k1 generator
+helper     = BIP-340 signature of m by the private key 1, no auxiliary randomness
+
+check 1:  OpCheckSig(helper || 0x01, helper key)            against the engine's signing hash of this input
+check 2:  OpCheckSigFromStack(helper, m, helper key)        against m
+```
+
+The helper key is public by design and authorizes nothing. Anyone can
+make a helper signature for any `m`, and the library makes one with
+`message::helper_signature`, the same bytes each time. What the two
+checks do together is tie `m` to the transaction: one signature passes
+both only if `m` is the engine's signing hash, unless the BIP-340
+challenge hash collides. That step is an argument, not reviewed: see
+[security.md](security.md#the-binding-step).
+
+The script appends the hash type byte itself, so a witness cannot
+choose a weaker hash type (`a_witness_cannot_choose_a_weaker_hash_type`
+in [`tests/adversarial.rs`](../tests/adversarial.rs)). The pinned
+compiler emits each check once
+(`the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack`
+in [`tests/generated.rs`](../tests/generated.rs)). The two checks cost
+200,570 script units and 2,051 compute mass in a payment of one asset,
+and the controller's script units stay about the same however many
+inputs and outputs the transaction has
+([measurements.md](measurements.md)).
+
+## The signature
+
+The signature is kaspa-ots-chain's KOC2 signature, unchanged:
+
+```
+digest = BLAKE3( "KOC2/msg" || salt || message )
+pk     = recover_key(digest, proof)          kaspa-ots-chain's contracts/ots.ag
+```
+
+`recover_key` is imported from the kaspa-ots-chain checkout, not copied
+(`the_verifier_is_upstreams_file_imported_and_not_copied` in
+[`tests/generated.rs`](../tests/generated.rs)). It refuses a proof
+that is not 2,048 bytes long (`an_altered_proof_or_salt_is_refused` in
+[`tests/adversarial.rs`](../tests/adversarial.rs)). Its other rules are
+upstream's and are not restated here. Off chain the same bytes are
+produced by that project's `SigningKey::sign_v2(message)` and checked
+by `verify_v2`.
+
+The digest domain is upstream's on purpose: it lets both the signer and
+the verifier be used as they are. A message of this controller cannot
+be taken for one of upstream's, because upstream's vault intent starts
+with `"KOC2/pay"` and this one with `"KOA1/spend"`
+(`the_tag_separates_domains_and_nothing_else` in
+[`tests/necessity.rs`](../tests/necessity.rs)). A one-time key must in
+any case be dedicated to one one-time-signature controller. A key fits
+every controller that holds its guard, and only the journal keeps it
+from signing for two
+(`a_signature_cannot_be_used_on_another_controller_with_the_same_guard`
+in [`tests/replay.rs`](../tests/replay.rs)).
+
+## The guard
+
+```
+link(a, pk) = BLAKE3( "KOC1/link" || a || pk )        kaspa-ots-chain's rule
+
+accept if  link(previous, pk) == guard
+       or  link(zero, pk)     == guard                the chain's last key
+```
+
+The controller's successor holds `previous` as its guard. With the last
+key of a chain, `previous` is free: it is the head of a fresh chain,
+and it is part of the signed message
+(`each_branch_of_the_link_rule_admits_one_kind_of_key` in
+[`tests/necessity.rs`](../tests/necessity.rs)).
+
+## What the script fixes
+
+| Rule | Value |
+| --- | --- |
+| The controller | any input. Its covenant ID is nonzero. |
+| Its successor | exactly one, at the output with the index of the controller's input |
+| The successor's value | the controller's own |
+| The successor's script | this script with the guard `previous` |
+| `previous` | nonzero, and not the current guard |
+| Input 0 | carries a nonzero covenant ID |
+| `helper` | 64 bytes, a signature by the helper key that passes against the engine's signing hash and against `m` |
+| The proof | 2,048 bytes |
+| The one-time key recovered from the proof | opens the guard by the link rule above |
+
+The version, the subnetwork, the gas, the payload and the lock time are
+not rules of the script. Each is in the signing hash, so each is what
+the signer signed (`transaction_metadata_cannot_be_changed` in
+[`tests/adversarial.rs`](../tests/adversarial.rs)). The library builds
+every spend at version 1 on the native subnetwork, with no gas and no
+payload.
+
+There is one rule about position, and it is relative: the successor
+stands at the output with the index the controller is spent at
+(`the_controllers_successor_stands_at_its_own_index` in
+[`tests/necessity.rs`](../tests/necessity.rs) and in
+[`tests/adversarial.rs`](../tests/adversarial.rs)). The script has no
+rule about the input it stands at. So it passes right after an account
+that names it, further back behind steps, at input 2 beside another
+one-time-signature controller at input 1
+(`a_second_controller_may_sign_along`), and at input 0 with no account
+in the transaction (`the_account_cannot_be_left_out`).
+
+The script fixes nothing else about where things stand. The signing
+hash covers every input and every output in the order they have. What stands where is
+fixed by the scripts that stand there:
+
+- The account's script, which is the framework's, puts the controller
+  it names at the input right after the account and the account's
+  successor at the output with the account's index, with the same value
+  (`the_account_and_its_controller_stand_together`,
+  `outputs_cannot_be_added_removed_or_reordered` and
+  `amounts_cannot_be_changed` in
+  [`tests/adversarial.rs`](../tests/adversarial.rs)).
+- A step's script says what it asks for and where its successor
+  stands. The fixture of [`tests/path.rs`](../tests/path.rs) asks for
+  the output it names among the inputs and puts its successor at the
+  output with the index it is spent at, with the same value. For the
+  recoverable controller see
+  [its `docs/controller.md`](../../policy-recoverable/docs/controller.md).
+
+## The order the library uses
+
+The scripts fix few positions. Everything else is in the order the
+signer chose, and the signature covers it in that order.
+kaa-account's spend builder
+([`crates/account/src/spend.rs`](../../account/src/spend.rs)) lays out a
+`Spend` of this controller like this, with n
+steps in its `path`. n is 0 when the account names the controller. In
+a payment, and in every spend that changes no step, k is 0. In a spend
+that changes a step, k is the number of steps after the first that come
+back as they were: those stand in front of the account.
+
+| Inputs | |
+| --- | --- |
+| 0 to k - 1 | the steps after the first that come back as they were, in the order of the path |
+| k | the account (`Spend::account_index`) |
+| k + 1 to n | the other steps, in the order of the path: the one the account names first (`Spend::step_indexes` gives each step's input) |
+| 1 + n | the one-time-signature controller that signs (`Spend::signer_index`) |
+| 2 + n and on | the account's KAS assets (`Spend::first_free`) |
+| then | KCC-20 token outputs the account holds: one transfer after another, the input that leads each transfer first |
+
+| Outputs | |
+| --- | --- |
+| k | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
+| each step's input | that step's successor, with the value it had and the script the step gives |
+| 1 + n | the one-time-signature controller's successor, with the value it had and the guard `previous` |
+| 2 + n and on | payments and change |
+| then | the token outputs of each transfer, in the same order as the transfers |
+
+The steps in front of the account are for the recoverable controller:
+on its spend path it holds the input right before it, so it stands at
+input 0 or right after an input that comes back as it was. In a repair
+the step right after the account comes back changed.
+
+A spend can name further accounts that the same signature covers
+(`Spend::beside`). Each stands right before the step it names, with its
+successor at the output of its own index, and the signing controller
+then stands one input further back for each. Their assets follow the
+account's. No test of this package names one. The other package does
+(`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
+in its [`tests/pairing.rs`](../../policy-recoverable/tests/pairing.rs)).
+
+The layout of this package's tests, demo and benchmark is the one
+with no step: the account at input 0, the controller at input 1, the
+assets from input 2, and the two successors at outputs 0 and 1
+(`an_account_receives_at_its_address_and_pays_by_one_signature` in
+[`tests/spend.rs`](../tests/spend.rs)).
+
+The library's smallest spend has two inputs and two outputs: the
+account, the controller and their successors. A `Spend` always holds
+both, so it builds nothing smaller
+(`the_smallest_spend_is_the_account_and_its_controller` in
+[`tests/spend.rs`](../tests/spend.rs)).
+
+**Tokens change nothing in the message.** To the signing hash a token
+input is an input like any other: its outpoint and its sequence, zero.
+A token output is an output like any other: the sompi it carries, the
+token's script, which holds the KCC-20 state of the output, its amount
+and its owner among it, and its covenant binding, which names the
+token's covenant ID and the input that admits it. That is how one
+signature fixes where tokens go.
+
+A token that names the account ID asks for an input of the account's
+lineage, and the account is one, wherever it stands. A token held at the
+account's address names, in its own witness, the index of an input
+locked to the address. The library points it at the first asset: input
+2 when the account names the controller. That witness is not signed and
+holds no secret.
+
+## Behind steps
+
+[`tests/path.rs`](../tests/path.rs) runs these layouts with a test
+fixture as the step. The controller that signs comes back at the output
+with the index of its input, and so does every step.
+
+| Test | Inputs, in order |
+| --- | --- |
+| `the_controller_signs_from_behind_a_step_it_does_not_know` | the account, the step, the one-time-signature controller, an asset |
+| `the_controller_signs_from_behind_two_steps` | the account, the step the account names, the step that one names, the one-time-signature controller, an asset |
+| `a_token_moves_from_behind_a_step` | the account, the step, the one-time-signature controller, an asset, a token |
+
+The account asks for the first step at the input right after it, input
+1 here. Behind that the order is the library's. Neither the fixture nor this controller has a rule
+about the input it stands at. With the two steps exchanged, the account
+refuses and every other input passes
+(`the_controller_signs_from_behind_two_steps`).
+
+A repair that has the account in it is such a spend, with a recoverable
+controller on its recovery path among the steps. Such a step comes back
+under another script, and the library signs for one only when the spend
+says `repair: true`. Its layouts are the
+sibling package's subject: see
+[its `docs/controller.md`](../../policy-recoverable/docs/controller.md),
+its
+[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)
+and its
+[`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs).
+
+## No bound
+
+The script reads no input and no output by index but its own successor,
+and the signing hash covers however many there are. So nothing in the
+script bounds a transaction: the mass limits do. A spend of 32 inputs
+and one of 14 outputs pass (`a_spend_of_more_than_sixteen_inputs_passes`
+and `a_spend_of_more_than_eight_outputs_passes` in
+[`tests/bounds.rs`](../tests/bounds.rs)), and so does a spend of 17
+inputs and 9 outputs with three token inputs
+(`a_spend_with_tokens_has_no_bound` in
+[`tests/tokens.rs`](../tests/tokens.rs)). The controller's script units
+stay about the same however large the spend
+(`the_controller_runs_about_the_same_units_however_large_the_spend`).
+See [measurements.md](measurements.md) for what a larger spend costs.
+
+## Domain tags
+
+| Tag | Used for | Defined by |
+| --- | --- | --- |
+| `KOA1/spend` | The signed message | `contracts/ots_controller.ag` |
+| `TransactionSigningHash` | The key of the engine's signing hash, `m` | Rusty Kaspa's consensus |
+| `BIP0340/challenge` | The challenge hash of both checks of the helper signature | BIP-340, in the script engine |
+| `KOC2/msg` | The signature digest | kaspa-ots-chain |
+| `KOC1/link` | The guard | kaspa-ots-chain |
+| `KOC1/pk`, `KOC1/start`, `KOC1/nonce`, `KOC1/trial` | Key and signature internals | kaspa-ots-chain |
+| `KOA1/wallet/slot` | The seed of each one-time key, from the journal's master and the slot number | the signing journal, [`src/wallet.rs`](../src/wallet.rs) |
+| `KOA1/wallet/table`, `KOA1/wallet/record`, `KOA1/wallet/plan` | The keyed tags over the journal's guard table, its records and its stored plans | the signing journal |
+
+The journal's tags never appear on chain. Its file starts with the
+magic `KOAWLT01`. See [wallet.md](wallet.md).

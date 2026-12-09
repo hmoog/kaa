@@ -1,10 +1,10 @@
-"""The figure of kaa-controller-masked-schnorr: what the chain and the
+"""The figure of kaa-sigscheme-schnorr-masked: what the chain and the
 witnesses hold over one spend, how long a key is exposed, and the rules.
 Usage: make_masked_schnorr.py <out dir>
 
 The numbers are the ones `cargo test --test measure -- --nocapture`
-prints in controller/masked-schnorr. A label states a script's rule in
-words, never the script's contents."""
+prints in crates/sigscheme-schnorr-masked. A label states a script's rule
+in words, never the script's contents."""
 import pathlib, sys
 import svg
 from svg import Fig, MUTED

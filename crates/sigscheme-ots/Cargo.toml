@@ -1,0 +1,28 @@
+[package]
+name = "kaa-sigscheme-ots"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Experimental one-time-signature controller for kaa-account: an endpoint that signs the whole transaction"
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace = true
+argent-runtime.workspace = true
+blake3.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+kaa-account.workspace = true
+kaspa-consensus-core.workspace = true
+kaspa-ots-chain.workspace = true
+kaspa-txscript.workspace = true
+kaspa-txscript-errors.workspace = true
+# The helper signature: BIP-340 by the public helper key, see src/message.rs.
+secp256k1.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+kaspa-addresses.workspace = true

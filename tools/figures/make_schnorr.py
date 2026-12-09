@@ -1,7 +1,7 @@
-"""Figure for kaa-controller-schnorr: payment.
+"""Figure for kaa-sigscheme-schnorr: payment.
 Usage: make_schnorr.py <out dir>
 
-The numbers are the ones `cargo test -p kaa-controller-schnorr --test
+The numbers are the ones `cargo test -p kaa-sigscheme-schnorr --test
 measurements -- --nocapture` prints (`what_the_reference_payment_costs`).
 A label states a script's rule in words, never the script's contents."""
 import pathlib, sys

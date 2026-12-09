@@ -1919,25 +1919,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-controller-masked-schnorr"
+name = "kaa-policy-recoverable"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
- "blake3",
- "hex",
  "kaa-account",
- "kaa-controller-recoverable",
+ "kaa-sigscheme-ots",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
- "secp256k1",
  "serde",
  "tempfile",
 ]
 
 [[package]]
-name = "kaa-controller-ots"
+name = "kaa-sigscheme-ots"
 version = "0.1.0"
 dependencies = [
  "argent",
@@ -1958,28 +1955,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-controller-recoverable"
+name = "kaa-sigscheme-schnorr"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
  "kaa-account",
- "kaa-controller-ots",
+ "kaa-policy-recoverable",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
+ "secp256k1",
  "serde",
  "tempfile",
 ]
 
 [[package]]
-name = "kaa-controller-schnorr"
+name = "kaa-sigscheme-schnorr-masked"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
+ "blake3",
+ "hex",
  "kaa-account",
- "kaa-controller-recoverable",
+ "kaa-policy-recoverable",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",

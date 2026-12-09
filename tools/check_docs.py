@@ -58,7 +58,7 @@ def strip_fences(text: str) -> str:
 
 import glob
 tests, test_count = set(), 0
-for tests_dir in sorted(glob.glob(os.path.join(root, "account", "tests")) + glob.glob(os.path.join(root, "controller", "*", "tests"))):
+for tests_dir in sorted(glob.glob(os.path.join(root, "crates", "*", "tests"))):
     for name in sorted(os.listdir(tests_dir)):
         if name.endswith(".rs"):
             with open(os.path.join(tests_dir, name), encoding="utf-8") as handle:

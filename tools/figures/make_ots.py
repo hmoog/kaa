@@ -1,4 +1,4 @@
-"""Figures for kaa-controller-ots: composition, payment, chain, compared.
+"""Figures for kaa-sigscheme-ots: composition, payment, chain, compared.
 Usage: make_ots.py <out dir>
 
 The numbers are the ones `cargo run --release --bin bench` prints. A label

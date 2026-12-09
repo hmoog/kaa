@@ -1,0 +1,481 @@
+//! The controller behind controllers it does not know.
+//!
+//! The one-time-signature controller is an endpoint: it names nobody. An
+//! account names it directly in the other tests of this package. Here
+//! other controllers stand between the account and it. The account names
+//! the first of them, each names the next, and the last names the
+//! controller that signs. None of them checks a signature.
+//!
+//! This package ships no such controller and its library knows none.
+//! A [`Spend`] takes them as a path of [`Step`]s: for each one its
+//! output, the script that spends it and the script of its successor,
+//! made by whoever wrote it. The tests use the fixture in
+//! `tests/contracts/pass.ag`, which names one output and asks for it
+//! among the inputs. A real one is kaa-policy-recoverable, and the
+//! tests of the two together are in that package.
+//!
+//! What is shown:
+//!
+//! - the controller signs at whatever input the path leaves it, and its
+//!   successor stands at the output of the same index;
+//! - the signature covers every step, input and output, like everything
+//!   else in the transaction;
+//! - a token of the account moves from behind a step;
+//! - the library refuses what it can see is wrong with a path, a step
+//!   that comes back changed among it unless the spend says it is a
+//!   repair, and the journal runs the rest in the script engine before
+//!   it binds a key.
+//!
+//! All of this is execution in Rusty Kaspa's script engine with covenant
+//! rules on. It is not acceptance by a node. Every key is a public test
+//! value.
+
+mod common;
+
+use std::{collections::BTreeMap, path::Path, sync::OnceLock};
+
+use argent_runtime::{Artifact, ArtifactValue, state};
+use common::*;
+use kaa_account::{Step, framework::entry_witness, genesis::verify_singleton_genesis};
+use kaa_sigscheme_ots::{Account, Coin, Controller, Kit, OtsController, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer};
+use kaspa_consensus_core::{Hash, tx::CovenantBinding};
+
+// ---------------------------------------------------------------------------
+// The fixture
+// ---------------------------------------------------------------------------
+
+const PASS: &str = "kaa_pass_fixture::Pass";
+const PASS_CONTRACT: &str = "Pass";
+
+fn pass_type() -> &'static Artifact {
+    static BUILT: OnceLock<Artifact> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let directory = tempfile::tempdir().unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contracts/pass.ag");
+        argent::build_file(source, directory.path().join("pass")).unwrap()
+    })
+}
+
+/// A kit that also holds the fixture, as the wallet of an account behind
+/// such a controller would build it.
+fn path_kit() -> Kit<'static> {
+    scripts().kit(framework(), &[pass_type()]).unwrap()
+}
+
+/// The live output of the fixture, which names `named`.
+#[derive(Clone)]
+struct Pass {
+    id: Hash,
+    coin: Coin,
+    named: Hash,
+}
+
+impl Pass {
+    fn state(named: Hash) -> BTreeMap<String, ArtifactValue> {
+        state! { named: named.as_bytes() }
+    }
+
+    /// Fund a fixture output that names `named` and return it verified.
+    fn open(kit: &Kit<'_>, tag: u8, named: Hash) -> Self {
+        let tx = kit.launch(&funding(tag, 5, RESERVE + FEE), ordinary_unlock(), PASS, Self::state(named), RESERVE, &[]).unwrap();
+        let script = kit.actor_script(PASS, Self::state(named)).unwrap();
+        let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
+        Self { id, coin, named }
+    }
+
+    /// The fixture as a step: what its author hands to the library of
+    /// whatever signs.
+    fn step(&self) -> Step {
+        Step {
+            id: self.id,
+            coin: self.coin.clone(),
+            unlock: entry_witness(pass_type(), PASS_CONTRACT, Self::state(self.named), "pass", &[]).unwrap(),
+            script: self.coin.utxo.script_public_key.clone(),
+            holds_input_before: false,
+            asks_for: Some(self.named),
+            names: vec![self.named],
+        }
+    }
+}
+
+/// An account behind `depth` fixture controllers, the last of which names
+/// a one-time-signature controller on `chain`, with one asset of 10 KAS.
+struct Behind {
+    account: Account,
+    passes: Vec<Pass>,
+    signer: OtsController,
+    asset: Coin,
+}
+
+fn behind(kit: &Kit<'_>, tag: u8, depth: u8, chain: &Chain) -> Behind {
+    let signer = open_ots_controller(kit, tag, chain.head());
+    let mut named = signer.id;
+    let mut passes = Vec::new();
+    for level in 0..depth {
+        let pass = Pass::open(kit, tag + level, named);
+        named = pass.id;
+        passes.insert(0, pass);
+    }
+    let account = open_account_naming(kit, tag, named);
+    let asset = deposit(kit, account.id, tag, 10 * KAS);
+    Behind { account, passes, signer, asset }
+}
+
+impl Behind {
+    fn path(&self) -> Vec<Step> {
+        self.passes.iter().map(Pass::step).collect()
+    }
+
+    /// The whole asset paid out, less the fee.
+    fn payment(&self, chain: &Chain) -> Spend {
+        Spend {
+            path: self.path(),
+            ..spend(&self.account, &self.signer, chain.after(0), vec![self.asset.clone()], vec![pay(10 * KAS - FEE)])
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Where the controller stands
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_controller_signs_from_behind_a_step_it_does_not_know() {
+    let kit = path_kit();
+    let chain = Chain::new(0x10, 3);
+    let scene = behind(&kit, 0x11, 1, &chain);
+    let plan = scene.payment(&chain);
+    // One step: the controller that signs moves one place back, and so
+    // does everything behind it.
+    assert_eq!((plan.signer_index(), plan.first_free()), (2, 3));
+    let tx = signed(&kit, &plan, chain.key(0));
+    let entries = plan.entries();
+    assert_eq!(entries.len(), 4);
+    assert_accepted(&tx, &entries);
+
+    // Each comes back at the output with the index of its input.
+    let (account, signer) = plan.successors(&tx).unwrap();
+    assert_eq!(account.state, scene.account.state);
+    assert_eq!(signer.coin.outpoint.index, 2);
+    assert_eq!(signer.state.guard, chain.after(0));
+    signer.check(&kit).unwrap();
+    let step = &plan.path[0];
+    let again = step.successor(&tx, 1).unwrap();
+    assert_eq!(again.utxo, step.coin.utxo);
+
+    // The step's witness holds no signature and nothing about the
+    // transaction. The work is in the controller that signs.
+    assert_eq!(tx.inputs[1].signature_script, step.unlock);
+    let units: Vec<u64> = (0..entries.len()).map(|index| run(&tx, &entries, index).unwrap()).collect();
+    assert!(units[2] > 50 * units[1], "{units:?}");
+
+    // And the next key signs from there, behind the same step.
+    let next = Spend {
+        account,
+        path: vec![Step { coin: again, ..step.clone() }],
+        repair: false,
+        signer,
+        next: OtsState { guard: chain.after(1) },
+        assets: vec![],
+        outputs: vec![],
+        ..plan.clone()
+    };
+    // Nothing pays a fee here, so only the scripts are asked.
+    assert_accepted(&signed(&kit, &next, chain.key(1)), &next.entries());
+}
+
+#[test]
+fn the_controller_signs_from_behind_two_steps() {
+    let kit = path_kit();
+    let chain = Chain::new(0x20, 2);
+    let scene = behind(&kit, 0x21, 2, &chain);
+    let plan = scene.payment(&chain);
+    assert_eq!((plan.signer_index(), plan.first_free()), (3, 4));
+    let tx = signed(&kit, &plan, chain.key(0));
+    assert_eq!(tx.inputs.len(), 5);
+    assert_accepted(&tx, &plan.entries());
+
+    // The account asks for the first step at the input right after it,
+    // input 1 here. Behind that the order is the library's: no script
+    // here fixes it. With the two steps
+    // exchanged the library refuses the plan.
+    let mut swapped = plan.clone();
+    swapped.path.swap(0, 1);
+    assert_eq!(swapped.message(&kit).unwrap_err().to_string(), "the account does not name the first controller of the path");
+
+    // Built by hand in that order, and signed for exactly as it stands,
+    // the account refuses: it finds the wrong controller beside it. Every
+    // other input passes. A step asks for the output it names among the
+    // inputs, wherever that stands.
+    let (mut tx, mut entries) = (tx, plan.entries());
+    tx.inputs.swap(1, 2);
+    tx.outputs.swap(1, 2);
+    entries.swap(1, 2);
+    for index in [1, 2] {
+        tx.outputs[index].covenant.as_mut().unwrap().authorizing_input = index as u16;
+    }
+    let m = sighash(&tx, &entries, 3);
+    let message = SpendMessage {
+        controller_id: scene.signer.id.as_bytes(),
+        account_id: scene.account.id.as_bytes(),
+        guard: scene.signer.state.guard,
+        previous: chain.after(0),
+        sighash: m,
+    };
+    let signature = chain.key(0).sign_v2(&message.bytes().unwrap());
+    put_witness(&kit, &mut tx, 3, AT_ACCOUNT, &scene.signer.state, chain.after(0), &signature, m);
+    assert_rejected(&tx, &entries, AT_ACCOUNT);
+    for index in 1..entries.len() {
+        run(&tx, &entries, index).unwrap();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// What the signature covers
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_signature_covers_every_step() {
+    let kit = path_kit();
+    let chain = Chain::new(0x30, 2);
+    let scene = behind(&kit, 0x31, 1, &chain);
+    let plan = scene.payment(&chain);
+    let honest = signed(&kit, &plan, chain.key(0));
+    let entries = plan.entries();
+    assert_accepted(&honest, &entries);
+
+    // A relayer takes the signed transaction and changes the step's
+    // successor: another script, or another value with the difference
+    // added to the payment. The step has its own rules against both. The
+    // controller that signs refuses as well, and that is the point: it
+    // does not rely on a script it has never seen.
+    let elsewhere = Pass::open(&kit, 0x38, scene.signer.id);
+    let mut renamed = honest.clone();
+    renamed.outputs[1].script_public_key = kit.actor_script(PASS, Pass::state(elsewhere.id)).unwrap();
+    assert_rejected(&renamed, &entries, plan.signer_index());
+
+    let mut drained = honest.clone();
+    drained.outputs[1].value -= KAS;
+    drained.outputs[plan.first_free()].value += KAS;
+    assert_rejected(&drained, &entries, plan.signer_index());
+
+    // Another step in the first one's place: a second fixture output
+    // that also names the controller, with its own successor at output
+    // 1. That step has no objection. The signature is for the outpoint
+    // and the covenant of the one it saw.
+    let mut replaced = honest.clone();
+    replaced.inputs[1].previous_outpoint = elsewhere.coin.outpoint;
+    replaced.outputs[1].covenant = Some(CovenantBinding::new(1, elsewhere.id));
+    let mut other_entries = entries.clone();
+    other_entries[1] = elsewhere.coin.utxo.clone();
+    run(&replaced, &other_entries, 1).unwrap();
+    assert_rejected(&replaced, &other_entries, plan.signer_index());
+
+    // With the output still bound to the first one's covenant, which no
+    // input carries on any more, the engine refuses the transaction
+    // before any script runs.
+    let mut unbound = replaced.clone();
+    unbound.outputs[1].covenant = honest.outputs[1].covenant;
+    assert_not_well_bound(&unbound, &other_entries);
+}
+
+#[test]
+fn a_token_moves_from_behind_a_step() {
+    // The token inputs follow the assets, which follow the controller
+    // that signs, wherever the path leaves it. The token's own script
+    // asks for the account among the inputs and for nothing else.
+    let kit = scripts().kit_holding(framework(), &[pass_type()], &[token()]).unwrap();
+    let chain = Chain::new(0x40, 2);
+    let scene = behind(&kit, 0x41, 1, &chain);
+    let mut minter = Minter::launch(&kit, 0x48);
+    let held = minter.mint(&kit, 0x49, kaa_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION));
+    let bob = [0xb2; 32];
+    let kept = kaa_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 200, EXTENSION);
+    let mut plan = Spend {
+        path: scene.path(),
+        ..spend(
+            &scene.account,
+            &scene.signer,
+            chain.after(0),
+            vec![scene.asset.clone()],
+            vec![change(&kit, scene.account.id, 10 * KAS - 3 * FEE - TOKEN_SOMPI)],
+        )
+    };
+    plan.transfers = vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&bob, 300)), to(kept)] }];
+    let tx = plan.prove(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
+    // The account, the step, the controller, the asset and the token.
+    assert_eq!(tx.inputs.len(), 5);
+    assert_accepted(&tx, &plan.entries());
+
+    // A token held at the address points at an asset of the account.
+    // The first asset stands one input further back behind a step, and
+    // the token's witness follows it there.
+    let scene = behind(&kit, 0x44, 1, &chain);
+    let at_address = kaa_sigscheme_ots::kcc20::TokenState::held_at(&kit, scene.account.id, 500, EXTENSION).unwrap();
+    let held = minter.mint(&kit, 0x4a, at_address);
+    let mut plan = Spend {
+        path: scene.path(),
+        ..spend(
+            &scene.account,
+            &scene.signer,
+            chain.after(0),
+            vec![scene.asset.clone()],
+            vec![change(&kit, scene.account.id, 10 * KAS - 3 * FEE)],
+        )
+    };
+    plan.transfers = vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&bob, 500))] }];
+    assert_eq!(plan.first_free(), 3);
+    let tx = plan.prove(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
+    assert_eq!(tx.inputs.len(), 5);
+    assert_accepted(&tx, &plan.entries());
+}
+
+// ---------------------------------------------------------------------------
+// What the library sees, and what only a script sees
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
+    let kit = path_kit();
+    let chain = Chain::new(0x50, 2);
+    let scene = behind(&kit, 0x51, 1, &chain);
+    scene.payment(&chain).message(&kit).unwrap();
+    let refusal = |plan: &Spend| plan.message(&kit).unwrap_err().to_string();
+
+    // No path, although the account names the step.
+    let direct = Spend { path: vec![], ..scene.payment(&chain) };
+    assert_eq!(refusal(&direct), "the account does not name this controller");
+
+    // A path that starts with a controller the account does not name.
+    let other = Pass::open(&kit, 0x58, scene.signer.id);
+    let astray = Spend { path: vec![other.step()], ..scene.payment(&chain) };
+    assert_eq!(refusal(&astray), "the account does not name the first controller of the path");
+
+    // The same controller twice.
+    let mut twice = scene.payment(&chain);
+    twice.path.push(scene.passes[0].step());
+    assert_eq!(refusal(&twice), "a controller stands in the transaction once");
+
+    // A step whose output is not of the covenant it claims.
+    let mut forged = scene.payment(&chain);
+    forged.path[0].coin = ordinary_coin(0x59, RESERVE);
+    assert_eq!(refusal(&forged), "a step of the path does not carry its covenant ID");
+
+    // A step that comes back under another script than it has. The
+    // library does not know what that does to the step's controller, or
+    // whose controller it is: a step passes wherever the output it names
+    // is among the inputs. It signs for one only when the spend says
+    // that it is a repair. This fixture has no such path, so its own
+    // script refuses the transaction then.
+    let mut changing = scene.payment(&chain);
+    changing.path[0].script = kit.actor_script(PASS, Pass::state(other.id)).unwrap();
+    assert!(changing.path[0].changed());
+    assert_eq!(refusal(&changing), "a step comes back changed, and the spend does not say it is a repair");
+    let said = Spend { repair: true, ..changing };
+    let message = said.message(&kit).unwrap();
+    assert!(said.assemble(&kit, &chain.key(0).sign_v2(&message.bytes().unwrap())).is_err());
+
+    // A path in front of a controller the account names itself.
+    let (account, signer) = open_account(&kit, 0x5a, chain.head());
+    let needless = Spend { path: vec![other.step()], ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+    assert_eq!(refusal(&needless), "the account does not name the first controller of the path");
+}
+
+#[test]
+fn the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes() {
+    // A step may say that its script asks the input right before it to
+    // come back as it was, as the spend path of a recoverable controller
+    // does. The fixture's own script asks nothing, so each refusal here is
+    // the library's alone, and the same plans without the flag pass in
+    // the script engine.
+    let kit = path_kit();
+    let chain = Chain::new(0x60, 4);
+    let scene = behind(&kit, 0x61, 2, &chain);
+    let holding = |mut plan: Spend, at: usize| {
+        plan.path[at].holds_input_before = true;
+        plan
+    };
+    let signed = |plan: &Spend| plan.assemble(&kit, &chain.key(0).sign_v2(&plan.message(&kit).unwrap().bytes().unwrap()));
+
+    // The account comes back as it was: the first step may hold it.
+    holding(scene.payment(&chain), 0).message(&kit).unwrap();
+
+    // The account moves to name the signing controller itself. The first
+    // step stands right after it and holds it: refused.
+    let moving = Spend { next_controller: Some(scene.signer.id), ..scene.payment(&chain) };
+    let refusal = holding(moving.clone(), 0).message(&kit).unwrap_err().to_string();
+    assert!(refusal.contains("the step at input 1 holds the input before it"), "{refusal}");
+    signed(&moving).unwrap();
+
+    // The first step changes and the second holds the input before it.
+    // The library puts the second in front of the account, at input 0,
+    // where nothing is asked, and signs. The fixture's own script refuses
+    // to change, as the test above shows, so this plan is not run.
+    let mut repairing = holding(Spend { repair: true, ..scene.payment(&chain) }, 1);
+    repairing.path[0].script = kit.actor_script(PASS, Pass::state(scene.signer.id)).unwrap();
+    assert_eq!((repairing.step_indexes(), repairing.account_index()), (vec![2, 0], 1));
+    repairing.message(&kit).unwrap();
+}
+
+#[test]
+fn the_journal_runs_a_path_before_it_binds_a_key() {
+    // What a step names the library reads only as far as the step says
+    // it: it does not know the step's type. A step that says it asks for
+    // a controller the spend does not hold is refused before anything is
+    // signed. One that does not say so refuses the transaction in the
+    // script engine, and the journal runs the whole transaction there
+    // before it binds a one-time key.
+    let kit = path_kit();
+    let directory = tempfile::tempdir().unwrap();
+    let mut wallet = Wallet::create_with_master(&directory.path().join("path.journal"), 4, [0x6a; 32]).unwrap();
+    let signer = open_ots_controller(&kit, 0x61, wallet.head());
+    let stranger = open_ots_controller(&kit, 0x62, Chain::new(0x68, 2).head());
+
+    // The account names a step that names the stranger's controller. The
+    // step says what it asks for, and the library refuses: the stranger's
+    // controller is not in the spend.
+    let astray = Pass::open(&kit, 0x63, stranger.id);
+    let account = open_account_naming(&kit, 0x63, astray.id);
+    let asset = deposit(&kit, account.id, 0x63, 10 * KAS);
+    let previous = wallet.previous(wallet.head(), None).unwrap();
+    let said = Spend { path: vec![astray.step()], ..spend(&account, &signer, previous, vec![asset], vec![pay(10 * KAS - FEE)]) };
+    assert_eq!(said.message(&kit).unwrap_err().to_string(), "the step at input 1 asks for a controller this spend does not hold");
+    // A step whose library does not say what it asks for: the library
+    // has no objection of its own.
+    let plan = Spend { path: vec![Step { asks_for: None, ..astray.step() }], ..said.clone() };
+    let message = plan.message(&kit).unwrap();
+    assert!(wallet.authorize(&kit, &plan).is_err());
+    assert!(!wallet.status(None).unwrap().bound);
+    // Signed anyway, by a copy of the journal that runs nothing first:
+    // the assembly refuses to build the transaction, because it runs
+    // what it builds. Built by hand, the step is the one input that
+    // refuses.
+    let mut careless = Wallet::create_with_master(&directory.path().join("copy.journal"), 4, [0x6a; 32]).unwrap();
+    let signature = careless.sign(&kit, &plan).unwrap();
+    assert!(plan.assemble(&kit, &signature).is_err());
+    let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
+    let mut inputs = vec![
+        Extra { coin: account.coin.clone(), unlock: Account::unlock(&kit, &account.state, account.state.controller).unwrap() },
+        Extra { coin: astray.coin.clone(), unlock: astray.step().unlock },
+        Extra {
+            coin: signer.coin.clone(),
+            unlock: OtsController::unlock(&kit, &signer.state, AT_ACCOUNT, previous, &signature, message.sighash).unwrap(),
+        },
+    ];
+    inputs.extend(layout.extras.iter().cloned());
+    let (tx, entries) = raw(&inputs, &plan.unsigned(&kit).unwrap().outputs, &[], 0);
+    assert_eq!(entries, plan.entries());
+    assert_rejected(&tx, &entries, 1);
+    for index in [0, 2, 3] {
+        run(&tx, &entries, index).unwrap();
+    }
+
+    // A step that names this controller: the journal signs.
+    let leading = Pass::open(&kit, 0x64, signer.id);
+    let account = open_account_naming(&kit, 0x64, leading.id);
+    let asset = deposit(&kit, account.id, 0x64, 10 * KAS);
+    let plan = Spend { path: vec![leading.step()], ..spend(&account, &signer, previous, vec![asset], vec![pay(10 * KAS - FEE)]) };
+    let authorized = wallet.authorize(&kit, &plan).unwrap();
+    assert_accepted(&authorized.transaction, &plan.entries());
+    assert!(wallet.status(None).unwrap().bound);
+}

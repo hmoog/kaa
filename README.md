@@ -18,21 +18,21 @@ scheme, a spending policy, a recovery rule. A controller runs a script
 that anybody can write and deploy. The framework needs no change for a
 new one.
 
-![An account, its controller and what it holds](account/docs/images/account.svg)
+![An account, its controller and what it holds](crates/account/docs/images/account.svg)
 
 ## What is in this repository
 
 One Cargo workspace with five packages. A package is named after its
-folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
-`controller/ots/`.
+folder: `kaa-account` is `crates/account/`, and `kaa-sigscheme-ots` is
+`crates/sigscheme-ots/`.
 
 | Folder | Package | What it is |
 | --- | --- | --- |
-| [`account/`](account/README.md) | `kaa-account` | The framework. Two scripts, the account (153 bytes) and the asset (59 bytes), and the library a wallet builds transactions with, including the spend builder the three signing libraries share. An account holds KAS and KCC-20 tokens. The [guide for type authors](account/docs/types.md) says what a controller owes the framework. |
-| [`controller/ots/`](controller/ots/README.md) | `kaa-controller-ots` | A controller that verifies hash-based one-time signatures, with the signature scheme of kaspa-ots-chain. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
-| [`controller/schnorr/`](controller/schnorr/README.md) | `kaa-controller-schnorr` | A controller that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
-| [`controller/masked-schnorr/`](controller/masked-schnorr/README.md) | `kaa-controller-masked-schnorr` | A controller that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
-| [`controller/recoverable/`](controller/recoverable/README.md) | `kaa-controller-recoverable` | A controller that holds no key. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
+| [`crates/account/`](crates/account/README.md) | `kaa-account` | The framework. Two scripts, the account (153 bytes) and the asset (59 bytes), and the library a wallet builds transactions with, including the spend builder the three signing libraries share. An account holds KAS and KCC-20 tokens. The [guide for type authors](crates/account/docs/types.md) says what a controller owes the framework. |
+| [`crates/sigscheme-ots/`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | A controller that verifies hash-based one-time signatures, with the signature scheme of kaspa-ots-chain. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
+| [`crates/sigscheme-schnorr/`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | A controller that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
+| [`crates/sigscheme-schnorr-masked/`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | A controller that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
+| [`crates/policy-recoverable/`](crates/policy-recoverable/README.md) | `kaa-policy-recoverable` | A controller that holds no key. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
 | `upstream/` | none | The three projects this one builds on, as git submodules at pinned commits. Nothing in them is changed. |
 | [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
@@ -43,7 +43,7 @@ package of its own that depends on `kaa-account`.
 ## How the pieces compose
 
 The framework has two words for controllers
-([account/docs/types.md](account/docs/types.md#endpoints-and-steps)):
+([crates/account/docs/types.md](crates/account/docs/types.md#endpoints-and-steps)):
 
 - An **endpoint** names nobody and decides by itself. The
   one-time-signature controller and the two Schnorr controllers are
@@ -55,7 +55,7 @@ The framework has two words for controllers
 An account names an endpoint directly, or it names a step that leads to
 one.
 
-![Where the one-time-signature controller stands: right after the account when the account names it, or one input further back for each step between the account and it.](controller/ots/docs/images/composition.svg)
+![Where the one-time-signature controller stands: right after the account when the account names it, or one input further back for each step between the account and it.](crates/sigscheme-ots/docs/images/composition.svg)
 
 A recoverable controller has two slots. On its spend path it asks for
 the output it names for spending and returns the account as it was. On
@@ -64,7 +64,7 @@ back holding two new names. What it names for recovery can be another
 recoverable controller, so a stopped key chain is repaired from the
 level below.
 
-![Three levels of recoverable controllers and the inputs of the two repairs the walkthrough runs.](controller/recoverable/docs/images/repair.svg)
+![Three levels of recoverable controllers and the inputs of the two repairs the walkthrough runs.](crates/policy-recoverable/docs/images/repair.svg)
 
 ## Get it and build it
 
@@ -81,15 +81,15 @@ From the root:
 
 ```sh
 cargo test --workspace                                # 345 tests
-cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
-cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
-cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
+cargo run -p kaa-sigscheme-ots --bin demo            # a walkthrough of nine steps
+cargo run -p kaa-sigscheme-ots --bin bench           # the tables of crates/sigscheme-ots/docs/measurements.md
+cargo run -p kaa-policy-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 55 tests
-in `account/`, 122 in `controller/ots/`, 82 in
-`controller/recoverable/`, 42 in `controller/schnorr/` and 44 in
-`controller/masked-schnorr/`. The first build takes several minutes,
+in `crates/account/`, 122 in `crates/sigscheme-ots/`, 82 in
+`crates/policy-recoverable/`, 42 in `crates/sigscheme-schnorr/` and 44 in
+`crates/sigscheme-schnorr-masked/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
 is submitted anywhere.
@@ -108,7 +108,7 @@ that also rewrites the path dependencies under `upstream/`.
 | `kaspa-txscript` | `=2.2.0` |
 | `silverscript-abi` | `=1.0.2` |
 | `blake3` | `1.8.5` |
-| `secp256k1` (the helper signature of `kaa-controller-ots`, the signatures of `kaa-controller-schnorr` and `kaa-controller-masked-schnorr`, and tests) | `0.29` |
+| `secp256k1` (the helper signature of `kaa-sigscheme-ots`, the signatures of `kaa-sigscheme-schnorr` and `kaa-sigscheme-schnorr-masked`, and tests) | `0.29` |
 | Rust | 1.94.0 or later, edition 2024 (developed with 1.100.0) |
 
 The versions stand once, in the [workspace manifest](Cargo.toml), and
@@ -125,7 +125,7 @@ compiler produces (`tests/generated.rs` in each package).
 
 Measured offline, in the script engine. Throughput cannot be inferred
 from size alone: see
-[controller/ots/docs/measurements.md](controller/ots/docs/measurements.md).
+[crates/sigscheme-ots/docs/measurements.md](crates/sigscheme-ots/docs/measurements.md).
 
 | Transaction | Bytes |
 | --- | ---: |
@@ -139,11 +139,11 @@ from size alone: see
 
 The first and the third row are the output of the benchmark. The two
 Schnorr payments are asserted by `what_the_reference_payment_costs` in
-[controller/schnorr/tests/measurements.rs](controller/schnorr/tests/measurements.rs)
+[crates/sigscheme-schnorr/tests/measurements.rs](crates/sigscheme-schnorr/tests/measurements.rs)
 and in
-[controller/masked-schnorr/tests/measure.rs](controller/masked-schnorr/tests/measure.rs).
+[crates/sigscheme-schnorr-masked/tests/measure.rs](crates/sigscheme-schnorr-masked/tests/measure.rs).
 The others are asserted by `what_a_repair_costs` in
-[controller/recoverable/tests/signed_chain.rs](controller/recoverable/tests/signed_chain.rs).
+[crates/policy-recoverable/tests/signed_chain.rs](crates/policy-recoverable/tests/signed_chain.rs).
 
 ## Limits
 
@@ -153,39 +153,39 @@ Each package states its own in full. The ones that matter first:
   are not exercised.
 - **An account is exactly as sound as the controller it names.** The
   framework checks no signature
-  ([account/docs/security.md](account/docs/security.md)).
+  ([crates/account/docs/security.md](crates/account/docs/security.md)).
 - **A one-time key signs once.** A transaction that never confirms uses
   up its key. For an account that names the one-time-signature
   controller directly, a stopped key chain is the end of the account
-  ([controller/ots/docs/security.md](controller/ots/docs/security.md)).
+  ([crates/sigscheme-ots/docs/security.md](crates/sigscheme-ots/docs/security.md)).
 - **A key chain named for recovery is a master key.** Nothing limits a
   repair by a delay or a veto. No script looks at what a new name
   leads to, and a library refuses only the names it can tell are wrong
   from what it is handed. The key chain of every lower level of
   recovery is one as well: it repairs the levels above it and moves the
   account in one transaction
-  ([controller/recoverable/docs/security.md](controller/recoverable/docs/security.md)).
+  ([crates/policy-recoverable/docs/security.md](crates/policy-recoverable/docs/security.md)).
 - **A Schnorr key is no post-quantum key.** The Schnorr controller is
   exactly as strong as an ordinary Kaspa signature
-  ([controller/schnorr/docs/security.md](controller/schnorr/docs/security.md)).
+  ([crates/sigscheme-schnorr/docs/security.md](crates/sigscheme-schnorr/docs/security.md)).
   The masked Schnorr controller keeps its key off chain until the spend
   that uses it. From then until that spend confirms, whoever derives the
   secret key from it can spend in its place
-  ([controller/masked-schnorr/docs/security.md](controller/masked-schnorr/docs/security.md)).
+  ([crates/sigscheme-schnorr-masked/docs/security.md](crates/sigscheme-schnorr-masked/docs/security.md)).
 - **No independent review.** The composition of the scripts was tested
   with concrete transactions, not proven. That a one-time signature
   binds the transaction through the engine's signing hash is an
   argument, not reviewed
-  ([controller/ots/docs/security.md](controller/ots/docs/security.md#the-binding-step)).
+  ([crates/sigscheme-ots/docs/security.md](crates/sigscheme-ots/docs/security.md#the-binding-step)).
 
 ## Where to read on
 
 | If you want to | Read |
 | --- | --- |
-| understand the account and the asset | [account/README.md](account/README.md) |
-| write a controller of your own | [account/docs/types.md](account/docs/types.md) |
-| see a signature scheme as a controller | [controller/ots/README.md](controller/ots/README.md) |
-| see a key that signs many times as a controller | [controller/schnorr/README.md](controller/schnorr/README.md) |
-| see a Schnorr key behind a commitment as a controller | [controller/masked-schnorr/README.md](controller/masked-schnorr/README.md) |
-| see recovery as a controller, and chains of it | [controller/recoverable/README.md](controller/recoverable/README.md) |
-| know what a SPHINCS+ verifier would cost in script | [controller/ots/docs/open-questions.md](controller/ots/docs/open-questions.md#2-a-sphincs-verifier-in-script) |
+| understand the account and the asset | [crates/account/README.md](crates/account/README.md) |
+| write a controller of your own | [crates/account/docs/types.md](crates/account/docs/types.md) |
+| see a signature scheme as a controller | [crates/sigscheme-ots/README.md](crates/sigscheme-ots/README.md) |
+| see a key that signs many times as a controller | [crates/sigscheme-schnorr/README.md](crates/sigscheme-schnorr/README.md) |
+| see a Schnorr key behind a commitment as a controller | [crates/sigscheme-schnorr-masked/README.md](crates/sigscheme-schnorr-masked/README.md) |
+| see recovery as a controller, and chains of it | [crates/policy-recoverable/README.md](crates/policy-recoverable/README.md) |
+| know what a SPHINCS+ verifier would cost in script | [crates/sigscheme-ots/docs/open-questions.md](crates/sigscheme-ots/docs/open-questions.md#2-a-sphincs-verifier-in-script) |

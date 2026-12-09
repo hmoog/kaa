@@ -1,11 +1,11 @@
-"""Figures for kaa-controller-recoverable: paths, slots, chain, repair.
+"""Figures for kaa-policy-recoverable: paths, slots, chain, repair.
 Usage: make_recoverable.py <out dir>
 
 The numbers of paths and chain are the ones `cargo test --test chain --
 --nocapture` prints (`what_the_controller_costs`), with a fixture in the
 slots. The numbers of repair are the ones `cargo run --example chain` prints
 in its steps 6 and 7, with a one-time-signature controller of
-kaa-controller-ots in every spend slot. A label states a script's rule in
+kaa-sigscheme-ots in every spend slot. A label states a script's rule in
 words, never the script's contents."""
 import pathlib, sys
 import svg
