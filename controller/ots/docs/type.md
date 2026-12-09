@@ -355,8 +355,10 @@ A step stands between the account and this controller. The account
 names the first step, each step names the next, and the last names the
 controller. This package ships no step and its library knows none.
 A `Spend` takes the steps as a path of `kaa_account::Step`s: for each
-one its output, the complete script that spends it and the script of
-its successor, made by the step's own crate.
+one its output, the complete script that spends it, the script of its
+successor, and what the step's crate says it asks for and names, made
+by the step's own crate. `Spend` is kaa-account's spend builder with
+this controller as the endpoint.
 
 [tests/path.rs](../tests/path.rs) shows the following with a test
 fixture, [tests/contracts/pass.ag](../tests/contracts/pass.ag): a
@@ -387,7 +389,8 @@ comes back as it is at the output with the index it is spent at.
   that comes back under another script than it has, unless the spend
   says `repair: true` (same test). Without it a spend changes no
   controller but the one that signs. With it the library signs for
-  every changed step, and reading them is the caller's part.
+  every changed step on an account's way to this controller, and
+  reading them is the caller's part.
 - **In a spend that changes a step, the later steps that come back as
   they were stand in front of the account.** The library puts them at
   input 0 and on, in the order of the path, then the account, then the
@@ -399,12 +402,15 @@ comes back as it is at the output with the index it is spent at.
   and `the_last_level_repairs_every_level_above_it_in_one_transaction`
   in its [tests/signed_chain.rs](../../recoverable/tests/signed_chain.rs)).
   This controller still stands at input 1 plus the number of steps.
-- **The library cannot read what a step names**, because it does not
-  know a step's type. A step that names another controller refuses the
-  transaction in the script engine. `Wallet::authorize` runs every
-  input there before it binds a key, and the key stays free.
-  `Wallet::sign` and `Spend::message` run nothing: a key that signs
-  such a message through them is used up
+- **The library reads what a step says of itself, and nothing more.**
+  It does not know a step's type. A step that says it asks for another
+  controller than the spend holds (`Step::asks_for`) is refused before
+  anything is signed. A step that names another controller and does not
+  say so refuses the transaction in the script engine.
+  `Wallet::authorize` runs every input there before it binds a key, and
+  the key stays free. `Wallet::sign` and `Spend::message` run the
+  library's checks and no script: a key that signs such a spend through
+  `Wallet::sign` is used up
   (`the_journal_runs_a_path_before_it_binds_a_key`).
 
 The fixture has no rule about the account. A real step says what each
@@ -487,8 +493,8 @@ would stop the chain, and with it every payment of the account.
 
 So the library refuses to sign for a token output that is open to
 borrowed receive, and refuses to leave one of the account's own token
-outputs open (`kcc20::check_closed_to_borrowing`, called by
-`Spend::check`). This is a rule for the signer. The script has no such
+outputs open (`Transfer::check_closed_to_borrowing`, called by
+`Spend::check` through this controller's `Endpoint::check_spend`). This is a rule for the signer. The script has no such
 rule and needs none: nobody can take anything by it. Whoever sends
 tokens chooses how the output is marked, and what follows from that is
 a question in [open-questions.md](open-questions.md).
@@ -539,12 +545,12 @@ opened first. The demo opens its account like this (steps 2 to 4):
 1. Create a key chain and its journal. The head of the chain is the
    first guard. Give it to one one-time-signature controller only.
 2. Open the one-time-signature controller holding the head guard, and
-   verify it with `verify_ots_controller_genesis`. The check refuses
+   verify it with `OtsController::verify_genesis`. The check refuses
    another guard, a zero guard and two outputs under one ID
    (`the_controller_genesis_is_one_output_of_this_script` in
    [tests/spend.rs](../tests/spend.rs)).
 3. Open the account that names the controller's covenant ID, and verify
-   it with kaa-account's `verify_account_genesis`.
+   it with kaa-account's `Account::verify_genesis`.
 4. Give out the account ID. The address for KAS is derived from it.
 
 Behind steps the order is the same, from the endpoint outward: the
@@ -642,9 +648,11 @@ one-time-signature controller with theirs.
   (`the_journal_assembles_a_repair_like_a_payment` in the sibling
   package's
   [tests/signed_paths.rs](../../recoverable/tests/signed_paths.rs)).
-  A transaction with no account, or with two, is no `Spend`. It is
-  assembled by hand, and `Wallet::sign` binds its key before any script
-  has run.
+  A transaction with no account is no `Spend`. It is assembled by hand
+  and signed with a key held in memory: the journal signs a spend and
+  no bare message, so it does not sign one. A spend holds several
+  accounts only where one signature covers them all and the caller
+  names each (`Spend::beside`).
 - **A key can be used up where it decides nothing.** The script lets
   the controller stand at input 0 with no account in the transaction,
   and it lets a second controller sign along in a transaction that
@@ -669,14 +677,16 @@ one-time-signature controller with theirs.
   value (`the_controller_keeps_its_reserve` in
   [tests/necessity.rs](../tests/necessity.rs)). So the reserve of a
   controller that no account names any more stays locked.
-- **No bound in the script, one account per spend of the library.** The script
+- **No bound in the script, one signature per spend of the library.** The script
   sets no bound on inputs or outputs: a spend of 32 inputs and one of
   14 outputs pass (`a_spend_of_more_than_sixteen_inputs_passes`,
   `a_spend_of_more_than_eight_outputs_passes` in
   [tests/bounds.rs](../tests/bounds.rs)). The mass limits of a
   transaction bound it. Each step in front of the controller takes one
-  input and one output. A `Spend` holds one account. Two accounts with
-  controllers of their own pay in one transaction built by hand
+  input and one output. A `Spend` holds one account and the further
+  accounts the caller names beside it, all under this one signature.
+  Two accounts with controllers of their own pay in one transaction
+  built by hand
   (`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
   in [tests/layouts.rs](../tests/layouts.rs)), and two accounts that
   name this one controller never act in one transaction

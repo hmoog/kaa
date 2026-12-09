@@ -57,7 +57,7 @@ token output can carry the ID itself.
 **Why the address form is there.** A sender may have nothing but the
 address. A token wallet that is given an address writes the script hash
 in it as the owner, and nothing can stop that deposit. Nothing needs
-to: `kcc20::address_commitment` gives the 32 bytes such an output
+to: `Kit::address_commitment` gives the 32 bytes such an output
 names, and the account moves it.
 
 The price is that a transaction which moves such tokens needs one of the
@@ -92,7 +92,7 @@ sender can top one up without the account
 top-up replaces the output: a transaction of the account that was built
 to spend the old one can no longer confirm. A type whose keys sign only
 once must not sign for such an input.
-`kcc20::check_closed_to_borrowing` is the check for that, and a type
+`Transfer::check_closed_to_borrowing` is the check for that, and a type
 calls it or does not.
 
 This crate does not find tokens. A caller supplies each token output with
@@ -148,11 +148,11 @@ transaction, each with a transfer of its own.
 | Step | Use |
 | --- | --- |
 | A kit that knows the token program | `Framework::kit_holding` |
-| Tell a signer early what the scripts would refuse | `kcc20::check` |
-| Refuse inputs and kept outputs that are open to borrowing | `kcc20::check_closed_to_borrowing` |
-| Add the token inputs and outputs to a transaction | `kcc20::append_inputs`, `kcc20::append_outputs` |
-| The token outputs as output descriptions, for a type that signs outputs | `kcc20::created` |
-| The spent token outputs, for a type that signs inputs | `kcc20::coins` |
+| Tell a signer early what the scripts would refuse | `Transfer::check_all` |
+| Refuse inputs and kept outputs that are open to borrowing | `Transfer::check_closed_to_borrowing` |
+| Add the token inputs and outputs to a transaction | `Transfer::append_inputs`, `Transfer::append_outputs` |
+| The token outputs as output descriptions, for a type that signs outputs | `Transfer::created` |
+| The spent token outputs, for a type that signs inputs | `Transfer::coins` |
 
 ## What the framework guarantees, and what it leaves to the type
 
@@ -189,7 +189,7 @@ a type.
 ## The token program is somebody else's
 
 A covenant ID does not say which program runs under it. A wallet takes
-the program for a token from a source it trusts, and `kcc20::check`
+the program for a token from a source it trusts, and `Transfer::check_all`
 compares each token input's script with the one that program gives for
 the stated state.
 
@@ -261,13 +261,13 @@ measurements is of the open type and costs next to nothing.
   transfer the reference program does not look at the sompi its outputs
   carry. The KAS in a token output goes wherever the transaction puts it.
   Under a type that authenticates every output's value, that is the
-  owner's decision. `kcc20::check` refuses a token output with no sompi,
+  owner's decision. `Transfer::check_all` refuses a token output with no sompi,
   which is the library's rule and not the script's.
 - **Anybody can create token outputs that name an account.** Deposits
   need no consent. Which token programs a wallet knows, and which
   outputs it shows, is the wallet's decision.
 - **Open outputs can be replaced under a signer's feet.** See Receiving.
 - **Four inputs are not refused by the script here.** A transfer with a
-  fourth token input is refused by `kcc20::check` and by the Argent
+  fourth token input is refused by `Transfer::check_all` and by the Argent
   runtime, which will not lay it out. The bound inside the token's script
   was not exercised.

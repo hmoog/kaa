@@ -142,11 +142,13 @@ All in `paths.rs`.
 - A repair may install zero, or a name that no output carries, in
   either slot or in both. A path that names it then takes nothing: not
   the output it named before, not another output, not an ordinary coin.
-  Shown by
+  The library makes no step that installs zero, or one name in both
+  slots; the repairs are built past it. Shown by
   `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`.
 - A path that names zero opens beside nothing: not alone, not beside a
-  fixture output, not beside an ordinary coin. The library opens such a
-  controller as any other. The other path still works. Shown by
+  fixture output, not beside an ordinary coin. The library opens no such
+  controller and takes no opening of one, so the test opens it past the
+  library. The other path still works. Shown by
   `a_path_that_names_zero_opens_for_nothing`.
 - On the recovery path the controller's value changes in neither
   direction. Shown by `a_recovery_keeps_the_controllers_value`.
@@ -239,7 +241,11 @@ recovery:
 - A key chain that the recoverable controller does not name does not
   open the spend path. A stranger's key chain signs a payment of the
   account's asset to themselves. Their own controller passes, and the
-  recoverable controller refuses. Shown by
+  recoverable controller refuses. The signing library refuses to sign
+  it in the first place: the spend step says that it asks for the
+  spend controller, which is not in the plan. With a step that does not
+  say so, the library's check passes and it still assembles nothing,
+  because it runs every script. Shown by
   `another_key_chain_does_not_open_the_spend_path`.
 - The key chain that spends signs a transaction in which the account
   comes back naming another controller. The account's script allows
@@ -385,13 +391,28 @@ input 0 or the input right before it comes back with the script it had.
 - Two accounts behind controllers of their own that name one key chain
   for spending pay in one transaction under one signature of that key
   chain. Each controller holds its own account in place: the second
-  account moved under that signature is refused by its controller.
-  Shown by
+  account moved under that signature is refused by its controller. The
+  signing library builds this transaction only when the caller names
+  both accounts. Asked to pay from the first account through both
+  controllers, it refuses the second controller as a step on no
+  account's way to the key chain, and the second account handed over as
+  a step as an account the plan does not name. With the second account
+  named beside the first (`Spend::beside`), it lays the inputs out as
+  above, every input passes, and both assets leave. Shown by
   `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`.
 - A key chain that the first account's controller names for spending
   and the second account's names for recovery moves the second account
-  in a payment of the first, under one signature. Shown by
+  in a payment of the first, under one signature. The signing library
+  refuses the same two layouts unless the caller names the second
+  account, with the controller it names afterwards, and then builds the
+  transaction: every input passes and the second account moves. Shown
+  by
   `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first`.
+- What the signing library asks of a further account: it stands in the
+  plan once and is not the plan's own account, it names a step of the
+  path, no other account of the plan names that step, no account of the
+  plan comes back naming another, and its assets are its own. Shown by
+  `a_further_account_is_signed_for_only_as_the_spend_names_it`.
 
 The design that this one replaced, and what was wrong with it, is in
 `relative.rs`. Its copies let the account ask for its controller
@@ -406,7 +427,7 @@ anywhere among the inputs, and the spend path hold input 0:
   `an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it`.
 - The shipped scripts refuse each of these moves, and the libraries
   refuse each layout before anything is signed: kaa-account's
-  `check_paired` where the account is not followed by its controller,
+  `Account::check_paired` where the account is not followed by its controller,
   and `Step::check_laid_in` of the spend step where the controller
   stands right after an account that moves. The shipped account beside
   the spend path that held input 0 is moved behind a coin. Shown by
@@ -422,37 +443,74 @@ anywhere among the inputs, and the spend path hold input 0:
 
 ### What the libraries check
 
-All in `signed_paths.rs`. These are checks of two libraries, not rules
-of a script. A transaction built without them meets the scripts alone.
-A **plan** below is what the signing library is asked to sign: its
-`Spend`, which holds the account, the path of steps, the controller
-that signs, the assets and the outputs.
+Mostly in `signed_paths.rs`; the opening and the scripts' side of each
+name are in `paths.rs`. These are checks of two libraries, not rules of
+a script. The scripts carry no rule against a wrong name (see
+[kaa-account's guide](../../../account/docs/types.md#a-wrong-name-is-not-caught)).
+The libraries refuse every mistake they can detect from what they are
+handed.
+A transaction built without them meets the scripts alone. A **plan**
+below is what the signing library is asked to sign: a `Spend` of
+kaa-account, which holds the account, the path of steps, further
+accounts the caller names, the controller that signs, the assets and
+the outputs.
 
 - **This library makes a step only of a controller that is what it
   says.** `Recoverable::spend_step` and `Recoverable::recovery_step`
   refuse a controller with another covenant ID than its output carries,
-  and one with other names than its script holds. `recovery_step` does
-  not judge the names a repair installs: it makes the step for the
-  controller's own ID, for zero and for one output in both slots. Shown
-  by `a_step_is_made_only_of_a_controller_that_is_what_it_says`. See
-  [No name is judged](#no-name-is-judged),
+  and one with other names than its script holds. Shown by
+  `a_step_is_made_only_of_a_controller_that_is_what_it_says`.
+- **This library writes no names that cannot be two controllers of
+  the controller.** `RecoverableState::check` refuses a zero name, one
+  output in both slots, and the controller's own ID in either slot.
+  `Recoverable::genesis` refuses to build such an opening,
+  `Recoverable::verify_genesis` refuses to take one, and
+  `recovery_step` refuses to make a repair that installs such names.
+  Shown by `a_step_is_made_only_of_a_controller_that_is_what_it_says`,
+  `a_path_that_names_zero_opens_for_nothing`,
+  `one_output_in_both_slots_opens_both_paths`,
+  `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`
+  and
+  `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`.
+  Each of those tests then builds the transaction past the library and
+  shows what the script does with it. The controller's own ID at an
+  opening is refused in code and not shown by a test: the covenant ID
+  derives from the opening's outputs, which hold the names, so no test
+  can write it among them. See
+  [No script judges a name](#no-script-judges-a-name),
   [The controller's own covenant ID in a slot](#the-controllers-own-covenant-id-in-a-slot)
   and
   [The account's covenant ID in the spend slot](#the-accounts-covenant-id-in-the-spend-slot).
+- **The signing library refuses a step that names an account of the
+  plan.** The steps of this library say which names their successor
+  holds (`Step::names`). The spend builder refuses a step that comes
+  back changed naming an account of the plan: the path that names it
+  would ask for nothing but the account. Shown by
+  `a_repair_that_names_an_account_of_the_spend_is_refused`, which also
+  shows that every script passes that transaction when it is signed
+  past the library.
+- **The signing library follows each step to what it asks for.** The
+  steps of this library say which controller their path asks for among
+  the inputs (`Step::asks_for`). The spend builder refuses a step that
+  asks for a controller the plan does not hold
+  (`another_key_chain_does_not_open_the_spend_path`), a step that no
+  account of the plan leads through to the controller that signs
+  (`a_payment_repairs_nothing_on_the_side`), and two steps that ask for
+  each other (`a_way_that_goes_round_in_a_circle_is_refused`).
 - **The signing journal runs the whole path before it binds a key.**
-  The signing library cannot read what a step names, because it does
-  not know a step's type. It refuses, with a reason, an account that
-  does not name the first step of the path, or the controller that
-  signs when there is no path. What only a script can see, the journal
-  refuses when it runs the assembled transaction: a payment that would
-  move the account, a repair that is not this key chain's to sign,
-  asked for as a repair, and a payment behind a recoverable controller
-  that names another key chain for spending. The signing library's own
-  check passes for the last. In each case the key stays free. The
-  honest payment binds the key. Shown by
-  `the_journal_runs_the_whole_path_before_it_binds_a_key`. That test
-  asserts the refusal and the free key. Which script refuses such a
-  transaction is shown by the tests of the spend path above.
+  The signing library refuses, with a reason, an account that does not
+  name the first step of the path, or the controller that signs when
+  there is no path, a payment that would move the account, a repair
+  that is not this key chain's to sign, asked for as a repair, and a
+  payment behind a recoverable controller that names another key chain
+  for spending: the last two ask for a controller the plan does not
+  hold. What only a script can see, the journal refuses when it runs
+  the assembled transaction: the last two again, with steps that do not
+  say what they ask for. The signing library's own check passes for
+  those. In each case the key stays free. The honest payment binds the
+  key. Shown by `the_journal_runs_the_whole_path_before_it_binds_a_key`.
+  That test asserts the refusal and the free key. Which script refuses
+  such a transaction is shown by the tests of the spend path above.
 - **A payment repairs nothing on the side.** A step's script passes
   wherever the output it names is among the inputs, whether or not the
   account leads to that step. Running the transaction does not show the
@@ -462,13 +520,22 @@ that signs, the assets and the outputs.
   the first controller on its spend path and, as a further step, the
   second controller on its recovery path, coming back naming a
   stranger's key chain for spending. Every script of that transaction
-  passes. The signing library cannot read what a step names. It can
-  read that a step comes back under another script than it has
-  (`Step::changed` of kaa-account), and it refuses such a step unless
-  the plan is marked as a repair. The journal refuses the plan above
-  with that reason, and its key stays free. So a journal that is asked
-  for a payment changes no controller but its own. Shown by
-  `a_payment_repairs_nothing_on_the_side`.
+  passes. The signing library reads that a step comes back under
+  another script than it has (`Step::changed` of kaa-account), and it
+  refuses such a step unless the plan is marked as a repair. Marked as
+  a repair, it still refuses the plan: the second controller is on no
+  way from an account of the plan to the controller that signs. In both
+  cases the key stays free. So a journal that is asked for a payment
+  changes no controller but its own, and one that is asked for a repair
+  changes no controller of an account the caller did not name. Shown
+  by `a_payment_repairs_nothing_on_the_side`.
+- **One signature covers several accounts only when the caller names
+  each.** The spend builder signs only a plan in which every account
+  among the inputs is one the caller named: the plan's own account, or
+  a further one (`Spend::beside`). See
+  [Where the account stands](#where-the-account-stands) for the two
+  layouts of `pairing.rs` and
+  `a_further_account_is_signed_for_only_as_the_spend_names_it`.
 - **The journal assembles a repair like a payment.** A repair with the
   account in it is the same assembly with the recoverable controller on
   its recovery path, marked as a repair. The journal of the key chain
@@ -486,14 +553,15 @@ that signs, the assets and the outputs.
 
 What these checks do not cover:
 
-- **Which steps a repair changes.** The mark is all the signing library
-  asks for. Marked as a repair, a plan is signed with any step that
-  changes, whichever controller that is. The second half of
+- **Which steps a repair changes.** Marked as a repair, a plan is
+  signed with any step that changes on the way from an account the
+  caller named to the controller that signs. The last part of
   `a_payment_repairs_nothing_on_the_side` shows it: the same plan, said
-  to be a repair, is signed, every input passes, and the second account
-  then stands behind the stranger's key chain. Whoever lets a key sign
-  a repair has to read the plan step by step: which steps change, and
-  what each new name is the ID of. See
+  to be a repair and with the second account named, is signed, every
+  input passes, and the second account then stands behind the
+  stranger's key chain. Whoever lets a key sign a repair has to read
+  the plan step by step: which steps change, which accounts are named,
+  and what each new name is the ID of. See
   [Whoever can open the recovery path holds the account](#whoever-can-open-the-recovery-path-holds-the-account).
 - **A recovery path that changes no name.** The mark is about what a
   controller holds afterwards, not about the path it takes. A
@@ -508,8 +576,12 @@ What these checks do not cover:
 - A repair without the account is not assembled by the signing library,
   which starts a transaction at an account. No journal runs such a
   repair before it binds a key.
-- Neither library looks at what a new name leads to: a name that no
-  output carries, a ring of names, or the ID of the account itself.
+- Neither library looks at what a new name leads to outside the plan:
+  a name that no output carries, or a ring of names. The ID of the
+  account passes `recovery_step`, which does not know the account, and
+  the spend builder refuses it only when that account is in the plan.
+- A step that does not say what it asks for and names is taken as it is
+  given. The steps of this library always say it.
 - The journal's own limits stand. Never restore an old copy of a
   journal and never run two. A transaction that never confirms uses up
   its key. See
@@ -725,21 +797,30 @@ in `relative.rs`;
 runs the shipped account beside that rule). See
 [kaa-account's open questions](../../../account/docs/open-questions.md#2-several-accounts-in-one-transaction).
 
-### No name is judged
+### No script judges a name
 
-No script and no library here checks that a name is right. A name is a
-covenant ID, every 32 bytes are one, and a wrong name looks like a
-right one. The ways to get one wrong have no end: the controller's own
-ID, the account's ID, a ring of names, an output that was never opened,
-zero. A list of wrong names would never be complete, so there is none.
-A wrong name is the mistake of whoever already holds the authority to
-write it: whoever opens the controller, and later whoever opens its
-recovery path. They catch it by verifying the opening behind each name
-before they write it. See
+No script here checks that a name is right. A name is a covenant ID,
+every 32 bytes are one, and a wrong name looks like a right one. The
+ways to get one wrong have no end: the controller's own ID, the
+account's ID, a ring of names, an output that was never opened, zero.
+A list of wrong names would never be complete, so the script holds
+none. A wrong name is the mistake of whoever already holds the
+authority to write it: whoever opens the controller, and later whoever
+opens its recovery path. They catch it by verifying the opening behind
+each name before they write it. See
 [kaa-account's guide for type authors](../../../account/docs/types.md#a-wrong-name-is-not-caught).
 
-Zero is handled in one kind of place only: where a script reads the
-covenant ID of one input it picks. A coin with no covenant binding
+The libraries are held to another rule: they refuse every mistake they
+can detect from what they are handed. This library refuses a zero name,
+one output in both slots and the controller's own ID wherever it builds
+or verifies names (`RecoverableState::check`), and the spend builder of
+kaa-account refuses a step that comes back naming an account of the
+plan. What a name leads to outside the plan, no library can see. Each
+section below says what the script does with a wrong name, and what
+the libraries refuse of it.
+
+In the scripts, zero is handled in one kind of place only: where a
+script reads the covenant ID of one input it picks. A coin with no covenant binding
 reads as zero there, the binding is optional, and it is easy to forget.
 The account reads the covenant ID of the input right after it and never
 comes to name zero (`an_account_never_comes_to_name_zero` in
@@ -748,8 +829,6 @@ input, and no input counts as an input of covenant zero. So zero is a
 dead name here like any other: a path that names it never opens, and
 it does not open to anybody
 (`a_path_that_names_zero_opens_for_nothing` in `paths.rs`).
-
-The sections below say what each kind of wrong name does.
 
 ### The controller's own covenant ID in a slot
 
@@ -771,13 +850,17 @@ mistake of whoever writes the names of a repair, not a way in for a
 stranger. An opening cannot make the same mistake by the same means: the
 covenant ID is derived from the opening output, which holds the names.
 That last point is reasoned from how the ID is derived, not tested.
+`Recoverable::genesis` and `Recoverable::verify_genesis` refuse the
+controller's own ID all the same; no test can produce one.
 
-Neither the script nor the library refuses it.
+The script does not refuse it, and the library does.
 `Recoverable::recovery_step`, which hands the controller out as a step
-on its recovery path, makes the step of such a repair
-(`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
-`signed_paths.rs`). The controller that holds its own ID passes the
-library's check of a live output in the test above.
+on its recovery path, refuses to make the step of such a repair, in
+either slot (`a_step_is_made_only_of_a_controller_that_is_what_it_says`
+in `signed_paths.rs`, and the test above, which asserts the refusal and
+then builds the repair past the library). The controller that holds
+its own ID passes the library's check of a live output in the test
+above: reading what is on chain is not refused.
 
 An account that names itself is frozen, not open: the account asks for
 its controller at the input right after its own, and no transaction has
@@ -786,11 +869,11 @@ one output twice
 controller asks for its two outputs at any input, so the same mistake
 opens it.
 
-No rule refuses it, and none is to be added: see
-[No name is judged](#no-name-is-judged). A rule against the
-controller's own ID would not refuse the account's ID, which is the
-next section, and it would not refuse the same mistake one step
-removed. Two recoverable controllers that name each other for recovery
+No rule of the script refuses it, and none is to be added: see
+[No script judges a name](#no-script-judges-a-name). The library's
+refusal of the controller's own ID does not refuse the account's ID,
+which is the next section, and it does not refuse the same mistake one
+step removed. Two recoverable controllers that name each other for recovery
 each find the other among the inputs. A transaction that spends both on
 their recovery paths needs nothing else. The same holds for any ring of
 names among recoverable controllers. This follows from the rules of the
@@ -811,8 +894,13 @@ name and passes. The account still names the controller. Then a
 payment of three inputs passes: the account, the controller and the
 asset, and nobody who decides. Anybody pays from then on.
 
-Neither the script nor the library refuses it. The test asks
-`Recoverable::recovery_step` for the step of that repair and gets it.
+The script does not refuse it. `Recoverable::recovery_step` does not
+know which account the controller serves, and the test gets the step
+of that repair from it. The spend builder of kaa-account knows the
+accounts of a plan, and refuses to sign a step that comes back naming
+one of them (`a_repair_that_names_an_account_of_the_spend_is_refused`
+in `signed_paths.rs`). A repair without the account, or one that names
+an account outside the plan, passes the libraries.
 
 As with the controller's own ID, only whoever opens the recovery path
 can install such a name. It is a mistake of whoever writes the names of
@@ -823,21 +911,29 @@ The test installs the account's ID as the spend name. By the same rule
 the account's ID as the recovery name would open the recovery path
 beside the account, to anybody. That is reasoned, and no test runs it.
 
-This is one more case of a rule that holds throughout: neither the
-script nor a library looks at what a name leads to. Whoever signs a
-repair has to know what each new name is the ID of.
+This is one more case of a rule that holds throughout: no script
+looks at what a name leads to, and a library sees only the names of
+its plan. Whoever signs a repair has to know what each new name is the
+ID of.
 
 ### Zero, and other names that no output carries
 
 No input counts as an input of covenant zero, so a path that names zero
 opens beside nothing, an ordinary coin included
-(`a_path_that_names_zero_opens_for_nothing` in `paths.rs`). The script
-accepts a repair that installs zero, or any other 32 bytes. A name that
-no output carries closes its path as zero does.
+(`a_path_that_names_zero_opens_for_nothing` in `paths.rs`, with a
+controller opened past the library). The script accepts a repair that
+installs zero, or any other 32 bytes. A name that no output carries
+closes its path as zero does.
 `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name` in
 `paths.rs` installs zero, and such a name, in the spend slot, in the
 recovery slot and in both. Each repair passes, and afterwards a path
 that names it does not open.
+
+The library refuses zero: `Recoverable::genesis` builds no opening that
+names it, `Recoverable::verify_genesis` takes none, and
+`recovery_step` makes no repair that installs it. Both tests assert
+those refusals. A name that no output carries is a nonzero name like
+any other to the library, and passes it.
 
 Such a name closes a path for good wherever nothing can replace it, and
 only the recovery path replaces names:
@@ -859,14 +955,17 @@ vouches for them.
 
 ### One output in both slots
 
-Neither the script nor the library asks that the two names differ. A
-controller can be opened with one output in both slots, and a repair
-can install one. That output then opens both paths: what speaks for
-payments also replaces the names and moves the account
-(`one_output_in_both_slots_opens_both_paths` in `paths.rs`).
-`Recoverable::recovery_step` makes the step of such a repair
-(`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
-`signed_paths.rs`).
+The script does not ask that the two names differ. A controller can be
+opened with one output in both slots, and a repair can install one.
+That output then opens both paths: what speaks for payments also
+replaces the names and moves the account
+(`one_output_in_both_slots_opens_both_paths` in `paths.rs`). The
+library asks it: `Recoverable::genesis`, `Recoverable::verify_genesis`
+and `Recoverable::recovery_step` each refuse one output in both slots
+(the same test, and
+`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
+`signed_paths.rs`). The test builds the opening and the repair past
+the library.
 
 ### The index rule
 
@@ -1030,10 +1129,10 @@ good, whether an account still leads to it or not.
   [kaa-account](../../../account/docs/security.md).
 - **Every opening was verified, down to the last.** The account's, the
   recoverable controller's, and the opening of each output it names:
-  `verify_recoverable_genesis` for a recoverable controller,
-  `verify_closed_genesis` for a placeholder, and the check of its own
+  `Recoverable::verify_genesis` for a recoverable controller,
+  `Closed::verify_genesis` for a placeholder, and the check of its own
   type for anything else. For a key chain of the tests that is
-  `verify_ots_controller_genesis` of kaa-controller-ots. For a chain
+  `OtsController::verify_genesis` of kaa-controller-ots. For a chain
   that is every level. Each check also needs the funding transaction to
   have been accepted on the intended network, which the caller
   establishes. An opening shows the first state of a lineage. The two
@@ -1094,7 +1193,9 @@ good, whether an account still leads to it or not.
 - **The account's ID as the recovery name.** Reasoned, not run. The
   test installs it as the spend name.
 - **Any check of which steps a repair changes.** The signing library
-  has none beyond the mark that a plan is a repair.
+  has none beyond the mark that a plan is a repair and the rule that
+  every changed step stands on the way from an account the caller named
+  to the controller that signs.
 - **Chains of more than three levels.** The script holds no bound on
   their number.
 - **A recoverable controller in a spend slot.** The tests put one into
@@ -1146,12 +1247,16 @@ recoverable controller, or for an account behind either.
   at that time.
 - **A mistake in the names of a repair.** Zero, a name that no output
   carries, the controller's own ID, the account's ID, a ring of names,
-  or one output in both slots. The script accepts each, and so does the
-  library's `recovery_step`. See [No name is judged](#no-name-is-judged).
+  or one output in both slots. The script accepts each. The libraries
+  refuse zero, one output in both slots, the controller's own ID, and
+  the account's ID when that account is in the plan. A name that no
+  output carries, a ring of names, and an account's ID outside the plan
+  pass them. See [No script judges a name](#no-script-judges-a-name).
 - **A repair that is signed without being read.** A plan marked as a
-  repair is signed with every step that changes in it, the controller
-  of another account included, if that controller names the same key
-  chain for recovery.
+  repair is signed with every step that changes on the way from an
+  account the caller named, the controller of another account
+  included, if that controller names the same key chain for recovery
+  and the caller names that account.
 - **A key chain that stops at the last level.** Nothing repairs the last
   level.
 - **A one-time key spent on a transaction that never confirms.** A

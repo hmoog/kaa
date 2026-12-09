@@ -44,10 +44,39 @@ before a key is used. These are checks of the library, not of a script:
 
 | The library refuses | Tests |
 | --- | --- |
-| An account not followed by the controller it names, the account as the last input, and an account whose successor is not at the output of its own index (`check_paired`). The script refuses each of these transactions too. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
-| Two accounts that name one controller, before it looks at the order (`check_paired`). The scripts refuse each order run here. | `the_library_refuses_two_accounts_that_name_one_controller` |
+| An account not followed by the controller it names, the account as the last input, and an account whose successor is not at the output of its own index (`Account::check_paired`). The script refuses each of these transactions too. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
+| Two accounts that name one controller, before it looks at the order (`Account::check_paired`). The scripts refuse each order run here. | `the_library_refuses_two_accounts_that_name_one_controller` |
 | An account entered at an index the transaction does not stand at (`Account::enter`). | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
 | A step that holds the input before it behind an input that does not come back with its script, a step at another input than the library says, and a step whose successor stands elsewhere (`Step::check_laid_in`). | `a_step_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
+| An account that would come back naming itself (`Account::next`), as it refuses zero. The script takes the account's own ID, and the account is frozen; that transaction is built past the library. | `an_account_that_names_itself_is_frozen` |
+| An asset script, a receive address, an address commitment or a list of assets for account ID zero (`Kit::asset_script` and what goes through it). The asset's script for zero, built past the library, holds a coin paid there. | `the_receive_address_depends_on_the_account_id_alone` |
+
+The owner's principle for this split: scripts carry no rule against a
+developer's mistake except zero at an input they pick, and the
+libraries refuse every mistake they can detect from what they are handed
+([types.md](types.md#a-wrong-name-is-not-caught)).
+
+The spend builder ([`Spend`](../src/spend.rs)) is shared by the three
+signing libraries and generic over the endpoint that signs. This
+package has no endpoint, so its refusals are tested through the signing
+libraries, in the packages named. Every one runs before a signing hash
+leaves the builder, so before any key signs.
+
+| The spend builder refuses | Tests |
+| --- | --- |
+| A step that comes back changed, in a spend that does not say it is a repair. | `a_payment_repairs_nothing_on_the_side` (kaa-controller-recoverable), `a_repair_passes_with_the_controller_as_the_recovery_controller` (kaa-controller-schnorr), `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` (kaa-controller-masked-schnorr) |
+| An account among the inputs that the caller did not name: an account handed over as a step. One signature covers several accounts only when the caller names each of them (`Spend::beside`). | `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first` (kaa-controller-recoverable) |
+| A further account named twice, or that is the spend's own account, one that names no step of the path, and one that names the step another account names. | `a_further_account_is_signed_for_only_as_the_spend_names_it` (kaa-controller-recoverable) |
+| A step that asks for a controller the spend does not hold (`Step::asks_for`). | `another_key_chain_does_not_open_the_spend_path`, `the_journal_runs_the_whole_path_before_it_binds_a_key` (kaa-controller-recoverable), `the_journal_runs_a_path_before_it_binds_a_key` (kaa-controller-ots), `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` (kaa-controller-masked-schnorr) |
+| A step on no way from an account of the spend to the signing controller. | `a_payment_repairs_nothing_on_the_side`, `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction` (kaa-controller-recoverable) |
+| Steps that ask for each other, so that the way goes round in a circle. | `a_way_that_goes_round_in_a_circle_is_refused` (kaa-controller-recoverable) |
+| A step that comes back changed naming an account of the spend (`Step::names`), and an account that comes back naming an account of the spend. | `a_repair_that_names_an_account_of_the_spend_is_refused`, `a_further_account_is_signed_for_only_as_the_spend_names_it` (kaa-controller-recoverable) |
+| An output of the caller's that continues the lineage of an input, and one that pays to a script no transaction can spend: one the script engine's `is_unspendable` names (OP_RETURN first, or a script that does not parse), or the receive script of account ID zero. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-controller-ots) |
+
+What a step does not say of itself, the builder cannot read, and what a
+name leads to outside the spend no library can. The step's own script
+refuses a transaction without the output it asks for, and `assemble`
+runs every script before it hands out a transaction.
 
 ## Tokens
 
@@ -67,7 +96,7 @@ All of it is in [tests/kcc20.rs](../tests/kcc20.rs).
 | Several token outputs, in both forms, merge in one transfer. Two tokens move in one transaction, each admitted by its own leading input. | `several_token_outputs_merge_in_one_transaction`, `two_tokens_move_in_one_transaction` |
 | A token does not move without its account beside the controller it names. Refused, with the input that refuses: the token alone (the token); beside another account, its controller and its asset (the token, in both forms); beside an input locked to the right address that somebody paid in, with another account or with none (that asset); beside the right account and another controller, or no controller (the account). | `a_token_does_not_move_without_its_account` |
 | That refusal is one rule of the asset and one of the account. A copy of the framework without either accepts the same transaction whole. | `a_tokens_safety_rests_on_one_rule_of_the_asset_and_one_of_the_account` |
-| The token's own rules hold inside a transaction of the account: amounts are conserved, owner and borrow schemes are defined ones, the extension commitment is kept, no more than three outputs. The token's script refuses each, and `kcc20::check` gives the reason first. | `the_token_keeps_its_own_rules` |
+| The token's own rules hold inside a transaction of the account: amounts are conserved, owner and borrow schemes are defined ones, the extension commitment is kept, no more than three outputs. The token's script refuses each, and `Transfer::check_all` gives the reason first. | `the_token_keeps_its_own_rules` |
 | A sender can top up an output that is open to borrowed receive, without the account. The output is then another one, and `check_closed_to_borrowing` refuses such inputs and such kept outputs for a type that asks. | `a_sender_tops_up_the_accounts_tokens_without_the_account` |
 
 Two tests are there to say what is *not* established:
@@ -107,9 +136,9 @@ One rule has no attack:
 ## Assumptions
 
 - **The account's opening was verified.** Nothing on chain checks that a
-  covenant ID belongs to a genuine account. `verify_account_genesis` does,
+  covenant ID belongs to a genuine account. `Account::verify_genesis` does,
   off chain. An account opened naming zero is open to everybody from its
-  first transaction, and only this check and `Kit::account_genesis`
+  first transaction, and only this check and `Account::genesis`
   refuse it.
 - **The controller's opening was verified, by its type's own check.**
   The account cannot see what an ID leads to.
@@ -140,7 +169,7 @@ One rule has no attack:
 - The Argent compiler and the Silverscript toolchain themselves.
 - Any token program but the KCC-20 reference implementation, and that
   one only by running it. The bound on token inputs inside its script was
-  not exercised: a fourth input is refused earlier, by `kcc20::check` and
+  not exercised: a fourth input is refused earlier, by `Transfer::check_all` and
   by the Argent runtime.
 - What a hostile token program could do. By reasoning, its script runs
   only in its own inputs and nothing the account holds asks it for

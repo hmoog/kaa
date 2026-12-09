@@ -54,10 +54,15 @@ account beside the old spend path does not
 
 Still open:
 
-- **No library builds a transaction for several accounts.** The tests
-  build them by hand. The library checks such a layout
-  (`check_paired`, which refuses two accounts that name one controller,
-  and `check_account_input` in kaa-controller-ots), but does not make
+- **No library builds a transaction in which several controllers
+  sign.** The spend builder lays out several accounts only when one
+  signature covers them all: further accounts the caller names, each
+  right before the step it names (`Spend::beside`,
+  `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
+  in kaa-controller-recoverable). Accounts with controllers of their
+  own, each signing, the tests build by hand. The library checks such
+  a layout (`Account::check_paired`, which refuses two accounts that
+  name one controller, and `Account::check_input`), but does not make
   one. Who lays out such a transaction, who pays its fee, and in which
   order the controllers sign are not settled.
 - **A credit that both accounts verify.** One account pays another by a
@@ -93,8 +98,19 @@ and another names for recovery moves the second account in a payment of
 the first, under the same signature
 (`a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first`).
 In both cases the signature covers the whole transaction, so the key
-holder signed what both accounts do. Whether one key chain for many
-addresses is a feature or a hazard is not settled.
+holder signed what both accounts do. The scripts still accept both
+transactions. The signing libraries no longer build either unless the
+caller names both accounts: the spend builder signs only a transaction
+in which every account among the inputs is one the caller named, the
+spend's own account or a further one (`Spend::beside`). Without the
+second account it refuses the second controller as a step on no
+account's way to the signer, and the second account handed over as a
+step as an account the spend does not name. Named, both layouts are
+built, every input passes, and one signature covers both accounts (the
+same two tests, and
+`a_further_account_is_signed_for_only_as_the_spend_names_it` in
+kaa-controller-recoverable). Whether one key chain for many addresses
+is a feature or a hazard is not settled.
 
 ## 4. Tokens
 

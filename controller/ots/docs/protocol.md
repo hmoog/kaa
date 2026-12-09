@@ -30,7 +30,7 @@ push(account_input) || push(previous) || push(salt) || push(proof) || push(m) ||
 dispatch tag is four bytes by which a compiled script tells its entries
 apart. The compiler assigns it, and it is part of the compiled script.
 The script is the compiled script with its state.
-`OtsKit::ots_controller_unlock` in
+`OtsController::unlock` in
 [`src/scripts.rs`](../src/scripts.rs) builds the witness.
 
 ```
@@ -129,15 +129,16 @@ It does not cover:
 
 What follows for a signer is in [security.md](security.md#what-the-signing-hash-covers).
 
-The library computes `m` with that function (`message::signing_hash`),
+The library computes `m` with that function (kaa-account's
+`spend::signing_hash`),
 at the index of the controller that signs (`Spend::signer_index`), over
 the transaction the spend makes without witnesses, compute budgets and
 storage mass (`Spend::unsigned`). None of the three is in the hash, so
 the assembled transaction has the same `m`
 (`the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed`
 in [`tests/spend.rs`](../tests/spend.rs)). `Spend::assemble` checks it
-again over the assembled transaction and refuses with
-`MessageError::TransactionChanged` if it differs. `m` is per input: two
+again over the assembled transaction and refuses with kaa-account's
+`TransactionChanged` if it differs. `m` is per input: two
 controllers in one transaction sign two different hashes.
 
 ## The helper signature
@@ -269,7 +270,9 @@ fixed by the scripts that stand there:
 
 The scripts fix few positions. Everything else is in the order the
 signer chose, and the signature covers it in that order.
-[`src/spend.rs`](../src/spend.rs) builds a `Spend` like this, with n
+kaa-account's spend builder
+([`account/src/spend.rs`](../../../account/src/spend.rs)) lays out a
+`Spend` of this controller like this, with n
 steps in its `path`. n is 0 when the account names the controller. In
 a payment, and in every spend that changes no step, k is 0. In a spend
 that changes a step, k is the number of steps after the first that come
@@ -296,6 +299,14 @@ The steps in front of the account are for the recoverable controller:
 on its spend path it holds the input right before it, so it stands at
 input 0 or right after an input that comes back as it was. In a repair
 the step right after the account comes back changed.
+
+A spend can name further accounts that the same signature covers
+(`Spend::beside`). Each stands right before the step it names, with its
+successor at the output of its own index, and the signing controller
+then stands one input further back for each. Their assets follow the
+account's. No test of this package names one. The other package does
+(`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
+in its [`tests/pairing.rs`](../../recoverable/tests/pairing.rs)).
 
 The layout of this package's tests, demo and benchmark is the one
 with no step: the account at input 0, the controller at input 1, the

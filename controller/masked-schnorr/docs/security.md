@@ -22,12 +22,12 @@ names nobody and decides by one signature check.
 | Part | Where | What it is |
 | --- | --- | --- |
 | The masked Schnorr controller | [contracts/masked_schnorr_controller.ag](../contracts/masked_schnorr_controller.ag) | One script of 191 bytes with one entry. It holds a BLAKE3 commitment to a BIP-340 x-only public key. It is spent by a witness that gives the key, a signature by it over the engine's signing hash of its input with hash type "all", and the commitment its successor holds, which must differ from the current one. Its successor stands at the output of its own index with its value. |
-| The signed bytes | [src/signing.rs](../src/signing.rs) | The commitment of a key, the signing hash computed with the engine's own function, and a deterministic BIP-340 signature. |
-| The assembly of a spend | [src/spend.rs](../src/spend.rs) | From a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), the controller and the assets. |
-| Tests | [tests/](../tests/README.md) | 43 tests in six files, and the numbers of [measurements.md](measurements.md). |
+| The signed bytes | [src/signing.rs](../src/signing.rs) | The commitment of a key, a public key from a secret key, and a deterministic BIP-340 signature over the engine's signing hash, which kaa-account computes with the engine's own function. |
+| The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder, which takes a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), the controller, the assets and token transfers. |
+| Tests | [tests/](../tests/README.md) | 44 tests in seven files, and the numbers of [measurements.md](measurements.md). |
 
-Not implemented: a step of this package's own, a recovery path, KCC-20
-token transfers in the library, and any limit on what the key may sign.
+Not implemented: a step of this package's own, a recovery path, and any
+limit on what the key may sign.
 
 ## The claim
 
@@ -177,19 +177,32 @@ recoverable controller refuses it and no other input does
 (`as_the_spend_controller_of_a_recoverable_controller_a_payment_passes`
 in [tests/composition.rs](../tests/composition.rs)). As the recovery
 controller its key signs a repair that names a fresh spend controller,
-which then pays, and the spend controller it replaced is refused by the
-recoverable controller
+which then pays. The library refuses to sign for the spend controller
+it replaced, because the recoverable controller's step asks for the
+fresh one, and built by hand the recoverable controller refuses it
 (`as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes`
-in [tests/composition.rs](../tests/composition.rs)). The library lays
-the path out behind the account in its order. A repair of one
-recoverable controller by a second one below it would put the second on
-its spend path right after the first, which changes, and that spend
-path holds the input before it. The library refuses that before
-anything is signed
-(`the_library_refuses_a_repair_through_a_lower_level` in
+in [tests/composition.rs](../tests/composition.rs)). A second level
+repairs the first: this controller's key, as the spend controller of a
+second recoverable controller, signs a repair in which the second level
+takes its spend path and the first its recovery path. The library puts
+the second level in front of the account, at input 0, the account at
+input 1, the first level at input 2 and the controller at input 3, and
+every input passes
+(`a_repair_through_a_lower_level_passes` in
 [tests/composition.rs](../tests/composition.rs)). What a recoverable
 controller enforces is established in
 [its own documents](../../recoverable/docs/security.md).
+
+### Tokens
+
+Tokens of the KCC-20 reference program, one lot held at the account's
+address and one by its covenant ID, move in one spend this controller
+signs, beside a payment in KAS. The token inputs follow the asset and
+the token outputs follow the payee and the change. Every input passes,
+the token's own included, and what the account kept moves again in the
+next spend, signed by the next key
+(`one_signature_moves_kas_and_tokens` in
+[tests/tokens.rs](../tests/tokens.rs)).
 
 ## Each rule and what it stops
 
@@ -264,7 +277,9 @@ first spend. Every input passes, and key 1 then opens the controller
 once more
 (`the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier`
 in [tests/spend.rs](../tests/spend.rs)). The library assembled each of
-those spends: it does not judge the commitment it installs.
+those spends. It refuses the current commitment and zero
+([What the library refuses](#what-the-library-refuses)), and an older
+one it cannot tell: it holds no history either.
 
 So "a key revealed in a spend never controls the controller again"
 holds for the spend's own successor, by the script, and for every later
@@ -272,14 +287,34 @@ one only if the wallet never installs a key that has signed before.
 Keeping that list is the wallet's job. A script that refused every
 earlier commitment would have to carry them, and nothing here does.
 
+## What the library refuses
+
+The library refuses every mistake it can detect from what it is handed,
+before anything is signed:
+
+| The library refuses | Test |
+| --- | --- |
+| A next commitment equal to the current one. The script refuses it too, also when the key signs exactly that transaction. | `the_same_commitment_again_is_refused` in [tests/spend.rs](../tests/spend.rs) |
+| A commitment of zero, which no key anybody holds is the commitment of: as the next commitment, and in the opening of a controller. | `the_library_checks_what_it_is_handed` in [tests/spend.rs](../tests/spend.rs) |
+| An account that does not name the controller, a controller that is not the live output it claims to be, and an asset of another account. | `the_library_checks_what_it_is_handed` in [tests/spend.rs](../tests/spend.rs) |
+| A step that comes back changed, in a spend that does not say it is a repair, and a step that asks for a controller the spend does not hold. | `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` in [tests/composition.rs](../tests/composition.rs) |
+
+The spend builder it shares with the other signing libraries refuses
+the rest of what it can detect, each with its test in
+[kaa-account](../../../account/docs/security.md#properties-established):
+an account among the inputs that the caller did not name, a step on no
+account's way to this controller, a name of an account of the spend,
+and an output that continues a lineage or that nobody can spend.
+
 ## Assumptions
 
 - **The framework holds** as documented in kaa-account.
 - **Every step on a path holds** as its own documents say. An account
   that names this controller directly has none.
 - **Every opening was verified**: the account's and the controller's
-  (`verify_account_genesis` in kaa-account, `verify_controller_genesis`
-  here), and that of every step and of every output a step names.
+  (`Account::verify_genesis` in kaa-account,
+  `MaskedSchnorrController::verify_genesis` here), and that of every
+  step and of every output a step names.
   Nothing on chain checks what a named ID is the ID of. Each check also
   needs the funding transaction to have been accepted on the intended
   network, which the caller establishes.
@@ -314,11 +349,15 @@ earlier commitment would have to carry them, and nothing here does.
 - **The composition of the scripts.** It was tested with concrete
   transactions, not proven. That no other transaction gets through is
   not shown.
-- **Tokens.** The library assembles no KCC-20 transfer, and no test
-  here moves a token. A token input or output would be covered by the
-  signing hash like any other, which is an argument.
-- **Behind a recoverable controller**, only one level, one payment and
-  one repair were run, with the account at input 0.
+- **Tokens beyond one test.** One spend moves tokens and the next moves
+  what the account kept (`one_signature_moves_kas_and_tokens` in
+  [tests/tokens.rs](../tests/tokens.rs)). The ways around the signature
+  are tried in kaa-controller-ots's tests, not here for this
+  controller. A token input or output is covered by the signing hash
+  like any other, which is an argument.
+- **Behind a recoverable controller**, one payment and one repair with
+  the account at input 0, and one repair through a lower level, were
+  run. Longer chains were not.
 - **Any independent review** of the script or the library.
 - **Post-quantum security.** Not claimed.
 

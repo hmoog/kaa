@@ -126,6 +126,12 @@ command that prints it.
   (`as_the_spend_controller_of_a_recoverable_controller_a_payment_passes`)
   and as its recovery controller
   (`as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes`).
+  As the spend controller of a second level it repairs the first, with
+  the second level in front of the account
+  (`a_repair_through_a_lower_level_passes`).
+- **With tokens.** One signature moves KCC-20 tokens of the account
+  beside a payment in KAS (`one_signature_moves_kas_and_tokens` in
+  [`tests/tokens.rs`](tests/tokens.rs)).
 
 The script does not fix the input the controller stands at. Its one
 rule about position puts its successor at the output with the index of
@@ -167,7 +173,7 @@ and lists the pinned versions.
 From this folder:
 
 ```sh
-cargo test                                  # 43 tests
+cargo test                                  # 44 tests
 cargo test --test measure -- --nocapture    # the numbers of docs/measurements.md
 ```
 
@@ -190,8 +196,19 @@ Shown by the tests, in Rusty Kaspa's script engine:
 - Rules 1, 2 and 3 of the script each stop a transaction that gets
   through without them ([`tests/necessity.rs`](tests/necessity.rs)).
 - The controller works as the spend and as the recovery controller of
-  a recoverable controller
+  a recoverable controller, and as the spend controller of a second
+  level that repairs the first
   ([`tests/composition.rs`](tests/composition.rs)).
+- One signature moves KCC-20 tokens beside KAS
+  ([`tests/tokens.rs`](tests/tokens.rs)).
+- The library refuses the current commitment and zero as the next
+  commitment, and a changed step in a spend that does not say it is a
+  repair, before anything is signed
+  (`the_same_commitment_again_is_refused` and
+  `the_library_checks_what_it_is_handed` in
+  [`tests/spend.rs`](tests/spend.rs),
+  `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes`
+  in [`tests/composition.rs`](tests/composition.rs)).
 
 Argued, not shown:
 
@@ -211,7 +228,8 @@ Not established:
   key from it would take.
 - That no other transaction gets through. Every test is one concrete
   transaction.
-- Token transfers. The library assembles none.
+- The ways around the signature with tokens in a transaction, which are
+  tried for the one-time-signature controller only.
 - Any independent review, and any claim of post-quantum security.
 
 ## Limits
@@ -226,9 +244,10 @@ Not established:
   (`the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` in
   [`tests/adversarial.rs`](tests/adversarial.rs)). A wallet takes each
   amount from the transaction that created the outpoint.
-- **The library signs for whatever path it is handed**, a step that
-  comes back changed included. A wallet reads `Step::changed` of each
-  step first ([src/README.md](src/README.md#what-the-library-checks-and-what-it-leaves-to-the-caller)).
+- **The library signs a step that comes back changed only in a spend
+  that says it is a repair.** What a step does not say of itself, the
+  wallet checks
+  ([src/README.md](src/README.md#what-the-library-checks-and-what-it-leaves-to-the-caller)).
 - **Every opening has to be verified.** Nothing on chain checks what a
   named ID is the ID of.
 
@@ -238,5 +257,5 @@ Not established:
 | --- | --- |
 | [`contracts/`](contracts/README.md) | The contract and the generated Silverscript. |
 | [`src/`](src/README.md) | The Rust crate. |
-| [`tests/`](tests/README.md) | The six test files. |
+| [`tests/`](tests/README.md) | The seven test files. |
 | [`docs/`](docs/README.md) | Protocol, security, measurements, and the figure. |

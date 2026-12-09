@@ -242,7 +242,7 @@ or contract reads a file of it.
 From this folder:
 
 ```sh
-cargo test                       # 121 tests
+cargo test                       # 122 tests
 cargo run --bin demo             # the walkthrough below
 cargo run --bin bench            # the tables of docs/measurements.md
 ```
@@ -375,8 +375,10 @@ matter first:
   Which of a payment and a repair confirms is a race that no script run
   decides.
 - **A spend that says it is a repair is signed for every step that
-  changes.** The library cannot read what a step names, before or
-  after. Whoever sets `repair` has to read each changed step
+  changes on an account's way to the controller.** The library reads
+  what a step says it asks for and names, and refuses a name of an
+  account of the spend, but not what the other names lead to. Whoever
+  sets `repair` has to read each changed step
   ([docs/security.md](docs/security.md#what-the-library-can-and-cannot-check-about-a-path)).
 - **The journal is the keys.** A lost journal stops the chain. A
   restored older copy, or a second copy, can sign twice with one key
@@ -396,8 +398,10 @@ matter first:
   means to. It takes each amount from the transaction that created the
   outpoint
   ([docs/security.md](docs/security.md#what-the-signing-hash-covers)).
-- **One account per spend of the library.** A `Spend` holds one account.
-  Two accounts in one transaction are built by hand. The script sets no
+- **One signature per spend of the library.** A `Spend` holds one
+  account, and further accounts only where the caller names them and
+  this one signature covers them all. Two accounts with controllers of
+  their own in one transaction are built by hand. The script sets no
   bound on inputs or outputs. The mass limits do.
 
 ## Pinned versions

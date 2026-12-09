@@ -128,7 +128,7 @@ not what the pinned compiler produces.
 | Folder | What is in it |
 | --- | --- |
 | [`contracts/`](contracts/README.md) | The two scripts and their generated Silverscript. |
-| [`src/`](src/README.md) | The Rust crate: derivations, transaction parts, genesis verification, KCC-20 token transfers, script-engine runner. |
+| [`src/`](src/README.md) | The Rust crate: derivations, transaction parts, genesis verification, the controller trait and the spend builder the signing libraries share, KCC-20 token transfers, script-engine runner. |
 | [`tests/`](tests/README.md) | What the two scripts enforce, for KAS and for tokens, shown with a controller that checks nothing. |
 | [`docs/`](docs/README.md) | The account in detail, the type interface, tokens, security properties and open questions. |
 

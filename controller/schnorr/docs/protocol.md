@@ -15,22 +15,25 @@ key        32 bytes        an x-only public key, as BIP-340 takes it
 
 That is all a Schnorr controller holds. Its output script is the P2SH
 of the compiled script with the key in it
-(`SchnorrKit::schnorr_controller_script`). Another key is another
+(`SchnorrController::script`). Another key is another
 output script
 (`the_controller_is_opened_as_one_output_that_holds_its_key` in
 `spend.rs`).
 
-The script holds whatever 32 bytes it is given, and so does the
-library. 32 bytes of zero, which are no x coordinate of a point on the
-curve, are installed like a key. After that the engine refuses every
+The script holds whatever 32 bytes it is given. The library does not:
+it opens no controller for bytes that are no x-only public key of
+secp256k1, takes no opening of one for a controller
+(`a_controller_is_opened_only_for_an_x_only_key` in `successor.rs`), and
+signs no spend that installs such bytes as the next key. Built past the
+library, a spend installs 32 bytes of zero, which are no x coordinate of
+a point on the curve, like a key. After that the engine refuses every
 signature for the controller with an error about the key, and the
 controller and an account that names it are frozen
 (`a_next_key_that_is_no_key_is_installed_and_then_nothing_signs` in
-`successor.rs`). The check that is missing is the one
+`successor.rs`). That is the split
 [kaa-account's guide](../../../account/docs/types.md#a-wrong-name-is-not-caught)
-leaves out for names: a wrong key is the mistake of whoever writes it.
-A key is no covenant ID, so the one case the framework handles, zero
-where a script reads the covenant ID of a fixed input, does not arise.
+describes: no rule against a developer's mistake in the script, every
+mistake the library can detect refused off chain.
 
 ## The witness
 
@@ -59,7 +62,7 @@ The compiler assigns it. The script is the compiled script with the key
 in it, 143 bytes, and its P2SH is the controller's output script. The
 witness is 248 bytes, and it holds no hash type byte, no covenant ID and
 no index (`the_witness_holds_the_signature_the_next_key_and_the_script`
-in `spend.rs`). `SchnorrKit::schnorr_controller_unlock` builds it.
+in `spend.rs`). `SchnorrController::unlock` builds it.
 
 The compiled script checks the length of `signature` on entry, before
 the signature check. None, one byte, 63 bytes, 65 bytes and 128 bytes
@@ -78,7 +81,8 @@ m = the engine's Schnorr signing hash of the controller's input, hash type "all"
 It is the hash `OpCheckSig` checks a Schnorr signature against:
 `calc_schnorr_signature_hash` in `kaspa-consensus-core` 2.1.0, a
 BLAKE2b-256 hash keyed with `TransactionSigningHash`. The library takes
-it with that function (`signing_hash`, `Spend::sighash`) over the
+it with that function (kaa-account's `spend::signing_hash`,
+`Spend::signing_hash`) over the
 transaction without witnesses, compute budgets and storage mass
 (`Spend::unsigned`). With hash type "all" it covers:
 
@@ -123,8 +127,9 @@ weaker hash type (`a_witness_cannot_choose_a_weaker_hash_type` in
 other signature opcode
 (`the_compiler_emits_one_signature_check_with_the_type_byte_appended`).
 
-The library signs with BIP-340 and no auxiliary randomness (`sign`,
-`Spend::sign`), so the same key over the same transaction gives the
+The library signs with BIP-340 and no auxiliary randomness
+(`Spend::sign`, through the `Signer` trait), so the same key over the
+same transaction gives the
 same 64 bytes (`signing_is_deterministic_and_the_hash_survives_assembly`).
 The key comes from the caller as a `secp256k1::Keypair`. The library
 holds none.
@@ -178,8 +183,10 @@ transaction (`the_script_reads_no_account` in `binding.rs`).
 
 ## The order the library uses
 
-[`src/spend.rs`](../src/spend.rs) builds a `Spend` like this, with n
-steps in its `path`. n is 0 when the account names the controller.
+kaa-account's spend builder, which [`src/spend.rs`](../src/spend.rs)
+uses with this controller as the endpoint, builds a `Spend` like this,
+with n steps in its `path`. n is 0 when the account names the
+controller.
 
 | Inputs | |
 | --- | --- |
@@ -204,19 +211,27 @@ input 1, the Schnorr controller at input 2 and the asset at input 3
 `a_repair_passes_with_the_controller_as_the_recovery_controller` in
 `composition.rs`).
 
-The steps stand in the order of the path. A step that holds the input
-before it, as the spend path of a recoverable controller does, cannot
-stand right after a step that comes back changed. So this library
-refuses a repair through a lower level before anything is signed
-(`the_library_refuses_a_repair_through_a_lower_level` in
-`composition.rs`). kaa-controller-ots lays such a repair out with the
-unchanged steps in front of the account; this library does not.
+The steps stand in the order of the path, except in a spend that
+changes a step: there every later step that comes back unchanged stands
+in front of the account, from input 0 on, and the account behind them.
+A step that holds the input before it, as the spend path of a
+recoverable controller does, cannot stand right after a step that comes
+back changed, and in front of the account it holds nothing. So a repair
+through a lower level is built: the second level at input 0, the
+account at input 1, the first level at input 2 and the Schnorr
+controller at input 3
+(`a_repair_through_a_lower_level_passes` in `composition.rs`). This is
+the layout of kaa-controller-ots, which the builder now gives every
+signing library. `Spend::account_index`, `Spend::step_indexes` and
+`Spend::signer_index` say where each part stands.
 
 The library's smallest spend is the account and the controller with
 their two successors. The scripts accept it. It pays no fee, and
 `Spend::prove` refuses it
 (`the_smallest_spend_is_the_account_and_its_controller` in `spend.rs`).
 
-The library moves no KCC-20 token: a `Spend` has no transfers. The
-script needs nothing for tokens, because the signing hash covers a token
-input and a token output like any other. No test here moves a token.
+Token transfers, where a spend has them, follow: the token inputs after
+the assets and the token outputs after the other outputs. The script
+needs nothing for tokens, because the signing hash covers a token input
+and a token output like any other
+(`one_signature_moves_kas_and_tokens` in `tokens.rs`).

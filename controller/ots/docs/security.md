@@ -34,10 +34,10 @@ and
 | Part | Where | What it is |
 | --- | --- | --- |
 | The one-time-signature controller | [contracts/ots_controller.ag](../contracts/ots_controller.ag) | One script of 6,586 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor stands at the output with the same index. |
-| The signed bytes | [src/message.rs](../src/message.rs) | The message, `m` computed with the engine's own function, and the helper signature, off chain. |
-| The assembly of a spend | [src/spend.rs](../src/spend.rs) | From a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), the controller that signs, assets and tokens. |
-| The signing journal | [src/wallet.rs](../src/wallet.rs) | One local file that binds each one-time key to one message. |
-| Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 121 tests in ten files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
+| The signed bytes | [src/message.rs](../src/message.rs) | The message and the helper signature, off chain. `m` is computed with the engine's own function by kaa-account's `spend::signing_hash`. |
+| The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder ([`account/src/spend.rs`](../../../account/src/spend.rs)): the message its key signs, the arguments of its witness, and its own refusals. The builder goes from a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), further accounts the caller names, the controller that signs, assets and tokens. |
+| The signing journal | [src/wallet.rs](../src/wallet.rs) | One local file that binds each one-time key to one message. It signs a checked spend and no bare message. |
+| Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 122 tests in ten files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
 
 Not implemented: a recovery path, and any limit on what the key chain
 may do. This package ships no step: the one in
@@ -278,7 +278,7 @@ has no recovery path.
 
 | Property | Tests |
 | --- | --- |
-| The owner's key signs a spend in which the account comes back naming another one-time-signature controller. Every input passes, and the account ID stays. Afterwards the library of the old chain refuses to sign for the account, the account's script refuses such a transaction built by hand, and the new controller signs. The library does not point an account at zero, which the account's script refuses as well. | `the_key_points_the_account_at_another_controller` in [tests/spend.rs](../tests/spend.rs), `only_the_key_changes_the_accounts_successor` in [tests/adversarial.rs](../tests/adversarial.rs), demo step 9 |
+| The owner's key signs a spend in which the account comes back naming another one-time-signature controller. Every input passes, and the account ID stays. Afterwards the library of the old chain refuses to sign for the account, the account's script refuses such a transaction built by hand, and the new controller signs. The library points an account neither at zero, which the account's script refuses as well, nor at the account's own ID, which the account's script takes and which would freeze the account. | `the_key_points_the_account_at_another_controller` in [tests/spend.rs](../tests/spend.rs), `only_the_key_changes_the_accounts_successor` in [tests/adversarial.rs](../tests/adversarial.rs), demo step 9 |
 | The journal signs such a move like any other spend and binds its key to it. Afterwards it refuses to sign for the account it gave away, and uses no key for that. | `a_key_of_the_chain_can_move_the_account` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 | The tokens that name the account go with it. After the move the old chain does not move them, and the new controller does. | `tokens_follow_the_account_wherever_the_key_moves_it` in [tests/tokens.rs](../tests/tokens.rs) |
 | A stopped chain is the end of such an account. The transaction that would repair it is built in full: a controller on a fresh key chain stands right after the account and signs for the account to name it. The account refuses, and no other input does. | `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
@@ -309,8 +309,8 @@ one at the input right after its own.
 | Beside its account the controller stands right after it, by the account's rule and not by this script's. The two exchanged, or either of them behind an asset, is refused. When the owner's key signs the controller at input 2 with its successor at output 2, the controller and both assets pass, and the account alone refuses. | Nobody gains. The rule that keeps the two side by side is the framework's. | `the_account_and_its_controller_stand_together` in [tests/adversarial.rs](../tests/adversarial.rs) |
 | The witness says at which input the account stands. With the account at input 1 behind a coin, the signature holds it there: the same signature with the witness pointing at the coin, at the asset, at the controller itself or past the last input is refused by the controller, and only by it. At minus one the engine stops the controller's script. The key may sign for the controller's own input as the account: then the account ID in the message is the controller's own, and the account right before the controller still asks for it and passes. | Nobody gains. What is signed is what the script reads, and every signature covers the whole transaction. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [tests/layouts.rs](../tests/layouts.rs) |
 | Two accounts, each right before a controller of its own, pay in one transaction. Each signature is needed. A witness of either controller that points at the other account fails the signature, unless that key signed for the other account. | Nobody gains: each key chain signs the whole transaction, and each account moves only beside its own controller. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
-| Two accounts that name one controller never act in one transaction. In every one of 120 orders of their inputs, at least one of the two accounts refuses, and kaa-account's `check_paired` refuses the two accounts before it looks at the order. | Nobody gains. One signature acts for one account. | `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
-| The library refuses a witness index that does not point at the account it acts for, before anything is signed (`check_account_input`): the coin in front of the account, the controller itself, the asset and past the last input. With two accounts, each index points at its own account. `Spend::message` runs the check on every spend, beside kaa-account's `check_paired`. | Nobody gains: the script refuses each of these too, so the check gives a reason before a key is used. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` in [tests/layouts.rs](../tests/layouts.rs) |
+| Two accounts that name one controller never act in one transaction. In every one of 120 orders of their inputs, at least one of the two accounts refuses, and kaa-account's `Account::check_paired` refuses the two accounts before it looks at the order. | Nobody gains. One signature acts for one account. | `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
+| The library refuses a witness index that does not point at the account it acts for, before anything is signed (`Account::check_input`): the coin in front of the account, the controller itself, the asset and past the last input. With two accounts, each index points at its own account. `Spend::message` runs the check on every spend, beside `Account::check_paired`. | Nobody gains: the script refuses each of these too, so the check gives a reason before a key is used. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` in [tests/layouts.rs](../tests/layouts.rs) |
 | The successor stands at the output with the controller's own index. Behind the payee or the change it is refused, also when the owner's key signs that order. Without the rule the successor sits behind the payee. | Nobody is robbed without the rule. Wallets read the successor at that output. | `the_controllers_successor_stands_at_its_own_index` in [tests/adversarial.rs](../tests/adversarial.rs) and in [tests/necessity.rs](../tests/necessity.rs) |
 | Two one-time-signature controllers can stand in one transaction: the one the account names right after it and a second one behind that. Each signs the signing hash of its own input under its own ID, and every input passes the shipped script. With the two exchanged the account refuses. | Nobody gains. Each signature covers the whole transaction, so the second adds nothing and takes nothing, and it decides nothing for the account. The owner of the second chain loses one key. | `a_second_controller_may_sign_along` in [tests/necessity.rs](../tests/necessity.rs) |
 | The controller can stand at input 0 with no account in the transaction. With its witness pointing at input 0, its key then signs with the controller's own ID where the account ID stands, because the message names the covenant ID of whatever that input carries. The controller's script passes. The assets in the same transaction refuse: no input carries their account's ID. | Nobody gains: nothing of an account moves that way. The owner of the chain loses one key. The library's `Spend` does not build such a transaction. | `the_account_cannot_be_left_out` in [tests/adversarial.rs](../tests/adversarial.rs) |
@@ -330,7 +330,7 @@ One signature does not spend both: `m` is the signing hash of one
 input, and the other input has another. A second message under the
 same key spends the other as well. With the two successors admitted
 crosswise both refuse. Nothing is gained by it, and the library opens
-and accepts one output only: `verify_ots_controller_genesis` refuses
+and accepts one output only: `OtsController::verify_genesis` refuses
 the opening (`the_controller_genesis_is_one_output_of_this_script` in
 [tests/spend.rs](../tests/spend.rs)).
 
@@ -345,11 +345,12 @@ does everything behind it.
 
 This package ships no step, and its library knows none. A spend
 takes steps as a path: for each one its output, the script that spends
-it and the script of its successor, made by whoever wrote the step.
+it, the script of its successor, and what the step's crate says it asks
+for and names, made by whoever wrote the step.
 [tests/path.rs](../tests/path.rs) uses the fixture in
 [tests/contracts/pass.ag](../tests/contracts/pass.ag), which names one
-output, asks for it among the inputs and comes back as it is. It has no
-rule about the account. It is not a shipped type.
+output, asks for it among the inputs and comes back as it is. Its step
+says so. It has no rule about the account. It is not a shipped type.
 
 | Property | Tests |
 | --- | --- |
@@ -372,18 +373,24 @@ is empty. Every step carries the covenant ID it claims. No controller
 stands in the transaction twice. The assets and the tokens are the
 account's.
 
-The library cannot read what a step names, because it does not know a
-step's type. A path whose step names another controller is no error to
-`Spend::check` or `Spend::message`. The step's own script refuses the
-transaction.
+The library does not know a step's type. It reads what the step's
+crate says of it: the controller its script asks for among the inputs
+(`Step::asks_for`) and the covenant IDs its successor names
+(`Step::names`). It follows each step to the one it asks for, and
+refuses a step that asks for a controller the spend does not hold,
+before anything is signed. A step that does not say what it asks for is
+no error to `Spend::check` or `Spend::message`. Its own script refuses
+the transaction.
 
 So it matters which function signs:
 
 - `Wallet::authorize` signs in memory, runs every input in the script
   engine and only then binds the key. A path that does not lead to this
   controller costs no key.
-- `Spend::message` and `Wallet::sign` run nothing. A key that
-  `Wallet::sign` binds to a transaction a step refuses is used up.
+- `Spend::message` and `Wallet::sign` run every check of the library and
+  no script. A key that `Wallet::sign` binds to a transaction a step
+  refuses is used up. `Wallet::sign` takes a spend, not a message, so
+  the journal signs nothing the library has not checked.
 - `Spend::assemble` refuses to build such a transaction, because it
   runs what it builds.
 
@@ -401,15 +408,19 @@ have signed a payment that also replaced the names of somebody else's
 controller. A review during this work found that, and the library now
 refuses it by what it can read: a step that comes back
 under another script than it has is refused unless the spend says
-`repair: true`.
+`repair: true`. Said to be a repair, the plan is refused as well: the
+second controller is on no way from an account of the spend to the
+signing controller. The library signs it only when the caller names the
+second account too (`Spend::beside`).
 
 | Property | Test |
 | --- | --- |
 | A spend that does not say it is a repair changes no step. The refusal names the reason and binds no key. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), with a fixture step |
-| The plan above is refused as a payment and binds no key. Said to be a repair, it is signed, and the second account stands behind other names. | `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs) |
+| The plan above is refused as a payment and binds no key. Said to be a repair, it is refused as a step on no account's way to the signing controller, and binds no key. With the second account named as well, it is signed, and the second account stands behind other names. | `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs) |
 
 What this does not give: with `repair: true` the library signs for
-every changed step of the path, whichever account it belongs to. The
+every changed step of the path that leads from an account of the spend
+to the signing controller, whichever of those accounts it belongs to. The
 flag says that a change is meant. It does not say which. A wallet that
 lets a key sign a repair has to read each changed step and show it.
 
@@ -417,13 +428,40 @@ lets a key sign a repair has to read each changed step and show it.
 | --- | --- |
 | The library refuses a spend with no path although the account names a step, a path that starts with a controller the account does not name, the same controller twice, a step whose output is not of the covenant it claims, and a path in front of a controller the account names itself. With two steps exchanged it refuses as well. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_controller_signs_from_behind_two_steps` in [tests/path.rs](../tests/path.rs) |
 | A step that says it holds the input before it (`Step::holds_input_before`, as the spend path of a recoverable controller says) is refused right after an account that moves. The same plan without the flag is signed and passes, because the fixture asks nothing. In a repair the library puts such a step at input 0, where nothing is asked, and signs. | `the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
-| The account names a step that names a stranger's controller. `Spend::message` has no objection. `Wallet::authorize` refuses, and the key stays free. A copy of the journal signs through `Wallet::sign` all the same. `Spend::assemble` then refuses to build the transaction, and built by hand the step is the one input that refuses. Behind a step that names this controller the journal signs. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
+| The account names a step that names a stranger's controller. The step says what it asks for, and `Spend::message` refuses: the stranger's controller is not in the spend. The same step handed over without saying it: `Spend::message` has no objection, `Wallet::authorize` refuses, and the key stays free. A copy of the journal signs that spend through `Wallet::sign` all the same. `Spend::assemble` then refuses to build the transaction, and built by hand the step is the one input that refuses. Behind a step that names this controller the journal signs. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
 | Without any path: the library signs only where the account names the controller and each of the two is the live output it claims to be. A controller on the journal's own chain that the account does not name, and an account that names another controller, leave the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 
 The same with a real step is shown in the other package:
 `a_step_is_made_only_of_a_controller_that_is_what_it_says` and
 `the_journal_runs_the_whole_path_before_it_binds_a_key` in its
 [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs).
+
+### What the library refuses
+
+The library refuses every mistake it can detect from what it is handed,
+before a key signs. The scripts refuse many of the same transactions,
+and the library gives a reason first. Some they take, such as an output
+nobody can spend or an account pointed at itself, and there the library
+is the only check. Most of the checks are kaa-account's spend builder,
+which the three signing libraries share. Its full list is in
+[account/docs/security.md](../../../account/docs/security.md#properties-established).
+This controller adds its own through `Endpoint::check_spend`: the guard
+moves on and is not zero, and no token input or kept token output is
+open to borrowed receive. The journal signs nothing but a spend that
+passed all of it.
+
+| The library refuses | Tests |
+| --- | --- |
+| A spend whose account or signing controller is not the live output it claims, whose account does not name the first step or the controller, a step without its covenant ID, a controller twice, and an asset that is not the account's. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
+| A step that comes back changed, in a spend that does not say it is a repair. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), and `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs) |
+| A step that asks for a controller the spend does not hold. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
+| A step that holds the input before it behind an input that changes. | `the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
+| A witness index that does not point at the account, and two accounts that name one controller. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
+| An account pointed at zero or at its own ID. | `the_key_points_the_account_at_another_controller` in [tests/spend.rs](../tests/spend.rs) |
+| An output of the caller's that pays to a script no transaction can spend: one that starts with OP_RETURN, one that does not parse, or the receive script of account ID zero. Each passes the scripts. And an output of the caller's that continues the lineage of the account or of the signing controller, whose successors the library makes itself. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` in [tests/spend.rs](../tests/spend.rs) |
+| A guard that stays in place or becomes zero. | `the_guard_must_move` in [tests/replay.rs](../tests/replay.rs) |
+| A token input or a kept token output open to borrowed receive. | `a_top_up_voids_a_signature_over_an_open_token_output` in [tests/tokens.rs](../tests/tokens.rs) |
+| A transfer the token's own rules refuse, with the reason first. | `the_token_keeps_its_own_rules` in [tests/tokens.rs](../tests/tokens.rs) |
 
 ### Tokens move only as signed
 
@@ -578,9 +616,13 @@ path and `repair: true`. The other package shows it:
 `the_journal_assembles_a_repair_like_a_payment` in its
 [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs).
 
-`Wallet::sign` binds the key before any script has run. A transaction
-without an account is none that `Wallet::authorize` takes, so it would
-be signed that way. No test signs one through a journal.
+`Wallet::sign` binds the key before any script has run. It takes a
+spend, as `Wallet::authorize` does, and runs every check of the library
+first, so the journal signs no bare message: a message carries the
+signing hash of a transaction the journal cannot see, which could hold
+an account the caller did not name. A transaction without an account is
+therefore not signed through the journal at all
+([open-questions.md](open-questions.md), question 4).
 
 ## Assumptions
 
@@ -589,8 +631,8 @@ be signed that way. No test signs one through a journal.
   that names this controller directly has none. For a recoverable
   controller and its placeholder, see kaa-controller-recoverable.
 - **Every opening was verified**: the account's and the
-  one-time-signature controller's (`verify_account_genesis` in
-  kaa-account, `verify_ots_controller_genesis` here), and that of every
+  one-time-signature controller's (`Account::verify_genesis` in
+  kaa-account, `OtsController::verify_genesis` here), and that of every
   step and of every output a step names. Nothing on chain checks what a
   named ID is the ID of. Each check also needs the transaction to have
   been accepted on the intended network, which the caller establishes.
@@ -652,8 +694,10 @@ be signed that way. No test signs one through a journal.
 - **A real step in this package.** The path is exercised here with
   a fixture that has no rule about the account.
 - **Which steps a repair changes.** With `repair: true` the library
-  signs for every changed step. Nothing here reads what a step names
-  before or after.
+  signs for every changed step on an account's way to the signing
+  controller. It reads what a step says its successor names
+  (`Step::names`) only to refuse a name of an account of the spend.
+  Nothing here checks what the other names lead to.
 - **Tokens behind a recoverable controller or in a repair.**
 - **The binding step.** That one helper signature passes both checks
   only if `m` is the engine's signing hash is an argument, written in

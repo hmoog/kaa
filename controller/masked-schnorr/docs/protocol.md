@@ -50,7 +50,7 @@ push(key) || push(signature) || push(next_commitment) || push(dispatch tag) || p
 The dispatch tag is four bytes by which a compiled script tells its
 entries apart. The compiler assigns it. The script is the compiled
 script with the commitment in it, 191 bytes. The library builds the
-witness with `MaskedSchnorrKit::controller_unlock`, and `Spend::assemble`
+witness with `MaskedSchnorrController::unlock`, and `Spend::assemble`
 builds it through the Argent runtime.
 `the_witness_is_the_layout_the_protocol_document_gives` in
 [`tests/spend.rs`](../tests/spend.rs) parses the witness of a payment
@@ -116,22 +116,25 @@ every asset, every step on a path and the controller's own successor
 the same way. [security.md](security.md#what-the-signing-hash-binds)
 lists the tests.
 
-The library computes `m` with that function (`signing_hash`), at the
+The library computes `m` with that function (kaa-account's
+`spend::signing_hash`), at the
 index of the controller (`Spend::signer_index`), over the transaction
 the spend makes without witnesses, compute budgets and storage mass
 (`Spend::unsigned`). None of the three is in the hash, so the assembled
 transaction has the same `m`
 (`the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed`
 in [`tests/spend.rs`](../tests/spend.rs)). `Spend::assemble` checks it
-again over the assembled transaction and refuses with
-`SigningError::TransactionChanged` if it differs. `m` is per input: a
+again over the assembled transaction and refuses with kaa-account's
+`TransactionChanged` if it differs. `m` is per input: a
 signature over the hash of another input of the same transaction is
 refused
 (`a_signature_made_for_another_transaction_is_refused` in
 [`tests/adversarial.rs`](../tests/adversarial.rs)).
 
-`sign(secret, m)` signs with BIP-340 and no auxiliary randomness, so
-the same key and the same `m` always give the same 64 bytes. Keys come
+`MaskedSignature::sign(secret, m)` signs with BIP-340 and no auxiliary
+randomness, so the same key and the same `m` always give the same 64
+bytes, and `Spend::sign` does so over the spend's `m`. `m` is a
+kaa-account `SigningHash`, which only a spend's checks give. Keys come
 from the caller. `public_key(secret)` gives the x-only key to commit to.
 
 ### The hash type is the script's
@@ -199,7 +202,8 @@ with no account in the transaction
 (`the_controller_reads_no_account_and_signs_with_none_in_the_transaction`
 in [`tests/spend.rs`](../tests/spend.rs)). Where the account stands is
 the account's own rule: at any input, with its controller right after
-it. This library puts the account at input 0.
+it. The library puts the account at input 0, except in a repair
+through a lower level (see [below](#the-order-the-library-uses)).
 
 The version, the subnetwork, the gas, the payload and the lock time are
 not rules of the script. Each is in the signing hash, as the table above
@@ -212,12 +216,17 @@ nothing else. The script holds no history, so the commitment of a key
 that an earlier spend revealed is not refused
 (`the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier`
 in [`tests/spend.rs`](../tests/spend.rs)). See
-[security.md](security.md#the-script-holds-no-history).
+[security.md](security.md#the-script-holds-no-history). The library
+refuses the current commitment as well, and zero, before anything is
+signed (`the_same_commitment_again_is_refused`,
+`the_library_checks_what_it_is_handed`). An older one it cannot tell.
 
 ## The order the library uses
 
-[`src/spend.rs`](../src/spend.rs) builds a `Spend` like this, with n
-steps in its `path`. n is 0 when the account names the controller.
+kaa-account's spend builder, which [`src/spend.rs`](../src/spend.rs)
+uses with this controller as the endpoint, builds a `Spend` like this,
+with n steps in its `path`. n is 0 when the account names the
+controller.
 
 | Inputs | |
 | --- | --- |
@@ -240,20 +249,27 @@ the asset at input 2, and the two successors at outputs 0 and 1
 [`tests/spend.rs`](../tests/spend.rs)).
 [`tests/composition.rs`](../tests/composition.rs) puts one recoverable
 controller of kaa-controller-recoverable on the path, so the controller
-stands at input 2.
+stands at input 2, and in one test two, below.
 
-The steps stand in the order of the path. A step that holds the input
-before it, as the spend path of a recoverable controller does, cannot
-stand right after a step that comes back changed. So this library
-refuses a repair through a lower level before anything is signed
-(`the_library_refuses_a_repair_through_a_lower_level` in
-[`tests/composition.rs`](../tests/composition.rs)). kaa-controller-ots
-lays such a repair out with the unchanged steps in front of the
-account; this library does not.
+The steps stand in the order of the path, except in a spend that
+changes a step: there every later step that comes back unchanged stands
+in front of the account, from input 0 on, and the account behind them.
+A step that holds the input before it, as the spend path of a
+recoverable controller does, cannot stand right after a step that comes
+back changed, and in front of the account it holds nothing. So a repair
+through a lower level is built: the second level at input 0, the
+account at input 1, the first level at input 2 and the controller at
+input 3 (`a_repair_through_a_lower_level_passes` in
+[`tests/composition.rs`](../tests/composition.rs)). This is the layout
+of kaa-controller-ots, which the builder now gives every signing
+library. `Spend::account_index`, `Spend::step_indexes` and
+`Spend::signer_index` say where each part stands.
 
-The library assembles no token transfer. A token input or output is an
-input or an output like any other to the signing hash, so a signature
-would cover it. No test here moves a token.
+Token transfers, where a spend has them, follow: the token inputs after
+the assets and the token outputs after the other outputs. A token input
+or output is an input or an output like any other to the signing hash,
+so the signature covers it (`one_signature_moves_kas_and_tokens` in
+[`tests/tokens.rs`](../tests/tokens.rs)).
 
 ## Domain tags
 

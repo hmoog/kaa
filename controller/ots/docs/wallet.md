@@ -13,7 +13,7 @@ Read the limits below before relying on it for anything.
 One file is one chain of one-time keys, and a chain stands behind one
 one-time-signature controller. The journal does not know which one that
 is, whether an account names it directly, or what stands between an
-account and it. It signs for whichever message presents its next guard,
+account and it. It signs for whichever spend presents its next guard,
 so give a chain's head to one one-time-signature controller only.
 
 The design is kaspa-ots-chain's signing journal (`chain-wallet` in that
@@ -47,7 +47,8 @@ exactly one copy of the file:
   account to another controller, and a spend from behind steps, a
   repair with the account in it included. See
   [Spends behind steps, and repairs](#spends-behind-steps-and-repairs).
-  It does not hold for `Wallet::sign`, which runs nothing.
+  It does not hold for `Wallet::sign`, which checks the spend as
+  `authorize` does and runs nothing.
 - **Chain order.** A key signs only after the key before it has signed.
 - **Fail closed.** A record whose tag does not verify never signs again.
   A damaged header or guard table refuses to open.
@@ -116,25 +117,22 @@ let opening = OtsState { guard: wallet.head() };     // open the one-time-signat
 // Later, with the live account and the one-time-signature controller
 // it names:
 let previous = wallet.previous(signer.state.guard, None)?;
-let spend = Spend {
-    account,
-    path: vec![],                                    // no step: the account names the controller
-    signer,
-    next_controller: None,                           // the account keeps naming it
-    previous,
-    assets,                                          // inputs 2.. in order
-    outputs,                                         // outputs 2.. in order
-    transfers: vec![],
-    lock_time: 0,
-};
+let spend = account
+    .spend(signer, OtsState { guard: previous })     // no step, and the account keeps naming the controller
+    .assets(assets)                                  // inputs 2.. in order
+    .outputs(outputs);                               // outputs 2.. in order
 let authorized = wallet.authorize(&kit, &spend)?;    // binds one key
 // authorized.transaction is ready to submit; authorized.signature is the proof
 let (account, signer) = spend.successors(&authorized.transaction)?;
 ```
 
-A `Spend` names the account, the path between the account and the
+A `Spend` is kaa-account's spend builder with this controller as the
+endpoint. It names the account, the path between the account and the
 controller that signs, and that controller. The path is empty where the
-account names the controller itself. `authorize` refuses a spend in
+account names the controller itself. `authorize` and `sign` run every
+check of the builder first
+([account/docs/security.md](../../../account/docs/security.md#properties-established)),
+and this controller's own. Among them, `authorize` refuses a spend in
 which the account or the controller is not the live output it claims to
 be, or in which the account does not name the controller
 (`a_spend_that_cannot_be_valid_leaves_the_key_free`). `successors`
@@ -148,7 +146,7 @@ left it, the one-time-signature controller one key on.
 | `head()` | The guard to open a one-time-signature controller with, or to install at another chain's last key. |
 | `previous(guard, replacement)` | The `previous` word for a signature by the key that opens `guard`: the guard the controller holds afterwards. |
 | `authorize(kit, spend)` | Check, sign, run, bind, return. The way to sign a spend. It always applies the relay fee floor. |
-| `sign(message, plan)` | Bind and sign a message without running anything. A message whose transaction can never confirm uses the key up all the same. |
+| `sign(kit, spend)` | Check the spend as `authorize` does, then bind and sign its message without running anything, and store the spend as the plan. A spend whose transaction can never confirm uses the key up all the same. The journal signs no bare message. |
 | `pending(guard)` | The stored plan of a bound key, to rebuild an interrupted payment. |
 | `status(guard)` | Where a guard sits in the chain and whether its key is bound. |
 
@@ -164,13 +162,15 @@ library of that controller. `authorize` treats such a spend like any
 other. It checks what the library can see, signs in memory, runs every
 input, the steps included, and binds the key only if all of them pass.
 
-That order matters, because the library cannot read what a step names.
-A path that does not lead to this journal's controller is no error to
-the library's own checks. The step's script refuses the transaction in
-the engine, and `authorize` binds no key
-(`the_journal_runs_a_path_before_it_binds_a_key` in
-[`tests/path.rs`](../tests/path.rs)). What the library does see, it
-refuses with a reason
+That order matters, because the library reads of a step only what the
+step's crate says of it. A step that says it asks for a controller the
+spend does not hold (`Step::asks_for`) is refused before anything is
+signed. A step that does not say so is no error to the library's own
+checks: if its path does not lead to this journal's controller, the
+step's script refuses the transaction in the engine, and `authorize`
+binds no key (`the_journal_runs_a_path_before_it_binds_a_key` in
+[`tests/path.rs`](../tests/path.rs) shows both). What the library does
+see, it refuses with a reason
 (`the_library_refuses_what_it_can_see_is_wrong_with_a_path` there).
 
 One thing it sees is whether a step comes back changed. A step's script
@@ -182,9 +182,13 @@ script than it has, unless the spend says `repair: true`. So a journal
 that is asked for a payment changes no controller but its own
 (`a_payment_repairs_nothing_on_the_side` in the sibling package's
 [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs)).
-With `repair: true` it signs for every changed step of the path. A
-wallet has to show which steps change, and into what, before it sets
-that.
+With `repair: true` it signs for every changed step of the path that
+leads from an account of the spend to its controller. A changed step on
+no such way is refused: in that test the repair of the other account's
+controller is signed only once the spend names that account as well
+(`Spend::beside`). The builder also refuses every account among the
+inputs that the caller did not name. A wallet has to show which steps
+change, and into what, before it sets that.
 
 A repair with the account in it is the same assembly as a payment, with
 `repair: true`. A recoverable controller on its recovery path is one
@@ -197,17 +201,16 @@ shows it:
 [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs),
 and its [`examples/chain.rs`](../../recoverable/examples/chain.rs).
 
-A transaction without an account is still signed by hand. A `Spend`
-starts at an account, so `authorize` does not take one. The repair of a
-lower level alone is such a transaction. The journal's part in it is
-`Wallet::sign`: the caller builds the message and hands it over, and
-`sign` binds the key to it before any script has run. A mistake there
-uses up a key of the chain that was meant to repair. The other
-package builds one such repair by hand and signs it with a key held
-in memory (`a_lower_level_is_repaired_without_the_account` in its
-[`tests/signed_chain.rs`](../../recoverable/tests/signed_chain.rs)).
-No test signs one through a journal. See
-[open-questions.md](open-questions.md), question 4.
+A transaction without an account is not signed through the journal. A
+`Spend` starts at an account, and both `authorize` and `sign` take a
+`Spend`: the journal signs no bare message, because a message carries
+the signing hash of a transaction the journal cannot see, which could
+hold an account the caller did not name. The repair of a lower level
+alone is such a transaction. The other package builds one by hand and
+signs it with a key held in memory, outside the journal and its
+one-time guarantee (`a_lower_level_is_repaired_without_the_account` in
+its [`tests/signed_chain.rs`](../../recoverable/tests/signed_chain.rs)).
+See [open-questions.md](open-questions.md), question 4.
 
 ### The last key
 
@@ -250,7 +253,8 @@ with the reason "the account does not name this controller", and uses
 no key for it.
 
 **A move is as final as a payment.** The library refuses zero as the
-next controller, as the account's script does
+next controller, as the account's script does, and the account's own
+ID, which the account's script takes and which would freeze the account
 (`the_key_points_the_account_at_another_controller` in
 [`tests/spend.rs`](../tests/spend.rs)). It cannot check that the ID
 named is carried by a live controller, that this controller is what it
@@ -284,7 +288,7 @@ Magic `KOAWLT01`. All integers little-endian.
 | Header | 76 | magic (8), slot count (4), master (32), tag over the guard table (32) |
 | Guard table | 32 per slot | the guard of each slot. Slot 1 holds the last key, the highest slot is the head. |
 | Records | 215 per slot | state (1: free or bound), the signed message (170), plan offset (8), plan length (4), tag (32) |
-| Plans | variable | appended: each stored plan, followed by its 32-byte tag. `authorize` stores the spend as JSON. |
+| Plans | variable | appended: each stored plan, followed by its 32-byte tag. `authorize` and `sign` store the spend as JSON. |
 
 The signed message in a record is the one in
 [protocol.md](protocol.md#the-message). Its last 32 bytes are `m`, the
@@ -315,7 +319,7 @@ each the account names the one-time-signature controller directly.
 | --- | --- |
 | The file is created once, with mode 0600 on Unix, and reopens as it was. One signer holds it at a time. | `a_journal_is_created_once_and_reopens_as_it_was`, `one_signer_holds_the_file_at_a_time` |
 | The chain is upstream's, each key comes from the master by slot, and two journals share no key. | `the_chain_is_upstreams_and_each_key_comes_from_the_master_by_slot`, `journals_derive_independent_keys` |
-| One message per key. A retry returns the same signature, and every other message is refused, also after a restart and by two processes at once. | `authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature`, `a_bound_key_refuses_every_other_message`, `two_processes_racing_for_one_key_release_one_message` |
+| One message per key. A retry returns the same signature, and every other spend is refused, by `authorize` and by `sign`, also after a restart and by two processes at once. | `authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature`, `a_bound_key_refuses_every_other_message`, `two_processes_racing_for_one_key_release_one_message` |
 | A spend that cannot be valid, or that the script refuses, leaves the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free`, `a_spend_the_script_would_refuse_is_never_released` |
 | Keys sign in chain order. One chain behind two one-time-signature controllers signs for one of them. | `keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard` |
 | The last key installs the head of a fresh chain, and no other key can. | `the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can` |

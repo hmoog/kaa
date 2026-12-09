@@ -79,8 +79,15 @@ other input passes.
   [security.md](docs/security.md#each-rule-is-necessary) says why they
   are kept (`necessity.rs`).
 - The controller signs a payment as the spend controller behind a
-  recoverable controller, and a repair as its recovery controller
-  (`composition.rs`).
+  recoverable controller, a repair as its recovery controller, and a
+  repair through a lower level as the spend controller of the second
+  level (`composition.rs`).
+- One signature moves KCC-20 tokens of the account beside a payment in
+  KAS (`one_signature_moves_kas_and_tokens` in `tokens.rs`).
+- The library refuses a next key or an opening key that is no x-only
+  public key, which the script would install
+  (`a_next_key_that_is_no_key_is_installed_and_then_nothing_signs` and
+  `a_controller_is_opened_only_for_an_x_only_key` in `successor.rs`).
 
 [docs/security.md](docs/security.md) gives every property with its
 test, the assumptions and what is not verified.
@@ -121,7 +128,7 @@ submodules and lists the pinned versions. This package needs Argent.
 From this folder:
 
 ```sh
-cargo test                                         # 40 tests
+cargo test                                         # 42 tests
 cargo test --test measurements -- --nocapture      # the table of docs/measurements.md
 KAA_UPDATE_GENERATED=1 cargo test --test generated # rewrites contracts/generated/
 ```
@@ -135,8 +142,8 @@ funding. Nothing is submitted anywhere.
 | Folder | What is in it |
 | --- | --- |
 | [`contracts/`](contracts/README.md) | The script: `schnorr_controller.ag`. Its generated Silverscript is `generated/SchnorrController.sil`. |
-| [`src/`](src/README.md) | The Rust crate: the script, its output and its opening, the signing hash, a deterministic signature, and the assembly of a spend. |
-| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, and the controller in the slots of a recoverable controller. |
+| [`src/`](src/README.md) | The Rust crate: the script, its output and its opening, a deterministic signature, and what the controller adds to kaa-account's spend builder. |
+| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, the controller in the slots of a recoverable controller, and tokens. |
 | [`docs/`](docs/README.md) | The exact protocol, the security properties and the measurements. |
 
 ## Related packages

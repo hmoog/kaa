@@ -85,10 +85,12 @@ What the tests show for the recovery path, all in `paths.rs`:
   `only_the_output_it_names_for_recovery_opens_the_recovery_path`).
 - It installs exactly the two names of its witness and keeps the
   controller's value (`a_recovery_installs_the_names_its_witness_gives`,
-  `a_recovery_keeps_the_controllers_value`). It does not judge the
-  names. Zero, or a name that no output carries, closes the path that
-  names it
+  `a_recovery_keeps_the_controllers_value`). The script does not judge
+  the names. Zero, or a name that no output carries, closes the path
+  that names it
   (`a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`).
+  The library makes no step that installs zero, so that test builds the
+  repair past it.
 - It does not look at the rest of the transaction. A transaction that
   takes it may also move the account to another controller and pay out
   what the account holds
@@ -249,12 +251,13 @@ chain of keys together with the controller that holds its guard.
 Neither library depends on the other. A recoverable controller hands
 itself out as a step, on its spend path or on its recovery path
 (`Recoverable::spend_step` and `Recoverable::recovery_step`, see
-[`src/`](src/README.md)). The signing library lays the steps out beside
-the account and the controller that signs, and that controller signs
-all of it. A payment, a repair and a move of the account are the same
-assembly with other steps, and a repair has to be marked as one. Each
-library takes a kit of its own over the same apps, and a script is the
-same bytes through either
+[`src/`](src/README.md)). The spend builder of kaa-account, which the
+signing library uses, lays the steps out beside the account and the
+controller that signs, and that controller signs all of it. A payment,
+a repair and a move of the account are the same assembly with other
+steps, and a repair has to be marked as one. Each library takes a kit
+of its own over the same apps, and a script is the same bytes through
+either
 (`the_two_libraries_meet_over_the_same_scripts` in `signed_paths.rs`).
 
 The one-time-signature controller's script fixes no input index. Like
@@ -355,43 +358,75 @@ in `signed_paths.rs`, and steps 2 to 5 of the walkthrough below).
 ### What the two libraries check
 
 In `signed_paths.rs`, unless another file is given. These are checks
-of two libraries, not rules of a script.
+of two libraries, not rules of a script. The scripts carry no rule
+against a developer's mistake; the libraries refuse every mistake they
+can detect from what they are handed.
 
 - This library makes a step only of a controller that is the live
-  output it claims to be. It does not judge the names a repair
-  installs: the controller's own ID, zero and one output in both slots
-  each get their step
-  (`a_step_is_made_only_of_a_controller_that_is_what_it_says`).
-- It does not look at what a new name leads to. A repair that installs
-  the account's own ID as the spend name gets its step, and afterwards
-  anybody pays from the account with no further controller in the
-  transaction
+  output it claims to be. It refuses names that cannot be two
+  controllers of it: a zero name, one output in both slots, and the
+  controller's own ID, at an opening (`Recoverable::genesis`), at the
+  check of an opening (`Recoverable::verify_genesis`) and in a repair
+  (`recovery_step`)
+  (`a_step_is_made_only_of_a_controller_that_is_what_it_says`, and in
+  `paths.rs` `a_path_that_names_zero_opens_for_nothing`,
+  `one_output_in_both_slots_opens_both_paths`,
+  `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`
+  and
+  `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`).
+  Those tests then build the transaction past the library to show what
+  the script does with it.
+- It does not know which account the controller serves. A repair that
+  installs the account's own ID as the spend name gets its step, and
+  afterwards anybody pays from the account with no further controller
+  in the transaction
   (`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
-  in `paths.rs`).
-- The signing library cannot read what a step names, because it does
-  not know a step's type. It refuses what it can see: an account that
-  does not name the first step of the path, and a spend that moves the
-  account while its controller takes the spend path, which holds the
-  input before it (`the_key_chain_that_spends_cannot_move_the_account`).
-  A step that names another
-  key chain passes its check. The step's own script refuses, and the
-  signing journal runs every input of the assembled transaction before
-  it binds a key. So a path that does not lead to the journal's
-  controller costs no key
+  in `paths.rs`). The spend builder knows the accounts of a spend, and
+  refuses to sign a step that comes back naming one of them
+  (`a_repair_that_names_an_account_of_the_spend_is_refused`).
+- A step of this library says which controller its path asks for, and
+  which names its successor holds (`Step::asks_for`, `Step::names`).
+  The spend builder follows each step to the controller it asks for.
+  It refuses an account that does not name the first step of the path,
+  a spend that moves the account while its controller takes the spend
+  path, which holds the input before it
+  (`the_key_chain_that_spends_cannot_move_the_account`), a step that
+  asks for a key chain the spend does not hold
+  (`another_key_chain_does_not_open_the_spend_path`), and two steps
+  that ask for each other
+  (`a_way_that_goes_round_in_a_circle_is_refused`). A step that does
+  not say what it asks for passes that check. Its own script refuses,
+  and the signing journal runs every input of the assembled
+  transaction before it binds a key. So a path that does not lead to
+  the journal's controller costs no key
   (`the_journal_runs_the_whole_path_before_it_binds_a_key`).
 - The signing library signs for a step that comes back changed only
-  when the spend says that it is a repair. A step's script passes
+  when the spend says that it is a repair, and only for a step on the
+  way from an account the caller named. A step's script passes
   wherever the output it names is among the inputs, whether or not the
   account leads to it. So a transaction that pays from one account can
   carry, as a further step, the controller of another account on its
   recovery path, if that controller names the same key chain for
   recovery. Every script of that transaction passes. The signing
-  library cannot read what a step names. It can read that a step comes
-  back under another script than it has, and it refuses such a step
-  unless the spend is marked as a repair (the field `repair` of its
-  `Spend`). So a journal that is asked for a payment changes no
-  controller but its own, and the refusal binds no key
+  library refuses it as a payment (the field `repair` of its `Spend`),
+  refuses it as a repair while the other account is not named, and
+  signs it once the caller names that account as well
+  (`Spend::beside`). So a journal that is asked for a payment changes
+  no controller but its own, and the refusals bind no key
   (`a_payment_repairs_nothing_on_the_side`).
+- One signature covers several accounts only when the caller names
+  each. Two accounts whose controllers name one key chain for
+  spending, and a second account whose controller names the paying key
+  chain for recovery, are refused unless both accounts are named, and
+  then pass
+  (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
+  and
+  `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first`
+  in `pairing.rs`). A further account stands in the spend once, names
+  a step of the path that no other account names, and brings only its
+  own assets, and no account of the spend comes back naming another
+  (`a_further_account_is_signed_for_only_as_the_spend_names_it` in
+  `pairing.rs`).
 - A repair that has the account in it is the same assembly as a
   payment, marked as a repair. The journal of the key chain named for
   recovery runs the repair, checks its mass and the default relay fee
@@ -399,14 +434,15 @@ of two libraries, not rules of a script.
   payment, it refuses and binds no key
   (`the_journal_assembles_a_repair_like_a_payment`).
 
-That mark is all the signing library asks for. With the mark it signs
-for any step that changes, whichever controller that is. The second
-half of `a_payment_repairs_nothing_on_the_side` shows it: the same
-transaction, asked for as a repair, is signed, every input passes, and
-the other account then stands behind a stranger's key chain. So whoever
-lets a key sign a repair has to read it step by step: which steps
-change, and what each new name is the ID of. A key chain named for
-recovery is a master key for every controller that names it.
+With the mark, and with every account named, the signing library signs
+for any step that changes on the way from a named account. The last
+part of `a_payment_repairs_nothing_on_the_side` shows it: the same
+transaction, asked for as a repair with the other account named, is
+signed, every input passes, and the other account then stands behind a
+stranger's key chain. So whoever lets a key sign a repair has to read
+it step by step: which steps change, which accounts are named, and
+what each new name is the ID of. A key chain named for recovery is a
+master key for every controller that names it.
 
 The mark says that a controller changes, not which path it takes. A
 key chain named for recovery that leaves both names as they are needs
@@ -554,7 +590,7 @@ established.
 
 ## What the tests establish, and what they do not
 
-79 tests in eight files. Every transaction in them runs in Rusty Kaspa's
+82 tests in eight files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. [`tests/README.md`](tests/README.md)
 describes the files and how a refusal is checked.
 
@@ -562,17 +598,20 @@ describes the files and how a refusal is checked.
 | --- | ---: | --- |
 | [`paths.rs`](tests/paths.rs) | 23 | The two paths of one recoverable controller, the placeholder, and what the script does not refuse. |
 | [`chain.rs`](tests/chain.rs) | 9 | Three levels, the repairs above, where a controller stands, and what the controller costs. |
-| [`necessity.rs`](tests/necessity.rs) | 6 | Each of the seven `require`s of the script removed in a compiled copy, with the transaction the shipped script refuses and the copy accepts. |
+| [`necessity.rs`](tests/necessity.rs) | 8 | Each of the seven `require`s of the script removed in a compiled copy, with the transaction the shipped script refuses and the copy accepts. |
 | [`generated.rs`](tests/generated.rs) | 3 | The checked-in Silverscript is current, each app holds one actor with the expected entries, and the scripts have the recorded sizes. |
-| [`signed_paths.rs`](tests/signed_paths.rs) | 17 | The two paths with a key chain in each slot: what the two scripts enforce together, an account that moves behind a recoverable controller, and what the two libraries check. |
-| [`signed_chain.rs`](tests/signed_chain.rs) | 5 | Three levels with a key chain at every level, the repairs, and what a repair costs. |
+| [`signed_paths.rs`](tests/signed_paths.rs) | 19 | The two paths with a key chain in each slot: what the two scripts enforce together, an account that moves behind a recoverable controller, and what the two libraries check. |
+| [`signed_chain.rs`](tests/signed_chain.rs) | 6 | Three levels with a key chain at every level, the repairs, and what a repair costs. |
+| [`pairing.rs`](tests/pairing.rs) | 7 | The inputs of a payment and of two repairs in every order, two accounts behind one key chain, and what the signing library asks of a further account. |
+| [`relative.rs`](tests/relative.rs) | 7 | The design this one replaced, in compiled copies, and why the shipped scripts refuse what it let through. |
 
 The first four establish what the recoverable controller's script
 enforces by itself. Wherever a slot names a live output in them, that
 output is the fixture, the placeholder or a recoverable controller. So
-anybody can build every transaction. The last two establish what that
+anybody can build every transaction. The next two establish what that
 script and one signature scheme enforce together, for the transactions
-they run.
+they run. `pairing.rs` and `relative.rs` use the fixture or a key chain
+test by test.
 
 What they do not establish:
 
@@ -611,7 +650,7 @@ What they do not establish:
   is a fixture, not a recoverable controller.
 
 The tests also record what the script accepts and a reader might not
-expect. Neither the script nor the library judges a name. A repair may
+expect. The script does not judge a name. A repair may
 install the controller's own covenant ID in a slot, which opens that
 path to anybody
 (`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
@@ -622,10 +661,16 @@ in `paths.rs`). It may install one output in both slots
 (`one_output_in_both_slots_opens_both_paths` in `paths.rs`). It may
 install zero or a name that no output carries, which closes that path
 (`a_recovery_that_installs_zero_closes_that_path_like_any_dead_name` in
-`paths.rs`). The library makes the step of such a repair
+`paths.rs`). The library refuses to make the step of a repair that
+installs zero, the controller's own ID or one output in both slots, and
+those tests build it past the library
 (`a_step_is_made_only_of_a_controller_that_is_what_it_says` in
-`signed_paths.rs`). Neither the script nor a library looks at what a
-name leads to. [docs/security.md](docs/security.md) has the full list.
+`signed_paths.rs`). The spend builder refuses to sign a step that
+installs the ID of an account of the spend
+(`a_repair_that_names_an_account_of_the_spend_is_refused` in
+`signed_paths.rs`). No script looks at what a name leads to, and no
+library can see it outside the spend.
+[docs/security.md](docs/security.md) has the full list.
 
 ## What was measured
 
@@ -672,7 +717,7 @@ either when the kaspa-ots-chain submodule is missing.
 From this folder:
 
 ```sh
-cargo test                                           # everything, 79 tests
+cargo test                                           # everything, 82 tests
 cargo test --test necessity                          # one file
 cargo test --test chain -- --nocapture               # prints the sizes it measures, with the fixture
 cargo test --test signed_chain -- --nocapture        # prints the sizes with a key chain at every level

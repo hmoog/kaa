@@ -19,9 +19,9 @@ two scripts as they are. It is not a shipped type.
 
 | File | Tests | What it shows |
 | --- | ---: | --- |
-| [`account.rs`](account.rs) | 8 | Opening and its verification. The account is spent only beside the output it names, at the input right after it, at any input, and comes back at the output of its own index with its value. It takes the controller ID its witness names, never zero. An account that names itself is frozen. |
+| [`account.rs`](account.rs) | 8 | Opening and its verification. The account is spent only beside the output it names, at the input right after it, at any input, and comes back at the output of its own index with its value. It takes the controller ID its witness names, never zero. An account that names itself is frozen, and the library refuses to build that move. |
 | [`checks.rs`](checks.rs) | 4 | What the library refuses before anything is signed: an account not followed by the controller it names, or with its successor elsewhere; two accounts that name one controller; an account entered at an index the transaction does not stand at; a step that holds the input before it behind an input that changes. Each refused layout is run too, and the script refuses it, except where the open type asks nothing. |
-| [`asset.rs`](asset.rs) | 6 | The receive address depends on the account ID alone. A deposit is an ordinary payment. An asset leaves only beside its account. With an open controller, anybody moves it: the trust statement. |
+| [`asset.rs`](asset.rs) | 6 | The receive address depends on the account ID alone, and the library gives account ID zero no receive script or address. A deposit is an ordinary payment. An asset leaves only beside its account. With an open controller, anybody moves it: the trust statement. |
 | [`necessity.rs`](necessity.rs) | 7 | Each `require` removed from a copy of the contracts, with a transaction that then gets through. One rule has no attack, and the file says why. |
 | [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript is current. One actor and one entry per app. 153 and 59 bytes. |
 | [`costs.rs`](costs.rs) | 2 | Witness bytes and script units of the account and of each asset, the same under every type. What moving tokens of the reference program adds. |

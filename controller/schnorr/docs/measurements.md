@@ -99,9 +99,11 @@ and its signature is an elliptic-curve signature. See [security.md](security.md#
   not change with the number of inputs and outputs. That each further
   input and output adds bytes and mass as in the one-time-signature
   controller's table is expected and not measured.
-- A payment behind a recoverable controller, and a repair. The
-  composition tests run both and measure neither.
-- Token transfers. The library builds none.
+- A payment behind a recoverable controller, a repair, and a repair
+  through a lower level. The composition tests run all three and
+  measure none.
+- Token transfers. `one_signature_moves_kas_and_tokens` runs one and
+  measures nothing.
 - The opening of the account and a deposit to its address. They do not
   depend on the controller and are measured in the one-time-signature
   controller's benchmark.

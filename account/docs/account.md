@@ -118,7 +118,7 @@ output: the account script naming a controller, bound to a new covenant
 ID. The controller is opened first, because the account needs its ID.
 
 Whoever relies on an account checks its opening with
-[`verify_account_genesis`](../src/genesis.rs):
+[`Account::verify_genesis`](../src/framework.rs):
 
 1. The transaction binds exactly one output.
 2. That output holds the account script naming the expected controller.

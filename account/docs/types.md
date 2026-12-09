@@ -119,7 +119,7 @@ Two things a type may want to add in its wallet, not in its script:
 - A type whose keys sign once should refuse token inputs that are open
   to KCC-20's borrowed receive: anybody can replace such an output before
   the transaction confirms, and the key is then spent for nothing.
-  [`kcc20::check_closed_to_borrowing`](../src/kcc20.rs) is that check.
+  [`Transfer::check_closed_to_borrowing`](../src/kcc20.rs) is that check.
 - A token input is about 4 KB of witness with the reference program. A
   type with bounds on inputs and outputs counts token inputs and outputs
   against them.
@@ -221,34 +221,57 @@ at the output with the index of its own input holds in every place, and
 so does a witness that says where the account stands, when the account
 ID read there is signed.
 
-In the library the two meet in [`Step`](../src/framework.rs): the
-step's output, the complete script that spends it, and the script of its
-successor. A step's witness holds no signature, so it is known before
-anything is signed. The crate of a step makes one, and the crate of an
-endpoint lays out the account and the steps in the transaction it
-signs: the first step right after the account, as the account asks,
-and the others where their own rules let them stand. A step of
-kaa-controller-recoverable on its spend path holds the input right
-before it, so the library of kaa-controller-ots puts such a step at
-input 0, in front of the account, or right after an input that comes
-back as it was. It refuses a spend that would leave the step behind an
-input that changes, such as an account that moves
+In the library the two meet in [`Step`](../src/framework.rs) and in
+the spend builder, [`Spend`](../src/spend.rs), which every signing
+library of this workspace shares. A step is the step's output, the
+complete script that spends it, and the script of its successor. A
+step's witness holds no signature, so it is known before anything is
+signed. The crate of a step makes one, and the builder lays out the
+account and the steps in the transaction the endpoint signs: the first
+step right after the account, as the account asks, and the others where
+their own rules let them stand. A step of kaa-controller-recoverable on
+its spend path holds the input right before it, so the builder puts
+such a step at input 0, in front of the account, or right after an
+input that comes back as it was. It refuses a spend that would leave
+the step behind an input that changes, such as an account that moves
 (`the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes`
-in kaa-controller-ots). That crate cannot read what a step names. The
-step's own script refuses a transaction without the output it names, so
-a signer that must not waste a key runs the whole transaction before it
-signs.
+in kaa-controller-ots).
 
-One thing it can read: whether the step comes back under the script it
-had (`Step::changed`). A step that comes back as it was leaves its
+A step also says what its crate knows of it: the controller its script
+asks for among the inputs (`Step::asks_for`) and the covenant IDs its
+successor names (`Step::names`). The builder follows each step to the
+one it asks for. It refuses a step that asks for a controller the spend
+does not hold
+(`another_key_chain_does_not_open_the_spend_path` in
+kaa-controller-recoverable), a step that no account of the spend leads
+through to the signing controller
+(`a_payment_repairs_nothing_on_the_side`), and two steps that ask for
+each other (`a_way_that_goes_round_in_a_circle_is_refused`). What a step
+does not say, the builder cannot read. The step's own script refuses a
+transaction without the output it names, so a signer that must not
+waste a key runs the whole transaction before it signs.
+
+It can also read whether the step comes back under the script it had
+(`Step::changed`). A step that comes back as it was leaves its
 controller as the transaction found it. A step that comes back changed
 does something lasting, and it may be a controller the account does not
 lead to at all: a step's script passes wherever the output it names is
-among the inputs. So a signing library should sign over a changed step
-only when its caller says that this is meant.
+among the inputs. So the builder signs over a changed step only when its
+caller says that the spend is a repair (`a_payment_repairs_nothing_on_the_side`).
+
+Every account that stands as an input is one the caller named: the
+spend's own account, or a further account named beside it
+(`Spend::beside`), which stands right before the step it names. One
+signature covers several accounts only when the caller names each of
+them. An account handed over as a step is refused, and so is a further
+account that names no step of the path or a step another account
+names
+(`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
+and `a_further_account_is_signed_for_only_as_the_spend_names_it` in
+kaa-controller-recoverable).
 
 The library checks a layout before anything is signed, and gives a
-reason where a script would only fail. `check_paired` takes a finished
+reason where a script would only fail. `Account::check_paired` takes a finished
 transaction and the accounts in it. It refuses an account that is not
 followed by the controller it names, and one whose successor is not at
 the output of its own index
@@ -293,10 +316,9 @@ Three things to get right:
 
 A name is a covenant ID held in a state: the controller an account
 names, the two outputs a recoverable controller names, the account an
-asset names. No shipped script and no library here checks that a name
-is right. Every 32 bytes are a possible covenant ID, and a wrong one
-looks like a right one, so a list of wrong names would never be
-complete. The account's own ID freezes the account, because the account
+asset names. No shipped script checks that a name is right. Every 32
+bytes are a possible covenant ID, and a wrong one looks like a right
+one, so a list of wrong names would never be complete. The account's own ID freezes the account, because the account
 never stands right after itself
 (`an_account_that_names_itself_is_frozen`). A recoverable controller's
 own ID in one of its slots opens that path to anybody
@@ -324,6 +346,45 @@ names in the same way and does not refuse zero either. A recovery that
 installs zero passes, and the path that names it does not open again
 (`installing_zero_closes_a_path_of_the_router_like_any_dead_name` in
 [`tests/router.rs`](../tests/router.rs)).
+
+All of this holds for scripts. The libraries, which run off chain, are
+held to another rule. The owner of this work stated it so: "We should
+only avoid mistakes for developer errors in on-chain code, but the
+signing libraries that dont run in scripts or these kind of things
+should guard against all possible mistakes." So a script carries no
+rule against a developer's mistake except zero at an input it picks,
+and a library refuses, before anything is signed, every mistake it can
+detect from what it is handed. It still trusts what a wallet hands it
+about the chain: coins, amounts and the transactions that created them.
+Of names, the libraries refuse:
+
+- An account that would name itself, and one that would name zero:
+  `Account::next` refuses both
+  (`an_account_that_names_itself_is_frozen`, and
+  `the_key_points_the_account_at_another_controller` in
+  kaa-controller-ots).
+- An asset of account ID zero: `Kit::asset_script` and everything
+  derived from it refuse it
+  (`the_receive_address_depends_on_the_account_id_alone`).
+- A recoverable controller that names zero, one output in both slots,
+  or itself: its library opens none, takes no opening of one, and makes
+  no recovery step that installs one
+  (`a_path_that_names_zero_opens_for_nothing`,
+  `one_output_in_both_slots_opens_both_paths`,
+  `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
+  and `a_step_is_made_only_of_a_controller_that_is_what_it_says` in
+  kaa-controller-recoverable).
+- In the spend builder, an account that comes back naming another
+  account of the spend, and a step that comes back changed naming one,
+  as far as the step's library says what it names
+  (`a_further_account_is_signed_for_only_as_the_spend_names_it` and
+  `a_repair_that_names_an_account_of_the_spend_is_refused` in
+  kaa-controller-recoverable).
+
+What a name leads to outside the spend is not known to a library. A
+name that is the ID of some other output, or of nothing, passes all of
+them, and verifying the opening behind it stays the job of whoever
+writes it.
 
 ## Things that go wrong
 
@@ -365,18 +426,19 @@ let kit = framework.kit(&[&my_type])?;                    // one builder over al
 
 | Step | Use |
 | --- | --- |
-| Open a controller | [`Kit::launch`](../src/framework.rs) with the type's actor and state |
-| Verify it | [`verify_singleton_genesis`](../src/genesis.rs) with the controller's script |
-| Open the account that names it | `Kit::account_genesis`, then `verify_account_genesis` |
-| Start a transaction | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts them at another index |
-| Add the controller | `TxContext::actor_input` and `actor_output` with the type's actor |
-| Add controllers of other types on the way to yours | A [`Step`](../src/framework.rs) from each one's crate: `TxContext::input` with its witness, `Step::created` for its successor |
-| Check your own output | `check_live`, `continued` |
-| Check the layout before signing | `check_paired` for the accounts, `Step::check_laid_in` for each step |
+| Describe your controller | Implement [`Controller`](../src/controller.rs): its state, actor and artifact. It then has `script`, `genesis`, `verify_genesis`, `check`, `check_named_by` and `successor`, and `check_state` refuses a state it must never hold |
+| Open a controller | `Controller::genesis`, which uses [`Kit::launch`](../src/framework.rs) with the type's actor and state |
+| Verify it | `Controller::verify_genesis`, which uses [`verify_singleton_genesis`](../src/genesis.rs) with the controller's script |
+| Open the account that names it | `Account::genesis`, then `Account::verify_genesis` |
+| Sign for the account, if your type is an endpoint | Implement [`Endpoint`](../src/spend.rs): the message made from the signing hash, the witness arguments, and the type's own checks. `Account::spend` then starts a [`Spend`](../src/spend.rs): set the path, the repair switch, further accounts, assets, outputs, transfers and lock time, and finish into `unsigned`, `signing_hash`, `message`, `assemble` or `prove`. Every check runs before a signing hash leaves it. `Signer` adds `Spend::sign` for a type whose key the library holds |
+| Stand on the way to an endpoint, if your type is a step | Hand out a [`Step`](../src/framework.rs): its witness, the script of its successor, and what it asks for and names (`Step::asks_for`, `Step::names`) |
+| Build a transaction by hand | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts them at another index. `TxContext::actor_input` and `actor_output` add the controller, `TxContext::input` with a step's witness and `Step::created` add a step |
+| Check your own output | `Coin::check_live`, `Coin::continued` |
+| Check the layout before signing | `Account::check_paired` for the accounts, `Account::check_input` for one, `Step::check_laid_in` for each step |
 | Add assets | `Kit::check_assets`, `Kit::asset_input` |
-| Add token transfers | `Framework::kit_holding` for the kit, then `kcc20::check`, `kcc20::append_inputs`, `kcc20::append_outputs` |
-| Commit to the account's successor | `Account::created`, or `Account::created_at` for another index: the successor as an output description |
-| Commit to token inputs and outputs | `kcc20::coins`, `kcc20::created` |
+| Add token transfers | `Framework::kit_holding` for the kit, then `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs` |
+| Commit to the account's successor | `Account::created`: the successor at an index, as an output description |
+| Commit to token inputs and outputs | `Transfer::coins`, `Transfer::created` |
 | Run and measure | `vm::execute`, `vm::Measurement` |
 | Build what the runtime refuses | `framework::entry_witness`, for tests of refusals |
 

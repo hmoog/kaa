@@ -115,22 +115,27 @@ third.
 
 ## 3. Where the binding to the signing hash should live
 
-The script ties its message to the transaction with two checks of one
-helper signature, and the library computes `m` and the helper signature
-(`signing_hash` and `helper_signature` in
-[`src/message.rs`](../src/message.rs)). None of it knows anything about
-one-time signatures. A second endpoint that signs, with another
-signature scheme, would need the same two checks and the same two
-functions.
+Partly answered. The script ties its message to the transaction with
+two checks of one helper signature, and the library computes `m` and
+the helper signature. None of it knows anything about one-time
+signatures.
 
-Two places are possible. Here, and the second controller copies them.
-Or in kaa-account, beside the framework's scripts, so that every
-controller that signs the transaction shares one copy. What speaks for
-moving it: one copy of the binding step, which is the part that is
+The library half now lives in kaa-account. Its spend builder
+([`account/src/spend.rs`](../../../account/src/spend.rs)) computes `m`
+with the engine's own function (`spend::signing_hash`), lays out the
+transaction, checks it, assembles it, refuses it if `m` changed, and
+proves it, once for the three signing libraries of this workspace.
+This package keeps what is its own: the message, `helper_signature` in
+[`src/message.rs`](../src/message.rs), and the witness. The two Schnorr
+controllers sign the engine's signing hash directly with `OpCheckSig`,
+so they need neither the helper signature nor the two checks.
+
+The script half is still open. The two checks are in this controller's
+script and nowhere else. Moving them beside the framework's scripts
+would give one copy of the binding step, which is the part that is
 argued and not reviewed ([security.md](security.md#the-binding-step)).
-What speaks against: it is two lines of script and two functions, and
-the framework has no script that signs. Not decided. No second
-controller exists.
+Against it: it is two lines of script, the framework has no script that
+signs, and no second controller that signs a message of its own exists.
 
 ## 4. A transaction without an account in the library
 
@@ -159,10 +164,14 @@ A `Spend` holds one. Two kinds of such a transaction are known:
 
 For a one-time key that matters. `Wallet::authorize` checks a spend,
 signs in memory, runs the whole transaction in the script engine and
-only then binds the key. For a transaction without an account the
-journal offers `Wallet::sign`, which binds the key to a message before
-any script has run. A transaction that turns out invalid has used up a
-key. See [wallet.md](wallet.md#spends-behind-steps-and-repairs).
+only then binds the key. `Wallet::sign` takes a spend as well and runs
+the same checks, so the journal signs no bare message: a message
+carries the signing hash of a transaction the journal cannot see, which
+could hold an account the caller did not name. So a transaction
+without an account can no longer be signed through the journal at all.
+It is signed with a key held in memory, outside the one-time guarantee,
+as the other package's test above does. See
+[wallet.md](wallet.md#spends-behind-steps-and-repairs).
 
 Open:
 
@@ -176,7 +185,8 @@ Open:
   calls the second field `account_id`. In a repair without the account
   it holds the ID of a recoverable controller.
 - What the journal stores as the plan of such a transaction, so that an
-  interrupted one can be rebuilt.
+  interrupted one can be rebuilt, and how the journal would check it
+  before it signs.
 
 ## 5. The value of a controller that is left behind
 
@@ -304,8 +314,10 @@ says why the account and its controller stand together.
 
 Open:
 
-- The library builds no such transaction. A `Spend` holds one account,
-  and the test builds the transaction by hand.
+- The library builds no such transaction. A `Spend` holds the accounts
+  that one signature covers: its own and those the caller names beside
+  it (`Spend::beside`). Payers with controllers of their own it does
+  not lay out, and the test builds the transaction by hand.
 - How the payers sign. Each signs the whole transaction, so each binds
   a one-time key to a transaction that confirms only when every other
   payer has signed too. A payer that signs first and is then left alone
@@ -426,7 +438,8 @@ input 0, with its witness pointing there, that is its own ID. A key that signs s
 moves that way, because an asset or a token asks for its account among
 the inputs. A key is used up: that test signs a whole transaction of
 the controller and an ordinary coin, and every input passes. The
-library's `Spend` does not build such a transaction.
+library's `Spend` does not build such a transaction, and the journal
+signs nothing but a `Spend`.
 
 The reason is the principle in kaa-account's guide for type authors,
 [A wrong name is not caught](../../../account/docs/types.md#a-wrong-name-is-not-caught):
@@ -438,21 +451,32 @@ name, but the same reasoning applies.
 
 ## 16. What a step tells the library
 
-A spend takes each controller between the account and this one as a
-step: its output, the script that spends it and the script of its
-successor. The library checks that a step carries its covenant ID and
-that the account names the first one. It cannot read what a step names,
-because it does not know a step's type.
+Partly answered. A spend takes each controller between the account and
+this one as a step: its output, the script that spends it, the script
+of its successor, and now what the step's crate says of it: the
+controller its script asks for among the inputs (`Step::asks_for`) and
+the covenant IDs its successor names (`Step::names`). The type of a
+step is kaa-account's, so that changed there, and the recoverable
+controller's library fills both. The library checks that a step
+carries its covenant ID and that the account names the first one. It
+follows each step to the one it asks for, and refuses, with a reason
+and before anything is signed, a step that asks for a controller the
+spend does not hold (`the_journal_runs_a_path_before_it_binds_a_key`
+in [tests/path.rs](../tests/path.rs), and
+`another_key_chain_does_not_open_the_spend_path` in the other
+package's
+[`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs)).
 
-So a path that does not lead to the controller that signs is found only
-when the transaction runs. `Wallet::authorize` runs it before it binds
-a key. A caller who signs through `Wallet::sign`, or with a key held in
-memory, finds out after the key is used
-(`the_journal_runs_a_path_before_it_binds_a_key` in
-[tests/path.rs](../tests/path.rs)).
+A step that does not say what it asks for is still read by nobody but
+its script. Then a path that does not lead to the controller that
+signs is found only when the transaction runs. `Wallet::authorize`
+runs it before it binds a key. A caller who signs through
+`Wallet::sign`, or with a key held in memory, finds out after the key
+is used (the second half of the same test). `Wallet::sign` no longer
+takes a bare message, so it signs only what the library has checked
+(question 4).
 
-Open: whether a step should also state what it names, so that a signing
-library can refuse a path with a reason before it signs anything. The
-type of a step is the framework's, so that is a change there. And
-whether `Wallet::sign` should stay open to callers for transactions the
-library cannot run (question 4).
+Open: whether a step that says nothing should be refused, so that a
+signer never depends on a script it cannot read before it signs. That
+would close the path to step types whose crate does not fill the two
+fields.

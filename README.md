@@ -28,7 +28,7 @@ folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
 
 | Folder | Package | What it is |
 | --- | --- | --- |
-| [`account/`](account/README.md) | `kaa-account` | The framework. Two scripts, the account (153 bytes) and the asset (59 bytes), and the library a wallet builds transactions with. An account holds KAS and KCC-20 tokens. The [guide for type authors](account/docs/types.md) says what a controller owes the framework. |
+| [`account/`](account/README.md) | `kaa-account` | The framework. Two scripts, the account (153 bytes) and the asset (59 bytes), and the library a wallet builds transactions with, including the spend builder the three signing libraries share. An account holds KAS and KCC-20 tokens. The [guide for type authors](account/docs/types.md) says what a controller owes the framework. |
 | [`controller/ots/`](controller/ots/README.md) | `kaa-controller-ots` | A controller that verifies hash-based one-time signatures, with the signature scheme of kaspa-ots-chain. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
 | [`controller/schnorr/`](controller/schnorr/README.md) | `kaa-controller-schnorr` | A controller that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`controller/masked-schnorr/`](controller/masked-schnorr/README.md) | `kaa-controller-masked-schnorr` | A controller that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
@@ -80,15 +80,15 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 338 tests
+cargo test --workspace                                # 345 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 55 tests
-in `account/`, 121 in `controller/ots/`, 79 in
-`controller/recoverable/`, 40 in `controller/schnorr/` and 43 in
+in `account/`, 122 in `controller/ots/`, 82 in
+`controller/recoverable/`, 42 in `controller/schnorr/` and 44 in
 `controller/masked-schnorr/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
@@ -159,8 +159,9 @@ Each package states its own in full. The ones that matter first:
   controller directly, a stopped key chain is the end of the account
   ([controller/ots/docs/security.md](controller/ots/docs/security.md)).
 - **A key chain named for recovery is a master key.** Nothing limits a
-  repair by a delay or a veto. Neither a script nor a library looks at
-  what a new name leads to. The key chain of every lower level of
+  repair by a delay or a veto. No script looks at what a new name
+  leads to, and a library refuses only the names it can tell are wrong
+  from what it is handed. The key chain of every lower level of
   recovery is one as well: it repairs the levels above it and moves the
   account in one transaction
   ([controller/recoverable/docs/security.md](controller/recoverable/docs/security.md)).

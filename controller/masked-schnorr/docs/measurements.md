@@ -80,8 +80,10 @@ does not depend on the script's.
 
 ## Behind a recoverable controller
 
-The two tests of [`tests/composition.rs`](../tests/composition.rs)
-print what they run. The account is input 0, the recoverable controller
+Two of the tests of [`tests/composition.rs`](../tests/composition.rs)
+print what they run. The repair through a lower level,
+`a_repair_through_a_lower_level_passes`, prints nothing and is not
+measured. The account is input 0, the recoverable controller
 of kaa-controller-recoverable is input 1, the masked Schnorr controller
 input 2 and the asset input 3. The amounts are those of the tests, not
 of the reference payment: reserves of 2 KAS, an asset of 10 KAS and a
