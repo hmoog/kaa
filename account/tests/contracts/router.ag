@@ -31,13 +31,9 @@ actor Router owns RouterState {
     }
 
     entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Router {
-        byte[32] zero = byte[32](next_spend ^ next_spend);
         require(this.activeInputIndex == 1);
         require(OpAuthOutputIdx(1, 0) == 1);
         require(recovery.co_spent());
-        // Zero is what an ordinary coin carries for a covenant ID.
-        require(next_spend != zero);
-        require(next_recovery != zero);
         require(next.value == self.value);
         RouterState updated = { spend: next_spend, recovery: next_recovery };
         become next <- Router(updated);

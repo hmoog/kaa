@@ -177,7 +177,7 @@ the parts are separate types. The controller knows nothing about
 signatures, and what it names can be replaced without touching the
 account or its address.
 
-It costs one input and one output per level: 414 bytes of every
+It costs one input and one output per level: 394 bytes of every
 transaction for the fixture in
 [`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
 [`tests/router.rs`](../tests/router.rs).
@@ -268,7 +268,12 @@ kaa-controller-ots). Where a script asks for a name at any input, with
 `co_spent()`, zero is a dead name like any other: no input counts as an
 input of covenant zero, so a path that names zero never opens
 (`a_path_that_names_zero_opens_for_nothing` in
-kaa-controller-recoverable).
+kaa-controller-recoverable). The fixture in
+[`tests/contracts/router.ag`](../tests/contracts/router.ag) asks for its
+names in the same way and does not refuse zero either. A recovery that
+installs zero passes, and the path that names it does not open again
+(`installing_zero_closes_a_path_of_the_router_like_any_dead_name` in
+[`tests/router.rs`](../tests/router.rs)).
 
 ## Things that go wrong
 

@@ -314,16 +314,75 @@ fn the_recovery_path_takes_no_other_controller() {
         let (tx, entries) = scene.recovers_with(other, next);
         assert_rejected(&tx, &entries, AT_ROUTER);
     }
-    // What is installed is what the witness says, and never zero: an
-    // ordinary coin carries a zero covenant ID.
+    // What is installed is what the witness says.
     let (honest, entries) = scene.recovers_with(&scene.recoverer, next);
     let mut tx = honest.clone();
     tx.outputs[1] = scene.router.output(&scene.kit, Names { spend: scene.spender.id, ..next });
     tx.finalize();
     assert_rejected(&tx, &entries, AT_ROUTER);
-    for zeroed in [Names { spend: Hash::default(), ..next }, Names { recovery: Hash::default(), ..next }] {
-        let (tx, entries) = scene.recovers_with(&scene.recoverer, zeroed);
-        assert_rejected(&tx, &entries, AT_ROUTER);
+}
+
+#[test]
+fn installing_zero_closes_a_path_of_the_router_like_any_dead_name() {
+    // The router does not judge the names a recovery installs. Zero is
+    // what an ordinary coin carries for a covenant ID, but `co_spent` does
+    // not count an ordinary coin as an input of covenant zero. So zero is
+    // a dead name like one that no output carries: the path that names it
+    // never opens again, and the other path still does.
+    let nowhere = Hash::from_bytes([0x99; 32]);
+    for dead in [Hash::default(), nowhere] {
+        for (spend_dead, recovery_dead) in [(true, false), (false, true), (true, true)] {
+            let scene = scene();
+            let names = Names {
+                spend: if spend_dead { dead } else { scene.router.names.spend },
+                recovery: if recovery_dead { dead } else { scene.router.names.recovery },
+            };
+            let (tx, entries) = scene.recovers_with(&scene.recoverer, names);
+            assert_accepted(&tx, &entries);
+            let renewed = scene.router.successor(&tx, names);
+            let account = Account { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
+            let after = Scene { router: renewed.clone(), account, ..scene };
+
+            // An ordinary coin where the named controller would stand.
+            let coin = || Extra::ordinary(ordinary_coin(0x62, KAS));
+            let change = || TransactionOutput::new(KAS, ordinary_script());
+
+            // The spend path, beside each controller and beside an
+            // ordinary coin.
+            let (with_coin, coin_entries) = raw(
+                &[after.account_in(), renewed.spend(), coin(), after.asset()],
+                &[after.account_out(), renewed.output(&after.kit, names), change(), payment()],
+            );
+            assert_rejected(&with_coin, &coin_entries, AT_ROUTER);
+            for other in [&after.recoverer, &after.fresh] {
+                let (tx, entries) = after.pays_with(&renewed, other);
+                assert_rejected(&tx, &entries, AT_ROUTER);
+            }
+            let (tx, entries) = after.pays_with(&renewed, &after.spender);
+            if spend_dead {
+                assert_rejected(&tx, &entries, AT_ROUTER);
+            } else {
+                assert_accepted(&tx, &entries);
+            }
+
+            // The recovery path, beside each controller and beside an
+            // ordinary coin.
+            let (with_coin, coin_entries) = raw(
+                &[after.account_in(), renewed.recover(names), coin()],
+                &[after.account_out(), renewed.output(&after.kit, names), change()],
+            );
+            assert_rejected(&with_coin, &coin_entries, AT_ROUTER);
+            for other in [&after.spender, &after.fresh] {
+                let (tx, entries) = after.recovers_with(other, names);
+                assert_rejected(&tx, &entries, AT_ROUTER);
+            }
+            let (tx, entries) = after.recovers_with(&after.recoverer, names);
+            if recovery_dead {
+                assert_rejected(&tx, &entries, AT_ROUTER);
+            } else {
+                assert_accepted(&tx, &entries);
+            }
+        }
     }
 }
 

@@ -25,10 +25,10 @@ two scripts as they are. It is not a shipped type.
 | [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript is current. One actor and one entry per app. 155 and 59 bytes. |
 | [`costs.rs`](costs.rs) | 2 | Witness bytes and script units of the account and of each asset, the same under every type. What moving tokens of the reference program adds. |
 | [`kcc20.rs`](kcc20.rs) | 13 | KCC-20 tokens held by an account. They arrive without the account, in both owner forms. They move beside an asset or beside the account, several at once, two tokens in one transaction. Every attempt to move them without the account beside the controller it names is refused, and that rests on one rule of each script. The token keeps its own rules. With an open controller, anybody moves them. |
-| [`router.rs`](router.rs) | 10 | A controller that delegates, one level below the account. The router fixture names a spend controller and a recovery controller and asks for one of them as an input, as an account asks for its controller. The spend path changes neither the router nor the account. The recovery path replaces the names, needs no account in the transaction, and may move the account away. What it costs: 414 bytes per payment. |
+| [`router.rs`](router.rs) | 11 | A controller that delegates, one level below the account. The router fixture names a spend controller and a recovery controller and asks for one of them as an input, as an account asks for its controller. The spend path changes neither the router nor the account. The recovery path replaces the names, needs no account in the transaction, and may move the account away. It does not judge the names: zero, or a name no output carries, closes the path that names it. What it costs: 394 bytes per payment. |
 
 ```sh
-cargo test                       # everything, 50 tests
+cargo test                       # everything, 51 tests
 cargo test --test necessity      # one file
 cargo test --test costs -- --nocapture   # prints what it measures
 ```

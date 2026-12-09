@@ -112,7 +112,7 @@ crate when the tests run.
 From this folder:
 
 ```sh
-cargo test    # 50 tests
+cargo test    # 51 tests
 ```
 
 The first build takes several minutes: it compiles Rusty Kaspa's script
