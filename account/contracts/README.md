@@ -33,7 +33,7 @@ KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrite
 ## Compiling by hand
 
 ```sh
-../argent-lang/argent/target/debug/argentc build contracts/account.ag --out build/account
+../upstream/argent-lang/argent/target/debug/argentc build contracts/account.ag --out build/account
 ```
 
 The crate compiles both itself through `Framework::compile`.

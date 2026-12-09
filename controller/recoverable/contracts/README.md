@@ -68,10 +68,10 @@ that rule compiles to.
 
 ## Compiling by hand
 
-With `argentc` built in the Argent checkout:
+With `argentc` built in the Argent submodule:
 
 ```sh
-../argent-lang/argent/target/debug/argentc build contracts/recoverable.ag --out build/recoverable
+../../upstream/argent-lang/argent/target/debug/argentc build contracts/recoverable.ag --out build/recoverable
 ```
 
 The Silverscript is then in `build/recoverable/sil/`. The crate compiles

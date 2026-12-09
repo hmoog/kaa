@@ -1,6 +1,6 @@
 # kaa: account abstraction for Kaspa covenants. Experimental research code.
 #
-# One workspace, three packages. A package is named after its folder:
+# One workspace, four packages. A package is named after its folder:
 # kaa-account is account/, kaa-controller-ots is controller/ots/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
@@ -22,6 +22,7 @@ publish = false
 [workspace.dependencies]
 kaa-account = { path = "account" }
 kaa-controller-ots = { path = "controller/ots" }
+kaa-controller-recoverable = { path = "controller/recoverable" }
 
 argent = { path = "upstream/argent-lang/argent" }
 argent-runtime = { path = "upstream/argent-lang/argent/crates/argent-runtime" }

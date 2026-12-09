@@ -22,7 +22,7 @@ new one.
 
 ## What is in this repository
 
-One Cargo workspace with three packages. A package is named after its
+One Cargo workspace with four packages. A package is named after its
 folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
 `controller/ots/`.
 
@@ -30,6 +30,7 @@ folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
 | --- | --- | --- |
 | [`account/`](account/README.md) | `kaa-account` | The framework. Two scripts, the account (155 bytes) and the asset (59 bytes), and the library a wallet builds transactions with. An account holds KAS and KCC-20 tokens. The [guide for type authors](account/docs/types.md) says what a controller owes the framework. |
 | [`controller/ots/`](controller/ots/README.md) | `kaa-controller-ots` | A controller that verifies hash-based one-time signatures, with the signature scheme of kaspa-ots-chain. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
+| [`controller/schnorr/`](controller/schnorr/README.md) | `kaa-controller-schnorr` | A controller that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`controller/recoverable/`](controller/recoverable/README.md) | `kaa-controller-recoverable` | A controller that holds no key. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
 | [`controller/sphincs/`](controller/sphincs/README.md) | none | A measurement of what a SPHINCS+ verifier would cost in script. No controller exists. |
 | `upstream/` | none | The three projects this one builds on, as git submodules at pinned commits. Nothing in them is changed. |
@@ -45,7 +46,7 @@ The framework has two words for controllers
 ([account/docs/types.md](account/docs/types.md#endpoints-and-steps)):
 
 - An **endpoint** names nobody and decides by itself. The
-  one-time-signature controller is one.
+  one-time-signature controller and the Schnorr controller are two.
 - A **step** stands between the account and an endpoint. It checks no
   signature and asks for the output it names among the inputs. The
   recoverable controller is one.
@@ -78,20 +79,20 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 230 tests
+cargo test --workspace                                # 269 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 51 tests
-in `account/`, 116 in `controller/ots/` and 63 in
-`controller/recoverable/`. The first build takes several minutes,
+in `account/`, 116 in `controller/ots/`, 63 in
+`controller/recoverable/` and 39 in `controller/schnorr/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
 is submitted anywhere.
 
-`cargo fmt` formats the three packages. Do not run it with `--all`:
+`cargo fmt` formats the four packages. Do not run it with `--all`:
 that also rewrites the path dependencies under `upstream/`.
 
 ## Pinned versions
@@ -105,7 +106,7 @@ that also rewrites the path dependencies under `upstream/`.
 | `kaspa-txscript` | `=2.2.0` |
 | `silverscript-abi` | `=1.0.2` |
 | `blake3` | `1.8.5` |
-| `secp256k1` (the helper signature of `kaa-controller-ots`, and tests) | `0.29` |
+| `secp256k1` (the helper signature of `kaa-controller-ots`, the signatures of `kaa-controller-schnorr`, and tests) | `0.29` |
 | Rust | 1.94.0 or later, edition 2024 (developed with 1.100.0) |
 
 The versions stand once, in the [workspace manifest](Cargo.toml), and
@@ -129,11 +130,14 @@ from size alone: see
 | A payment of one asset, the one-time-signature controller named by the account | 9,595 |
 | The same payment behind one recoverable controller | 9,981 |
 | The same payment from kaspa-ots-chain's vault, for comparison | 9,530 |
+| A payment of one asset, the Schnorr controller named by the account | 1,043 |
 | Level 2 repairs level 1 | 10,381 |
 | Level 3 repairs levels 1 and 2 | 10,833 |
 
-The first and the third row are the output of the benchmark. The others
-are asserted by `what_a_repair_costs` in
+The first and the third row are the output of the benchmark. The
+Schnorr payment is asserted by `what_the_reference_payment_costs` in
+[controller/schnorr/tests/measurements.rs](controller/schnorr/tests/measurements.rs).
+The others are asserted by `what_a_repair_costs` in
 [controller/recoverable/tests/signed_chain.rs](controller/recoverable/tests/signed_chain.rs).
 
 ## Limits
@@ -153,6 +157,9 @@ Each package states its own in full. The ones that matter first:
   repair by a delay or a veto. Neither a script nor a library looks at
   what a new name leads to
   ([controller/recoverable/docs/security.md](controller/recoverable/docs/security.md)).
+- **A Schnorr key is no post-quantum key.** The Schnorr controller is
+  exactly as strong as an ordinary Kaspa signature
+  ([controller/schnorr/docs/security.md](controller/schnorr/docs/security.md)).
 - **No independent review.** The composition of the scripts was tested
   with concrete transactions, not proven. That a one-time signature
   binds the transaction through the engine's signing hash is an
@@ -166,5 +173,6 @@ Each package states its own in full. The ones that matter first:
 | understand the account and the asset | [account/README.md](account/README.md) |
 | write a controller of your own | [account/docs/types.md](account/docs/types.md) |
 | see a signature scheme as a controller | [controller/ots/README.md](controller/ots/README.md) |
+| see a key that signs many times as a controller | [controller/schnorr/README.md](controller/schnorr/README.md) |
 | see recovery as a controller, and chains of it | [controller/recoverable/README.md](controller/recoverable/README.md) |
 | know what a second signature scheme would cost | [controller/sphincs/README.md](controller/sphincs/README.md) |
