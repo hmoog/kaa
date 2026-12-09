@@ -10,7 +10,7 @@
 # that layout.
 [workspace]
 resolver = "3"
-members = ["account", "controller/ots", "controller/recoverable"]
+members = ["account", "controller/ots", "controller/recoverable", "controller/schnorr"]
 exclude = ["upstream", ".context"]
 
 [workspace.package]

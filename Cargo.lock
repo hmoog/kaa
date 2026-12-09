@@ -1955,6 +1955,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaa-controller-schnorr"
+version = "0.1.0"
+dependencies = [
+ "argent",
+ "argent-runtime",
+ "kaa-account",
+ "kaa-controller-recoverable",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "kaspa-txscript-errors",
+ "secp256k1",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
 name = "kaspa-addresses"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

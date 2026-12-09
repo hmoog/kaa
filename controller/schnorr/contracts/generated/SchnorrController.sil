@@ -1,0 +1,15 @@
+pragma silverscript ^0.1.0;
+
+contract SchnorrController(byte[32] init_key) {
+    byte[32] key = init_key;
+
+    entry authorize(byte[64] signature, byte[32] next_key) {
+        require(OpAuthOutputCount(this.activeInputIndex) == 1);
+        int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
+        require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
+        State updated = State {key: next_key};
+        validateOutputState(gen__next_output_idx, updated);
+    }
+}
