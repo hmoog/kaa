@@ -18,7 +18,7 @@ pub mod genesis;
 pub mod kcc20;
 pub mod vm;
 
-pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Step, check_live, continued};
+pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Step, check_live, check_paired, continued};
 /// What [`Kit::asset_address`] takes and returns.
 pub use kaspa_addresses::{Address, Prefix};
 

@@ -127,9 +127,11 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
     let controller = scene.controller.successor(&scene.controller.state, &tx, 1).unwrap();
     assert_eq!(controller.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
 
-    // The key that spends cannot move the account: with the account's
+    // The key that spends cannot move the account. The library refuses to
+    // sign it and says why: the recoverable controller's spend path holds
+    // the input before it, where the account stands. With the account's
     // successor naming another controller, the key signs exactly that
-    // transaction, and the recoverable controller refuses.
+    // transaction all the same, and the recoverable controller refuses.
     let mut moving = through(
         &scene.account,
         scene.controller.spend_step(&scene.kits.rec).unwrap(),
@@ -139,7 +141,9 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
         payment_outputs(kit, &scene.account, &scene.asset),
     );
     moving.next_controller = Some(scene.spender.id);
-    let m = moving.signing_hash(kit).unwrap();
+    let refusal = moving.signing_hash(kit).unwrap_err().to_string();
+    assert_eq!(refusal, "the step at input 1 holds the input before it, and that input does not come back with its script");
+    let m = signing_hash(&moving.unsigned(kit).unwrap(), &moving.entries(), 2).unwrap();
     assert!(moving.assemble(kit, &SPEND_KEY.public(), &SPEND_KEY.sign(&m)).is_err());
     // The same transaction by hand: the account's witness names the
     // other controller, and the key signs it. Only the recoverable
@@ -216,4 +220,28 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
     .build();
     sign_controller(kit, &mut by_hand, &entries, 2, &scene.spender.state, SPEND_KEY, &Key(0x32).state());
     assert_refused_by(&by_hand, &entries, &[1]);
+}
+
+#[test]
+fn the_library_refuses_a_repair_through_a_lower_level() {
+    // Shows: this library lays the path out behind the account in its
+    // order. When a second level repairs the first, the second stands on
+    // its spend path right after the first, which comes back changed. That
+    // spend path holds the input before it, so the scripts would refuse
+    // the transaction. The library refuses it before anything is signed,
+    // and says why.
+    let scene = scene();
+    let kit = &scene.kits.masked;
+    let names = RecoverableState { spend: scene.recoverer.id, recovery: scene.controller.id };
+    let tx = scene.kits.rec.recoverable_genesis(&funding(0x70, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let first = verify_recoverable_genesis(&tx, &scene.kits.rec, &names).unwrap();
+    let account = open_account_naming(kit, 0x71, first.id);
+    let asset = deposit(kit, account.id, 0x72, 10 * KAS);
+    let next = RecoverableState { spend: scene.spender.id, ..names };
+    let fee_only = vec![change(kit, account.id, asset.utxo.amount - FEE)];
+    let step = first.recovery_step(&scene.kits.rec, &next).unwrap();
+    let mut repair = through(&account, step, &scene.spender, Key(0x32), asset, fee_only);
+    repair.path.push(scene.controller.spend_step(&scene.kits.rec).unwrap());
+    let refusal = repair.signing_hash(kit).unwrap_err().to_string();
+    assert_eq!(refusal, "the step at input 2 holds the input before it, and that input does not come back with its script");
 }

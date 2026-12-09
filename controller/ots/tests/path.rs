@@ -91,6 +91,7 @@ impl Pass {
             coin: self.coin.clone(),
             unlock: entry_witness(pass_type(), PASS_CONTRACT, Self::state(self.named), "pass", &[]).unwrap(),
             script: self.coin.utxo.script_public_key.clone(),
+            holds_input_before: false,
         }
     }
 }
@@ -376,6 +377,42 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     let (account, signer) = open_account(&kit, 0x5a, chain.head());
     let needless = Spend { path: vec![other.step()], ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
     assert_eq!(refusal(&needless), "the account does not name the first controller of the path");
+}
+
+#[test]
+fn the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes() {
+    // A step may say that its script asks the input right before it to
+    // come back as it was, as the spend path of a recoverable controller
+    // does. The fixture's own script asks nothing, so each refusal here is
+    // the library's alone, and the same plans without the flag pass in
+    // the script engine.
+    let kit = path_kit();
+    let chain = Chain::new(0x60, 4);
+    let scene = behind(&kit, 0x61, 2, &chain);
+    let holding = |mut plan: Spend, at: usize| {
+        plan.path[at].holds_input_before = true;
+        plan
+    };
+    let signed = |plan: &Spend| plan.assemble(&kit, &chain.key(0).sign_v2(&plan.message(&kit).unwrap().bytes().unwrap()));
+
+    // The account comes back as it was: the first step may hold it.
+    holding(scene.payment(&chain), 0).message(&kit).unwrap();
+
+    // The account moves to name the signing controller itself. The first
+    // step stands right after it and holds it: refused.
+    let moving = Spend { next_controller: Some(scene.signer.id), ..scene.payment(&chain) };
+    let refusal = holding(moving.clone(), 0).message(&kit).unwrap_err().to_string();
+    assert!(refusal.contains("the step at input 1 holds the input before it"), "{refusal}");
+    signed(&moving).unwrap();
+
+    // The first step changes and the second holds the input before it.
+    // The library puts the second in front of the account, at input 0,
+    // where nothing is asked, and signs. The fixture's own script refuses
+    // to change, as the test above shows, so this plan is not run.
+    let mut repairing = holding(Spend { repair: true, ..scene.payment(&chain) }, 1);
+    repairing.path[0].script = kit.actor_script(PASS, Pass::state(scene.signer.id)).unwrap();
+    assert_eq!((repairing.step_indexes(), repairing.account_index()), (vec![2, 0], 1));
+    repairing.message(&kit).unwrap();
 }
 
 #[test]

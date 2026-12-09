@@ -15,7 +15,7 @@ reaches it as a `kaa_account::Step`, which the step's own crate makes.
 | [`lib.rs`](lib.rs) | The crate's description and its re-exports: this crate's own types, kaa-account's `Account`, `AccountState`, `Coin`, `Output`, `Result`, `Step`, `Word` and its module `kcc20`, and kaspa-ots-chain's `Signature`, `SigningKey` and `link`. |
 | [`scripts.rs`](scripts.rs) | `Scripts` compiles the one script of this package. `Scripts::kit(framework, others)` and `Scripts::kit_holding(framework, others, tokens)` make an `OtsKit`: the framework's `Kit` with this script in it, the apps of whatever steps stand in a transaction, and the token programs a wallet moves. `OtsKit` derefs to that `Kit`. `Scripts::app()` hands the compiled app to a kit that somebody else assembles. `OtsController` and `OtsState` describe the output. For it there is the witness that spends it (`ots_controller_unlock`), the transaction that opens it (`ots_controller_genesis`) and the check of that opening (`verify_ots_controller_genesis`). `OtsController::check` says whether an output is the live controller it claims to be, `check_named_by` also whether an account names it, and `successor` reads it back after a transaction it signed at a given input. |
 | [`message.rs`](message.rs) | The exact bytes a signature covers: `SpendMessage`, and the `m` it ends in. `signing_hash` computes `m` with the engine's own function, `helper_signature` signs it with the public helper key, and `fee` gives a transaction's fee. Must match the contract byte for byte. |
-| [`spend.rs`](spend.rs) | `Spend`: one transaction of an account that this controller signs, from plan to assembled and executed transaction. It holds the account, the `path` of steps between the account and the controller, the `signer`, the controller the account names afterwards (`next_controller`), the guard the signer holds afterwards (`previous`), the KAS assets it spends, its outputs, the KCC-20 transfers it makes and the lock time. |
+| [`spend.rs`](spend.rs) | `Spend`: one transaction of an account that this controller signs, from plan to assembled and executed transaction. It holds the account, the `path` of steps between the account and the controller, the `signer`, the controller the account names afterwards (`next_controller`), the guard the signer holds afterwards (`previous`), the KAS assets it spends, its outputs, the KCC-20 transfers it makes and the lock time. `check_account_input` checks that the index a witness carries points at the account it acts for, for a transaction laid out by hand. |
 | [`wallet.rs`](wallet.rs) | `Wallet`: the signing journal that binds each one-time key to one message. Read [docs/wallet.md](../docs/wallet.md) before using it. |
 
 | Binary | What it does |
@@ -58,6 +58,19 @@ of this account. The scripts enforce the same rules. Checking first
 gives a signer a reason instead of a failed execution
 (`the_library_refuses_what_it_can_see_is_wrong_with_a_path` in
 [`tests/path.rs`](../tests/path.rs)).
+
+`Spend::message` then checks the transaction it lays out, before
+anything is signed. The account is followed by the controller it names
+and comes back at its own index (kaa-account's `check_paired`). The
+index the witness will carry points at the account
+(`check_account_input`,
+`the_library_refuses_a_witness_index_that_does_not_point_at_the_account`
+in [`tests/layouts.rs`](../tests/layouts.rs)). Each step stands where
+the library says, and a step that holds the input before it, as the
+spend path of a recoverable controller does, does not stand behind an
+input that changes, such as an account that moves
+(`the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes`
+in [`tests/path.rs`](../tests/path.rs)).
 
 `Spend::check` cannot read what a step names, because this crate does
 not know a step's type. The step's own script refuses a transaction

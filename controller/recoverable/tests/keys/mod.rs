@@ -154,12 +154,14 @@ impl Keys {
 
     /// `plan` signed by the next key and built by hand, with nothing run.
     /// For a transaction that an input refuses: the library does not
-    /// assemble one, and a test says which input it is.
+    /// assemble one, and a test says which input it is. The message is
+    /// [`unchecked`]'s, so this signs a plan the library refuses to sign
+    /// as well, to show what the scripts do with it.
     pub fn signed_unrun(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
-        let (tx, entries) = self.built_with(kits, plan, &self.signature(kits, plan));
+        let message = unchecked(kits, plan);
+        let (tx, entries) = self.built_with(kits, plan, &self.key().sign_v2(&message.bytes().unwrap()));
         // The signature is over exactly this transaction.
-        let signed = plan.message(&kits.ots).unwrap().sighash;
-        assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), signed);
+        assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), message.sighash);
         (tx, entries)
     }
 
@@ -235,6 +237,20 @@ pub fn paid_out(value: u64) -> Output {
 /// verified.
 pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Hash) -> Recoverable {
     open_recoverable(&kits.rec, tag, spend, recovery)
+}
+
+/// The message of `plan` as [`Spend::message`] makes it, without the
+/// library's checks: the fields it signs and the signing hash of the
+/// transaction the library lays out. For a plan the library refuses, to
+/// show that the scripts refuse it too.
+pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
+    SpendMessage {
+        controller_id: plan.signer.id.as_bytes(),
+        account_id: plan.account.id.as_bytes(),
+        guard: plan.signer.state.guard,
+        previous: plan.previous,
+        sighash: signing_hash(&plan.unsigned(&kits.ots).unwrap(), &plan.entries(), plan.signer_index()).unwrap(),
+    }
 }
 
 /// `controller` as a step on its spend path.

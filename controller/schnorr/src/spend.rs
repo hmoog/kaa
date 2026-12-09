@@ -4,7 +4,7 @@
 
 use argent_runtime::{EntryCall, TxContext, args};
 use kaa_account::{
-    Account, AccountState, Coin, Output, Result, Step, Word,
+    Account, AccountState, Coin, Output, Result, Step, Word, check_paired,
     framework::CONTROLLER_INPUT,
     vm::{Measurement, commit_storage_mass},
 };
@@ -201,9 +201,22 @@ impl Spend {
 
     /// What the key signs for this spend: the engine's signing hash of the
     /// signing controller's input, hash type "all".
+    ///
+    /// Before that, the transaction is checked as the scripts will check
+    /// it: the account is followed by the controller it names (kaa-account's
+    /// `check_paired`), and each step stands where its script asks
+    /// (`Step::check_laid_in`). This library lays the path out behind the
+    /// account in its order, so a step that holds the input before it,
+    /// as the spend path of a recoverable controller does, is refused
+    /// behind a step that changes: a repair through a lower level.
     pub fn sighash(&self, kit: &SchnorrKit<'_>) -> Result<Word> {
         self.check(kit)?;
-        signing_hash(&self.unsigned(kit)?, &self.entries(), self.signer_index())
+        let (tx, entries) = (self.unsigned(kit)?, self.entries());
+        check_paired(&tx, &entries, &[&self.account])?;
+        for (at, step) in self.path.iter().enumerate() {
+            step.check_laid_in(&tx, &entries, CONTROLLER_INPUT + at)?;
+        }
+        signing_hash(&tx, &entries, self.signer_index())
     }
 
     /// [`Spend::sighash`] signed by `keypair` with [`sign`]. Whether

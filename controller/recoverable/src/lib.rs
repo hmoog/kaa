@@ -214,7 +214,9 @@ impl Recoverable {
 
     /// This controller as a step on its spend path: spent beside its
     /// spend controller and returned as it is. For the library of
-    /// whatever signs the transaction, which lays the step in.
+    /// whatever signs the transaction, which lays the step in. The path
+    /// asks that the input right before it come back as it was, so the
+    /// step says so: [`Step::holds_input_before`].
     pub fn spend_step(&self, kit: &RecoverableKit<'_>) -> Result<Step> {
         self.check(kit)?;
         Ok(Step {
@@ -222,6 +224,7 @@ impl Recoverable {
             coin: self.coin.clone(),
             unlock: kit.recoverable_unlock_spend(&self.state)?,
             script: self.coin.utxo.script_public_key.clone(),
+            holds_input_before: true,
         })
     }
 
@@ -234,6 +237,7 @@ impl Recoverable {
             coin: self.coin.clone(),
             unlock: kit.recoverable_unlock_recovery(&self.state, next)?,
             script: kit.recoverable_script(next)?,
+            holds_input_before: false,
         })
     }
 }

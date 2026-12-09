@@ -36,7 +36,7 @@ use std::sync::OnceLock;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::{Account, AccountState, Framework, Word, framework::entry_witness};
+use kaa_account::{Account, AccountState, Framework, Word, check_paired, framework::entry_witness};
 use kaa_controller_ots::{
     OtsController, OtsKit, OtsState, Signature, SpendMessage,
     message::{helper_signature, signing_hash},
@@ -524,7 +524,10 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     // key chain named for spending signs exactly each transaction, for the
     // account where it stands. In each, the account and the recoverable
     // controller do not stand together as the account requires, or they
-    // do and the recoverable controller holds the account.
+    // do and the recoverable controller holds the account. The libraries
+    // refuse each layout before anything is signed: kaa-account's check
+    // of the pairing, or the check of the spend step, which says that it
+    // holds the input before it.
     let kits = keys::kits();
     let spending = Keys::open(&kits, 0x30);
     let rescue = Keys::open(&kits, 0x38);
@@ -541,24 +544,36 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     };
     let kept = |at: usize| (Extra::spending(kit, &controller), recoverable_output(kit, &controller, &controller.state, at));
     let paid = || (Extra::asset(kit, account.id, asset.clone()), pay(10 * KAS - FEE));
+    let step = controller.spend_step(kit).unwrap();
     let run = |pairs: Vec<(Extra, TransactionOutput)>, signer: usize, at: usize, refusing: &[usize]| {
         let (mut tx, entries) = Layout::paired(pairs).build();
         spending.sign_exactly(&kits, &mut tx, &entries, signer, at);
         assert_refused_by(&tx, &entries, refusing);
+        (tx, entries)
+    };
+    let held = |tx: &Transaction, entries: &[UtxoEntry], index: usize| {
+        let refusal = step.check_laid_in(tx, entries, index).unwrap_err().to_string();
+        assert!(refusal.contains(&format!("the step at input {index} holds the input before it")), "{refusal}");
     };
 
     // The recoverable controller at input 0 and the account at input 1:
     // the account refuses, because input 2 is not its controller.
-    run(vec![kept(0), moved(1), spending.by_hand(&kits, 2), paid()], 2, 1, &[1]);
+    let (tx, entries) = run(vec![kept(0), moved(1), spending.by_hand(&kits, 2), paid()], 2, 1, &[1]);
+    let refusal = check_paired(&tx, &entries, &[&account]).unwrap_err().to_string();
+    assert_eq!(refusal, "the input right after the account at input 1 is not the controller it names");
     // A coin at input 0, the account at input 1 and the recoverable
     // controller right after it: the controller holds input 1, and
     // refuses.
     let (coin, change) = payer();
-    run(vec![(coin, change), moved(1), kept(2), spending.by_hand(&kits, 3), paid()], 3, 1, &[2]);
+    let (tx, entries) = run(vec![(coin, change), moved(1), kept(2), spending.by_hand(&kits, 3), paid()], 3, 1, &[2]);
+    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
+    held(&tx, &entries, 2);
     // The account at input 0, the controller right after it and a coin
     // behind them: the controller holds input 0, and refuses.
     let (coin, change) = payer();
-    run(vec![moved(0), kept(1), (coin, change), spending.by_hand(&kits, 3), paid()], 3, 0, &[1]);
+    let (tx, entries) = run(vec![moved(0), kept(1), (coin, change), spending.by_hand(&kits, 3), paid()], 3, 0, &[1]);
+    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), [0]);
+    held(&tx, &entries, 1);
 }
 
 // ---------------------------------------------------------------------------

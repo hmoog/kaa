@@ -4,7 +4,7 @@
 
 use argent_runtime::{EntryCall, TxContext, args};
 use kaa_account::{
-    Account, AccountState, Coin, Output, Result, Step, Word,
+    Account, AccountState, Coin, Output, Result, Step, Word, check_paired,
     kcc20::{self, Transfer},
     vm::{Measurement, commit_storage_mass},
 };
@@ -90,6 +90,18 @@ pub struct Spend {
     #[serde(default)]
     pub transfers: Vec<Transfer>,
     pub lock_time: u64,
+}
+
+/// Whether `account_input`, the index a one-time-signature controller's
+/// witness carries, points at `account` in `tx`. The script reads the
+/// account ID at that input and the signature covers it, so a wrong index
+/// fails there. A transaction laid out by hand, such as one with several
+/// accounts, checks it here first. [`Spend`] does for every spend.
+pub fn check_account_input(tx: &Transaction, account: &Account, account_input: usize) -> Result<()> {
+    if tx.inputs.get(account_input).map(|input| input.previous_outpoint) != Some(account.coin.outpoint) {
+        return Err(format!("the witness points at input {account_input}, and the account it acts for is not there").into());
+    }
+    Ok(())
 }
 
 impl Spend {
@@ -277,11 +289,25 @@ impl Spend {
         Ok(Transaction::new(TX_VERSION_TOCCATA, inputs, outputs, self.lock_time, SUBNETWORK_ID_NATIVE, 0, vec![]))
     }
 
+    /// Check the laid-out transaction before anything is signed: the
+    /// account is followed by the controller it names, the witness points
+    /// at the account, and each step stands where its script asks. The
+    /// scripts refuse the rest anyway; this gives a reason instead.
+    fn check_layout(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
+        check_paired(tx, entries, &[&self.account])?;
+        check_account_input(tx, &self.account, self.account_index())?;
+        for (index, step) in self.laid_out() {
+            step.check_laid_in(tx, entries, index)?;
+        }
+        Ok(())
+    }
+
     /// The message the owner signs for this spend.
     pub fn message(&self, kit: &OtsKit<'_>) -> Result<SpendMessage> {
         self.check(kit)?;
         let tx = self.unsigned(kit)?;
         let entries = self.entries();
+        self.check_layout(&tx, &entries)?;
         fee(&tx, &entries)?;
         Ok(SpendMessage {
             controller_id: self.signer.id.as_bytes(),
@@ -322,7 +348,7 @@ impl Spend {
         for (at, laid) in self.laid_out().into_iter().take(account) {
             context = step(context, at, laid);
         }
-        context = self.account.enter(context, &self.account_next()?, account);
+        context = self.account.enter(context, &self.account_next()?, account)?;
         for (at, laid) in self.laid_out().into_iter().skip(account) {
             context = step(context, at, laid);
         }

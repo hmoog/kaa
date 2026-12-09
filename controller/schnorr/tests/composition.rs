@@ -160,3 +160,34 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let paid = payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x75)).unwrap()).unwrap();
     assert_accepted(&paid, &payment.entries());
 }
+
+#[test]
+fn the_library_refuses_a_repair_through_a_lower_level() {
+    // Shows: this library lays the path out behind the account in its
+    // order. When a second level repairs the first, the second stands on
+    // its spend path right after the first, which comes back changed. That
+    // spend path holds the input before it, so the scripts would refuse
+    // the transaction. The library refuses it before anything is signed,
+    // and says why.
+    let scene = behind(0x7a);
+    let kits = &scene.kits;
+    let names = RecoverableState { spend: scene.rescuer.id, recovery: scene.controller.id };
+    let opening = kits.rec.recoverable_genesis(&funding(0x7b, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let first = verify_recoverable_genesis(&opening, &kits.rec, &names).unwrap();
+    let account = open_account_naming(&kits.schnorr, 0x7b, first.id);
+    let asset = deposit(&kits.schnorr, account.id, 0x7b, DEPOSIT);
+    let next = RecoverableState { spend: scene.spender.id, ..names };
+    let repair = Spend {
+        account,
+        path: vec![first.recovery_step(&kits.rec, &next).unwrap(), scene.controller.spend_step(&kits.rec).unwrap()],
+        repair: true,
+        signer: scene.spender.clone(),
+        next_controller: None,
+        next_key: scene.spender.state.key,
+        assets: vec![asset],
+        outputs: vec![paid_out(DEPOSIT - FEE)],
+        lock_time: 0,
+    };
+    let refusal = repair.sign(&kits.schnorr, &key(0x7a)).unwrap_err().to_string();
+    assert_eq!(refusal, "the step at input 2 holds the input before it, and that input does not come back with its script");
+}

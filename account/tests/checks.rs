@@ -1,0 +1,180 @@
+//! What the library refuses before anything is signed.
+//!
+//! The account's script refuses a layout that does not pair it with its
+//! controller. The library checks the same before a signer uses a key,
+//! and gives a reason instead of a failed execution: [`check_paired`] for
+//! a finished transaction, [`Account::enter`] for the place an account is
+//! appended at, and [`Step::check_laid_in`] for a step that asks the
+//! input before it to come back as it was. Each layout the library
+//! refuses here is also run in the script engine, where the script
+//! refuses it too.
+//!
+//! Every controller here is of the open type, which checks nothing.
+
+mod common;
+
+use argent_runtime::TxContext;
+use common::*;
+use kaa_account::{Account, AccountState, Step, check_paired};
+use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+
+fn coin(tag: u8) -> Extra {
+    Extra::ordinary(ordinary_coin(tag, KAS))
+}
+
+fn change() -> TransactionOutput {
+    TransactionOutput::new(KAS - FEE, ordinary_script())
+}
+
+fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account], reason: &str) {
+    let error = check_paired(tx, entries, accounts).unwrap_err().to_string();
+    assert!(error.contains(reason), "{error}");
+}
+
+#[test]
+fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x91);
+    let kept = |at: u16| account_output(&kit, &account, &account.state, RESERVE, at);
+    let at = |extra: Extra| extra;
+    let me = || Extra::account(&kit, &account, account.state.controller);
+
+    // Behind a coin, with its controller right after it: the library
+    // finds it at input 1, and the scripts accept.
+    let (tx, entries) =
+        raw(&[coin(0x92), me(), at(Extra::controller(&controller))], &[change(), kept(1), controller_output(&kit, &controller, 2)]);
+    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_accepted(&tx, &entries);
+
+    // A coin between the account and its controller.
+    let (tx, entries) =
+        raw(&[me(), coin(0x93), Extra::controller(&controller)], &[kept(0), change(), controller_output(&kit, &controller, 2)]);
+    refused(&tx, &entries, &[&account], "the input right after the account at input 0 is not the controller it names");
+    assert_rejected(&tx, &entries, 0);
+
+    // Its controller right before it, the account last.
+    let (tx, entries) = raw(&[Extra::controller(&controller), me()], &[controller_output(&kit, &controller, 0), kept(1)]);
+    refused(&tx, &entries, &[&account], "the input right after the account at input 1 is not the controller it names");
+    assert_rejected(&tx, &entries, 1);
+
+    // Another controller of the same type right after it.
+    let stranger = open_controller(&kit, 0x94);
+    let (tx, entries) = raw(&[me(), Extra::controller(&stranger)], &[kept(0), controller_output(&kit, &stranger, 1)]);
+    refused(&tx, &entries, &[&account], "is not the controller it names");
+    assert_rejected(&tx, &entries, 0);
+
+    // Its successor at another output than its own index.
+    let (tx, entries) =
+        raw(&[coin(0x95), me(), Extra::controller(&controller)], &[kept(1), change(), controller_output(&kit, &controller, 2)]);
+    refused(&tx, &entries, &[&account], "the account at input 1 does not come back at output 1");
+    assert_rejected(&tx, &entries, 1);
+
+    // Not an input at all, and entries that do not match the inputs.
+    let (tx, entries) = raw(&[coin(0x96)], &[change()]);
+    refused(&tx, &entries, &[&account], "the account is not an input of this transaction");
+    refused(&tx, &[], &[&account], "every input needs its UTXO entry");
+}
+
+#[test]
+fn the_library_refuses_two_accounts_that_name_one_controller() {
+    let kit = kit();
+    let (first, controller) = open_account(&kit, 0xa1);
+    let second = open_account_naming(&kit, 0xa2, controller.id);
+    let one = |account: &Account| Extra::account(&kit, account, account.state.controller);
+
+    // Each account right before the one controller, in turn. The library
+    // refuses both orders before looking at the layout, and the scripts
+    // refuse each: one of the two accounts does not have the controller
+    // right after it.
+    for (a, b) in [(&first, &second), (&second, &first)] {
+        let (tx, entries) = raw(
+            &[one(a), Extra::controller(&controller), one(b)],
+            &[
+                account_output(&kit, a, &a.state, RESERVE, 0),
+                controller_output(&kit, &controller, 1),
+                account_output(&kit, b, &b.state, RESERVE, 2),
+            ],
+        );
+        refused(&tx, &entries, &[a, b], "two accounts in one transaction name one controller");
+        assert_rejected(&tx, &entries, 2);
+    }
+
+    // Two accounts with controllers of their own: the library finds both,
+    // and the scripts accept.
+    let (other, own) = open_account(&kit, 0xa3);
+    let (tx, entries) = raw(
+        &[one(&first), Extra::controller(&controller), one(&other), Extra::controller(&own)],
+        &[
+            account_output(&kit, &first, &first.state, RESERVE, 0),
+            controller_output(&kit, &controller, 1),
+            account_output(&kit, &other, &other.state, RESERVE, 2),
+            controller_output(&kit, &own, 3),
+        ],
+    );
+    assert_eq!(check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
+    assert_accepted(&tx, &entries);
+}
+
+#[test]
+fn the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand() {
+    let kit = kit();
+    let (account, _) = open_account(&kit, 0xb1);
+    let payer = ordinary_coin(0xb2, KAS);
+    let paid = || TxContext::new().input(payer.outpoint, payer.utxo.clone(), ordinary_unlock(), 0);
+
+    // At input 1 of a transaction that holds one input and one output.
+    assert!(account.enter(paid().output(ordinary_script(), None, KAS - FEE), &account.state, 1).is_ok());
+    // At input 1 of an empty transaction, at input 0 behind the coin, and
+    // at input 1 with no output before the successor's.
+    for (context, index) in [(TxContext::new(), 1), (paid().output(ordinary_script(), None, KAS - FEE), 0), (paid(), 1)] {
+        let error = account.enter(context, &account.state, index).unwrap_err().to_string();
+        assert!(error.contains(&format!("the account enters at input {index}")), "{error}");
+    }
+}
+
+#[test]
+fn a_step_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes() {
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0xc1);
+    let elsewhere = open_controller(&kit, 0xc2);
+    let step = |holds: bool| Step {
+        id: controller.id,
+        coin: controller.coin.clone(),
+        unlock: controller.unlock(),
+        script: controller.script(&kit),
+        holds_input_before: holds,
+    };
+    let moved = AccountState::naming(elsewhere.id);
+
+    // The account comes back as it was: the step may hold it.
+    let (tx, entries) = raw(
+        &[Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[account_output(&kit, &account, &account.state, RESERVE, 0), controller_output(&kit, &controller, 1)],
+    );
+    step(true).check_laid_in(&tx, &entries, 1).unwrap();
+
+    // The account moves: a step that holds it is refused, one that does
+    // not is laid in. The open type asks nothing, so the scripts accept
+    // this transaction. The spend path of a recoverable controller is the
+    // script that asks, and its tests show the refusal there.
+    let (tx, entries) = raw(
+        &[Extra::account(&kit, &account, moved.controller), Extra::controller(&controller)],
+        &[account_output(&kit, &account, &moved, RESERVE, 0), controller_output(&kit, &controller, 1)],
+    );
+    let error = step(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
+    assert!(error.contains("the step at input 1 holds the input before it"), "{error}");
+    step(false).check_laid_in(&tx, &entries, 1).unwrap();
+    assert_accepted(&tx, &entries);
+
+    // At input 0 there is no input before it, and the script asks nothing.
+    let (tx, entries) = raw(&[Extra::controller(&controller), coin(0xc3)], &[controller_output(&kit, &controller, 0), change()]);
+    step(true).check_laid_in(&tx, &entries, 0).unwrap();
+
+    // The step at another input than the library says, or its successor
+    // at another output.
+    let error = step(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
+    assert!(error.contains("input 1 is not the step laid in there"), "{error}");
+    let (tx, entries) = raw(&[coin(0xc4), Extra::controller(&controller)], &[controller_output(&kit, &controller, 1), change()]);
+    let error = step(false).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
+    assert!(error.contains("output 1 is not the successor of the step spent at input 1"), "{error}");
+}

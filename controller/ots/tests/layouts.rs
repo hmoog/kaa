@@ -19,8 +19,10 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::framework::entry_witness;
-use kaa_controller_ots::{Account, OtsController, OtsKit, OtsState, Signature, SpendMessage, Word, message::helper_signature};
+use kaa_account::{check_paired, framework::entry_witness};
+use kaa_controller_ots::{
+    Account, OtsController, OtsKit, OtsState, Signature, SpendMessage, Word, check_account_input, message::helper_signature,
+};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
@@ -184,6 +186,40 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
 }
 
 #[test]
+fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
+    // The library checks the index before anything is signed: the account
+    // it acts for stands there. Signed for the controller's own input, the
+    // controller passes above, and the signature acts for no account; the
+    // library refuses that index as well.
+    let kit = kit();
+    let (account, signer, asset) = opened(&kit, 0x18);
+    let (tx, entries) = paired(vec![coin(0x19), kept(&kit, &account, 1), signer.pair(&kit, 2), paid(&kit, &account, &asset)]);
+    check_account_input(&tx, &account, 1).unwrap();
+    assert_eq!(check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
+    for pointed in [0, 2, 3, 4] {
+        let refusal = check_account_input(&tx, &account, pointed).unwrap_err().to_string();
+        assert_eq!(refusal, format!("the witness points at input {pointed}, and the account it acts for is not there"));
+    }
+
+    // Two accounts with controllers of their own: each index points at
+    // its own account and at no other.
+    let (second, second_signer, second_asset) = opened(&kit, 0x1c);
+    let (tx, entries) = paired(vec![
+        kept(&kit, &account, 0),
+        signer.pair(&kit, 1),
+        kept(&kit, &second, 2),
+        second_signer.pair(&kit, 3),
+        paid(&kit, &account, &asset),
+        paid(&kit, &second, &second_asset),
+    ]);
+    assert_eq!(check_paired(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
+    check_account_input(&tx, &account, 0).unwrap();
+    check_account_input(&tx, &second, 2).unwrap();
+    assert!(check_account_input(&tx, &account, 2).is_err());
+    assert!(check_account_input(&tx, &second, 0).is_err());
+}
+
+#[test]
 fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     let kit = kit();
     let (first, first_signer, first_asset) = opened(&kit, 0x20);
@@ -291,6 +327,10 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
         expected.sort();
         assert!(!expected.is_empty());
         assert_eq!(refusing(&tx, &entries), expected, "inputs in the order {order:?}");
+        // The library refuses the two accounts before it looks at the
+        // order.
+        let refusal = check_paired(&tx, &entries, &[&first, &second]).unwrap_err().to_string();
+        assert_eq!(refusal, "two accounts in one transaction name one controller");
         orders += 1;
     }
     assert_eq!(orders, 120);

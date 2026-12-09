@@ -454,6 +454,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
             &scene.account.state,
             1,
         )
+        .unwrap()
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(2, controller.id), controller.coin.utxo.amount);
     context = kit.asset_input(context, id, &scene.asset).unwrap();

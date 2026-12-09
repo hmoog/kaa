@@ -171,11 +171,18 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
     // The owner's own key signs a transaction in which the account comes
     // back naming another controller. The account's script allows that:
     // its controller decides. The signature covers it. The recoverable
-    // controller's spend path refuses it.
+    // controller's spend path refuses it. The signing library refuses to
+    // sign it first: the spend step says that it holds the input before
+    // it, and the library sees that the account there does not come back
+    // with its script. The recovery step says nothing of the kind.
     let scene = pair(0x13);
     let kits = &scene.kits;
     let elsewhere = recoverable(kits, 0xb1, scene.spending.id(), scene.rescue.id());
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
+    assert!(plan.path[0].holds_input_before);
+    assert!(!repaired(kits, &scene.controller, &scene.controller.state).holds_input_before);
+    let refusal = plan.message(&kits.ots).unwrap_err().to_string();
+    assert_eq!(refusal, "the step at input 1 holds the input before it, and that input does not come back with its script");
     let (tx, entries) = scene.spending.signed_unrun(kits, &plan);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 }
@@ -620,26 +627,29 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         Err(error) => error.to_string(),
     };
 
-    // What the library can see, it refuses with a reason: no path, or a
-    // path that starts with a controller the account does not name.
+    // What the library can see, it refuses with a reason: no path, a
+    // path that starts with a controller the account does not name, and a
+    // spend path that would move the account. The step says that it
+    // holds the input before it, where the account stands.
     let elsewhere = recoverable(&kits, 0x51, signer.id, rescue.id());
     assert_eq!(refusal(&mut wallet, &plan(vec![])), "the account does not name this controller");
     assert_eq!(
         refusal(&mut wallet, &plan(vec![agreeing(&kits, &elsewhere)])),
         "the account does not name the first controller of the path"
     );
+    let moving = Spend { next_controller: Some(elsewhere.id), ..plan(vec![agreeing(&kits, &controller)]) };
+    assert_eq!(
+        refusal(&mut wallet, &moving),
+        "the step at input 1 holds the input before it, and that input does not come back with its script"
+    );
     assert!(free(&mut wallet));
 
     // What only a script can see, the scripts refuse before the key is
-    // bound: a spend path that would move the account, and the recovery
-    // path, which is not this chain's to take.
-    let moving = Spend { next_controller: Some(elsewhere.id), ..plan(vec![agreeing(&kits, &controller)]) };
+    // bound: the recovery path, which is not this chain's to take.
     let next = RecoverableState { spend: rescue.id(), recovery: signer.id };
     let not_its_own = Spend { repair: true, ..plan(vec![repaired(&kits, &controller, &next)]) };
-    for refused in [moving, not_its_own] {
-        refusal(&mut wallet, &refused);
-        assert!(free(&mut wallet));
-    }
+    refusal(&mut wallet, &not_its_own);
+    assert!(free(&mut wallet));
 
     // Nor can the library see that a step names another key chain. A
     // second account stands behind a controller that names the other

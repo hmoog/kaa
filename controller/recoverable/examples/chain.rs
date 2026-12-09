@@ -289,7 +289,7 @@ fn main() -> Result<()> {
     let leaving =
         Spend { next_controller: Some(first.id()), ..first.plan(&kits, &account, vec![level1.spend_step(&kits.rec)?], &asset, 0)? };
     let refused = first.journal.authorize(&kits.ots, &leaving).is_err();
-    println!("   Key chain 1 cannot take the account back out: its journal runs that transaction and refuses: {refused}");
+    println!("   Key chain 1 cannot take the account back out: its signing library refuses that transaction: {refused}");
     println!("   No key was used for it: {}", first.next_key_is_free()?);
 
     step(6, "Key chain 1 is lost. Level 2 gives level 1 a fresh key chain");

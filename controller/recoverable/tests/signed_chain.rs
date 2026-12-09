@@ -262,7 +262,12 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let first = &scene.first;
     let (tx, entries) = first.keys.signed(kits, &paying(&first.keys, vec![agreeing(kits, &first.controller)]));
     assert_accepted(&tx, &entries);
-    let (tx, entries) = first.keys.signed_unrun(kits, &moving(paying(&first.keys, vec![agreeing(kits, &first.controller)])));
+    // Moving the account on the spend path: the library refuses to sign
+    // it, and the controller refuses it.
+    let plan = moving(paying(&first.keys, vec![agreeing(kits, &first.controller)]));
+    let refusal = plan.message(&kits.ots).unwrap_err().to_string();
+    assert!(refusal.contains("the step at input 1 holds the input before it"), "{refusal}");
+    let (tx, entries) = first.keys.signed_unrun(kits, &plan);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = first.keys.signed_unrun(kits, &scene.repair(&first.keys, vec![taken(first)]));
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);

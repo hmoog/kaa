@@ -224,6 +224,14 @@ pub struct Step {
     /// The script of its successor. The successor stands at the output
     /// with the index the step is spent at, and keeps the step's value.
     pub script: ScriptPublicKey,
+    /// Whether the step's script asks that the input right before it come
+    /// back as it was: that the output with that index hold the script of
+    /// that input. The spend path of a recoverable controller asks it, so
+    /// that the account it serves, which stands there, stays. At input 0
+    /// the script asks nothing. A library that lays the step in refuses a
+    /// layout that breaks it: see [`Step::check_laid_in`].
+    #[serde(default)]
+    pub holds_input_before: bool,
 }
 
 impl Step {
@@ -252,6 +260,76 @@ impl Step {
     pub fn successor(&self, tx: &Transaction, index: usize) -> Result<Coin> {
         continued(tx, index, self.id, "step")
     }
+
+    /// Whether `tx`, which spends `entries` in input order, lays the step
+    /// in at input `index` as its script asks: the step is that input,
+    /// its successor stands at the output of the same index, and a step
+    /// that holds the input before it stands at input 0 or behind an
+    /// input whose output holds the script it had.
+    pub fn check_laid_in(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
+        check_entries(tx, entries)?;
+        if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
+            return Err(format!("input {index} is not the step laid in there").into());
+        }
+        if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, self.id)) {
+            return Err(format!("output {index} is not the successor of the step spent at input {index}").into());
+        }
+        if self.holds_input_before && index > 0 {
+            let kept = tx.outputs.get(index - 1).map(|output| &output.script_public_key);
+            if kept != Some(&entries[index - 1].script_public_key) {
+                return Err(format!(
+                    "the step at input {index} holds the input before it, and that input does not come back with its script"
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether `entries` are the UTXO entries of `tx`, one per input.
+fn check_entries(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
+    if entries.len() != tx.inputs.len() {
+        return Err("every input needs its UTXO entry, in input order".into());
+    }
+    Ok(())
+}
+
+/// Where each of `accounts` stands in `tx`, which spends `entries` in
+/// input order, checked against the account's script before anything is
+/// signed: each account is one input, the input right after it carries
+/// the covenant ID it names, and its successor stands at the output with
+/// its own index. The script refuses the rest anyway. Checking here gives
+/// a reason instead of a failed execution.
+///
+/// Refused as well: two of `accounts` that name one controller. A
+/// controller is one input, and it stands right after one account only,
+/// so the scripts refuse that transaction in every order of its inputs.
+pub fn check_paired(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account]) -> Result<Vec<usize>> {
+    check_entries(tx, entries)?;
+    for (at, account) in accounts.iter().enumerate() {
+        if accounts[..at].iter().any(|other| other.state.controller == account.state.controller) {
+            return Err("two accounts in one transaction name one controller".into());
+        }
+    }
+    let mut indexes = Vec::with_capacity(accounts.len());
+    for account in accounts {
+        let mut spent = tx.inputs.iter().enumerate().filter(|(_, input)| input.previous_outpoint == account.coin.outpoint);
+        let index = match (spent.next(), spent.next()) {
+            (Some((index, _)), None) => index,
+            (None, _) => return Err("the account is not an input of this transaction".into()),
+            (Some(_), Some(_)) => return Err("the account is spent twice".into()),
+        };
+        let named = Hash::from_bytes(account.state.controller);
+        if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(named) {
+            return Err(format!("the input right after the account at input {index} is not the controller it names").into());
+        }
+        if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, account.id)) {
+            return Err(format!("the account at input {index} does not come back at output {index}").into());
+        }
+        indexes.push(index);
+    }
+    Ok(indexes)
 }
 
 /// Whether `coin` is a live output of the covenant `id` under `script`.
@@ -454,14 +532,27 @@ impl Account {
     /// controller the account names as input 1, and whatever else the
     /// transaction holds.
     pub fn begin<'a>(&self, next: &AccountState) -> TxContext<'a> {
-        self.enter(TxContext::new(), next, ACCOUNT_INPUT)
+        self.append(TxContext::new(), next, ACCOUNT_INPUT)
     }
 
     /// Append the account to `context` as input `index`, and its successor,
-    /// holding `next`, as output `index`. `context` must hold `index`
-    /// inputs and `index` outputs already. The caller appends the controller
-    /// the account names right after it, as input `index + 1`.
-    pub fn enter<'a>(&self, context: TxContext<'a>, next: &AccountState, index: usize) -> TxContext<'a> {
+    /// holding `next`, as output `index`. Refused unless `context` holds
+    /// `index` inputs and `index` outputs already. The caller appends the
+    /// controller the account names right after it, as input `index + 1`;
+    /// [`check_paired`] checks the finished transaction.
+    pub fn enter<'a>(&self, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
+        if context.inputs.len() != index || context.outputs.len() != index {
+            return Err(format!(
+                "the account enters at input {index}, and the transaction holds {} inputs and {} outputs",
+                context.inputs.len(),
+                context.outputs.len()
+            )
+            .into());
+        }
+        Ok(self.append(context, next, index))
+    }
+
+    fn append<'a>(&self, context: TxContext<'a>, next: &AccountState, index: usize) -> TxContext<'a> {
         let call = EntryCall::new("use").args(args![next.controller]);
         context.actor_input(ACCOUNT, self.state.artifact(), call, self.coin.outpoint, self.coin.utxo.clone(), 0).actor_output(
             ACCOUNT,

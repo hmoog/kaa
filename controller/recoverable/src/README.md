@@ -35,7 +35,7 @@ and this crate needs nothing of it.
 
 | Constructor | The step | What it refuses |
 | --- | --- | --- |
-| `Recoverable::spend_step(kit)` | The controller on its spend path. It comes back as it is: the successor's script is the one its output holds. | A controller that is not the live output it claims to be: another covenant ID than its output carries, or other names than its script holds. |
+| `Recoverable::spend_step(kit)` | The controller on its spend path. It comes back as it is: the successor's script is the one its output holds. It holds the input before it (`Step::holds_input_before`), and the library that lays it in checks that. | A controller that is not the live output it claims to be: another covenant ID than its output carries, or other names than its script holds. |
 | `Recoverable::recovery_step(kit, next)` | The controller on its recovery path. It comes back naming `next`. | The same, and nothing about `next`. |
 
 `a_step_is_made_only_of_a_controller_that_is_what_it_says` in
