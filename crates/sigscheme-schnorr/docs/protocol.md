@@ -176,7 +176,7 @@ payload, and with the lock time the spend gives
 The one rule about position is relative: the successor stands at the
 output with the index the controller is spent at. The script has no rule
 about the input it stands at. It passes at input 1 beside an account that
-names it, at input 2 behind a recoverable policy
+names it, at input 2 behind a recovery policy
 (`a_payment_passes_with_the_controller_as_the_spend_controller` in
 `composition.rs`), and at input 0 or 1 with no account in the
 transaction (`the_script_reads_no_account` in `binding.rs`).
@@ -205,7 +205,7 @@ controller.
 The tests with no path have the account at input 0, the controller at
 input 1 and the coin at input 2
 (`an_account_pays_by_one_schnorr_signature` in `spend.rs`). The tests
-with one policy have the account at input 0, a recoverable policy at
+with one policy have the account at input 0, a recovery policy at
 input 1, the Schnorr sigscheme at input 2 and the coin at input 3
 (`a_payment_passes_with_the_controller_as_the_spend_controller` and
 `a_repair_passes_with_the_controller_as_the_recovery_controller` in
@@ -215,7 +215,7 @@ The policies stand in the order of the path, except in a spend that
 changes a policy: there every later policy that comes back unchanged stands
 in front of the account, from input 0 on, and the account behind them.
 A policy that holds the input before it, as the spend path of a
-recoverable policy does, cannot stand right after a policy that comes
+recovery policy does, cannot stand right after a policy that comes
 back changed, and in front of the account it holds nothing. So a repair
 through a lower level is built: the second level at input 0, the
 account at input 1, the first level at input 2 and the Schnorr

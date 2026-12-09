@@ -11,7 +11,7 @@
 //! output, the script that spends it and the script of its successor,
 //! made by whoever wrote it. The tests use the fixture in
 //! `tests/contracts/pass.ag`, which names one output and asks for it
-//! among the inputs. A real one is kaa-policy-recoverable, and the
+//! among the inputs. A real one is kaa-policy-recovery, and the
 //! tests of the two together are in that package.
 //!
 //! What is shown:
@@ -384,7 +384,7 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
 #[test]
 fn the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes() {
     // A policy may say that its script asks the input right before it to
-    // come back as it was, as the spend path of a recoverable policy does.
+    // come back as it was, as the spend path of a recovery policy does.
     // The fixture's own script asks nothing, so each refusal here is the
     // library's alone, and the same plans without the flag pass in the
     // script engine.

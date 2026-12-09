@@ -176,7 +176,7 @@ fn the_account_follows_only_the_controller_it_names() {
     // Why the controller must stand right after the account, and not just
     // anywhere among the inputs, cannot be shown with the open type: a
     // controller that holds no key reads the input before its own as the
-    // account it serves. `crates/policy-recoverable/tests/relative.rs` runs
+    // account it serves. `crates/policy-recovery/tests/relative.rs` runs
     // the account that asks for its controller anywhere, and a key that
     // spends moves it away from its recovery controller.
     admits(weakened(ACCOUNT_SOURCE, CONTROLLER_RIGHT_AFTER), |kit| {
@@ -209,7 +209,7 @@ fn the_account_comes_back_at_the_output_of_its_own_index() {
     // What the rule is for cannot be shown with the open type, where
     // nothing is signed. A type may authenticate "the script of the output
     // with the account's index" as the account's next state, as the spend
-    // path of a recoverable policy does. That is sound only because the
+    // path of a recovery policy does. That is sound only because the
     // account puts its successor there. Without the rule that output can be
     // a decoy: a coin outside every covenant that holds the script a signer
     // approved, while the real successor sits further back and names a
@@ -217,8 +217,8 @@ fn the_account_comes_back_at_the_output_of_its_own_index() {
     // the script of that output finds what was signed. Here is that layout,
     // with the account at input 0. The decoy holds the account's present
     // script, and the account leaves for another controller.
-    // `crates/policy-recoverable/tests/necessity.rs` runs it against a
-    // recoverable policy.
+    // `crates/policy-recovery/tests/necessity.rs` runs it against a
+    // recovery policy.
     admits(weak, |kit| {
         let (account, controller) = open_account(kit, 0x43);
         let theirs = open_controller(kit, 0x44);

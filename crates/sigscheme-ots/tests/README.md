@@ -36,15 +36,15 @@ name stands in two files:
 `the_controllers_successor_stands_at_its_own_index` is a test of
 `adversarial.rs` and a test of `necessity.rs`.
 
-The tests of this controller together with a recoverable policy
+The tests of this controller together with a recovery policy
 live in the other package,
-[kaa-policy-recoverable](../../policy-recoverable/tests/README.md):
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)
-for one recoverable policy with key chains in its two slots, and
-[`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs)
+[kaa-policy-recovery](../../policy-recovery/tests/README.md):
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)
+for one recovery policy with key chains in its two slots, and
+[`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs)
 for a chain of levels and its repairs. That package takes this crate
 as a dev-dependency. This crate does not depend on it, and no test here
-runs a recoverable policy or a placeholder.
+runs a recovery policy or a placeholder.
 
 ## Fixtures
 

@@ -16,7 +16,7 @@ by checking a signature. An account names it directly, and then its key
 chain decides everything the account does. Or a policy stands in front of
 it: a policy, which the account names and which
 names this one. A
-[recoverable policy](../policy-recoverable/README.md) is
+[recovery policy](../policy-recovery/README.md) is
 such a policy. This package ships no policy, and its crate knows none.
 
 > **Status: experimental research code.** It is not audited and it is
@@ -28,9 +28,9 @@ such a policy. This package ships no policy, and its crate knows none.
 > construction it reuses has had an independent cryptographic review,
 > and no claim of post-quantum security is made.
 
-This package holds one script. The recoverable policy and the
+This package holds one script. The recovery policy and the
 placeholder are a package of their own,
-[kaa-policy-recoverable](../policy-recoverable/README.md).
+[kaa-policy-recovery](../policy-recovery/README.md).
 This crate does not build on that one. That one takes this crate as a
 dev-dependency, for its tests and its example.
 
@@ -71,7 +71,7 @@ defines the words sigscheme, policy and path.
   the policy: [`tests/contracts/pass.ag`](tests/contracts/pass.ag), which
   names one output and asks for it among the inputs. A real policy is run
   in the sibling package, in its
-  [`tests/signed_paths.rs`](../policy-recoverable/tests/signed_paths.rs).
+  [`tests/signed_paths.rs`](../policy-recovery/tests/signed_paths.rs).
 
 Two things follow from this.
 
@@ -112,8 +112,8 @@ account's successor, and nothing else has a say
 no recovery path. A stopped key chain is the end of it
 (`a_stuck_chain_stays_stuck` in
 [`tests/wallet_journal.rs`](tests/wallet_journal.rs)). A recovery path
-exists only behind a recoverable policy, and that is the subject of
-[kaa-policy-recoverable](../policy-recoverable/README.md).
+exists only behind a recovery policy, and that is the subject of
+[kaa-policy-recovery](../policy-recovery/README.md).
 
 ## One payment
 
@@ -151,16 +151,16 @@ every number and how to reproduce it.
 ## Recovery
 
 This controller has no recovery path, and neither has an account that
-names it directly. A recovery path exists only behind a recoverable
+names it directly. A recovery path exists only behind a recovery
 policy: a policy that names one controller for spending and one for
 recovery. Its two slots, chains of levels, repairs and what a level
 costs are the subject of
-[kaa-policy-recoverable](../policy-recoverable/README.md).
-Its [`tests/signed_paths.rs`](../policy-recoverable/tests/signed_paths.rs)
-and [`tests/signed_chain.rs`](../policy-recoverable/tests/signed_chain.rs)
+[kaa-policy-recovery](../policy-recovery/README.md).
+Its [`tests/signed_paths.rs`](../policy-recovery/tests/signed_paths.rs)
+and [`tests/signed_chain.rs`](../policy-recovery/tests/signed_chain.rs)
 run this controller in those slots with real signatures, and its
-[`examples/chain.rs`](../policy-recoverable/examples/chain.rs)
-walks through an account that moves behind a recoverable policy
+[`examples/chain.rs`](../policy-recovery/examples/chain.rs)
+walks through an account that moves behind a recovery policy
 and is repaired.
 
 ## Compared with kaspa-ots-chain
@@ -175,15 +175,15 @@ and is repaired.
 | Somebody else pays the fee | yes | no |
 | Several payers share a transaction | yes | yes, each account right before a controller of its own; built by hand in a test, not by the library |
 | Tokens | none | KCC-20 tokens under the same account ID, moved by the same signature |
-| A key chain that has stopped | no skip or recovery branch | none either. A repair exists only behind a recoverable policy, which is the sibling package's subject. |
+| A key chain that has stopped | no skip or recovery branch | none either. A repair exists only behind a recovery policy, which is the sibling package's subject. |
 
 The vault signs a payment intent and computes its own debit. Here the
 balance sits in outputs of its own, and one signature covers every
 input and every output. A payment is 54 bytes larger than
-kaspa-ots-chain's (+0.6%). Behind one recoverable policy the same
+kaspa-ots-chain's (+0.6%). Behind one recovery policy the same
 payment is 9,979 bytes, 449 more than kaspa-ots-chain's (+4.7%): that
 is measured in
-[kaa-policy-recoverable](../policy-recoverable/README.md).
+[kaa-policy-recovery](../policy-recovery/README.md).
 [docs/type.md](docs/type.md#compared-with-kaspa-ots-chain) has the full
 comparison.
 
@@ -240,7 +240,7 @@ and lists the pinned versions. This package needs both of them: Argent,
 and the KCC-20 reference token for its token tests, the demo and the
 benchmark.
 
-`kaa-policy-recoverable` is not needed to build or to test this
+`kaa-policy-recovery` is not needed to build or to test this
 package. `Cargo.toml` names no such dependency, and no test, binary
 or contract reads a file of it.
 
@@ -280,7 +280,7 @@ controller directly, and prints what each one shows.
 
 The demo ends with a note: a stopped key chain is the end of an account
 that names its controller directly.
-[`examples/chain.rs`](../policy-recoverable/examples/chain.rs)
+[`examples/chain.rs`](../policy-recovery/examples/chain.rs)
 in the sibling package walks through an account behind a controller
 with a recovery path.
 
@@ -314,7 +314,7 @@ Shown by the tests:
   (`the_library_refuses_what_it_can_see_is_wrong_with_a_path` in
   [`tests/path.rs`](tests/path.rs), and with a real policy
   `a_payment_repairs_nothing_on_the_side` in the sibling package's
-  [`tests/signed_paths.rs`](../policy-recoverable/tests/signed_paths.rs)).
+  [`tests/signed_paths.rs`](../policy-recovery/tests/signed_paths.rs)).
 - Tokens move only as signed ([`tests/tokens.rs`](tests/tokens.rs)).
 - Each rule of the script has a transaction that gets through without
   it, or a recorded reason why none was found
@@ -325,12 +325,12 @@ Shown by the tests:
 Shown in the sibling package, with this controller and real
 signatures, and not here:
 
-- Behind a recoverable policy, the key chain that pays moves
+- Behind a recovery policy, the key chain that pays moves
   neither the account nor a name. A key chain named for recovery
   repairs a stopped account and is a master key
-  ([`tests/signed_paths.rs`](../policy-recoverable/tests/signed_paths.rs)).
+  ([`tests/signed_paths.rs`](../policy-recovery/tests/signed_paths.rs)).
 - Three levels in a chain are repaired from below
-  ([`tests/signed_chain.rs`](../policy-recoverable/tests/signed_chain.rs)).
+  ([`tests/signed_chain.rs`](../policy-recovery/tests/signed_chain.rs)).
 
 Not established:
 
@@ -338,7 +338,7 @@ Not established:
   exercised.
 - That only one of two transactions that spend the same outputs
   confirms: two payments under one key, or a payment and a repair
-  behind a recoverable policy. Each passes the script engine. That
+  behind a recovery policy. Each passes the script engine. That
   an output is spent once is the rule of the UTXO set, which no script
   run shows.
 - That the helper signature ties `m` to the transaction. That is an
@@ -346,7 +346,7 @@ Not established:
   ([docs/security.md](docs/security.md#the-binding-step)).
 - That no other transaction gets through. The composition of the
   scripts was tested with concrete transactions, not proven.
-- A recovery that is limited in what it can do. Behind a recoverable
+- A recovery that is limited in what it can do. Behind a recovery
   policy, a key chain named for recovery, or of a level below, is a
   master key.
 - Any independent review, and any claim of post-quantum security.
@@ -364,19 +364,19 @@ matter first:
   directly.** Nothing else can spend the account, and everything it
   holds stays where it is for good (`a_stuck_chain_stays_stuck` in
   [`tests/wallet_journal.rs`](tests/wallet_journal.rs)). A repair exists
-  only behind a recoverable policy whose recovery path leads to
+  only behind a recovery policy whose recovery path leads to
   something that can sign.
 - **The key chain owns such an account.** One signature of one key
   hands the account to another controller, for good
   (`the_key_points_the_account_at_another_controller` in
   [`tests/spend.rs`](tests/spend.rs)).
-- **Behind a recoverable policy, a key chain that can repair can
+- **Behind a recovery policy, a key chain that can repair can
   also take.** Nothing limits a repair by a delay or a veto
   (`the_key_chain_named_for_recovery_is_a_master_key`). A repair voids
   a payment signed before it, and that payment's key is used up all the
   same (`a_payment_signed_before_a_repair_is_void_after_it`). Both
   tests are in the sibling package's
-  [`tests/signed_paths.rs`](../policy-recoverable/tests/signed_paths.rs).
+  [`tests/signed_paths.rs`](../policy-recovery/tests/signed_paths.rs).
   Which of a payment and a repair confirms is a race that no script run
   decides.
 - **A spend that says it is a repair is signed for every policy that
@@ -435,5 +435,5 @@ file of this package that `sigscheme.ag` imports
 | Package | What it is |
 | --- | --- |
 | [kaa-account](../account) | The framework: the account and the address. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what a sigscheme and a policy are. |
-| [kaa-policy-recoverable](../policy-recoverable/README.md) | The recoverable policy and the placeholder: a policy with a recovery path. This crate does not depend on it. Its tests and its example take this crate as a dev-dependency and put this controller in its slots. Its [`docs/controller.md`](../policy-recoverable/docs/controller.md) gives its rules, and its [`docs/security.md`](../policy-recoverable/docs/security.md) says what whoever opens the recovery path can do. |
+| [kaa-policy-recovery](../policy-recovery/README.md) | The recovery policy and the placeholder: a policy with a recovery path. This crate does not depend on it. Its tests and its example take this crate as a dev-dependency and put this controller in its slots. Its [`docs/controller.md`](../policy-recovery/docs/controller.md) gives its rules, and its [`docs/security.md`](../policy-recovery/docs/security.md) says what whoever opens the recovery path can do. |
 | kaspa-ots-chain | The project this controller's signature is copied from, at commit `1ceab42` of `github.com/michaelsutton/kaspa-ots-chain`. Not a dependency and not a submodule. |

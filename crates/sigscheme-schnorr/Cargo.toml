@@ -17,9 +17,9 @@ secp256k1.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-# The recoverable policy, for the tests that put this controller in one of
+# The recovery policy, for the tests that put this controller in one of
 # its slots (tests/composition.rs). The library knows no policy.
-kaa-policy-recoverable.workspace = true
+kaa-policy-recovery.workspace = true
 kaspa-txscript.workspace = true
 kaspa-txscript-errors.workspace = true
 tempfile.workspace = true

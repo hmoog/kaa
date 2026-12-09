@@ -26,7 +26,7 @@ The one-time-signature sigscheme reads the index of its account from
 its witness and signs the account ID it finds there, so a witness that
 points at another input fails the signature
 (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
-in kaa-sigscheme-ots). The recoverable policy on its spend path
+in kaa-sigscheme-ots). The recovery policy on its spend path
 holds the input right before it, where the account that names it
 stands. Two accounts with controllers of their own pay in one
 transaction, and each signature is needed
@@ -35,14 +35,14 @@ in kaa-sigscheme-ots).
 
 Why the account and its controller stand together, and not just in the
 same transaction: a first design let the account ask for its controller
-anywhere among the inputs and left the recoverable policy's spend
+anywhere among the inputs and left the recovery policy's spend
 path holding input 0. Then the key chain named for spending put a coin
-or the recoverable policy itself at input 0, where it comes back as
+or the recovery policy itself at input 0, where it comes back as
 it was, put the account behind it, and moved the account to a
 controller of its own choosing in one transaction. Every input passed,
 and the recovery controller had no say over the account afterwards
 (`in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`
-in kaa-policy-recoverable). An index of the account in the witness
+in kaa-policy-recovery). An index of the account in the witness
 of the spend path does not close it, because the key chain writes that
 witness (`an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it`).
 A policy names no account. It knows which input
@@ -59,7 +59,7 @@ Still open:
   signature covers them all: further accounts the caller names, each
   right before the policy it names (`Spend::beside`,
   `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
-  in kaa-policy-recoverable). Accounts with controllers of their
+  in kaa-policy-recovery). Accounts with controllers of their
   own, each signing, the tests build by hand. The library checks such
   a layout (`Account::check_paired`, which refuses two accounts that
   name one controller, and `Account::check_input`), but does not make
@@ -86,13 +86,13 @@ a transaction with both accounts, one of them refuses
 in kaa-sigscheme-ots). The rejected design of question 2 let one
 signature move both
 (`in_the_rejected_design_one_signature_moves_two_accounts_that_name_the_same_controller`
-in kaa-policy-recoverable).
+in kaa-policy-recovery).
 
 Sharing further down is not limited that way. Two accounts behind
-recoverable policies of their own, both of which name one key chain
+recovery policies of their own, both of which name one key chain
 for spending, pay in one transaction under one signature of that chain
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
-in kaa-policy-recoverable). Each controller still holds its own
+in kaa-policy-recovery). Each controller still holds its own
 account in place. A key chain that one controller names for spending
 and another names for recovery moves the second account in a payment of
 the first, under the same signature
@@ -109,7 +109,7 @@ policy as an account the spend does not name. Named, both layouts are
 built, every input passes, and one signature covers both accounts (the
 same two tests, and
 `a_further_account_is_signed_for_only_as_the_spend_names_it` in
-kaa-policy-recoverable). Whether one key chain for many addresses
+kaa-policy-recovery). Whether one key chain for many addresses
 is a feature or a hazard is not settled.
 
 ## 4. Tokens

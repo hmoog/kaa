@@ -1,16 +1,16 @@
-//! The masked Schnorr sigscheme behind a recoverable policy of
-//! kaa-policy-recoverable, in either of its two slots.
+//! The masked Schnorr sigscheme behind a recovery policy of
+//! kaa-policy-recovery, in either of its two slots.
 //!
-//! A recoverable policy holds no key. It names a spend controller and a
+//! A recovery policy holds no key. It names a spend controller and a
 //! recovery controller and is spent only beside one of them. Here a masked
 //! Schnorr sigscheme stands in a slot: the account at input 0, the
-//! recoverable policy at input 1 on the path, the masked Schnorr sigscheme
+//! recovery policy at input 1 on the path, the masked Schnorr sigscheme
 //! at input 2, and the coin at input 3. Each library takes a kit of its own
-//! over the same apps. The recoverable package is a dev-dependency of this
+//! over the same apps. The recovery package is a dev-dependency of this
 //! one, and its library knows nothing of this package.
 //!
 //! These tests sit in a file of their own because they depend on the
-//! recoverable policy's script, whose spend path holds the input right
+//! recovery policy's script, whose spend path holds the input right
 //! before it, where the account stands. This library puts the account at
 //! input 0, except in a repair through a lower level, which stands in front
 //! of the account (`a_repair_through_a_lower_level_passes`). Every key is a
@@ -23,16 +23,16 @@ use std::sync::OnceLock;
 
 use common::*;
 use kaa_account::{spend::signing_hash, vm::Measurement};
-use kaa_policy_recoverable::{self as recoverable, Recoverable, RecoverableState};
+use kaa_policy_recovery::{self as recovery, Recoverable, RecoverableState};
 use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Output, Policy, SchnorrMasked, SchnorrMaskedState, Spend};
 
-fn recoverable_scripts() -> &'static recoverable::Scripts {
-    static BUILT: OnceLock<recoverable::Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| recoverable::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+fn recovery_scripts() -> &'static recovery::Scripts {
+    static BUILT: OnceLock<recovery::Scripts> = OnceLock::new();
+    BUILT.get_or_init(|| recovery::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recoverable package's two and this package's one.
+/// recovery package's two and this package's one.
 struct Kits {
     masked: Kit<'static>,
     rec: Kit<'static>,
@@ -40,12 +40,12 @@ struct Kits {
 
 fn kits() -> Kits {
     Kits {
-        masked: scripts().kit(framework(), &recoverable_scripts().apps()).unwrap(),
-        rec: recoverable_scripts().kit(framework(), &scripts().apps()).unwrap(),
+        masked: scripts().kit(framework(), &recovery_scripts().apps()).unwrap(),
+        rec: recovery_scripts().kit(framework(), &scripts().apps()).unwrap(),
     }
 }
 
-/// A recoverable policy that names `spend` and `recovery`, opened and
+/// A recovery policy that names `spend` and `recovery`, opened and
 /// verified, and an account that names it with one coin of 10 KAS.
 struct Scene {
     kits: Kits,
@@ -97,11 +97,11 @@ fn payment_outputs(kit: &Kit<'_>, account: &Account, coin: &Coin) -> Vec<Output>
 
 #[test]
 fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
-    // Shows: the account names a recoverable policy, which names this
+    // Shows: the account names a recovery policy, which names this
     // controller for spending. The key signs a payment with four inputs:
-    // the account, the recoverable policy on its spend path, this
+    // the account, the recovery policy on its spend path, this
     // controller and the coin. Every input passes under the budget the
-    // library commits. The account and the recoverable policy come back as
+    // library commits. The account and the recovery policy come back as
     // they were, and this controller holds the next commitment.
     let scene = scene();
     let kit = &scene.kits.masked;
@@ -122,7 +122,7 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
     let measured = Measurement::take(&tx, &entries).unwrap();
     measured.check_relay_fee().unwrap();
     println!(
-        "payment behind a recoverable policy: {} inputs, {} outputs, {} bytes, script units {:?}",
+        "payment behind a recovery policy: {} inputs, {} outputs, {} bytes, script units {:?}",
         measured.inputs, measured.outputs, measured.estimated_tx_bytes, measured.script_units
     );
 
@@ -133,10 +133,10 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
     assert_eq!(controller.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
 
     // The key that spends cannot move the account. The library refuses to
-    // sign it and says why: the recoverable policy's spend path holds the
+    // sign it and says why: the recovery policy's spend path holds the
     // input before it, where the account stands. With the account's
     // successor naming another controller, the key signs exactly that
-    // transaction all the same, and the recoverable policy refuses.
+    // transaction all the same, and the recovery policy refuses.
     let mut moving = through(
         &scene.account,
         scene.controller.spend_policy(&scene.kits.rec).unwrap(),
@@ -151,7 +151,7 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
     let m = signing_hash(&moving.unsigned(kit).unwrap(), &moving.entries(), 2).unwrap();
     assert!(moving.assemble(kit, &SPEND_KEY.signed(&m)).is_err());
     // The same transaction by hand: the account's witness names the
-    // other controller, and the key signs it. Only the recoverable
+    // other controller, and the key signs it. Only the recovery
     // policy refuses.
     let (mut by_hand, entries) = Layout {
         inputs: vec![
@@ -170,12 +170,12 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
 
 #[test]
 fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
-    // Shows: the recoverable policy names this controller for recovery. Its
-    // key signs a repair: the account, the recoverable policy on its
+    // Shows: the recovery policy names this controller for recovery. Its
+    // key signs a repair: the account, the recovery policy on its
     // recovery path coming back naming a fresh spend controller, this
     // controller, and the coin, which pays the fee. Every input passes. The
     // fresh spend controller, another masked Schnorr sigscheme, then pays
-    // through the recoverable policy, and the one it replaced opens
+    // through the recovery policy, and the one it replaced opens
     // nothing. The library signs the changed policy only in a spend that
     // says it is a repair.
     let scene = scene();
@@ -212,8 +212,8 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
     assert_accepted(&paid, &payment.entries());
 
     // The library refuses to sign the same payment for the spend
-    // controller it replaced: the `Policy` the recoverable policy hands out
-    // asks for the fresh one. Signed by hand, the recoverable policy
+    // controller it replaced: the `Policy` the recovery policy hands out
+    // asks for the fresh one. Signed by hand, the recovery policy
     // refuses: it no longer names that one.
     let old = through(&account, policy, &scene.spender, Key(0x32), coin, outputs);
     let refusal = old.signing_hash(kit).unwrap_err().to_string();
@@ -235,7 +235,7 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
 #[test]
 fn a_repair_through_a_lower_level_passes() {
     // Shows: a second level repairs the first. The account names a first
-    // recoverable policy, which names the scene's recoverable policy
+    // recovery policy, which names the scene's recovery policy
     // for recovery. That one names the masked Schnorr sigscheme of the
     // spend key for spending. The spend key signs a repair: the second
     // level takes its spend path and comes back unchanged, the first takes

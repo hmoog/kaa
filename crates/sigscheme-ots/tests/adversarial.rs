@@ -14,7 +14,7 @@
 //! them. So the key decides everything the account does, its successor
 //! included. What a
 //! controller between the two adds is tested where such a controller
-//! lives, for example in `kaa-policy-recoverable`.
+//! lives, for example in `kaa-policy-recovery`.
 //!
 //! Inputs are run in Rusty Kaspa's script engine. Nothing is submitted
 //! anywhere, and every key here is a public test value. One-time keys sign
@@ -324,7 +324,7 @@ fn only_the_key_changes_the_accounts_successor() {
 
     // The owner's key signs the redirect, and every input passes. This is
     // what an account that names the controller directly allows and an
-    // account behind a recoverable policy (`kaa-policy-recoverable`) does
+    // account behind a recovery policy (`kaa-policy-recovery`) does
     // not: there the spend path returns the account only as it was, whoever
     // signs. Here the signature covers output 0 and nothing else has a say,
     // so the key can move the account to another controller.

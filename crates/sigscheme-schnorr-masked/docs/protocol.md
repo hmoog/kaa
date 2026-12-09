@@ -248,15 +248,15 @@ layout with no policy: the account at input 0, the controller at input 1,
 the coin at input 2, and the two successors at outputs 0 and 1
 (`an_account_receives_at_its_address_and_pays_by_one_signature` in
 [`tests/spend.rs`](../tests/spend.rs)).
-[`tests/composition.rs`](../tests/composition.rs) puts one recoverable
-policy of kaa-policy-recoverable on the path, so the controller
+[`tests/composition.rs`](../tests/composition.rs) puts one recovery
+policy of kaa-policy-recovery on the path, so the controller
 stands at input 2, and in one test two, below.
 
 The policies stand in the order of the path, except in a spend that
 changes a policy: there every later policy that comes back unchanged stands
 in front of the account, from input 0 on, and the account behind them.
 A policy that holds the input before it, as the spend path of a
-recoverable policy does, cannot stand right after a policy that comes
+recovery policy does, cannot stand right after a policy that comes
 back changed, and in front of the account it holds nothing. So a repair
 through a lower level is built: the second level at input 0, the
 account at input 1, the first level at input 2 and the controller at

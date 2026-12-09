@@ -21,7 +21,7 @@ This package holds the framework and no type. Two sibling
 packages hold types, and neither depends on the other:
 [`kaa-sigscheme-ots`](../sigscheme-ots), a controller that
 verifies hash-based one-time signatures, and
-[`kaa-policy-recoverable`](../policy-recoverable), a
+[`kaa-policy-recovery`](../policy-recovery), a
 controller that holds no key and names a spend controller and a recovery
 controller. An account can name the first directly, or name the second
 with the first in its slots.

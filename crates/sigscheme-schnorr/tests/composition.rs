@@ -1,6 +1,6 @@
-//! The Schnorr sigscheme in a slot of a recoverable policy.
+//! The Schnorr sigscheme in a slot of a recovery policy.
 //!
-//! kaa-policy-recoverable is a dev-dependency here. Its controller is
+//! kaa-policy-recovery is a dev-dependency here. Its controller is
 //! a policy: it holds no key, names a spend controller and a recovery
 //! controller, and is spent only beside one of them. Its library hands it
 //! out as a `Policy`, on its spend path or on its recovery path, and this
@@ -9,13 +9,13 @@
 //! own over the same apps.
 //!
 //! The layout is the one this library builds: the account at input 0, the
-//! recoverable policy right after it at input 1, the Schnorr sigscheme
-//! that signs at input 2, the coin at input 3. The recoverable policy's
+//! recovery policy right after it at input 1, the Schnorr sigscheme
+//! that signs at input 2, the coin at input 3. The recovery policy's
 //! spend path holds the input right before it, where the account stands. A
 //! repair through a lower level puts that level in front of the account
 //! instead, as the one-time-signature library does
 //! (`a_repair_through_a_lower_level_passes`). These tests sit in a file of
-//! their own because they depend on the recoverable policy's script.
+//! their own because they depend on the recovery policy's script.
 //!
 //! Every transaction runs in Rusty Kaspa's script engine with covenant
 //! rules on. That is local execution, not acceptance by a node. Every key
@@ -27,19 +27,19 @@ use std::sync::OnceLock;
 
 use common::*;
 use kaa_account::{Account, Coin, Output};
-use kaa_policy_recoverable::{self as recoverable, Recoverable, RecoverableState};
+use kaa_policy_recovery::{self as recovery, Recoverable, RecoverableState};
 use kaa_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
 
 /// Where the Schnorr sigscheme stands behind one policy.
 const AT_SIGNER: usize = 2;
 
-fn recoverable_scripts() -> &'static recoverable::Scripts {
-    static BUILT: OnceLock<recoverable::Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| recoverable::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+fn recovery_scripts() -> &'static recovery::Scripts {
+    static BUILT: OnceLock<recovery::Scripts> = OnceLock::new();
+    BUILT.get_or_init(|| recovery::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recoverable policy and its placeholder, and the Schnorr sigscheme.
+/// recovery policy and its placeholder, and the Schnorr sigscheme.
 struct Kits {
     rec: Kit<'static>,
     schnorr: Kit<'static>,
@@ -47,12 +47,12 @@ struct Kits {
 
 fn kits() -> Kits {
     Kits {
-        rec: recoverable_scripts().kit(framework(), &scripts().apps()).unwrap(),
-        schnorr: scripts().kit(framework(), &recoverable_scripts().apps()).unwrap(),
+        rec: recovery_scripts().kit(framework(), &scripts().apps()).unwrap(),
+        schnorr: scripts().kit(framework(), &recovery_scripts().apps()).unwrap(),
     }
 }
 
-/// An account behind a recoverable policy that names one Schnorr sigscheme
+/// An account behind a recovery policy that names one Schnorr sigscheme
 /// to spend and another to recover. It holds one coin.
 struct Behind {
     kits: Kits,
@@ -78,8 +78,8 @@ fn behind(tag: u8) -> Behind {
 #[test]
 fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // Shows: the Schnorr sigscheme signs a payment from behind a
-    // recoverable policy on its spend path. Every input passes. The
-    // recoverable policy's witness holds nothing of the signature, and the
+    // recovery policy on its spend path. Every input passes. The
+    // recovery policy's witness holds nothing of the signature, and the
     // Schnorr sigscheme comes back at the output of its own index, input 2.
     let scene = behind(0x71);
     let kits = &scene.kits;
@@ -109,7 +109,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     assert_eq!(spender.state, scene.spender.state);
 
     // The recovery key's signature over the same payment opens nothing:
-    // the recoverable policy asks for the spend controller, and that
+    // the recovery policy asks for the spend controller, and that
     // controller refuses another key.
     assert!(plan.assemble(&kits.schnorr, &plan.sign(&kits.schnorr, &key(0x72)).unwrap()).is_err());
 }
@@ -117,7 +117,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
 #[test]
 fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     // Shows: the Schnorr sigscheme named for recovery signs a repair: the
-    // recoverable policy takes its recovery path and comes back naming a
+    // recovery policy takes its recovery path and comes back naming a
     // fresh Schnorr sigscheme for spending. The coin pays the fee and goes
     // back to the account's address. Every input passes. The fresh
     // controller then pays from the same account. The library signs for the
@@ -169,7 +169,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
 #[test]
 fn a_repair_through_a_lower_level_passes() {
     // Shows: a second level repairs the first. The account names a first
-    // recoverable policy, which names a second one for recovery. The second
+    // recovery policy, which names a second one for recovery. The second
     // names this Schnorr sigscheme for spending. Its key signs a repair:
     // the second level takes its spend path and comes back unchanged, the
     // first takes its recovery path and comes back naming a fresh Schnorr

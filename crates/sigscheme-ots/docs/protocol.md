@@ -12,8 +12,8 @@ field by field.
 
 A policy in front of this controller verifies no signature and hashes
 nothing. This package ships no policy. The witnesses and rules of the
-recoverable policy and of the placeholder are in
-[kaa-policy-recoverable's `docs/controller.md`](../../policy-recoverable/docs/controller.md).
+recovery policy and of the placeholder are in
+[kaa-policy-recovery's `docs/controller.md`](../../policy-recovery/docs/controller.md).
 
 `||` is concatenation. A tag of this package is one byte, written as
 its name in capitals: `SPEND` is the byte 0x01. [Tags](#tags) lists
@@ -277,8 +277,8 @@ fixed by the scripts that stand there:
   stands. The fixture of [`tests/path.rs`](../tests/path.rs) asks for
   the output it names among the inputs and puts its successor at the
   output with the index it is spent at, with the same value. For the
-  recoverable policy see
-  [its `docs/controller.md`](../../policy-recoverable/docs/controller.md).
+  recovery policy see
+  [its `docs/controller.md`](../../policy-recovery/docs/controller.md).
 
 ## The order the library uses
 
@@ -309,7 +309,7 @@ back as they were: those stand in front of the account.
 | 2 + n and on | payments and change |
 | then | the token outputs of each transfer, in the same order as the transfers |
 
-The policies in front of the account are for the recoverable policy:
+The policies in front of the account are for the recovery policy:
 on its spend path it holds the input right before it, so it stands at
 input 0 or right after an input that comes back as it was. In a repair
 the policy right after the account comes back changed.
@@ -320,7 +320,7 @@ successor at the output of its own index, and the signing controller
 then stands one input further back for each. Their coins follow the
 account's. No test of this package names one. The other package does
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
-in its [`tests/pairing.rs`](../../policy-recoverable/tests/pairing.rs)).
+in its [`tests/pairing.rs`](../../policy-recovery/tests/pairing.rs)).
 
 The layout of this package's tests, demo and benchmark is the one
 with no policy: the account at input 0, the controller at input 1, the
@@ -367,16 +367,16 @@ about the input it stands at. With the two policies exchanged, the account
 refuses and every other input passes
 (`the_controller_signs_from_behind_two_policies`).
 
-A repair that has the account in it is such a spend, with a recoverable
+A repair that has the account in it is such a spend, with a recovery
 policy on its recovery path among the policies. Such a policy comes back
 under another script, and the library signs for one only when the spend
 says `repair: true`. Its layouts are the
 sibling package's subject: see
-[its `docs/controller.md`](../../policy-recoverable/docs/controller.md),
+[its `docs/controller.md`](../../policy-recovery/docs/controller.md),
 its
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)
 and its
-[`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs).
+[`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs).
 
 ## No bound
 

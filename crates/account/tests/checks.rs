@@ -156,7 +156,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
 
     // The account moves: a policy that holds it is refused, one that does
     // not is laid in. The open type asks nothing, so the scripts accept
-    // this transaction. The spend path of a recoverable policy is the
+    // this transaction. The spend path of a recovery policy is the
     // script that asks, and its tests show the refusal there.
     let (tx, entries) = raw(
         &[Extra::account(&kit, &account, moved.controller), Extra::controller(&controller)],

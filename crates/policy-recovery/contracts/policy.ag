@@ -1,0 +1,88 @@
+// The recovery policy. It holds no key: it names two controllers.
+//
+// An account names one controller and is spent only beside it. This
+// policy does the same thing one level down. It names two further
+// outputs by covenant ID and is spent only beside one of them:
+//
+//   spend      beside the spend controller, which speaks for everyday
+//              transactions. The account and this controller come back
+//              as they were.
+//   recover    beside the recovery controller, which may replace both
+//              names.
+//
+// The witness picks the path, so anybody can pick either. That gives
+// nothing away, because this script authorizes nothing. Whatever is
+// named must itself authenticate everything the transaction does:
+// co-spending shows that an output is there, not that its owner agreed to
+// this transaction.
+//
+// The two are separate outputs so that a transaction carries only the
+// script it uses. An everyday spend reveals the spend controller's
+// script and never the recovery controller's.
+//
+// Either slot takes anything that authenticates a transaction: a
+// sigscheme, the placeholder that refuses (contracts/closed.ag), or
+// another controller of this script, which names the key that speaks for
+// it and a recovery controller of its own.
+// That last case is why this script fixes no input index: two controllers
+// of this script stand in one transaction when the lower one repairs the
+// upper one.
+//
+// Layout enforced here:
+//   the successor stands at the output with the index this controller is
+//   spent at, with the same value
+// The account's own script puts the controller it names at the input right
+// after the account, and the account's successor at the output with the
+// account's index. So an account that names this controller stands right
+// before it, and at most one does in a transaction.
+
+state PolicyState {
+    // The covenant ID of the spend controller.
+    cov_id spend;
+    // The covenant ID of the recovery controller.
+    cov_id recovery;
+}
+
+actor Policy owns PolicyState {
+    entry spend() emits next: Policy {
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(spend.co_spent());
+        // The input right before this one comes back with the script it
+        // had. An account that names this controller stands there, so it
+        // keeps naming this controller: whoever holds the spend key cannot
+        // take the account away from its recovery controller. At input 0
+        // nothing stands before this controller, and no account that names
+        // it can be in the transaction.
+        if (this.activeInputIndex > 0) {
+            require(tx.outputs[this.activeInputIndex - 1].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+        }
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    // `next_spend` and `next_recovery` are the names this controller
+    // holds afterwards. This script does not judge them: whoever opens
+    // this path is trusted with the account. A name that no output
+    // carries closes its path, and zero is such a name: no input counts
+    // as an input of covenant zero. This controller's own ID would open
+    // its path to anybody, because this controller is itself an input
+    // of its own covenant.
+    //
+    // Nothing here restricts the account, so a recovery may also move it
+    // to another controller. A recovery controller that is itself a
+    // controller of this script agrees through its spend path, which
+    // returns the input before it as it was. That input is never the
+    // account of this controller, which stands right before this one, so
+    // such a recovery moves the account in the same transaction.
+    entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        require(recovery.co_spent());
+        require(next.value == self.value);
+        PolicyState updated = { spend: next_spend, recovery: next_recovery };
+        become next <- Policy(updated);
+    }
+}
+
+app KaaPolicyRecovery {
+    actor Policy;
+}

@@ -74,7 +74,7 @@
 //!   signs, and no later key fits that guard: the chain is stuck.
 //! * A stuck chain is stuck for good when the account names this
 //!   controller directly: nothing else can spend the account. An account
-//!   that names a recoverable policy (kaa-policy-recoverable) with this
+//!   that names a recovery policy (kaa-policy-recovery) with this
 //!   controller for its spend path has a second way: whatever that
 //!   controller names for its recovery path replaces this one, and the
 //!   account and its address stay.

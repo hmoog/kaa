@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 712" width="960" height="712" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">Where the one-time-signature sigscheme stands</title>
-  <desc id="d">A coin at the address is spent only beside the account A. The account A names one controller and is spent only beside that controller, which stands right after it. The one-time-signature sigscheme holds the guard of a chain of one-time keys and names nobody. It is spent by one signature of the next key over the whole transaction. It stands in one of two places. Named by the account: the inputs are the account at input 0, the one-time-signature sigscheme right after it at input 1 and the coins from input 2. Its key chain decides everything the account does, also which controller the account names next. There is no recovery path: a stopped chain is the end of the account. Behind a policy: the account names a policy, which holds no key and names this one, for example a recoverable policy of kaa-policy-recoverable. The inputs are the account at input 0, the policy at input 1, the one-time-signature sigscheme at input 2 and the coins from input 3. The controller stands one input further back for each policy. Its signature covers the policies like everything else. What its key chain can do to the account is what the policies allow.</desc>
+  <desc id="d">A coin at the address is spent only beside the account A. The account A names one controller and is spent only beside that controller, which stands right after it. The one-time-signature sigscheme holds the guard of a chain of one-time keys and names nobody. It is spent by one signature of the next key over the whole transaction. It stands in one of two places. Named by the account: the inputs are the account at input 0, the one-time-signature sigscheme right after it at input 1 and the coins from input 2. Its key chain decides everything the account does, also which controller the account names next. There is no recovery path: a stopped chain is the end of the account. Behind a policy: the account names a policy, which holds no key and names this one, for example a recovery policy of kaa-policy-recovery. The inputs are the account at input 0, the policy at input 1, the one-time-signature sigscheme at input 2 and the coins from input 3. The controller stands one input further back for each policy. Its signature covers the policies like everything else. What its key chain can do to the account is what the policies allow.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -63,8 +63,8 @@
   <text x="523" y="425.5" font-size="13" font-weight="600">3  Coin</text>
   <text x="763" y="425.5" font-size="13">more coins follow</text>
   <text x="511" y="460" font-size="13">The account names a policy, which holds no key and names</text>
-  <text x="511" y="482" font-size="13">this one, for example a recoverable policy of</text>
-  <text x="511" y="504" font-size="13">kaa-policy-recoverable.</text>
+  <text x="511" y="482" font-size="13">this one, for example a recovery policy of</text>
+  <text x="511" y="504" font-size="13">kaa-policy-recovery.</text>
   <text x="511" y="526" font-size="13">The controller stands one input further back for each policy.</text>
   <text x="511" y="548" font-size="13">Its signature covers the policies like everything else. What</text>
   <text x="511" y="570" font-size="13">its key chain can do to the account is what the policies allow.</text>
@@ -77,6 +77,6 @@
   <!-- notes -->
   <text x="30" y="622" font-size="13">The controller's script fixes no input. Its successor stands at the output with the index of the controller's own input.</text>
   <text x="30" y="646" font-size="13">In either place one signature covers every input and every output. Nobody can add to the transaction or change it.</text>
-  <text x="30" y="670" font-size="13">The recoverable policy and its recovery path are the subject of kaa-policy-recoverable. Neither library depends on the other.</text>
+  <text x="30" y="670" font-size="13">The recovery policy and its recovery path are the subject of kaa-policy-recovery. Neither library depends on the other.</text>
   <text x="30" y="694" font-size="13">The account ID is the identity. Whoever pays the account sees none of the controllers.</text>
 </svg>

@@ -19,15 +19,15 @@ demo and the benchmark of this package the account names it
 directly.
 
 A policy can stand between the account and this
-one. What a recoverable policy there enforces (a spend path that
+one. What a recovery policy there enforces (a spend path that
 returns the account as it was, a recovery path, chains of levels and
 their repairs) is established in
-[kaa-policy-recoverable](../../policy-recoverable/docs/security.md).
+[kaa-policy-recovery](../../policy-recovery/docs/security.md).
 The tests of the two controllers together, with real keys, are in that
 package:
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)
 and
-[`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs).
+[`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs).
 
 ## What was implemented
 
@@ -78,8 +78,8 @@ key chain can pay out everything the account holds and can point the
 account at another controller. If the chain stops, nothing else spends
 the account. No second key, no delay and no veto exists in any script
 here, and none was reviewed. A recovery path exists only behind a
-recoverable policy, and that is the subject of
-[kaa-policy-recoverable](../../policy-recoverable/README.md).
+recovery policy, and that is the subject of
+[kaa-policy-recovery](../../policy-recovery/README.md).
 
 It rests on openings that no script checks. The account names a
 controller by ID. Nothing on chain says what a named ID is the ID of.
@@ -254,12 +254,12 @@ of the account and of the one-time-signature sigscheme included.
 | The guard must move, and never to zero. | `the_guard_must_move` |
 | The last key installs the head it signs and no other. An earlier key installs only its chain's next guard. Keys sign in chain order. | `the_last_key_installs_the_head_it_signs_and_no_other`, `a_key_before_the_last_installs_only_its_chains_next_guard`, `keys_sign_in_chain_order` |
 
-Behind a recoverable policy a signature does not serve another
-account whose own recoverable policy names the same key chain
+Behind a recovery policy a signature does not serve another
+account whose own recovery policy names the same key chain
 either. That is shown in the other package:
 `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain`
 in its
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs).
 
 ### The key chain decides everything the account does
 
@@ -284,9 +284,9 @@ has no recovery path.
 | The tokens that name the account go with it. After the move the old chain does not move them, and the new controller does. | `tokens_follow_the_account_wherever_the_key_moves_it` in [tests/tokens.rs](../tests/tokens.rs) |
 | A stopped chain is the end of such an account. The transaction that would repair it is built in full: a controller on a fresh key chain stands right after the account and signs for the account to name it. The account refuses, and no other input does. | `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 
-Behind a recoverable policy this is different, and the other
+Behind a recovery policy this is different, and the other
 package shows it with real keys in its
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs).
 The key chain that spends cannot move the account
 (`the_key_chain_that_spends_cannot_move_the_account`). A second key
 chain named for recovery replaces a stopped one
@@ -362,9 +362,9 @@ says so. It has no rule about the account. It is not a shipped type.
 What the key chain can do to an account behind a policy is what the
 policy's script allows. The fixture has no rule about the account, so it
 would allow whatever the key signs. No test here moves an account from
-behind it. A recoverable policy on its spend path returns the
+behind it. A recovery policy on its spend path returns the
 account as it was: see
-[kaa-policy-recoverable](../../policy-recoverable/docs/security.md).
+[kaa-policy-recovery](../../policy-recovery/docs/security.md).
 
 ### What the library can and cannot check about a path
 
@@ -417,7 +417,7 @@ second account too (`Spend::beside`).
 | Property | Test |
 | --- | --- |
 | A spend that does not say it is a repair changes no policy. The refusal names the reason and binds no key. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), with a fixture policy |
-| The plan above is refused as a payment and binds no key. Said to be a repair, it is refused as a policy on no account's way to the signing controller, and binds no key. With the second account named as well, it is signed, and the second account stands behind other names. | `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs) |
+| The plan above is refused as a payment and binds no key. Said to be a repair, it is refused as a policy on no account's way to the signing controller, and binds no key. With the second account named as well, it is signed, and the second account stands behind other names. | `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs) |
 
 What this does not give: with `repair: true` the library signs for
 every changed policy of the path that leads from an account of the spend
@@ -428,14 +428,14 @@ lets a key sign a repair has to read each changed policy and show it.
 | Property | Tests |
 | --- | --- |
 | The library refuses a spend with no path although the account names a policy, a path that starts with a controller the account does not name, the same controller twice, a policy whose output is not of the covenant it claims, and a path in front of a controller the account names itself. With two policies exchanged it refuses as well. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_controller_signs_from_behind_two_policies` in [tests/path.rs](../tests/path.rs) |
-| A policy that says it holds the input before it (`Policy::holds_input_before`, as the spend path of a recoverable policy says) is refused right after an account that moves. The same plan without the flag is signed and passes, because the fixture asks nothing. In a repair the library puts such a policy at input 0, where nothing is asked, and signs. | `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
+| A policy that says it holds the input before it (`Policy::holds_input_before`, as the spend path of a recovery policy says) is refused right after an account that moves. The same plan without the flag is signed and passes, because the fixture asks nothing. In a repair the library puts such a policy at input 0, where nothing is asked, and signs. | `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
 | The account names a policy that names a stranger's controller. The policy says what it asks for, and `Spend::message` refuses: the stranger's controller is not in the spend. The same policy handed over without saying it: `Spend::message` has no objection, `Wallet::authorize` refuses, and the key stays free. A copy of the journal signs that spend through `Wallet::sign` all the same. `Spend::assemble` then refuses to build the transaction, and built by hand the policy is the one input that refuses. Behind a policy that names this controller the journal signs. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
 | Without any path: the library signs only where the account names the controller and each of the two is the live output it claims to be. A controller on the journal's own chain that the account does not name, and an account that names another controller, leave the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 
 The same with a real policy is shown in the other package:
 `a_policy_is_made_only_of_a_controller_that_is_what_it_says` and
 `the_journal_runs_the_whole_path_before_it_binds_a_key` in its
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs).
 
 ### What the library refuses
 
@@ -454,7 +454,7 @@ passed all of it.
 | The library refuses | Tests |
 | --- | --- |
 | A spend whose account or signing controller is not the live output it claims, whose account does not name the first policy or the controller, a policy without its covenant ID, a controller twice, and a coin that is not the account's. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
-| A policy that comes back changed, in a spend that does not say it is a repair. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), and `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs) |
+| A policy that comes back changed, in a spend that does not say it is a repair. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), and `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs) |
 | A policy that asks for a controller the spend does not hold. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
 | A policy that holds the input before it behind an input that changes. | `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
 | A witness index that does not point at the account, and two accounts that name one controller. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
@@ -497,7 +497,7 @@ itself (`which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule`).
 A token moves from behind the fixture policy
 (`a_token_moves_from_behind_a_policy` in
 [tests/path.rs](../tests/path.rs)). No test moves tokens behind a
-recoverable policy or in a repair, here or in the other package.
+recovery policy or in a repair, here or in the other package.
 
 ### There is no bound
 
@@ -547,9 +547,9 @@ cuts a rule of the account as well.
 `the_test_message_is_the_shipped_message` ties the test's own message
 builder to the library's.
 
-The rules of a recoverable policy are removed one by one in its own
+The rules of a recovery policy are removed one by one in its own
 package: see
-[its `docs/security.md`](../../policy-recoverable/docs/security.md).
+[its `docs/security.md`](../../policy-recovery/docs/security.md).
 
 | Rule removed | What then gets through | Test |
 | --- | --- | --- |
@@ -614,10 +614,10 @@ to another controller (`a_key_of_the_chain_can_move_the_account`), and
 a spend from behind policies
 (`the_journal_runs_a_path_before_it_binds_a_key` in
 [tests/path.rs](../tests/path.rs)). A repair with the account in it is
-such a spend, with a recoverable policy's recovery policy in the
+such a spend, with a recovery policy's recovery policy in the
 path and `repair: true`. The other package shows it:
 `the_journal_assembles_a_repair_like_a_payment` in its
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs).
 
 `Wallet::sign` binds the key before any script has run. It takes a
 spend, as `Wallet::authorize` does, and runs every check of the library
@@ -696,8 +696,8 @@ No claim of post-quantum security is made.
 
 - **The framework holds** as documented in kaa-account.
 - **Every policy on a path holds** as its own documents say. An account
-  that names this controller directly has none. For a recoverable
-  policy and its placeholder, see kaa-policy-recoverable.
+  that names this controller directly has none. For a recovery
+  policy and its placeholder, see kaa-policy-recovery.
 - **Every opening was verified**: the account's and the
   one-time-signature sigscheme's (`Account::verify_genesis` in
   kaa-account, `Ots::verify_genesis` here), and that of every
@@ -745,14 +745,14 @@ No claim of post-quantum security is made.
   confirms.** Each passes the script engine: two payments under one
   key here, a payment and a repair in the other package
   (`a_payment_signed_before_a_repair_is_void_after_it` in its
-  [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)).
+  [`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)).
   That an output is spent once is the rule of the UTXO set. No script
   run shows which of the two confirms.
 - **A recovery path.** An account that names this controller directly
-  has none, and this package runs no recoverable policy. What
+  has none, and this package runs no recovery policy. What
   the two enforce together is tested in the other package and
   stated in
-  [its `docs/security.md`](../../policy-recoverable/docs/security.md).
+  [its `docs/security.md`](../../policy-recovery/docs/security.md).
   A controller that limits what a key chain may do does not exist
   there either, and none was reviewed. What was run for recovery
   there is a placeholder, a key chain, and a chain of levels. Each of
@@ -768,7 +768,7 @@ No claim of post-quantum security is made.
   controller. It reads what a policy says its successor names
   (`Policy::names`) only to refuse a name of an account of the spend.
   Nothing here checks what the other names lead to.
-- **Tokens behind a recoverable policy or in a repair.**
+- **Tokens behind a recovery policy or in a repair.**
 - **The binding step.** That one helper signature passes both checks
   only if `m` is the engine's signing hash is an argument, written in
   [The binding step](#the-binding-step), and nobody has reviewed it.
@@ -801,7 +801,7 @@ that print sizes. [measurements.md](measurements.md) has the tables.
 | A payment of one coin to one payee with change | 9,584 bytes, compute mass 14,754, transient mass 38,336. 26 fit in an otherwise empty block, by mass alone. | bench |
 | The one-time-signature sigscheme's script units | 379,168 in that payment, of which the two checks of the helper signature are about 200,000. Between 378,963 and 379,253 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
 | Inputs and outputs per signature | No bound in the script. A spend of 32 inputs and one of 14 outputs pass. The mass limits bound a transaction. | `a_spend_of_more_than_sixteen_inputs_passes`, `a_spend_of_more_than_eight_outputs_passes` |
-| The same payment behind one recoverable policy | 9,979 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs) |
+| The same payment behind one recovery policy | 9,979 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs) |
 | Small reserves | With 1 KAS in each of the two outputs a payment recreates, storage mass sets a relay fee floor of 7,796,600 sompi, and 6 such payments fill a block. | bench |
 | One transaction at a time | A signature names the outpoints of the account and of the one-time-signature sigscheme. The next payment spends the two outputs this one creates. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` in [tests/replay.rs](../tests/replay.rs) |
 | One key per transaction | A transaction that never confirms has used up its key, and the chain stops. For an account that names this controller directly that is the end of the account. | reasoned, not tested on a node. `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) shows what a stopped chain means |

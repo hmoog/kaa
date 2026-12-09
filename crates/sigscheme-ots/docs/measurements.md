@@ -23,9 +23,9 @@ as the program prints it. In every payment it measures, the account
 names the one-time-signature sigscheme directly: the account is input
 0, the controller is input 1, and the coins and the token inputs
 follow. The benchmark measures payments only, and no policy. What a
-recoverable policy between the account and this one costs, and
+recovery policy between the account and this one costs, and
 what a repair costs, is measured in another package: see
-[Behind a recoverable policy](#behind-a-recoverable-policy).
+[Behind a recovery policy](#behind-a-recovery-policy).
 
 The rows for kaspa-ots-chain are that project's own published numbers
 (`docs/receive-vault.md` at commit `1ceab42`), not measured here. Its
@@ -184,21 +184,21 @@ The two helper checks: 51 script bytes, 200,570 script units and 2,051
 compute mass in the payment of one coin. The loop-built commitment
 could not sign the row of 20 inputs.
 
-## Behind a recoverable policy
+## Behind a recovery policy
 
 The benchmark puts nothing between the account and the controller. What
-a recoverable policy there costs, and what a repair by a level
+a recovery policy there costs, and what a repair by a level
 costs, is measured in
-[kaa-policy-recoverable](../../policy-recoverable/README.md):
+[kaa-policy-recovery](../../policy-recovery/README.md):
 `what_a_repair_costs` in its
-[`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs),
+[`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs),
 `what_the_controller_costs` in its
-[`tests/chain.rs`](../../policy-recoverable/tests/chain.rs),
+[`tests/chain.rs`](../../policy-recovery/tests/chain.rs),
 and its
-[`examples/chain.rs`](../../policy-recoverable/examples/chain.rs).
+[`examples/chain.rs`](../../policy-recovery/examples/chain.rs).
 
 Two numbers from there. The payment of one coin to one payee with
-change is 9,979 bytes behind one recoverable policy, with 4 inputs
+change is 9,979 bytes behind one recovery policy, with 4 inputs
 and 5 outputs. That is 395 bytes more than the 9,584 bytes of the same
 payment here.
 
@@ -230,7 +230,7 @@ the controller.
   for that payment. The two checks of the helper signature cost 2,051
   of it. A block still holds 26 such payments by mass alone, as many as
   of the vault's.
-- **A recoverable policy in front adds 395 bytes to that payment.**
+- **A recovery policy in front adds 395 bytes to that payment.**
   It is then 9,979 bytes, 449 more than the vault's (+4.7%). That is
   measured in the other package, and so is what a repair costs.
 - **The controller's script units stay flat.** Each signature check is

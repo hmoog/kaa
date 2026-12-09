@@ -1,0 +1,23 @@
+[package]
+name = "kaa-policy-recovery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Experimental policy for kaa-account: it names a spend controller and a recovery controller and is spent only beside one of them"
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace = true
+argent-runtime.workspace = true
+kaa-account.workspace = true
+kaspa-consensus-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+# A sigscheme with a real signature scheme, for the tests and the example
+# that put one in the slots. The library itself knows no sigscheme.
+kaa-sigscheme-ots.workspace = true
+kaspa-txscript.workspace = true
+kaspa-txscript-errors.workspace = true
+tempfile.workspace = true

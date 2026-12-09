@@ -4,8 +4,8 @@ Usage: make_ots.py <out dir>
 The numbers are the ones `cargo run --release --bin bench` prints. A label
 states a script's rule in words, never the script's contents.
 
-The repair by a chain of recoveries is drawn in make_recoverable.py: its
-subject is the recoverable policy."""
+The repair by a chain of recoveries is drawn in make_recovery.py: its
+subject is the recovery policy."""
 import pathlib, sys
 import svg
 from svg import Fig, INK, MUTED, LINE
@@ -77,8 +77,8 @@ f = Fig("composition", 960, 712, "Where the one-time-signature sigscheme stands"
         "places. Named by the account: the inputs are the account at input 0, the one-time-signature sigscheme right after it at input 1 "
         "and the coins from input 2. Its key chain decides everything the account does, also which controller the account "
         "names next. There is no recovery path: a stopped chain is the end of the account. Behind a policy: the account names "
-        "a policy, which holds no key and names this one, for example a recoverable policy of "
-        "kaa-policy-recoverable. The inputs are the account at input 0, the policy at input 1, the one-time-signature "
+        "a policy, which holds no key and names this one, for example a recovery policy of "
+        "kaa-policy-recovery. The inputs are the account at input 0, the policy at input 1, the one-time-signature "
         "sigscheme at input 2 and the coins from input 3. The controller stands one input further back for each policy. Its "
         "signature covers the policies like everything else. What its key chain can do to the account is what the policies allow.")
 header(f, 30, 34, "Where the one-time-signature sigscheme stands",
@@ -115,8 +115,8 @@ places = [
       ("rosewhite", "One-time-signature sigscheme", "signs the transaction"),
       ("coin", "Coin", "more coins follow")],
      ["The account names a policy, which holds no key and names",
-      "this one, for example a recoverable policy of",
-      "kaa-policy-recoverable.",
+      "this one, for example a recovery policy of",
+      "kaa-policy-recovery.",
       "The controller stands one input further back for each policy.",
       "Its signature covers the policies like everything else. What",
       "its key chain can do to the account is what the policies allow."]),
@@ -138,7 +138,7 @@ f.text(CTRL + 210, 234, "it stands further back", 12, fill=MUTED)
 notes(f, PY + PH + 32, [
     "The controller's script fixes no input. Its successor stands at the output with the index of the controller's own input.",
     "In either place one signature covers every input and every output. Nobody can add to the transaction or change it.",
-    "The recoverable policy and its recovery path are the subject of kaa-policy-recoverable. Neither library depends on the other.",
+    "The recovery policy and its recovery path are the subject of kaa-policy-recovery. Neither library depends on the other.",
     "The account ID is the identity. Whoever pays the account sees none of the controllers.",
 ])
 figs.append(f)

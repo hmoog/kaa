@@ -672,8 +672,8 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // directly belongs to its key chain altogether: the signature covers
     // the account's successor, and nothing else has a say. So a spend can
     // take the account, and the tokens that name it, to another
-    // controller. An account behind a recoverable policy
-    // (`kaa-policy-recoverable`) is different: there no spend moves
+    // controller. An account behind a recovery policy
+    // (`kaa-policy-recovery`) is different: there no spend moves
     // it. Here the transfer above also hands the account to the other
     // controller, and keeps 200 of the tokens for the account.
     let kept = scene.covenant(200);

@@ -1919,7 +1919,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-policy-recoverable"
+name = "kaa-policy-recovery"
 version = "0.1.0"
 dependencies = [
  "argent",
@@ -1960,7 +1960,7 @@ dependencies = [
  "argent",
  "argent-runtime",
  "kaa-account",
- "kaa-policy-recoverable",
+ "kaa-policy-recovery",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
@@ -1978,7 +1978,7 @@ dependencies = [
  "blake3",
  "hex",
  "kaa-account",
- "kaa-policy-recoverable",
+ "kaa-policy-recovery",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",

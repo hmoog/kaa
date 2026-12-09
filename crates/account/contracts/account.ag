@@ -19,7 +19,7 @@
 // The account stands at any input, and the controller it names stands at
 // the input right after it. So several accounts act in one transaction,
 // each beside its own controller, and an account and its controller always
-// stand together: a policy, such as the recoverable policy, finds the
+// stand together: a policy, such as the recovery policy, finds the
 // account it serves at the input right before its own.
 //
 // A spend may write another controller's ID into the account. The account

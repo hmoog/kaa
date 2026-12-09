@@ -7,7 +7,7 @@ verified on their intended network.
 The crate depends on kaa-account, for the framework, and on Argent,
 for the compiler and its runtime. The one-time signature is its own
 copy of kaspa-ots-chain's, in [`ots.rs`](ots.rs). It does not depend on
-kaa-policy-recoverable and knows no policy. A policy
+kaa-policy-recovery and knows no policy. A policy
 reaches it as a `kaa_account::Policy`, which the policy's own crate makes.
 
 The assembly of a transaction is not this crate's code any more. It is
@@ -82,7 +82,7 @@ index the witness will carry points at the account
 `the_library_refuses_a_witness_index_that_does_not_point_at_the_account`
 in [`tests/layouts.rs`](../tests/layouts.rs)). Each policy stands where
 the library says, and a policy that holds the input before it, as the
-spend path of a recoverable policy does, does not stand behind an
+spend path of a recovery policy does, does not stand behind an
 input that changes, such as an account that moves
 (`the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes`
 in [`tests/path.rs`](../tests/path.rs)).
@@ -115,7 +115,7 @@ refuses an account among the inputs that the caller did not name.
 Whoever sets it has to read which policies change and into what
 (`the_library_refuses_what_it_can_see_is_wrong_with_a_path` here, and
 `a_payment_repairs_nothing_on_the_side` in the sibling package's
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)).
 
 ## Payments, moves and repairs are one assembly
 
@@ -130,13 +130,13 @@ What a `Spend` does follows from its fields.
   decides (`a_key_of_the_chain_can_move_the_account` in
   [`tests/wallet_journal.rs`](../tests/wallet_journal.rs), demo step 9).
 - With policies in the path the signer stands behind them. A policy says
-  what its controller holds afterwards. A recoverable policy on its
+  what its controller holds afterwards. A recovery policy on its
   recovery path is such a policy, so a repair that has the account in it
   is the same assembly as a payment with `repair: true`, and the
   journal runs it before it binds a key. That is shown in the sibling
   package
   (`the_journal_assembles_a_repair_like_a_payment` in its
-  [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)).
+  [`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)).
 
 A transaction with no account is no `Spend`. The parts to build one by
 hand are here and in kaa-account: `spend::signing_hash` and

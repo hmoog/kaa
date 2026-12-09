@@ -14,10 +14,10 @@ The framework is documented in
 the interface a controller implements, and it says what a sigscheme and
 a policy are. This controller is a sigscheme.
 
-The recovery path is not documented here. The recoverable policy, a
+The recovery path is not documented here. The recovery policy, a
 policy that can stand in front of this controller, its two slots, chains
 of levels and repairs are documented in
-[kaa-policy-recoverable](../../policy-recoverable/README.md).
+[kaa-policy-recovery](../../policy-recovery/README.md).
 
 ## Figures
 

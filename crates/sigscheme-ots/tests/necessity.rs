@@ -6,7 +6,7 @@
 //! input 0 and the controller stands right after it at input 1. A
 //! controller that holds no key can stand between the two. The rules of
 //! such a one are removed one by one in its own package
-//! (`crates/policy-recoverable/tests/necessity.rs`).
+//! (`crates/policy-recovery/tests/necessity.rs`).
 //!
 //! Every case compiles a copy of the script with one rule removed, then runs
 //! one concrete transaction against both. The shipped script must refuse it

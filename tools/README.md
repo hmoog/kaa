@@ -12,7 +12,7 @@ Every figure under a `docs/images/` folder is written by a generator in
 | --- | --- |
 | `figures/make_account.py` | [`crates/account/docs/images/`](../crates/account/docs/images) |
 | `figures/make_ots.py` | [`crates/sigscheme-ots/docs/images/`](../crates/sigscheme-ots/docs/images) |
-| `figures/make_recoverable.py` | [`crates/policy-recoverable/docs/images/`](../crates/policy-recoverable/docs/images) |
+| `figures/make_recovery.py` | [`crates/policy-recovery/docs/images/`](../crates/policy-recovery/docs/images) |
 | `figures/make_schnorr.py` | [`crates/sigscheme-schnorr/docs/images/`](../crates/sigscheme-schnorr/docs/images) |
 | `figures/make_masked_schnorr.py` | [`crates/sigscheme-schnorr-masked/docs/images/`](../crates/sigscheme-schnorr-masked/docs/images) |
 

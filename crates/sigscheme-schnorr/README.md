@@ -10,7 +10,7 @@ controller holds afterwards: the same key or another.
 It is a sigscheme: it names no other controller and decides by itself,
 by checking a signature. An account names it directly, and then its key
 decides everything the account does. Or a policy stands in front of it,
-such as a [recoverable policy](../policy-recoverable/README.md). This crate
+such as a [recovery policy](../policy-recovery/README.md). This crate
 knows no policy.
 
 > **Status: experimental research code.** It is not audited and it is
@@ -79,7 +79,7 @@ other input passes.
   [security.md](docs/security.md#each-rule-is-necessary) says why they
   are kept (`necessity.rs`).
 - The controller signs a payment as the spend controller behind a
-  recoverable policy, a repair as its recovery controller, and a
+  recovery policy, a repair as its recovery controller, and a
   repair through a lower level as the spend controller of the second
   level (`composition.rs`).
 - One signature moves KCC-20 tokens of the account beside a payment in
@@ -116,7 +116,7 @@ point the account at another controller. A lost key, or a next key that
 nobody can sign for, is the end of an account that names this
 controller directly. The public key stands in the controller's script,
 so every spend shows it. A recovery path exists only
-behind a policy such as a recoverable policy.
+behind a policy such as a recovery policy.
 [security.md](docs/security.md#what-this-controller-does-not-protect-against)
 has the list.
 
@@ -143,7 +143,7 @@ funding. Nothing is submitted anywhere.
 | --- | --- |
 | [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`. Its generated Silverscript is `generated/SigScheme.sil`. |
 | [`src/`](src/README.md) | The Rust crate: the script, its output and its opening, a deterministic signature, and what the controller adds to kaa-account's spend builder. |
-| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, the controller in the slots of a recoverable policy, and tokens. |
+| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, the controller in the slots of a recovery policy, and tokens. |
 | [`docs/`](docs/README.md) | The exact protocol, the security properties and the measurements. |
 
 ## Related packages
@@ -152,4 +152,4 @@ funding. Nothing is submitted anywhere.
 | --- | --- |
 | [kaa-account](../account) | The framework: the account and the address. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what a sigscheme and a policy are. |
 | [kaa-sigscheme-ots](../sigscheme-ots/README.md) | The one-time-signature sigscheme, whose key signs once. Its tests check the same signing hash in more ways. |
-| [kaa-policy-recoverable](../policy-recoverable/README.md) | The recoverable policy: a policy with a recovery path. This crate does not depend on it. The composition tests here take it as a dev-dependency. |
+| [kaa-policy-recovery](../policy-recovery/README.md) | The recovery policy: a policy with a recovery path. This crate does not depend on it. The composition tests here take it as a dev-dependency. |

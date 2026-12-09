@@ -10,7 +10,7 @@ synthetic. Nothing is submitted anywhere.
 cargo test                                  # everything
 cargo test --test adversarial               # one file
 cargo test --test measure -- --nocapture    # prints the numbers of docs/measurements.md
-cargo test --test composition -- --nocapture   # prints the sizes behind a recoverable policy
+cargo test --test composition -- --nocapture   # prints the sizes behind a recovery policy
 KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/generated/
 ```
 
@@ -29,7 +29,7 @@ and the assertions that say which inputs refuse.
 | [`necessity.rs`](necessity.rs) | 6 | Each `require` of the contract removed in a compiled copy. |
 | [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript, the size, the opcodes, the sources and the tag. Runs no transaction. |
 | [`measure.rs`](measure.rs) | 1 | The benchmark's reference payment. |
-| [`composition.rs`](composition.rs) | 3 | The controller behind a recoverable policy of kaa-policy-recoverable, a dev-dependency, and a repair through a lower level. |
+| [`composition.rs`](composition.rs) | 3 | The controller behind a recovery policy of kaa-policy-recovery, a dev-dependency, and a repair through a lower level. |
 | [`tokens.rs`](tokens.rs) | 1 | KCC-20 tokens of the account moved under one signature. |
 
 ## `spend.rs`
@@ -112,19 +112,19 @@ lists rule, test and what gets through.
 
 ## `composition.rs`
 
-The account at input 0, a recoverable policy right after it at
+The account at input 0, a recovery policy right after it at
 input 1 on the path, this controller at input 2, the coin at
 input 3, except in the repair through a lower level, which puts the
-second level in front of the account. The recoverable policy's
+second level in front of the account. The recovery policy's
 spend path holds the input right before it, where the account stands.
 These tests depend on that script, which is why they sit in a file of
 their own.
 
 | Test | Shows |
 | --- | --- |
-| `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recoverable policy come back as they were, and this controller holds the next commitment. A payment in which the account names another controller is refused by the library with a reason, and, signed by the key all the same, by the recoverable policy alone. |
-| `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | A repair passes that installs a fresh spend controller, another masked Schnorr sigscheme, which then pays. The library signs the repair only in a spend that says it is one. It refuses to sign the same payment for the spend controller that was replaced, because the policy asks for the fresh one, and built by hand the recoverable policy alone refuses it. |
-| `a_repair_through_a_lower_level_passes` | A second recoverable policy, on its spend path in front of the account at input 0, repairs the first, which comes back naming a fresh spend controller. This controller's key signs at input 3, and every input passes. The fresh controller then pays. |
+| `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recovery policy come back as they were, and this controller holds the next commitment. A payment in which the account names another controller is refused by the library with a reason, and, signed by the key all the same, by the recovery policy alone. |
+| `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | A repair passes that installs a fresh spend controller, another masked Schnorr sigscheme, which then pays. The library signs the repair only in a spend that says it is one. It refuses to sign the same payment for the spend controller that was replaced, because the policy asks for the fresh one, and built by hand the recovery policy alone refuses it. |
+| `a_repair_through_a_lower_level_passes` | A second recovery policy, on its spend path in front of the account at input 0, repairs the first, which comes back naming a fresh spend controller. This controller's key signs at input 3, and every input passes. The fresh controller then pays. |
 
 ## `tokens.rs`
 

@@ -592,7 +592,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     // goes, `next_controller`, and `authorize` signs a move like any other
     // spend.
     //
-    // Behind a recoverable policy (kaa-policy-recoverable) that is not so:
+    // Behind a recovery policy (kaa-policy-recovery) that is not so:
     // its spend path returns the account as it was, and no key of the chain
     // moves the account. That package tests it.
     let (fixture, kit, account, signer, stays, _) = funded(3);
@@ -1112,7 +1112,7 @@ fn a_stuck_chain_stays_stuck() {
     // the coin. The account refuses: it asks for the controller it names at
     // the input right after it.
     //
-    // An account that names a recoverable policy (kaa-policy-recoverable)
+    // An account that names a recovery policy (kaa-policy-recovery)
     // with this controller for its spend path has a second way. That
     // package tests it.
     const FRESH: Word = [0xa8; 32];

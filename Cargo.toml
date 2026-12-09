@@ -8,7 +8,7 @@
 # members of this workspace. Argent is a path dependency.
 [workspace]
 resolver = "3"
-members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recoverable", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
+members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recovery", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
 exclude = ["upstream"]
 
 [workspace.package]
@@ -20,7 +20,7 @@ publish = false
 [workspace.dependencies]
 kaa-account = { path = "crates/account" }
 kaa-sigscheme-ots = { path = "crates/sigscheme-ots" }
-kaa-policy-recoverable = { path = "crates/policy-recoverable" }
+kaa-policy-recovery = { path = "crates/policy-recovery" }
 
 argent = { path = "upstream/argent" }
 argent-runtime = { path = "upstream/argent/crates/argent-runtime" }

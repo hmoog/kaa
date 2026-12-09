@@ -78,23 +78,23 @@ The same test prints the two openings it makes, each with a reserve of
 The opening of the controller holds the hash of the script, so its size
 does not depend on the script's.
 
-## Behind a recoverable policy
+## Behind a recovery policy
 
 Two of the tests of [`tests/composition.rs`](../tests/composition.rs)
 print what they run. The repair through a lower level,
 `a_repair_through_a_lower_level_passes`, prints nothing and is not
-measured. The account is input 0, the recoverable policy
-of kaa-policy-recoverable is input 1, the masked Schnorr sigscheme
+measured. The account is input 0, the recovery policy
+of kaa-policy-recovery is input 1, the masked Schnorr sigscheme
 input 2 and the coin input 3. The amounts are those of the tests, not
 of the reference payment: reserves of 2 KAS, a coin of 10 KAS and a
 fee of 0.05 KAS. So only bytes and script units are given here.
 
 | Transaction | Inputs | Outputs | Estimated tx bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
-| A payment through the recoverable policy's spend path, `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | 4 | 5 | 1,500 | 1,582, 742, 101,953, 192 |
+| A payment through the recovery policy's spend path, `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | 4 | 5 | 1,500 | 1,582, 742, 101,953, 192 |
 | A repair through its recovery path, `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | 4 | 4 | 1,514 | 1,582, 2,070, 101,953, 192 |
 
-The recoverable policy's spend path holds the input right before
+The recovery policy's spend path holds the input right before
 it, where the account stands. These numbers are what the script at
 this commit gives.
 

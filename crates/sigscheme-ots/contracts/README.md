@@ -24,9 +24,9 @@ the controller is spent at
 [`tests/necessity.rs`](../tests/necessity.rs)). So an account can name
 it directly, and a policy can stand in front of it.
 
-No policy is here. The recoverable policy and the placeholder,
+No policy is here. The recovery policy and the placeholder,
 `policy.ag` and `closed.ag`, are in
-[kaa-policy-recoverable](../../policy-recoverable/README.md).
+[kaa-policy-recovery](../../policy-recovery/README.md).
 The other Argent sources of this package are test fixtures:
 [`tests/contracts/pass.ag`](../tests/contracts/pass.ag), the policy of
 [`tests/path.rs`](../tests/path.rs), and

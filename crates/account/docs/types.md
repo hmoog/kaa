@@ -7,7 +7,7 @@ may rely on, what it owes, and how to build and test one with this crate.
 Two worked examples are sibling packages:
 [`kaa-sigscheme-ots`](../../sigscheme-ots), a sigscheme that
 verifies hash-based one-time signatures, and
-[`kaa-policy-recoverable`](../../policy-recoverable), a
+[`kaa-policy-recovery`](../../policy-recovery), a
 policy that holds no key and names two further controllers. Neither
 depends on the other.
 [Controllers: sigschemes and policies](#controllers-sigschemes-and-policies)
@@ -237,9 +237,9 @@ path. A controller is of one of two kinds:
 
 Every path of names ends in a controller that names nothing: a
 sigscheme, or a policy that names nothing, such as the placeholder of
-kaa-policy-recoverable, which refuses every transaction
+kaa-policy-recovery, which refuses every transaction
 (`the_placeholder_is_one_output_and_refuses_to_be_spent` in
-kaa-policy-recoverable).
+kaa-policy-recovery).
 
 Write the two as separate types and neither needs to know the other.
 The sigscheme signs the whole transaction, so it covers every policy
@@ -261,7 +261,7 @@ policy's witness holds no signature, so it is known before anything is
 signed. The crate of a policy makes its `Policy`, and the builder lays out the
 account and the policies in the transaction the sigscheme signs: the first
 policy right after the account, as the account asks, and the others where
-their own rules let them stand. A policy of kaa-policy-recoverable on
+their own rules let them stand. A policy of kaa-policy-recovery on
 its spend path holds the input right before it, so the builder puts
 such a policy at input 0, in front of the account, or right after an
 input that comes back as it was. It refuses a spend that would leave
@@ -275,7 +275,7 @@ successor names (`Policy::names`). The builder follows each policy to the
 one it asks for. It refuses a policy that asks for a controller the spend
 does not hold
 (`another_key_chain_does_not_open_the_spend_path` in
-kaa-policy-recoverable), a policy that no account of the spend leads
+kaa-policy-recovery), a policy that no account of the spend leads
 through to the signing controller
 (`a_payment_repairs_nothing_on_the_side`), and two policies that ask for
 each other (`a_way_that_goes_round_in_a_circle_is_refused`). What a policy
@@ -300,7 +300,7 @@ account that names no policy of the path or a policy another account
 names
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
 and `a_further_account_is_signed_for_only_as_the_spend_names_it` in
-kaa-policy-recoverable).
+kaa-policy-recovery).
 
 The library checks a layout before anything is signed, and gives a
 reason where a script would only fail. `Account::check_paired` takes a finished
@@ -349,7 +349,7 @@ It costs one input and one output per level: 398 bytes of every
 transaction for the fixture in
 [`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
 [`tests/router.rs`](../tests/router.rs).
-[`kaa-policy-recoverable`](../../policy-recoverable)
+[`kaa-policy-recovery`](../../policy-recovery)
 ships this pattern as a type of its own, with a spend path and a
 recovery path. Its script fixes no input index, so controllers of it
 nest. On its spend path it holds the input right before it, where the
@@ -373,7 +373,7 @@ Three things to get right:
   while the account stood elsewhere let the key behind it move the
   account away from the policy
   (`in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`
-  in kaa-policy-recoverable).
+  in kaa-policy-recovery).
 - **Verify every opening.** An account ID leads to a controller, and that
   one to further IDs. Nothing on chain checks what a named ID is the ID
   of. Whoever relies on the account verifies each opening, down to the
@@ -382,15 +382,15 @@ Three things to get right:
 ## A wrong name is not caught
 
 A name is a covenant ID held in a state: the controller an account
-names, the two outputs a recoverable policy names, the account a
+names, the two outputs a recovery policy names, the account a
 coin names. No shipped script checks that a name is right. Every 32
 bytes are a possible covenant ID, and a wrong one looks like a right
 one, so a list of wrong names would never be complete. The account's own ID freezes the account, because the account
 never stands right after itself
-(`an_account_that_names_itself_is_frozen`). A recoverable policy's
+(`an_account_that_names_itself_is_frozen`). A recovery policy's
 own ID in one of its slots opens that path to anybody
 (`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
-in kaa-policy-recoverable). A wrong name is the mistake of whoever
+in kaa-policy-recovery). A wrong name is the mistake of whoever
 already holds the authority to write it. They catch it by verifying the
 opening behind a name before they write it (rule 3 above).
 
@@ -407,7 +407,7 @@ kaa-sigscheme-ots). Where a script asks for a name at any input, with
 `co_spent()`, zero is a dead name like any other: no input counts as an
 input of covenant zero, so a path that names zero never opens
 (`a_path_that_names_zero_opens_for_nothing` in
-kaa-policy-recoverable). The fixture in
+kaa-policy-recovery). The fixture in
 [`tests/contracts/router.ag`](../tests/contracts/router.ag) asks for its
 names in the same way and does not refuse zero either. A recovery that
 installs zero passes, and the path that names it does not open again
@@ -433,20 +433,20 @@ Of names, the libraries refuse:
 - A coin of account ID zero: `Kit::address_script` and everything
   derived from it refuse it
   (`the_receive_address_depends_on_the_account_id_alone`).
-- A recoverable policy that names zero, one output in both slots,
+- A recovery policy that names zero, one output in both slots,
   or itself: its library opens none, takes no opening of one, and makes
   no recovery policy that installs one
   (`a_path_that_names_zero_opens_for_nothing`,
   `one_output_in_both_slots_opens_both_paths`,
   `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
   and `a_policy_is_made_only_of_a_controller_that_is_what_it_says` in
-  kaa-policy-recoverable).
+  kaa-policy-recovery).
 - In the spend builder, an account that comes back naming another
   account of the spend, and a policy that comes back changed naming one,
   as far as the policy's library says what it names
   (`a_further_account_is_signed_for_only_as_the_spend_names_it` and
   `a_repair_that_names_an_account_of_the_spend_is_refused` in
-  kaa-policy-recoverable).
+  kaa-policy-recovery).
 
 What a name leads to outside the spend is not known to a library. A
 name that is the ID of some other output, or of nothing, passes all of
@@ -479,7 +479,7 @@ Each is a mistake a type can make, not one the framework can prevent.
   the account's index is the real one. A copy of the account without that
   rule lets a policy that holds the input before it be shown such a decoy
   (`without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy`
-  in kaa-policy-recoverable).
+  in kaa-policy-recovery).
 
 ## Building a type with this crate
 

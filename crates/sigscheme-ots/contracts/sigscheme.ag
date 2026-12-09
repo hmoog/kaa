@@ -10,8 +10,8 @@
 // It is a sigscheme: it names no other controller and does not know who
 // names it. An account can name it directly, and then it stands at the
 // input right after the account and signs everything the account does. Or
-// a policy can name it, such as the recoverable policy
-// (kaa-policy-recoverable) for its spend path or its recovery path, and
+// a policy can name it, such as the recovery policy
+// (kaa-policy-recovery) for its spend path or its recovery path, and
 // then it stands behind that one. Whoever names it checks no
 // signature. It asks for this output among the inputs and leaves the rest
 // to this script. So this script owes what kaa-account's docs/types.md

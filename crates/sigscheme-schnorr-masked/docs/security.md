@@ -168,30 +168,30 @@ beside it refuses
 in [tests/spend.rs](../tests/spend.rs)). Only the key holder can make
 such a transaction. The library's `Spend` does not build one.
 
-Behind a recoverable policy of kaa-policy-recoverable the
+Behind a recovery policy of kaa-policy-recovery the
 controller stands at input 2, and its signature covers the policy at
 input 1 like every other input. A payment passes. When the key signs a
 payment in which the account comes back naming another controller, the
 library refuses to sign it and says why, and built by hand the
-recoverable policy refuses it and no other input does
+recovery policy refuses it and no other input does
 (`as_the_spend_controller_of_a_recoverable_controller_a_payment_passes`
 in [tests/composition.rs](../tests/composition.rs)). As the recovery
 controller its key signs a repair that names a fresh spend controller,
 which then pays. The library refuses to sign for the spend controller
-it replaced, because the recoverable policy's `Policy` asks for the
-fresh one, and built by hand the recoverable policy refuses it
+it replaced, because the recovery policy's `Policy` asks for the
+fresh one, and built by hand the recovery policy refuses it
 (`as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes`
 in [tests/composition.rs](../tests/composition.rs)). A second level
 repairs the first: this controller's key, as the spend controller of a
-second recoverable policy, signs a repair in which the second level
+second recovery policy, signs a repair in which the second level
 takes its spend path and the first its recovery path. The library puts
 the second level in front of the account, at input 0, the account at
 input 1, the first level at input 2 and the controller at input 3, and
 every input passes
 (`a_repair_through_a_lower_level_passes` in
-[tests/composition.rs](../tests/composition.rs)). What a recoverable
+[tests/composition.rs](../tests/composition.rs)). What a recovery
 policy enforces is established in
-[its own documents](../../policy-recoverable/docs/security.md).
+[its own documents](../../policy-recovery/docs/security.md).
 
 ### Tokens
 
@@ -355,7 +355,7 @@ and an output that continues a lineage or that nobody can spend.
   are tried in kaa-sigscheme-ots's tests, not here for this
   controller. A token input or output is covered by the signing hash
   like any other, which is an argument.
-- **Behind a recoverable policy**, one payment and one repair with
+- **Behind a recovery policy**, one payment and one repair with
   the account at input 0, and one repair through a lower level, were
   run. Longer chains were not.
 - **Any independent review** of the script or the library.

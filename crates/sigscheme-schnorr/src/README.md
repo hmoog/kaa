@@ -105,11 +105,11 @@ No policy's crate depends on this one, and this one depends on none.
 Whoever composes them takes both libraries and builds a kit of each over
 the same apps, as
 [`tests/composition.rs`](../tests/composition.rs) does with
-kaa-policy-recoverable:
+kaa-policy-recovery:
 
 ```rust
-let rec = recoverable_scripts.kit(&framework, &schnorr_scripts.apps())?;
-let schnorr = schnorr_scripts.kit(&framework, &recoverable_scripts.apps())?;
+let rec = recovery_scripts.kit(&framework, &schnorr_scripts.apps())?;
+let schnorr = schnorr_scripts.kit(&framework, &recovery_scripts.apps())?;
 
 let payment = account.spend(signer, next).path(vec![controller.spend_policy(&rec)?]);
 let repair = account.spend(signer, next).path(vec![controller.recovery_policy(&rec, &names)?]).repair(true);
@@ -119,7 +119,7 @@ The builder lays the policies out as the one-time-signature library always
 did: in a spend that changes a policy, every later policy that comes back
 unchanged stands in front of the account. So a repair through a lower
 level is built: its key, as the spend controller of a second
-recoverable policy, repairs the first
+recovery policy, repairs the first
 (`a_repair_through_a_lower_level_passes`).
 
 ## Tokens

@@ -99,7 +99,7 @@ and its signature is an elliptic-curve signature. See [security.md](security.md#
   not change with the number of inputs and outputs. That each further
   input and output adds bytes and mass as in the one-time-signature
   sigscheme's table is expected and not measured.
-- A payment behind a recoverable policy, a repair, and a repair
+- A payment behind a recovery policy, a repair, and a repair
   through a lower level. The composition tests run all three and
   measure none.
 - Token transfers. `one_signature_moves_kas_and_tokens` runs one and

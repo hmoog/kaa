@@ -136,18 +136,18 @@ output of its own index.
 
 ### Composition
 
-kaa-policy-recoverable is a dev-dependency of the tests, not of the
+kaa-policy-recovery is a dev-dependency of the tests, not of the
 library. Its controller is a policy on the path, made by its own library.
 
 | Property | Tests in `composition.rs` |
 | --- | --- |
-| As the spend controller behind a recoverable policy, the Schnorr sigscheme signs a payment at input 2, and every input passes. The recoverable policy's witness holds nothing of the signature. A signature by the key named for recovery is refused when the library assembles the payment. | `a_payment_passes_with_the_controller_as_the_spend_controller` |
-| As the recovery controller, it signs a repair: the recoverable policy takes its recovery path and comes back naming a fresh Schnorr sigscheme for spending, and every input passes. The fresh controller then pays from the same account. The library signs for the changed policy only in a spend that says it is a repair. | `a_repair_passes_with_the_controller_as_the_recovery_controller` |
-| A second level repairs the first: its key, as the spend controller of a second recoverable policy, signs a repair in which the second level takes its spend path and the first its recovery path. The library puts the second level in front of the account, at input 0, the account at input 1, the first level at input 2 and the Schnorr sigscheme at input 3. Every input passes, and the fresh controller the first level now names pays from the same account. | `a_repair_through_a_lower_level_passes` |
+| As the spend controller behind a recovery policy, the Schnorr sigscheme signs a payment at input 2, and every input passes. The recovery policy's witness holds nothing of the signature. A signature by the key named for recovery is refused when the library assembles the payment. | `a_payment_passes_with_the_controller_as_the_spend_controller` |
+| As the recovery controller, it signs a repair: the recovery policy takes its recovery path and comes back naming a fresh Schnorr sigscheme for spending, and every input passes. The fresh controller then pays from the same account. The library signs for the changed policy only in a spend that says it is a repair. | `a_repair_passes_with_the_controller_as_the_recovery_controller` |
+| A second level repairs the first: its key, as the spend controller of a second recovery policy, signs a repair in which the second level takes its spend path and the first its recovery path. The library puts the second level in front of the account, at input 0, the account at input 1, the first level at input 2 and the Schnorr sigscheme at input 3. Every input passes, and the fresh controller the first level now names pays from the same account. | `a_repair_through_a_lower_level_passes` |
 
-What a recoverable policy enforces on each of its paths is its own
+What a recovery policy enforces on each of its paths is its own
 package's subject: see
-[kaa-policy-recoverable](../../policy-recoverable/docs/security.md). The
+[kaa-policy-recovery](../../policy-recovery/docs/security.md). The
 first two tests have the account at input 0. The layout of the third is
 the one kaa-account's spend builder gives every signing library.
 
@@ -299,12 +299,12 @@ address stay.
 
 Whoever holds the key therefore holds the account. A thief with the key
 takes the account for good, and no script here lets anybody take it
-back. A lost key is the end of the account. Behind a recoverable
+back. A lost key is the end of the account. Behind a recovery
 policy this is different: the controller named for recovery can
 replace the spend controller
 (`a_repair_passes_with_the_controller_as_the_recovery_controller`), and
 it is a master key in turn (see
-[kaa-policy-recoverable](../../policy-recoverable/docs/security.md)).
+[kaa-policy-recovery](../../policy-recovery/docs/security.md)).
 
 Replacing the key in a spend is the owner's choice and is not
 enforced. A secret key that leaked stays good until a spend replaces
@@ -359,9 +359,9 @@ it.
   every output, a token's included, so a signature binds them. That is
   an argument from what the hash covers.
 - **The composition beyond three tests.** One payment behind a
-  recoverable policy, one repair by this controller named for
+  recovery policy, one repair by this controller named for
   recovery, and one repair through a lower level. A chain of more
-  levels, a repair without the account and a recoverable policy in
+  levels, a repair without the account and a recovery policy in
   front of this one with real keys at every level are not run here.
 - **Several accounts or several controllers in one transaction** beyond
   the cases above.

@@ -126,15 +126,15 @@ network.
 ## Together with a policy
 
 The crate knows no policy. A policy, such as a
-recoverable policy of
-[kaa-policy-recoverable](../../policy-recoverable/README.md), is handed to
+recovery policy of
+[kaa-policy-recovery](../../policy-recovery/README.md), is handed to
 `Spend` as a kaa-account `Policy` that its own crate makes. Each library
 builds a kit of its own over the same apps, as
 [`tests/composition.rs`](../tests/composition.rs) does:
 
 ```rust
-let masked = scripts.kit(&framework, &recoverable_scripts.apps())?;   // this library's kit
-let rec = recoverable_scripts.kit(&framework, &scripts.apps())?;      // the recoverable library's kit
+let masked = scripts.kit(&framework, &recovery_scripts.apps())?;   // this library's kit
+let rec = recovery_scripts.kit(&framework, &scripts.apps())?;      // the recovery policy's kit
 let path = vec![controller.spend_policy(&rec)?];                      // a payment through it
 ```
 
@@ -146,7 +146,7 @@ The builder lays the policies out as the one-time-signature library always
 did: in a spend that changes a policy, every later policy that comes back
 unchanged stands in front of the account. So a repair through a lower
 level is built: this controller's key, as the spend controller of a
-second recoverable policy, repairs the first
+second recovery policy, repairs the first
 (`a_repair_through_a_lower_level_passes` in
 [`tests/composition.rs`](../tests/composition.rs)).
 

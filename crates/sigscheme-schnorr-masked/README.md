@@ -12,7 +12,7 @@ every input and every output of the transaction.
 It is a sigscheme: it names no other controller and decides by itself,
 by checking a signature. An account names it directly, and then its key
 decides everything the account does. Or a policy stands in front of it,
-such as a [recoverable policy](../policy-recoverable/README.md). This
+such as a [recovery policy](../policy-recovery/README.md). This
 package ships no policy, and its crate knows none.
 
 > **Status: experimental research code.** It is not audited and it is
@@ -121,7 +121,7 @@ command that prints it.
   input further back for each policy, and the signing hash covers each
   policy's input and output as it covers every other.
   [`tests/composition.rs`](tests/composition.rs) runs it behind one
-  recoverable policy of kaa-policy-recoverable, as its spend
+  recovery policy of kaa-policy-recovery, as its spend
   controller
   (`as_the_spend_controller_of_a_recoverable_controller_a_payment_passes`)
   and as its recovery controller
@@ -167,7 +167,7 @@ why they are kept.
 This package is one of the kaa workspace. The
 [root README](../../README.md) says how to get the upstream submodules
 and lists the pinned versions.
-`kaa-policy-recoverable` is a dev-dependency, for
+`kaa-policy-recovery` is a dev-dependency, for
 [`tests/composition.rs`](tests/composition.rs) only.
 
 From this folder:
@@ -196,7 +196,7 @@ Shown by the tests, in Rusty Kaspa's script engine:
 - Rules 1, 2 and 3 of the script each stop a transaction that gets
   through without them ([`tests/necessity.rs`](tests/necessity.rs)).
 - The controller works as the spend and as the recovery controller of
-  a recoverable policy, and as the spend controller of a second
+  a recovery policy, and as the spend controller of a second
   level that repairs the first
   ([`tests/composition.rs`](tests/composition.rs)).
 - One signature moves KCC-20 tokens beside KAS

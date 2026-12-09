@@ -32,7 +32,7 @@ folder: `kaa-account` is `crates/account/`, and `kaa-sigscheme-ots` is
 | [`crates/sigscheme-ots/`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | A sigscheme that verifies hash-based one-time signatures, with a copy of kaspa-ots-chain's signature scheme under tags of its own. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
 | [`crates/sigscheme-schnorr/`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | A sigscheme that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`crates/sigscheme-schnorr-masked/`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | A sigscheme that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
-| [`crates/policy-recoverable/`](crates/policy-recoverable/README.md) | `kaa-policy-recoverable` | A policy. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
+| [`crates/policy-recovery/`](crates/policy-recovery/README.md) | `kaa-policy-recovery` | A policy. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
 | `upstream/` | none | Argent, the compiler and runtime, and the KCC-20 reference token, as git submodules at pinned commits. Nothing in them is changed. |
 | [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
@@ -50,7 +50,7 @@ A controller is of one of two kinds
   sigscheme and the masked Schnorr sigscheme are the three of this
   workspace.
 - A **policy** names other controllers and checks no signature. It asks
-  for the output it names among the inputs. The recoverable policy is
+  for the output it names among the inputs. The recovery policy is
   one. A policy that wants a signature names a sigscheme.
 
 An account names a sigscheme directly, or it names a policy that leads to
@@ -58,14 +58,14 @@ one.
 
 ![Where the one-time-signature sigscheme stands: right after the account when the account names it, or one input further back for each policy between the account and it.](crates/sigscheme-ots/docs/images/composition.svg)
 
-A recoverable policy has two slots. On its spend path it asks for
+A recovery policy has two slots. On its spend path it asks for
 the output it names for spending and returns the account as it was. On
 its recovery path it asks for the output it names for recovery and comes
 back holding two new names. What it names for recovery can be another
-recoverable policy, so a stopped key chain is repaired from the
+recovery policy, so a stopped key chain is repaired from the
 level below.
 
-![Three levels of recoverable policies and the inputs of the two repairs the walkthrough runs.](crates/policy-recoverable/docs/images/repair.svg)
+![Three levels of recovery policies and the inputs of the two repairs the walkthrough runs.](crates/policy-recovery/docs/images/repair.svg)
 
 ## Get it and build it
 
@@ -84,12 +84,12 @@ From the root:
 cargo test --workspace                                # 348 tests
 cargo run -p kaa-sigscheme-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-sigscheme-ots --bin bench           # the tables of crates/sigscheme-ots/docs/measurements.md
-cargo run -p kaa-policy-recoverable --example chain   # three levels, two repairs
+cargo run -p kaa-policy-recovery --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 55 tests
 in `crates/account/`, 124 in `crates/sigscheme-ots/`, 82 in
-`crates/policy-recoverable/`, 42 in `crates/sigscheme-schnorr/` and 45 in
+`crates/policy-recovery/`, 42 in `crates/sigscheme-schnorr/` and 45 in
 `crates/sigscheme-schnorr-masked/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
@@ -134,7 +134,7 @@ from size alone: see
 | Transaction | Bytes |
 | --- | ---: |
 | A payment of one coin, the one-time-signature sigscheme named by the account | 9,584 |
-| The same payment behind one recoverable policy | 9,979 |
+| The same payment behind one recovery policy | 9,979 |
 | The same payment from kaspa-ots-chain's vault, for comparison | 9,530 |
 | A payment of one coin, the Schnorr sigscheme named by the account | 1,041 |
 | A payment of one coin, the masked Schnorr sigscheme named by the account | 1,105 |
@@ -147,7 +147,7 @@ Schnorr payments are asserted by `what_the_reference_payment_costs` in
 and in
 [crates/sigscheme-schnorr-masked/tests/measure.rs](crates/sigscheme-schnorr-masked/tests/measure.rs).
 The others are asserted by `what_a_repair_costs` in
-[crates/policy-recoverable/tests/signed_chain.rs](crates/policy-recoverable/tests/signed_chain.rs).
+[crates/policy-recovery/tests/signed_chain.rs](crates/policy-recovery/tests/signed_chain.rs).
 
 ## Limits
 
@@ -168,7 +168,7 @@ Each package states its own in full. The ones that matter first:
   from what it is handed. The key chain of every lower level of
   recovery is one as well: it repairs the levels above it and moves the
   account in one transaction
-  ([crates/policy-recoverable/docs/security.md](crates/policy-recoverable/docs/security.md)).
+  ([crates/policy-recovery/docs/security.md](crates/policy-recovery/docs/security.md)).
 - **A Schnorr key is no post-quantum key.** The Schnorr sigscheme is
   exactly as strong as an ordinary Kaspa signature
   ([crates/sigscheme-schnorr/docs/security.md](crates/sigscheme-schnorr/docs/security.md)).
@@ -191,5 +191,5 @@ Each package states its own in full. The ones that matter first:
 | see a one-time signature scheme as a sigscheme | [crates/sigscheme-ots/README.md](crates/sigscheme-ots/README.md) |
 | see a key that signs many times as a sigscheme | [crates/sigscheme-schnorr/README.md](crates/sigscheme-schnorr/README.md) |
 | see a Schnorr key behind a commitment as a sigscheme | [crates/sigscheme-schnorr-masked/README.md](crates/sigscheme-schnorr-masked/README.md) |
-| see recovery as a policy, and chains of it | [crates/policy-recoverable/README.md](crates/policy-recoverable/README.md) |
+| see recovery as a policy, and chains of it | [crates/policy-recovery/README.md](crates/policy-recovery/README.md) |
 | know what a SPHINCS+ verifier would cost in script | [crates/sigscheme-ots/docs/open-questions.md](crates/sigscheme-ots/docs/open-questions.md#2-a-sphincs-verifier-in-script) |

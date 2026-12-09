@@ -265,7 +265,7 @@ pub struct Policy {
     pub script: ScriptPublicKey,
     /// Whether the policy's script asks that the input right before it come
     /// back as it was: that the output with that index hold the script of
-    /// that input. The spend path of a recoverable policy asks it, so that
+    /// that input. The spend path of a recovery policy asks it, so that
     /// the account it serves, which stands there, stays. At input 0 the
     /// script asks nothing. A library that lays the policy in refuses a
     /// layout that breaks it: see [`Policy::check_laid_in`].

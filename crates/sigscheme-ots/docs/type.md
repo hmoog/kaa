@@ -99,13 +99,13 @@ does.
   account, with everything it holds (`a_stuck_chain_stays_stuck` in
   [tests/wallet_journal.rs](../tests/wallet_journal.rs)).
 
-A recovery path exists only behind a recoverable policy. That is
+A recovery path exists only behind a recovery policy. That is
 the sibling package's subject: see [Recovery](#recovery). An account
-that names this controller directly moves behind a recoverable
+that names this controller directly moves behind a recovery
 policy by one signature of its key chain
 (`an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_controller`
 in the sibling package's
-[tests/signed_paths.rs](../../policy-recoverable/tests/signed_paths.rs)).
+[tests/signed_paths.rs](../../policy-recovery/tests/signed_paths.rs)).
 
 ## One payment
 
@@ -398,13 +398,13 @@ comes back as it is at the output with the index it is spent at.
 - **In a spend that changes a policy, the later policies that come back as
   they were stand in front of the account.** The library puts them at
   input 0 and on, in the order of the path, then the account, then the
-  other policies, then this controller. A recoverable policy on its
+  other policies, then this controller. A recovery policy on its
   spend path holds the input right before it, so it has to stand at
   input 0 or right after an input that comes back with its script.
-  With recoverable policies this is run in the sibling package
+  With recovery policies this is run in the sibling package
   (`a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above`
   and `the_last_level_repairs_every_level_above_it_in_one_transaction`
-  in its [tests/signed_chain.rs](../../policy-recoverable/tests/signed_chain.rs)).
+  in its [tests/signed_chain.rs](../../policy-recovery/tests/signed_chain.rs)).
   This controller still stands at input 1 plus the number of policies.
 - **The library reads what a policy says of itself, and nothing more.**
   It does not know a policy's type. A policy that says it asks for another
@@ -418,21 +418,21 @@ comes back as it is at the output with the index it is spent at.
   (`the_journal_runs_a_path_before_it_binds_a_key`).
 
 The fixture has no rule about the account. A real policy says what each
-of its paths may change. A recoverable policy is one, and the tests
+of its paths may change. A recovery policy is one, and the tests
 of the two together are in the sibling package.
 
 ## Recovery
 
 This controller has no recovery path. The recovery path, the spend slot
-and the recovery slot of a recoverable policy, chains of levels,
+and the recovery slot of a recovery policy, chains of levels,
 repairs and what a level costs are the subject of
-[kaa-policy-recoverable](../../policy-recoverable/README.md):
-its [`docs/controller.md`](../../policy-recoverable/docs/controller.md)
-and [`docs/security.md`](../../policy-recoverable/docs/security.md),
-its [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)
-and [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs)
+[kaa-policy-recovery](../../policy-recovery/README.md):
+its [`docs/controller.md`](../../policy-recovery/docs/controller.md)
+and [`docs/security.md`](../../policy-recovery/docs/security.md),
+its [`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)
+and [`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs)
 with this controller in the slots, and its
-[`examples/chain.rs`](../../policy-recoverable/examples/chain.rs).
+[`examples/chain.rs`](../../policy-recovery/examples/chain.rs).
 
 ## Tokens
 
@@ -523,7 +523,7 @@ differs, and the two do not offer the same.
 | Fee paid by somebody else | yes: a sponsor's input beside the vault | no: nothing can be added to a signed transaction |
 | Several payers in one transaction | yes | yes, each account right before a controller of its own, each signature over the whole transaction. Built by hand in a test; the library builds one account's spend. |
 | A signed payment survives a deposit arriving first | yes: the intent does not name the vault's outpoint | yes: a deposit spends nothing of the account |
-| A key used up on a transaction that never confirms | no recovery or skip branch | no skip branch, and no recovery path for an account that names this controller. Behind a recoverable policy a repair: the sibling package's subject. |
+| A key used up on a transaction that never confirms | no recovery or skip branch | no skip branch, and no recovery path for an account that names this controller. Behind a recovery policy a repair: the sibling package's subject. |
 | Change the signature scheme | open another vault and move the funds | one signature of the key chain points the account at another controller, and the account and its address stay. Run here only with controllers of this script. |
 | Tokens | none: the vault holds KAS | KCC-20 tokens under the same account ID, moved by the same signature |
 
@@ -560,7 +560,7 @@ opened first. The demo opens its account like this (steps 2 to 4):
 Behind policies the order is the same, from the sigscheme outward: the
 controller, then each policy, the one that names the controller first,
 and the account last. `behind` in [tests/path.rs](../tests/path.rs)
-does that with the fixture. How an account behind a recoverable
+does that with the fixture. How an account behind a recovery
 policy is opened is in the sibling package.
 
 Nothing on chain checks what a named ID is the ID of. An account cannot
@@ -619,39 +619,39 @@ one-time-signature sigscheme with theirs.
   directly.** Nothing else can spend the account, and everything it
   holds stays where it is for good (`a_stuck_chain_stays_stuck` in
   [tests/wallet_journal.rs](../tests/wallet_journal.rs)). A recovery
-  path exists only behind a recoverable policy.
+  path exists only behind a recovery policy.
 - **The key chain owns an account that names this controller
   directly.** One signature of one key points the account at another
   controller, for good
   (`the_key_points_the_account_at_another_controller` in
-  [tests/spend.rs](../tests/spend.rs)). Behind a recoverable policy
+  [tests/spend.rs](../tests/spend.rs)). Behind a recovery policy
   the key chain that spends cannot do that
   (`the_key_chain_that_spends_cannot_move_the_account` in the sibling
   package's
-  [tests/signed_paths.rs](../../policy-recoverable/tests/signed_paths.rs)).
+  [tests/signed_paths.rs](../../policy-recovery/tests/signed_paths.rs)).
 - **One renewal.** The last key of a chain installs the head of a fresh
   chain. That works only while the chain is not stopped, and a wrong
   replacement head locks the controller.
-- **Behind a recoverable policy, a key chain that can repair is a
+- **Behind a recovery policy, a key chain that can repair is a
   master key.** Named for recovery, or as the key chain of a level
   below, it installs any controller for spending and can pay out what
   the account holds. Nothing limits a repair by a delay or a veto
   (`the_key_chain_named_for_recovery_is_a_master_key` in the sibling
   package's
-  [tests/signed_paths.rs](../../policy-recoverable/tests/signed_paths.rs)).
+  [tests/signed_paths.rs](../../policy-recovery/tests/signed_paths.rs)).
 - **A repair voids a payment signed before it.** Both spend the
-  recoverable policy's output, so one of them confirms, and no
+  recovery policy's output, so one of them confirms, and no
   script run shows which. The payment's key is used up all the same
   (`a_payment_signed_before_a_repair_is_void_after_it`, in the same
   file).
 - **The journal runs what the library assembles, and nothing else.**
   `Wallet::authorize` runs a `Spend` in the script engine before it
   binds a key: a payment, a move of the account, or a repair that has
-  the account in it, which is the same assembly with a recoverable
+  the account in it, which is the same assembly with a recovery
   policy's recovery policy in the path and `repair: true`
   (`the_journal_assembles_a_repair_like_a_payment` in the sibling
   package's
-  [tests/signed_paths.rs](../../policy-recoverable/tests/signed_paths.rs)).
+  [tests/signed_paths.rs](../../policy-recovery/tests/signed_paths.rs)).
   A transaction with no account is no `Spend`. It is assembled by hand
   and signed with a key held in memory: the journal signs a spend and
   no bare message, so it does not sign one. A spend holds several

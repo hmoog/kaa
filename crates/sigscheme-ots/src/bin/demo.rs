@@ -12,7 +12,7 @@
 //!
 //! The same controller behind a controller with a recovery path, and a
 //! chain of such controllers, is walked through in
-//! `crates/policy-recoverable/examples/chain.rs`.
+//! `crates/policy-recovery/examples/chain.rs`.
 
 use std::path::Path;
 
@@ -410,7 +410,7 @@ fn main() -> Result<()> {
     println!("   The second chain pays 1 KAS from the same account.");
 
     println!("\nA stopped key chain is the end of an account that names its controller directly: nothing else can spend it.");
-    println!("kaa-policy-recoverable puts a controller with a recovery path between the account and this one.");
+    println!("kaa-policy-recovery puts a controller with a recovery path between the account and this one.");
     println!("Its examples/chain.rs walks through that, with this controller at every level.");
     println!("\nShown here by local execution only. See docs/security.md for what is and is not established.");
     Ok(())

@@ -1,8 +1,8 @@
 //! The checked-in Silverscript is what the pinned compiler produces, and
 //! the script is built from the parts its documents say it is.
 //!
-//! The recoverable policy and the placeholder have the same checks in their
-//! own package, `kaa-policy-recoverable`.
+//! The recovery policy and the placeholder have the same checks in their
+//! own package, `kaa-policy-recovery`.
 
 mod common;
 

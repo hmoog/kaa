@@ -7,8 +7,8 @@
 //
 // It is a sigscheme: it names no other controller and does not know who
 // names it. An account can name it directly, and then it stands right
-// after the account. Or a policy can name it, such as the recoverable
-// policy (kaa-policy-recoverable), and then it stands behind that one.
+// after the account. Or a policy can name it, such as the recovery
+// policy (kaa-policy-recovery), and then it stands behind that one.
 // So this script owes what kaa-account's docs/types.md asks of a type:
 //   1. every entry authenticates everything the transaction does with what
 //      the account holds, the account's own successor included;

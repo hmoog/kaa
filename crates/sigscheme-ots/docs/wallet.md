@@ -99,14 +99,14 @@ spends the account, and only a signature of the stuck key changes the
 controller the account names. The account stays stuck with everything
 it holds (`a_stuck_chain_stays_stuck`).
 
-A recovery path exists only where a recoverable policy stands
+A recovery path exists only where a recovery policy stands
 between the account and this one. Then a second controller can replace
 a stopped chain. That one has a key chain and a journal of its own,
 with every limit on this page, and its key chain is a master key for
 the account. See
-[kaa-policy-recoverable](../../policy-recoverable/README.md).
+[kaa-policy-recovery](../../policy-recovery/README.md).
 An account that names this controller directly moves behind a
-recoverable policy only while its own chain still signs:
+recovery policy only while its own chain still signs:
 [Moving the account](#moving-the-account).
 
 ## Using it
@@ -182,7 +182,7 @@ transaction. `authorize` refuses a policy that comes back under another
 script than it has, unless the spend says `repair: true`. So a journal
 that is asked for a payment changes no controller but its own
 (`a_payment_repairs_nothing_on_the_side` in the sibling package's
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)).
 With `repair: true` it signs for every changed policy of the path that
 leads from an account of the spend to its controller. A changed policy on
 no such way is refused: in that test the repair of the other account's
@@ -192,15 +192,15 @@ inputs that the caller did not name. A wallet has to show which policies
 change, and into what, before it sets that.
 
 A repair with the account in it is the same assembly as a payment, with
-`repair: true`. A recoverable policy on its recovery path is one
+`repair: true`. A recovery policy on its recovery path is one
 more policy, which comes back naming another controller. So the journal
 of the key chain that repairs runs the repair before it binds a key,
 and applies the mass limits and the relay fee floor as for a payment.
-This package ships no recoverable policy. The other package
+This package ships no recovery policy. The other package
 shows it:
 `the_journal_assembles_a_repair_like_a_payment` in its
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs),
-and its [`examples/chain.rs`](../../policy-recoverable/examples/chain.rs).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs),
+and its [`examples/chain.rs`](../../policy-recovery/examples/chain.rs).
 
 A transaction without an account is not signed through the journal. A
 `Spend` starts at an account, and both `authorize` and `sign` take a
@@ -210,7 +210,7 @@ hold an account the caller did not name. The repair of a lower level
 alone is such a transaction. The other package builds one by hand and
 signs it with a key held in memory, outside the journal and its
 one-time guarantee (`a_lower_level_is_repaired_without_the_account` in
-its [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs)).
+its [`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs)).
 See [open-questions.md](open-questions.md), question 4.
 
 ### The last key
@@ -263,12 +263,12 @@ is taken for, or that its keys are yours. Whoever holds the next key of
 the chain can sign such a move, and no script lets anybody take the
 account back.
 
-Behind a recoverable policy the key chain that spends cannot move
+Behind a recovery policy the key chain that spends cannot move
 the account: that controller's script refuses, `authorize` finds that
 when it runs the transaction, and no key is bound
 (`the_journal_runs_the_whole_path_before_it_binds_a_key` in the other
 package's
-[`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)).
+[`tests/signed_paths.rs`](../../policy-recovery/tests/signed_paths.rs)).
 
 ### Spends that move tokens
 

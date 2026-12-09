@@ -22,7 +22,7 @@ serde.workspace = true
 hex.workspace = true
 # The policy in front of this controller in tests/composition.rs. The
 # library itself knows no policy.
-kaa-policy-recoverable.workspace = true
+kaa-policy-recovery.workspace = true
 kaspa-txscript.workspace = true
 kaspa-txscript-errors.workspace = true
 tempfile.workspace = true
