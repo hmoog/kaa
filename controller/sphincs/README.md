@@ -59,7 +59,7 @@ FORS roots.
 | Such transactions in one block | 2 | by transient mass |
 
 For comparison, a payment of the one-time-signature controller beside
-this folder is about 11,000 bytes.
+this folder is about 9,600 bytes.
 
 About 63% of the script is the chain steps of the WOTS+ layers: 3,675
 of them at 17 bytes each. Kaspa Script has no loop, so every step is
@@ -104,8 +104,8 @@ second reference, which supplies the known answers.
 
 The parts that were not built, test vectors from the standard, a
 decision on what the signature covers (the one-time-signature
-controller's commitment to every input and every output could be
-reused), and a wallet for the key. None of it is started.
+controller's way of signing the engine's signing hash of the
+transaction could be reused), and a wallet for the key. None of it is started.
 
 Such a controller would be an endpoint, as
 [kaa-account](../../account/docs/types.md#endpoints-and-steps) uses

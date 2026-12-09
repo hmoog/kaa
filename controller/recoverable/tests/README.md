@@ -83,14 +83,14 @@ assembles each of the four transactions.
 
 | Transaction | Inputs | Outputs | Bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
-| A payment of one asset by an account that names the key chain directly | 3 | 4 | 10,524 | `[1594, 192291, 192]` |
-| The same payment behind a recoverable controller | 4 | 5 | 10,910 | `[1594, 720, 195591, 192]` |
-| The second level repairs the first | 5 | 5 | 11,310 | `[1594, 2016, 720, 197296, 192]` |
-| The third level repairs both above it | 6 | 6 | 11,762 | `[1594, 2016, 2016, 720, 201874, 192]` |
+| A payment of one asset by an account that names the key chain directly | 3 | 4 | 9,595 | `[1594, 379179, 192]` |
+| The same payment behind a recoverable controller | 4 | 5 | 9,981 | `[1594, 720, 379058, 192]` |
+| The second level repairs the first | 5 | 5 | 10,381 | `[1594, 2016, 720, 379097, 192]` |
+| The third level repairs both above it | 6 | 6 | 10,833 | `[1594, 2016, 2016, 720, 379164, 192]` |
 
 One level adds 386 bytes to a payment, as with the fixture. The test
 also prints the three script sizes: 238 bytes for the recoverable
-controller, 109 for the placeholder and 7,604 for the one-time-signature
+controller, 109 for the placeholder and 6,577 for the one-time-signature
 controller. The units of the controller that signs change with the
 signature. `cargo run --example chain` prints the same byte counts with
 other units, and with the fee and the relay fee floor of each

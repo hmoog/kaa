@@ -28,9 +28,9 @@ stands between the two.
 
 | | |
 | --- | --- |
-| Source | [`contracts/ots_controller.ag`](../contracts/ots_controller.ag) with [`contracts/effects.ag`](../contracts/effects.ag) |
+| Source | [`contracts/ots_controller.ag`](../contracts/ots_controller.ag) |
 | Actor, state, entry | `OtsController`, `OtsState`, `authorize` |
-| Compiled script | 7,604 bytes with the shipped bounds |
+| Compiled script | 6,577 bytes |
 | Place in a transaction | any input, with its successor at the output of the same index. Input 1 when the account names it, and one place further back for each step in front of it. |
 | Rule | spent by one signature of the next one-time key over the whole transaction |
 
@@ -132,8 +132,8 @@ alone refuses
 [tests/adversarial.rs](../tests/adversarial.rs)).
 
 In a payment with one asset the one-time-signature controller's witness
-is 9,729 bytes and its script runs about 192,000 units. The transaction
-has 3 inputs and 4 outputs and is 10,524 bytes
+is 8,800 bytes and its script runs about 379,000 units. The transaction
+has 3 inputs and 4 outputs and is 9,595 bytes
 ([measurements.md](measurements.md)).
 
 `an_account_receives_at_its_address_and_pays_by_one_signature` in
@@ -146,24 +146,26 @@ first signature.
 
 [`contracts/ots_controller.ag`](../contracts/ots_controller.ag) has one
 actor, `OtsController`, with one entry,
-`authorize(previous, salt, proof)`. In order, it:
+`authorize(previous, salt, proof, m, helper)`. In order, it:
 
 1. reads its own covenant ID and requires it nonzero;
 2. requires that the guard moves on: `previous` is neither zero nor the
    current guard;
 3. reads the covenant ID of input 0 and requires it nonzero. Whatever
    stands at input 0 is the account the signature is for;
-4. pins the transaction's version, subnetwork, gas and payload,
-   requires its successor at the output with the index it is spent at,
-   bounds the numbers of inputs and outputs, and rebuilds the
-   commitment to every input and every output from introspection
-   ([`contracts/effects.ag`](../contracts/effects.ag));
-5. forms the 170-byte message and its digest;
-6. recovers the one-time public key from the proof with
+4. requires its successor at the output with the index it is spent at;
+5. checks the helper signature twice with the helper key, whose secret
+   is public: with `OpCheckSig` against the engine's own signing hash
+   of this input, hash type "all", and with `OpCheckSigFromStack`
+   against `m`. One signature passes both only if `m` is the engine's
+   hash. That step is an argument, not reviewed
+   ([security.md](security.md#the-binding-step));
+6. forms the 170-byte message, which ends in `m`, and its digest;
+7. recovers the one-time public key from the proof with
    kaspa-ots-chain's `recover_key`, imported from that project's
    `contracts/ots.ag`;
-7. checks the key against the guard with kaspa-ots-chain's link rule;
-8. returns exactly one successor with the same value, holding
+8. checks the key against the guard with kaspa-ots-chain's link rule;
+9. returns exactly one successor with the same value, holding
    `previous`.
 
 [protocol.md](protocol.md) gives every byte.
@@ -210,18 +212,24 @@ The signing journal exists for this: see [wallet.md](wallet.md).
 
 ### What is signed, and why all of it
 
-The signature covers every input by outpoint, value and sequence, every
-output by value, covenant ID and script, and the lock time
-(`an_input_is_signed_by_its_outpoint_value_and_sequence`,
-`an_output_is_signed_by_its_value_binding_and_script` and
-`the_lock_time_is_signed` in
-[tests/necessity.rs](../tests/necessity.rs)). The transaction's
-version, subnetwork, gas and payload are pinned to fixed values
-(`version_subnetwork_gas_and_payload_are_pinned`). The transaction can
-hold nothing else: the script signs as many inputs and outputs as the
-transaction has, and its witness holds no count of them. This is the
+The signature covers `m`, the engine's own signing hash of the
+controller's input. That hash covers every input by outpoint and
+sequence, the controller's own input with its amount and script, every
+output by value, script and covenant binding, and the version, lock
+time, subnetwork, gas and payload
+([protocol.md](protocol.md#m-the-engines-signing-hash)). Without `m` in
+the message the signature serves any transaction
+(`the_signing_hash_in_the_message_ties_the_signature_to_the_transaction`
+in [tests/necessity.rs](../tests/necessity.rs)). The transaction can
+hold nothing else: the hash covers as many inputs and outputs as the
+transaction has, and the witness holds no count of them. This is the
 only form a signature has, whatever the transaction does and wherever
 the controller stands.
+
+The hash leaves out the amounts of the other inputs. Their outpoints
+fix them, but a signer that is told a wrong amount signs all the same,
+and pays another fee than it means to
+([security.md](security.md#what-the-signing-hash-covers)).
 
 The reason is the framework's trust statement. The controller's
 presence releases everything the account holds: an asset asks only for
@@ -274,9 +282,9 @@ the script must fix which of them are spent.
 
 ### One rule about position
 
-`contracts/effects.ag` has one rule about where things stand: the
-controller's one successor stands at the output with the index the
-controller is spent at. No rule says at which input the controller
+The script has one rule about where things stand: the controller's one
+successor stands at the output with the index the controller is spent
+at. No rule says at which input the controller
 stands. An earlier version of the script fixed input 2 and output 2.
 
 The rule is relative so that one script serves in every place: at
@@ -297,8 +305,8 @@ Three things follow from there being no rule about the input.
 
 - **Two one-time-signature controllers can stand in one transaction.**
   The one the account names is input 1 and a second one is input 2.
-  Each signs the whole transaction under its own ID, and every input
-  passes the shipped script. Nobody gains by it. The second controller
+  Each signs the signing hash of its own input under its own ID, and
+  every input passes the shipped script. Nobody gains by it. The second controller
   adds nothing that the first has not signed, decides nothing for the
   account, and uses up a key of its own chain. With the two exchanged,
   both signatures are good and the account refuses: it asks for the
@@ -401,7 +409,7 @@ sender makes an ordinary KCC-20 transfer to the account ID
 **The script has no rule for tokens**, and it was not written to carry
 them. Two things it does are enough.
 
-- *Every output is signed with the covenant ID it carries.* A token
+- *Every output is signed with its covenant binding.* A token
   output is an output under the token's covenant whose script holds an
   amount and an owner. So the signature fixes how many tokens go to
   whom. The token itself would accept the same total paid to somebody
@@ -414,8 +422,9 @@ them. Two things it does are enough.
 A transfer sits inside an ordinary payment (`Spend::transfers`): token
 inputs follow the assets, token outputs follow the other outputs, and
 one signature covers KAS and tokens together
-(`one_signature_moves_kas_and_tokens`). Token inputs and outputs count
-against the bounds (`tokens_count_against_the_bounds`). Tokens that
+(`one_signature_moves_kas_and_tokens`). A spend with tokens has no bound
+on its inputs and outputs either (`a_spend_with_tokens_has_no_bound`).
+Tokens that
 name the account ID need no KAS beside them
 (`tokens_held_by_covenant_id_move_beside_the_account`).
 
@@ -479,9 +488,9 @@ same.
 | Change the signature scheme | open another vault and move the funds | one signature of the key chain points the account at another controller, and the account and its address stay. Run here only with controllers of this script. |
 | Tokens | none: the vault holds KAS | KCC-20 tokens under the same account ID, moved by the same signature |
 
-A one-asset payment to an ordinary script is 10,524 bytes here and
-9,530 bytes there, as that project publishes it: 994 bytes more
-(+10.4%). [measurements.md](measurements.md) has the table.
+A one-asset payment to an ordinary script is 9,595 bytes here and
+9,530 bytes there, as that project publishes it: 65 bytes more
+(+0.7%). [measurements.md](measurements.md) has the table.
 
 A form in which somebody else pays the fee answers a real problem: a
 one-time key cannot sign twice, so a transaction that does not confirm
@@ -523,7 +532,7 @@ it therefore checks every opening, down to the last:
 | Opening | What the check establishes |
 | --- | --- |
 | The account | one output, the framework's account script, naming the controller's ID |
-| The one-time-signature controller | one output, this script with the shipped bounds, holding a guard |
+| The one-time-signature controller | one output, this script, holding a guard |
 | Each step, where there are any | what the check of the step's own package establishes. This package has none. |
 
 Each check also needs the funding transaction to have been accepted on
@@ -631,12 +640,18 @@ one-time-signature controller with theirs.
   value (`the_controller_keeps_its_reserve` in
   [tests/necessity.rs](../tests/necessity.rs)). So the reserve of a
   controller that no account names any more stays locked.
-- **Bounds.** 16 inputs and 8 outputs per signature with the shipped
-  script. Named by the account, 14 inputs and 6 outputs remain after
-  the two fixed ones (`the_largest_spend_the_bounds_allow_passes` in
-  [tests/bounds.rs](../tests/bounds.rs)). Each step in front of the
-  controller takes one more of each. Token inputs and outputs count.
-  One account per transaction.
+- **No bound in the script, one account per transaction.** The script
+  sets no bound on inputs or outputs: a spend of 32 inputs and one of
+  14 outputs pass (`a_spend_of_more_than_sixteen_inputs_passes`,
+  `a_spend_of_more_than_eight_outputs_passes` in
+  [tests/bounds.rs](../tests/bounds.rs)). The mass limits of a
+  transaction bound it. Each step in front of the controller takes one
+  input and one output. One account per transaction.
+- **The amounts of the other inputs are not signed.** The engine's
+  signing hash covers the outpoint of every input and the amount of the
+  controller's own only. A wallet told a wrong amount for an asset
+  pays another fee than it means to
+  ([security.md](security.md#what-the-signing-hash-covers)).
 - **Tokens.** Tokens that a sender paid to the address, and not to the
   account ID, move only beside KAS at the address. Token outputs open
   to borrowed receive are not signed for. The one token program tested

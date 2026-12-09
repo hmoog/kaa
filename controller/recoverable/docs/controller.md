@@ -766,7 +766,7 @@ controllers of the key chains of the three levels.
 | 3 | an asset | K2, which signs | level 3 on its spend path |
 | 4 | | an asset | K3, which signs |
 | 5 | | | an asset |
-| Size | 4 inputs, 5 outputs, 10,910 bytes | 5 inputs, 5 outputs, 11,310 bytes | 6 inputs, 6 outputs, 11,762 bytes |
+| Size | 4 inputs, 5 outputs, 9,981 bytes | 5 inputs, 5 outputs, 10,381 bytes | 6 inputs, 6 outputs, 10,833 bytes |
 
 The tests, in order:
 `a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature`
@@ -848,10 +848,10 @@ not asserted.
 
 | Transaction | With the fixture | With a key chain | Script units of each input with a key chain, in order |
 | --- | --- | --- | --- |
-| A payment of one asset by an account that names its controller directly | 3 inputs, 3 outputs, 818 bytes | 3 inputs, 4 outputs, 10,524 bytes | `[1594, 192291, 192]` |
-| The same payment behind one recoverable controller | 4 inputs, 4 outputs, 1204 bytes | 4 inputs, 5 outputs, 10,910 bytes | `[1594, 720, 195591, 192]` |
-| The second level repairs the first, beside the account | 5 inputs, 5 outputs, 1657 bytes | 5 inputs, 5 outputs, 11,310 bytes | `[1594, 2016, 720, 197296, 192]` |
-| The third level repairs the second and the first, beside the account | 6 inputs, 6 outputs, 2109 bytes | 6 inputs, 6 outputs, 11,762 bytes | `[1594, 2016, 2016, 720, 201874, 192]` |
+| A payment of one asset by an account that names its controller directly | 3 inputs, 3 outputs, 818 bytes | 3 inputs, 4 outputs, 9,595 bytes | `[1594, 379179, 192]` |
+| The same payment behind one recoverable controller | 4 inputs, 4 outputs, 1204 bytes | 4 inputs, 5 outputs, 9,981 bytes | `[1594, 720, 379058, 192]` |
+| The second level repairs the first, beside the account | 5 inputs, 5 outputs, 1657 bytes | 5 inputs, 5 outputs, 10,381 bytes | `[1594, 2016, 720, 379097, 192]` |
+| The third level repairs the second and the first, beside the account | 6 inputs, 6 outputs, 2109 bytes | 6 inputs, 6 outputs, 10,833 bytes | `[1594, 2016, 2016, 720, 379164, 192]` |
 
 The payments with a key chain have a payee and change. The fixture's
 pay the whole asset out and have one output fewer.
@@ -860,8 +860,8 @@ One level adds 386 bytes to a payment in both columns. With a key chain
 it is the same level: one input, one output and a script that checks no
 signature. It runs 720 script units on its spend path and 2016 on its
 recovery path here as well. Nearly all the rest of a transaction is the
-controller that signs: its script is 7,604 bytes, and it runs between
-192291 and 201874 units in these four transactions. That number changes
+controller that signs: its script is 6,577 bytes, and it runs between
+379058 and 379179 units in these four transactions. That number changes
 with the signature. The walkthrough prints other units for the same
 layouts, and the same byte counts.
 

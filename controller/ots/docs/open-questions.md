@@ -80,7 +80,7 @@ controller was built:
 
 The result of that measurement: feasible on paper, and large. About
 98 kB of script and about 108 kB a transaction, where a payment of the
-one-time-signature controller is 10,524 bytes. Both figures are
+one-time-signature controller is 9,595 bytes. Both figures are
 extrapolated from three slices of the verifier that were built and run.
 The slices were not checked against the test vectors of FIPS 205, and
 nothing was submitted to a node.
@@ -89,25 +89,24 @@ Open: the parts that were not built, agreement with the standard, what
 such a signature would cover, and a wallet for its key. See the next
 question for the third.
 
-## 3. Where `effects.ag` should live
+## 3. Where the binding to the signing hash should live
 
-[`contracts/effects.ag`](../contracts/effects.ag) is the commitment to
-every input and every output. It knows nothing about one-time
-signatures. A second endpoint that signs, with another signature
-scheme, would need the same function and the same bytes off chain
-([`src/message.rs`](../src/message.rs)).
+The script ties its message to the transaction with two checks of one
+helper signature, and the library computes `m` and the helper signature
+(`signing_hash` and `helper_signature` in
+[`src/message.rs`](../src/message.rs)). None of it knows anything about
+one-time signatures. A second endpoint that signs, with another
+signature scheme, would need the same two checks and the same two
+functions.
 
-Two places are possible. Here, and the second controller imports it
-from this package, as this one imports its verifier from
-kaspa-ots-chain. Or in kaa-account, beside the framework's scripts, so
-that every controller that signs the whole transaction shares one
-audited copy.
-
-What speaks for moving it: one copy, and one definition of what "the
-whole transaction" means. What speaks against: the function fixes where
-the successor of the controller stands and the two bounds, which are
-decisions of this controller, and the framework has no script that
-signs. Not decided. No second controller exists.
+Two places are possible. Here, and the second controller copies them.
+Or in kaa-account, beside the framework's scripts, so that every
+controller that signs the transaction shares one copy. What speaks for
+moving it: one copy of the binding step, which is the part that is
+argued and not reviewed ([security.md](security.md#the-binding-step)).
+What speaks against: it is two lines of script and two functions, and
+the framework has no script that signs. Not decided. No second
+controller exists.
 
 ## 4. A transaction without an account in the library
 
@@ -212,7 +211,7 @@ chosen once, at the opening. It is not topped up and not drawn on.
 Storage mass penalizes small outputs, and two come back in every
 payment. With small reserves, storage mass and not size sets the relay
 fee floor. For a payment of one asset to one payee with change, the
-floor is 7,796,600 sompi with 1 KAS in each of the two and 2,104,800
+floor is 7,796,600 sompi with 1 KAS in each of the two and 1,919,000
 sompi from 5 KAS up ([measurements.md](measurements.md), "The
 reserve"). Other amounts in the other inputs and outputs change the
 figures.
@@ -264,7 +263,8 @@ its own debit from its own output, so they do not interfere.
 Here a transaction holds one account. The account is input 0 and its
 controller input 1, by the framework's script. This controller's own
 script fixes no input, so two one-time-signature controllers can stand
-in one transaction, and each signs all of it
+in one transaction, and each signs all of it through the signing hash
+of its own input
 (`a_second_controller_may_sign_along` in
 [tests/necessity.rs](../tests/necessity.rs)). That does not make two
 payers. The second controller brings no account of its own and decides
@@ -282,24 +282,39 @@ What signing would then look like has not been worked out. If each
 payer signed the whole transaction, each would bind a one-time key to a
 transaction that confirms only when every other payer has signed too.
 
-## 10. The bounds
+## 10. An opcode for the transaction ID
 
-The shipped script signs up to 16 inputs and 8 outputs. Where the
-account names the controller directly, that is 14 inputs after the
-account and the controller, and 6 outputs after their two successors.
-Every step takes one of each. Every transaction pays for that room in
-script bytes, used or not ([measurements.md](measurements.md), "Loop
-bounds"). Whether one script with generous bounds or several scripts
-with different bounds is the better offer has not been decided.
+A proposed extension. Kaspa Script has no opcode that pushes the ID of
+the spending transaction. The script reaches the transaction through
+the engine's signing hash instead, with a helper signature checked
+twice ([protocol.md](protocol.md#the-helper-signature)). An opcode that
+pushed the ID would let the script put the ID itself into the message:
+no `m` and no helper signature in the witness, and no binding step to
+argue.
 
-A one-time-signature controller with other bounds is another script
-(`other_bounds_are_another_type` in
-[tests/bounds.rs](../tests/bounds.rs)), and whatever names a controller
-names it by ID. An account that names this controller directly comes to
-other bounds only when its key chain points it at a controller of the
-other script. Behind a recoverable controller only a repair installs
-another one. No test moves an account between controllers with
-different bounds.
+What the ID is, read in `kaspa-consensus-core` 2.1.0: a field stored
+in the transaction, which `Transaction::finalize` sets and `id()`
+returns. At version 1 it is a hash over the digest of the payload and
+over the rest of the transaction: the version, every input's outpoint
+and sequence, every output with its value, its script and its covenant
+binding, the lock time, the subnetwork and the gas. It leaves out the
+signature scripts, the compute budgets and the storage mass commitment.
+It covers no input amount, not even the controller's own, which the
+signing hash covers. The rule that the controller's successor holds the
+controller's value would still tie that one to an output.
+
+What it would save is an estimate, not a measurement. At commit
+`d061e75` a copy of the script without the two helper checks was
+measured on the payment of one asset: 9,544 bytes and compute mass
+12,714, against 9,595 and 14,765 for the shipped script
+([measurements.md](measurements.md#compared-with-the-loop-built-commitment)).
+That copy still carries `m` and the helper signature in its witness, 98
+bytes with their pushes. Without them the payment would be about 9,446
+bytes, with a compute mass of about 12,616 plus whatever the opcode
+costs.
+
+It is a change to consensus, which this project does not make, and the
+opcode's price in script units would not be ours to set.
 
 ## 11. The journal is a single file
 
@@ -359,8 +374,9 @@ of question 6 again. None of this is built.
 ## 14. Review
 
 Neither the script, nor the journal, nor the signature construction
-reused from kaspa-ots-chain has been reviewed by anyone but their
-authors. No controller that limits what a key chain may do exists that
+reused from kaspa-ots-chain, nor the binding step that ties the message
+to the transaction ([security.md](security.md#the-binding-step)) has
+been reviewed by anyone but their authors. No controller that limits what a key chain may do exists that
 could be reviewed.
 
 No claim about post-quantum security is made. Such a claim would need a
@@ -369,6 +385,8 @@ funds can move: the framework's two scripts, and every step between the
 account and this controller with whatever that step names.
 
 ## 15. Whether the script should refuse to stand at input 0
+
+Decided: no.
 
 The script fixes no input. It asks for its successor at the output
 with the index it is spent at, and it takes the covenant ID of
@@ -381,12 +399,13 @@ the inputs. A key is used up: that test signs a whole transaction of
 the controller and an ordinary coin, and every input passes. The
 library's `Spend` does not build such a transaction.
 
-Open: whether one more rule should refuse input 0. For it: a signature
-at input 0 authorizes nothing an account holds, so it can only be a
-mistake that costs a key. Against it: a rule that every transaction
-carries, for a case the library does not build. And a controller alone
-in a transaction might be wanted later, for an entry that closes it
-(question 5). Not decided.
+The reason is the principle in kaa-account's guide for type authors,
+[A wrong name is not caught](../../../account/docs/types.md#a-wrong-name-is-not-caught):
+the scripts do not guard against the mistakes of whoever already holds
+the authority to make them, beyond zero at a fixed input. A signature
+at input 0 is such a mistake: the holder of the key signs with the
+controller's own ID where an account's ID belongs. A position is not a
+name, but the same reasoning applies.
 
 ## 16. What a step tells the library
 

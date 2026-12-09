@@ -262,8 +262,9 @@ recovery:
   one key chain for spending. A signature for a payment of the first is
   presented beside the second account and its controller. The
   controller that signs refuses, and every other input passes: the
-  signed message names the account, and the outpoints of the account
-  and of its recoverable controller. The owner can sign the second
+  signed message names the account, and the engine's signing hash in
+  it covers the outpoints of the account and of its recoverable
+  controller. The owner can sign the second
   payment, and it passes. Shown by
   `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain`.
 
@@ -393,7 +394,7 @@ that signs, the assets and the outputs.
   its own over the same apps. The account's and the asset's script are
   the same bytes through either kit. The recoverable controller's
   script is the same bytes without the signing scheme in the kit, and
-  beside a signing script compiled with other loop bounds. Shown by
+  beside a signing script compiled from an edited copy. Shown by
   `the_two_libraries_meet_over_the_same_scripts`.
 
 What these checks do not cover:

@@ -14,7 +14,7 @@ reaches it as a `kaa_account::Step`, which the step's own crate makes.
 | --- | --- |
 | [`lib.rs`](lib.rs) | The crate's description and its re-exports: this crate's own types, kaa-account's `Account`, `AccountState`, `Coin`, `Output`, `Result`, `Step`, `Word` and its module `kcc20`, and kaspa-ots-chain's `Signature`, `SigningKey` and `link`. |
 | [`scripts.rs`](scripts.rs) | `Scripts` compiles the one script of this package. `Scripts::kit(framework, others)` and `Scripts::kit_holding(framework, others, tokens)` make an `OtsKit`: the framework's `Kit` with this script in it, the apps of whatever steps stand in a transaction, and the token programs a wallet moves. `OtsKit` derefs to that `Kit`. `Scripts::app()` hands the compiled app to a kit that somebody else assembles. `OtsController` and `OtsState` describe the output. For it there is the witness that spends it (`ots_controller_unlock`), the transaction that opens it (`ots_controller_genesis`) and the check of that opening (`verify_ots_controller_genesis`). `OtsController::check` says whether an output is the live controller it claims to be, `check_named_by` also whether an account names it, and `successor` reads it back after a transaction it signed at a given input. |
-| [`message.rs`](message.rs) | The exact bytes a signature covers: `Effects`, `SpendMessage`, `Bounds`. Must match the contracts byte for byte. |
+| [`message.rs`](message.rs) | The exact bytes a signature covers: `SpendMessage`, and the `m` it ends in. `signing_hash` computes `m` with the engine's own function, `helper_signature` signs it with the public helper key, and `fee` gives a transaction's fee. Must match the contract byte for byte. |
 | [`spend.rs`](spend.rs) | `Spend`: one transaction of an account that this controller signs, from plan to assembled and executed transaction. It holds the account, the `path` of steps between the account and the controller, the `signer`, the controller the account names afterwards (`next_controller`), the guard the signer holds afterwards (`previous`), the KAS assets it spends, its outputs, the KCC-20 transfers it makes and the lock time. |
 | [`wallet.rs`](wallet.rs) | `Wallet`: the signing journal that binds each one-time key to one message. Read [docs/wallet.md](../docs/wallet.md) before using it. |
 
@@ -26,12 +26,22 @@ reaches it as a `kaa_account::Step`, which the step's own crate makes.
 ## The signing path
 
 ```
-Spend ──check──▶ SpendMessage ──bytes──▶ 170-byte message
+Spend ──unsigned──▶ Transaction without witnesses ──signing_hash──▶ m
+Spend ──check, m──▶ SpendMessage ──bytes──▶ 170-byte message
                                               │
                          kaspa-ots-chain's SigningKey::sign_v2
                                               │
 Spend + Signature ──assemble──▶ Transaction ──prove──▶ executed in the script engine
 ```
+
+`Spend::message` takes `m` from the transaction the spend makes
+without witnesses, compute budgets or storage mass (`Spend::unsigned`),
+at the index of the controller that signs. The engine's signing hash
+covers none of the three, so the assembled transaction has the same
+`m`. `Spend::assemble` puts the signature, `m` and the helper
+signature into the controller's witness, and refuses with
+`MessageError::TransactionChanged` if the transaction it built has
+another `m` ([docs/protocol.md](../docs/protocol.md)).
 
 The inputs of a `Spend` are the account, the path, the signing
 controller, the assets and the token inputs, in that order. The signer
@@ -96,17 +106,18 @@ What a `Spend` does follows from its fields.
   [`tests/signed_paths.rs`](../../recoverable/tests/signed_paths.rs)).
 
 A transaction with no account at input 0 is no `Spend`. The parts to
-build one by hand are here: `Effects` and `SpendMessage` give the bytes
-to sign, and `ots_controller_unlock` gives the witness of the
-controller that signs. With a journal, such a message is signed by
+build one by hand are here: `signing_hash` and `SpendMessage` give the
+bytes to sign, and `ots_controller_unlock` gives the witness of the
+controller that signs, with `m` and the helper signature. With a journal, such a message is signed by
 `Wallet::sign`, which binds the key before any script has run. See
 [docs/wallet.md](../docs/wallet.md#spends-behind-steps-and-repairs).
 
 `SpendMessage` names the controller that signs in `controller_id` and
-the covenant ID of whatever stands at input 0 in `account_id`. The
-smallest spend the library accepts has two inputs and two outputs: the
-account, the controller and their successors. `MessageError::Empty`
-refuses less (`the_smallest_spend_is_the_account_and_its_controller` in
+the covenant ID of whatever stands at input 0 in `account_id`, and
+`m` in `sighash`. The smallest spend the library builds has two inputs
+and two outputs: the account, the controller and their successors. A
+`Spend` always holds both
+(`the_smallest_spend_is_the_account_and_its_controller` in
 [`tests/spend.rs`](../tests/spend.rs)).
 
 ## Tokens
@@ -114,6 +125,6 @@ refuses less (`the_smallest_spend_is_the_account_and_its_controller` in
 Tokens are not this crate's code. `kcc20` is kaa-account's module,
 re-exported: it reads a token program, lays a transfer out and checks it.
 `Spend` puts the transfer's inputs and outputs after the assets and the
-other outputs, and the signature covers them like every other input and
-output. Both binaries read the reference token from the submodule
+other outputs, and the signing hash covers them like every other input
+and output. Both binaries read the reference token from the submodule
 `upstream/kcc20-reference`.

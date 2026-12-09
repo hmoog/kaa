@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 546" width="960" height="546" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">The same one-time signature, other places for everything else</title>
-  <desc id="d">Left: kaspa-ots-chain. One vault output verifies the signature, holds the whole balance, receives deposits through an entry of its own, pays out in three modes and computes its own debit for the fee. Its script is 7,073 bytes. Right: kaa-account with this package's one-time-signature controller, which the account names. The account, 155 bytes of script, names the controller and holds no key and no funds. The one-time-signature controller, 7,604 bytes of script, holds no funds and only verifies the signature over the exact transaction. The assets, 59 bytes of script each, hold the balance: one asset per payment received at a fixed address, paid out to any outputs the signature lists. One payment is 10,524 bytes here and 9,530 bytes there, 994 bytes more (+10.4%).</desc>
+  <desc id="d">Left: kaspa-ots-chain. One vault output verifies the signature, holds the whole balance, receives deposits through an entry of its own, pays out in three modes and computes its own debit for the fee. Its script is 7,073 bytes. Right: kaa-account with this package's one-time-signature controller, which the account names. The account, 155 bytes of script, names the controller and holds no key and no funds. The one-time-signature controller, 6,577 bytes of script, holds no funds and only verifies the signature over the exact transaction. The assets, 59 bytes of script each, hold the balance: one asset per payment received at a fixed address, paid out to any outputs the signature lists. One payment is 9,595 bytes here and 9,530 bytes there, 65 bytes more (+0.7%).</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -34,7 +34,7 @@
   <text x="528" y="147" font-size="13">names the controller: holds no key and no funds</text>
   <rect x="500" y="176" width="430" height="96" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
   <text x="516" y="202" font-size="15" font-weight="600">One-time-signature controller</text>
-  <text x="516" y="223" font-size="13">7,604 bytes of script, holds no funds</text>
+  <text x="516" y="223" font-size="13">6,577 bytes of script, holds no funds</text>
   <rect x="516" y="234" width="398" height="28" rx="6" fill="#ffffff" stroke="#c2385a" stroke-width="1.2"/>
   <text x="528" y="253" font-size="13" font-weight="600">verifies the signature over the exact transaction</text>
   <rect x="500" y="282" width="430" height="138" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
@@ -51,6 +51,6 @@
   <!-- notes -->
   <text x="30" y="452" font-size="13">Same: the signature scheme, its verifier (imported, not copied), the key chain and its link rule.</text>
   <text x="30" y="474" font-size="13">Different: what is signed. The vault signs a payment intent and computes the rest. Here one signature covers every input and output.</text>
-  <text x="30" y="496" font-size="13">Cost: one payment is 10,524 bytes here and 9,530 there, 994 bytes more (+10.4%).</text>
+  <text x="30" y="496" font-size="13">Cost: one payment is 9,595 bytes here and 9,530 there, 65 bytes more (+0.7%).</text>
   <text x="30" y="518" font-size="13">Not here: several payers, and a fee that somebody else pays or raises.</text>
 </svg>

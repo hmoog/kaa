@@ -77,14 +77,14 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 237 tests
+cargo test --workspace                                # 230 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 51 tests
-in `account/`, 123 in `controller/ots/` and 63 in
+in `account/`, 116 in `controller/ots/` and 63 in
 `controller/recoverable/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
@@ -104,7 +104,7 @@ that also rewrites the path dependencies under `upstream/`.
 | `kaspa-txscript` | `=2.2.0` |
 | `silverscript-abi` | `=1.0.2` |
 | `blake3` | `1.8.5` |
-| `secp256k1` (tests only) | `0.29` |
+| `secp256k1` (the helper signature of `kaa-controller-ots`, and tests) | `0.29` |
 | Rust | 1.94.0 or later, edition 2024 (developed with 1.100.0) |
 
 The versions stand once, in the [workspace manifest](Cargo.toml), and
@@ -125,11 +125,11 @@ from size alone: see
 
 | Transaction | Bytes |
 | --- | ---: |
-| A payment of one asset, the one-time-signature controller named by the account | 10,524 |
-| The same payment behind one recoverable controller | 10,910 |
+| A payment of one asset, the one-time-signature controller named by the account | 9,595 |
+| The same payment behind one recoverable controller | 9,981 |
 | The same payment from kaspa-ots-chain's vault, for comparison | 9,530 |
-| Level 2 repairs level 1 | 11,310 |
-| Level 3 repairs levels 1 and 2 | 11,762 |
+| Level 2 repairs level 1 | 10,381 |
+| Level 3 repairs levels 1 and 2 | 10,833 |
 
 The first and the third row are the output of the benchmark. The others
 are asserted by `what_a_repair_costs` in
@@ -153,7 +153,10 @@ Each package states its own in full. The ones that matter first:
   what a new name leads to
   ([controller/recoverable/docs/security.md](controller/recoverable/docs/security.md)).
 - **No independent review.** The composition of the scripts was tested
-  with concrete transactions, not proven.
+  with concrete transactions, not proven. That a one-time signature
+  binds the transaction through the engine's signing hash is an
+  argument, not reviewed
+  ([controller/ots/docs/security.md](controller/ots/docs/security.md#the-binding-step)).
 
 ## Where to read on
 

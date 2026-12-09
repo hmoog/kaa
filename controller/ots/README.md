@@ -37,7 +37,7 @@ dev-dependency, for its tests and its example.
 | --- | --- | --- |
 | Asset, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
 | Account | spent only beside the controller it names | 155 bytes, kaa-account's |
-| One-time-signature controller | spent by one signature of the next one-time key over the whole transaction | 7,604 bytes, this package's |
+| One-time-signature controller | spent by one signature of the next one-time key over the whole transaction | 6,577 bytes, this package's |
 
 ## How it composes
 
@@ -113,9 +113,14 @@ the next key
 (`an_account_receives_at_its_address_and_pays_by_one_signature` in
 [`tests/spend.rs`](tests/spend.rs)).
 
-One signature covers every input by outpoint, value and sequence, and
-every output by value, covenant ID and script. The transaction holds
-nothing else, so nobody can add to it or change it after the signature
+One signature covers the engine's own signing hash of the controller's
+input: every input by outpoint and sequence, the controller's own
+amount, every output by value, script and covenant binding, and the
+transaction's other fields. It leaves out the amounts of the other
+inputs, which their outpoints fix
+([docs/security.md](docs/security.md#what-the-signing-hash-covers)).
+The transaction holds nothing else, so nobody can add to it or change
+it after the signature
 (`nothing_can_be_appended_to_the_signed_transaction` in
 [`tests/adversarial.rs`](tests/adversarial.rs)). The fee is fixed when
 the owner signs. Nobody can pay it or raise it afterwards
@@ -123,9 +128,9 @@ the owner signs. Nobody can pay it or raise it afterwards
 [`tests/wallet_journal.rs`](tests/wallet_journal.rs)).
 
 With one asset, one payee and change, a payment has 3 inputs and 4
-outputs and is 10,524 bytes. The one-time-signature controller's
-witness is 9,729 of them: its script, the 2,048-byte proof, the salt
-and the arguments. [docs/measurements.md](docs/measurements.md) has
+outputs and is 9,595 bytes. The one-time-signature controller's
+witness is 8,800 of them: its script, the 2,048-byte proof, the salt
+and the arguments, `m` and the helper signature among them. [docs/measurements.md](docs/measurements.md) has
 every number and how to reproduce it.
 
 ## Recovery
@@ -151,16 +156,16 @@ and is repaired.
 | --- | --- | --- |
 | Signature scheme, verifier, key chain, link rule | its own | the same, unchanged |
 | Receive | a donor spends the vault, or an inbox address swept by a second transaction | an ordinary 267-byte payment to a fixed address |
-| Pay an ordinary address | 9,530 bytes (published there) | 10,524 bytes |
+| Pay an ordinary address | 9,530 bytes (published there) | 9,595 bytes |
 | Somebody else pays the fee, or several payers share a transaction | yes | no |
 | Tokens | none | KCC-20 tokens under the same account ID, moved by the same signature |
 | A key chain that has stopped | no skip or recovery branch | none either. A repair exists only behind a recoverable controller, which is the sibling package's subject. |
 
 The vault signs a payment intent and computes its own debit. Here the
 balance sits in outputs of its own, and one signature covers every
-input and every output. A payment is 994 bytes larger than upstream's
-(+10.4%). Behind one recoverable controller the same payment is 10,910
-bytes, 1,380 more than upstream's (+14.5%): that is measured in
+input and every output. A payment is 65 bytes larger than upstream's
+(+0.7%). Behind one recoverable controller the same payment is 9,981
+bytes, 451 more than upstream's (+4.7%): that is measured in
 [kaa-controller-recoverable](../recoverable/README.md).
 [docs/type.md](docs/type.md#compared-with-kaspa-ots-chain) has the full
 comparison.
@@ -173,11 +178,15 @@ commitment to the next key of a chain.
 ![A chain of three guards behind a one-time-signature controller, and what each signature does.](docs/images/chain.svg)
 
 The one entry of its script
-([`contracts/ots_controller.ag`](contracts/ots_controller.ag)) rebuilds
-a commitment to every input and every output of the transaction
-([`contracts/effects.ag`](contracts/effects.ag)), verifies the one-time
-signature over it with kaspa-ots-chain's `recover_key`, checks the key
-against the guard, and returns one successor holding the next guard.
+([`contracts/ots_controller.ag`](contracts/ots_controller.ag)) takes
+`m` from its witness and checks that it is the engine's own signing
+hash of the transaction: one signature by a helper key, whose secret is
+public, must pass against the engine's hash and against `m`. That this
+ties `m` to the transaction is an argument, not reviewed
+([docs/security.md](docs/security.md#the-binding-step)). The script
+then verifies the one-time signature over a message that ends in `m`
+with kaspa-ots-chain's `recover_key`, checks the key against the guard,
+and returns one successor holding the next guard.
 [docs/type.md](docs/type.md) goes through it rule by rule, and
 [docs/protocol.md](docs/protocol.md) gives every byte.
 
@@ -220,7 +229,7 @@ or contract reads a file of it.
 From this folder:
 
 ```sh
-cargo test                       # 123 tests
+cargo test                       # 116 tests
 cargo run --bin demo             # the walkthrough below
 cargo run --bin bench            # the tables of docs/measurements.md
 ```
@@ -241,13 +250,13 @@ controller directly, and prints what each one shows.
 5. Two ordinary wallets pay the address: 100 KAS and 50 KAS, two
    assets.
 6. Pay 120 KAS out of both assets with one signature: 4 inputs, 4
-   outputs, 10,643 bytes. The journal returns the same signature for
+   outputs, 9,714 bytes. The journal returns the same signature for
    the same spend and refuses a different spend under the same key.
 7. A token holder pays 500 KCC-20 tokens to the account ID.
 8. Pay 300 tokens and 5 KAS with one signature: 4 inputs, 6 outputs,
-   15,011 bytes.
+   14,082 bytes.
 9. Hand the account to a second key chain with one signature: 3 inputs,
-   3 outputs, 10,472 bytes. The account's ID and address stay. The
+   3 outputs, 9,543 bytes. The account's ID and address stay. The
    first chain has keys left, and its journal refuses to pay from the
    account without using one. The second chain pays.
 
@@ -267,8 +276,10 @@ with the tests that show it, the assumptions, and what is not verified.
 Shown by the tests:
 
 - A signed transaction cannot be changed and nothing can be appended to
-  it ([`tests/adversarial.rs`](tests/adversarial.rs),
-  [`tests/bounds.rs`](tests/bounds.rs)).
+  it, however the witness is rewritten
+  ([`tests/adversarial.rs`](tests/adversarial.rs)). A signature has no
+  bound on the inputs and outputs it covers
+  ([`tests/bounds.rs`](tests/bounds.rs)).
 - A signature serves one transaction of one account under one
   controller at one guard ([`tests/replay.rs`](tests/replay.rs)).
 - An account that names the controller directly belongs to its key
@@ -312,6 +323,9 @@ Not established:
   behind a recoverable controller. Each passes the script engine. That
   an output is spent once is the rule of the UTXO set, which no script
   run shows.
+- That the helper signature ties `m` to the transaction. That is an
+  argument, not reviewed
+  ([docs/security.md](docs/security.md#the-binding-step)).
 - That no other transaction gets through. The composition of the
   scripts was tested with concrete transactions, not proven.
 - A recovery that is limited in what it can do. Behind a recoverable
@@ -364,8 +378,13 @@ matter first:
   the controller's script.
 - **Every opening has to be verified.** Nothing on chain checks what a
   named ID is the ID of.
-- **16 inputs and 8 outputs per signature**, and one account per
-  transaction.
+- **The signature leaves out the amounts of the other inputs.** A
+  wallet told a wrong amount for an asset pays another fee than it
+  means to. It takes each amount from the transaction that created the
+  outpoint
+  ([docs/security.md](docs/security.md#what-the-signing-hash-covers)).
+- **One account per transaction.** The script sets no bound on inputs
+  or outputs. The mass limits do.
 
 ## Pinned versions
 
@@ -384,9 +403,9 @@ commit, or if the checked-in generated Silverscript is stale
 
 | Folder | What is in it |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The script: `ots_controller.ag` with `effects.ag`. Its generated Silverscript is `generated/OtsController.sil`. |
+| [`contracts/`](contracts/README.md) | The script: `ots_controller.ag`. Its generated Silverscript is `generated/OtsController.sil`. |
 | [`src/`](src/README.md) | The Rust crate: the script's output and its opening, the signed bytes, the assembly of a transaction, the signing journal, the demo and the benchmark. |
-| [`tests/`](tests/README.md) | An account that names the controller directly: its life, tampering, replay, tokens, bounds, the journal, and what each rule of the script stops. And the controller behind steps it does not know. |
+| [`tests/`](tests/README.md) | An account that names the controller directly: its life, tampering, the helper signature, replay, tokens, spends past the old bounds, the journal, and what each rule of the script stops. And the controller behind steps it does not know. |
 | [`docs/`](docs/README.md) | How the controller works, the exact protocol, the journal, measurements, security properties and open questions. |
 
 ## Related packages

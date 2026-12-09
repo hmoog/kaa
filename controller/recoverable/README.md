@@ -459,19 +459,19 @@ bytes are the estimated serialized size. The fee is 0.05 KAS each time.
 
 | Transaction | Inputs | Outputs | Bytes | Relay fee floor (sompi) | Script units of each input, in order |
 | --- | ---: | ---: | ---: | ---: | --- |
-| A payment of one asset by an account that names the key chain directly | 3 | 4 | 10,524 | 2,104,800 | `[1594, 192218, 192]` |
-| The same payment behind one level | 4 | 5 | 10,910 | 2,182,000 | `[1594, 720, 195842, 192]` |
-| Level 2 repairs level 1 | 5 | 5 | 11,310 | 2,262,000 | `[1594, 2016, 720, 197185, 192]` |
-| Level 3 repairs levels 1 and 2 | 6 | 6 | 11,762 | 2,352,400 | `[1594, 2016, 2016, 720, 201748, 192]` |
+| A payment of one asset by an account that names the key chain directly | 3 | 4 | 9,595 | 1,919,000 | `[1594, 379265, 192]` |
+| The same payment behind one level | 4 | 5 | 9,981 | 1,996,200 | `[1594, 720, 379254, 192]` |
+| Level 2 repairs level 1 | 5 | 5 | 10,381 | 2,076,200 | `[1594, 2016, 720, 379308, 192]` |
+| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,833 | 2,166,600 | `[1594, 2016, 2016, 720, 379120, 192]` |
 
 One level adds 386 bytes to a payment: one input and one output, and a
 script that checks no signature. That is the number
 `what_the_controller_costs` in `chain.rs` measures with the fixture.
 A level runs 720 script units on its spend path and 2016 on its
 recovery path. Nearly everything else is the controller that signs.
-Its script is 7,604 bytes, and its script units differ from one
-signature to the next: the test prints 195591 for the payment behind
-one level, and the walkthrough 195842.
+Its script is 6,577 bytes, and its script units differ from one
+signature to the next: the test prints 379058 for the payment behind
+one level, and the walkthrough 379254.
 
 The test asserts the four byte counts. The relay fee floors are those
 of the walkthrough, where the account and every controller hold 20 KAS.
@@ -487,10 +487,10 @@ value, and nothing is submitted anywhere.
 1. **Compile the framework, the recoverable controller and an endpoint
    that signs.** The account is 155 bytes and the asset 59
    (kaa-account), the recoverable controller 238 and the placeholder
-   109 (this package), the one-time-signature controller 7,604
+   109 (this package), the one-time-signature controller 6,577
    (kaa-controller-ots). Neither library depends on the other.
 2. **An account that names a key chain directly.** A payment of 10 KAS
-   has 3 inputs and 4 outputs and is 10,524 bytes: the account, the
+   has 3 inputs and 4 outputs and is 9,595 bytes: the account, the
    controller that signs, and the asset. Nothing stands between the
    account and its key chain. If that journal is lost, so is the
    account.
@@ -500,24 +500,24 @@ value, and nothing is submitted anywhere.
    Level 1 names the key chain the account already has. Nothing of the
    account has moved yet.
 4. **Key chain 1 signs the account over to level 1.** 3 inputs, 3
-   outputs, 10,472 bytes. The account names level 1 now. Its ID stayed,
+   outputs, 9,543 bytes. The account names level 1 now. Its ID stayed,
    and so did its address.
-5. **Pay through level 1.** 4 inputs, 5 outputs, 10,910 bytes: the same
+5. **Pay through level 1.** 4 inputs, 5 outputs, 9,981 bytes: the same
    payment with one more input and output, level 1 on its spend path,
    which checks no signature. That level adds 386 bytes to the payment.
    Key chain 1 cannot take the account back out: its journal runs that
    transaction and refuses. No key was used for it.
 6. **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.**
    The spend has to say that it is a repair. Asked for it as a payment,
-   the journal refuses. 5 inputs, 5 outputs, 11,310 bytes: the account,
+   the journal refuses. 5 inputs, 5 outputs, 10,381 bytes: the account,
    level 1 on its recovery path, level 2 on its spend path, key chain
    2, the asset. Key chain 2 signed all of it. Its journal ran the
    repair in the script engine before it bound a key. If the lost
    journal turns up and is asked to pay, it runs the payment and
    refuses. The fresh key chain pays 10 KAS from the same account and
-   the same address: 4 inputs, 5 outputs, 10,910 bytes.
+   the same address: 4 inputs, 5 outputs, 9,981 bytes.
 7. **Key chains 1 and 2 are both lost. Level 3 repairs both levels in
-   one transaction.** 6 inputs, 6 outputs, 11,762 bytes: the account,
+   one transaction.** 6 inputs, 6 outputs, 10,833 bytes: the account,
    levels 1 and 2 on their recovery paths, level 3 on its spend path,
    key chain 3, the asset. Level 2 among the inputs is all that level
    1's recovery path asks for, so one signature repairs both.

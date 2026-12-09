@@ -286,6 +286,13 @@ Magic `KOAWLT01`. All integers little-endian.
 | Records | 215 per slot | state (1: free or bound), the signed message (170), plan offset (8), plan length (4), tag (32) |
 | Plans | variable | appended: each stored plan, followed by its 32-byte tag. `authorize` stores the spend as JSON. |
 
+The signed message in a record is the one in
+[protocol.md](protocol.md#the-message). Its last 32 bytes are `m`, the
+engine's signing hash of the controller's input, so a record binds its
+key to one transaction. The stored plan is what rebuilds that
+transaction: the spend with its coins, their outpoints and amounts, its
+outputs and its transfers.
+
 Every seed and every tag is keyed BLAKE3 under the file's master, with a
 domain that names this protocol version:
 

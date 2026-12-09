@@ -6,11 +6,10 @@ and one entry.
 
 | File | What it is |
 | --- | --- |
-| [`ots_controller.ag`](ots_controller.ag) | The actor `OtsController`, its state `OtsState` and its one entry `authorize`: the guard, the signed message, the signature check and the successor. It imports `effects.ag` and kaspa-ots-chain's verifier. |
-| [`effects.ag`](effects.ag) | `checked_effects`, a function that `ots_controller.ag` imports. It is no app of its own. It pins the transaction's version, subnetwork, gas and payload, puts the controller's successor at the output with the index the controller is spent at, and rebuilds the commitment to every input and every output. The two loop bounds are constants at the top. |
+| [`ots_controller.ag`](ots_controller.ag) | The actor `OtsController`, its state `OtsState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It imports kaspa-ots-chain's verifier. |
 | [`generated/`](generated/) | `OtsController.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
-Compiled, the script is 7,604 bytes.
+Compiled, the script is 6,577 bytes.
 `the_script_size_is_the_recorded_one` in
 [`tests/generated.rs`](../tests/generated.rs) records the size.
 kaspa-ots-chain's vault, which holds the same verifier, is 7,073 bytes
@@ -31,18 +30,19 @@ The one other Argent source of this package is a test
 fixture, [`tests/contracts/pass.ag`](../tests/contracts/pass.ag): the
 step of [`tests/path.rs`](../tests/path.rs). It is no shipped script.
 
-The bounds in `effects.ag` are part of the script. The compiler unrolls
-the loops over inputs and outputs, so the shipped bounds, 16 inputs and
-8 outputs, are in the 7,604 bytes
-(`the_bounds_in_the_contract_are_the_shipped_bounds` in
-[`tests/generated.rs`](../tests/generated.rs)). The framework's account
-and asset do not depend on them.
+The script has no loop and no bound. It reads no input or output by
+index but its own successor, and the engine's signing hash covers the
+rest, however many inputs and outputs there are
+(`the_script_has_no_bound_and_holds_the_public_helper_key` in
+[`tests/generated.rs`](../tests/generated.rs)). It holds the helper
+key, the public key of the private key 1, which is public by design and
+authorizes nothing.
 
 The signature verifier is **not here**. `ots_controller.ag` imports
 `recover_key` from the kaspa-ots-chain checkout:
 
 ```
-import "../../kaspa-ots-chain/contracts/ots.ag";
+import "../../../upstream/kaspa-ots-chain/contracts/ots.ag";
 ```
 
 That file is used as it is at commit `1ceab42`. A test compares its hash
@@ -61,16 +61,13 @@ cargo test --test generated                          # compare
 KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrite
 ```
 
-## Other bounds
+## Edited copies
 
-Changing a bound changes the script, and so its script hash: a
-one-time-signature controller compiled with other bounds is another
-script, and an output of the one is none of the other
-(`other_bounds_are_another_type` in
-[`tests/bounds.rs`](../tests/bounds.rs)).
-`Scripts::compile_with_bounds` compiles a variant without editing these
-files. [docs/measurements.md](../docs/measurements.md) shows what the
-bounds cost.
+Changing a line changes the script, and so its script hash: an edited
+copy of the one-time-signature controller is another script, and an
+output of the one is none of the other. `Scripts::compile_edited`
+compiles such a copy without touching these files. The tests use it to
+remove one rule at a time ([`tests/necessity.rs`](../tests/necessity.rs)).
 
 [docs/protocol.md](../docs/protocol.md) gives the witness of the script
-and the exact bytes it rebuilds.
+and the exact bytes it signs.
