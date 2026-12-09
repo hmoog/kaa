@@ -1,6 +1,6 @@
 pragma silverscript ^0.1.0;
 
-contract OtsController(byte[32] init_guard) {
+contract SigScheme(byte[32] init_guard) {
     byte[32] guard = init_guard;
 
     function endpoint(byte[32] gen__glob_node, int gen__glob_digit): byte[32] {

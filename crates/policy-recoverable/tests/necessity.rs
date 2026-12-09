@@ -1,5 +1,5 @@
-//! Each `require` of `contracts/recoverable.ag` is there for a reason, and
-//! the tests can tell.
+//! Each `require` of `contracts/policy.ag` is there for a reason, and the
+//! tests can tell.
 //!
 //! Every case compiles a copy of the contracts with one `require` taken
 //! out and lays out one transaction twice: against the shipped script,
@@ -35,7 +35,7 @@
 //! Rules that are no `require` and cannot be taken out here: the
 //! controller comes back as exactly one output, and that output holds the
 //! controller's script with the names the entry gives it. The compiler
-//! writes them for `emits next: Recoverable`. See
+//! writes them for `emits next: Policy`. See
 //! `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`
 //! and `a_recovery_installs_the_names_its_witness_gives` in
 //! `tests/paths.rs`.
@@ -44,7 +44,7 @@
 //! (`tests/contracts/open.ag`), except in the test of the condition, whose
 //! repairs are signed by key chains of kaa-sigscheme-ots. Anybody can
 //! build every other transaction below, so each refusal is the
-//! recoverable controller's own.
+//! recoverable policy's own.
 //!
 //! Every result is an execution in Rusty Kaspa's script engine with
 //! covenant rules on. That is not acceptance by a node. Nothing is
@@ -67,9 +67,9 @@ use kaspa_consensus_core::{
 // Copies with one rule removed
 // ---------------------------------------------------------------------------
 
-const SOURCE: &str = "recoverable.ag";
+const SOURCE: &str = "policy.ag";
 
-/// One `require` of `recoverable.ag`, and how a copy goes without it.
+/// One `require` of `policy.ag`, and how a copy goes without it.
 #[derive(Debug)]
 struct Cut {
     /// The rule as the source spells it.
@@ -190,10 +190,10 @@ fn entries_of(silverscript: &str) -> BTreeMap<String, Vec<String>> {
     entries
 }
 
-/// The Silverscript the compiler wrote for the recoverable controller of
-/// the copy compiled in `work`.
+/// The Silverscript the compiler wrote for the recoverable policy of the
+/// copy compiled in `work`.
 fn silverscript(work: &Path) -> String {
-    fs::read_to_string(work.join("build/recoverable/sil/Recoverable.sil")).unwrap()
+    fs::read_to_string(work.join("build/policy/sil/Policy.sil")).unwrap()
 }
 
 /// The Silverscript of a copy with nothing removed.
@@ -206,9 +206,9 @@ fn shipped_silverscript() -> &'static str {
     })
 }
 
-/// The scripts with one rule of `recoverable.ag` removed, in a kit that
-/// also knows the fixture. Whatever is opened with it is not a controller
-/// of this package.
+/// The scripts with one rule of `policy.ag` removed, in a kit that also
+/// knows the fixture. Whatever is opened with it is not a controller of
+/// this package.
 fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
@@ -234,8 +234,8 @@ type Built = (Transaction, Vec<UtxoEntry>);
 #[test]
 fn every_require_of_the_source_is_in_the_table() {
     // Shows: the cuts of this file are all the `require`s of
-    // `recoverable.ag`, each at a place of its own. A rule added to the
-    // source fails here until it has a case.
+    // `policy.ag`, each at a place of its own. A rule added to the source
+    // fails here until it has a case.
     let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap();
     let rules = source.lines().filter(|line| line.trim_start().starts_with("require(")).count();
     assert_eq!(rules, CUTS.len());
@@ -259,7 +259,7 @@ fn every_require_of_the_source_is_in_the_table() {
 fn without_the_spend_rule_the_spend_path_asks_for_nobody() {
     // Shows: `require(spend.co_spent());` is what ties the spend path to
     // the spend controller. The transaction is the account, the
-    // controller on its spend path and an asset, which leaves to whoever
+    // controller on its spend path and a coin, which leaves to whoever
     // built it. Nothing stands where the spend controller would. In these
     // tests the spend controller is a fixture that anybody could put
     // there. The copy does not ask for it, so it would pass by a spend
@@ -287,7 +287,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     assert_accepted(&tx, &entries);
 
     // From there on the stranger's output opens both paths of the copy,
-    // and the account's asset leaves beside it.
+    // and the coin at the account's address leaves beside it.
     let names = theirs(&weak);
     let taken = Scene { controller: weak.controller.successor(&names, &tx, AT_CONTROLLER).unwrap(), ..weak };
     let (tx, entries) = taken.payment(Some(&taken.unnamed)).build();
@@ -322,8 +322,8 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     // it now names, and neither the copy nor the recovery controller the
     // owner chose is in the transaction.
     let moved = weak.account.successor(&elsewhere(&weak), &tx, 0).unwrap();
-    let asset = deposit(&weak.kit, moved.id, 0x52, 10 * KAS);
-    let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &asset).build();
+    let coin = deposit(&weak.kit, moved.id, 0x52, 10 * KAS);
+    let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &coin).build();
     assert_accepted(&tx, &entries);
 }
 
@@ -367,7 +367,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     .unwrap();
     let copy: &'static Scripts = Box::leak(Box::new(refusing_input_0));
     let (shipped_bytes, copy_bytes) = (scripts().script_bytes().unwrap(), copy.script_bytes().unwrap());
-    println!("recoverable controller: shipped {} bytes, refusing input 0 {} bytes", shipped_bytes.recoverable, copy_bytes.recoverable);
+    println!("recoverable policy: shipped {} bytes, refusing input 0 {} bytes", shipped_bytes.recoverable, copy_bytes.recoverable);
     assert!(copy_bytes.recoverable < shipped_bytes.recoverable);
 
     let accepted = |scripts: &'static Scripts, with_coin: bool| {
@@ -423,10 +423,10 @@ fn without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy() {
     // successor at the output of its own index. A copy of the framework
     // without that rule (`require(OpAuthOutputIdx(this.activeInputIndex,
     // 0) == this.activeInputIndex);` in account.ag), beside the shipped
-    // recoverable controller. Output 0 is a decoy: an output outside
-    // every covenant that holds the account's script as it was. The
-    // account's real successor stands further back and names another
-    // controller. The pin compares output 0 with input 0 and passes.
+    // recoverable policy. Output 0 is a decoy: an output outside every
+    // covenant that holds the account's script as it was. The account's
+    // real successor stands further back and names another controller. The
+    // pin compares output 0 with input 0 and passes.
     let rule = "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);";
     let work = tempfile::tempdir().unwrap();
     let weak = Framework::compile_edited(work.path(), |name, source| {
@@ -533,7 +533,7 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
         let compiled =
             Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { bare.apply(&source) } else { Ok(source) });
         let error = compiled.err().expect("an entry that does not mention its successor's value compiled").to_string();
-        assert!(error.contains(&format!("entry `Recoverable::{}` must reference output value `next.value`", cut.entry)), "{error}");
+        assert!(error.contains(&format!("entry `Policy::{}` must reference output value `next.value`", cut.entry)), "{error}");
     }
 }
 

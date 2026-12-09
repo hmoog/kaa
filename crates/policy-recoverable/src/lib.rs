@@ -1,4 +1,4 @@
-//! kaa-policy-recoverable: a controller for
+//! kaa-policy-recoverable: a policy for
 //! [kaa-account](../kaa_account/index.html) that names two controllers.
 //!
 //! An account names one controller and is spent only beside it. A
@@ -13,38 +13,38 @@
 //!
 //! "Spend controller" and "recovery controller" name the two slots, not a
 //! script. Anything that authenticates a whole transaction can stand in
-//! either: a controller that verifies a signature, the [`Closed`]
-//! placeholder, which refuses every transaction, or another controller of
-//! this script. The script fixes no input index, so controllers of this
-//! script nest: a recovery controller can have a recovery controller of
-//! its own.
+//! either: a sigscheme, the [`Closed`] placeholder (a policy that names
+//! nothing and refuses every transaction), or another controller of this
+//! script. The script fixes no input index, so controllers of this script
+//! nest: a recovery controller can have a recovery controller of its own.
 //!
-//! In kaa-account's words the controller is a *step*: it stands between
-//! the account and an *endpoint*, a controller that names nobody and
-//! decides by itself. [`Recoverable::spend_step`] and
-//! [`Recoverable::recovery_step`] hand it out as a [`Step`] for the
+//! In kaa-account's words the controller is a *policy*: it names other
+//! controllers and checks no signature. It stands between the account and
+//! a *sigscheme*, a controller that checks a signature and names no other
+//! controller. [`Recoverable::spend_policy`] and
+//! [`Recoverable::recovery_policy`] hand it out as a [`Policy`] for the
 //! library of whatever signs the transaction, which lays it in without
 //! knowing this crate.
 //!
 //! This crate authorizes nothing and signs nothing, and it knows no
-//! endpoint that checks a signature. It holds the two scripts, their
-//! outputs and how each is opened.
+//! sigscheme. It holds the two scripts, their outputs and how each is
+//! opened.
 //!
 //! Experimental research code. See `README.md`.
 
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
-pub use kaa_account::{Account, AccountState, Coin, Controller, Kit, Output, Result, Step, Word};
+pub use kaa_account::{Account, AccountState, Coin, Controller, Kit, Output, Policy, Result, Word};
 use kaa_account::{Framework, kcc20::Token};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
 /// The two actors, each qualified by its app.
-pub const RECOVERABLE: &str = "kaa_controller_recoverable::Recoverable";
-pub const CLOSED: &str = "kaa_controller_closed::Closed";
-const RECOVERABLE_CONTRACT: &str = "Recoverable";
-const CLOSED_CONTRACT: &str = "Closed";
+pub const RECOVERABLE: &str = "kaa_policy_recoverable::Policy";
+pub const CLOSED: &str = "kaa_policy_closed::Policy";
+const RECOVERABLE_CONTRACT: &str = "Policy";
+const CLOSED_CONTRACT: &str = "Policy";
 
 /// Where a controller stands beside its account, and where its successor
 /// stands then. The account's own script asks for its controller at this
@@ -53,7 +53,7 @@ const CLOSED_CONTRACT: &str = "Closed";
 pub const BESIDE_ACCOUNT: usize = 1;
 
 /// Every contract source of this package, relative to `contracts/`.
-pub const SOURCES: [&str; 2] = ["recoverable.ag", "closed.ag"];
+pub const SOURCES: [&str; 2] = ["policy.ag", "closed.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -61,7 +61,7 @@ fn root() -> &'static Path {
 
 /// The compiled scripts of this package: two apps with one actor each.
 pub struct Scripts {
-    /// The recoverable controller.
+    /// The recoverable policy.
     pub recoverable: Artifact,
     /// The placeholder that refuses everything.
     pub closed: Artifact,
@@ -85,7 +85,7 @@ impl Scripts {
     /// `contracts/` is.
     pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self {
-            recoverable: argent::build_file(sources.join("recoverable.ag"), out.join("recoverable"))?,
+            recoverable: argent::build_file(sources.join("policy.ag"), out.join("policy"))?,
             closed: argent::build_file(sources.join("closed.ag"), out.join("closed"))?,
         })
     }
@@ -134,10 +134,10 @@ impl Scripts {
 }
 
 // ---------------------------------------------------------------------------
-// The recoverable controller
+// The recoverable policy
 // ---------------------------------------------------------------------------
 
-/// What a recoverable controller holds: the two controllers it names.
+/// What a recoverable policy holds: the two controllers it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecoverableState {
@@ -163,20 +163,20 @@ impl RecoverableState {
     /// the inputs when it is spent.
     pub fn check(&self, id: Hash) -> Result<()> {
         if self.spend == Hash::default() || self.recovery == Hash::default() {
-            return Err("a recoverable controller names two nonzero covenant IDs".into());
+            return Err("a recoverable policy names two nonzero covenant IDs".into());
         }
         if self.spend == self.recovery {
             return Err("the spend controller and the recovery controller are two outputs".into());
         }
         if self.spend == id || self.recovery == id {
-            return Err("a recoverable controller does not name itself".into());
+            return Err("a recoverable policy does not name itself".into());
         }
         Ok(())
     }
 }
 
-/// The live output of one recoverable controller: what an account names,
-/// or what another recoverable controller names for its recovery path.
+/// The live output of one recoverable policy: what an account names, or
+/// what another recoverable policy names for its recovery path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recoverable {
@@ -189,7 +189,7 @@ pub struct Recoverable {
 impl Controller for Recoverable {
     type State = RecoverableState;
     const ACTOR: &'static str = RECOVERABLE;
-    const WHAT: &'static str = "controller";
+    const WHAT: &'static str = "recoverable policy";
 
     fn new(id: Hash, coin: Coin, state: RecoverableState) -> Self {
         Self { id, coin, state }
@@ -234,14 +234,14 @@ impl Recoverable {
         kit.unlock(RECOVERABLE, state.artifact(), "recover", &args)
     }
 
-    /// This controller as a step on its spend path: spent beside its
+    /// This controller as a policy on its spend path: spent beside its
     /// spend controller and returned as it is. For the library of
-    /// whatever signs the transaction, which lays the step in. The path
+    /// whatever signs the transaction, which lays the policy in. The path
     /// asks that the input right before it come back as it was, so the
-    /// step says so: [`Step::holds_input_before`].
-    pub fn spend_step(&self, kit: &Kit<'_>) -> Result<Step> {
+    /// policy says so: [`Policy::holds_input_before`].
+    pub fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy> {
         self.check(kit)?;
-        Ok(Step {
+        Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
             unlock: Self::unlock_spend(kit, &self.state)?,
@@ -252,13 +252,13 @@ impl Recoverable {
         })
     }
 
-    /// This controller as a step on its recovery path: spent beside its
+    /// This controller as a policy on its recovery path: spent beside its
     /// recovery controller and returned naming `next`. Refused if
     /// [`RecoverableState::check`] refuses `next`.
-    pub fn recovery_step(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Step> {
+    pub fn recovery_policy(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;
-        Ok(Step {
+        Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
             unlock: Self::unlock_recovery(kit, &self.state, next)?,

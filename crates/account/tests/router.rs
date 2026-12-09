@@ -142,14 +142,14 @@ impl Scene {
         account_output(&self.kit, &self.account, &self.account.state, self.account.coin.utxo.amount, 0)
     }
 
-    fn asset(&self) -> Extra {
-        Extra::asset(&self.kit, self.account.id, self.deposit.clone())
+    fn coin(&self) -> Extra {
+        Extra::address(&self.kit, self.account.id, self.deposit.clone())
     }
 
     /// A payment on the spend path, with `with` pulled in at input 2.
     fn pays_with(&self, router: &Router, with: &Controller) -> (Transaction, Vec<UtxoEntry>) {
         raw(
-            &[self.account_in(), router.spend(), Extra::controller(with), self.asset()],
+            &[self.account_in(), router.spend(), Extra::controller(with), self.coin()],
             &[self.account_out(), router.output(&self.kit, router.names), pulled(&self.kit, with, 2), payment()],
         )
     }
@@ -184,7 +184,7 @@ fn the_spend_path_takes_no_other_controller() {
     let scene = scene();
     // Nobody pulled in.
     let (tx, entries) = raw(
-        &[scene.account_in(), scene.router.spend(), scene.asset()],
+        &[scene.account_in(), scene.router.spend(), scene.coin()],
         &[scene.account_out(), scene.router.output(&scene.kit, scene.router.names), payment()],
     );
     assert_passes(&tx, &entries, 0);
@@ -222,7 +222,7 @@ fn the_spend_path_changes_neither_the_router_nor_the_account() {
             Extra::account(&scene.kit, &scene.account, scene.fresh.id.as_bytes()),
             scene.router.spend(),
             Extra::controller(&scene.spender),
-            scene.asset(),
+            scene.coin(),
         ],
         &[
             account_output(&scene.kit, &scene.account, &elsewhere, scene.account.coin.utxo.amount, 0),
@@ -350,7 +350,7 @@ fn installing_zero_closes_a_path_of_the_router_like_any_dead_name() {
             // The spend path, beside each controller and beside an
             // ordinary coin.
             let (with_coin, coin_entries) = raw(
-                &[after.account_in(), renewed.spend(), coin(), after.asset()],
+                &[after.account_in(), renewed.spend(), coin(), after.coin()],
                 &[after.account_out(), renewed.output(&after.kit, names), change(), payment()],
             );
             assert_rejected(&with_coin, &coin_entries, AT_ROUTER);
@@ -397,9 +397,9 @@ fn a_router_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     let recoverer = open_controller(&kit, 0x22);
     let router = Router::open(&kit, 0x32, Names { spend: Hash::default(), recovery: recoverer.id });
     let account = open_account_naming(&kit, 0x42, router.id);
-    let asset = deposit(&kit, account.id, 0x52, 10 * KAS);
+    let coin = deposit(&kit, account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, account.state.controller), router.spend(), Extra::asset(&kit, account.id, asset)],
+        &[Extra::account(&kit, &account, account.state.controller), router.spend(), Extra::address(&kit, account.id, coin)],
         &[account_output(&kit, &account, &account.state, account.coin.utxo.amount, 0), router.output(&kit, router.names), payment()],
     );
     assert_passes(&tx, &entries, 0);
@@ -414,7 +414,7 @@ fn the_router_does_not_say_where_the_controller_stands() {
     // input 0.
     let scene = scene();
     let (tx, entries) = raw(
-        &[scene.account_in(), scene.router.spend(), scene.asset(), Extra::controller(&scene.spender)],
+        &[scene.account_in(), scene.router.spend(), scene.coin(), Extra::controller(&scene.spender)],
         &[scene.account_out(), scene.router.output(&scene.kit, scene.router.names), payment(), pulled(&scene.kit, &scene.spender, 3)],
     );
     assert_accepted(&tx, &entries);
@@ -428,8 +428,8 @@ fn what_the_router_costs() {
     // The same payment by an account that names an open controller directly.
     let kit = &scene.kit;
     let (account, controller) = open_account(kit, 0x71);
-    let asset = deposit(kit, account.id, 0x72, 10 * KAS);
-    let (inputs, outputs) = honest(kit, &account, &controller, &[asset], &[payment()]);
+    let coin = deposit(kit, account.id, 0x72, 10 * KAS);
+    let (inputs, outputs) = honest(kit, &account, &controller, &[coin], &[payment()]);
     let (direct, _) = raw(&inputs, &outputs);
 
     let script = router_type().sil_abi.contracts[ROUTER_CONTRACT].compiled.bytecode.len();

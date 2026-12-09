@@ -1,7 +1,7 @@
-// The recoverable controller. It holds no key: it names two controllers.
+// The recoverable policy. It holds no key: it names two controllers.
 //
 // An account names one controller and is spent only beside it. This
-// controller does the same thing one level down. It names two further
+// policy does the same thing one level down. It names two further
 // outputs by covenant ID and is spent only beside one of them:
 //
 //   spend      beside the spend controller, which speaks for everyday
@@ -21,9 +21,9 @@
 // script and never the recovery controller's.
 //
 // Either slot takes anything that authenticates a transaction: a
-// controller that verifies a signature, the placeholder that refuses
-// (contracts/closed.ag), or another controller of this script, which
-// names the key that speaks for it and a recovery controller of its own.
+// sigscheme, the placeholder that refuses (contracts/closed.ag), or
+// another controller of this script, which names the key that speaks for
+// it and a recovery controller of its own.
 // That last case is why this script fixes no input index: two controllers
 // of this script stand in one transaction when the lower one repairs the
 // upper one.
@@ -36,15 +36,15 @@
 // account's index. So an account that names this controller stands right
 // before it, and at most one does in a transaction.
 
-state RecoverableState {
+state PolicyState {
     // The covenant ID of the spend controller.
     cov_id spend;
     // The covenant ID of the recovery controller.
     cov_id recovery;
 }
 
-actor Recoverable owns RecoverableState {
-    entry spend() emits next: Recoverable {
+actor Policy owns PolicyState {
+    entry spend() emits next: Policy {
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(spend.co_spent());
         // The input right before this one comes back with the script it
@@ -74,15 +74,15 @@ actor Recoverable owns RecoverableState {
     // returns the input before it as it was. That input is never the
     // account of this controller, which stands right before this one, so
     // such a recovery moves the account in the same transaction.
-    entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Recoverable {
+    entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(recovery.co_spent());
         require(next.value == self.value);
-        RecoverableState updated = { spend: next_spend, recovery: next_recovery };
-        become next <- Recoverable(updated);
+        PolicyState updated = { spend: next_spend, recovery: next_recovery };
+        become next <- Policy(updated);
     }
 }
 
-app KaaControllerRecoverable {
-    actor Recoverable;
+app KaaPolicyRecoverable {
+    actor Policy;
 }

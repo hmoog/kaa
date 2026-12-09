@@ -20,7 +20,7 @@ use kaa_account::{
     spend::signing_hash,
     vm::{Budget, commit_storage_mass, execute_input},
 };
-use kaa_sigscheme_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, SchnorrController, SchnorrState, Scripts, Spend};
+use kaa_sigscheme_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -40,7 +40,7 @@ pub const KAS: u64 = 100_000_000;
 /// mass penalizes small outputs.
 pub const RESERVE: u64 = 2 * KAS;
 pub const FEE: u64 = 5_000_000;
-/// What the asset of a [`Scene`] holds.
+/// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;
 
 /// Where the account stands, as an input and as an output. The account's
@@ -49,8 +49,8 @@ pub const AT_ACCOUNT: usize = 0;
 /// Where the controller stands beside an account that names it, and its
 /// successor. The account's script asks for it there.
 pub const AT_CONTROLLER: usize = CONTROLLER_INPUT;
-/// The asset of a payment, and the first output after the successors.
-pub const AT_ASSET: usize = 2;
+/// The coin of a payment, and the first output after the successors.
+pub const AT_COIN: usize = 2;
 pub const AT_PAYEE: usize = 2;
 pub const AT_CHANGE: usize = 3;
 
@@ -166,11 +166,11 @@ pub fn paid_out(value: u64) -> Output {
 // Openings
 // ---------------------------------------------------------------------------
 
-/// Fund a Schnorr controller holding `key` and return it verified.
-pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> SchnorrController {
+/// Fund a Schnorr sigscheme holding `key` and return it verified.
+pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
     let state = SchnorrState { key };
-    let tx = SchnorrController::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    SchnorrController::verify_genesis(&tx, kit, &state).unwrap()
+    let tx = Schnorr::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    Schnorr::verify_genesis(&tx, kit, &state).unwrap()
 }
 
 /// Fund an account that names `controller`, already open, and return it
@@ -182,11 +182,11 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account 
 }
 
 /// Pay `value` to the account's receive script from an ordinary wallet and
-/// return the resulting asset.
+/// return the resulting coin.
 pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
     let funding = funding(tag, 0, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.asset_script(account_id).unwrap(),
+        kit.address_script(account_id).unwrap(),
         None,
         value,
     );
@@ -196,18 +196,17 @@ pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
 }
 
 // ---------------------------------------------------------------------------
-// One account that names one Schnorr controller
+// One account that names one Schnorr sigscheme
 // ---------------------------------------------------------------------------
 
-/// An account that names a Schnorr controller directly. The controller
-/// holds the public key of `owner`. The account holds one asset of
-/// [`DEPOSIT`].
+/// An account that names a Schnorr sigscheme directly. The controller holds
+/// the public key of `owner`. The account holds one coin of [`DEPOSIT`].
 pub struct Scene {
     pub kit: Kit<'static>,
     pub owner: Keypair,
-    pub controller: SchnorrController,
+    pub controller: Schnorr,
     pub account: Account,
-    pub asset: Coin,
+    pub coin: Coin,
 }
 
 /// The scene with the shipped script. `tag` picks the funding coins and the
@@ -222,13 +221,13 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
     let owner = key(tag);
     let controller = open_controller(&kit, tag, SchnorrState::of_key(&owner).key);
     let account = open_account_naming(&kit, tag, controller.id);
-    let asset = deposit(&kit, account.id, tag, DEPOSIT);
-    Scene { kit, owner, controller, account, asset }
+    let coin = deposit(&kit, account.id, tag, DEPOSIT);
+    Scene { kit, owner, controller, account, coin }
 }
 
 impl Scene {
-    /// A spend of the account's asset to `outputs`, with no path. The
-    /// controller comes back holding `next_key`.
+    /// A spend of the coin at the account's address to `outputs`, with no
+    /// path. The controller comes back holding `next_key`.
     pub fn plan(&self, next_key: Word, outputs: Vec<Output>) -> Spend {
         Spend {
             account: self.account.clone(),
@@ -237,7 +236,7 @@ impl Scene {
             signer: self.controller.clone(),
             next_controller: None,
             next: SchnorrState { key: next_key },
-            assets: vec![self.asset.clone()],
+            coins: vec![self.coin.clone()],
             outputs,
             transfers: vec![],
             lock_time: 0,
@@ -249,7 +248,7 @@ impl Scene {
     /// the rest, less the fee, back at the account's address. The key
     /// stays.
     pub fn payment(&self) -> Spend {
-        let change = Output::unbound(DEPOSIT - 6 * KAS - FEE, self.kit.asset_script(self.account.id).unwrap());
+        let change = Output::unbound(DEPOSIT - 6 * KAS - FEE, self.kit.address_script(self.account.id).unwrap());
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
 
@@ -274,8 +273,8 @@ pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> Tra
 
 /// The successor of `controller` holding `next_key`, admitted by input
 /// `input`.
-pub fn controller_output(kit: &Kit<'_>, controller: &SchnorrController, next_key: Word, input: usize) -> TransactionOutput {
-    back(&controller.coin, SchnorrController::script(kit, &SchnorrState { key: next_key }).unwrap(), controller.id, input)
+pub fn controller_output(kit: &Kit<'_>, controller: &Schnorr, next_key: Word, input: usize) -> TransactionOutput {
+    back(&controller.coin, Schnorr::script(kit, &SchnorrState { key: next_key }).unwrap(), controller.id, input)
 }
 
 /// The account's successor holding `state`, admitted by input 0.
@@ -299,7 +298,7 @@ pub fn sign_exactly(
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     index: usize,
-    controller: &SchnorrController,
+    controller: &Schnorr,
     keypair: &Keypair,
     next_key: Word,
 ) {
@@ -313,19 +312,12 @@ pub fn sign_exactly(
 /// The library's witness takes 64 bytes and no other length. For another
 /// length this builds that witness with a placeholder and puts the
 /// engine's canonical push of `signature` where the placeholder's stands.
-pub fn put_signature(
-    kit: &Kit<'_>,
-    tx: &mut Transaction,
-    index: usize,
-    controller: &SchnorrController,
-    signature: &[u8],
-    next_key: Word,
-) {
+pub fn put_signature(kit: &Kit<'_>, tx: &mut Transaction, index: usize, controller: &Schnorr, signature: &[u8], next_key: Word) {
     tx.inputs[index].signature_script = match <&[u8; SIGNATURE_BYTES]>::try_from(signature) {
-        Ok(signature) => SchnorrController::unlock(kit, &controller.state, signature, next_key).unwrap(),
+        Ok(signature) => Schnorr::unlock(kit, &controller.state, signature, next_key).unwrap(),
         Err(_) => {
             const PLACEHOLDER: [u8; SIGNATURE_BYTES] = [0x5a; SIGNATURE_BYTES];
-            let encoded = SchnorrController::unlock(kit, &controller.state, &PLACEHOLDER, next_key).unwrap();
+            let encoded = Schnorr::unlock(kit, &controller.state, &PLACEHOLDER, next_key).unwrap();
             let pushed = push(&PLACEHOLDER);
             let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
             assert_eq!(at.len(), 1, "the placeholder is pushed once");
@@ -341,22 +333,22 @@ pub fn push(data: &[u8]) -> Vec<u8> {
 }
 
 /// The witness of the account at input 0, coming back naming
-/// `next_controller`, and of each asset of `account` at the inputs of
-/// `assets`. Ordinary coins at the inputs of `ordinary` are signed last,
+/// `next_controller`, and of each coin of `account` at the inputs of
+/// `coins`. Ordinary coins at the inputs of `ordinary` are signed last,
 /// over the transaction as it then stands.
 pub fn put_framework_witnesses(
     kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     account: Option<(&Account, Word)>,
-    assets: &[(usize, Hash)],
+    coins: &[(usize, Hash)],
     ordinary: &[usize],
 ) {
     if let Some((account, next_controller)) = account {
         tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(kit, &account.state, next_controller).unwrap();
     }
-    for (index, account_id) in assets {
-        tx.inputs[*index].signature_script = kit.asset_unlock(*account_id).unwrap();
+    for (index, account_id) in coins {
+        tx.inputs[*index].signature_script = kit.address_unlock(*account_id).unwrap();
     }
     tx.finalize();
     for index in ordinary {

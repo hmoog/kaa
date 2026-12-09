@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "Experimental one-time-signature controller for kaa-account: an endpoint that signs the whole transaction"
+description = "Experimental one-time-signature sigscheme for kaa-account: it signs the whole transaction"
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]

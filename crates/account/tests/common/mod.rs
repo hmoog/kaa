@@ -2,7 +2,7 @@
 //!
 //! The controllers in these tests are of the open type in
 //! `tests/contracts/open.ag`, which checks nothing. Whatever a test shows
-//! with such a controller is enforced by the account and the asset alone.
+//! with such a controller is enforced by the account and the coin alone.
 #![allow(dead_code)]
 
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
@@ -164,7 +164,7 @@ pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Account, Controller) {
 pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
     let funding = ordinary_coin(tag, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.asset_script(account_id).unwrap(),
+        kit.address_script(account_id).unwrap(),
         None,
         value,
     );
@@ -173,7 +173,7 @@ pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Tran
     (tx, funding.utxo)
 }
 
-/// Deposit `value` and return the resulting asset.
+/// Deposit `value` and return the resulting coin.
 pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
     Coin::from_output(&deposit_tx(kit, account_id, tag, value).0, 0).unwrap()
 }
@@ -184,14 +184,14 @@ pub fn pay(value: u64) -> Output {
 
 /// A transaction of `account` beside `controller`, built through the Argent
 /// runtime: the account and the controller as inputs 0 and 1, their
-/// successors as outputs 0 and 1, then `assets` and `outputs`. The account
+/// successors as outputs 0 and 1, then `coins` and `outputs`. The account
 /// comes back naming `next_controller`, or the controller it named.
 pub fn spend(
     kit: &Kit<'_>,
     account: &Account,
     controller: &Controller,
     next_controller: Option<Hash>,
-    assets: &[Coin],
+    coins: &[Coin],
     outputs: &[Output],
 ) -> (Transaction, Vec<UtxoEntry>) {
     let next = account.next(next_controller).unwrap();
@@ -199,14 +199,14 @@ pub fn spend(
         .begin(&next)
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(1, controller.id), controller.coin.utxo.amount);
-    for asset in assets {
-        context = kit.asset_input(context, account.id, asset).unwrap();
+    for coin in coins {
+        context = kit.address_input(context, account.id, coin).unwrap();
     }
     for output in outputs {
         context = context.output(output.script.clone(), output.covenant, output.value);
     }
     let mut tx = kit.build(&context).unwrap();
-    let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin].into_iter().chain(assets).map(|coin| coin.utxo.clone()).collect();
+    let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin].into_iter().chain(coins).map(|coin| coin.utxo.clone()).collect();
     commit_storage_mass(&mut tx, &entries).unwrap();
     (tx, entries)
 }
@@ -227,8 +227,8 @@ impl Extra {
         Self { unlock: controller.unlock(), coin: controller.coin.clone() }
     }
 
-    pub fn asset(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.asset_unlock(account_id).unwrap(), coin }
+    pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
+        Self { unlock: kit.address_unlock(account_id).unwrap(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -272,16 +272,16 @@ pub fn controller_output(kit: &Kit<'_>, controller: &Controller, input: u16) -> 
 }
 
 /// The honest layout by hand: the account and the controller, then
-/// `assets`; their successors, then `outputs`. A test takes it apart.
+/// `coins`; their successors, then `outputs`. A test takes it apart.
 pub fn honest(
     kit: &Kit<'_>,
     account: &Account,
     controller: &Controller,
-    assets: &[Coin],
+    coins: &[Coin],
     outputs: &[TransactionOutput],
 ) -> (Vec<Extra>, Vec<TransactionOutput>) {
     let mut inputs = vec![Extra::account(kit, account, account.state.controller), Extra::controller(controller)];
-    inputs.extend(assets.iter().map(|asset| Extra::asset(kit, account.id, asset.clone())));
+    inputs.extend(coins.iter().map(|coin| Extra::address(kit, account.id, coin.clone())));
     let mut created =
         vec![account_output(kit, account, &account.state, account.coin.utxo.amount, 0), controller_output(kit, controller, 1)];
     created.extend(outputs.iter().cloned());
@@ -520,14 +520,14 @@ pub fn token_coin(tx: &Transaction, index: u32, state: TokenState) -> TokenCoin 
     TokenCoin { coin: Coin::from_output(tx, index).unwrap(), state }
 }
 
-/// Where [`token_spend`] puts the token inputs behind `assets` assets, and
-/// the asset a token held at the address points to.
-pub fn token_layout(assets: usize) -> Layout {
-    Layout { first_input: 2 + assets, asset: (assets > 0).then_some(2) }
+/// Where [`token_spend`] puts the token inputs behind `coins` coins, and
+/// the coin a token held at the address points to.
+pub fn token_layout(coins: usize) -> Layout {
+    Layout { first_input: 2 + coins, coin: (coins > 0).then_some(2) }
 }
 
 /// As [`spend`], with `transfers` laid out behind it: the token inputs
-/// follow the assets and the token outputs follow `outputs`.
+/// follow the coins and the token outputs follow `outputs`.
 ///
 /// Nothing is checked first, so that a test can lay out what
 /// [`Transfer::check_all`] refuses. The Argent runtime runs every input in Rusty
@@ -538,7 +538,7 @@ pub fn try_token_spend(
     kit: &Kit<'_>,
     account: &Account,
     controller: &Controller,
-    assets: &[Coin],
+    coins: &[Coin],
     outputs: &[Output],
     transfers: &[Transfer],
     layout: Layout,
@@ -548,8 +548,8 @@ pub fn try_token_spend(
         .begin(&next)
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(1, controller.id), controller.coin.utxo.amount);
-    for asset in assets {
-        context = kit.asset_input(context, account.id, asset).unwrap();
+    for coin in coins {
+        context = kit.address_input(context, account.id, coin).unwrap();
     }
     context = Transfer::append_inputs(context, kit, account.id, transfers, layout).unwrap();
     for output in outputs {
@@ -559,7 +559,7 @@ pub fn try_token_spend(
     let mut tx = kit.build(&context)?;
     let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
         .into_iter()
-        .chain(assets)
+        .chain(coins)
         .chain(Transfer::coins(transfers))
         .map(|coin| coin.utxo.clone())
         .collect();
@@ -572,11 +572,11 @@ pub fn token_spend(
     kit: &Kit<'_>,
     account: &Account,
     controller: &Controller,
-    assets: &[Coin],
+    coins: &[Coin],
     outputs: &[Output],
     transfers: &[Transfer],
 ) -> (Transaction, Vec<UtxoEntry>) {
-    try_token_spend(kit, account, controller, assets, outputs, transfers, token_layout(assets.len())).unwrap()
+    try_token_spend(kit, account, controller, coins, outputs, transfers, token_layout(coins.len())).unwrap()
 }
 
 /// The input whose script refused a transaction the runtime laid out: a

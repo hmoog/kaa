@@ -1,6 +1,6 @@
 pragma silverscript ^0.1.0;
 
-contract Asset(byte[32] init_account_id) {
+contract Address(byte[32] init_account_id) {
     byte[32] account_id = init_account_id;
 
     entry spend() {

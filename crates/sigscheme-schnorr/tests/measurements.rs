@@ -1,11 +1,11 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
 //! The payment is the one `crates/sigscheme-ots/src/bin/bench.rs` measures for
-//! the one-time-signature controller, with this controller in its place:
-//! the account and the controller hold 20 KAS each, the account holds one
-//! asset of 100 KAS, 60 KAS go to a payee and the rest, less a fee of
-//! 5,000,000 sompi, back to the account's address. The account names the
-//! controller directly.
+//! the one-time-signature sigscheme, with this controller in its place: the
+//! account and the controller hold 20 KAS each, the account holds one coin
+//! of 100 KAS, 60 KAS go to a payee and the rest, less a fee of 5,000,000
+//! sompi, back to the account's address. The account names the controller
+//! directly.
 //!
 //! The library assembles it, runs every input in Rusty Kaspa's script
 //! engine under its committed budget and commits the storage mass. The
@@ -24,10 +24,10 @@ use kaa_account::{
     Output,
     vm::{Measurement, commit_storage_mass},
 };
-use kaa_sigscheme_schnorr::{Account, Controller, SchnorrController, SchnorrState, Spend};
+use kaa_sigscheme_schnorr::{Account, Controller, Schnorr, SchnorrState, Spend};
 
 const RESERVE_20: u64 = 20 * KAS;
-const ASSET_100: u64 = 100 * KAS;
+const COIN_100: u64 = 100 * KAS;
 
 /// What the run measured, recorded.
 struct Recorded {
@@ -78,14 +78,14 @@ fn what_the_reference_payment_costs() {
 
     // The two openings, measured as the benchmark measures them.
     let controller_coin = funding(0x61, 1, RESERVE_20 + FEE);
-    let controller_tx = SchnorrController::genesis(&kit, &controller_coin, ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
-    let controller = SchnorrController::verify_genesis(&controller_tx, &kit, &state).unwrap();
+    let controller_tx = Schnorr::genesis(&kit, &controller_coin, ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
+    let controller = Schnorr::verify_genesis(&controller_tx, &kit, &state).unwrap();
     let opening = Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = kaa_account::AccountState::naming(controller.id);
     let account_tx = Account::genesis(&kit, &account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
     let account = Account::verify_genesis(&account_tx, &kit, &account_state).unwrap();
-    let asset = deposit(&kit, account.id, 0x62, ASSET_100);
+    let coin = deposit(&kit, account.id, 0x62, COIN_100);
 
     let plan = Spend {
         account: account.clone(),
@@ -94,10 +94,10 @@ fn what_the_reference_payment_costs() {
         signer: controller.clone(),
         next_controller: None,
         next: SchnorrState { key: state.key },
-        assets: vec![asset],
+        coins: vec![coin],
         outputs: vec![
             Output::unbound(60 * KAS, ordinary_script()),
-            Output::unbound(ASSET_100 - 60 * KAS - FEE, kit.asset_script(account.id).unwrap()),
+            Output::unbound(COIN_100 - 60 * KAS - FEE, kit.address_script(account.id).unwrap()),
         ],
         transfers: vec![],
         lock_time: 0,
@@ -117,7 +117,7 @@ fn what_the_reference_payment_costs() {
 
     let script_bytes = scripts().script_bytes().unwrap();
     println!("| What | Measured |\n| --- | ---: |");
-    println!("| Script of the Schnorr controller | {} bytes |", thousands(script_bytes as u64));
+    println!("| Script of the Schnorr sigscheme | {} bytes |", thousands(script_bytes as u64));
     println!("| Opening of the controller: transaction bytes | {} |", thousands(opening.estimated_tx_bytes));
     println!(
         "| Opening of the controller: compute, transient, storage mass | {} / {} / {} |",
@@ -127,7 +127,7 @@ fn what_the_reference_payment_costs() {
     );
     println!("| Payment: inputs, outputs | {}, {} |", measured.inputs, measured.outputs);
     println!("| Payment: transaction bytes (estimated serialized size) | {} |", thousands(measured.estimated_tx_bytes));
-    for (index, name) in ["account", "Schnorr controller", "asset"].iter().enumerate() {
+    for (index, name) in ["account", "Schnorr sigscheme", "address"].iter().enumerate() {
         println!(
             "| Payment: input {index}, the {name}: witness bytes, script units | {}, {} |",
             thousands(measured.input_script_bytes[index] as u64),

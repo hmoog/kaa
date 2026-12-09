@@ -1,17 +1,17 @@
-// A test fixture: a controller that holds no key and passes the question
-// on. It names one other controller and asks for it among the inputs,
-// the way an account asks for its controller. It comes back as it is, at
-// the output with the index it is spent at.
+// A test fixture: a policy that passes the question on. It names one other
+// controller and asks for it among the inputs, the way an account asks for
+// its controller. It comes back as it is, at the output with the index it
+// is spent at.
 //
-// It stands for any controller on the path between an account and the
-// one-time-signature controller: this package ships none and knows
-// none. The tests put it there to show that the controller that signs
-// works behind a controller whose script it has never seen.
+// It stands for any policy on the path between an account and the
+// one-time-signature sigscheme: this package ships none and knows none.
+// The tests put it there to show that the sigscheme works behind a
+// policy whose script it has never seen.
 //
 // It has no rule about the account. So whoever opens the controller it
 // names decides everything, the account's successor included. A real
-// controller of this kind says what each of its paths may change, as
-// kaa-controller-recoverable does.
+// policy says what each of its paths may change, as kaa-policy-recoverable
+// does.
 //
 // This is a test fixture, not a shipped type.
 

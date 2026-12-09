@@ -1,6 +1,6 @@
-//! One transaction of an account, signed by a masked Schnorr controller:
-//! a payment, or whatever else the controllers between the account and
-//! this one let its key do.
+//! One transaction of an account, signed by a masked Schnorr sigscheme: a
+//! payment, or whatever else the controllers between the account and this
+//! one let its key do.
 //!
 //! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
 //! is this controller's own: its key signs the engine's signing hash of
@@ -8,19 +8,19 @@
 //! commitment.
 
 use argent_runtime::{ArgValue, args};
-use kaa_account::{Endpoint, Kit, Result, Signer, SigningHash, Word};
+use kaa_account::{Kit, Result, SigScheme, Signer, SigningHash, Word};
 
-use crate::{scripts::MaskedSchnorrController, signing::MaskedSignature};
+use crate::{scripts::SchnorrMasked, signing::MaskedSignature};
 
-/// One spend of an account that a masked Schnorr controller signs:
-/// kaa-account's builder with this controller as the endpoint. `next`
+/// One spend of an account that a masked Schnorr sigscheme signs:
+/// kaa-account's builder with this controller as the sigscheme. `next`
 /// holds the commitment the controller holds afterwards: the
 /// [`crate::commitment`] of the key that signs next. The script refuses the
 /// current one. It cannot tell an older one, so a wallet must never give
 /// the commitment of a key that has already signed.
-pub type Spend = kaa_account::Spend<MaskedSchnorrController>;
+pub type Spend = kaa_account::Spend<SchnorrMasked>;
 
-impl Endpoint for MaskedSchnorrController {
+impl SigScheme for SchnorrMasked {
     /// The engine's signing hash of the controller's input, hash type
     /// "all", which the script fixes.
     type Message = SigningHash;
@@ -28,7 +28,7 @@ impl Endpoint for MaskedSchnorrController {
     const ENTRY: &'static str = "authorize";
 
     /// The next commitment is nonzero
-    /// ([`crate::MaskedSchnorrState::check`]) and not the one the
+    /// ([`crate::SchnorrMaskedState::check`]) and not the one the
     /// controller holds, which the script refuses as well: the key that
     /// signs now is revealed by this spend.
     fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
@@ -49,7 +49,7 @@ impl Endpoint for MaskedSchnorrController {
     }
 }
 
-impl Signer for MaskedSchnorrController {
+impl Signer for SchnorrMasked {
     /// A secret key of secp256k1, 32 bytes.
     type Key = Word;
 

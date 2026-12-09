@@ -1,23 +1,22 @@
 //! Chains of recoveries with a real signature scheme at every level.
 //!
 //! A recovery controller with a recovery of its own is another
-//! recoverable controller: it names the key chain that speaks for it and
-//! the next controller down. `tests/chain.rs` shows such chains with a
-//! fixture that checks nothing in place of every key. Here every level
-//! has a key chain of kaa-sigscheme-ots, and one signature covers the
-//! whole repair.
+//! recoverable policy: it names the key chain that speaks for it and the
+//! next controller down. `tests/chain.rs` shows such chains with a fixture
+//! that checks nothing in place of every key. Here every level has a key
+//! chain of kaa-sigscheme-ots, and one signature covers the whole repair.
 //!
 //! Three levels are chained. The second repairs the first, the third
 //! repairs both above it in one transaction, and a lower level is
 //! repaired without the account in the transaction.
 //!
 //! The signing library assembles every repair that has the account in
-//! it: the levels are steps between the account and the controller that
+//! it: the levels are policies between the account and the controller that
 //! signs. The one repair without the account is built by hand, because
 //! that library starts a transaction at an account.
 //!
 //! Every key chain here is of the same scheme. Nothing in the
-//! recoverable controller depends on that.
+//! recoverable policy depends on that.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant
 //! rules on. It is not acceptance by a node. Every key is a public test
@@ -27,7 +26,7 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, Coin, Controller, Step};
+use kaa_account::{Account, Coin, Controller, Policy};
 use kaa_policy_recoverable::{Recoverable, RecoverableState};
 use kaa_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
@@ -61,7 +60,7 @@ struct Chained {
     second: Level,
     third: Level,
     account: Account,
-    asset: Coin,
+    coin: Coin,
 }
 
 fn chained(tag: u8) -> Chained {
@@ -71,20 +70,20 @@ fn chained(tag: u8) -> Chained {
     let second = Level::open(&kits, tag + 0x10, third.controller.id);
     let first = Level::open(&kits, tag, second.controller.id);
     let account = open_account_naming(&kits.rec, tag, first.controller.id);
-    let asset = deposit(&kits.rec, account.id, tag, 10 * KAS);
-    Chained { kits, first, second, third, account, asset }
+    let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
+    Chained { kits, first, second, third, account, coin }
 }
 
 impl Chained {
     /// A repair that `keys` sign with `path` between the account and
-    /// them. The asset comes back at the account's address, less the fee.
-    fn repair(&self, keys: &Keys, path: Vec<Step>) -> Spend {
-        keys.plan(&self.account, path, vec![self.asset.clone()], vec![to_the_account(&self.kits, &self.account, 10 * KAS - FEE)])
+    /// them. The coin comes back at the account's address, less the fee.
+    fn repair(&self, keys: &Keys, path: Vec<Policy>) -> Spend {
+        keys.plan(&self.account, path, vec![self.coin.clone()], vec![to_the_account(&self.kits, &self.account, 10 * KAS - FEE)])
     }
 
     /// The first level on its recovery path, coming back naming `fresh`
     /// for spending and the second level for recovery as before.
-    fn first_renamed(&self, fresh: &Keys) -> (RecoverableState, Step) {
+    fn first_renamed(&self, fresh: &Keys) -> (RecoverableState, Policy) {
         let next = RecoverableState { spend: fresh.id(), recovery: self.second.controller.id };
         (next, repaired(&self.kits, &self.first.controller, &next))
     }
@@ -106,7 +105,7 @@ fn a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above() {
     let fresh = Keys::open(kits, 0x91);
     let (next, renamed) = scene.first_renamed(&fresh);
     let repair = scene.repair(&scene.second.keys, vec![renamed, agreeing(kits, &scene.second.controller)]);
-    assert_eq!((repair.account_index(), repair.step_indexes(), repair.signer_index()), (1, vec![2, 0], 3));
+    assert_eq!((repair.account_index(), repair.policy_indexes(), repair.signer_index()), (1, vec![2, 0], 3));
     let (tx, entries) = scene.second.keys.signed(kits, &repair);
     assert_eq!(entries.len(), 5);
     assert_accepted(&tx, &entries);
@@ -114,7 +113,7 @@ fn a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above() {
     // The fresh chain pays from the same account, and the first level
     // still names the second for the next repair.
     let (account, _) = repair.successors(&tx).unwrap();
-    let first = scene.first.controller.successor(&next, &tx, repair.step_indexes()[0]).unwrap();
+    let first = scene.first.controller.successor(&next, &tx, repair.policy_indexes()[0]).unwrap();
     assert_eq!(first.state.recovery, scene.second.controller.id);
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
     let payment = fresh.plan(&account, vec![agreeing(kits, &first)], vec![change], vec![paid_out(10 * KAS - 2 * FEE)]);
@@ -162,21 +161,21 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
     let second_next = RecoverableState { spend: fresh_second.id(), recovery: scene.third.controller.id };
     let path = vec![first_renamed, repaired(kits, &scene.second.controller, &second_next), agreeing(kits, &scene.third.controller)];
     let repair = scene.repair(&scene.third.keys, path);
-    assert_eq!((repair.account_index(), repair.step_indexes(), repair.signer_index()), (1, vec![2, 3, 0], 4));
+    assert_eq!((repair.account_index(), repair.policy_indexes(), repair.signer_index()), (1, vec![2, 3, 0], 4));
     let (tx, entries) = scene.third.keys.signed(kits, &repair);
     assert_eq!(entries.len(), 6);
     assert_accepted(&tx, &entries);
 
     // The first level works again with its fresh chain.
     let (account, _) = repair.successors(&tx).unwrap();
-    let first = scene.first.controller.successor(&first_next, &tx, repair.step_indexes()[0]).unwrap();
+    let first = scene.first.controller.successor(&first_next, &tx, repair.policy_indexes()[0]).unwrap();
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
     let payment = fresh_first.plan(&account, vec![agreeing(kits, &first)], vec![change.clone()], vec![paid_out(10 * KAS - 2 * FEE)]);
     let (paid, entries) = fresh_first.signed(kits, &payment);
     assert_accepted(&paid, &entries);
 
     // So does the second: its fresh chain repairs the first once more.
-    let second = scene.second.controller.successor(&second_next, &tx, repair.step_indexes()[1]).unwrap();
+    let second = scene.second.controller.successor(&second_next, &tx, repair.policy_indexes()[1]).unwrap();
     let again = Keys::open(kits, 0x99);
     let next = RecoverableState { spend: again.id(), recovery: second.id };
     let once_more = fresh_second.plan(
@@ -256,7 +255,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     };
     let moving = |plan: Spend| Spend { next_controller: Some(theirs.id()), ..plan };
     let paying =
-        |keys: &Keys, path: Vec<Step>| keys.plan(&scene.account, path, vec![scene.asset.clone()], vec![paid_out(10 * KAS - FEE)]);
+        |keys: &Keys, path: Vec<Policy>| keys.plan(&scene.account, path, vec![scene.coin.clone()], vec![paid_out(10 * KAS - FEE)]);
 
     // The first level's chain.
     let first = &scene.first;
@@ -266,7 +265,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     // it, and the controller refuses it.
     let plan = moving(paying(&first.keys, vec![agreeing(kits, &first.controller)]));
     let refusal = plan.message(&kits.ots).unwrap_err().to_string();
-    assert!(refusal.contains("the step at input 1 holds the input before it"), "{refusal}");
+    assert!(refusal.contains("the policy at input 1 holds the input before it"), "{refusal}");
     let (tx, entries) = first.keys.signed_unrun(kits, &plan);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = first.keys.signed_unrun(kits, &scene.repair(&first.keys, vec![taken(first)]));
@@ -304,13 +303,13 @@ fn what_a_repair_costs() {
     let scene = chained(0x49);
     let kits = &scene.kits;
     println!(
-        "scripts: {:?}, one-time-signature controller {}",
+        "scripts: {:?}, one-time-signature sigscheme {}",
         scripts().script_bytes().unwrap(),
         ots_scripts().script_bytes().unwrap()
     );
 
     // An account that names the key chain's controller itself, for
-    // comparison: no step at all.
+    // comparison: no policy at all.
     let alone = Keys::open(kits, 0xd1);
     let bare = open_account_naming(&kits.rec, 0xd1, alone.id());
     let coin = deposit(&kits.rec, bare.id, 0xd1, 10 * KAS);
@@ -319,16 +318,16 @@ fn what_a_repair_costs() {
     let direct_bytes = transaction_estimated_serialized_size(&tx);
     println!("a payment of an account that names the key chain directly: {:?}", size(&tx, &entries));
 
-    // The same payment behind one recoverable controller.
+    // The same payment behind one recoverable policy.
     let payment = scene.first.keys.plan(
         &scene.account,
         vec![agreeing(kits, &scene.first.controller)],
-        vec![scene.asset.clone()],
+        vec![scene.coin.clone()],
         vec![paid_out(4 * KAS), to_the_account(kits, &scene.account, 6 * KAS - FEE)],
     );
     let (tx, entries) = scene.first.keys.signed(kits, &payment);
     let behind_bytes = transaction_estimated_serialized_size(&tx);
-    println!("the same payment behind a recoverable controller: {:?}", size(&tx, &entries));
+    println!("the same payment behind a recoverable policy: {:?}", size(&tx, &entries));
     println!("one level adds {} bytes to a payment", behind_bytes - direct_bytes);
 
     // The second level repairs the first.

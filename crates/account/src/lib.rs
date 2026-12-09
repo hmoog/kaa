@@ -11,7 +11,7 @@
 //! account, the derivations a wallet needs for them, and the parts an
 //! account type's own code builds transactions from: the kit, the
 //! [`Controller`] trait every controller implements, and the [`Spend`]
-//! builder every library of an endpoint signs with. It knows no type.
+//! builder every library of a sigscheme signs with. It knows no type.
 //!
 //! Experimental research code. See `docs/account.md` and `docs/types.md`.
 
@@ -23,10 +23,10 @@ pub mod spend;
 pub mod vm;
 
 pub use controller::Controller;
-pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Step};
-/// What [`Kit::asset_address`] takes and returns.
+pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Policy};
+/// What [`Kit::receive_address`] takes and returns.
 pub use kaspa_addresses::{Address, Prefix};
-pub use spend::{Beside, Endpoint, Signer, SigningHash, Spend, TransactionChanged};
+pub use spend::{Beside, SigScheme, Signer, SigningHash, Spend, TransactionChanged};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

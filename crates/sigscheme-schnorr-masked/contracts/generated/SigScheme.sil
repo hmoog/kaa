@@ -1,6 +1,6 @@
 pragma silverscript ^0.1.0;
 
-contract MaskedSchnorrController(byte[32] init_commitment) {
+contract SigScheme(byte[32] init_commitment) {
     byte[32] commitment = init_commitment;
 
     entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) {

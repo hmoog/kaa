@@ -1,9 +1,9 @@
 //! The exact bytes a one-time key signs for this controller, and the
 //! helper signature that ties them to the transaction.
 //!
-//! `contracts/ots_controller.ag` rebuilds the message from its witness and
-//! from transaction introspection. The encodings here must match it
-//! exactly. `docs/protocol.md` specifies each field.
+//! `contracts/sigscheme.ag` rebuilds the message from its witness and from
+//! transaction introspection. The encodings here must match it exactly.
+//! `docs/protocol.md` specifies each field.
 
 use kaa_account::Word;
 

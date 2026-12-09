@@ -2,19 +2,19 @@
 //!
 //! The scheme is kaa-sigscheme-ots: a controller that holds a chain of
 //! one-time keys and is spent by a signature over the whole transaction.
-//! It is an endpoint. It names nobody and knows nothing of this
-//! package, and this package's library knows nothing of it. It is a
-//! dev-dependency here: the tests compose the two, each through its own
-//! library, and that is all the wiring there is.
+//! It is a sigscheme. It names nobody and knows nothing of this package,
+//! and this package's library knows nothing of it. It is a dev-dependency
+//! here: the tests compose the two, each through its own library, and that
+//! is all the wiring there is.
 //!
 //! Every key and seed here is a public test value.
 #![allow(dead_code)]
 
 use std::sync::OnceLock;
 
-use kaa_account::{Account, Coin, Controller, Output, Step, Word, spend::signing_hash};
+use kaa_account::{Account, Coin, Controller, Output, Policy, Word, spend::signing_hash};
 use kaa_policy_recoverable::{Recoverable, RecoverableState};
-use kaa_sigscheme_ots::{self as ots, Kit, OtsController, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
+use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -28,8 +28,8 @@ pub fn ots_scripts() -> &'static ots::Scripts {
 }
 
 /// One kit of each library over the same apps: the framework's two, this
-/// package's two and the one-time-signature controller. Each library
-/// takes its own kit. A script is the same bytes through either.
+/// package's two and the one-time-signature sigscheme. Each library takes
+/// its own kit. A script is the same bytes through either.
 pub struct Kits {
     pub rec: Kit<'static>,
     pub ots: Kit<'static>,
@@ -75,19 +75,19 @@ impl Chain {
     }
 }
 
-/// Fund a one-time-signature controller holding `guard` and return it
+/// Fund a one-time-signature sigscheme holding `guard` and return it
 /// verified.
-pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> OtsController {
+pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
-    let tx = OtsController::genesis(&kits.ots, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    OtsController::verify_genesis(&tx, &kits.ots, &state).unwrap()
+    let tx = Ots::genesis(&kits.ots, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    Ots::verify_genesis(&tx, &kits.ots, &state).unwrap()
 }
 
-/// A key chain and the one-time-signature controller that holds its next
+/// A key chain and the one-time-signature sigscheme that holds its next
 /// guard.
 pub struct Keys {
     pub chain: Chain,
-    pub signer: OtsController,
+    pub signer: Ots,
     /// How many keys of the chain have signed.
     pub used: usize,
 }
@@ -110,7 +110,7 @@ impl Keys {
         self.chain.key(self.used)
     }
 
-    /// The covenant ID a recoverable controller names for these keys.
+    /// The covenant ID a recoverable policy names for these keys.
     pub fn id(&self) -> Hash {
         self.signer.id
     }
@@ -119,18 +119,18 @@ impl Keys {
     /// the controllers of `path` stand between the account and this
     /// chain's controller, and the account comes back as it is.
     ///
-    /// The plan says it is a repair whenever a step comes back changed.
-    /// The signing library refuses a changed step otherwise, and most
+    /// The plan says it is a repair whenever a policy comes back changed.
+    /// The signing library refuses a changed policy otherwise, and most
     /// tests here ask what the scripts do, not the library.
-    pub fn plan(&self, account: &Account, path: Vec<Step>, assets: Vec<Coin>, outputs: Vec<Output>) -> Spend {
+    pub fn plan(&self, account: &Account, path: Vec<Policy>, coins: Vec<Coin>, outputs: Vec<Output>) -> Spend {
         Spend {
             account: account.clone(),
-            repair: path.iter().any(Step::changed),
+            repair: path.iter().any(Policy::changed),
             path,
             signer: self.signer.clone(),
             next_controller: None,
             next: OtsState { guard: self.chain.after(self.used) },
-            assets,
+            coins,
             outputs,
             transfers: vec![],
             lock_time: 0,
@@ -175,24 +175,24 @@ impl Keys {
         // Each input where the signing library puts it.
         let mut inputs = vec![None; plan.signer_index()];
         inputs[plan.account_index()] = Some(Extra::account(&kits.rec, &plan.account, next.controller));
-        for (step, at) in plan.path.iter().zip(plan.step_indexes()) {
-            inputs[at] = Some(Extra { coin: step.coin.clone(), unlock: step.unlock.clone() });
+        for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
+            inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
         }
         for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
             inputs[at] = Some(Extra::account(&kits.rec, &beside.account, beside.next().unwrap().controller));
         }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
-        inputs.extend(plan.assets.iter().map(|asset| Extra::asset(&kits.rec, plan.account.id, asset.clone())));
+        inputs.extend(plan.coins.iter().map(|coin| Extra::address(&kits.rec, plan.account.id, coin.clone())));
         for beside in &plan.beside {
-            inputs.extend(beside.assets.iter().map(|asset| Extra::asset(&kits.rec, beside.account.id, asset.clone())));
+            inputs.extend(beside.coins.iter().map(|coin| Extra::address(&kits.rec, beside.account.id, coin.clone())));
         }
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
         let m = signing_hash(&tx, &entries, at).unwrap();
         tx.inputs[at].signature_script =
-            OtsController::unlock(kit, &plan.signer.state, plan.account_index(), plan.next.guard, signature, m).unwrap();
+            Ots::unlock(kit, &plan.signer.state, plan.account_index(), plan.next.guard, signature, m).unwrap();
         tx.finalize();
         (tx, entries)
     }
@@ -214,7 +214,7 @@ impl Keys {
             sighash: m,
         };
         let signature = self.key().sign_v2(&message.bytes().unwrap());
-        tx.inputs[index].signature_script = OtsController::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
+        tx.inputs[index].signature_script = Ots::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
         tx.finalize();
     }
 
@@ -222,14 +222,14 @@ impl Keys {
     /// successor one key on at output `index`: the parts of a transaction
     /// built by hand, for [`Keys::sign_exactly`].
     pub fn by_hand(&self, kits: &Kits, index: usize) -> (Extra, TransactionOutput) {
-        let script = OtsController::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
+        let script = Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
         (Extra { coin: self.signer.coin.clone(), unlock: vec![] }, back(&self.signer.coin, script, self.signer.id, index))
     }
 }
 
 /// `value` at the account's receive address.
 pub fn to_the_account(kits: &Kits, account: &Account, value: u64) -> Output {
-    Output::unbound(value, kits.rec.asset_script(account.id).unwrap())
+    Output::unbound(value, kits.rec.address_script(account.id).unwrap())
 }
 
 /// `value` to whoever built the transaction.
@@ -237,7 +237,7 @@ pub fn paid_out(value: u64) -> Output {
     Output::unbound(value, ordinary_script())
 }
 
-/// A recoverable controller that names `spend` and `recovery`, opened and
+/// A recoverable policy that names `spend` and `recovery`, opened and
 /// verified.
 pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Hash) -> Recoverable {
     open_recoverable(&kits.rec, tag, spend, recovery)
@@ -257,12 +257,13 @@ pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
     }
 }
 
-/// `controller` as a step on its spend path.
-pub fn agreeing(kits: &Kits, controller: &Recoverable) -> Step {
-    controller.spend_step(&kits.rec).unwrap()
+/// `controller` as a policy on its spend path.
+pub fn agreeing(kits: &Kits, controller: &Recoverable) -> Policy {
+    controller.spend_policy(&kits.rec).unwrap()
 }
 
-/// `controller` as a step on its recovery path, coming back naming `next`.
-pub fn repaired(kits: &Kits, controller: &Recoverable, next: &RecoverableState) -> Step {
-    controller.recovery_step(&kits.rec, next).unwrap()
+/// `controller` as a policy on its recovery path, coming back naming
+/// `next`.
+pub fn repaired(kits: &Kits, controller: &Recoverable, next: &RecoverableState) -> Policy {
+    controller.recovery_policy(&kits.rec, next).unwrap()
 }

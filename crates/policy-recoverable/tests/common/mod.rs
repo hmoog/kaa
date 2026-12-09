@@ -1,13 +1,13 @@
 //! Shared fixtures. Every key and UTXO here is a public test value.
 //!
 //! The library of this package holds no signature scheme. Wherever a
-//! recoverable controller takes a spend controller or a recovery
-//! controller, the tests that use only this file name an output of the
-//! fixture in `tests/contracts/open.ag`, which checks nothing. Anybody
-//! can then build every transaction, and whatever still holds is enforced
-//! by the recoverable controller's script alone. Never name an output of
-//! that fixture in a real account. The tests that put a signature scheme
-//! in the slots take theirs from `tests/keys/mod.rs`.
+//! recoverable policy takes a spend controller or a recovery controller,
+//! the tests that use only this file name an output of the fixture in
+//! `tests/contracts/open.ag`, which checks nothing. Anybody can then build
+//! every transaction, and whatever still holds is enforced by the
+//! recoverable policy's script alone. Never name an output of that fixture
+//! in a real account. The tests that put a signature scheme in the slots
+//! take theirs from `tests/keys/mod.rs`.
 //!
 //! Transactions are built by hand, with the witnesses the library hands
 //! out, so that a test can build what a wallet would not. Every input runs
@@ -40,7 +40,7 @@ use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, sc
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
 pub const KAS: u64 = 100_000_000;
-/// What the account, a recoverable controller, a placeholder and a fixture
+/// What the account, a recoverable policy, a placeholder and a fixture
 /// output each hold. Storage mass penalizes small outputs.
 pub const RESERVE: u64 = 2 * KAS;
 pub const FEE: u64 = 5_000_000;
@@ -231,19 +231,19 @@ impl Fixture {
 // Openings
 // ---------------------------------------------------------------------------
 
-/// Fund a recoverable controller that names `spend` and `recovery`, and
-/// return it verified.
+/// Fund a recoverable policy that names `spend` and `recovery`, and return
+/// it verified.
 pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Hash) -> Recoverable {
     let state = RecoverableState { spend, recovery };
     let tx = Recoverable::genesis(kit, &funding(tag, 2, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     Recoverable::verify_genesis(&tx, kit, &state).unwrap()
 }
 
-/// Fund a recoverable controller holding `state` past the library's
-/// checks of its names, as the script takes it, and return the opening
-/// with the controller. For a controller the library refuses to open, to
-/// show what the script does with it. The opening is checked against the
-/// script the library derives.
+/// Fund a recoverable policy holding `state` past the library's checks of
+/// its names, as the script takes it, and return the opening with the
+/// controller. For a controller the library refuses to open, to show what
+/// the script does with it. The opening is checked against the script the
+/// library derives.
 pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableState) -> (Transaction, Recoverable) {
     let opening = kit.launch(&funding(tag, 2, RESERVE + FEE), ordinary_unlock(), RECOVERABLE, state.artifact(), RESERVE, &[]).unwrap();
     let (id, coin) = verify_singleton_genesis(&opening, &Recoverable::script(kit, &state).unwrap(), "controller").unwrap();
@@ -270,7 +270,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account 
 pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
     let funding = ordinary_coin(tag, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.asset_script(account_id).unwrap(),
+        kit.address_script(account_id).unwrap(),
         None,
         value,
     );
@@ -279,7 +279,7 @@ pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Tran
     (tx, funding.utxo)
 }
 
-/// Deposit `value` and return the resulting asset.
+/// Deposit `value` and return the resulting coin.
 pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
     Coin::from_output(&deposit_tx(kit, account_id, tag, value).0, 0).unwrap()
 }
@@ -301,8 +301,8 @@ impl Extra {
         Self { unlock: Account::unlock(kit, &account.state, next_controller).unwrap(), coin: account.coin.clone() }
     }
 
-    pub fn asset(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.asset_unlock(account_id).unwrap(), coin }
+    pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
+        Self { unlock: kit.address_unlock(account_id).unwrap(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -310,14 +310,13 @@ impl Extra {
         Self { coin, unlock: vec![] }
     }
 
-    /// A recoverable controller on its spend path. The witness holds
-    /// nothing.
+    /// A recoverable policy on its spend path. The witness holds nothing.
     pub fn spending(kit: &Kit<'_>, controller: &Recoverable) -> Self {
         Self { unlock: Recoverable::unlock_spend(kit, &controller.state).unwrap(), coin: controller.coin.clone() }
     }
 
-    /// A recoverable controller on its recovery path. The witness holds
-    /// the two names of `next`.
+    /// A recoverable policy on its recovery path. The witness holds the two
+    /// names of `next`.
     pub fn recovering(kit: &Kit<'_>, controller: &Recoverable, next: &RecoverableState) -> Self {
         Self { unlock: Recoverable::unlock_recovery(kit, &controller.state, next).unwrap(), coin: controller.coin.clone() }
     }
@@ -339,8 +338,8 @@ pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) ->
     back(&account.coin, Account::script(kit, state).unwrap(), account.id, AT_ACCOUNT)
 }
 
-/// The successor of a recoverable controller holding `state`, admitted by
-/// input `input`.
+/// The successor of a recoverable policy holding `state`, admitted by input
+/// `input`.
 pub fn recoverable_output(kit: &Kit<'_>, controller: &Recoverable, state: &RecoverableState, input: usize) -> TransactionOutput {
     back(&controller.coin, Recoverable::script(kit, state).unwrap(), controller.id, input)
 }
@@ -391,12 +390,12 @@ impl Layout {
     }
 }
 
-/// A payment of the whole of `asset`, less the fee, to whoever builds it.
+/// A payment of the whole of `coin`, less the fee, to whoever builds it.
 /// The account is input 0, `controller` takes its spend path at input 1,
-/// `beside` stands at input 2 if there is one, and the asset is the last
+/// `beside` stands at input 2 if there is one, and the coin is the last
 /// input. Each of the first three comes back at the output of its index,
 /// and the payment is the last output.
-pub fn payment(kit: &Kit<'_>, account: &Account, controller: &Recoverable, beside: Option<&Fixture>, asset: &Coin) -> Layout {
+pub fn payment(kit: &Kit<'_>, account: &Account, controller: &Recoverable, beside: Option<&Fixture>, coin: &Coin) -> Layout {
     let mut pairs = vec![
         (Extra::account(kit, account, account.state.controller), account_output(kit, account, &account.state)),
         (Extra::spending(kit, controller), recoverable_output(kit, controller, &controller.state, AT_CONTROLLER)),
@@ -404,23 +403,23 @@ pub fn payment(kit: &Kit<'_>, account: &Account, controller: &Recoverable, besid
     if let Some(beside) = beside {
         pairs.push((beside.input(), beside.output(AT_NAMED)));
     }
-    pairs.push((Extra::asset(kit, account.id, asset.clone()), pay(asset.utxo.amount - FEE)));
+    pairs.push((Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
     Layout::paired(pairs)
 }
 
 /// The same payment by an account that names a fixture output directly:
-/// the account is input 0, `controller` is input 1, and the asset is the
-/// last input. No recoverable controller is in the transaction.
-pub fn direct_payment(kit: &Kit<'_>, account: &Account, controller: &Fixture, asset: &Coin) -> Layout {
+/// the account is input 0, `controller` is input 1, and the coin is the
+/// last input. No recoverable policy is in the transaction.
+pub fn direct_payment(kit: &Kit<'_>, account: &Account, controller: &Fixture, coin: &Coin) -> Layout {
     Layout::paired(vec![
         (Extra::account(kit, account, account.state.controller), account_output(kit, account, &account.state)),
         (controller.input(), controller.output(AT_CONTROLLER)),
-        (Extra::asset(kit, account.id, asset.clone()), pay(asset.utxo.amount - FEE)),
+        (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
 
 /// A coin of whoever builds a transaction, and its change: what pays the
-/// fee where no asset does.
+/// fee where no coin does.
 pub fn payer() -> (Extra, TransactionOutput) {
     (Extra::ordinary(ordinary_coin(0xee, KAS)), pay(KAS - FEE))
 }
@@ -498,12 +497,12 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
 }
 
 // ---------------------------------------------------------------------------
-// One account behind one recoverable controller
+// One account behind one recoverable policy
 // ---------------------------------------------------------------------------
 
-/// An account that names a recoverable controller, which names one fixture
+/// An account that names a recoverable policy, which names one fixture
 /// output for spending and another for recovery. A third fixture output is
-/// named by nobody. The account holds one asset of 10 KAS.
+/// named by nobody. The account holds one coin of 10 KAS.
 pub struct Scene {
     pub kit: Kit<'static>,
     pub account: Account,
@@ -514,7 +513,7 @@ pub struct Scene {
     pub recoverer: Fixture,
     /// An output nobody names.
     pub unnamed: Fixture,
-    pub asset: Coin,
+    pub coin: Coin,
 }
 
 /// The scene with the shipped scripts.
@@ -528,8 +527,8 @@ pub fn scene_with(kit: Kit<'static>) -> Scene {
     let (spender, recoverer, unnamed) = (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
     let controller = open_recoverable(&kit, 0x31, spender.id, recoverer.id);
     let account = open_account_naming(&kit, 0x41, controller.id);
-    let asset = deposit(&kit, account.id, 0x51, 10 * KAS);
-    Scene { kit, account, controller, spender, recoverer, unnamed, asset }
+    let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
+    Scene { kit, account, controller, spender, recoverer, unnamed, coin }
 }
 
 impl Scene {
@@ -543,8 +542,8 @@ impl Scene {
         account_output(&self.kit, &self.account, &self.account.state)
     }
 
-    pub fn asset_in(&self) -> Extra {
-        Extra::asset(&self.kit, self.account.id, self.asset.clone())
+    pub fn coin_in(&self) -> Extra {
+        Extra::address(&self.kit, self.account.id, self.coin.clone())
     }
 
     /// The controller's successor as it was, admitted by input 1.
@@ -552,9 +551,9 @@ impl Scene {
         recoverable_output(&self.kit, &self.controller, &self.controller.state, AT_CONTROLLER)
     }
 
-    /// [`payment`] by this account, with its controller and its asset.
+    /// [`payment`] by this account, with its controller and its coin.
     pub fn payment(&self, beside: Option<&Fixture>) -> Layout {
-        payment(&self.kit, &self.account, &self.controller, beside, &self.asset)
+        payment(&self.kit, &self.account, &self.controller, beside, &self.coin)
     }
 
     /// A recovery that leaves the account alone. A coin of whoever builds

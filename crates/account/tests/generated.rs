@@ -21,7 +21,7 @@ fn built() -> &'static Built {
         let directory = tempfile::tempdir().unwrap();
         let framework = Framework::compile(directory.path()).unwrap();
         let mut silverscript = BTreeMap::new();
-        for (app, artifact) in [("account", &framework.account), ("asset", &framework.asset)] {
+        for (app, artifact) in [("account", &framework.account), ("address", &framework.address)] {
             for name in artifact.sil_abi.contracts.keys() {
                 let path = directory.path().join(app).join("sil").join(format!("{name}.sil"));
                 silverscript.insert(format!("{name}.sil"), fs::read_to_string(path).unwrap());
@@ -48,18 +48,18 @@ fn checked_in_silverscript_is_what_the_compiler_produces() {
         assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
     }
     let names: Vec<&String> = fresh.keys().collect();
-    assert_eq!(names, ["Account.sil", "Asset.sil"]);
+    assert_eq!(names, ["Account.sil", "Address.sil"]);
     // Nothing else lives there.
     let mut present: Vec<String> =
         fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
     present.sort();
-    assert_eq!(present, ["Account.sil", "Asset.sil"]);
+    assert_eq!(present, ["Account.sil", "Address.sil"]);
 }
 
 #[test]
 fn each_app_holds_one_actor_with_one_entry() {
     let framework = &built().framework;
-    for (artifact, actor, entry) in [(&framework.account, "Account", "use"), (&framework.asset, "Asset", "spend")] {
+    for (artifact, actor, entry) in [(&framework.account, "Account", "use"), (&framework.address, "Address", "spend")] {
         // One actor per app: no other script can sit in its lineage.
         let contracts: Vec<&String> = artifact.sil_abi.contracts.keys().collect();
         assert_eq!(contracts, [actor]);
@@ -72,10 +72,10 @@ fn each_app_holds_one_actor_with_one_entry() {
     let params: Vec<&str> =
         framework.account.sil_abi.contracts["Account"].entries["use"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["next_controller"]);
-    assert!(framework.asset.sil_abi.contracts["Asset"].entries["spend"].params.is_empty());
+    assert!(framework.address.sil_abi.contracts["Address"].entries["spend"].params.is_empty());
 }
 
 #[test]
 fn the_compiled_scripts_are_153_and_59_bytes() {
-    assert_eq!(built().framework.script_bytes(), [("Account".to_string(), 153), ("Asset".to_string(), 59)]);
+    assert_eq!(built().framework.script_bytes(), [("Account".to_string(), 153), ("Address".to_string(), 59)]);
 }

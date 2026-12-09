@@ -1,6 +1,6 @@
 pragma silverscript ^0.1.0;
 
-contract SchnorrController(byte[32] init_key) {
+contract SigScheme(byte[32] init_key) {
     byte[32] key = init_key;
 
     entry authorize(byte[64] signature, byte[32] next_key) {

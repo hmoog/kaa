@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "Experimental controller for kaa-account: an endpoint that holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
+description = "Experimental sigscheme for kaa-account: it holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
@@ -20,8 +20,8 @@ serde.workspace = true
 
 [dev-dependencies]
 hex.workspace = true
-# The step in front of this controller in tests/composition.rs. The
-# library itself knows no step.
+# The policy in front of this controller in tests/composition.rs. The
+# library itself knows no policy.
 kaa-policy-recoverable.workspace = true
 kaspa-txscript.workspace = true
 kaspa-txscript-errors.workspace = true

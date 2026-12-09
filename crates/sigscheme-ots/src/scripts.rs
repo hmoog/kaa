@@ -1,10 +1,10 @@
 //! The script of this package, compiled, its output and how it is
 //! opened.
 //!
-//! An [`OtsController`] holds the head of a chain of one-time keys and is
-//! spent by one signature of the next key over the whole transaction. It
-//! is an endpoint: it names no other controller. An account names it
-//! directly, or a controller that holds no key does.
+//! An [`Ots`] holds the head of a chain of one-time keys and is spent by
+//! one signature of the next key over the whole transaction. It is a
+//! sigscheme: it names no other controller. An account names it directly,
+//! or a policy does.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -17,12 +17,12 @@ use serde::{Deserialize, Serialize};
 use crate::message::helper_signature;
 
 /// The actor, qualified by its app.
-pub const OTS_CONTROLLER: &str = "kaa_controller_ots::OtsController";
-const OTS_CONTRACT: &str = "OtsController";
+pub const OTS: &str = "kaa_sigscheme_ots::SigScheme";
+const OTS_CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-/// `ots_controller.ag` imports kaspa-ots-chain's verifier.
-pub const SOURCES: [&str; 1] = ["ots_controller.ag"];
+/// `sigscheme.ag` imports kaspa-ots-chain's verifier.
+pub const SOURCES: [&str; 1] = ["sigscheme.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -30,7 +30,7 @@ fn root() -> &'static Path {
 
 /// The compiled script of this package: one app with one actor.
 pub struct Scripts {
-    /// The one-time-signature controller.
+    /// The one-time-signature sigscheme.
     pub ots: Artifact,
 }
 
@@ -44,7 +44,7 @@ impl Scripts {
     /// Compile the contracts in the directory `sources`, laid out as
     /// `contracts/` is.
     pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
-        Ok(Self { ots: argent::build_file(sources.join("ots_controller.ag"), out.join("ots_controller"))? })
+        Ok(Self { ots: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
     }
 
     /// Copy the contract sources into `work`, laid out as the imports
@@ -85,15 +85,15 @@ impl Scripts {
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
-        Ok(self.ots.sil_abi.contracts.get(OTS_CONTRACT).ok_or("missing OtsController contract")?.compiled.bytecode.len())
+        Ok(self.ots.sil_abi.contracts.get(OTS_CONTRACT).ok_or("missing SigScheme contract")?.compiled.bytecode.len())
     }
 }
 
 // ---------------------------------------------------------------------------
-// The one-time-signature controller
+// The one-time-signature sigscheme
 // ---------------------------------------------------------------------------
 
-/// What a one-time-signature controller holds: the head of its key chain.
+/// What a one-time-signature sigscheme holds: the head of its key chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OtsState {
@@ -113,16 +113,16 @@ impl OtsState {
     /// given.
     pub fn check(&self) -> Result<()> {
         if self.guard == [0; 32] {
-            return Err("a one-time-signature controller needs a nonzero guard".into());
+            return Err("a one-time-signature sigscheme needs a nonzero guard".into());
         }
         Ok(())
     }
 }
 
-/// The live output of one one-time-signature controller.
+/// The live output of one one-time-signature sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OtsController {
+pub struct Ots {
     /// Its covenant ID: what an account names, or a controller that
     /// holds no key.
     pub id: Hash,
@@ -130,10 +130,10 @@ pub struct OtsController {
     pub state: OtsState,
 }
 
-impl Controller for OtsController {
+impl Controller for Ots {
     type State = OtsState;
-    const ACTOR: &'static str = OTS_CONTROLLER;
-    const WHAT: &'static str = "one-time-signature controller";
+    const ACTOR: &'static str = OTS;
+    const WHAT: &'static str = "one-time-signature sigscheme";
 
     fn new(id: Hash, coin: Coin, state: OtsState) -> Self {
         Self { id, coin, state }
@@ -161,7 +161,7 @@ impl Controller for OtsController {
     }
 }
 
-impl OtsController {
+impl Ots {
     /// The signature script that spends a controller holding `state` with
     /// `signature` over a message with `m`, for the account at input
     /// `account_input`, and leaves it holding the guard `previous`. It
@@ -178,8 +178,8 @@ impl OtsController {
         Self::unlock_with_helper(kit, state, account_input, previous, signature, m, &helper_signature(&m))
     }
 
-    /// As [`OtsController::unlock`], with `helper` in the place of the
-    /// helper signature. Tests use it to present a wrong one.
+    /// As [`Ots::unlock`], with `helper` in the place of the helper
+    /// signature. Tests use it to present a wrong one.
     pub fn unlock_with_helper(
         kit: &Kit<'_>,
         state: &OtsState,
@@ -197,6 +197,6 @@ impl OtsController {
             ArtifactValue::Bytes(m.to_vec()),
             ArtifactValue::Bytes(helper.to_vec()),
         ];
-        kit.unlock(OTS_CONTROLLER, state.artifact(), "authorize", &args)
+        kit.unlock(OTS, state.artifact(), "authorize", &args)
     }
 }

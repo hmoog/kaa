@@ -1,8 +1,8 @@
 //! What the framework's own part of a transaction costs.
 //!
 //! The controller here is of the open test type, so the totals say nothing
-//! about a real account. The account's and the asset's own numbers do: they
-//! are the same under every type.
+//! about a real account. The account's and the address's own numbers do:
+//! they are the same under every type.
 
 mod common;
 
@@ -14,61 +14,62 @@ use kaa_account::{
 };
 
 #[test]
-fn the_account_and_each_asset_cost_a_fixed_amount_under_every_type() {
+fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_type() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x11);
-    let assets: Vec<_> = (0..3).map(|index| deposit(&kit, account.id, 0x20 + index, 5 * KAS)).collect();
+    let coins: Vec<_> = (0..3).map(|index| deposit(&kit, account.id, 0x20 + index, 5 * KAS)).collect();
 
-    let (one, entries) = spend(&kit, &account, &controller, None, &assets[..1], &[pay(5 * KAS - FEE)]);
+    let (one, entries) = spend(&kit, &account, &controller, None, &coins[..1], &[pay(5 * KAS - FEE)]);
     let one = Measurement::take(&one, &entries).unwrap();
-    let (three, entries) = spend(&kit, &account, &controller, None, &assets, &[pay(15 * KAS - FEE)]);
+    let (three, entries) = spend(&kit, &account, &controller, None, &coins, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
     // The account's witness: its 153-byte script, the controller ID it
     // holds, the one it names next, and push framing. No signature.
     assert_eq!(one.input_script_bytes[0], 193);
     assert_eq!(one.script_units[0], three.script_units[0]);
-    // An asset's witness: its 59-byte script and push framing.
+    // The witness of a coin at the address: its 59-byte script and push
+    // framing.
     assert_eq!(one.input_script_bytes[2], 65);
     assert_eq!(three.input_script_bytes[2..], [65, 65, 65]);
     assert_eq!(three.script_units[2], three.script_units[4]);
 
-    // Each further asset adds the same to the transaction.
-    let per_asset = (three.estimated_tx_bytes - one.estimated_tx_bytes) / 2;
-    assert_eq!(one.estimated_tx_bytes + 2 * per_asset, three.estimated_tx_bytes);
+    // Each further coin adds the same to the transaction.
+    let per_coin = (three.estimated_tx_bytes - one.estimated_tx_bytes) / 2;
+    assert_eq!(one.estimated_tx_bytes + 2 * per_coin, three.estimated_tx_bytes);
     println!(
-        "account: {} witness bytes, {} units; asset: {} witness bytes, {} units, {} transaction bytes each",
-        one.input_script_bytes[0], one.script_units[0], one.input_script_bytes[2], one.script_units[2], per_asset
+        "account: {} witness bytes, {} units; coin at the address: {} witness bytes, {} units, {} transaction bytes each",
+        one.input_script_bytes[0], one.script_units[0], one.input_script_bytes[2], one.script_units[2], per_coin
     );
-    assert_eq!((one.script_units[0], one.script_units[2], per_asset), (ACCOUNT_UNITS, ASSET_UNITS, ASSET_TX_BYTES));
+    assert_eq!((one.script_units[0], one.script_units[2], per_coin), (ACCOUNT_UNITS, COIN_UNITS, COIN_TX_BYTES));
 }
 
 /// Script units the account's entry uses, as the pinned engine counts them.
 const ACCOUNT_UNITS: u64 = 1582;
-/// Script units an asset's entry uses.
-const ASSET_UNITS: u64 = 192;
-/// Transaction bytes one more asset input adds.
-const ASSET_TX_BYTES: u64 = 119;
+/// Script units the address's entry uses.
+const COIN_UNITS: u64 = 192;
+/// Transaction bytes one more coin at the address adds.
+const COIN_TX_BYTES: u64 = 119;
 
 #[test]
 fn a_token_transfer_costs_what_the_token_program_costs() {
     let kit = token_kit();
     let (account, controller) = open_account(&kit, 0x11);
-    let asset = deposit(&kit, account.id, 0x12, 10 * KAS);
+    let coin = deposit(&kit, account.id, 0x12, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x13);
     let at_address = |amount| TokenState::held_at(&kit, account.id, amount, EXTENSION).unwrap();
     let by_id = |amount| TokenState::held_by(account.id, amount, EXTENSION);
     let bob = |amount| key_held(&[0xb2; 32], amount);
-    // The account's transaction with one asset and its change, and the
-    // same with `transfers` behind it. The fee is the same 0.15 KAS in all.
+    // The account's transaction with one coin and its change, and the same
+    // with `transfers` behind it. The fee is the same 0.15 KAS in all.
     let fee = 3 * FEE;
     let measure = |transfers: &[Transfer]| {
         let (spent, created): (usize, usize) = transfers
             .iter()
             .fold((0, 0), |(spent, created), transfer| (spent + transfer.inputs.len(), created + transfer.outputs.len()));
         let back = 10 * KAS - fee + spent as u64 * TOKEN_SOMPI - created as u64 * TOKEN_SOMPI;
-        let change = Output::unbound(back, kit.asset_script(account.id).unwrap());
-        let (tx, entries) = token_spend(&kit, &account, &controller, std::slice::from_ref(&asset), &[change], transfers);
+        let change = Output::unbound(back, kit.address_script(account.id).unwrap());
+        let (tx, entries) = token_spend(&kit, &account, &controller, std::slice::from_ref(&coin), &[change], transfers);
         Measurement::take(&tx, &entries).unwrap()
     };
     let plain = measure(&[]);
@@ -103,7 +104,7 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     };
     println!("{numbers:#?}");
     println!(
-        "account transaction, one asset: {} bytes, compute mass {}, relay floor {} sompi; with one token output moved: {} bytes, \
+        "account transaction, one coin: {} bytes, compute mass {}, relay floor {} sompi; with one token output moved: {} bytes, \
          compute mass {}, transient mass {}, storage mass {}, relay floor {} sompi, {} per block by mass",
         plain.estimated_tx_bytes,
         plain.compute_mass,
@@ -115,8 +116,8 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
         one.relay_fee_floor_sompi,
         one.mass_only_txs_per_block
     );
-    // The account and the asset cost what they cost without tokens.
-    assert_eq!((one.script_units[0], one.script_units[2]), (ACCOUNT_UNITS, ASSET_UNITS));
+    // The account and the coin cost what they cost without tokens.
+    assert_eq!((one.script_units[0], one.script_units[2]), (ACCOUNT_UNITS, COIN_UNITS));
     // The fee of these fixtures reaches the default relay floor.
     for measured in [&one, &one_by_id, &two_out, &merged, &merged_by_id] {
         measured.check_relay_fee().unwrap();

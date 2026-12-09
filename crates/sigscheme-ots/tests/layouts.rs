@@ -1,7 +1,7 @@
 //! Where the account stands, and which account a signature is for.
 //!
 //! The account stands at any input and asks for the controller it names at
-//! the input right after it. The one-time-signature controller takes the
+//! the input right after it. The one-time-signature sigscheme takes the
 //! input of the account from its witness and puts that input's covenant
 //! ID into the signed message. So the witness says which account a
 //! signature is for, and the signature holds the witness to it.
@@ -20,7 +20,7 @@ mod common;
 use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_account::framework::entry_witness;
-use kaa_sigscheme_ots::{Account, Controller, Kit, OtsController, OtsState, Signature, SpendMessage, Word, message::helper_signature};
+use kaa_sigscheme_ots::{Account, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word, message::helper_signature};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
@@ -30,7 +30,7 @@ use kaspa_txscript_errors::TxScriptError;
 /// A chain of keys and the controller that holds its next guard.
 struct Signer {
     chain: Chain,
-    controller: OtsController,
+    controller: Ots,
 }
 
 impl Signer {
@@ -40,7 +40,7 @@ impl Signer {
 
     /// As an input, with no witness yet, and its successor at output `at`.
     fn pair(&self, kit: &Kit<'_>, at: usize) -> (Extra, TransactionOutput) {
-        let script = OtsController::script(kit, &OtsState { guard: self.previous() }).unwrap();
+        let script = Ots::script(kit, &OtsState { guard: self.previous() }).unwrap();
         let output = TransactionOutput::with_covenant(
             self.controller.coin.utxo.amount,
             script,
@@ -81,7 +81,7 @@ impl Signer {
             ArtifactValue::Bytes(m.to_vec()),
             ArtifactValue::Bytes(helper_signature(&m).to_vec()),
         ];
-        entry_witness(&scripts().ots, "OtsController", state! { guard: self.controller.state.guard }, "authorize", &args).unwrap()
+        entry_witness(&scripts().ots, "SigScheme", state! { guard: self.controller.state.guard }, "authorize", &args).unwrap()
     }
 
     /// Sign exactly `tx` for the account at input `account` and write the
@@ -96,13 +96,13 @@ impl Signer {
     }
 }
 
-/// An account that names a fresh controller of its own, and one asset of
-/// 10 KAS.
+/// An account that names a fresh controller of its own, and one coin of 10
+/// KAS.
 fn opened(kit: &Kit<'_>, tag: u8) -> (Account, Signer, kaa_account::Coin) {
     let chain = Chain::new(tag, 2);
     let (account, controller) = open_account(kit, tag, chain.head());
-    let asset = deposit(kit, account.id, tag, 10 * KAS);
-    (account, Signer { chain, controller }, asset)
+    let coin = deposit(kit, account.id, tag, 10 * KAS);
+    (account, Signer { chain, controller }, coin)
 }
 
 /// The account as it is, and its successor at output `at`.
@@ -116,13 +116,13 @@ fn kept(kit: &Kit<'_>, account: &Account, at: usize) -> (Extra, TransactionOutpu
     (Extra { coin: account.coin.clone(), unlock }, output)
 }
 
-/// The asset of `account`, paid out in full less the fee.
-fn paid(kit: &Kit<'_>, account: &Account, asset: &kaa_account::Coin) -> (Extra, TransactionOutput) {
-    (Extra::asset(kit, account.id, asset.clone()), TransactionOutput::new(asset.utxo.amount - FEE, other_script()))
+/// The coin of `account`, paid out in full less the fee.
+fn paid(kit: &Kit<'_>, account: &Account, coin: &kaa_account::Coin) -> (Extra, TransactionOutput) {
+    (Extra::address(kit, account.id, coin.clone()), TransactionOutput::new(coin.utxo.amount - FEE, other_script()))
 }
 
 /// A coin of whoever builds the transaction, and its change.
-fn coin(tag: u8) -> (Extra, TransactionOutput) {
+fn ordinary(tag: u8) -> (Extra, TransactionOutput) {
     (Extra::ordinary(ordinary_coin(tag, KAS)), TransactionOutput::new(KAS - FEE, ordinary_script()))
 }
 
@@ -144,17 +144,17 @@ fn refusing(tx: &Transaction, entries: &[UtxoEntry]) -> Vec<usize> {
 #[test]
 fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() {
     let kit = kit();
-    let (account, signer, asset) = opened(&kit, 0x10);
+    let (account, signer, coin) = opened(&kit, 0x10);
 
     // The account behind a coin of whoever pays the fee, the controller
-    // right after it, and the asset. Signed for the account at input 1.
-    let layout = || paired(vec![coin(0x11), kept(&kit, &account, 1), signer.pair(&kit, 2), paid(&kit, &account, &asset)]);
+    // right after it, and the coin. Signed for the account at input 1.
+    let layout = || paired(vec![ordinary(0x11), kept(&kit, &account, 1), signer.pair(&kit, 2), paid(&kit, &account, &coin)]);
     let (mut tx, entries) = layout();
     let (signature, m) = signer.sign(&mut tx, &entries, 2, 1);
     assert_accepted(&tx, &entries);
 
     // The same signature with the witness pointing elsewhere: at the coin
-    // and at the asset, which belong to no covenant; at the controller
+    // and at the coin, which belong to no covenant; at the controller
     // itself, whose ID is not the one signed; and past the last input. The
     // controller refuses each, and only the controller.
     for pointed in [0, 2, 3, 4] {
@@ -175,7 +175,8 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
 
     // Signed for each of those inputs instead, with the message naming
     // what stands there: the controller accepts a signature for its own
-    // ID, and refuses the coin and the asset, whose ID is zero.
+    // ID, and refuses the ordinary coin and the coin at the address, whose
+    // ID is zero.
     for (pointed, refused) in [(0, vec![2]), (2, vec![]), (3, vec![2])] {
         let (mut tx, entries) = layout();
         signer.sign(&mut tx, &entries, 2, pointed);
@@ -190,8 +191,8 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
     // controller passes above, and the signature acts for no account; the
     // library refuses that index as well.
     let kit = kit();
-    let (account, signer, asset) = opened(&kit, 0x18);
-    let (tx, entries) = paired(vec![coin(0x19), kept(&kit, &account, 1), signer.pair(&kit, 2), paid(&kit, &account, &asset)]);
+    let (account, signer, coin) = opened(&kit, 0x18);
+    let (tx, entries) = paired(vec![ordinary(0x19), kept(&kit, &account, 1), signer.pair(&kit, 2), paid(&kit, &account, &coin)]);
     account.check_input(&tx, 1).unwrap();
     assert_eq!(Account::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
     for pointed in [0, 2, 3, 4] {
@@ -201,14 +202,14 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
 
     // Two accounts with controllers of their own: each index points at
     // its own account and at no other.
-    let (second, second_signer, second_asset) = opened(&kit, 0x1c);
+    let (second, second_signer, second_coin) = opened(&kit, 0x1c);
     let (tx, entries) = paired(vec![
         kept(&kit, &account, 0),
         signer.pair(&kit, 1),
         kept(&kit, &second, 2),
         second_signer.pair(&kit, 3),
-        paid(&kit, &account, &asset),
-        paid(&kit, &second, &second_asset),
+        paid(&kit, &account, &coin),
+        paid(&kit, &second, &second_coin),
     ]);
     assert_eq!(Account::check_paired(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
     account.check_input(&tx, 0).unwrap();
@@ -220,16 +221,16 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
 #[test]
 fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     let kit = kit();
-    let (first, first_signer, first_asset) = opened(&kit, 0x20);
-    let (second, second_signer, second_asset) = opened(&kit, 0x28);
+    let (first, first_signer, first_coin) = opened(&kit, 0x20);
+    let (second, second_signer, second_coin) = opened(&kit, 0x28);
     let both = || {
         paired(vec![
             kept(&kit, &first, 0),
             first_signer.pair(&kit, 1),
             kept(&kit, &second, 2),
             second_signer.pair(&kit, 3),
-            paid(&kit, &first, &first_asset),
-            paid(&kit, &second, &second_asset),
+            paid(&kit, &first, &first_coin),
+            paid(&kit, &second, &second_coin),
         ])
     };
     let (mut tx, entries) = both();
@@ -239,7 +240,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
 
     // Each signature is needed. With a signature of the second chain over
     // another message in its place, the second controller refuses. The
-    // second account and its asset only ask that their controller is an
+    // second account and its coin only ask that their controller is an
     // input, and pass.
     let (mut wrong, entries) = both();
     first_signer.sign(&mut wrong, &entries, 1, 0);
@@ -249,7 +250,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     assert_eq!(refusing(&wrong, &entries), [3]);
 
     // The first signature with the witness pointing at the second account,
-    // the second controller, either asset or nothing: the first controller
+    // the second controller, either coin or nothing: the first controller
     // refuses each.
     for pointed in [2, 3, 4, 5, 6] {
         let mut pointing = tx.clone();
@@ -275,8 +276,8 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
         second_signer.pair(&kit, 1),
         kept(&kit, &first, 2),
         first_signer.pair(&kit, 3),
-        paid(&kit, &second, &second_asset),
-        paid(&kit, &first, &first_asset),
+        paid(&kit, &second, &second_coin),
+        paid(&kit, &first, &first_coin),
     ]);
     second_signer.sign(&mut swapped, &entries, 1, 0);
     let own = sighash(&swapped, &entries, 3);
@@ -287,8 +288,8 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
         assert_eq!(refusing(&swapped, &entries), [3]);
     }
 
-    // The first account alone, its controller and its asset.
-    let (mut alone, entries) = paired(vec![kept(&kit, &first, 0), first_signer.pair(&kit, 1), paid(&kit, &first, &first_asset)]);
+    // The first account alone, its controller and its coin.
+    let (mut alone, entries) = paired(vec![kept(&kit, &first, 0), first_signer.pair(&kit, 1), paid(&kit, &first, &first_coin)]);
     alone.inputs[1].signature_script = first_signer.witness(0, &signature, m);
     alone.finalize();
     assert_eq!(refusing(&alone, &entries), [1]);
@@ -296,23 +297,23 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
 
 #[test]
 fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
-    // Two accounts name one controller, and each holds one asset. The
-    // five inputs in all 120 orders. The controller signs exactly each
-    // transaction, for the account right before it if one stands there,
-    // and for the first account otherwise. An account passes only with
-    // the controller right after it, and one controller stands right
-    // after one input. So in every order at least one account refuses,
-    // and nothing else does.
+    // Two accounts name one controller, and each holds one coin. The five
+    // inputs in all 120 orders. The controller signs exactly each
+    // transaction, for the account right before it if one stands there, and
+    // for the first account otherwise. An account passes only with the
+    // controller right after it, and one controller stands right after one
+    // input. So in every order at least one account refuses, and nothing
+    // else does.
     let kit = kit();
-    let (first, signer, first_asset) = opened(&kit, 0x30);
+    let (first, signer, first_coin) = opened(&kit, 0x30);
     let second = open_account_naming(&kit, 0x38, signer.controller.id);
-    let second_asset = deposit(&kit, second.id, 0x38, 10 * KAS);
+    let second_coin = deposit(&kit, second.id, 0x38, 10 * KAS);
     let part = |which: usize, at: usize| match which {
         0 => kept(&kit, &first, at),
         1 => kept(&kit, &second, at),
         2 => signer.pair(&kit, at),
-        3 => paid(&kit, &first, &first_asset),
-        _ => paid(&kit, &second, &second_asset),
+        3 => paid(&kit, &first, &first_coin),
+        _ => paid(&kit, &second, &second_coin),
     };
     let mut orders = 0;
     for order in permutations(5) {

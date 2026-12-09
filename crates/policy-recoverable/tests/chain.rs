@@ -1,11 +1,11 @@
-//! A recovery controller that is itself a recoverable controller: a chain
-//! of recoveries.
+//! A recovery controller that is itself a recoverable policy: a chain of
+//! recoveries.
 //!
-//! A recoverable controller names its recovery controller by covenant ID
-//! and asks for nothing more than an input of that covenant. Another
-//! controller of the same script can stand there. It names a spend
-//! controller and a recovery controller of its own. Three levels are
-//! chained here, and the last one names the placeholder.
+//! A recoverable policy names its recovery controller by covenant ID and
+//! asks for nothing more than an input of that covenant. Another controller
+//! of the same script can stand there. It names a spend controller and a
+//! recovery controller of its own. Three levels are chained here, and the
+//! last one names the placeholder.
 //!
 //! When a lower level repairs the level above it, two controllers of this
 //! script stand in one transaction: the upper one on its recovery path,
@@ -19,9 +19,9 @@
 //! **The spend controller of each level is a fixture that checks nothing
 //! here** (`tests/contracts/open.ag`), where a real chain has a controller
 //! that verifies a signature. Anybody can build every transaction below,
-//! so whatever still holds is enforced by the recoverable controller's
-//! script alone. `tests/signed_chain.rs` has a chain with a key chain at
-//! every level.
+//! so whatever still holds is enforced by the recoverable policy's script
+//! alone. `tests/signed_chain.rs` has a chain with a key chain at every
+//! level.
 //!
 //! The last test prints what the controller costs. Run it with
 //! `--nocapture`.
@@ -45,7 +45,7 @@ use kaspa_consensus_core::{
 // Three levels
 // ---------------------------------------------------------------------------
 
-/// One level of a chain: a recoverable controller and its spend controller.
+/// One level of a chain: a recoverable policy and its spend controller.
 struct Level {
     /// The output the controller names for spending. A fixture here.
     spend_controller: Fixture,
@@ -89,7 +89,7 @@ struct Chained {
     second: Level,
     third: Level,
     account: Account,
-    asset: Coin,
+    coin: Coin,
 }
 
 fn chained() -> Chained {
@@ -99,8 +99,8 @@ fn chained() -> Chained {
     let second = Level::open(&kit, 0x12, third.controller.id);
     let first = Level::open(&kit, 0x11, second.controller.id);
     let account = open_account_naming(&kit, 0x41, first.controller.id);
-    let asset = deposit(&kit, account.id, 0x51, 10 * KAS);
-    Chained { kit, placeholder, first, second, third, account, asset }
+    let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
+    Chained { kit, placeholder, first, second, third, account, coin }
 }
 
 /// `account` at input 0, coming back as it is.
@@ -108,11 +108,11 @@ fn staying(kit: &Kit<'_>, account: &Account) -> (Extra, TransactionOutput) {
     (Extra::account(kit, account, account.state.controller), account_output(kit, account, &account.state))
 }
 
-/// `asset` of `account` as an input, and its value back at the account's
+/// `coin` of `account` as an input, and its value back at the account's
 /// address less the fee.
-fn paying_the_fee(kit: &Kit<'_>, account: &Account, asset: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(asset.utxo.amount - FEE, kit.asset_script(account.id).unwrap());
-    (Extra::asset(kit, account.id, asset.clone()), change)
+fn paying_the_fee(kit: &Kit<'_>, account: &Account, coin: &Coin) -> (Extra, TransactionOutput) {
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address_script(account.id).unwrap());
+    (Extra::address(kit, account.id, coin.clone()), change)
 }
 
 impl Chained {
@@ -120,7 +120,7 @@ impl Chained {
     /// is input 0, the first level's controller takes its recovery path at
     /// input 1 and comes back holding `next`, `beside` stands at input 2,
     /// and the second level's controller takes its spend path at input 3.
-    /// An asset of the account pays the fee. `beside` is the second
+    /// A coin at the account's address pays the fee. `beside` is the second
     /// level's spend controller, unless a test puts another output there.
     /// With `with_controller` false the second level's controller is left
     /// out.
@@ -130,7 +130,7 @@ impl Chained {
         if with_controller {
             pairs.push(self.second.agreeing(kit, 3));
         }
-        pairs.push(paying_the_fee(kit, &self.account, &self.asset));
+        pairs.push(paying_the_fee(kit, &self.account, &self.coin));
         Layout::paired(pairs)
     }
 }
@@ -138,7 +138,7 @@ impl Chained {
 #[test]
 fn the_second_level_repairs_the_first() {
     // Shows: a recovery controller that is itself a recoverable
-    // controller repairs the level above it. The second level's spend
+    // policy repairs the level above it. The second level's spend
     // controller stands at input 2, the second level's controller takes
     // its spend path at input 3 and comes back unchanged, and the first
     // level's controller takes its recovery path at input 1 and comes back
@@ -201,7 +201,7 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
         scene.first.repaired(kit, &next, 1),
         scene.third.spending(2),
         scene.third.agreeing(kit, 3),
-        paying_the_fee(kit, &scene.account, &scene.asset),
+        paying_the_fee(kit, &scene.account, &scene.coin),
     ]);
     let (tx, entries) = layout.build();
     assert_refused_by(&tx, &entries, &[1]);
@@ -211,8 +211,8 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
 /// The account is input 0, the first level's controller takes its recovery
 /// path at input 1 and the second level's at input 2. The third level's
 /// spend controller stands at input 3, and the third level's controller
-/// takes its spend path right after it, at input 4. An asset of the
-/// account pays the fee.
+/// takes its spend path right after it, at input 4. A coin of the account
+/// pays the fee.
 fn third_repairs_both(scene: &Chained, first_next: &RecoverableState, second_next: &RecoverableState) -> Layout {
     let kit = &scene.kit;
     Layout::paired(vec![
@@ -221,7 +221,7 @@ fn third_repairs_both(scene: &Chained, first_next: &RecoverableState, second_nex
         scene.second.repaired(kit, second_next, 2),
         scene.third.spending(3),
         scene.third.agreeing(kit, 4),
-        paying_the_fee(kit, &scene.account, &scene.asset),
+        paying_the_fee(kit, &scene.account, &scene.coin),
     ])
 }
 
@@ -288,7 +288,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     let (tx, entries) = third_repairs_second(&scene, &next).build();
     assert_eq!(entries.len(), 4);
     assert_accepted(&tx, &entries);
-    for absent in [&scene.account.coin, &scene.first.controller.coin, &scene.asset] {
+    for absent in [&scene.account.coin, &scene.first.controller.coin, &scene.coin] {
         assert!(tx.inputs.iter().all(|input| input.previous_outpoint != absent.outpoint));
     }
 
@@ -304,7 +304,7 @@ fn a_lower_level_is_repaired_without_the_account() {
         scene.first.repaired(kit, &first_next, 1),
         second.spending(2),
         second.agreeing(kit, 3),
-        paying_the_fee(kit, &scene.account, &scene.asset),
+        paying_the_fee(kit, &scene.account, &scene.coin),
     ]);
     let (tx, entries) = layout.build();
     assert_accepted(&tx, &entries);
@@ -479,14 +479,14 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
             scene.first.repaired(kit, &names, 1),
             scene.second.spending(2),
             scene.second.agreeing(kit, 3),
-            paying_the_fee(kit, &scene.account, &scene.asset),
+            paying_the_fee(kit, &scene.account, &scene.coin),
         ]),
         Layout::paired(vec![
             scene.second.agreeing(kit, 0),
             moved(1),
             scene.first.repaired(kit, &names, 2),
             scene.second.spending(3),
-            paying_the_fee(kit, &scene.account, &scene.asset),
+            paying_the_fee(kit, &scene.account, &scene.coin),
         ]),
     ];
     for (layout, at) in layouts.iter().zip([0, 1]) {
@@ -497,15 +497,15 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     }
 
     // What the account holds is not held in place either. The same
-    // transaction with the account as it was passes, and the asset leaves
-    // to whoever built it. The spend controller of a lower level spends
-    // what the account holds.
+    // transaction with the account as it was passes, and the coin leaves to
+    // whoever built it. The spend controller of a lower level spends what
+    // the account holds.
     let layout = Layout::paired(vec![
         staying(kit, &scene.account),
         scene.first.repaired(kit, &names, 1),
         scene.second.spending(2),
         scene.second.agreeing(kit, 3),
-        (Extra::asset(kit, scene.account.id, scene.asset.clone()), pay(10 * KAS - FEE)),
+        (Extra::address(kit, scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
     ]);
     let (tx, entries) = layout.build();
     assert_accepted(&tx, &entries);
@@ -519,7 +519,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
         scene.second.agreeing(kit, 1),
         scene.first.repaired(kit, &names, 2),
         scene.second.spending(3),
-        paying_the_fee(kit, &scene.account, &scene.asset),
+        paying_the_fee(kit, &scene.account, &scene.coin),
     ]);
     let (tx, entries) = layout.build();
     assert_refused_by(&tx, &entries, &[0, 1]);
@@ -559,10 +559,10 @@ fn what_the_controller_costs() {
     // verifies a signature. The controller's own share does: its script,
     // its witness on each path, and what one more level adds.
     let bytes = scripts().script_bytes().unwrap();
-    println!("scripts: recoverable controller {} bytes, placeholder {} bytes", bytes.recoverable, bytes.closed);
+    println!("scripts: recoverable policy {} bytes, placeholder {} bytes", bytes.recoverable, bytes.closed);
 
-    // A payment of one asset through the controller, with the fixture in
-    // the spend slot.
+    // A payment of one coin through the controller, with the fixture in the
+    // spend slot.
     let scene = scene();
     let kit = &scene.kit;
     let (through, entries) = scene.payment(Some(&scene.spender)).build();
@@ -570,10 +570,10 @@ fn what_the_controller_costs() {
     // The same payment by an account that names the fixture directly.
     let named = Fixture::open(kit, 0x25);
     let account = open_account_naming(kit, 0x42, named.id);
-    let asset = deposit(kit, account.id, 0x52, 10 * KAS);
-    let (direct, entries) = direct_payment(kit, &account, &named, &asset).build();
+    let coin = deposit(kit, account.id, 0x52, 10 * KAS);
+    let (direct, entries) = direct_payment(kit, &account, &named, &coin).build();
     let direct = size(&direct, &entries);
-    println!("a payment of one asset through the controller: {through:?}");
+    println!("a payment of one coin through the controller: {through:?}");
     println!("the same payment with the fixture named directly: {direct:?}");
     println!("the controller adds {} bytes to the payment", through.bytes - direct.bytes);
 

@@ -195,9 +195,9 @@ fn the_account_stands_at_any_input_with_its_controller_right_after_it() {
 fn the_account_comes_back_at_the_output_of_its_own_index_with_its_value() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x51);
-    let asset = deposit(&kit, account.id, 0x52, 5 * KAS);
+    let coin = deposit(&kit, account.id, 0x52, 5 * KAS);
     let build = |outputs: &[TransactionOutput]| {
-        let (inputs, _) = honest(&kit, &account, &controller, std::slice::from_ref(&asset), &[]);
+        let (inputs, _) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
         raw(&inputs, outputs)
     };
     let returned = account_output(&kit, &account, &account.state, RESERVE, 0);
@@ -231,7 +231,7 @@ fn the_account_comes_back_at_the_output_of_its_own_index_with_its_value() {
     assert_rejected(&tx, &entries, 0);
 
     // A successor that is not an account: the ID on another script.
-    for script in [controller.script(&kit), kit.asset_script(account.id).unwrap(), ordinary_script()] {
+    for script in [controller.script(&kit), kit.address_script(account.id).unwrap(), ordinary_script()] {
         let other = TransactionOutput::with_covenant(RESERVE, script, Some(CovenantBinding::new(0, account.id)));
         let (tx, entries) = build(&[other, controller_back.clone(), payment.clone()]);
         assert_rejected(&tx, &entries, 0);
@@ -286,7 +286,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
 fn an_account_that_names_itself_is_frozen() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x71);
-    let asset = deposit(&kit, account.id, 0x72, 5 * KAS);
+    let coin = deposit(&kit, account.id, 0x72, 5 * KAS);
 
     // The library refuses to build it.
     assert_eq!(account.next(Some(account.id)).unwrap_err().to_string(), "an account does not name itself");
@@ -308,7 +308,7 @@ fn an_account_that_names_itself_is_frozen() {
     // input.
     for beside in [Extra::controller(&left), Extra::ordinary(ordinary_coin(0x73, KAS))] {
         let (tx, entries) = raw(
-            &[Extra::account(&kit, &frozen, frozen.state.controller), beside.clone(), Extra::asset(&kit, account.id, asset.clone())],
+            &[Extra::account(&kit, &frozen, frozen.state.controller), beside.clone(), Extra::address(&kit, account.id, coin.clone())],
             &[account_output(&kit, &frozen, &frozen.state, RESERVE, 0), TransactionOutput::new(5 * KAS, ordinary_script())],
         );
         assert_rejected(&tx, &entries, 0);
@@ -317,7 +317,7 @@ fn an_account_that_names_itself_is_frozen() {
                 Extra::ordinary(ordinary_coin(0x75, KAS)),
                 Extra::account(&kit, &frozen, frozen.state.controller),
                 beside,
-                Extra::asset(&kit, account.id, asset.clone()),
+                Extra::address(&kit, account.id, coin.clone()),
             ],
             &[
                 TransactionOutput::new(KAS - FEE, ordinary_script()),
@@ -336,7 +336,7 @@ fn an_account_that_names_itself_is_frozen() {
         &[
             Extra::account(&kit, &frozen, front.id.as_bytes()),
             Extra::controller(&front),
-            Extra::asset(&kit, account.id, asset.clone()),
+            Extra::address(&kit, account.id, coin.clone()),
         ],
         &[
             account_output(&kit, &frozen, &AccountState::naming(front.id), RESERVE, 0),
@@ -346,9 +346,9 @@ fn an_account_that_names_itself_is_frozen() {
     );
     assert_rejected(&tx, &entries, 0);
 
-    // Frozen is not open. The asset stays where it is.
+    // Frozen is not open. The coin stays where it is.
     let (tx, entries) = raw(
-        &[Extra::ordinary(ordinary_coin(0x74, KAS)), Extra::asset(&kit, account.id, asset)],
+        &[Extra::ordinary(ordinary_coin(0x74, KAS)), Extra::address(&kit, account.id, coin)],
         &[TransactionOutput::new(6 * KAS - FEE, ordinary_script())],
     );
     assert_rejected(&tx, &entries, 1);

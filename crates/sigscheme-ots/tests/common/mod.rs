@@ -10,7 +10,7 @@ use kaa_account::{
     vm::{Budget, commit_storage_mass, execute_input},
 };
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, OtsController, OtsState, Output, Scripts, Signature, SigningKey, Spend, Word,
+    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Output, Scripts, Signature, SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
     link,
     message::helper_signature,
@@ -34,7 +34,7 @@ pub const KAS: u64 = 100_000_000;
 /// Where each stands in a spend of an account that names the controller
 /// directly, as an input and as an output.
 pub const AT_ACCOUNT: usize = 0;
-pub const AT_OTS_CONTROLLER: usize = 1;
+pub const AT_OTS: usize = 1;
 /// The first input and the first output after those two.
 pub const FIRST_FREE: usize = 2;
 /// What the account and its controller hold. Storage mass penalizes small
@@ -128,12 +128,12 @@ impl Chain {
     }
 }
 
-/// Fund a one-time-signature controller holding `guard` and return it
+/// Fund a one-time-signature sigscheme holding `guard` and return it
 /// verified.
-pub fn open_ots_controller(kit: &Kit<'_>, tag: u8, guard: Word) -> OtsController {
+pub fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
-    let tx = OtsController::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    OtsController::verify_genesis(&tx, kit, &state).unwrap()
+    let tx = Ots::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    Ots::verify_genesis(&tx, kit, &state).unwrap()
 }
 
 /// Fund an account that names `controller`, already open, and return it
@@ -144,10 +144,10 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account 
     Account::verify_genesis(&tx, kit, &AccountState::naming(controller)).unwrap()
 }
 
-/// Open an account that names a one-time-signature controller holding
+/// Open an account that names a one-time-signature sigscheme holding
 /// `guard`, and return both verified.
-pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Account, OtsController) {
-    let signer = open_ots_controller(kit, tag, guard);
+pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Account, Ots) {
+    let signer = open_ots(kit, tag, guard);
     (open_account_naming(kit, tag, signer.id), signer)
 }
 
@@ -156,7 +156,7 @@ pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Account, OtsControl
 pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
     let funding = ordinary_coin(tag, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.asset_script(account_id).unwrap(),
+        kit.address_script(account_id).unwrap(),
         None,
         value,
     );
@@ -165,7 +165,7 @@ pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Tran
     (tx, funding.utxo)
 }
 
-/// Deposit `value` and return the resulting asset.
+/// Deposit `value` and return the resulting coin.
 pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
     Coin::from_output(&deposit_tx(kit, account_id, tag, value).0, 0).unwrap()
 }
@@ -176,12 +176,12 @@ pub fn pay(value: u64) -> Output {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> Output {
-    Output::unbound(value, kit.asset_script(account_id).unwrap())
+    Output::unbound(value, kit.address_script(account_id).unwrap())
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as
 /// it is.
-pub fn spend(account: &Account, signer: &OtsController, previous: Word, assets: Vec<Coin>, outputs: Vec<Output>) -> Spend {
+pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, outputs: Vec<Output>) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![],
@@ -189,7 +189,7 @@ pub fn spend(account: &Account, signer: &OtsController, previous: Word, assets: 
         signer: signer.clone(),
         next_controller: None,
         next: OtsState { guard: previous },
-        assets,
+        coins,
         outputs,
         transfers: vec![],
         lock_time: 0,
@@ -215,8 +215,8 @@ pub struct Extra {
 }
 
 impl Extra {
-    pub fn asset(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.asset_unlock(account_id).unwrap(), coin }
+    pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
+        Self { unlock: kit.address_unlock(account_id).unwrap(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -252,7 +252,7 @@ pub struct Raw {
     /// The controller the account's witness names for its successor. The
     /// honest spend names the one the account holds.
     pub next_controller: Word,
-    pub signer: OtsController,
+    pub signer: Ots,
     /// The `previous` word of the witness: the guard the successor holds.
     pub previous: Word,
     /// Inputs 2.. and their witnesses.
@@ -265,7 +265,7 @@ pub struct Raw {
 
 impl Raw {
     /// The honest layout: the two successors, then `outputs`, then the
-    /// token outputs. The assets, then the token inputs.
+    /// token outputs. The coins, then the token inputs.
     pub fn honest(kit: &Kit<'_>, plan: &Spend) -> Self {
         let account = plan.account.id;
         let mut outputs = vec![
@@ -276,21 +276,21 @@ impl Raw {
             ),
             TransactionOutput::with_covenant(
                 plan.signer.coin.utxo.amount,
-                OtsController::script(kit, &plan.next).unwrap(),
-                Some(CovenantBinding::new(AT_OTS_CONTROLLER as u16, plan.signer.id)),
+                Ots::script(kit, &plan.next).unwrap(),
+                Some(CovenantBinding::new(AT_OTS as u16, plan.signer.id)),
             ),
         ];
         // The outputs of the spend's own choosing, then the token outputs.
-        let tokens = Transfer::created(kit, &plan.transfers, token_layout(plan.assets.len())).unwrap();
+        let tokens = Transfer::created(kit, &plan.transfers, token_layout(plan.coins.len())).unwrap();
         outputs.extend(
             plan.outputs
                 .iter()
                 .chain(&tokens)
                 .map(|output| TransactionOutput::with_covenant(output.value, output.script.clone(), output.covenant)),
         );
-        // The assets, then the token inputs.
-        let mut extras: Vec<Extra> = plan.assets.iter().map(|coin| Extra::asset(kit, account, coin.clone())).collect();
-        let witnesses = token_witnesses(&plan.transfers, plan.assets.len());
+        // The coins, then the token inputs.
+        let mut extras: Vec<Extra> = plan.coins.iter().map(|coin| Extra::address(kit, account, coin.clone())).collect();
+        let witnesses = token_witnesses(&plan.transfers, plan.coins.len());
         extras.extend(Transfer::coins(&plan.transfers).zip(witnesses).map(|(coin, unlock)| Extra { coin: coin.clone(), unlock }));
         Self {
             account: plan.account.clone(),
@@ -330,7 +330,7 @@ impl Raw {
     /// The engine's signing hash of the controller's input: the `m` an
     /// owner signs for this layout.
     pub fn sighash(&self) -> Word {
-        signing_hash(&self.unsigned(), &self.entries(), AT_OTS_CONTROLLER).unwrap()
+        signing_hash(&self.unsigned(), &self.entries(), AT_OTS).unwrap()
     }
 
     /// The message bytes with `m`, assembled without the wallet-side
@@ -368,8 +368,7 @@ impl Raw {
             },
             Extra {
                 coin: self.signer.coin.clone(),
-                unlock: OtsController::unlock_with_helper(kit, &self.signer.state, AT_ACCOUNT, self.previous, signature, m, helper)
-                    .unwrap(),
+                unlock: Ots::unlock_with_helper(kit, &self.signer.state, AT_ACCOUNT, self.previous, signature, m, helper).unwrap(),
             },
         ];
         inputs.extend(self.extras.iter().cloned());
@@ -404,7 +403,7 @@ pub fn put_witness(
     signature: &Signature,
     m: Word,
 ) {
-    tx.inputs[at].signature_script = OtsController::unlock(kit, signer, account, previous, signature, m).unwrap();
+    tx.inputs[at].signature_script = Ots::unlock(kit, signer, account, previous, signature, m).unwrap();
     tx.finalize();
 }
 
@@ -691,9 +690,9 @@ pub fn token_coin(tx: &Transaction, index: u32, state: TokenState) -> TokenCoin 
 }
 
 /// Where a spend's token inputs sit, as `Spend` lays them out: after the
-/// assets. A token held at the address points at the first asset.
-pub fn token_layout(assets: usize) -> kcc20::Layout {
-    kcc20::Layout { first_input: FIRST_FREE + assets, asset: (assets > 0).then_some(FIRST_FREE) }
+/// coins. A token held at the address points at the first coin.
+pub fn token_layout(coins: usize) -> kcc20::Layout {
+    kcc20::Layout { first_input: FIRST_FREE + coins, coin: (coins > 0).then_some(FIRST_FREE) }
 }
 
 /// A token input's witness, written with no help from the Argent runtime.
@@ -724,14 +723,14 @@ pub fn token_witness(state: &TokenState, outputs: Option<&[TokenOutput]>, owner:
 }
 
 /// The witness of every token input of `transfers`, as a spend with
-/// `assets` assets lays them out: a token held at the address points at
-/// input 2, the first asset.
-pub fn token_witnesses(transfers: &[Transfer], assets: usize) -> Vec<Vec<u8>> {
+/// `coins` coins lays them out: a token held at the address points at input
+/// 2, the first coin.
+pub fn token_witnesses(transfers: &[Transfer], coins: usize) -> Vec<Vec<u8>> {
     let mut witnesses = Vec::new();
     for transfer in transfers {
         for (position, input) in transfer.inputs.iter().enumerate() {
             let owner: &[u8] = if input.state.owner_scheme == kcc20::OWNER_P2SH {
-                assert!(assets > 0, "a token held at the address points at an asset");
+                assert!(coins > 0, "a token held at the address points at a coin there");
                 &[FIRST_FREE as u8]
             } else {
                 &[]

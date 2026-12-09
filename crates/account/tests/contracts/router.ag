@@ -1,4 +1,4 @@
-// A controller that holds no key and delegates. It names two other
+// A policy that delegates. It names two other
 // controllers and asks for one of them as an input of the transaction, the
 // way an account asks for its controller.
 //

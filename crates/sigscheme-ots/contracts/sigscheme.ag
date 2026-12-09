@@ -1,4 +1,4 @@
-// The one-time-signature controller.
+// The one-time-signature sigscheme.
 //
 // It holds the head of a chain of one-time keys and is spent by one
 // signature of the next key of that chain, over the exact transaction.
@@ -6,13 +6,12 @@
 // kaspa-ots-chain's receive vault, used unchanged: the verifier is
 // imported from that project, not copied.
 //
-// It is an endpoint: it names no other controller and does not know who
+// It is a sigscheme: it names no other controller and does not know who
 // names it. An account can name it directly, and then it stands at the
 // input right after the account and signs everything the account does. Or
-// a controller that
-// holds no key can name it, such as a recoverable controller
-// (kaa-controller-recoverable) for its spend path or its recovery
-// path, and then it stands behind that one. Whoever names it checks no
+// a policy can name it, such as the recoverable policy
+// (kaa-policy-recoverable) for its spend path or its recovery path, and
+// then it stands behind that one. Whoever names it checks no
 // signature. It asks for this output among the inputs and leaves the rest
 // to this script. So this script owes what kaa-account's docs/types.md
 // asks of a type:
@@ -21,7 +20,7 @@
 //   2. every entry returns exactly one successor of the same lineage;
 //   3. the lineage starts with one output and holds this script only.
 // It has one entry, which signs the engine's signing hash of this input.
-// So rule 1 holds without knowing what an asset or a token is, and
+// So rule 1 holds without knowing the account's address or a token, and
 // without knowing where this output stands or who named it.
 //
 // What kaspa-ots-chain's vault does itself, the account framework does
@@ -48,21 +47,21 @@
 
 import "../../../upstream/kaspa-ots-chain/contracts/ots.ag";
 
-state OtsState {
+state SigSchemeState {
     // blake3("KOC1/link" + previous guard + next one-time public key)
     byte[32] guard;
 }
 
-actor OtsController owns OtsState {
+actor SigScheme owns SigSchemeState {
     // `previous` is the guard the chain falls back to: the commitment to
     // the key that signs after this one. The last key of a chain commits to
     // zero instead, and then `previous` is the head of a fresh chain, which
     // the signature installs. `m` is the engine's signing hash of this
     // input and `helper` a signature of it by the helper key.
     // `account_input` is the input the account stands at: right before this
-    // one when the account names this controller, further before it behind
-    // each controller in between.
-    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {
+    // one when the account names this sigscheme, further before it behind
+    // each policy in between.
+    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
@@ -71,8 +70,8 @@ actor OtsController owns OtsState {
         require(previous != guard);
         // Whatever sits at that input is the account this signature is
         // for. Its covenant ID is in the signed message, so a witness that
-        // points at another input fails the signature. An asset only
-        // follows it if it carries that asset's account ID.
+        // points at another input fails the signature. A coin at an
+        // address only follows it if it carries that address's account ID.
         byte[32] account = OpInputCovenantId(account_input);
         require(account != zero);
         // The successor stands at the output with the index this
@@ -93,11 +92,11 @@ actor OtsController owns OtsState {
         }
 
         require(next.value == self.value);
-        OtsState updated = { guard: previous };
-        become next <- OtsController(updated);
+        SigSchemeState updated = { guard: previous };
+        become next <- SigScheme(updated);
     }
 }
 
-app KaaControllerOts {
-    actor OtsController;
+app KaaSigschemeOts {
+    actor SigScheme;
 }

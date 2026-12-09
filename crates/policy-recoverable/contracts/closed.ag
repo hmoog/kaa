@@ -1,21 +1,21 @@
-// A placeholder for a slot of the recoverable controller. It refuses
-// every transaction.
+// A placeholder for a slot of the recoverable policy: a policy that
+// names nothing and refuses every transaction.
 //
-// A recoverable controller (contracts/recoverable.ag) takes a path only
-// beside the output it names for it. A controller that names an output of
+// The recoverable policy (contracts/policy.ag) takes a path only beside
+// the output it names for it. A controller that names an output of
 // this script for its recovery path has that path closed: nothing
 // replaces its spend controller, and nothing moves the account. It is
 // also the end of a chain of recoveries: the last level names it.
 //
 // What this output holds stays there for good.
 
-state ClosedState {
+state PolicyState {
     // Tells one placeholder from another. Nothing reads it.
     byte[32] tag;
 }
 
-actor Closed owns ClosedState {
-    entry never() emits next: Closed {
+actor Policy owns PolicyState {
+    entry never() emits next: Policy {
         // Never true: a tag is not its own complement.
         require(tag == byte[32](tag ^ byte[32](0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)));
         require(next.value == self.value);
@@ -23,6 +23,6 @@ actor Closed owns ClosedState {
     }
 }
 
-app KaaControllerClosed {
-    actor Closed;
+app KaaPolicyClosed {
+    actor Policy;
 }

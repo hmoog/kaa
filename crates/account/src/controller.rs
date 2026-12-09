@@ -1,15 +1,17 @@
 //! What every controller offers, whatever its type.
 //!
-//! A controller is the live output of a type somebody wrote: an endpoint
-//! that decides by itself, or a step that stands between an account and
-//! an endpoint. Each type's own crate implements [`Controller`] for its
-//! live output. The trait gives every type the same operations under the
-//! same names: its script, its opening, the check of an opening, the check
-//! of a live output, whether an account names it, and its successor. A
-//! wallet can treat controllers alike through it. What a type does beyond
-//! that, a step's witnesses or an endpoint's signature, stays in its
-//! crate: an endpoint implements [`crate::Endpoint`] for the spend builder,
-//! and a step's crate fills a [`crate::Step`].
+//! A controller is the live output of a type somebody wrote: a sigscheme,
+//! which checks a signature and names no other controller, or a policy,
+//! which names other controllers and checks no signature. A policy that
+//! wants a signature names a sigscheme. Each type's own crate implements
+//! [`Controller`] for its live output. The trait gives every type the same
+//! operations under the same names: its script, its opening, the check of
+//! an opening, the check of a live output, whether an account names it,
+//! and its successor. A wallet can treat controllers alike through it. What
+//! a type does beyond that, a policy's witnesses or a sigscheme's
+//! signature, stays in its crate: a sigscheme implements
+//! [`crate::SigScheme`] for the spend builder, and a policy's crate fills a
+//! [`crate::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 
@@ -41,7 +43,7 @@ pub trait Controller: Sized {
     /// `state`. Nothing is checked: [`Controller::check`] does that.
     fn new(id: Hash, coin: Coin, state: Self::State) -> Self;
 
-    /// Its covenant ID: what an account, or a step, names.
+    /// Its covenant ID: what an account, or a policy, names.
     fn id(&self) -> Hash;
 
     /// Its live output.

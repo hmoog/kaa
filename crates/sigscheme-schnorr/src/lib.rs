@@ -1,20 +1,20 @@
-//! kaa-sigscheme-schnorr: a Schnorr controller for
+//! kaa-sigscheme-schnorr: a Schnorr sigscheme for
 //! [kaa-account](../kaa_account/index.html).
 //!
-//! A [`SchnorrController`] holds one x-only public key. It is spent by one
-//! BIP-340 signature by that key over the engine's signing hash of its own
-//! input, with hash type "all", and its successor holds the key the
-//! witness names: another key, or the same one.
+//! A [`Schnorr`] holds one x-only public key. It is spent by one BIP-340
+//! signature by that key over the engine's signing hash of its own input,
+//! with hash type "all", and its successor holds the key the witness names:
+//! another key, or the same one.
 //!
-//! It is an endpoint: it names no other controller and does not know who
+//! It is a sigscheme: it names no other controller and does not know who
 //! names it. An account names it directly, or a controller that holds no
 //! key names it. A [`Spend`] takes the controllers that stand between the
-//! account and this one as a path of [`Step`](kaa_account::Step)s, which
-//! the crate of each makes. This crate knows no step.
+//! account and this one as a path of [`Policy`](kaa_account::Policy)s,
+//! which the crate of each makes. This crate knows no policy.
 //!
 //! This crate holds the script, its output and opening, the signature, and
 //! what this controller adds to kaa-account's spend builder
-//! ([`kaa_account::Endpoint`] and [`kaa_account::Signer`]). It holds no
+//! ([`kaa_account::SigScheme`] and [`kaa_account::Signer`]). It holds no
 //! key: keys come from the caller.
 //!
 //! Experimental research code. See `README.md`.
@@ -24,7 +24,7 @@ pub mod spend;
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
-pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Endpoint, Kit, Output, Result, Signer, Step, Word};
+pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Kit, Output, Policy, Result, SigScheme, Signer, Word};
 use kaa_account::{Framework, kcc20::Token};
 use kaspa_consensus_core::Hash;
 /// The key a spend signs with: a key pair of the `secp256k1` crate.
@@ -34,11 +34,11 @@ use serde::{Deserialize, Serialize};
 pub use spend::Spend;
 
 /// The actor, qualified by its app.
-pub const SCHNORR_CONTROLLER: &str = "kaa_controller_schnorr::SchnorrController";
-const SCHNORR_CONTRACT: &str = "SchnorrController";
+pub const SCHNORR: &str = "kaa_sigscheme_schnorr::SigScheme";
+const SCHNORR_CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-pub const SOURCES: [&str; 1] = ["schnorr_controller.ag"];
+pub const SOURCES: [&str; 1] = ["sigscheme.ag"];
 
 /// The bytes of a signature in the witness: BIP-340, without a hash type
 /// byte. The script appends the byte for "all" itself.
@@ -50,7 +50,7 @@ fn root() -> &'static Path {
 
 /// The compiled script of this package: one app with one actor.
 pub struct Scripts {
-    /// The Schnorr controller.
+    /// The Schnorr sigscheme.
     pub schnorr: Artifact,
 }
 
@@ -64,7 +64,7 @@ impl Scripts {
     /// Compile the contracts in the directory `sources`, laid out as
     /// `contracts/` is.
     pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
-        Ok(Self { schnorr: argent::build_file(sources.join("schnorr_controller.ag"), out.join("schnorr_controller"))? })
+        Ok(Self { schnorr: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
     }
 
     /// Copy the contract sources into `work` after passing each through
@@ -103,15 +103,15 @@ impl Scripts {
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
-        Ok(self.schnorr.sil_abi.contracts.get(SCHNORR_CONTRACT).ok_or("missing SchnorrController contract")?.compiled.bytecode.len())
+        Ok(self.schnorr.sil_abi.contracts.get(SCHNORR_CONTRACT).ok_or("missing SigScheme contract")?.compiled.bytecode.len())
     }
 }
 
 // ---------------------------------------------------------------------------
-// The Schnorr controller
+// The Schnorr sigscheme
 // ---------------------------------------------------------------------------
 
-/// What a Schnorr controller holds: the key that signs.
+/// What a Schnorr sigscheme holds: the key that signs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchnorrState {
@@ -143,10 +143,10 @@ impl SchnorrState {
     }
 }
 
-/// The live output of one Schnorr controller.
+/// The live output of one Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SchnorrController {
+pub struct Schnorr {
     /// Its covenant ID: what an account names, or a controller that holds
     /// no key.
     pub id: Hash,
@@ -154,10 +154,10 @@ pub struct SchnorrController {
     pub state: SchnorrState,
 }
 
-impl Controller for SchnorrController {
+impl Controller for Schnorr {
     type State = SchnorrState;
-    const ACTOR: &'static str = SCHNORR_CONTROLLER;
-    const WHAT: &'static str = "Schnorr controller";
+    const ACTOR: &'static str = SCHNORR;
+    const WHAT: &'static str = "Schnorr sigscheme";
 
     fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
         Self { id, coin, state }
@@ -185,12 +185,12 @@ impl Controller for SchnorrController {
     }
 }
 
-impl SchnorrController {
+impl Schnorr {
     /// The signature script that spends a controller holding `state` with
     /// `signature` and leaves it holding `next_key`. This is the direct
     /// form of what [`Spend`] builds through the Argent runtime.
     pub fn unlock(kit: &Kit<'_>, state: &SchnorrState, signature: &[u8; SIGNATURE_BYTES], next_key: Word) -> Result<Vec<u8>> {
         let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-        kit.unlock(SCHNORR_CONTROLLER, state.artifact(), "authorize", &args)
+        kit.unlock(SCHNORR, state.artifact(), "authorize", &args)
     }
 }

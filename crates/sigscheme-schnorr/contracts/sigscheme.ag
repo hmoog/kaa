@@ -1,16 +1,15 @@
-// The Schnorr controller.
+// The Schnorr sigscheme.
 //
 // It holds one x-only public key and is spent by one BIP-340 signature by
 // that key over the engine's signing hash of its own input, hash type
 // "all". The witness names the key the successor holds: another key, or
 // the same one.
 //
-// It is an endpoint: it names no other controller and does not know who
+// It is a sigscheme: it names no other controller and does not know who
 // names it. An account can name it directly, and then it stands right
-// after the account. Or a controller that holds no key can name it, such as a
-// recoverable controller (kaa-controller-recoverable), and then it
-// stands behind that one. So this script owes what kaa-account's
-// docs/types.md asks of a type:
+// after the account. Or a policy can name it, such as the recoverable
+// policy (kaa-policy-recoverable), and then it stands behind that one.
+// So this script owes what kaa-account's docs/types.md asks of a type:
 //   1. every entry authenticates everything the transaction does with what
 //      the account holds, the account's own successor included;
 //   2. every entry returns exactly one successor of the same lineage;
@@ -21,9 +20,9 @@
 // hash type "all" that hash covers every input by its outpoint and every
 // output by its value, its script and its covenant binding. So it covers
 // the account's input and the account's successor without this script
-// reading or naming the account, and without knowing what an asset or a
-// token is. The script appends the hash type byte itself, so a witness
-// cannot choose a weaker hash type.
+// reading or naming the account, and without knowing the account's
+// address or a token. The script appends the hash type byte itself, so a
+// witness cannot choose a weaker hash type.
 //
 // Rule 2 is `emits next` in an app with one actor. Rule 3 is checked off
 // chain when the controller is opened.
@@ -32,26 +31,26 @@
 //   the successor stands at the output with the index this controller is
 //   spent at, with the same value
 
-state SchnorrState {
+state SigSchemeState {
     // The x-only public key that signs.
     byte[32] key;
 }
 
-actor SchnorrController owns SchnorrState {
+actor SigScheme owns SigSchemeState {
     // `signature` is 64 bytes, a BIP-340 signature by `key` without the
     // hash type byte. `next_key` is the key the successor holds.
-    entry authorize(byte[64] signature, byte[32] next_key) emits next: SchnorrController {
+    entry authorize(byte[64] signature, byte[32] next_key) emits next: SigScheme {
         // The successor stands at the output with the index this
         // controller is spent at. Where the others stand is fixed by their
         // own scripts.
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
         require(next.value == self.value);
-        SchnorrState updated = { key: next_key };
-        become next <- SchnorrController(updated);
+        SigSchemeState updated = { key: next_key };
+        become next <- SigScheme(updated);
     }
 }
 
-app KaaControllerSchnorr {
-    actor SchnorrController;
+app KaaSigschemeSchnorr {
+    actor SigScheme;
 }

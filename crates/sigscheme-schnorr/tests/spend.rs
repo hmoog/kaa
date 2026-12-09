@@ -1,8 +1,8 @@
-//! Opening a Schnorr controller and an account that names it, and a
-//! payment the account makes by one signature.
+//! Opening a Schnorr sigscheme and an account that names it, and a payment
+//! the account makes by one signature.
 //!
 //! The account names the controller directly: the account is input 0, the
-//! controller input 1 and the asset input 2. Every transaction runs in Rusty
+//! controller input 1 and the coin input 2. Every transaction runs in Rusty
 //! Kaspa's script engine with covenant rules on. That is local execution,
 //! not acceptance by a node. Every key is a public test value.
 
@@ -10,7 +10,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Output, spend::signing_hash};
-use kaa_sigscheme_schnorr::{Account, AccountState, Controller, SIGNATURE_BYTES, SchnorrController, SchnorrState, Spend};
+use kaa_sigscheme_schnorr::{Account, AccountState, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{CovenantBinding, PopulatedTransaction, TransactionOutput},
@@ -25,8 +25,8 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     let kit = kit();
     let state = SchnorrState { key: public(0x11) };
     let funding = funding(0x11, 1, RESERVE + FEE);
-    let tx = SchnorrController::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    let controller = SchnorrController::verify_genesis(&tx, &kit, &state).unwrap();
+    let tx = Schnorr::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let controller = Schnorr::verify_genesis(&tx, &kit, &state).unwrap();
     assert_eq!(controller.state, state);
     assert_eq!(controller.coin.utxo.amount, RESERVE);
     assert_eq!(controller.coin.outpoint.index, 0);
@@ -36,10 +36,10 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
 
     // Another key is another script.
     let other = SchnorrState { key: public(0x12) };
-    assert_ne!(SchnorrController::script(&kit, &other).unwrap(), SchnorrController::script(&kit, &state).unwrap());
-    assert!(SchnorrController::verify_genesis(&tx, &kit, &other).is_err());
+    assert_ne!(Schnorr::script(&kit, &other).unwrap(), Schnorr::script(&kit, &state).unwrap());
+    assert!(Schnorr::verify_genesis(&tx, &kit, &other).is_err());
     assert!(controller.check(&kit).is_ok());
-    let claimed = kaa_sigscheme_schnorr::SchnorrController { state: other, ..controller.clone() };
+    let claimed = kaa_sigscheme_schnorr::Schnorr { state: other, ..controller.clone() };
     assert!(claimed.check(&kit).is_err());
 
     // A second bound output in the same opening is refused.
@@ -47,11 +47,11 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     let first = doubled.outputs[0].clone();
     doubled.outputs.push(TransactionOutput::with_covenant(first.value, first.script_public_key, first.covenant));
     doubled.finalize();
-    assert!(SchnorrController::verify_genesis(&doubled, &kit, &state).is_err());
+    assert!(Schnorr::verify_genesis(&doubled, &kit, &state).is_err());
 
     // The account's opening is no opening of a controller.
     let account = Account::genesis(&kit, &funding, ordinary_unlock(), &kaa_account::AccountState::naming(controller.id), RESERVE, &[]);
-    assert!(SchnorrController::verify_genesis(&account.unwrap(), &kit, &state).is_err());
+    assert!(Schnorr::verify_genesis(&account.unwrap(), &kit, &state).is_err());
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     let scene = scene(0x16);
     let kit = &scene.kit;
     let plan = scene.payment();
-    assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_ASSET));
+    assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
     let signature = plan.sign(kit, &scene.owner).unwrap();
     assert_eq!(signature.len(), SIGNATURE_BYTES);
     let tx = plan.prove(kit, &signature).unwrap();
@@ -90,7 +90,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     assert_accepted(&tx, &entries);
 
-    let witness = SchnorrController::unlock(kit, &scene.controller.state, &signature, scene.controller.state.key).unwrap();
+    let witness = Schnorr::unlock(kit, &scene.controller.state, &signature, scene.controller.state.key).unwrap();
     assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, witness);
 
     let (account, controller) = plan.successors(&tx).unwrap();
@@ -131,11 +131,11 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
     // A controller the account does not name.
     let other = open_controller(kit, 0x19, SchnorrState::of_key(&scene.owner).key);
     assert!(Spend { signer: other, ..plan.clone() }.signing_hash(kit).is_err());
-    // A coin that is not an asset of the account.
+    // A coin that is not at the account's address.
     let stranger = deposit(kit, other_account(&scene).id, 0x1a, DEPOSIT);
-    assert!(Spend { assets: vec![stranger], ..plan.clone() }.signing_hash(kit).is_err());
+    assert!(Spend { coins: vec![stranger], ..plan.clone() }.signing_hash(kit).is_err());
     // A controller that is not the output it claims to be.
-    let claimed = kaa_sigscheme_schnorr::SchnorrController { state: SchnorrState { key: public(0x1b) }, ..plan.signer.clone() };
+    let claimed = kaa_sigscheme_schnorr::Schnorr { state: SchnorrState { key: public(0x1b) }, ..plan.signer.clone() };
     assert!(Spend { signer: claimed, ..plan.clone() }.signing_hash(kit).is_err());
 
     // A signature by another key, or over another plan, is refused when
@@ -177,7 +177,7 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     // `Spend::prove` refuses it.
     let scene = scene(0x1e);
     let kit = &scene.kit;
-    let plan = Spend { assets: vec![], ..scene.plan(scene.controller.state.key, vec![]) };
+    let plan = Spend { coins: vec![], ..scene.plan(scene.controller.state.key, vec![]) };
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let tx = plan.assemble(kit, &signature).unwrap();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
@@ -186,8 +186,8 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
 }
 
 #[test]
-fn a_payment_may_keep_part_of_the_asset_at_the_address() {
-    // Shows: change goes back to the account's address as a new asset, and
+fn a_payment_may_keep_part_of_the_coin_at_the_address() {
+    // Shows: change goes back to the account's address as a new coin, and
     // the next payment spends it under the same key.
     let scene = scene(0x1f);
     let kit = &scene.kit;
@@ -195,11 +195,11 @@ fn a_payment_may_keep_part_of_the_asset_at_the_address() {
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
     let change = kaa_account::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
-    kit.check_assets(account.id, std::slice::from_ref(&change)).unwrap();
+    kit.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
     let next = Spend {
         account,
         signer: controller,
-        assets: vec![change.clone()],
+        coins: vec![change.clone()],
         outputs: vec![Output::unbound(change.utxo.amount - FEE, ordinary_script())],
         ..plan
     };
@@ -241,16 +241,15 @@ fn the_witness_holds_the_signature_the_next_key_and_the_script() {
 fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
     // Shows: the engine's signing hash covers the amount of the input it
     // is made for and of no other. A wallet told a wrong amount for the
-    // asset computes the same hash, and the owner's signature passes.
-    // Every output is signed, so what a wrong amount changes is the fee
-    // the owner thinks the transaction pays. The controller's own amount
-    // is covered.
+    // coin computes the same hash, and the owner's signature passes. Every
+    // output is signed, so what a wrong amount changes is the fee the owner
+    // thinks the transaction pays. The controller's own amount is covered.
     let scene = scene(0x0e);
     let plan = scene.payment();
     let (tx, entries) = scene.signed(&plan);
     let signed = signing_hash(&tx, &entries, AT_CONTROLLER).unwrap();
     let mut told = entries.clone();
-    told[AT_ASSET].amount += KAS;
+    told[AT_COIN].amount += KAS;
     assert_eq!(signing_hash(&tx, &told, AT_CONTROLLER).unwrap(), signed);
     assert_accepted(&tx, &entries);
     let mut own = entries.clone();

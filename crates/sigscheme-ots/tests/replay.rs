@@ -1,6 +1,6 @@
 //! A signature is for one transaction of one account under one
 //! controller at one guard, and a chain's keys sign in order, once each.
-//! The account names the one-time-signature controller directly here.
+//! The account names the one-time-signature sigscheme directly here.
 //!
 //! What the chain cannot prevent, and the wallet's signing journal must:
 //! one key signing two different transactions before either confirms. The
@@ -16,7 +16,7 @@
 mod common;
 
 use common::*;
-use kaa_sigscheme_ots::{Account, Controller, OtsController, OtsState, SpendMessage, message::MessageError};
+use kaa_sigscheme_ots::{Account, Controller, Ots, OtsState, SpendMessage, message::MessageError};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutpoint},
@@ -43,15 +43,15 @@ fn a_signature_is_useless_after_the_guard_moves() {
     // the old witness presented to the controller's successor.
     let again = spend(&account, &signer, chain.after(1), vec![deposit(&kit, account.id, 0x73, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let replay = Raw::honest(&kit, &again);
-    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
 
     // The old witness with the guard it actually signed for the successor.
     // That guard is the one the controller now holds, so it cannot be
     // installed again, and the key it would take is the one already used.
     let mut stale = replay.clone();
     stale.previous = chain.after(0);
-    stale.outputs[AT_OTS_CONTROLLER].script_public_key = OtsController::script(&kit, &OtsState { guard: chain.after(0) }).unwrap();
-    assert_rejected(&stale.build(&kit, &signature), &stale.entries(), AT_OTS_CONTROLLER);
+    stale.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard: chain.after(0) }).unwrap();
+    assert_rejected(&stale.build(&kit, &signature), &stale.entries(), AT_OTS);
 
     // The next key does sign it.
     assert_accepted(&replay.owner_signed(&kit, chain.key(1)), &replay.entries());
@@ -78,7 +78,7 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
     let other =
         spend(&second, &second_signer, chain.after(0), vec![deposit(&kit, second.id, 0x74, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let replay = Raw::honest(&kit, &other);
-    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
     // The key fits that guard too, so only the journal keeps it from
     // signing for both. Raw, in a test, it does.
     assert_accepted(&replay.owner_signed(&kit, chain.key(0)), &replay.entries());
@@ -100,20 +100,20 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     // hash as the covenant ID of output 1.
     let twin_id = Hash::from_bytes([0x44; 32]);
     let mut twin = raw.clone();
-    twin.signer = OtsController { id: twin_id, ..raw.signer.clone() };
+    twin.signer = Ots { id: twin_id, ..raw.signer.clone() };
     twin.signer.coin.utxo.covenant_id = Some(twin_id);
-    twin.outputs[AT_OTS_CONTROLLER].covenant = Some(CovenantBinding::new(AT_OTS_CONTROLLER as u16, twin_id));
+    twin.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, twin_id));
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.sighash(), raw.sighash());
     assert_ne!(twin.message()[10..42], raw.message()[10..42]);
     assert_eq!(twin.message()[42..138], raw.message()[42..138]);
 
-    assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS);
     // The twin's key holder could sign it: the controller has no objection
     // of its own. The account has one. It still names the real controller
     // and does not find it right after itself.
     let tx = twin.owner_signed(&kit, chain.key(0));
-    run(&tx, &twin.entries(), AT_OTS_CONTROLLER).unwrap();
+    run(&tx, &twin.entries(), AT_OTS).unwrap();
     assert_rejected(&tx, &twin.entries(), AT_ACCOUNT);
 }
 
@@ -150,12 +150,12 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     assert_ne!(replay.message()[138..], raw.message()[138..]);
     let (first_inputs, second_inputs) = (outpoints(&raw), outpoints(&replay));
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
-    assert_eq!(second_inputs[AT_OTS_CONTROLLER], first_inputs[AT_OTS_CONTROLLER]);
+    assert_eq!(second_inputs[AT_OTS], first_inputs[AT_OTS]);
     let tx = replay.build(&kit, &signature);
     // The second account sees the controller it names right after it. The
     // controller does not see what it signed.
     run(&tx, &replay.entries(), AT_ACCOUNT).unwrap();
-    assert_rejected(&tx, &replay.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&tx, &replay.entries(), AT_OTS);
     // The owner could sign it. The layout itself is fine.
     assert_accepted(&replay.owner_signed(&kit, chain.key(0)), &replay.entries());
 }
@@ -165,8 +165,8 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let asset = deposit(&kit, account.id, 0x72, 10 * KAS);
-    let plan = spend(&account, &signer, chain.after(0), vec![asset.clone()], vec![pay(10 * KAS - FEE)]);
+    let coin = deposit(&kit, account.id, 0x72, 10 * KAS);
+    let plan = spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign_v2(&raw.message());
     assert_accepted(&raw.build(&kit, &signature), &raw.entries());
@@ -181,14 +181,14 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     twin.account = Account { id: twin_id, ..raw.account.clone() };
     twin.account.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_ACCOUNT].covenant = Some(CovenantBinding::new(AT_ACCOUNT as u16, twin_id));
-    let mut twin_asset = asset;
-    twin_asset.utxo.script_public_key = kit.asset_script(twin_id).unwrap();
-    twin.extras = vec![Extra::asset(&kit, twin_id, twin_asset)];
+    let mut twin_coin = coin;
+    twin_coin.utxo.script_public_key = kit.address_script(twin_id).unwrap();
+    twin.extras = vec![Extra::address(&kit, twin_id, twin_coin)];
     assert_ne!(twin.sighash(), raw.sighash());
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.message(), raw.message());
 
-    assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS);
     // The twin's own key holder could sign it. The layout itself is fine.
     assert_accepted(&twin.owner_signed(&kit, chain.key(0)), &twin.entries());
 }
@@ -230,7 +230,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     let same = spend(&happened_account, &happened_signer, chain.after(1), vec![deposits[1].clone()], vec![pay(10 * KAS - FEE)]);
     let replay = Raw::honest(&kit, &same);
     assert_eq!(replay.message()[..138], raw.message()[..138]);
-    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
 }
 
 #[test]
@@ -249,13 +249,13 @@ fn the_guard_must_move() {
     // the same key would sign again.
     let mut stay = honest.clone();
     stay.previous = chain.head();
-    stay.outputs[AT_OTS_CONTROLLER].script_public_key = signer.coin.utxo.script_public_key.clone();
-    assert_rejected(&stay.owner_signed(&kit, chain.key(0)), &stay.entries(), AT_OTS_CONTROLLER);
+    stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
+    assert_rejected(&stay.owner_signed(&kit, chain.key(0)), &stay.entries(), AT_OTS);
     // Zero. No key opens it, so the account would be stuck.
     let mut zero = honest.clone();
     zero.previous = [0; 32];
-    zero.outputs[AT_OTS_CONTROLLER].script_public_key = OtsController::script(&kit, &OtsState { guard: [0; 32] }).unwrap();
-    assert_rejected(&zero.owner_signed(&kit, chain.key(0)), &zero.entries(), AT_OTS_CONTROLLER);
+    zero.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard: [0; 32] }).unwrap();
+    assert_rejected(&zero.owner_signed(&kit, chain.key(0)), &zero.entries(), AT_OTS);
 
     // The library refuses both before a key is used.
     for previous in [chain.head(), [0; 32]] {
@@ -294,9 +294,9 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
     // be theirs. The head is part of what the key signed.
     let mut stolen = raw.clone();
     stolen.previous = other.head();
-    assert_rejected(&stolen.build(&kit, &signature), &stolen.entries(), AT_OTS_CONTROLLER);
-    stolen.outputs[AT_OTS_CONTROLLER].script_public_key = OtsController::script(&kit, &OtsState { guard: other.head() }).unwrap();
-    assert_rejected(&stolen.build(&kit, &signature), &stolen.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&stolen.build(&kit, &signature), &stolen.entries(), AT_OTS);
+    stolen.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard: other.head() }).unwrap();
+    assert_rejected(&stolen.build(&kit, &signature), &stolen.entries(), AT_OTS);
 }
 
 #[test]
@@ -315,8 +315,8 @@ fn a_key_before_the_last_installs_only_its_chains_next_guard() {
     for guard in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
         jump.previous = guard;
-        jump.outputs[AT_OTS_CONTROLLER].script_public_key = OtsController::script(&kit, &OtsState { guard }).unwrap();
-        assert_rejected(&jump.owner_signed(&kit, chain.key(0)), &jump.entries(), AT_OTS_CONTROLLER);
+        jump.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard }).unwrap();
+        assert_rejected(&jump.owner_signed(&kit, chain.key(0)), &jump.entries(), AT_OTS);
     }
 }
 
@@ -330,13 +330,13 @@ fn keys_sign_in_chain_order() {
 
     // The second key while the first guard is live: installing the guard
     // the first key would, or the one it would install in its own turn.
-    assert_rejected(&honest.owner_signed(&kit, chain.key(1)), &honest.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&honest.owner_signed(&kit, chain.key(1)), &honest.entries(), AT_OTS);
     let mut ahead = honest.clone();
     ahead.previous = chain.after(1);
-    ahead.outputs[AT_OTS_CONTROLLER].script_public_key = OtsController::script(&kit, &OtsState { guard: chain.after(1) }).unwrap();
-    assert_rejected(&ahead.owner_signed(&kit, chain.key(1)), &ahead.entries(), AT_OTS_CONTROLLER);
+    ahead.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard: chain.after(1) }).unwrap();
+    assert_rejected(&ahead.owner_signed(&kit, chain.key(1)), &ahead.entries(), AT_OTS);
     // The last key likewise.
-    assert_rejected(&honest.owner_signed(&kit, chain.key(2)), &honest.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&honest.owner_signed(&kit, chain.key(2)), &honest.entries(), AT_OTS);
 
     // The first key signs, and the guard moves.
     let tx = honest.owner_signed(&kit, chain.key(0));
@@ -347,7 +347,7 @@ fn keys_sign_in_chain_order() {
     // any other. A used key opens nothing.
     let again = spend(&account, &signer, chain.after(1), vec![deposit(&kit, account.id, 0x73, 5 * KAS)], vec![pay(5 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &again);
-    assert_rejected(&raw.owner_signed(&kit, chain.key(0)), &raw.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&raw.owner_signed(&kit, chain.key(0)), &raw.entries(), AT_OTS);
     assert_accepted(&raw.owner_signed(&kit, chain.key(1)), &raw.entries());
 }
 
@@ -356,13 +356,13 @@ fn the_script_accepts_two_transactions_under_one_key_and_only_the_journal_preven
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let asset = deposit(&kit, account.id, 0x72, 10 * KAS);
+    let coin = deposit(&kit, account.id, 0x72, 10 * KAS);
 
-    // Key 0 signs two different payments of the same asset, on purpose and
+    // Key 0 signs two different payments of the same coin, on purpose and
     // raw. A wallet must never do this.
     let mut plans = Vec::new();
     for script in [ordinary_script(), other_script()] {
-        let mut plan = spend(&account, &signer, chain.after(0), vec![asset.clone()], vec![pay(10 * KAS - FEE)]);
+        let mut plan = spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
         plan.outputs[0].script = script;
         plans.push(plan);
     }

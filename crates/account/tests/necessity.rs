@@ -9,7 +9,7 @@
 //! Every controller here is of the open test type, which checks nothing.
 //! Nobody signs for an account below: whoever writes a transaction holds no
 //! key but the one to their own coins. So each refusal is the account's own
-//! or the asset's own. Some rules are there for what a type may rely on.
+//! or the address's own. Some rules are there for what a type may rely on.
 //! The open type cannot show that, and those cases say in words what the
 //! rule is for.
 //!
@@ -44,7 +44,7 @@ use argent_runtime::state;
 use common::*;
 use kaa_account::{
     Account, AccountState, Coin, Framework, Kit,
-    framework::{ACCOUNT, ASSET, SOURCES},
+    framework::{ACCOUNT, ADDRESS, SOURCES},
     genesis::verify_singleton_genesis,
 };
 use kaspa_consensus_core::{
@@ -58,7 +58,7 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const ACCOUNT_SOURCE: &str = "account.ag";
-const ASSET_SOURCE: &str = "asset.ag";
+const ADDRESS_SOURCE: &str = "address.ag";
 
 /// Every `require` of the account, and what stands in its place in the
 /// weakened copy. The compiler insists that an entry mentions the value of
@@ -71,7 +71,7 @@ const VALUE_IS_KEPT: (&str, &str) = ("require(next.value == self.value);", "unre
 const ACCOUNT_CHECKS: [(&str, &str); 5] =
     [ID_IS_NOT_ZERO, SUCCESSOR_AT_ITS_INDEX, CONTROLLER_RIGHT_AFTER, NEXT_IS_NOT_ZERO, VALUE_IS_KEPT];
 
-/// The one `require` of the asset.
+/// The one `require` of the address.
 const ACCOUNT_IS_SPENT: (&str, &str) = ("require(account_id.co_spent());", "");
 
 /// Compile a copy of the framework in which `from` in `file` became `to`.
@@ -93,7 +93,7 @@ fn compile_without(file: &str, from: &str, to: &str) -> Framework {
     .unwrap_or_else(|error| panic!("the copy without `{from}` does not compile: {error}"));
 
     let generated = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/generated");
-    for (source, app, contract) in [(ACCOUNT_SOURCE, "account", "Account"), (ASSET_SOURCE, "asset", "Asset")] {
+    for (source, app, contract) in [(ACCOUNT_SOURCE, "account", "Account"), (ADDRESS_SOURCE, "address", "Address")] {
         let real = fs::read_to_string(generated.join(format!("{contract}.sil"))).unwrap();
         let copy = fs::read_to_string(directory.path().join("build").join(app).join("sil").join(format!("{contract}.sil"))).unwrap();
         let gone = real.lines().filter(|line| !copy.lines().any(|other| other == *line)).count();
@@ -146,17 +146,17 @@ fn taken(value: u64) -> TransactionOutput {
 }
 
 // ---------------------------------------------------------------------------
-// The asset
+// The address
 // ---------------------------------------------------------------------------
 
 #[test]
-fn an_asset_leaves_only_beside_its_account() {
-    // The asset is spent alone. Its account is not in the transaction, so
-    // no controller is, and no type is asked.
-    admits(weakened(ASSET_SOURCE, ACCOUNT_IS_SPENT), |kit| {
+fn a_coin_at_the_address_leaves_only_beside_its_account() {
+    // The coin at the address is spent alone. Its account is not in the
+    // transaction, so no controller is, and no type is asked.
+    admits(weakened(ADDRESS_SOURCE, ACCOUNT_IS_SPENT), |kit| {
         let (account, _) = open_account(kit, 0x11);
-        let asset = deposit(kit, account.id, 0x12, 5 * KAS);
-        let (tx, entries) = raw(&[Extra::asset(kit, account.id, asset)], &[taken(5 * KAS - FEE)]);
+        let coin = deposit(kit, account.id, 0x12, 5 * KAS);
+        let (tx, entries) = raw(&[Extra::address(kit, account.id, coin)], &[taken(5 * KAS - FEE)]);
         (tx, entries, 0)
     });
 }
@@ -167,8 +167,8 @@ fn an_asset_leaves_only_beside_its_account() {
 
 #[test]
 fn the_account_follows_only_the_controller_it_names() {
-    // The account is spent beside one of its assets and nothing else, and
-    // comes back naming a controller of the writer's. The asset sees its
+    // The account is spent beside one of its coins and nothing else, and
+    // comes back naming a controller of the writer's. The coin sees its
     // account. No controller is in the transaction, so whatever its type
     // asks for, it is not asked. This check is the only thing between an
     // account and whoever writes that transaction.
@@ -181,10 +181,10 @@ fn the_account_follows_only_the_controller_it_names() {
     // spends moves it away from its recovery controller.
     admits(weakened(ACCOUNT_SOURCE, CONTROLLER_RIGHT_AFTER), |kit| {
         let (account, _) = open_account(kit, 0x21);
-        let asset = deposit(kit, account.id, 0x22, 5 * KAS);
+        let coin = deposit(kit, account.id, 0x22, 5 * KAS);
         let theirs = open_controller(kit, 0x23);
         let (tx, entries) = raw(
-            &[Extra::account(kit, &account, theirs.id.as_bytes()), Extra::asset(kit, account.id, asset)],
+            &[Extra::account(kit, &account, theirs.id.as_bytes()), Extra::address(kit, account.id, coin)],
             &[account_output(kit, &account, &AccountState::naming(theirs.id), RESERVE, 0), taken(5 * KAS - FEE)],
         );
         (tx, entries, 0)
@@ -199,8 +199,8 @@ fn the_account_comes_back_at_the_output_of_its_own_index() {
     // account's successor is further back.
     admits(weak, |kit| {
         let (account, controller) = open_account(kit, 0x41);
-        let asset = deposit(kit, account.id, 0x42, 5 * KAS);
-        let (inputs, mut outputs) = honest(kit, &account, &controller, std::slice::from_ref(&asset), &[taken(5 * KAS - FEE)]);
+        let coin = deposit(kit, account.id, 0x42, 5 * KAS);
+        let (inputs, mut outputs) = honest(kit, &account, &controller, std::slice::from_ref(&coin), &[taken(5 * KAS - FEE)]);
         outputs.swap(0, 2);
         let (tx, entries) = raw(&inputs, &outputs);
         (tx, entries, 0)
@@ -209,16 +209,16 @@ fn the_account_comes_back_at_the_output_of_its_own_index() {
     // What the rule is for cannot be shown with the open type, where
     // nothing is signed. A type may authenticate "the script of the output
     // with the account's index" as the account's next state, as the spend
-    // path of a recoverable controller does. That is sound only because
-    // the account puts its successor there. Without the rule that output
-    // can be a decoy: a coin outside every covenant that holds the script
-    // a signer approved, while the real successor sits further back and
-    // names a controller of whoever carries the signature. A type that
-    // reads only the script of that output finds what was signed. Here is
-    // that layout, with the account at input 0. The decoy holds the
-    // account's present script, and the account leaves for another
-    // controller. `crates/policy-recoverable/tests/necessity.rs` runs it
-    // against a recoverable controller.
+    // path of a recoverable policy does. That is sound only because the
+    // account puts its successor there. Without the rule that output can be
+    // a decoy: a coin outside every covenant that holds the script a signer
+    // approved, while the real successor sits further back and names a
+    // controller of whoever carries the signature. A type that reads only
+    // the script of that output finds what was signed. Here is that layout,
+    // with the account at input 0. The decoy holds the account's present
+    // script, and the account leaves for another controller.
+    // `crates/policy-recoverable/tests/necessity.rs` runs it against a
+    // recoverable policy.
     admits(weak, |kit| {
         let (account, controller) = open_account(kit, 0x43);
         let theirs = open_controller(kit, 0x44);
@@ -266,13 +266,13 @@ fn an_account_never_comes_to_name_zero() {
     let copy = kit_of(weak);
     let (account, tx, _) = zeroed(&copy);
     let open = Account { id: account.id, coin: Coin::from_output(&tx, 0).unwrap(), state: zero };
-    let asset = deposit(&copy, account.id, 0x52, 5 * KAS);
+    let coin = deposit(&copy, account.id, 0x52, 5 * KAS);
     let theirs = open_controller(&copy, 0x53);
     let (tx, entries) = raw(
         &[
             Extra::account(&copy, &open, theirs.id.as_bytes()),
             Extra::ordinary(ordinary_coin(0x54, KAS)),
-            Extra::asset(&copy, open.id, asset),
+            Extra::address(&copy, open.id, coin),
         ],
         &[account_output(&copy, &open, &AccountState::naming(theirs.id), RESERVE, 0), taken(6 * KAS - FEE)],
     );
@@ -327,13 +327,13 @@ fn the_account_keeps_its_value() {
         (tx, entries, 0)
     });
 
-    // The other direction: an asset's value is folded into the account
-    // output. An account's funds are its assets. The account output holds
+    // The other direction: a coin's value is folded into the account
+    // output. An account's funds are its coins. The account output holds
     // the reserve it was opened with, and the rule keeps it there.
     admits(weak, |kit| {
         let (account, controller) = open_account(kit, 0x62);
-        let asset = deposit(kit, account.id, 0x63, 5 * KAS);
-        let (inputs, mut outputs) = honest(kit, &account, &controller, std::slice::from_ref(&asset), &[]);
+        let coin = deposit(kit, account.id, 0x63, 5 * KAS);
+        let (inputs, mut outputs) = honest(kit, &account, &controller, std::slice::from_ref(&coin), &[]);
         outputs[0].value = RESERVE + 5 * KAS - FEE;
         let (tx, entries) = raw(&inputs, &outputs);
         (tx, entries, 0)
@@ -399,7 +399,7 @@ fn a_copy_of_the_account_outside_every_covenant_is_never_spent() {
 
 #[test]
 fn the_lineage_stays_one_output_of_the_account_script() {
-    // The asset trusts any input that carries the account's ID. That is
+    // The address trusts any input that carries the account's ID. That is
     // sound while the ID is on one output and that output runs the account
     // script. No `require` in `account.ag` says so: the compiler writes
     // both rules for `emits next: Account`. So there is no line to take
@@ -410,8 +410,8 @@ fn the_lineage_stays_one_output_of_the_account_script() {
     for (name, kit) in &copies {
         let (account, controller) = open_account(kit, 0x81);
         let theirs = open_controller(kit, 0x82);
-        let asset = deposit(kit, account.id, 0x83, 5 * KAS);
-        let (inputs, honest_outputs) = honest(kit, &account, &controller, std::slice::from_ref(&asset), &[taken(5 * KAS - FEE)]);
+        let coin = deposit(kit, account.id, 0x83, 5 * KAS);
+        let (inputs, honest_outputs) = honest(kit, &account, &controller, std::slice::from_ref(&coin), &[taken(5 * KAS - FEE)]);
         let refused = |outputs: &[TransactionOutput], what: &str| {
             let (tx, entries) = raw(&inputs, outputs);
             assert!(run(&tx, &entries, 0).is_err(), "{name}: the account accepts {what}");
@@ -429,15 +429,16 @@ fn the_lineage_stays_one_output_of_the_account_script() {
         refused(&outputs, "two successors");
 
         // A second successor that names another controller. Each of the
-        // two would release the account's assets, under two controllers.
+        // two would release the coins at the account's address, under two
+        // controllers.
         let mut outputs = honest_outputs.clone();
         outputs.push(account_output(kit, &account, &AccountState::naming(theirs.id), RESERVE, 0));
         refused(&outputs, "two successors that name two controllers");
 
         // The successor, and a second output under the ID that holds some
         // other script. A coin that carries the account's ID and can be
-        // spent by anybody would release every asset from then on.
-        for script in [other_script(), kit.asset_script(account.id).unwrap(), controller.script(kit)] {
+        // spent by anybody would release every coin from then on.
+        for script in [other_script(), kit.address_script(account.id).unwrap(), controller.script(kit)] {
             let mut outputs = honest_outputs.clone();
             outputs.push(under_the_id(script, KAS));
             refused(&outputs, "a second output under the account's ID");
@@ -450,25 +451,32 @@ fn the_lineage_stays_one_output_of_the_account_script() {
             refused(&outputs, "a successor that is not an account");
         }
 
-        // No output under the ID: the account would end, and its assets
+        // No output under the ID: the account would end, and its coins
         // would stay where they are for good.
         let mut outputs = honest_outputs.clone();
         outputs[0].covenant = None;
         refused(&outputs, "no successor");
     }
 
-    // The asset has the mirror rule, written by the compiler for `emits
-    // none`: an asset input authorizes no output. A coin under a covenant
-    // ID that holds the asset script cannot hand that ID on.
+    // The address has the mirror rule, written by the compiler for `emits
+    // none`: an input at the address authorizes no output. A coin under a
+    // covenant ID that holds the address script cannot hand that ID on.
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x84);
     let funded = kit
-        .launch(&funding(0x85, 1, 5 * KAS + FEE), ordinary_unlock(), ASSET, state! { account_id: account.id.as_bytes() }, 5 * KAS, &[])
+        .launch(
+            &funding(0x85, 1, 5 * KAS + FEE),
+            ordinary_unlock(),
+            ADDRESS,
+            state! { account_id: account.id.as_bytes() },
+            5 * KAS,
+            &[],
+        )
         .unwrap();
     let bound = Coin::from_output(&funded, 0).unwrap();
     let id = bound.utxo.covenant_id.unwrap();
     let (mut inputs, mut outputs) = honest(&kit, &account, &controller, &[], &[]);
-    inputs.push(Extra::asset(&kit, account.id, bound.clone()));
+    inputs.push(Extra::address(&kit, account.id, bound.clone()));
     outputs.push(taken(5 * KAS - FEE));
     let (tx, entries) = raw(&inputs, &outputs);
     assert_accepted(&tx, &entries);

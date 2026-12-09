@@ -1,6 +1,6 @@
 pragma silverscript ^0.1.0;
 
-contract Recoverable(byte[32] init_spend, byte[32] init_recovery) {
+contract Policy(byte[32] init_spend, byte[32] init_recovery) {
     byte[32] spend = init_spend;
 
     byte[32] recovery = init_recovery;

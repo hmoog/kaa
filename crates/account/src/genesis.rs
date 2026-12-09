@@ -1,11 +1,11 @@
 //! Verify that a funding transaction created exactly one output of a lineage.
 //!
-//! The account's safety argument starts here. Assets trust any input that
-//! carries the account's covenant ID, and the account trusts any input that
-//! carries the covenant ID of the controller it names. Each of those
-//! lineages must therefore begin with one output running the expected
-//! script and nothing else. This follows the bootstrap check in
-//! kaspa-ots-chain's `advanced_genesis`.
+//! The account's safety argument starts here. Coins at the account's
+//! address trust any input that carries the account's covenant ID, and the
+//! account trusts any input that carries the covenant ID of the controller
+//! it names. Each of those lineages must therefore begin with one output
+//! running the expected script and nothing else. This follows the bootstrap
+//! check in kaspa-ots-chain's `advanced_genesis`.
 
 use kaspa_consensus_core::{
     Hash,

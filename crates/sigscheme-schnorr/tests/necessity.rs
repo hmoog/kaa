@@ -1,5 +1,5 @@
-//! Each `require` of `contracts/schnorr_controller.ag` is there for a
-//! reason, and the tests can tell.
+//! Each `require` of `contracts/sigscheme.ag` is there for a reason, and
+//! the tests can tell.
 //!
 //! Every case compiles a copy of the contract with one `require` taken out
 //! and lays out one transaction twice: against the shipped script, which
@@ -10,7 +10,7 @@
 //!
 //! | Rule | Test | What gets through without it |
 //! | --- | --- | --- |
-//! | `require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));` | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` | A stranger with no key pays the account's asset to themselves and installs a key of their own. |
+//! | `require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));` | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` | A stranger with no key pays the coin at the account's address to themselves and installs a key of their own. |
 //! | `require(next.value == self.value);` | `without_the_value_rule_the_key_can_take_the_controllers_value` | A transaction the key signs that pays part of the controller's own value out. Nobody without the key can build it. |
 //! | `require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);` | `the_index_rule_fixes_one_layout_and_guards_nothing_else` | A transaction the key signs with the controller's successor at another output. Nobody without the key can build it, and nobody gains by it. |
 //!
@@ -29,7 +29,7 @@
 //! Rules that are no `require` and cannot be taken out here: the
 //! controller comes back as exactly one output, and that output holds the
 //! controller's script with the key the witness names. The compiler writes
-//! them for `emits next: SchnorrController`. See
+//! them for `emits next: SigScheme`. See
 //! `the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it` in
 //! `tests/successor.rs`.
 //!
@@ -43,7 +43,7 @@ use std::{fs, path::Path, sync::OnceLock};
 use argent_runtime::ArtifactValue;
 use common::*;
 use kaa_account::{Output, Result, framework::entry_witness};
-use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, SchnorrController, SchnorrState, Scripts, Spend};
+use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -56,7 +56,7 @@ use kaspa_consensus_core::{
 // Copies with one rule removed
 // ---------------------------------------------------------------------------
 
-const SOURCE: &str = "schnorr_controller.ag";
+const SOURCE: &str = "sigscheme.ag";
 
 /// One `require` of the source, and how a copy goes without it.
 struct Cut {
@@ -107,7 +107,7 @@ impl Cut {
 
 /// The trimmed lines of the Silverscript the compiler wrote into `work`.
 fn silverscript(work: &Path) -> Vec<String> {
-    let text = fs::read_to_string(work.join("build/schnorr_controller/sil/SchnorrController.sil")).unwrap();
+    let text = fs::read_to_string(work.join("build/sigscheme/sil/SigScheme.sil")).unwrap();
     text.lines().map(|line| line.trim().to_string()).collect()
 }
 
@@ -130,7 +130,7 @@ fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>
     let scripts: &'static Scripts = Box::leak(Box::new(Scripts::compile_edited(work.path(), |_, source| edit(&source)).unwrap()));
     // A copy is another script: the same key gives another output script.
     let state = SchnorrState { key: public(1) };
-    assert_ne!(SchnorrController::script(&kit_of(scripts), &state).unwrap(), SchnorrController::script(&kit(), &state).unwrap());
+    assert_ne!(Schnorr::script(&kit_of(scripts), &state).unwrap(), Schnorr::script(&kit(), &state).unwrap());
     (scripts, silverscript(work.path()))
 }
 
@@ -166,16 +166,16 @@ fn every_require_of_the_source_is_in_the_table() {
 // The signature check
 // ---------------------------------------------------------------------------
 
-/// The account's whole asset to a stranger, with the controller coming
-/// back under the stranger's key and a witness that holds 64 zero bytes
-/// where the signature stands. Anybody can build it.
+/// The account's whole coin to a stranger, with the controller coming back
+/// under the stranger's key and a witness that holds 64 zero bytes where
+/// the signature stands. Anybody can build it.
 fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = Spend { outputs: vec![Output::unbound(DEPOSIT - FEE, other_script())], ..scene.plan(public(0x5f), vec![]) };
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
     put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &[0; 64], public(0x5f));
     (tx, entries)
 }
@@ -184,17 +184,14 @@ fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
 fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller() {
     // Shows: the signature check is the only thing between anybody and
     // the account. Without it a stranger, who holds no key, pays the
-    // account's asset to themselves and leaves the controller holding a
-    // key of their own.
+    // account's coin to themselves and leaves the controller holding a key
+    // of their own.
     let (tx, entries) = takeover(&scene(0x51));
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&SIGNATURE), 0x51);
     let (tx, entries) = takeover(&weak);
     assert_accepted(&tx, &entries);
-    assert_eq!(
-        tx.outputs[AT_CONTROLLER].script_public_key,
-        SchnorrController::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap()
-    );
+    assert_eq!(tx.outputs[AT_CONTROLLER].script_public_key, Schnorr::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap());
 }
 
 // ---------------------------------------------------------------------------
@@ -211,7 +208,7 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs[AT_CONTROLLER].value -= KAS;
     tx.outputs[AT_PAYEE].value += KAS;
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
     (tx, entries)
 }
@@ -259,7 +256,7 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let entries = plan.entries();
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
     (tx, entries)
 }
@@ -273,8 +270,8 @@ fn the_index_rule_fixes_one_layout_and_guards_nothing_else() {
     // all: the signature covers where every output stands, so somebody
     // who swaps the two outputs of a payment the owner signed is refused
     // by the copy as well. The rule is kept so that a transaction of this
-    // controller has one layout, the one kaa-account's guide gives an
-    // endpoint, at whatever input it stands. The library reads the
+    // controller has one layout, the one kaa-account's guide gives a
+    // sigscheme, at whatever input it stands. The library reads the
     // successor there.
     let (tx, entries) = misplaced(&scene(0x53));
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -312,7 +309,7 @@ fn redirected_under_none(scene: &Scene, typed: bool, copied: Option<&Scripts>) -
         tx.outputs[at].script_public_key = other_script();
     }
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
     let witness = if typed { [&signature[..], &[SIG_HASH_NONE.to_u8()]].concat() } else { signature.to_vec() };
     match copied {
         None => put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key),
@@ -320,7 +317,7 @@ fn redirected_under_none(scene: &Scene, typed: bool, copied: Option<&Scripts>) -
             let args = [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
-                entry_witness(&scripts.schnorr, "SchnorrController", state, "authorize", &args).unwrap();
+                entry_witness(&scripts.schnorr, "SigScheme", state, "authorize", &args).unwrap();
             tx.finalize();
         }
     }

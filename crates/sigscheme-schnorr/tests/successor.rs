@@ -5,7 +5,7 @@
 //! the one the owner signed. It may be the key the controller holds now.
 //!
 //! The account names the controller directly: the account is input 0, the
-//! controller input 1 and the asset input 2. Every transaction runs in Rusty
+//! controller input 1 and the coin input 2. Every transaction runs in Rusty
 //! Kaspa's script engine with covenant rules on. That is local execution,
 //! not acceptance by a node. Every key is a public test value.
 
@@ -13,7 +13,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Coin, Output, Word};
-use kaa_sigscheme_schnorr::{Controller, SCHNORR_CONTROLLER, SchnorrController, SchnorrState, Spend};
+use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::Transaction;
 use kaspa_txscript_errors::TxScriptError;
 
@@ -23,13 +23,13 @@ use kaspa_txscript_errors::TxScriptError;
 fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = Output::unbound(change.utxo.amount - KAS - FEE, scene.kit.asset_script(account.id).unwrap());
+    let rest = Output::unbound(change.utxo.amount - KAS - FEE, scene.kit.address_script(account.id).unwrap());
     Spend {
         account,
         signer,
         next: SchnorrState { key: next_key },
         outputs: vec![paid_out(KAS), rest],
-        assets: vec![change],
+        coins: vec![change],
         ..plan.clone()
     }
 }
@@ -41,7 +41,7 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     // witness: the controller refuses, because the successor's script
     // holds the key the owner signed. They put their key into the
     // successor's script as well: the controller refuses, because the
-    // signature covers that script. Neither the account nor the asset
+    // signature covers that script. Neither the account nor the coin
     // refuses either change.
     let scene = scene(0x41);
     let kit = &scene.kit;
@@ -159,7 +159,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = first.unsigned(kit).unwrap();
     let entries = first.entries();
     let account = &first.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
     assert_accepted(&tx, &entries);
     let (_, frozen) = first.successors(&tx).unwrap();
@@ -169,7 +169,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = second.unsigned(kit).unwrap();
     let entries = second.entries();
     let account = &second.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_ASSET, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
     for signer in [&scene.owner, &key(0x4a)] {
         sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
         assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
@@ -189,8 +189,8 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let state = SchnorrState { key: [0; 32] };
     let why = "the key is not an x-only public key of secp256k1";
     let funding = funding(0x4b, 1, RESERVE + FEE);
-    let refused = SchnorrController::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]);
+    let refused = Schnorr::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
-    let opening = kit.launch(&funding, ordinary_unlock(), SCHNORR_CONTROLLER, state.artifact(), RESERVE, &[]).unwrap();
-    assert_eq!(SchnorrController::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
+    let opening = kit.launch(&funding, ordinary_unlock(), SCHNORR, state.artifact(), RESERVE, &[]).unwrap();
+    assert_eq!(Schnorr::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
 }

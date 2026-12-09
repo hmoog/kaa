@@ -1,8 +1,8 @@
 //! The checked-in Silverscript is what the pinned compiler produces, and
 //! the script is built from the parts its documents say it is.
 //!
-//! The recoverable controller and the placeholder have the same checks in
-//! their own package, `kaa-policy-recoverable`.
+//! The recoverable policy and the placeholder have the same checks in their
+//! own package, `kaa-policy-recoverable`.
 
 mod common;
 
@@ -12,7 +12,7 @@ use common::*;
 use kaa_sigscheme_ots::{
     Scripts,
     message::{HELPER_PUBLIC_KEY, HELPER_SECRET, SPEND_TAG},
-    scripts::{OTS_CONTROLLER, SOURCES},
+    scripts::{OTS, SOURCES},
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
@@ -42,7 +42,7 @@ fn checked_in_silverscript_is_current() {
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let mut names = Vec::new();
     for name in ots.ots.sil_abi.contracts.keys() {
-        let fresh = fs::read_to_string(build.path().join("ots_controller/sil").join(format!("{name}.sil"))).unwrap();
+        let fresh = fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil"))).unwrap();
         let path = generated.join(format!("{name}.sil"));
         if update {
             fs::create_dir_all(&generated).unwrap();
@@ -52,7 +52,7 @@ fn checked_in_silverscript_is_current() {
         assert!(stored == fresh, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
         names.push(format!("{name}.sil"));
     }
-    assert_eq!(names, ["OtsController.sil"]);
+    assert_eq!(names, ["SigScheme.sil"]);
     // Nothing else lives there.
     let mut present: Vec<String> =
         fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
@@ -64,27 +64,27 @@ fn checked_in_silverscript_is_current() {
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // One actor: nothing else can ever sit in the lineage of a
-    // one-time-signature controller. One entry: there is one way to spend
+    // one-time-signature sigscheme. One entry: there is one way to spend
     // it, and it asks for a signature over the whole transaction.
     let contracts = &scripts().ots.sil_abi.contracts;
-    assert_eq!(contracts.keys().collect::<Vec<_>>(), ["OtsController"]);
-    assert_eq!(contracts["OtsController"].entries.keys().collect::<Vec<_>>(), ["authorize"]);
-    assert!(OTS_CONTROLLER.ends_with("::OtsController"));
+    assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
+    assert_eq!(contracts["SigScheme"].entries.keys().collect::<Vec<_>>(), ["authorize"]);
+    assert!(OTS.ends_with("::SigScheme"));
 
     // The same in the source.
-    let source = read("ots_controller.ag");
+    let source = read("sigscheme.ag");
     assert_eq!(source.matches("\n    entry ").count(), 1);
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {"
+                "\n    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {"
             )
             .count(),
         1
     );
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
-    assert_eq!(source.matches("    actor OtsController;").count(), 1);
+    assert_eq!(source.matches("    actor SigScheme;").count(), 1);
 
     // The entry checks the helper signature against the engine's signing
     // hash and against `m`, and verifies a digest of a message that holds
@@ -94,12 +94,12 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("byte[] message = byte[](byte[](\"KOA1/spend\") + id + account + guard + previous + m);").count(), 1);
     assert_eq!(source.matches("byte[32] digest = blake3(byte[](byte[](\"KOC2/msg\") + salt + message));").count(), 1);
     assert_eq!(source.matches("byte[32] pk = recover_key(digest, proof);").count(), 1);
-    assert_eq!(source.matches("OtsState updated = { guard: previous };").count(), 1);
+    assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
 }
 
 #[test]
 fn the_script_has_no_bound_and_holds_the_public_helper_key() {
-    let source = read("ots_controller.ag");
+    let source = read("sigscheme.ag");
     // No loop and no bound: the script reads no input or output by index
     // but its own successor's.
     assert_eq!(source.matches("for (").count(), 0);
@@ -136,7 +136,7 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
 fn the_verifier_is_upstreams_file_imported_and_not_copied() {
     // The script imports the verifier from the kaspa-ots-chain checkout
     // under `upstream/`.
-    let source = read("ots_controller.ag");
+    let source = read("sigscheme.ag");
     assert_eq!(source.matches("import \"../../../upstream/kaspa-ots-chain/contracts/ots.ag\";").count(), 1);
     assert_eq!(source.matches("import ").count(), 1);
 
@@ -159,12 +159,12 @@ fn the_verifier_is_upstreams_file_imported_and_not_copied() {
 #[test]
 fn the_script_size_is_the_recorded_one() {
     assert_eq!(scripts().script_bytes().unwrap(), SCRIPT_BYTES);
-    assert_eq!(scripts().ots.sil_abi.contracts["OtsController"].compiled.bytecode.len(), SCRIPT_BYTES);
+    assert_eq!(scripts().ots.sil_abi.contracts["SigScheme"].compiled.bytecode.len(), SCRIPT_BYTES);
 }
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &scripts().ots.sil_abi.contracts["OtsController"].compiled.bytecode;
+    let bytecode = &scripts().ots.sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()

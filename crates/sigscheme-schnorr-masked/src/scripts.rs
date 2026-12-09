@@ -1,6 +1,5 @@
 //! The script of this package, compiled, its output, its witness and how
-//! it is opened: [`MaskedSchnorrController`] implements kaa-account's
-//! `Controller`.
+//! it is opened: [`SchnorrMasked`] implements kaa-account's `Controller`.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -12,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::signing::MaskedSignature;
 
 /// The actor, qualified by its app.
-pub const MASKED_SCHNORR_CONTROLLER: &str = "kaa_controller_masked_schnorr::MaskedSchnorrController";
-const CONTRACT: &str = "MaskedSchnorrController";
+pub const SCHNORR_MASKED: &str = "kaa_sigscheme_schnorr_masked::SigScheme";
+const CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-pub const SOURCES: [&str; 1] = ["masked_schnorr_controller.ag"];
+pub const SOURCES: [&str; 1] = ["sigscheme.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -24,7 +23,7 @@ fn root() -> &'static Path {
 
 /// The compiled script of this package: one app with one actor.
 pub struct Scripts {
-    /// The masked Schnorr controller.
+    /// The masked Schnorr sigscheme.
     pub masked: Artifact,
 }
 
@@ -38,7 +37,7 @@ impl Scripts {
     /// Compile the contracts in the directory `sources`, laid out as
     /// `contracts/` is.
     pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
-        Ok(Self { masked: argent::build_file(sources.join(SOURCES[0]), out.join("masked_schnorr_controller"))? })
+        Ok(Self { masked: argent::build_file(sources.join(SOURCES[0]), out.join("sigscheme"))? })
     }
 
     /// Copy the contract sources into `work` after passing each through
@@ -77,23 +76,23 @@ impl Scripts {
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
-        Ok(self.masked.sil_abi.contracts.get(CONTRACT).ok_or("missing MaskedSchnorrController contract")?.compiled.bytecode.len())
+        Ok(self.masked.sil_abi.contracts.get(CONTRACT).ok_or("missing SigScheme contract")?.compiled.bytecode.len())
     }
 }
 
 // ---------------------------------------------------------------------------
-// The masked Schnorr controller
+// The masked Schnorr sigscheme
 // ---------------------------------------------------------------------------
 
-/// What a masked Schnorr controller holds: the commitment to the key that
+/// What a masked Schnorr sigscheme holds: the commitment to the key that
 /// spends it next, [`crate::commitment`] of that key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct MaskedSchnorrState {
+pub struct SchnorrMaskedState {
     pub commitment: Word,
 }
 
-impl MaskedSchnorrState {
+impl SchnorrMaskedState {
     /// The state that commits to the x-only public key `key`.
     pub fn of_key(key: &Word) -> Self {
         Self { commitment: crate::commitment(key) }
@@ -111,29 +110,29 @@ impl MaskedSchnorrState {
     /// it never signs again.
     pub fn check(&self) -> Result<()> {
         if self.commitment == [0; 32] {
-            return Err("a masked Schnorr controller holds a nonzero commitment".into());
+            return Err("a masked Schnorr sigscheme holds a nonzero commitment".into());
         }
         Ok(())
     }
 }
 
-/// The live output of one masked Schnorr controller.
+/// The live output of one masked Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct MaskedSchnorrController {
+pub struct SchnorrMasked {
     /// Its covenant ID: what an account names, or a controller that holds
     /// no key.
     pub id: Hash,
     pub coin: Coin,
-    pub state: MaskedSchnorrState,
+    pub state: SchnorrMaskedState,
 }
 
-impl Controller for MaskedSchnorrController {
-    type State = MaskedSchnorrState;
-    const ACTOR: &'static str = MASKED_SCHNORR_CONTROLLER;
-    const WHAT: &'static str = "masked Schnorr controller";
+impl Controller for SchnorrMasked {
+    type State = SchnorrMaskedState;
+    const ACTOR: &'static str = SCHNORR_MASKED;
+    const WHAT: &'static str = "masked Schnorr sigscheme";
 
-    fn new(id: Hash, coin: Coin, state: MaskedSchnorrState) -> Self {
+    fn new(id: Hash, coin: Coin, state: SchnorrMaskedState) -> Self {
         Self { id, coin, state }
     }
 
@@ -145,36 +144,36 @@ impl Controller for MaskedSchnorrController {
         &self.coin
     }
 
-    fn state(&self) -> &MaskedSchnorrState {
+    fn state(&self) -> &SchnorrMaskedState {
         &self.state
     }
 
-    fn artifact(state: &MaskedSchnorrState) -> BTreeMap<String, ArtifactValue> {
+    fn artifact(state: &SchnorrMaskedState) -> BTreeMap<String, ArtifactValue> {
         state.artifact()
     }
 
-    /// [`MaskedSchnorrState::check`].
-    fn check_state(state: &MaskedSchnorrState, _id: Hash) -> Result<()> {
+    /// [`SchnorrMaskedState::check`].
+    fn check_state(state: &SchnorrMaskedState, _id: Hash) -> Result<()> {
         state.check()
     }
 }
 
-impl MaskedSchnorrController {
+impl SchnorrMasked {
     /// The signature script that spends a controller holding `state` with
     /// `signature`, the key it reveals and the signature by it, and leaves
     /// it holding `next`. This is the direct form of what [`crate::Spend`]
     /// builds through the Argent runtime.
     pub fn unlock(
         kit: &Kit<'_>,
-        state: &MaskedSchnorrState,
+        state: &SchnorrMaskedState,
         signature: &MaskedSignature,
-        next: &MaskedSchnorrState,
+        next: &SchnorrMaskedState,
     ) -> Result<Vec<u8>> {
         let args = [
             ArtifactValue::Bytes(signature.key.to_vec()),
             ArtifactValue::Bytes(signature.signature.to_vec()),
             ArtifactValue::Bytes(next.commitment.to_vec()),
         ];
-        kit.unlock(MASKED_SCHNORR_CONTROLLER, state.artifact(), "authorize", &args)
+        kit.unlock(SCHNORR_MASKED, state.artifact(), "authorize", &args)
     }
 }

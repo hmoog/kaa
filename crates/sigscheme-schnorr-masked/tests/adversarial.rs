@@ -3,13 +3,13 @@
 //!
 //! Each test starts from a transaction the owner's key really signed,
 //! assembled by the library, and changes one thing. The masked Schnorr
-//! controller must refuse, and each test says which inputs refuse. The
+//! sigscheme must refuse, and each test says which inputs refuse. The
 //! key is revealed in the witness of the signed payment, so whoever holds
 //! that payment also holds the key and may put it in any witness. What it
 //! cannot make is a signature.
 //!
 //! The account names the controller directly: the account is input 0, the
-//! controller input 1 and the asset input 2. Every key is a public test
+//! controller input 1 and the coin input 2. Every key is a public test
 //! value. Every input runs in Rusty Kaspa's script engine. Nothing is
 //! submitted anywhere.
 
@@ -85,7 +85,7 @@ fn hash_under(tx: &Transaction, entries: &[UtxoEntry], index: usize, hash_type: 
 fn an_output_redirected_after_signing_is_refused() {
     // Shows: the payee is fixed. The payment sent to another script, with
     // the owner's witness, is refused by the controller and by nothing
-    // else: the account and the asset have no rule about the payee.
+    // else: the account and the coin have no rule about the payee.
     let paid = paid();
     let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
     assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
@@ -214,12 +214,12 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let paid = paid();
     let scene = &paid.scene;
     let second = open_account_naming(&scene.kit, 0x65, scene.signer.id);
-    let asset = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
-    let plan = plan(&second, &scene.signer, scene.next, vec![asset], vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)]);
+    let coin = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
+    let plan = plan(&second, &scene.signer, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
     tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(&scene.kit, &second.state, second.state.controller).unwrap();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script = scene.kit.asset_unlock(second.id).unwrap();
+    tx.inputs[FIRST_FREE].signature_script = scene.kit.address_unlock(second.id).unwrap();
     tx.finalize();
     let entries = plan.entries();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -240,12 +240,12 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let twin = open_controller(&scene.kit, 0x67, scene.key);
     assert_eq!(twin.state, scene.signer.state);
     let account = open_account_naming(&scene.kit, 0x68, twin.id);
-    let asset = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
-    let plan = plan(&account, &twin, scene.next, vec![asset], vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)]);
+    let coin = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
+    let plan = plan(&account, &twin, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
     tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(&scene.kit, &account.state, account.state.controller).unwrap();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script = scene.kit.asset_unlock(account.id).unwrap();
+    tx.inputs[FIRST_FREE].signature_script = scene.kit.address_unlock(account.id).unwrap();
     tx.finalize();
     assert_refused_by(&tx, &plan.entries(), &[AT_CONTROLLER]);
 }
@@ -309,11 +309,11 @@ fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
     // Shows what the signature does not cover, not a refusal. The engine's
     // signing hash of the controller's input covers the controller's own
     // amount and the outpoint of every other input, not their amounts. A
-    // signer told another amount for the account or the asset computes
-    // the same hash. Told another amount for the controller, it computes
+    // signer told another amount for the account or the coin computes the
+    // same hash. Told another amount for the controller, it computes
     // another. Every output is signed, so a wrong amount changes the fee
-    // the signer means to pay, not where anything goes. A wallet takes
-    // each amount from the transaction that created the outpoint.
+    // the signer means to pay, not where anything goes. A wallet takes each
+    // amount from the transaction that created the outpoint.
     let paid = paid();
     let m = signing_hash(&paid.tx, &paid.entries, AT_CONTROLLER).unwrap();
     for index in [AT_ACCOUNT, FIRST_FREE] {
@@ -332,18 +332,18 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
     // reveals the key. Until that payment confirms, the controller still
     // holds the commitment to that key. Whoever signs with its secret key
     // builds another transaction that spends the same account, the same
-    // controller and the same asset, pays itself and installs a
-    // commitment of its own, and every input passes. The test holds the
-    // owner's secret key in place of one derived from the revealed public
-    // key. Which of two such transactions confirms is decided by no
-    // script and is not run here.
+    // controller and the same coin, pays itself and installs a commitment
+    // of its own, and every input passes. The test holds the owner's secret
+    // key in place of one derived from the revealed public key. Which of
+    // two such transactions confirms is decided by no script and is not run
+    // here.
     let paid = paid();
     let scene = &paid.scene;
     assert!(contains(&paid.tx.inputs[AT_CONTROLLER].signature_script, &scene.key.public()));
     let theirs = Key(0x66).state();
     let mut layout = payment_layout(scene, &theirs);
     layout.outputs.truncate(FIRST_FREE);
-    layout.outputs.push(TransactionOutput::new(scene.asset.utxo.amount - FEE, other_script()));
+    layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
     let (mut competing, entries) = layout.build();
     sign_controller(&scene.kit, &mut competing, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &theirs);
     assert_accepted(&competing, &entries);

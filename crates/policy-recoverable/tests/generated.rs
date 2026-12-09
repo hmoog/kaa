@@ -2,15 +2,15 @@
 //! the package holds the two scripts its documents say it does.
 //!
 //! `contracts/generated/` holds the Silverscript the compiler makes of
-//! `contracts/recoverable.ag` and `contracts/closed.ag`, so that a reader
-//! can see what is deployed without a build. These tests keep it current,
-//! count what is in each app and pin the sizes of the compiled scripts.
+//! `contracts/policy.ag` and `contracts/closed.ag`, so that a reader can
+//! see what is deployed without a build. These tests keep it current, count
+//! what is in each app and pin the sizes of the compiled scripts.
 //!
 //! No transaction runs in this file and it needs no fixture. It compares
 //! files, sizes and sources. The other test files run transactions in
 //! Rusty Kaspa's script engine with covenant rules on, with a fixture that
-//! checks nothing in both slots of the recoverable controller. That is
-//! local execution, not acceptance by a node.
+//! checks nothing in both slots of the recoverable policy. That is local
+//! execution, not acceptance by a node.
 
 use std::{fs, path::Path, sync::OnceLock};
 
@@ -18,7 +18,7 @@ use argent_runtime::Artifact;
 use kaa_policy_recoverable::{CLOSED, RECOVERABLE, SOURCES, ScriptBytes, Scripts};
 
 /// The size of each compiled script in bytes, as `Scripts::script_bytes`
-/// counts it: the recoverable controller and the placeholder.
+/// counts it: the recoverable policy and the placeholder.
 const SCRIPT_BYTES: ScriptBytes = ScriptBytes { recoverable: 247, closed: 109 };
 
 fn root() -> &'static Path {
@@ -43,11 +43,13 @@ fn built() -> &'static Built {
         let scripts = Scripts::compile(build.path()).unwrap();
         let mut silverscript = Vec::new();
         // Each artifact, with the directory under `build` that
-        // `Scripts::compile` has it compiled into.
-        for (directory, artifact) in [("recoverable", &scripts.recoverable), ("closed", &scripts.closed)] {
+        // `Scripts::compile` has it compiled into. Both contracts are named
+        // Policy, so each keeps that directory in `contracts/generated/`
+        // too.
+        for (directory, artifact) in [("policy", &scripts.recoverable), ("closed", &scripts.closed)] {
             for name in artifact.sil_abi.contracts.keys() {
                 let path = build.path().join(directory).join("sil").join(format!("{name}.sil"));
-                silverscript.push((format!("{name}.sil"), fs::read_to_string(path).unwrap()));
+                silverscript.push((format!("{directory}/{name}.sil"), fs::read_to_string(path).unwrap()));
             }
         }
         Built { scripts, silverscript }
@@ -58,17 +60,17 @@ fn built() -> &'static Built {
 /// of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/Recoverable.sil` and
-    // `contracts/generated/Closed.sil` are byte for byte what the compiler
-    // writes for the contracts as they are, and nothing else lives beside
-    // them.
+    // Shows: `contracts/generated/policy/Policy.sil` and
+    // `contracts/generated/closed/Policy.sil` are byte for byte what the
+    // compiler writes for the contracts as they are, and nothing else lives
+    // beside them.
     let generated = root().join("contracts/generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let fresh = &built().silverscript;
     for (name, text) in fresh {
         let path = generated.join(name);
         if update {
-            fs::create_dir_all(&generated).unwrap();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, text).unwrap();
         }
         let stored =
@@ -76,19 +78,25 @@ fn checked_in_silverscript_is_current() {
         assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
     }
     let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Recoverable.sil", "Closed.sil"]);
-    let mut present: Vec<String> =
-        fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(names, ["policy/Policy.sil", "closed/Policy.sil"]);
+    let mut present: Vec<String> = Vec::new();
+    for directory in fs::read_dir(&generated).unwrap() {
+        let directory = directory.unwrap();
+        let prefix = directory.file_name().into_string().unwrap();
+        for entry in fs::read_dir(directory.path()).unwrap() {
+            present.push(format!("{prefix}/{}", entry.unwrap().file_name().into_string().unwrap()));
+        }
+    }
     present.sort();
-    assert_eq!(present, ["Closed.sil", "Recoverable.sil"]);
+    assert_eq!(present, ["closed/Policy.sil", "policy/Policy.sil"]);
 }
 
 #[test]
 fn each_app_holds_one_actor_with_the_expected_entries() {
     // Shows: each of the two apps holds one actor, so no other script can
-    // ever sit in the lineage of a recoverable controller or of a
-    // placeholder. The recoverable controller has one entry for each of
-    // its two paths, and the placeholder has one entry, which refuses.
+    // ever sit in the lineage of a recoverable policy or of a placeholder.
+    // The recoverable policy has one entry for each of its two paths, and
+    // the placeholder has one entry, which refuses.
     let scripts = &built().scripts;
     // The entries of the one contract of `artifact`, each with the names
     // of its arguments.
@@ -107,30 +115,22 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     // The spend path takes no argument at all: its witness can carry no
     // signature and nothing about the transaction. The recovery path
     // takes the two names it installs.
-    assert_eq!(
-        entries(&scripts.recoverable, "Recoverable"),
-        [entry("recover", &["next_spend", "next_recovery"]), entry("spend", &[])]
-    );
-    assert_eq!(entries(&scripts.closed, "Closed"), [entry("never", &[])]);
+    assert_eq!(entries(&scripts.recoverable, "Policy"), [entry("recover", &["next_spend", "next_recovery"]), entry("spend", &[])]);
+    assert_eq!(entries(&scripts.closed, "Policy"), [entry("never", &[])]);
 
     // Two apps, not one app under two names, and the library qualifies
     // each actor by its own app.
     assert_eq!(
         scripts.apps().iter().map(|artifact| artifact.app.as_str()).collect::<Vec<_>>(),
-        ["KaaControllerRecoverable", "KaaControllerClosed"]
+        ["KaaPolicyRecoverable", "KaaPolicyClosed"]
     );
-    assert_eq!(RECOVERABLE, "kaa_controller_recoverable::Recoverable");
-    assert_eq!(CLOSED, "kaa_controller_closed::Closed");
+    assert_eq!(RECOVERABLE, "kaa_policy_recoverable::Policy");
+    assert_eq!(CLOSED, "kaa_policy_closed::Policy");
 
     // The same in the sources.
     for (file, actor, app, entries) in [
-        (
-            "recoverable.ag",
-            "Recoverable",
-            "KaaControllerRecoverable",
-            &["spend()", "recover(byte[32] next_spend, byte[32] next_recovery)"][..],
-        ),
-        ("closed.ag", "Closed", "KaaControllerClosed", &["never()"]),
+        ("policy.ag", "Policy", "KaaPolicyRecoverable", &["spend()", "recover(byte[32] next_spend, byte[32] next_recovery)"][..]),
+        ("closed.ag", "Policy", "KaaPolicyClosed", &["never()"]),
     ] {
         let source = read(file);
         assert_eq!(source.matches("\n    entry ").count(), entries.len(), "{file}");
@@ -144,9 +144,9 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
         assert_eq!(source.matches("import ").count(), 0, "{file}");
     }
 
-    // Each path of the recoverable controller asks for one of the two
-    // outputs it names, and for nothing else of that kind.
-    let source = read("recoverable.ag");
+    // Each path of the recoverable policy asks for one of the two outputs
+    // it names, and for nothing else of that kind.
+    let source = read("policy.ag");
     assert_eq!(source.matches("require(spend.co_spent());").count(), 1);
     assert_eq!(source.matches("require(recovery.co_spent());").count(), 1);
     assert_eq!(source.matches(".co_spent()").count(), 2);
@@ -172,10 +172,10 @@ fn the_script_sizes_are_the_recorded_ones() {
     // in `tests/chain.rs` and wherever a document quotes them.
     let scripts = &built().scripts;
     let bytes = scripts.script_bytes().unwrap();
-    println!("recoverable controller: {} bytes, placeholder: {} bytes", bytes.recoverable, bytes.closed);
+    println!("recoverable policy: {} bytes, placeholder: {} bytes", bytes.recoverable, bytes.closed);
     assert_eq!(bytes, SCRIPT_BYTES);
     for (artifact, contract, bytes) in
-        [(&scripts.recoverable, "Recoverable", SCRIPT_BYTES.recoverable), (&scripts.closed, "Closed", SCRIPT_BYTES.closed)]
+        [(&scripts.recoverable, "Policy", SCRIPT_BYTES.recoverable), (&scripts.closed, "Policy", SCRIPT_BYTES.closed)]
     {
         assert_eq!(artifact.sil_abi.contracts[contract].compiled.bytecode.len(), bytes, "{contract}");
     }

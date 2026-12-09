@@ -1,6 +1,6 @@
 pragma silverscript ^0.1.0;
 
-contract Closed(byte[32] init_tag) {
+contract Policy(byte[32] init_tag) {
     byte[32] tag = init_tag;
 
     entry never() {

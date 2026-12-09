@@ -1,8 +1,8 @@
 //! The commitment to a key, and the signature a spend carries.
 //!
-//! `contracts/masked_schnorr_controller.ag` computes the same commitment
-//! from its witness and checks the same signature with `OpCheckSig`.
-//! `docs/protocol.md` gives the bytes.
+//! `contracts/sigscheme.ag` computes the same commitment from its witness
+//! and checks the same signature with `OpCheckSig`. `docs/protocol.md`
+//! gives the bytes.
 
 use kaa_account::{SigningHash, Word};
 
@@ -29,7 +29,7 @@ impl std::error::Error for SigningError {}
 
 /// `BLAKE3("KAA1/masked-schnorr/key" || key)`, all 32 bytes: what a
 /// controller holds for the x-only public key `key`. It stays a function:
-/// it is a hash of 32 bytes. [`crate::MaskedSchnorrState::of_key`] is the
+/// it is a hash of 32 bytes. [`crate::SchnorrMaskedState::of_key`] is the
 /// state that holds it.
 pub fn commitment(key: &Word) -> Word {
     let mut hasher = blake3::Hasher::new();

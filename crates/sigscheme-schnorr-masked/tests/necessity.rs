@@ -1,5 +1,5 @@
-//! Each `require` of `contracts/masked_schnorr_controller.ag` is there for
-//! a reason, and the tests can tell.
+//! Each `require` of `contracts/sigscheme.ag` is there for a reason, and
+//! the tests can tell.
 //!
 //! Every case compiles a copy of the contract with one `require` taken out
 //! and lays out one transaction twice: against the shipped script, which
@@ -10,8 +10,8 @@
 //!
 //! | Rule | Test | What gets through without it |
 //! | --- | --- | --- |
-//! | the commitment check | `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key, with a good signature of its own, pays the account's asset to the stranger and installs the stranger's commitment. |
-//! | the signature check | `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in the witness of a spend sends the account's asset elsewhere with no signature at all. |
+//! | the commitment check | `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key, with a good signature of its own, pays the coin at the account's address to the stranger and installs the stranger's commitment. |
+//! | the signature check | `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in the witness of a spend sends the coin at the account's address elsewhere with no signature at all. |
 //! | the rotation rule | `without_the_rotation_rule_a_revealed_key_keeps_the_controller` | A spend leaves the commitment it opened in place. The key, now in a confirmed witness, opens the controller again. |
 //! | the index rule | `without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains` | A spend the key signs with the controller's successor behind the payee. Nothing else: no transaction was found in which anybody gains by it. |
 //! | the value rule | `without_the_value_rule_the_key_pays_out_the_controllers_value` | A spend the key signs that pays part of the controller's own value out. Nobody but the key holder can make it. |
@@ -26,8 +26,8 @@
 //! Rules that are no `require` and cannot be taken out here: the
 //! controller comes back as exactly one output, and that output holds the
 //! controller's script with the commitment the witness gives. The compiler
-//! writes them for `emits next: MaskedSchnorrController`. The length of
-//! each argument is checked on entry, also by the compiler
+//! writes them for `emits next: SigScheme`. The length of each argument is
+//! checked on entry, also by the compiler
 //! (`the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all`
 //! in `tests/generated.rs`).
 //!
@@ -41,14 +41,14 @@ use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
 use kaa_account::{Result, spend::signing_hash};
-use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, MaskedSchnorrController, Output, SOURCES, Scripts, Spend};
+use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Output, SOURCES, SchnorrMasked, Scripts, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
 // ---------------------------------------------------------------------------
 
-const SOURCE: &str = "masked_schnorr_controller.ag";
+const SOURCE: &str = "sigscheme.ag";
 
 /// One `require` of the source, and how a copy goes without it.
 #[derive(Debug)]
@@ -136,7 +136,7 @@ fn lines(silverscript: &str) -> Vec<String> {
 
 /// The Silverscript the compiler wrote for the copy compiled in `work`.
 fn silverscript(work: &Path) -> String {
-    fs::read_to_string(work.join("build/masked_schnorr_controller/sil/MaskedSchnorrController.sil")).unwrap()
+    fs::read_to_string(work.join("build/sigscheme/sil/SigScheme.sil")).unwrap()
 }
 
 /// The Silverscript of a copy with nothing removed.
@@ -161,7 +161,7 @@ fn weakened(cut: &Cut) -> Kit<'static> {
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same state gives another output script.
     let state = Key(0x11).state();
-    assert_ne!(MaskedSchnorrController::script(&weak, &state).unwrap(), MaskedSchnorrController::script(&kit(), &state).unwrap());
+    assert_ne!(SchnorrMasked::script(&weak, &state).unwrap(), SchnorrMasked::script(&kit(), &state).unwrap());
     weak
 }
 
@@ -196,14 +196,14 @@ fn every_require_of_the_source_is_in_the_table() {
 #[test]
 fn without_the_commitment_check_a_strangers_key_pays_itself() {
     // Shows: the commitment check is what ties the controller to one key.
-    // The transaction pays the account's asset to a stranger and installs
-    // the stranger's commitment. The stranger's key signs exactly that
-    // transaction and reveals itself in the witness.
+    // The transaction pays the coin at the account's address to a stranger
+    // and installs the stranger's commitment. The stranger's key signs
+    // exactly that transaction and reveals itself in the witness.
     let stranger = Key(0x66);
     let takeover = |scene: &Scene| -> Built {
         let mut layout = payment_layout(scene, &stranger.state());
         layout.outputs.truncate(FIRST_FREE);
-        layout.outputs.push(TransactionOutput::new(scene.asset.utxo.amount - FEE, other_script()));
+        layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
         let (mut tx, entries) = layout.build();
         sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, stranger, &stranger.state());
         (tx, entries)
@@ -219,9 +219,9 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
 fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
     // Shows: the signature check is what ties a spend to the holder of the
     // secret key. The owner's payment reveals the key in its witness. From
-    // that witness anybody builds another transaction: the asset to
-    // another script, the attacker's commitment installed, and 64 zero
-    // bytes where the signature goes.
+    // that witness anybody builds another transaction: the coin to another
+    // script, the attacker's commitment installed, and 64 zero bytes where
+    // the signature goes.
     let attacker = Key(0x66);
     let theft = |scene: &Scene| -> Built {
         let owners = signed(&scene.kit, &scene.payment(), scene.key);
@@ -229,7 +229,7 @@ fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
         assert!(contains(witness, &scene.key.public()));
         let mut layout = payment_layout(scene, &attacker.state());
         layout.outputs.truncate(FIRST_FREE);
-        layout.outputs.push(TransactionOutput::new(scene.asset.utxo.amount - FEE, other_script()));
+        layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
         let (mut tx, entries) = layout.build();
         put_controller_witness(
             &scene.kit,
@@ -278,17 +278,17 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     plan.next.commitment = weak.key.commitment();
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(signer.state, weak.key.state());
-    let asset = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();
-    let rest = asset.utxo.amount - KAS - FEE;
-    let again = plan_of(&account, &signer, asset, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
+    let coin = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();
+    let rest = coin.utxo.amount - KAS - FEE;
+    let again = plan_of(&account, &signer, coin, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
     let second = signed(&weak.kit, &again, weak.key);
     assert_accepted(&second, &again.entries());
 }
 
-/// A spend of `asset` by `account` and `signer` as they stand, to
-/// `outputs`, installing the commitment of a third key.
-fn plan_of(account: &Account, signer: &MaskedSchnorrController, asset: Coin, outputs: Vec<Output>) -> Spend {
-    plan(account, signer, Key(0x13), vec![asset], outputs)
+/// A spend of `coin` by `account` and `signer` as they stand, to `outputs`,
+/// installing the commitment of a third key.
+fn plan_of(account: &Account, signer: &SchnorrMasked, coin: Coin, outputs: Vec<Output>) -> Spend {
+    plan(account, signer, Key(0x13), vec![coin], outputs)
 }
 
 // ---------------------------------------------------------------------------
@@ -316,7 +316,7 @@ fn without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains() {
     // decides where the successor stands. No transaction was found in
     // which anybody else gains. The rule is kept so that a transaction of
     // this controller has one layout, which the library and a reader of a
-    // transaction rely on, and which the step and endpoint pattern of
+    // transaction rely on, and which the policy and sigscheme pattern of
     // kaa-account's docs/types.md asks for.
     let (shipped, weak) = shipped_and_without(&INDEX);
     let (tx, entries) = misplaced(&shipped, |_| {});

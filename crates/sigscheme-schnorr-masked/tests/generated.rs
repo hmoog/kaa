@@ -6,7 +6,7 @@
 
 use std::{fs, path::Path, sync::OnceLock};
 
-use kaa_sigscheme_schnorr_masked::{KEY_TAG, MASKED_SCHNORR_CONTROLLER, SOURCES, Scripts};
+use kaa_sigscheme_schnorr_masked::{KEY_TAG, SCHNORR_MASKED, SOURCES, Scripts};
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
@@ -38,7 +38,7 @@ fn built() -> &'static Built {
             .contracts
             .keys()
             .map(|name| {
-                let path = build.path().join("masked_schnorr_controller/sil").join(format!("{name}.sil"));
+                let path = build.path().join("sigscheme/sil").join(format!("{name}.sil"));
                 (format!("{name}.sil"), fs::read_to_string(path).unwrap())
             })
             .collect();
@@ -50,9 +50,9 @@ fn built() -> &'static Built {
 /// of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/MaskedSchnorrController.sil` is byte for
-    // byte what the compiler writes for the contract as it is, and nothing
-    // else lives beside it.
+    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the
+    // compiler writes for the contract as it is, and nothing else lives
+    // beside it.
     let generated = root().join("contracts/generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let fresh = &built().silverscript;
@@ -67,7 +67,7 @@ fn checked_in_silverscript_is_current() {
         assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
     }
     let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["MaskedSchnorrController.sil"]);
+    assert_eq!(names, ["SigScheme.sil"]);
     let present: Vec<String> =
         fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
     assert_eq!(present, names);
@@ -80,39 +80,37 @@ fn the_script_size_is_the_recorded_one() {
     // compiler changed: read the change, then record the new size here
     // and wherever a document quotes it.
     let bytes = built().scripts.script_bytes().unwrap();
-    println!("masked Schnorr controller: {bytes} bytes");
+    println!("masked Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
-    assert_eq!(built().scripts.masked.sil_abi.contracts["MaskedSchnorrController"].compiled.bytecode.len(), SCRIPT_BYTES);
+    assert_eq!(built().scripts.masked.sil_abi.contracts["SigScheme"].compiled.bytecode.len(), SCRIPT_BYTES);
 }
 
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a
-    // masked Schnorr controller. One entry, which takes the key, the
+    // masked Schnorr sigscheme. One entry, which takes the key, the
     // signature and the next commitment, in that order.
     let contracts = &built().scripts.masked.sil_abi.contracts;
-    assert_eq!(contracts.keys().collect::<Vec<_>>(), ["MaskedSchnorrController"]);
-    let entries = &contracts["MaskedSchnorrController"].entries;
+    assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
+    let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> = entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["key", "signature", "next_commitment"]);
-    assert_eq!(built().scripts.apps()[0].app, "KaaControllerMaskedSchnorr");
-    assert_eq!(MASKED_SCHNORR_CONTROLLER, "kaa_controller_masked_schnorr::MaskedSchnorrController");
+    assert_eq!(built().scripts.apps()[0].app, "KaaSigschemeSchnorrMasked");
+    assert_eq!(SCHNORR_MASKED, "kaa_sigscheme_schnorr_masked::SigScheme");
 
     // The same in the source.
-    let source = read("masked_schnorr_controller.ag");
+    let source = read("sigscheme.ag");
     assert_eq!(source.matches("\n    entry ").count(), 1);
     assert_eq!(
         source
-            .matches(
-                "\n    entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: MaskedSchnorrController {"
-            )
+            .matches("\n    entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {")
             .count(),
         1
     );
     assert_eq!(source.matches("\nactor ").count(), 1);
-    assert_eq!(source.matches("\napp KaaControllerMaskedSchnorr {\n    actor MaskedSchnorrController;\n}").count(), 1);
-    assert_eq!(source.matches("MaskedSchnorrState updated = { commitment: next_commitment };").count(), 1);
+    assert_eq!(source.matches("\napp KaaSigschemeSchnorrMasked {\n    actor SigScheme;\n}").count(), 1);
+    assert_eq!(source.matches("SigSchemeState updated = { commitment: next_commitment };").count(), 1);
 
     // Every source the library compiles exists, and every source is
     // compiled.
@@ -129,9 +127,9 @@ fn the_script_reads_no_account_and_no_other_input() {
     // Shows: the script names no other input and no output but its own
     // successor. It reads no covenant ID, imports nothing, has no loop and
     // asks for no other output among the inputs. What binds the account,
-    // the assets and every other output is the signature check against
-    // the engine's signing hash.
-    let source = read("masked_schnorr_controller.ag");
+    // the coins and every other output is the signature check against the
+    // engine's signing hash.
+    let source = read("sigscheme.ag");
     for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "import ", "for (", "checkMsgSig"] {
         assert_eq!(source.matches(absent).count(), 0, "{absent}");
     }
@@ -193,16 +191,15 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
     let tag = format!("OpData{} 0x{}", KEY_TAG.len(), hex::encode(KEY_TAG));
     assert_eq!(ops.iter().filter(|(_, text)| *text == tag).count(), 1);
     assert_eq!(ops.iter().filter(|(value, _)| *value == codes::OpBlake3).count(), 1);
-    let source = read("masked_schnorr_controller.ag");
+    let source = read("sigscheme.ag");
     assert_eq!(source.matches(&format!("byte[](\"{}\")", std::str::from_utf8(KEY_TAG).unwrap())).count(), 1);
 }
 
 #[test]
 fn the_tag_is_this_packages_own() {
     // Shows: the tag of the commitment is new. It is none of the
-    // one-time-signature controller's `KOA` tags or kaspa-ots-chain's
-    // `KOC` tags, and no source of another package in this workspace
-    // spells it.
+    // one-time-signature sigscheme's `KOA` tags or kaspa-ots-chain's `KOC`
+    // tags, and no source of another package in this workspace spells it.
     let tag = std::str::from_utf8(KEY_TAG).unwrap();
     assert!(!tag.starts_with("KOA") && !tag.starts_with("KOC"));
     let workspace = root().join("../..");
@@ -224,7 +221,7 @@ fn the_tag_is_this_packages_own() {
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &built().scripts.masked.sil_abi.contracts["MaskedSchnorrController"].compiled.bytecode;
+    let bytecode = &built().scripts.masked.sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()

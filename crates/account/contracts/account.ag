@@ -11,17 +11,16 @@
 // wrote and opened. This file knows no type. docs/types.md says what a type
 // must do to be safe to name.
 //
-// Assets and tokens ask only for this account, so two things here protect
-// them. The lineage holds exactly one output, so "an input with the
-// account's ID" can only be this one. And nothing but the named controller
-// spends it.
+// Coins at the account's address and tokens ask only for this account, so
+// two things here protect them. The lineage holds exactly one output, so
+// "an input with the account's ID" can only be this one. And nothing but
+// the named controller spends it.
 //
 // The account stands at any input, and the controller it names stands at
 // the input right after it. So several accounts act in one transaction,
 // each beside its own controller, and an account and its controller always
-// stand together: a controller that holds no key, such as a recoverable
-// controller, finds the account it serves at the input right before its
-// own.
+// stand together: a policy, such as the recoverable policy, finds the
+// account it serves at the input right before its own.
 //
 // A spend may write another controller's ID into the account. The account
 // does not decide whether it may: whatever stands right after it under the
@@ -45,8 +44,8 @@ actor Account owns AccountState {
         require(id != zero);
         // The successor stands at the output with the index of this input,
         // and the controller at the input right after it. More than a
-        // layout rule: a controller that holds no key reads the input
-        // before its own as the account it serves. And the account never
+        // layout rule: a policy reads the input before its own as the
+        // account it serves. And the account never
         // stands right after itself, so an account that names itself is
         // frozen and not open to anybody.
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);

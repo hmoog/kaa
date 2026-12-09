@@ -3,11 +3,11 @@
 //!
 //! Each test takes the payment the library assembled, with the owner's
 //! signature, changes one thing, and names the inputs that refuse. Where
-//! only the controller is named, the account and the asset pass: the
-//! refusal is the signature check's. The account names the controller
-//! directly: the account is input 0, the controller input 1 and the asset
-//! input 2. Every transaction runs in Rusty Kaspa's script engine with
-//! covenant rules on. That is local execution, not acceptance by a node.
+//! only the controller is named, the account and the coin pass: the refusal
+//! is the signature check's. The account names the controller directly: the
+//! account is input 0, the controller input 1 and the coin input 2. Every
+//! transaction runs in Rusty Kaspa's script engine with covenant rules on.
+//! That is local execution, not acceptance by a node.
 
 mod common;
 
@@ -209,8 +209,8 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     // Shows: the signature covers every input by its outpoint and every
     // output, so the transaction has no part outside it. A coin a stranger
     // appends, with or without an output that takes it back, an output
-    // paid out of the fee, an asset left out or swapped for another asset
-    // of the same account: each is refused by the controller. The coin the
+    // paid out of the fee, a coin left out or swapped for another coin of
+    // the same account: each is refused by the controller. The coin the
     // stranger appends is signed over the changed transaction and passes.
     let scene = scene(0x28);
     let kit = &scene.kit;
@@ -236,20 +236,20 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     let out_of_fee = changed(&tx, |tx| tx.outputs.push(paid_out(FEE / 2).into_unbound()));
     assert_refused_by(&out_of_fee, &entries, &[AT_CONTROLLER]);
 
-    // The asset left out: the payee gets what is left. The account and the
+    // The coin left out: the payee gets what is left. The account and the
     // controller are all the transaction spends.
     let without = changed(&tx, |tx| {
         tx.inputs.pop();
         tx.outputs.truncate(AT_PAYEE);
     });
-    assert_refused_by(&without, &entries[..AT_ASSET], &[AT_CONTROLLER]);
+    assert_refused_by(&without, &entries[..AT_COIN], &[AT_CONTROLLER]);
 
-    // Another asset of the same account in its place, of the same value.
+    // Another coin of the same account in its place, of the same value.
     let other: Coin = deposit(kit, scene.account.id, 0x2a, DEPOSIT);
-    assert_ne!(other.outpoint, scene.asset.outpoint);
-    let swapped = changed(&tx, |tx| tx.inputs[AT_ASSET].previous_outpoint = other.outpoint);
+    assert_ne!(other.outpoint, scene.coin.outpoint);
+    let swapped = changed(&tx, |tx| tx.inputs[AT_COIN].previous_outpoint = other.outpoint);
     let mut swapped_entries = entries.clone();
-    swapped_entries[AT_ASSET] = other.utxo.clone();
+    swapped_entries[AT_COIN] = other.utxo.clone();
     assert_refused_by(&swapped, &swapped_entries, &[AT_CONTROLLER]);
 }
 

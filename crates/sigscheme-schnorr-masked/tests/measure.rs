@@ -2,9 +2,9 @@
 //!
 //! The payment is the one kaa-sigscheme-ots's benchmark measures
 //! (`crates/sigscheme-ots/src/bin/bench.rs`): the account and its controller
-//! hold 20 KAS each, one asset of 100 KAS pays 60 KAS to a payee, and
-//! 39.95 KAS go back to the account's address as change. The fee is
-//! 0.05 KAS. The account names the controller directly.
+//! hold 20 KAS each, one coin of 100 KAS pays 60 KAS to a payee, and 39.95
+//! KAS go back to the account's address as change. The fee is 0.05 KAS. The
+//! account names the controller directly.
 //!
 //! The test prints the numbers with `--nocapture` and fails if one of
 //! them changes. Every key is a public test value, every signature is
@@ -17,7 +17,7 @@ mod common;
 
 use common::*;
 use kaa_account::vm::{Measurement, commit_storage_mass};
-use kaa_sigscheme_schnorr_masked::{Account, AccountState, Coin, Controller, MaskedSchnorrController, Output};
+use kaa_sigscheme_schnorr_masked::{Account, AccountState, Coin, Controller, Output, SchnorrMasked};
 
 const RESERVE_20: u64 = 20 * KAS;
 const DEPOSIT: u64 = 100 * KAS;
@@ -56,17 +56,16 @@ fn what_the_reference_payment_costs() {
 
     let state = key.state();
     let opening =
-        MaskedSchnorrController::genesis(&kit, &funding(0x20, 1, RESERVE_20 + FEE), ordinary_unlock(), &state, RESERVE_20, &[])
-            .unwrap();
-    let signer = MaskedSchnorrController::verify_genesis(&opening, &kit, &state).unwrap();
+        SchnorrMasked::genesis(&kit, &funding(0x20, 1, RESERVE_20 + FEE), ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
+    let signer = SchnorrMasked::verify_genesis(&opening, &kit, &state).unwrap();
     let funding_account = funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening =
         Account::genesis(&kit, &funding_account, ordinary_unlock(), &AccountState::naming(signer.id), RESERVE_20, &[]).unwrap();
     let account = Account::verify_genesis(&account_opening, &kit, &AccountState::naming(signer.id)).unwrap();
-    let asset = deposit(&kit, account.id, 0x21, DEPOSIT);
+    let coin = deposit(&kit, account.id, 0x21, DEPOSIT);
 
-    let outputs = vec![pay(PAID), Output::unbound(DEPOSIT - PAID - FEE, kit.asset_script(account.id).unwrap())];
-    let plan = plan(&account, &signer, next, vec![asset.clone()], outputs);
+    let outputs = vec![pay(PAID), Output::unbound(DEPOSIT - PAID - FEE, kit.address_script(account.id).unwrap())];
+    let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
     let tx = plan.prove(&kit, &key.signed(&m)).unwrap();
     let entries = plan.entries();

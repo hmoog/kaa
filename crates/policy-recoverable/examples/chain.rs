@@ -1,18 +1,18 @@
-//! A walkthrough of an account behind a chain of recoverable controllers,
-//! with a real signature scheme at every level.
+//! A walkthrough of an account behind a chain of recoverable policies, with
+//! a real signature scheme at every level.
 //!
 //! The scheme is kaa-sigscheme-ots: a controller that holds a chain of
 //! one-time keys and is spent by a signature over the whole transaction.
-//! It is an endpoint. It names nobody and knows nothing of this
-//! package, and the library of this package knows nothing of it. It
-//! is a dev-dependency: this example composes the two. Each recoverable
-//! controller hands itself out as a step, on its spend path or on its
-//! recovery path, and the signing library lays the steps between the
+//! It is a sigscheme. It names nobody and knows nothing of this package,
+//! and the library of this package knows nothing of it. It is a
+//! dev-dependency: this example composes the two. Each recoverable
+//! policy hands itself out as a policy, on its spend path or on its
+//! recovery path, and the signing library lays the policies between the
 //! account and the controller that signs.
 //!
 //! The account starts out naming a key chain directly. That key chain
-//! signs it over to a recoverable controller. Then key chains are lost
-//! and the levels below repair the levels above.
+//! signs it over to a recoverable policy. Then key chains are lost and the
+//! levels below repair the levels above.
 //!
 //! Everything runs offline in Rusty Kaspa's script engine. No transaction
 //! is submitted anywhere. The journals are created in a temporary
@@ -24,11 +24,11 @@ use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_account::{
-    Account, AccountState, Coin, Controller, Framework, Output, Prefix, Result, Step, Word,
+    Account, AccountState, Coin, Controller, Framework, Output, Policy, Prefix, Result, Word,
     vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
 };
 use kaa_policy_recoverable::{Closed, ClosedState, Recoverable, RecoverableState, Scripts};
-use kaa_sigscheme_ots::{self as ots, Kit, OtsController, OtsState, Spend, Wallet};
+use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -111,7 +111,7 @@ struct Kits<'a> {
 /// A journal of one-time keys and the controller that holds its head.
 struct Keys {
     journal: Wallet,
-    signer: OtsController,
+    signer: Ots,
 }
 
 impl Keys {
@@ -120,8 +120,8 @@ impl Keys {
     fn open(kits: &Kits<'_>, work: &Path, tag: u8) -> Result<Self> {
         let journal = Wallet::create_with_master(&work.join(format!("{tag:02x}.journal")), 6, [tag; 32])?;
         let state = OtsState { guard: journal.head() };
-        let tx = OtsController::genesis(&kits.ots, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-        Ok(Self { signer: OtsController::verify_genesis(&tx, &kits.ots, &state)?, journal })
+        let tx = Ots::genesis(&kits.ots, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+        Ok(Self { signer: Ots::verify_genesis(&tx, &kits.ots, &state)?, journal })
     }
 
     fn id(&self) -> Hash {
@@ -130,10 +130,10 @@ impl Keys {
 
     /// A transaction of `account` for the next key of this journal to
     /// sign, with `path` between the account and this controller. The
-    /// one `asset` comes back at the account's address, less `paid` and
-    /// the fee.
-    fn plan(&self, kits: &Kits<'_>, account: &Account, path: Vec<Step>, asset: &Coin, paid: u64) -> Result<Spend> {
-        let mut outputs = vec![Output::unbound(asset.utxo.amount - paid - FEE, kits.ots.asset_script(account.id)?)];
+    /// one `coin` comes back at the account's address, less `paid` and the
+    /// fee.
+    fn plan(&self, kits: &Kits<'_>, account: &Account, path: Vec<Policy>, coin: &Coin, paid: u64) -> Result<Spend> {
+        let mut outputs = vec![Output::unbound(coin.utxo.amount - paid - FEE, kits.ots.address_script(account.id)?)];
         if paid > 0 {
             outputs.insert(0, Output::unbound(paid, ordinary_script()));
         }
@@ -144,7 +144,7 @@ impl Keys {
             signer: self.signer.clone(),
             next_controller: None,
             next: OtsState { guard: self.journal.previous(self.signer.state.guard, None)? },
-            assets: vec![asset.clone()],
+            coins: vec![coin.clone()],
             outputs,
             transfers: vec![],
             lock_time: 0,
@@ -166,7 +166,7 @@ impl Keys {
     }
 }
 
-/// Fund a recoverable controller that names `spend` and `recovery`, both
+/// Fund a recoverable policy that names `spend` and `recovery`, both
 /// already open, and return it verified.
 fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Hash) -> Result<Recoverable> {
     let state = RecoverableState { spend, recovery };
@@ -178,7 +178,7 @@ fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Hash) -> Re
 fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kits.rec.asset_script(account)?,
+        kits.rec.address_script(account)?,
         None,
         value,
     );
@@ -188,7 +188,7 @@ fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> 
     Coin::from_output(&tx, 0)
 }
 
-/// The asset that came back at the account's address: the last output.
+/// The coin that came back at the account's address: the last output.
 fn change(tx: &Transaction) -> Result<Coin> {
     Coin::from_output(tx, tx.outputs.len() as u32 - 1)
 }
@@ -212,7 +212,7 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
     let work = work.path();
 
-    step(1, "Compile the framework, the recoverable controller and an endpoint that signs");
+    step(1, "Compile the framework, the recoverable policy and a sigscheme that signs");
     let framework = Framework::compile(&work.join("build"))?;
     let scripts = Scripts::compile(&work.join("build"))?;
     let signing = ots::Scripts::compile(&work.join("build"))?;
@@ -223,7 +223,7 @@ fn main() -> Result<()> {
     let sizes = scripts.script_bytes()?;
     println!("   Recoverable: {} bytes (this package)", sizes.recoverable);
     println!("   Closed: {} bytes (this package, a placeholder)", sizes.closed);
-    println!("   OtsController: {} bytes (kaa-sigscheme-ots, an endpoint: it names nobody)", signing.script_bytes()?);
+    println!("   Ots: {} bytes (kaa-sigscheme-ots, a sigscheme: it names nobody)", signing.script_bytes()?);
     println!("   Neither library depends on the other. This example is where they meet.");
 
     step(2, "An account that names a key chain directly");
@@ -231,17 +231,17 @@ fn main() -> Result<()> {
     let state = AccountState::naming(first.id());
     let opening = Account::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
     let account = Account::verify_genesis(&opening, &kits.rec, &AccountState::naming(first.id()))?;
-    let address = kits.rec.asset_address(account.id, Prefix::Testnet)?;
+    let address = kits.rec.receive_address(account.id, Prefix::Testnet)?;
     println!("   key chain 1, controller ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
-    let asset = deposit(&kits, account.id, 0x71, 100 * KAS)?;
-    let plan = first.plan(&kits, &account, vec![], &asset, 10 * KAS)?;
+    let coin = deposit(&kits, account.id, 0x71, 100 * KAS)?;
+    let plan = first.plan(&kits, &account, vec![], &coin, 10 * KAS)?;
     let paid = first.sign(&kits, &plan)?;
     let direct_bytes = show(&paid, &plan.entries())?;
-    println!("   A payment of 10 KAS: the account, the controller that signs, and the asset.");
+    println!("   A payment of 10 KAS: the account, the controller that signs, and the coin at its address.");
     println!("   Nothing stands between the account and its key chain. If that journal is lost, so is the account.");
-    let (account, asset) = (plan.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
 
     step(3, "Open three levels of recovery");
     let state = ClosedState { tag: [0x33; 32] };
@@ -267,25 +267,25 @@ fn main() -> Result<()> {
     println!("   Level 1 names the key chain the account already has. Nothing of the account has moved yet.");
 
     step(4, "Key chain 1 signs the account over to level 1");
-    let plan = Spend { next_controller: Some(level1.id), ..first.plan(&kits, &account, vec![], &asset, 0)? };
+    let plan = Spend { next_controller: Some(level1.id), ..first.plan(&kits, &account, vec![], &coin, 0)? };
     let moved = first.sign(&kits, &plan)?;
     show(&moved, &plan.entries())?;
-    let (account, asset) = (plan.successors(&moved)?.0, change(&moved)?);
+    let (account, coin) = (plan.successors(&moved)?.0, change(&moved)?);
     level1.check_named_by(&kits.rec, &account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
-        kits.rec.asset_address(account.id, Prefix::Testnet)? == address
+        kits.rec.receive_address(account.id, Prefix::Testnet)? == address
     });
 
     step(5, "Pay through level 1");
-    let plan = first.plan(&kits, &account, vec![level1.spend_step(&kits.rec)?], &asset, 10 * KAS)?;
+    let plan = first.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 10 * KAS)?;
     let paid = first.sign(&kits, &plan)?;
     let behind_bytes = show(&paid, &plan.entries())?;
     println!("   The same payment with one more input and output: level 1 on its spend path, which checks no signature.");
     println!("   That level adds {} bytes to the payment.", behind_bytes - direct_bytes);
-    let (account, asset) = (plan.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
     let level1 = level1.successor(&level1.state, &paid, 1)?;
     let leaving =
-        Spend { next_controller: Some(first.id()), ..first.plan(&kits, &account, vec![level1.spend_step(&kits.rec)?], &asset, 0)? };
+        Spend { next_controller: Some(first.id()), ..first.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 0)? };
     let refused = first.journal.authorize(&kits.ots, &leaving).is_err();
     println!("   Key chain 1 cannot take the account back out: its signing library refuses that transaction: {refused}");
     println!("   No key was used for it: {}", first.next_key_is_free()?);
@@ -293,29 +293,29 @@ fn main() -> Result<()> {
     step(6, "Key chain 1 is lost. Level 2 gives level 1 a fresh key chain");
     let mut fresh = Keys::open(&kits, work, 0x1a)?;
     let next = RecoverableState { spend: fresh.id(), recovery: level2.id };
-    let path = vec![level1.recovery_step(&kits.rec, &next)?, level2.spend_step(&kits.rec)?];
-    let plan = Spend { repair: true, ..second.plan(&kits, &account, path, &asset, 0)? };
+    let path = vec![level1.recovery_policy(&kits.rec, &next)?, level2.spend_policy(&kits.rec)?];
+    let plan = Spend { repair: true, ..second.plan(&kits, &account, path, &coin, 0)? };
     let unsaid = second.journal.authorize(&kits.ots, &Spend { repair: false, ..plan.clone() }).is_err();
     println!("   The spend has to say that it is a repair. Asked for it as a payment, the journal refuses: {unsaid}");
     let repaired = second.sign(&kits, &plan)?;
     show(&repaired, &plan.entries())?;
-    println!("   Inputs: level 2 on its spend path, the account, level 1 on its recovery path, key chain 2, the asset.");
+    println!("   Inputs: level 2 on its spend path, the account, level 1 on its recovery path, key chain 2, the coin at the address.");
     println!("   Level 2 holds the input right before it. Level 1 comes back changed, so level 2 stands at input 0.");
     println!("   Key chain 2 signed all of it. Its journal ran the repair in the script engine before it bound a key.");
-    let (account, asset) = (plan.successors(&repaired)?.0, change(&repaired)?);
-    let at = plan.step_indexes();
+    let (account, coin) = (plan.successors(&repaired)?.0, change(&repaired)?);
+    let at = plan.policy_indexes();
     let level1 = level1.successor(&next, &repaired, at[0])?;
     let level2 = level2.successor(&level2.state, &repaired, at[1])?;
     println!("   Level 1 names the fresh key chain now: {}", level1.state.spend == fresh.id());
 
-    let late = first.plan(&kits, &account, vec![level1.spend_step(&kits.rec)?], &asset, 10 * KAS)?;
+    let late = first.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 10 * KAS)?;
     let refused = first.journal.authorize(&kits.ots, &late).is_err();
     println!("   If the lost journal turns up: asked to pay, it runs the payment and refuses: {refused}");
-    let plan = fresh.plan(&kits, &account, vec![level1.spend_step(&kits.rec)?], &asset, 10 * KAS)?;
+    let plan = fresh.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 10 * KAS)?;
     let paid = fresh.sign(&kits, &plan)?;
     show(&paid, &plan.entries())?;
     println!("   The fresh key chain pays 10 KAS from the same account and the same address.");
-    let (account, asset) = (plan.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
     let level1 = level1.successor(&level1.state, &paid, 1)?;
 
     step(7, "Key chains 1 and 2 are both lost. Level 3 repairs both levels in one transaction");
@@ -323,16 +323,18 @@ fn main() -> Result<()> {
     let first_next = RecoverableState { spend: fresh_first.id(), recovery: level2.id };
     let second_next = RecoverableState { spend: fresh_second.id(), recovery: level3.id };
     let path = vec![
-        level1.recovery_step(&kits.rec, &first_next)?,
-        level2.recovery_step(&kits.rec, &second_next)?,
-        level3.spend_step(&kits.rec)?,
+        level1.recovery_policy(&kits.rec, &first_next)?,
+        level2.recovery_policy(&kits.rec, &second_next)?,
+        level3.spend_policy(&kits.rec)?,
     ];
-    let plan = Spend { repair: true, ..third.plan(&kits, &account, path, &asset, 0)? };
+    let plan = Spend { repair: true, ..third.plan(&kits, &account, path, &coin, 0)? };
     let repaired = third.sign(&kits, &plan)?;
     show(&repaired, &plan.entries())?;
-    println!("   Inputs: level 3 on its spend path, the account, levels 1 and 2 on their recovery paths, key chain 3, the asset.");
+    println!(
+        "   Inputs: level 3 on its spend path, the account, levels 1 and 2 on their recovery paths, key chain 3, the coin at the address."
+    );
     println!("   Level 2 among the inputs is all that level 1's recovery path asks for, so one signature repairs both.");
-    let at = plan.step_indexes();
+    let at = plan.policy_indexes();
     let level1 = level1.successor(&first_next, &repaired, at[0])?;
     let level2 = level2.successor(&second_next, &repaired, at[1])?;
     let level3 = level3.successor(&level3.state, &repaired, at[2])?;

@@ -1,22 +1,22 @@
-//! One transaction of an account, signed by a Schnorr controller: a
-//! payment, or whatever else the controllers between the account and this
-//! one let its key do.
+//! One transaction of an account, signed by a Schnorr sigscheme: a payment,
+//! or whatever else the controllers between the account and this one let
+//! its key do.
 //!
 //! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
 //! is this controller's own: its key signs the engine's signing hash of
 //! its input, and its witness carries the signature and the next key.
 
 use argent_runtime::{ArgValue, args};
-use kaa_account::{Endpoint, Kit, Result, Signer, SigningHash, Word};
+use kaa_account::{Kit, Result, SigScheme, Signer, SigningHash, Word};
 
-use crate::{Keypair, SIGNATURE_BYTES, SchnorrController};
+use crate::{Keypair, SIGNATURE_BYTES, Schnorr};
 
-/// One spend of an account that a Schnorr controller signs: kaa-account's
-/// builder with this controller as the endpoint. `next` holds the key the
+/// One spend of an account that a Schnorr sigscheme signs: kaa-account's
+/// builder with this controller as the sigscheme. `next` holds the key the
 /// controller holds afterwards. It may be the key it holds now.
-pub type Spend = kaa_account::Spend<SchnorrController>;
+pub type Spend = kaa_account::Spend<Schnorr>;
 
-impl Endpoint for SchnorrController {
+impl SigScheme for Schnorr {
     /// The engine's signing hash of the controller's input, hash type
     /// "all", which the script fixes.
     type Message = SigningHash;
@@ -38,7 +38,7 @@ impl Endpoint for SchnorrController {
     }
 }
 
-impl Signer for SchnorrController {
+impl Signer for Schnorr {
     type Key = Keypair;
 
     /// A BIP-340 signature by `keypair` without auxiliary randomness: the

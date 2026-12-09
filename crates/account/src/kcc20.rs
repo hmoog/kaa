@@ -10,7 +10,7 @@
 //!   itself, and nothing stands between them.
 //! - `p2sh/v1`: the owner is the script hash in the account's receive
 //!   address. The token asks for an input locked to that script, which is
-//!   one of the account's KAS assets, and an asset asks for the account.
+//!   a coin at the account's address, and such a coin asks for the account.
 //!   This is the form a sender uses who has only the address.
 //!
 //! Either way the token verifies no signature. The account asks for its
@@ -84,7 +84,7 @@ impl TokenState {
 
     /// `amount` tokens held at the account's receive address, with borrowed
     /// receive disabled. The form a sender pays who has only the address.
-    /// Moving such tokens needs one of the account's KAS assets among the
+    /// Moving such tokens needs a coin at the account's address among the
     /// inputs.
     pub fn held_at(kit: &Kit<'_>, account: Hash, amount: u64, extension_commitment: Word) -> Result<Self> {
         Ok(Self {
@@ -113,7 +113,7 @@ impl TokenState {
 enum Hold {
     /// By covenant ID. The account output is the authority.
     Account,
-    /// At the receive address. One of the account's KAS assets is the authority.
+    /// At the receive address. A coin at that address is the authority.
     Address,
 }
 
@@ -275,13 +275,13 @@ pub struct Transfer {
 }
 
 /// Where a transaction of the account has its token inputs, and one of its
-/// KAS assets.
+/// coins at the address.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     /// Index of the first token input.
     pub first_input: usize,
-    /// Index of one of the account's KAS assets, if the spend has any.
-    pub asset: Option<usize>,
+    /// Index of a coin at the account's address, if the spend has any.
+    pub coin: Option<usize>,
 }
 
 impl Kit<'_> {
@@ -306,7 +306,7 @@ impl Transfer {
     /// is a token output this account holds, and the token's own rules will
     /// accept the outputs. The token script enforces the same rules. This
     /// gives a reason instead of a failed execution.
-    fn check_one(&self, kit: &Kit<'_>, account: Hash, has_asset: bool) -> Result<()> {
+    fn check_one(&self, kit: &Kit<'_>, account: Hash, has_coin: bool) -> Result<()> {
         let token_id = self.token_id()?;
         let token = kit.token_of(&self.inputs[0])?;
         if self.inputs.len() > token.max_inputs || self.outputs.is_empty() || self.outputs.len() > token.max_outputs {
@@ -324,8 +324,8 @@ impl Transfer {
             }
             match hold(kit, account, &input.state)? {
                 None => return Err(format!("token input {} is not held by this account", input.coin.outpoint).into()),
-                Some(Hold::Address) if !has_asset => {
-                    return Err("tokens held at the account's address need one of its KAS assets among the inputs".into());
+                Some(Hold::Address) if !has_coin => {
+                    return Err("tokens held at the account's address need one of its KAS coins among the inputs".into());
                 }
                 Some(_) => {}
             }
@@ -390,7 +390,7 @@ impl Transfer {
         mut context: TxContext<'a>,
         kit: &Kit<'_>,
         account: Hash,
-        asset: Option<usize>,
+        coin: Option<usize>,
     ) -> Result<TxContext<'a>> {
         let token = kit.token_of(&self.inputs[0])?;
         let next = self.outputs.iter().map(|output| output.state.artifact()).collect::<Result<Vec<_>>>()?;
@@ -399,8 +399,8 @@ impl Transfer {
             // the index of the input that carries the script for a script hash.
             let mut owner = Vec::new();
             if hold(kit, account, &input.state)? == Some(Hold::Address) {
-                let asset = asset.ok_or("tokens held at the account's address need one of its KAS assets among the inputs")?;
-                owner.push(u8::try_from(asset)?);
+                let coin = coin.ok_or("tokens held at the account's address need one of its KAS coins among the inputs")?;
+                owner.push(u8::try_from(coin)?);
             }
             let call = if position == 0 {
                 let mut witness = vec![PATH_NORMAL];
@@ -436,11 +436,11 @@ impl Transfer {
 /// across transfers, and the layout puts one after another.
 impl Transfer {
     /// Check every transfer of a transaction. Each token appears in at most
-    /// one transfer: a token's rules run once per transaction. `has_asset`
-    /// says whether one of the account's KAS assets is among the inputs.
-    pub fn check_all(kit: &Kit<'_>, account: Hash, transfers: &[Transfer], has_asset: bool) -> Result<()> {
+    /// one transfer: a token's rules run once per transaction. `has_coin`
+    /// says whether a coin at the account's address is among the inputs.
+    pub fn check_all(kit: &Kit<'_>, account: Hash, transfers: &[Transfer], has_coin: bool) -> Result<()> {
         for (index, transfer) in transfers.iter().enumerate() {
-            transfer.check_one(kit, account, has_asset)?;
+            transfer.check_one(kit, account, has_coin)?;
             let token_id = transfer.token_id()?;
             for earlier in &transfers[..index] {
                 if earlier.token_id()? == token_id {
@@ -506,7 +506,7 @@ impl Transfer {
         layout: Layout,
     ) -> Result<TxContext<'a>> {
         for transfer in transfers {
-            context = transfer.append_own_inputs(context, kit, account, layout.asset)?;
+            context = transfer.append_own_inputs(context, kit, account, layout.coin)?;
         }
         Ok(context)
     }

@@ -2,7 +2,7 @@
 //!
 //! Each test starts from a transaction the owner really signed and changes
 //! one thing while keeping the owner's witness. The one-time-signature
-//! controller must refuse every variant: with the witness as it is, and
+//! sigscheme must refuse every variant: with the witness as it is, and
 //! with a fresh helper signature over the changed transaction, beside the
 //! signed `m` or with the new hash as `m`. Where the account has a rule of
 //! its own against the change, the test names that input as well. Where
@@ -24,7 +24,7 @@ mod common;
 
 use common::*;
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, OtsController, OtsState, Signature, SpendMessage, Word, message::helper_signature,
+    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word, message::helper_signature,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -38,10 +38,10 @@ use kaspa_consensus_core::{
 use kaspa_txscript_errors::TxScriptError;
 
 /// Where things sit in the spend of [`scene`]: the account, the controller
-/// it names and two assets, then the two successors, the payee and the
+/// it names and two coins, then the two successors, the payee and the
 /// change.
-const FIRST_ASSET: usize = FIRST_FREE;
-const SECOND_ASSET: usize = FIRST_FREE + 1;
+const FIRST_COIN: usize = FIRST_FREE;
+const SECOND_COIN: usize = FIRST_FREE + 1;
 const PAYEE: usize = FIRST_FREE;
 const CHANGE: usize = FIRST_FREE + 1;
 
@@ -49,7 +49,7 @@ struct Scene {
     kit: Kit<'static>,
     chain: Chain,
     account: Account,
-    signer: OtsController,
+    signer: Ots,
     raw: Raw,
     signature: Signature,
     tx: Transaction,
@@ -61,9 +61,9 @@ fn scene() -> Scene {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let assets = vec![deposit(&kit, account.id, 0x72, 80 * KAS), deposit(&kit, account.id, 0x73, 50 * KAS)];
+    let coins = vec![deposit(&kit, account.id, 0x72, 80 * KAS), deposit(&kit, account.id, 0x73, 50 * KAS)];
     let outputs = vec![pay(100 * KAS), change(&kit, account.id, 30 * KAS - FEE)];
-    let plan = spend(&account, &signer, chain.after(0), assets, outputs);
+    let plan = spend(&account, &signer, chain.after(0), coins, outputs);
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign_v2(&raw.message());
     let tx = raw.build(&kit, &signature);
@@ -87,14 +87,14 @@ impl Scene {
     /// beside the signed `m` and with the new hash as `m`.
     fn refuses(&self, change: impl FnOnce(&mut Transaction)) {
         let tx = self.changed(change);
-        assert_rejected(&tx, &self.entries, AT_OTS_CONTROLLER);
-        let (signed, new) = (self.raw.sighash(), sighash(&tx, &self.entries, AT_OTS_CONTROLLER));
+        assert_rejected(&tx, &self.entries, AT_OTS);
+        let (signed, new) = (self.raw.sighash(), sighash(&tx, &self.entries, AT_OTS));
         if new == signed {
             return;
         }
         for m in [signed, new] {
             let mut fresh = tx.clone();
-            fresh.inputs[AT_OTS_CONTROLLER].signature_script = OtsController::unlock_with_helper(
+            fresh.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
                 &self.kit,
                 &self.signer.state,
                 AT_ACCOUNT,
@@ -105,7 +105,7 @@ impl Scene {
             )
             .unwrap();
             fresh.finalize();
-            assert_rejected(&fresh, &self.entries, AT_OTS_CONTROLLER);
+            assert_rejected(&fresh, &self.entries, AT_OTS);
         }
     }
 
@@ -114,7 +114,7 @@ impl Scene {
     fn refuses_layout(&self, change: impl FnOnce(&mut Raw)) {
         let mut raw = self.raw.clone();
         change(&mut raw);
-        assert_rejected(&raw.build(&self.kit, &self.signature), &raw.entries(), AT_OTS_CONTROLLER);
+        assert_rejected(&raw.build(&self.kit, &self.signature), &raw.entries(), AT_OTS);
     }
 
     /// A changed layout that the owner's key signs as it is, as a careless
@@ -129,12 +129,12 @@ impl Scene {
     /// controller's rules alone must refuse it.
     fn refuses_even_signed(&self, change: impl FnOnce(&mut Raw)) {
         let (tx, entries) = self.signed_as_changed(change);
-        assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
+        assert_rejected(&tx, &entries, AT_OTS);
     }
 
-    /// A further asset of the account, with its witness.
-    fn asset(&self, tag: u8, value: u64) -> Extra {
-        Extra::asset(&self.kit, self.account.id, deposit(&self.kit, self.account.id, tag, value))
+    /// A further coin of the account, with its witness.
+    fn coin(&self, tag: u8, value: u64) -> Extra {
+        Extra::address(&self.kit, self.account.id, deposit(&self.kit, self.account.id, tag, value))
     }
 }
 
@@ -183,7 +183,7 @@ fn the_change_cannot_be_sent_elsewhere() {
     scene.refuses(|tx| tx.outputs[CHANGE].script_public_key = attacker_script());
     // Another account's receive script is still a replacement.
     let (other, _) = open_account(&scene.kit, 0x7a, Chain::new(0x50, 1).head());
-    let foreign = scene.kit.asset_script(other.id).unwrap();
+    let foreign = scene.kit.address_script(other.id).unwrap();
     scene.refuses(|tx| tx.outputs[CHANGE].script_public_key = foreign);
 }
 
@@ -201,13 +201,13 @@ fn amounts_cannot_be_changed() {
     // What the account and its controller hold is signed like any output.
     // Each of the two also refuses on its own to give anything up, or to
     // take anything in.
-    for successor in [AT_ACCOUNT, AT_OTS_CONTROLLER] {
+    for successor in [AT_ACCOUNT, AT_OTS] {
         for (kept, paid) in [(RESERVE - KAS, 100 * KAS + KAS), (RESERVE + KAS, 100 * KAS - KAS)] {
             let tx = scene.changed(|tx| {
                 tx.outputs[successor].value = kept;
                 tx.outputs[PAYEE].value = paid;
             });
-            assert_rejected(&tx, &scene.entries, AT_OTS_CONTROLLER);
+            assert_rejected(&tx, &scene.entries, AT_OTS);
             assert_rejected(&tx, &scene.entries, successor);
             // The owner's key signs the shifted values. The output whose
             // value moved still refuses.
@@ -243,45 +243,45 @@ fn outputs_cannot_be_added_removed_or_reordered() {
     // have. The account's successor is output 0, the controller's stands
     // at the index the controller is spent at, and the controller signed
     // the order. Both refuse.
-    let tx = scene.changed(|tx| tx.outputs.swap(AT_ACCOUNT, AT_OTS_CONTROLLER));
+    let tx = scene.changed(|tx| tx.outputs.swap(AT_ACCOUNT, AT_OTS));
     assert_rejected(&tx, &scene.entries, AT_ACCOUNT);
-    assert_rejected(&tx, &scene.entries, AT_OTS_CONTROLLER);
+    assert_rejected(&tx, &scene.entries, AT_OTS);
 }
 
 #[test]
-fn assets_cannot_be_swapped_added_or_removed() {
+fn coins_cannot_be_swapped_added_or_removed() {
     let scene = scene();
-    // Another asset of the same account with the same value. The outpoint
-    // is what the owner signed.
-    let same_value = scene.asset(0x74, 80 * KAS);
+    // Another coin of the same account with the same value. The outpoint is
+    // what the owner signed.
+    let same_value = scene.coin(0x74, 80 * KAS);
     scene.refuses_layout(|raw| raw.extras[0] = same_value.clone());
     // A larger one in its place, with the difference taken out.
-    let larger = scene.asset(0x75, 90 * KAS);
+    let larger = scene.coin(0x75, 90 * KAS);
     scene.refuses_layout(|raw| {
         raw.extras[0] = larger.clone();
         raw.outputs.push(TransactionOutput::new(10 * KAS, attacker_script()));
     });
-    // A third asset added and its value sent away. The witness says
-    // nothing about how many inputs were signed: the script signs as many
-    // as the transaction has.
-    let third = scene.asset(0x76, 40 * KAS);
+    // A third coin added and its value sent away. The witness says nothing
+    // about how many inputs were signed: the script signs as many as the
+    // transaction has.
+    let third = scene.coin(0x76, 40 * KAS);
     let mut raw = scene.raw.clone();
     raw.extras.push(third.clone());
     raw.outputs.push(TransactionOutput::new(40 * KAS, attacker_script()));
     let tx = raw.build(&scene.kit, &scene.signature);
-    // The asset's own script has no objection: its account is there.
-    run(&tx, &raw.entries(), SECOND_ASSET + 1).unwrap();
-    assert_rejected(&tx, &raw.entries(), AT_OTS_CONTROLLER);
-    // An asset left out, and the payment shrunk to fit.
+    // The coin's own script has no objection: its account is there.
+    run(&tx, &raw.entries(), SECOND_COIN + 1).unwrap();
+    assert_rejected(&tx, &raw.entries(), AT_OTS);
+    // A coin left out, and the payment shrunk to fit.
     scene.refuses_layout(|raw| {
         raw.extras.pop();
         raw.outputs[PAYEE].value -= 50 * KAS;
     });
-    // The two assets in each other's place.
+    // The two coins in each other's place.
     scene.refuses_layout(|raw| raw.extras.swap(0, 1));
-    // The outpoint index is signed in full width. The value an asset holds
-    // is not: the engine's signing hash covers the amount of the
-    // controller's own input and of no other
+    // The outpoint index is signed in full width. The value a coin holds is
+    // not: the engine's signing hash covers the amount of the controller's
+    // own input and of no other
     // (`the_hash_leaves_out_the_amounts_of_the_other_inputs`). An outpoint
     // holds one value, so another value at the same outpoint is no
     // transaction anyone can make.
@@ -296,9 +296,9 @@ fn assets_cannot_be_swapped_added_or_removed() {
 fn only_the_key_changes_the_accounts_successor() {
     let scene = scene();
     let kit = &scene.kit;
-    // Another one-time-signature controller, open and live, on a key chain
+    // Another one-time-signature sigscheme, open and live, on a key chain
     // of somebody else's.
-    let elsewhere = open_ots_controller(kit, 0x7b, Chain::new(0x60, 1).head());
+    let elsewhere = open_ots(kit, 0x7b, Chain::new(0x60, 1).head());
 
     // The account's witness holds no secret, so anyone can write another.
     // One that names another controller, beside the owner's signed spend,
@@ -308,7 +308,7 @@ fn only_the_key_changes_the_accounts_successor() {
     let mut raw = scene.raw.clone();
     raw.next_controller = elsewhere.id.as_bytes();
     let tx = raw.build(kit, &scene.signature);
-    run(&tx, &raw.entries(), AT_OTS_CONTROLLER).unwrap();
+    run(&tx, &raw.entries(), AT_OTS).unwrap();
     assert_rejected(&tx, &raw.entries(), AT_ACCOUNT);
 
     // With the successor changed to match, the account is content: it
@@ -318,16 +318,16 @@ fn only_the_key_changes_the_accounts_successor() {
     raw.outputs[AT_ACCOUNT].script_public_key = Account::script(kit, &AccountState::naming(elsewhere.id)).unwrap();
     let tx = raw.build(kit, &scene.signature);
     run(&tx, &raw.entries(), AT_ACCOUNT).unwrap();
-    assert_rejected(&tx, &raw.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&tx, &raw.entries(), AT_OTS);
 
     // The owner's key signs the redirect, and every input passes. This is
     // what an account that names the controller directly allows and an
-    // account behind a recoverable controller (`kaa-policy-recoverable`)
-    // does not: there the spend path returns the account only as it was,
-    // whoever signs. Here the signature covers output 0 and nothing else
-    // has a say, so the key can move the account to another controller.
-    // `the_key_points_the_account_at_another_controller` in `tests/spend.rs`
-    // follows such a move to its end.
+    // account behind a recoverable policy (`kaa-policy-recoverable`) does
+    // not: there the spend path returns the account only as it was, whoever
+    // signs. Here the signature covers output 0 and nothing else has a say,
+    // so the key can move the account to another controller.
+    // `the_key_points_the_account_at_another_controller` in
+    // `tests/spend.rs` follows such a move to its end.
     let tx = raw.owner_signed(kit, scene.chain.key(0));
     assert_accepted(&tx, &raw.entries());
 }
@@ -337,23 +337,23 @@ fn the_controllers_successor_cannot_be_changed() {
     let scene = scene();
     let kit = &scene.kit;
     let other = Chain::new(0x60, 2).head();
-    let other_script = OtsController::script(kit, &OtsState { guard: other }).unwrap();
+    let other_script = Ots::script(kit, &OtsState { guard: other }).unwrap();
 
     // Another guard in output 1 while the witness names the signed one.
     // The script rebuilds its successor from the witness and finds another.
-    scene.refuses(|tx| tx.outputs[AT_OTS_CONTROLLER].script_public_key = other_script.clone());
+    scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = other_script.clone());
     // The witness changed to match. Now the successor is consistent, and
     // the signature is not: the guard installed is part of what was signed.
     scene.refuses_layout(|raw| {
         raw.previous = other;
-        raw.outputs[AT_OTS_CONTROLLER].script_public_key = other_script.clone();
+        raw.outputs[AT_OTS].script_public_key = other_script.clone();
     });
     // The witness alone changed.
     scene.refuses_layout(|raw| raw.previous = other);
     // The successor is no controller at all.
-    scene.refuses(|tx| tx.outputs[AT_OTS_CONTROLLER].script_public_key = attacker_script());
-    let asset_script = kit.asset_script(scene.account.id).unwrap();
-    scene.refuses(|tx| tx.outputs[AT_OTS_CONTROLLER].script_public_key = asset_script);
+    scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = attacker_script());
+    let address_script = kit.address_script(scene.account.id).unwrap();
+    scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = address_script);
 }
 
 #[test]
@@ -361,8 +361,8 @@ fn transaction_metadata_cannot_be_changed() {
     let scene = scene();
     scene.refuses(|tx| tx.lock_time = 1);
     scene.refuses(|tx| tx.inputs[AT_ACCOUNT].sequence = 1);
-    scene.refuses(|tx| tx.inputs[AT_OTS_CONTROLLER].sequence = 1);
-    scene.refuses(|tx| tx.inputs[SECOND_ASSET].sequence = u64::MAX);
+    scene.refuses(|tx| tx.inputs[AT_OTS].sequence = 1);
+    scene.refuses(|tx| tx.inputs[SECOND_COIN].sequence = u64::MAX);
     // The shipped script once pinned these by rules of its own. The
     // engine's signing hash covers them.
     scene.refuses(|tx| tx.payload = vec![1]);
@@ -375,7 +375,7 @@ fn transaction_metadata_cannot_be_changed() {
 #[test]
 fn covenant_bindings_cannot_be_added_or_removed() {
     let scene = scene();
-    let lineages = [(AT_ACCOUNT, scene.account.id), (AT_OTS_CONTROLLER, scene.signer.id)];
+    let lineages = [(AT_ACCOUNT, scene.account.id), (AT_OTS, scene.signer.id)];
     // The payee output or the change made a second output of the account's
     // lineage or of the controller's. The covenant ID of every output is
     // signed, and zero was signed here.
@@ -394,10 +394,10 @@ fn covenant_bindings_cannot_be_added_or_removed() {
     // script it had. The controller signed an ID on that output, and the
     // input the output continued finds no successor. The account's first.
     let tx = scene.changed(|tx| tx.outputs[AT_ACCOUNT].covenant = None);
-    assert_rejected(&tx, &scene.entries, AT_OTS_CONTROLLER);
+    assert_rejected(&tx, &scene.entries, AT_OTS);
     assert_rejected(&tx, &scene.entries, AT_ACCOUNT);
     // Then the controller's own.
-    scene.refuses(|tx| tx.outputs[AT_OTS_CONTROLLER].covenant = None);
+    scene.refuses(|tx| tx.outputs[AT_OTS].covenant = None);
 }
 
 // The KOC key derivation, repeated here so that a test can craft proofs an
@@ -446,7 +446,7 @@ fn a_signature_needs_the_chains_next_key() {
     let scene = scene();
     let message = scene.raw.message();
     let refused = |signature: Signature| {
-        assert_rejected(&scene.raw.build(&scene.kit, &signature), &scene.raw.entries(), AT_OTS_CONTROLLER);
+        assert_rejected(&scene.raw.build(&scene.kit, &signature), &scene.raw.entries(), AT_OTS);
     };
     // A later key of the same chain, the chain's last key, and a key of
     // another chain. Each signs the very message the owner signed. The
@@ -464,7 +464,7 @@ fn a_signature_needs_the_chains_next_key() {
 fn an_altered_proof_or_salt_is_refused() {
     let scene = scene();
     let refused = |signature: Signature| {
-        assert_rejected(&scene.raw.build(&scene.kit, &signature), &scene.raw.entries(), AT_OTS_CONTROLLER);
+        assert_rejected(&scene.raw.build(&scene.kit, &signature), &scene.raw.entries(), AT_OTS);
     };
     // One bit of one chain value, in the first lane, a middle one and the last.
     for lane in [0, 31, 63] {
@@ -487,7 +487,7 @@ fn an_altered_proof_or_salt_is_refused() {
         let mut signature = scene.signature.clone();
         signature.proof.resize(length, 0);
         let tx = scene.raw.build(&scene.kit, &signature);
-        assert!(run(&tx, &scene.raw.entries(), AT_OTS_CONTROLLER).is_err(), "a proof of {length} bytes passed");
+        assert!(run(&tx, &scene.raw.entries(), AT_OTS).is_err(), "a proof of {length} bytes passed");
     }
 }
 
@@ -522,7 +522,7 @@ fn a_reground_salt_cannot_reuse_the_revealed_chain_values() {
         }
     }
     assert!(stuck > 0);
-    assert_rejected(&raw.build(&scene.kit, &Signature { salt, proof }), &raw.entries(), AT_OTS_CONTROLLER);
+    assert_rejected(&raw.build(&scene.kit, &Signature { salt, proof }), &raw.entries(), AT_OTS);
 
     // With the secret, the same salt does verify. The forgery failed for want
     // of those preimages and for no other reason.
@@ -546,8 +546,8 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
     raw.extras.push(coin.clone());
     raw.outputs.push(TransactionOutput::new(KAS - FEE, ordinary_script()));
     let tx = raw.build(&scene.kit, &scene.signature);
-    run(&tx, &raw.entries(), SECOND_ASSET + 1).unwrap();
-    assert_rejected(&tx, &raw.entries(), AT_OTS_CONTROLLER);
+    run(&tx, &raw.entries(), SECOND_COIN + 1).unwrap();
+    assert_rejected(&tx, &raw.entries(), AT_OTS);
     // The coin alone, all of it added to the fee.
     scene.refuses_layout(|raw| raw.extras.push(coin.clone()));
     // The output alone, paid out of the fee.
@@ -602,41 +602,41 @@ fn the_account_and_its_controller_stand_together() {
     let scene = scene();
     // The account and its controller in each other's place. Both refuse.
     // The account at input 1 asks for the controller it names at input 2,
-    // and finds an asset. The controller signed another order of the
-    // inputs, and its witness points at input 0 for the account, which
-    // now carries the controller itself.
-    let (tx, entries) = exchanged(&scene, AT_ACCOUNT, AT_OTS_CONTROLLER);
+    // and finds a coin. The controller signed another order of the inputs,
+    // and its witness points at input 0 for the account, which now carries
+    // the controller itself.
+    let (tx, entries) = exchanged(&scene, AT_ACCOUNT, AT_OTS);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
-    assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
+    assert_rejected(&tx, &entries, AT_OTS);
 
-    // The account behind the assets, as the last input. No input stands
+    // The account behind the coins, as the last input. No input stands
     // after it, and it refuses. The controller finds no account at input
     // 0, where its witness points.
-    let (tx, entries) = exchanged(&scene, AT_ACCOUNT, SECOND_ASSET);
-    assert_rejected(&tx, &entries, SECOND_ASSET);
-    assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
+    let (tx, entries) = exchanged(&scene, AT_ACCOUNT, SECOND_COIN);
+    assert_rejected(&tx, &entries, SECOND_COIN);
+    assert_rejected(&tx, &entries, AT_OTS);
 
-    // The controller behind an asset. The account looks for the controller
-    // it names right after it and finds the asset. The controller signed
+    // The controller behind a coin. The account looks for the controller it
+    // names right after it and finds the coin. The controller signed
     // another order.
-    let (tx, entries) = exchanged(&scene, AT_OTS_CONTROLLER, FIRST_ASSET);
+    let (tx, entries) = exchanged(&scene, AT_OTS, FIRST_COIN);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
-    assert_rejected(&tx, &entries, FIRST_ASSET);
+    assert_rejected(&tx, &entries, FIRST_COIN);
     // The owner's key signs that order. The controller still refuses, and
     // not for where it stands: its script lets it stand at any input. It
     // asks for its successor at the output with the same index, and the
     // successor is still output 1.
-    let signed = signed_as_it_stands(&scene, &tx, &entries, FIRST_ASSET);
-    assert_rejected(&signed, &entries, FIRST_ASSET);
+    let signed = signed_as_it_stands(&scene, &tx, &entries, FIRST_COIN);
+    assert_rejected(&signed, &entries, FIRST_COIN);
     // With the successor moved behind the payee as well, and that signed,
     // the controller is content at input 2. What refuses now is the
     // account alone. It asks for the controller it names right after it,
     // and that rule is what keeps the two side by side.
     let mut moved = tx.clone();
-    moved.outputs.swap(AT_OTS_CONTROLLER, PAYEE);
+    moved.outputs.swap(AT_OTS, PAYEE);
     moved.finalize();
-    let moved = signed_as_it_stands(&scene, &moved, &entries, FIRST_ASSET);
-    // The asset at input 1, the controller at input 2 and the other asset.
+    let moved = signed_as_it_stands(&scene, &moved, &entries, FIRST_COIN);
+    // The coin at input 1, the controller at input 2 and the other coin.
     for index in 1..entries.len() {
         run(&moved, &entries, index).unwrap();
     }
@@ -645,8 +645,8 @@ fn the_account_and_its_controller_stand_together() {
     // The same signing of the transaction as the owner built it gives the
     // owner's signature back.
     assert_eq!(
-        signed_as_it_stands(&scene, &scene.tx, &scene.entries, AT_OTS_CONTROLLER).inputs[AT_OTS_CONTROLLER].signature_script,
-        scene.tx.inputs[AT_OTS_CONTROLLER].signature_script
+        signed_as_it_stands(&scene, &scene.tx, &scene.entries, AT_OTS).inputs[AT_OTS].signature_script,
+        scene.tx.inputs[AT_OTS].signature_script
     );
 }
 
@@ -655,13 +655,13 @@ fn the_controllers_successor_stands_at_its_own_index() {
     let scene = scene();
     // The controller's successor behind the payee or the change. It still
     // names input 1 as the input that admits it.
-    scene.refuses(|tx| tx.outputs.swap(AT_OTS_CONTROLLER, PAYEE));
-    scene.refuses(|tx| tx.outputs.swap(AT_OTS_CONTROLLER, CHANGE));
+    scene.refuses(|tx| tx.outputs.swap(AT_OTS, PAYEE));
+    scene.refuses(|tx| tx.outputs.swap(AT_OTS, CHANGE));
     // The owner's key signs that order. The controller still refuses: its
     // successor stands at the output with the index the controller is
     // spent at, which is 1 here. So what is signed as output 1 is always
     // the controller's next state.
-    scene.refuses_even_signed(|raw| raw.outputs.swap(AT_OTS_CONTROLLER, PAYEE));
+    scene.refuses_even_signed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
 }
 
 #[test]
@@ -670,7 +670,7 @@ fn the_account_cannot_be_left_out() {
     // Without the account the controller is input 0 and its successor
     // output 0. Its script allows that place. It refuses because of what
     // was signed: another account, and a transaction that began with
-    // another input. No asset follows a controller.
+    // another input. No coin follows a controller.
     let mut tx = scene.tx.clone();
     tx.inputs.remove(AT_ACCOUNT);
     tx.outputs.remove(AT_ACCOUNT);
@@ -681,7 +681,7 @@ fn the_account_cannot_be_left_out() {
     }
     tx.finalize();
     let entries = scene.entries[1..].to_vec();
-    // The controller and the two assets.
+    // The controller and the two coins.
     assert_eq!(entries.len(), 3);
     for index in 0..entries.len() {
         assert_rejected(&tx, &entries, index);
@@ -692,7 +692,7 @@ fn the_account_cannot_be_left_out() {
     // the account ID does, because the controller is what input 0
     // carries. Then the controller passes. Its script has no rule that
     // keeps it from input 0. It moves nothing of
-    // the account that way: the assets still refuse, because no input
+    // the account that way: the coins still refuse, because no input
     // carries their account's ID.
     let tx = signed_as_it_stands(&scene, &tx, &entries, 0);
     run(&tx, &entries, 0).unwrap();
@@ -700,11 +700,11 @@ fn the_account_cannot_be_left_out() {
         assert_rejected(&tx, &entries, index);
     }
 
-    // With an ordinary coin for the fee in place of the assets, every
-    // input passes. That is a whole transaction with no account in it.
-    // It moves nothing of any account and uses up a key of the chain.
+    // With an ordinary coin for the fee in place of the coins, every input
+    // passes. That is a whole transaction with no account in it. It moves
+    // nothing of any account and uses up a key of the chain.
     let inputs = [Extra { coin: scene.signer.coin.clone(), unlock: vec![] }, Extra::ordinary(ordinary_coin(0xe7, KAS))];
-    let moved_on = OtsController::script(&scene.kit, &OtsState { guard: scene.raw.previous }).unwrap();
+    let moved_on = Ots::script(&scene.kit, &OtsState { guard: scene.raw.previous }).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(scene.signer.coin.utxo.amount, moved_on, Some(CovenantBinding::new(0, scene.signer.id))),
         TransactionOutput::new(KAS - FEE, ordinary_script()),
@@ -724,8 +724,8 @@ fn with_front(scene: &Scene, front: Extra, first: TransactionOutput, signature: 
     let mut outputs = scene.raw.outputs.clone();
     outputs[AT_ACCOUNT] = first;
     let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
-    let m = sighash(&tx, &entries, AT_OTS_CONTROLLER);
-    put_witness(&scene.kit, &mut tx, AT_OTS_CONTROLLER, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, signature, m);
+    let m = sighash(&tx, &entries, AT_OTS);
+    put_witness(&scene.kit, &mut tx, AT_OTS, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, signature, m);
     (tx, entries)
 }
 
@@ -737,10 +737,10 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
 
     // With the owner's signature for the real spend.
     let (tx, entries) = with_front(&scene, Extra::ordinary(coin.clone()), first.clone(), &scene.signature);
-    assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
-    // The assets refuse as well: no input carries their account's ID.
-    assert_rejected(&tx, &entries, FIRST_ASSET);
-    assert_rejected(&tx, &entries, SECOND_ASSET);
+    assert_rejected(&tx, &entries, AT_OTS);
+    // The coins refuse as well: no input carries their account's ID.
+    assert_rejected(&tx, &entries, FIRST_COIN);
+    assert_rejected(&tx, &entries, SECOND_COIN);
 
     // The owner's key signs this very layout, as the script reads it: the
     // coin's outpoint as input 0 and zero where the account ID stands. The
@@ -750,13 +750,13 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
     read.outputs[AT_ACCOUNT] = first.clone();
     let signature = scene.chain.key(0).sign_v2(&read.message());
     let (tx, entries) = with_front(&scene, Extra::ordinary(coin), first, &signature);
-    assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
-    assert_rejected(&tx, &entries, FIRST_ASSET);
-    assert_rejected(&tx, &entries, SECOND_ASSET);
+    assert_rejected(&tx, &entries, AT_OTS);
+    assert_rejected(&tx, &entries, FIRST_COIN);
+    assert_rejected(&tx, &entries, SECOND_COIN);
 }
 
 #[test]
-fn an_asset_follows_only_its_own_account_even_when_the_owner_signs() {
+fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs() {
     let scene = scene();
     let kit = &scene.kit;
     // A second account that names the same controller. Nothing in a script
@@ -772,21 +772,22 @@ fn an_asset_follows_only_its_own_account_even_when_the_owner_signs() {
     // The owner's signature for the first account's spend, with the second
     // account in front. The controller did not sign that.
     let (tx, entries) = with_front(&scene, front.clone(), first.clone(), &scene.signature);
-    assert_rejected(&tx, &entries, AT_OTS_CONTROLLER);
+    assert_rejected(&tx, &entries, AT_OTS);
 
     // The owner's key signs it. The controller verifies a signature and
-    // knows nothing of assets, so it passes. So does the second account,
-    // which sees the controller it names right after it. The first account's
-    // assets do not: their account is not in the transaction.
+    // knows nothing of the account's address, so it passes. So does the
+    // second account, which sees the controller it names right after it.
+    // The first account's coins do not: their account is not in the
+    // transaction.
     let mut read = scene.raw.clone();
     read.account = second.clone();
     read.outputs[AT_ACCOUNT] = first.clone();
     let signature = scene.chain.key(0).sign_v2(&read.message());
     let (tx, entries) = with_front(&scene, front, first, &signature);
     run(&tx, &entries, AT_ACCOUNT).unwrap();
-    run(&tx, &entries, AT_OTS_CONTROLLER).unwrap();
-    assert_rejected(&tx, &entries, FIRST_ASSET);
-    assert_rejected(&tx, &entries, SECOND_ASSET);
+    run(&tx, &entries, AT_OTS).unwrap();
+    assert_rejected(&tx, &entries, FIRST_COIN);
+    assert_rejected(&tx, &entries, SECOND_COIN);
 }
 
 #[test]
@@ -798,7 +799,7 @@ fn fields_outside_the_message_are_documented_not_protected() {
     // on its own.
     let scene = scene();
     let mut tx = scene.tx.clone();
-    for index in [AT_ACCOUNT, AT_OTS_CONTROLLER] {
+    for index in [AT_ACCOUNT, AT_OTS] {
         let input = tx.inputs[index].clone();
         tx.inputs[index] =
             TransactionInput::new_with_compute_budget(input.previous_outpoint, input.signature_script, input.sequence, 500);
@@ -828,16 +829,9 @@ fn redirected(scene: &Scene) -> Transaction {
 /// length. A witness is only pushes, and the engine reads it as written.
 fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Transaction {
     const PLACEHOLDER: [u8; 64] = [0x5a; 64];
-    let encoded = OtsController::unlock_with_helper(
-        &scene.kit,
-        &scene.signer.state,
-        AT_ACCOUNT,
-        scene.raw.previous,
-        &scene.signature,
-        m,
-        &PLACEHOLDER,
-    )
-    .unwrap();
+    let encoded =
+        Ots::unlock_with_helper(&scene.kit, &scene.signer.state, AT_ACCOUNT, scene.raw.previous, &scene.signature, m, &PLACEHOLDER)
+            .unwrap();
     let pushed = [&[64u8][..], &PLACEHOLDER].concat();
     let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
     assert_eq!(at.len(), 1, "the placeholder is pushed once");
@@ -847,7 +841,7 @@ fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Trans
     let push = if helper.is_empty() { vec![0] } else { [&[helper.len() as u8][..], helper].concat() };
     let witness = [&encoded[..at[0]], &push, &encoded[at[0] + pushed.len()..]].concat();
     let mut tx = tx.clone();
-    tx.inputs[AT_OTS_CONTROLLER].signature_script = witness;
+    tx.inputs[AT_OTS].signature_script = witness;
     tx.finalize();
     tx
 }
@@ -862,20 +856,16 @@ fn schnorr(secret: &Word, digest: Word) -> [u8; 64] {
 fn a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_the_engine() {
     let scene = scene();
     let tx = redirected(&scene);
-    assert_ne!(sighash(&tx, &scene.entries, AT_OTS_CONTROLLER), scene.raw.sighash());
-    assert_rejected_only_at(&tx, &scene.entries, AT_OTS_CONTROLLER);
+    assert_ne!(sighash(&tx, &scene.entries, AT_OTS), scene.raw.sighash());
+    assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
 }
 
 #[test]
 fn a_fresh_helper_signature_with_the_signed_m_is_refused() {
     let scene = scene();
     let tx = redirected(&scene);
-    let new = sighash(&tx, &scene.entries, AT_OTS_CONTROLLER);
-    assert_rejected_only_at(
-        &with_helper(&scene, &tx, scene.raw.sighash(), &helper_signature(&new)),
-        &scene.entries,
-        AT_OTS_CONTROLLER,
-    );
+    let new = sighash(&tx, &scene.entries, AT_OTS);
+    assert_rejected_only_at(&with_helper(&scene, &tx, scene.raw.sighash(), &helper_signature(&new)), &scene.entries, AT_OTS);
 }
 
 #[test]
@@ -885,8 +875,8 @@ fn a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_si
     // signature.
     let scene = scene();
     let tx = redirected(&scene);
-    let new = sighash(&tx, &scene.entries, AT_OTS_CONTROLLER);
-    assert_rejected_only_at(&with_helper(&scene, &tx, new, &helper_signature(&new)), &scene.entries, AT_OTS_CONTROLLER);
+    let new = sighash(&tx, &scene.entries, AT_OTS);
+    assert_rejected_only_at(&with_helper(&scene, &tx, new, &helper_signature(&new)), &scene.entries, AT_OTS);
 }
 
 #[test]
@@ -896,7 +886,7 @@ fn a_helper_signature_by_another_key_is_refused() {
     let mut other = [0; 32];
     other[31] = 2;
     let tx = with_helper(&scene, &scene.tx, m, &schnorr(&other, m));
-    assert_rejected_only_at(&tx, &scene.entries, AT_OTS_CONTROLLER);
+    assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
 }
 
 #[test]
@@ -911,9 +901,9 @@ fn a_helper_signature_of_another_length_is_refused() {
     let longer = [&helper[..], &[0]].concat();
     for wrong in [&helper[..63], &longer[..], &[][..]] {
         let tx = with_helper(&scene, &scene.tx, m, wrong);
-        let result = run(&tx, &scene.entries, AT_OTS_CONTROLLER);
+        let result = run(&tx, &scene.entries, AT_OTS);
         assert!(matches!(result, Err(TxScriptError::VerifyError)), "{} bytes: {result:?}", wrong.len());
-        assert_rejected_only_at(&tx, &scene.entries, AT_OTS_CONTROLLER);
+        assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
     }
     // The same splice with the right helper passes, so the splice is not
     // what is refused.
@@ -928,46 +918,37 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     // checks the helper against the hash under "all".
     let scene = scene();
     let reused = SigHashReusedValuesUnsync::new();
-    let none = calc_schnorr_signature_hash(
-        &PopulatedTransaction::new(&scene.tx, scene.entries.clone()),
-        AT_OTS_CONTROLLER,
-        SIG_HASH_NONE,
-        &reused,
-    )
-    .as_bytes();
-    let all = calc_schnorr_signature_hash(
-        &PopulatedTransaction::new(&scene.tx, scene.entries.clone()),
-        AT_OTS_CONTROLLER,
-        SIG_HASH_ALL,
-        &reused,
-    )
-    .as_bytes();
+    let none =
+        calc_schnorr_signature_hash(&PopulatedTransaction::new(&scene.tx, scene.entries.clone()), AT_OTS, SIG_HASH_NONE, &reused)
+            .as_bytes();
+    let all = calc_schnorr_signature_hash(&PopulatedTransaction::new(&scene.tx, scene.entries.clone()), AT_OTS, SIG_HASH_ALL, &reused)
+        .as_bytes();
     assert_eq!(all, scene.raw.sighash());
     assert_ne!(none, all);
     let helper = helper_signature(&none);
-    assert_rejected_only_at(&with_helper(&scene, &scene.tx, none, &helper), &scene.entries, AT_OTS_CONTROLLER);
+    assert_rejected_only_at(&with_helper(&scene, &scene.tx, none, &helper), &scene.entries, AT_OTS);
     // A type byte of the witness's own makes the helper 65 bytes, and the
     // script refuses an argument of that length on entry.
     let typed = [&helper[..], &[SIG_HASH_NONE.to_u8()]].concat();
     let tx = with_helper(&scene, &scene.tx, none, &typed);
-    assert!(matches!(run(&tx, &scene.entries, AT_OTS_CONTROLLER), Err(TxScriptError::VerifyError)));
-    assert_rejected_only_at(&tx, &scene.entries, AT_OTS_CONTROLLER);
+    assert!(matches!(run(&tx, &scene.entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
 }
 
 #[test]
 fn the_hash_leaves_out_the_amounts_of_the_other_inputs() {
     // The engine's signing hash covers the amount of the input it is made
-    // for and of no other. A wallet told a wrong amount for an asset
-    // computes the same `m`, and the owner's signature passes. Every
-    // output is signed, so what a wrong amount changes is the fee the
-    // owner thinks the transaction pays.
+    // for and of no other. A wallet told a wrong amount for a coin computes
+    // the same `m`, and the owner's signature passes. Every output is
+    // signed, so what a wrong amount changes is the fee the owner thinks
+    // the transaction pays.
     let scene = scene();
     let mut told = scene.entries.clone();
-    told[FIRST_ASSET].amount += KAS;
-    assert_eq!(sighash(&scene.tx, &told, AT_OTS_CONTROLLER), scene.raw.sighash());
+    told[FIRST_COIN].amount += KAS;
+    assert_eq!(sighash(&scene.tx, &told, AT_OTS), scene.raw.sighash());
     assert_accepted(&scene.tx, &scene.entries);
     // The controller's own amount is covered.
     let mut own = scene.entries.clone();
-    own[AT_OTS_CONTROLLER].amount += KAS;
-    assert_ne!(sighash(&scene.tx, &own, AT_OTS_CONTROLLER), scene.raw.sighash());
+    own[AT_OTS].amount += KAS;
+    assert_ne!(sighash(&scene.tx, &own, AT_OTS), scene.raw.sighash());
 }

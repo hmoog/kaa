@@ -4,7 +4,7 @@
 // so anyone can spend an account that names one, and everything the account
 // holds. The framework's own tests use it for exactly that reason. Whatever
 // still holds with an open controller is enforced by the account and the
-// asset alone. Whatever does not is a type's job.
+// address alone. Whatever does not is a type's job.
 //
 // It keeps the one rule a type needs for the controller's ID to keep
 // meaning one output: every spend emits exactly one successor of the same

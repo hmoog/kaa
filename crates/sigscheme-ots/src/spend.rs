@@ -1,5 +1,5 @@
 //! One transaction of an account, signed by a one-time-signature
-//! controller: a payment, or whatever else the controllers between the
+//! sigscheme: a payment, or whatever else the controllers between the
 //! account and this one let its key do.
 //!
 //! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
@@ -7,22 +7,22 @@
 //! its witness, and what it refuses beyond the builder's checks.
 
 use argent_runtime::{ArgValue, args};
-use kaa_account::{Endpoint, Kit, Result, SigningHash, Word, kcc20::Transfer};
+use kaa_account::{Kit, Result, SigScheme, SigningHash, Word, kcc20::Transfer};
 use kaspa_ots_chain::ots::Signature;
 
 use crate::{
     message::{SpendMessage, helper_signature},
-    scripts::OtsController,
+    scripts::Ots,
 };
 
-/// One spend of an account that a one-time-signature controller signs:
-/// kaa-account's builder with this controller as the endpoint. `next` is
+/// One spend of an account that a one-time-signature sigscheme signs:
+/// kaa-account's builder with this controller as the sigscheme. `next` is
 /// the guard the controller holds afterwards: the commitment to the key
 /// that signs next, or the head of a fresh chain when this signature uses
 /// a chain's last key. The wallet chooses it.
-pub type Spend = kaa_account::Spend<OtsController>;
+pub type Spend = kaa_account::Spend<Ots>;
 
-impl Endpoint for OtsController {
+impl SigScheme for Ots {
     type Message = SpendMessage;
     type Signature = Signature;
     const ENTRY: &'static str = "authorize";

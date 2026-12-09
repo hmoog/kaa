@@ -1,4 +1,4 @@
-//! The account and the asset: scripts, witnesses and transaction parts.
+//! The account and its address: scripts, witnesses and transaction parts.
 //!
 //! Nothing here talks to a node. Callers supply outpoints and UTXO entries
 //! they have verified on their intended network.
@@ -22,15 +22,15 @@ use crate::{
     Result, Word,
     genesis::verify_singleton_genesis,
     kcc20::Token,
-    spend::{Endpoint, Spend},
+    spend::{SigScheme, Spend},
     vm::commit_storage_mass,
 };
 
 /// The account actor. Its app is the primary one of every kit.
 pub const ACCOUNT: &str = "Account";
-/// The asset actor, qualified by its app.
-pub const ASSET: &str = "kaa_asset::Asset";
-const ASSET_CONTRACT: &str = "Asset";
+/// The address actor, qualified by its app.
+pub const ADDRESS: &str = "kaa_address::Address";
+const ADDRESS_CONTRACT: &str = "Address";
 
 /// Where [`Account::begin`] puts the account, the controller it names and
 /// the account's successor. The account's script enforces less: the
@@ -43,14 +43,14 @@ pub const CONTROLLER_INPUT: usize = ACCOUNT_INPUT + 1;
 pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
 
 /// Every contract source, relative to `contracts/`.
-pub const SOURCES: [&str; 2] = ["account.ag", "asset.ag"];
+pub const SOURCES: [&str; 2] = ["account.ag", "address.ag"];
 
 /// The two scripts of the framework, each compiled as an app of its own.
 /// No account type is compiled with them, so writing or replacing a type
 /// changes neither.
 pub struct Framework {
     pub account: Artifact,
-    pub asset: Artifact,
+    pub address: Artifact,
 }
 
 impl Framework {
@@ -65,7 +65,7 @@ impl Framework {
     pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self {
             account: argent::build_file(sources.join("account.ag"), out.join("account"))?,
-            asset: argent::build_file(sources.join("asset.ag"), out.join("asset"))?,
+            address: argent::build_file(sources.join("address.ag"), out.join("address"))?,
         })
     }
 
@@ -91,8 +91,8 @@ impl Framework {
     /// KCC-20 programs. A token program is somebody else's app: nothing of
     /// the framework is compiled with it.
     pub fn kit_holding<'a>(&'a self, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
-        let mut bundle = ArtifactBundle::new(&self.account)?.with_artifact(&self.asset)?;
-        let mut apps = vec![&self.account, &self.asset];
+        let mut bundle = ArtifactBundle::new(&self.account)?.with_artifact(&self.address)?;
+        let mut apps = vec![&self.account, &self.address];
         for artifact in others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)) {
             bundle = bundle.with_artifact(artifact)?;
             apps.push(artifact);
@@ -102,7 +102,7 @@ impl Framework {
 
     /// Compiled size of each script with placeholder state, by name.
     pub fn script_bytes(&self) -> Vec<(String, usize)> {
-        [&self.account, &self.asset]
+        [&self.account, &self.address]
             .into_iter()
             .flat_map(|artifact| artifact.sil_abi.contracts.iter())
             .map(|(name, contract)| (name.clone(), contract.compiled.bytecode.len()))
@@ -111,15 +111,15 @@ impl Framework {
 }
 
 /// A transaction builder over the framework and the apps it was given:
-/// account types, steps, endpoints and token programs. Every library of
+/// account types, policies, sigschemes and token programs. Every library of
 /// this workspace takes the same kit. It derives the script of an output
 /// of any of its apps ([`Kit::actor_script`]), the witness that spends one
 /// ([`Kit::unlock`]) and the opening of a new lineage ([`Kit::launch`]).
 /// The types of each library call these with their own actor and state:
 /// see [`crate::Controller`].
 ///
-/// The asset belongs to no type. Its script, address, witness and input
-/// depend on an account ID alone, and are here.
+/// The account's address belongs to no type. Its script, witness and the
+/// inputs it releases depend on an account ID alone, and are here.
 pub struct Kit<'a> {
     builder: TxBuilder<'a>,
     framework: &'a Framework,
@@ -242,52 +242,52 @@ impl Output {
     }
 }
 
-/// A controller on the path from the account to the endpoint that
-/// decides: the account names it, or the step before it does, and it names
-/// what follows. An endpoint is a controller that names nobody, such as
-/// one that checks a signature.
+/// A controller on the path from the account to the sigscheme that decides:
+/// the account names it, or the policy before it does, and it names what
+/// follows. A sigscheme is a controller that checks a signature and names
+/// no other controller.
 ///
-/// A step checks no signature. It asks for the output it names among the
+/// A policy checks no signature. It asks for the output it names among the
 /// inputs. So the script that spends it is complete before anything is
-/// signed, and the library of an endpoint can lay a step into the
-/// transaction it signs without knowing the step's type. Whoever writes
-/// that type makes the step.
+/// signed, and the library of a sigscheme can lay a policy into the
+/// transaction it signs without knowing the policy's type. Whoever writes
+/// that type makes the policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Step {
-    /// Its covenant ID: what the account or the step before it names.
+pub struct Policy {
+    /// Its covenant ID: what the account or the policy before it names.
     pub id: Hash,
     pub coin: Coin,
     /// The complete signature script that spends it.
     pub unlock: Vec<u8>,
     /// The script of its successor. The successor stands at the output
-    /// with the index the step is spent at, and keeps the step's value.
+    /// with the index the policy is spent at, and keeps the policy's value.
     pub script: ScriptPublicKey,
-    /// Whether the step's script asks that the input right before it come
+    /// Whether the policy's script asks that the input right before it come
     /// back as it was: that the output with that index hold the script of
-    /// that input. The spend path of a recoverable controller asks it, so
-    /// that the account it serves, which stands there, stays. At input 0
-    /// the script asks nothing. A library that lays the step in refuses a
-    /// layout that breaks it: see [`Step::check_laid_in`].
+    /// that input. The spend path of a recoverable policy asks it, so that
+    /// the account it serves, which stands there, stays. At input 0 the
+    /// script asks nothing. A library that lays the policy in refuses a
+    /// layout that breaks it: see [`Policy::check_laid_in`].
     #[serde(default)]
     pub holds_input_before: bool,
-    /// The controller the step's script asks for among the inputs, as the
-    /// step's library knows it: the next step on the way to the
+    /// The controller the policy's script asks for among the inputs, as the
+    /// policy's library knows it: the next policy on the way to the
     /// controller that signs, or that controller. `None` if its library
-    /// does not say. A spend refuses a step that asks for a controller the
-    /// spend does not hold, and a step on no account's way.
+    /// does not say. A spend refuses a policy that asks for a controller
+    /// the spend does not hold, and a policy on no account's way.
     #[serde(default)]
     pub asks_for: Option<Hash>,
-    /// The covenant IDs the step's successor names, as the step's library
-    /// knows them. A spend refuses a step that comes back changed and
-    /// names an account of the spend.
+    /// The covenant IDs the policy's successor names, as the policy's
+    /// library knows them. A spend refuses a policy that comes back changed
+    /// and names an account of the spend.
     #[serde(default)]
     pub names: Vec<Hash>,
 }
 
-impl Step {
-    /// The successor as the output at `index`, the index the step is spent
-    /// at, as an endpoint that signs outputs commits to it.
+impl Policy {
+    /// The successor as the output at `index`, the index the policy is
+    /// spent at, as a sigscheme that signs outputs commits to it.
     pub fn created(&self, index: usize) -> Output {
         Output {
             value: self.coin.utxo.amount,
@@ -296,40 +296,40 @@ impl Step {
         }
     }
 
-    /// Whether the step comes back under another script than it has: its
-    /// state changes. A step that comes back as it was leaves its
+    /// Whether the policy comes back under another script than it has: its
+    /// state changes. A policy that comes back as it was leaves its
     /// controller exactly as the transaction found it. One that changes
     /// does something lasting to a controller, and whoever signs should
-    /// be told so: this is all the library of an endpoint can read off a
-    /// step of a type it does not know.
+    /// be told so: this is all the library of a sigscheme can read off a
+    /// policy of a type it does not know.
     pub fn changed(&self) -> bool {
         self.script != self.coin.utxo.script_public_key
     }
 
-    /// The step's output after a transaction that spent it at input
+    /// The policy's output after a transaction that spent it at input
     /// `index`.
     pub fn successor(&self, tx: &Transaction, index: usize) -> Result<Coin> {
-        Coin::continued(tx, index, self.id, "step")
+        Coin::continued(tx, index, self.id, "policy")
     }
 
-    /// Whether `tx`, which spends `entries` in input order, lays the step
-    /// in at input `index` as its script asks: the step is that input,
-    /// its successor stands at the output of the same index, and a step
+    /// Whether `tx`, which spends `entries` in input order, lays the policy
+    /// in at input `index` as its script asks: the policy is that input,
+    /// its successor stands at the output of the same index, and a policy
     /// that holds the input before it stands at input 0 or behind an
     /// input whose output holds the script it had.
     pub fn check_laid_in(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
         check_entries(tx, entries)?;
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
-            return Err(format!("input {index} is not the step laid in there").into());
+            return Err(format!("input {index} is not the policy laid in there").into());
         }
         if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, self.id)) {
-            return Err(format!("output {index} is not the successor of the step spent at input {index}").into());
+            return Err(format!("output {index} is not the successor of the policy spent at input {index}").into());
         }
         if self.holds_input_before && index > 0 {
             let kept = tx.outputs.get(index - 1).map(|output| &output.script_public_key);
             if kept != Some(&entries[index - 1].script_public_key) {
                 return Err(format!(
-                    "the step at input {index} holds the input before it, and that input does not come back with its script"
+                    "the policy at input {index} holds the input before it, and that input does not come back with its script"
                 )
                 .into());
             }
@@ -416,17 +416,17 @@ impl Kit<'_> {
     ///
     /// Refused for zero: no account has that ID, and a coin paid there is
     /// released by nothing.
-    pub fn asset_script(&self, account_id: Hash) -> Result<ScriptPublicKey> {
+    pub fn address_script(&self, account_id: Hash) -> Result<ScriptPublicKey> {
         if account_id == Hash::default() {
-            return Err("an asset needs a nonzero account ID".into());
+            return Err("an address needs a nonzero account ID".into());
         }
-        self.actor_script(ASSET, state! { account_id: account_id.as_bytes() })
+        self.actor_script(ADDRESS, state! { account_id: account_id.as_bytes() })
     }
 
     /// The script hash inside the account's receive address: what a KCC-2
     /// `p2sh/v1` authority value holds for it.
     pub fn address_commitment(&self, account_id: Hash) -> Result<Word> {
-        let script = self.asset_script(account_id)?;
+        let script = self.address_script(account_id)?;
         let program = script.script();
         // Version 0, then: OP_BLAKE2B, push 32 bytes, the hash, OP_EQUAL.
         if script.version() != 0 || program.len() != 35 || program[..2] != [0xaa, 0x20] || program[34] != 0x87 {
@@ -435,44 +435,48 @@ impl Kit<'_> {
         Ok(program[2..34].try_into()?)
     }
 
-    /// The account's receive address: the address of [`Kit::asset_script`].
-    /// It depends on the account ID and on nothing else. This is the
-    /// account ID in the form a KAS output can carry: the script behind
-    /// it has one rule, that the account is among the inputs. The address
-    /// is a hash, so the ID cannot be read back from it.
-    pub fn asset_address(&self, account_id: Hash, prefix: Prefix) -> Result<Address> {
-        Ok(extract_script_pub_key_address(&self.asset_script(account_id)?, prefix)?)
+    /// The account's receive address: the address of
+    /// [`Kit::address_script`]. It depends on the account ID and on nothing
+    /// else. This is the account ID in the form a KAS output can carry: the
+    /// script behind it has one rule, that the account is among the inputs.
+    /// The address is a hash, so the ID cannot be read back from it.
+    pub fn receive_address(&self, account_id: Hash, prefix: Prefix) -> Result<Address> {
+        Ok(extract_script_pub_key_address(&self.address_script(account_id)?, prefix)?)
     }
 
-    /// The signature script that spends an asset of `account_id`. It holds
-    /// no secret: the asset script only looks for the account.
+    /// The signature script that spends a coin at the address of
+    /// `account_id`. It holds no secret: the address script only looks for
+    /// the account.
     ///
-    /// The asset is plain P2SH, so an Argent actor input (which requires a
-    /// covenant ID at this compiler revision) cannot spend it. This is the
-    /// compiler's own entry witness followed by the redeem script.
-    pub fn asset_unlock(&self, account_id: Hash) -> Result<Vec<u8>> {
-        let abi = &self.framework.asset.sil_abi;
-        let contract = abi.contracts.get(ASSET_CONTRACT).ok_or("missing Asset contract")?;
-        let entry = contract.entry("spend").ok_or("missing Asset.spend entry")?;
+    /// The address script is plain P2SH, so an Argent actor input (which
+    /// requires a covenant ID at this compiler revision) cannot spend it.
+    /// This is the compiler's own entry witness followed by the redeem
+    /// script.
+    pub fn address_unlock(&self, account_id: Hash) -> Result<Vec<u8>> {
+        let abi = &self.framework.address.sil_abi;
+        let contract = abi.contracts.get(ADDRESS_CONTRACT).ok_or("missing Address contract")?;
+        let entry = contract.entry("spend").ok_or("missing Address.spend entry")?;
         let redeem = materialize_redeem_script(abi, contract, &state! { account_id: account_id.as_bytes() })?;
-        let args = encode_entry_sig_script(abi, ASSET_CONTRACT, contract, "spend", entry, &[])?;
+        let args = encode_entry_sig_script(abi, ADDRESS_CONTRACT, contract, "spend", entry, &[])?;
         Ok(pay_to_script_hash_signature_script_with_flags(redeem, args, covenant_engine_flags())?)
     }
 
-    /// Whether every coin is an unbound KAS asset of `account_id`.
-    pub fn check_assets(&self, account_id: Hash, assets: &[Coin]) -> Result<()> {
-        let script = self.asset_script(account_id)?;
-        for asset in assets {
-            if asset.utxo.covenant_id.is_some() || asset.utxo.script_public_key != script {
-                return Err(format!("input {} is not an unbound asset of this account", asset.outpoint).into());
+    /// Whether every coin is an unbound KAS coin at the address of
+    /// `account_id`.
+    pub fn check_coins(&self, account_id: Hash, coins: &[Coin]) -> Result<()> {
+        let script = self.address_script(account_id)?;
+        for coin in coins {
+            if coin.utxo.covenant_id.is_some() || coin.utxo.script_public_key != script {
+                return Err(format!("input {} is not an unbound coin at this account's address", coin.outpoint).into());
             }
         }
         Ok(())
     }
 
-    /// Append an asset of `account_id` as the next input, with sequence zero.
-    pub fn asset_input<'a>(&self, context: TxContext<'a>, account_id: Hash, asset: &Coin) -> Result<TxContext<'a>> {
-        Ok(context.input(asset.outpoint, asset.utxo.clone(), self.asset_unlock(account_id)?, 0))
+    /// Append a coin at the address of `account_id` as the next input, with
+    /// sequence zero.
+    pub fn address_input<'a>(&self, context: TxContext<'a>, account_id: Hash, coin: &Coin) -> Result<TxContext<'a>> {
+        Ok(context.input(coin.outpoint, coin.utxo.clone(), self.address_unlock(account_id)?, 0))
     }
 
     /// Fund one new output of `actor` holding `state`: the first output of
@@ -567,7 +571,7 @@ impl Account {
 
     /// Whether the account stands at input `index` of `tx`. A controller
     /// whose witness says where its account stands, as the
-    /// one-time-signature controller's does, needs this to hold.
+    /// one-time-signature sigscheme's does, needs this to hold.
     pub fn check_input(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!("the witness points at input {index}, and the account it acts for is not there").into());
@@ -684,7 +688,7 @@ impl Account {
     /// Start a spend of this account that `signer` signs and leaves
     /// holding `next`: the builder [`Spend`]. With nothing more it pays
     /// nothing and changes nothing but the signer.
-    pub fn spend<E: Endpoint>(&self, signer: E, next: E::State) -> Spend<E> {
+    pub fn spend<S: SigScheme>(&self, signer: S, next: S::State) -> Spend<S> {
         Spend::new(self.clone(), signer, next)
     }
 }

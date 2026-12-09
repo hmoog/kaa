@@ -1,15 +1,15 @@
 //! KCC-20 tokens held by an account that names a masked Schnorr
-//! controller directly.
+//! sigscheme directly.
 //!
 //! The token is the KCC-20 reference implementation's program, compiled
 //! here and taken only because the result is the published program byte
 //! for byte. The spend builder this library shares with the
-//! one-time-signature library lays the token inputs after the assets and
-//! the token outputs after the other outputs, and the controller's one
+//! one-time-signature library lays the token inputs after the coins and the
+//! token outputs after the other outputs, and the controller's one
 //! signature covers them like every other input and output.
-//! `crates/sigscheme-ots/tests/tokens.rs` tries the ways around that signature.
-//! This file shows that the masked Schnorr library builds the same
-//! spends.
+//! `crates/sigscheme-ots/tests/tokens.rs` tries the ways around that
+//! signature. This file shows that the masked Schnorr library builds the
+//! same spends.
 //!
 //! Every transaction runs in Rusty Kaspa's script engine, the token's own
 //! script included. Nothing is submitted anywhere. Every key is a public
@@ -146,9 +146,9 @@ impl Minter {
 #[test]
 fn one_signature_moves_kas_and_tokens() {
     // Shows: tokens minted to the account, one lot at its address and one
-    // by its covenant ID, move in one spend the masked Schnorr controller
+    // by its covenant ID, move in one spend the masked Schnorr sigscheme
     // signs, beside a payment in KAS. The account, the controller, the
-    // asset and the two token inputs; the two successors, the payee, the
+    // coin and the two token inputs; the two successors, the payee, the
     // change and two token outputs, which the first token input admits to
     // the token's lineage. Every input passes, the token's own included.
     // What the account kept moves again in the next spend, signed by the
@@ -156,7 +156,7 @@ fn one_signature_moves_kas_and_tokens() {
     let kit = token_kit();
     let controller = open_controller(&kit, 0x81, Key(0x81));
     let account = open_account_naming(&kit, 0x82, controller.id);
-    let asset = deposit(&kit, account.id, 0x83, 10 * KAS);
+    let coin = deposit(&kit, account.id, 0x83, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x84);
     let at_address = minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
     let by_id = minter.mint(&kit, 0x86, TokenState::held_by(account.id, 200, EXTENSION));
@@ -165,7 +165,7 @@ fn one_signature_moves_kas_and_tokens() {
     let left = 10 * KAS - 4 * KAS - TOKEN_FEE;
     let outputs = vec![pay(4 * KAS), change(&kit, account.id, left)];
     let transfer = Transfer { inputs: vec![at_address, by_id], outputs: vec![to(key_held(Key(0xb2), 600)), to(kept)] };
-    let plan = account.spend(controller, Key(0x82).state()).assets(vec![asset]).outputs(outputs).transfers(vec![transfer]);
+    let plan = account.spend(controller, Key(0x82).state()).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &Key(0x81).secret()).unwrap()).unwrap();
     assert_accepted(&tx, &plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
@@ -174,11 +174,11 @@ fn one_signature_moves_kas_and_tokens() {
     }
 
     let (account, controller) = plan.successors(&tx).unwrap();
-    let asset = Coin::from_output(&tx, 3).unwrap();
+    let coin = Coin::from_output(&tx, 3).unwrap();
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
     let outputs = vec![change(&kit, account.id, left - TOKEN_FEE)];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(Key(0xb2), 100))] };
-    let next = account.spend(controller, Key(0x83).state()).assets(vec![asset]).outputs(outputs).transfers(vec![transfer]);
+    let next = account.spend(controller, Key(0x83).state()).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &Key(0x82).secret()).unwrap()).unwrap();
     assert_accepted(&tx, &next.entries());
 }
