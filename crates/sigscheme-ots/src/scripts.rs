@@ -20,7 +20,8 @@ pub const OTS: &str = "kaa_sigscheme_ots::SigScheme";
 const OTS_CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-/// `sigscheme.ag` imports the verifier, `ots.ag`.
+/// `sigscheme.ag` imports `ots.ag`, the verifier, for its two helpers, and
+/// writes the tagged hashes and the body of the verifier out itself.
 pub const SOURCES: [&str; 2] = ["sigscheme.ag", "ots.ag"];
 
 fn root() -> &'static Path {

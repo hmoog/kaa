@@ -38,15 +38,15 @@ struct Recorded {
 }
 
 const RECORDED: Recorded = Recorded {
-    script_bytes: 174,
-    controller_witness_bytes: 312,
-    tx_bytes: 1105,
-    controller_script_units: 101_953,
-    compute_mass: 3575,
-    transient_mass: 4420,
+    script_bytes: 169,
+    controller_witness_bytes: 307,
+    tx_bytes: 1100,
+    controller_script_units: 101_859,
+    compute_mass: 3570,
+    transient_mass: 4400,
     storage_mass: 2631,
-    relay_fee_floor_sompi: 357_500,
-    txs_per_block: 139,
+    relay_fee_floor_sompi: 357_000,
+    txs_per_block: 140,
 };
 
 #[test]

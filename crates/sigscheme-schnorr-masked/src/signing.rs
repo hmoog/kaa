@@ -7,9 +7,11 @@
 use kaa_account::{SigningHash, Word};
 
 /// The tag of the commitment, the one tag of this package: one byte,
-/// spelled here and in [`commitment`] only. `key_commitment` of
-/// `contracts/commitment.ag` spells the same byte. A format that changes
-/// gets a new byte, and a byte that is retired is never used again.
+/// spelled here and in [`commitment`] only. In script, `key_commitment` of
+/// `contracts/commitment.ag` spells the same byte, and so does
+/// `contracts/sigscheme.ag`, which writes the commitment out. A format
+/// that changes gets a new byte, and a byte that is retired is never used
+/// again.
 const KEY: u8 = 0x01;
 
 /// What can go wrong with a key.
@@ -31,7 +33,8 @@ impl std::error::Error for SigningError {}
 
 /// `BLAKE3(KEY || key)`, all 32 bytes, with this package's one-byte key
 /// tag: what a controller holds for the x-only public key `key`. The
-/// script computes it with `key_commitment` of `contracts/commitment.ag`.
+/// script computes the same bytes, and so does `key_commitment` of
+/// `contracts/commitment.ag`.
 /// It stays a function: it is a hash of 32 bytes.
 /// [`crate::SchnorrMaskedState::of_key`] is the state that holds it.
 pub fn commitment(key: &Word) -> Word {

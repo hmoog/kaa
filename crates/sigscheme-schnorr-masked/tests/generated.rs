@@ -11,7 +11,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 174;
+const SCRIPT_BYTES: usize = 169;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -123,10 +123,9 @@ fn the_app_holds_one_actor_with_one_entry() {
     let mut sources = SOURCES.to_vec();
     sources.sort();
     assert_eq!(on_disk, sources);
-    // `sigscheme.ag` imports `commitment.ag` and nothing else, and that
-    // file holds one function and nothing an app holds.
-    assert_eq!(source.matches("import ").count(), 1);
-    assert_eq!(source.matches("\nimport \"commitment.ag\";\n").count(), 1);
+    // `sigscheme.ag` imports nothing. `commitment.ag` holds one function,
+    // for other packages to import, and nothing an app holds.
+    assert_eq!(source.matches("import ").count(), 0);
     let commitment = read("commitment.ag");
     assert_eq!(commitment.matches("\nfn ").count(), 1);
     for absent in ["import ", "state ", "actor ", "app ", "entry "] {
@@ -176,7 +175,7 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
     // What the check is handed: the signature with 0x01 appended, then
     // the key, picked from the stack.
     let before: Vec<&str> = ops[at - 4..at].iter().map(|(_, text)| text.as_str()).collect();
-    assert_eq!(before.join(" "), "OpData1 0x01 OpCat Op7 OpPick");
+    assert_eq!(before.join(" "), "OpData1 0x01 OpCat Op5 OpPick");
     assert_eq!(ops[at + 1].0, codes::OpVerify);
     for code in [
         codes::OpCheckSigVerify,
@@ -203,22 +202,28 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
 
     let hashed: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == codes::OpBlake3).map(|(at, _)| at).collect();
     assert_eq!(hashed.len(), 1);
-    // What it hashes: the tag, pushed as one byte, and the key, which the
-    // function takes as its argument.
-    let before: Vec<&str> = ops[hashed[0] - 3..hashed[0]].iter().map(|(_, text)| text.as_str()).collect();
-    assert_eq!(before.join(" "), "OpData1 0x01 OpOver OpCat");
+    // What it hashes: the tag, pushed as one byte, and the key, picked
+    // from the witness's arguments on the stack.
+    let before: Vec<&str> = ops[hashed[0] - 4..hashed[0]].iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(before.join(" "), "OpData1 0x01 Op5 OpPick OpCat");
 }
 
 #[test]
-fn the_tag_is_one_private_byte_spelled_in_one_function() {
+fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script() {
     // Shows: the package's one tag, the key tag of the commitment, is a
     // private one-byte constant of `src/signing.rs`, spelled once, in
-    // `commitment`. In script the same byte is spelled once, in
-    // `key_commitment` of `contracts/commitment.ag`, and `sigscheme.ag`
-    // calls that function and hashes nothing itself. Packages number their
-    // tags each for themselves, so the byte says nothing about the tags of
-    // another package. `the_script_makes_the_commitment_the_library_makes`
-    // in tests/spend.rs runs the two functions against each other.
+    // `commitment`. In Argent the same byte is spelled once, in
+    // `key_commitment` of `contracts/commitment.ag`, for other packages to
+    // import. The package's own script, `sigscheme.ag`, writes the
+    // commitment out: its expression is the body of `key_commitment` with
+    // the witness's key as the argument, and apart from it the script
+    // hashes nothing and spells the byte once more, as the hash type it
+    // appends to the signature. Packages number their tags each for
+    // themselves, so the byte says nothing about the tags of another
+    // package.
+    // `the_script_and_key_commitment_make_the_commitment_the_library_makes`
+    // in tests/spend.rs runs the script's expression and the Argent
+    // function against the bytes of the Rust function.
     let signing = fs::read_to_string(root().join("src/signing.rs")).unwrap();
     let declared: Vec<&str> = signing.lines().filter(|line| line.contains("const KEY: ")).collect();
     assert_eq!(declared, ["const KEY: u8 = 0x01;"]);
@@ -238,15 +243,22 @@ fn the_tag_is_one_private_byte_spelled_in_one_function() {
 
     let commitment = read("commitment.ag");
     assert_eq!(commitment.matches("byte[1](0x01)").count(), 1);
-    assert_eq!(
-        commitment
-            .matches("\nfn key_commitment(byte[32] key) -> byte[32] {\n    return blake3(byte[](byte[1](0x01) + key));\n}")
-            .count(),
-        1
-    );
+    let body = "    return blake3(byte[](byte[1](0x01) + key));";
+    assert_eq!(commitment.matches(&format!("\nfn key_commitment(byte[32] key) -> byte[32] {{\n{body}\n}}")).count(), 1);
+
+    // The script's expression is that body, with the witness's argument,
+    // also named `key`, in place of the parameter.
+    let expression = body.trim().strip_prefix("return ").and_then(|rest| rest.strip_suffix(';')).unwrap();
     let source = read("sigscheme.ag");
-    assert_eq!(source.matches("blake3(").count(), 0);
-    assert_eq!(source.matches("require(key_commitment(key) == commitment);").count(), 1);
+    let written = format!("require({expression} == commitment);");
+    assert_eq!(source.matches(&written).count(), 1);
+    let rest = source.replacen(&written, "", 1);
+    let code: Vec<&str> = rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
+    let code = code.join("\n");
+    assert_eq!(code.matches("blake3(").count(), 0);
+    assert_eq!(code.matches("key_commitment(").count(), 0);
+    assert_eq!(code.matches("byte[1](0x01)").count(), 1);
+    assert_eq!(code.matches("signature + byte[1](0x01)").count(), 1);
 }
 
 /// The opcodes of the compiled script, by value, with their text.

@@ -1,0 +1,26 @@
+// A test fixture: the commitment to a key as the function
+// `key_commitment` of contracts/commitment.ag computes it, compared with
+// bytes handed in. The entry passes only if the function gives exactly
+// those bytes. tests/spend.rs hands in what the library, src/signing.rs,
+// computes for the same key. So an entry that passes shows that the Rust
+// and the Argent function give the same bytes.
+//
+// It comes back as it is. This is a test fixture, not a shipped type.
+
+import "../../contracts/commitment.ag";
+
+state CommitmentState {
+    byte[32] unused;
+}
+
+actor Commitment owns CommitmentState {
+    entry commitment_is(byte[32] key, byte[32] expected) emits next: Commitment {
+        require(key_commitment(key) == expected);
+        require(next.value == self.value);
+        become next <- self;
+    }
+}
+
+app KaaCommitmentFixture {
+    actor Commitment;
+}

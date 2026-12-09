@@ -171,15 +171,21 @@ actor, `SigScheme`, with one entry,
    hash. That step is an argument, not reviewed
    ([security.md](security.md#the-binding-step));
 6. forms the 160-byte message, which ends in `m`, and the digest the
-   key signs, `spend_digest`;
-7. recovers the one-time public key from the proof with `recover_key`;
-8. checks the key against the guard with the link rule, `link`;
+   key signs, as `spend_digest` does;
+7. recovers the one-time public key from the proof, as `recover_key`
+   does;
+8. checks the key against the guard with the link rule, as `link`
+   does;
 9. returns exactly one successor with the same value, holding
    `previous`.
 
 `spend_digest`, `recover_key` and `link` are functions of
 [`contracts/ots.ag`](../contracts/ots.ag), this package's copy of
-kaspa-ots-chain's verifier with tags of its own.
+kaspa-ots-chain's verifier with tags of its own. The script writes
+their bodies out with its own arguments instead of calling them, which
+saves the cost of a function call, and the bytes are the same
+(`each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script`
+in [tests/tags.rs](../tests/tags.rs)).
 [protocol.md](protocol.md) gives every byte.
 [tests/necessity.rs](../tests/necessity.rs) removes the rules one by
 one and records, for each, the transaction that gets through without

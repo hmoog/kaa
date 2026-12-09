@@ -9,16 +9,19 @@
 // - The tags. kaspa-ots-chain tags each hash with a string. Here each
 //   has one byte of this package's own, the byte src/ots.rs uses for the
 //   same hash, spelled in the one function of this file that makes the
-//   hash and nowhere else: spend_digest for the digest a one-time key
-//   signs, link for a guard, and recover_key for the commitment to the 64
-//   chain ends, which is the public key.
+//   hash: spend_digest for the digest a one-time key signs, link for a
+//   guard, and recover_key for the commitment to the 64 chain ends, which
+//   is the public key. Besides these functions only this package's own
+//   script, sigscheme.ag, spells them: it writes the three hashes out.
 // - spend_digest and link are not in kaspa-ots-chain's ots.ag. They are
-//   here so that each tagged hash a script computes has one function.
+//   here so that each tagged hash a script computes has one function
+//   that another package can import.
 // - The function that hashes one chain value up to its chain end is
 //   called `chain_end` here, and the comments say chain end where
 //   kaspa-ots-chain says endpoint.
 //
-// It holds functions only, and sigscheme.ag imports it.
+// It holds functions only. sigscheme.ag imports it for chain_end and
+// nibble_sum.
 
 // The digest a one-time key signs: the spend tag, the salt and the
 // message, which sigscheme.ag builds.

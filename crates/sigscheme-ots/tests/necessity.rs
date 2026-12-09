@@ -86,9 +86,10 @@
 //!   outpoint and the script it spends, which holds the guard.
 //! - `previous` in the message: the successor's script holds it, and the
 //!   signing hash covers output 1 like every output.
-//! - the spend tag in the digest a key signs (`spend_digest` in
-//!   `contracts/ots.ag`): it keeps that digest apart from the other hashes
-//!   of this package. Nothing here hashes the same bytes otherwise.
+//! - the spend tag in the digest a key signs, which
+//!   `contracts/sigscheme.ag` writes out: it keeps that digest apart from
+//!   the other hashes of this package. Nothing here hashes the same bytes
+//!   otherwise.
 
 mod common;
 
@@ -115,9 +116,6 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The verifier and the tagged hashes the script computes, in this
-/// package. One case cuts the spend tag there.
-const VERIFIER: &str = "ots.ag";
 /// The account's source, in the framework's package. One case cuts a
 /// rule there and says so.
 const ACCOUNT: &str = "account.ag";
@@ -275,17 +273,18 @@ const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
 /// The two helper checks and the check of the one-time signature.
 const ENGINE_CHECK: Cut = cut(SOURCE, "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n");
 const STACK_CHECK: Cut = cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
-const ONE_TIME_CHECK: Cut = cut(
-    SOURCE,
-    "        byte[32] digest = spend_digest(salt, message);
-        byte[32] pk = recover_key(digest, proof);
-        if (link(previous, pk) != guard) {
-            require(link(zero, pk) == guard);
-        }
-",
-);
+/// The check of the one-time signature: the digest a key signs, the key
+/// recovered from the proof and the link rule, as the script writes them
+/// out, from the line of the digest to the end of the link rule.
+fn one_time_check() -> Cut {
+    let source = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap();
+    let start = source.find("        byte[32] digest = ").unwrap();
+    let last = "require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n        }\n";
+    let end = start + source[start..].find(last).unwrap() + last.len();
+    cut(SOURCE, Box::leak(source[start..end].to_string().into_boxed_str()))
+}
 /// The spend tag, out of the digest a key signs.
-const NO_TAG: Cut = cut(VERIFIER, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
+const NO_TAG: Cut = cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
 
 /// The message bytes for `layout` with only `fields` in them, assembled
 /// without the wallet-side sanity checks.
@@ -468,7 +467,7 @@ fn the_one_time_key_must_open_the_guard() {
     // to. The stranger pays itself and installs a chain of its own, which
     // makes the controller the stranger's, and with it the account and
     // everything it holds or comes to hold.
-    let fallback = "require(link(zero, pk) == guard);";
+    let fallback = "require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);";
     // The rule is an `if` around this line. With the line gone, a key that
     // fails the first comparison is asked nothing more.
     necessary(cut(SOURCE, fallback).with("require(previous != zero);"), |kit| {
@@ -502,20 +501,20 @@ fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
     // installs. The second admits a chain's last key, whose guard commits
     // to zero, and lets it install the head of a fresh chain. A script with
     // one half only refuses the other kind of key outright.
-    let rule = "        if (link(previous, pk) != guard) {\n            require(link(zero, pk) == guard);\n        }\n";
+    let rule = "        if (blake3(byte[](byte[1](0x02) + previous + pk)) != guard) {\n            require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n        }\n";
     let continuing = |kit: &Kit<'_>| {
         let (chain, layout) = payment(kit);
         (sign(kit, &layout, &chain, 0, ALL), layout.entries(), AT_OTS)
     };
     let last = |kit: &Kit<'_>| terminal_installs(kit, Chain::new(0x40, 2).head());
 
-    let chain_only = weakened(&[cut(SOURCE, rule).with("        require(link(previous, pk) == guard);\n")]);
+    let chain_only = weakened(&[cut(SOURCE, rule).with("        require(blake3(byte[](byte[1](0x02) + previous + pk)) == guard);\n")]);
     let (tx, entries, _) = continuing(&chain_only.kit());
     assert_accepted(&tx, &entries);
     // Its accounts would freeze at the last key of their first chain.
     chain_only.refuses(last);
 
-    let last_only = weakened(&[cut(SOURCE, rule).with("        require(link(zero, pk) == guard);\n")]);
+    let last_only = weakened(&[cut(SOURCE, rule).with("        require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n")]);
     let (tx, entries, _) = last(&last_only.kit());
     assert_accepted(&tx, &entries);
     last_only.refuses(continuing);
@@ -702,7 +701,7 @@ fn a_fresh_helper_signature_with_the_new_hash_passes_both_helper_checks() {
     // Nobody's key: the same, with the new hash as `m`. Both helper checks
     // pass, and the one-time signature, which is over the message with the
     // signed `m`, is what refuses it. A copy without that check takes it.
-    necessary(ONE_TIME_CHECK, |kit| redirected(kit, Some(|_, new| (new, helper_signature(&new)))));
+    necessary(one_time_check(), |kit| redirected(kit, Some(|_, new| (new, helper_signature(&new)))));
 }
 
 #[test]

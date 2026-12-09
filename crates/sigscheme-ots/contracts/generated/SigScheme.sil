@@ -77,10 +77,31 @@ contract SigScheme(byte[32] init_guard) {
         require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));
         require(checkMsgSig(datasig(helper), m, helper_key));
         byte[] message = byte[](id + account + guard + previous + m);
-        byte[32] digest = spend_digest(salt, message);
-        byte[32] pk = recover_key(digest, proof);
-        if (link(previous, pk) != guard) {
-            require(link(zero, pk) == guard);
+        byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));
+        require(proof.length == 2048);
+        int sum = nibble_sum(byte[7](digest.slice(0, 7)));
+        sum = sum + nibble_sum(byte[7](digest.slice(7, 14)));
+        sum = sum + nibble_sum(byte[7](digest.slice(14, 21)));
+        sum = sum + nibble_sum(byte[7](digest.slice(21, 28)));
+        sum = sum + nibble_sum(byte[7](byte[](digest.slice(28, 32) + byte[3](0x000000))));
+        require(sum == 480);
+        byte[] ends = byte[](byte[1](0x03));
+        for (group, 0, 4, 4) {
+            byte[] group_ends = byte[]("");
+            byte[] digits = digest.slice(8 * group, 8 * group + 8);
+            byte[] nodes = proof.slice(512 * group, 512 * group + 512);
+            for (i, 0, 8, 8) {
+                int pair = unsigned(digits[i]);
+                int offset = 64 * i;
+                byte[32] high_node = byte[32](nodes.slice(offset, offset + 32));
+                byte[32] low_node = byte[32](nodes.slice(offset + 32, offset + 64));
+                group_ends = byte[](group_ends + chain_end(high_node, pair / 16) + chain_end(low_node, pair % 16));
+            }
+            ends = byte[](ends + group_ends);
+        }
+        byte[32] pk = blake3(ends);
+        if (blake3(byte[](byte[1](0x02) + previous + pk)) != guard) {
+            require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);
         }
         require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
         State updated = State {guard: previous};

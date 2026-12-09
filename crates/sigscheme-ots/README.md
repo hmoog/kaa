@@ -425,7 +425,7 @@ file of this package that `sigscheme.ag` imports
 
 | Folder | What is in it |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`, and `ots.ag`, the verifier and the tagged hashes it imports. Its generated Silverscript is `generated/SigScheme.sil`. |
+| [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`, and `ots.ag`, the verifier and the tagged hashes as functions. The script writes them out and imports two helpers of `ots.ag`. Its generated Silverscript is `generated/SigScheme.sil`. |
 | [`src/`](src/README.md) | The Rust crate: the script's output and its opening, the signed bytes, the assembly of a transaction, the signing journal, the demo and the benchmark. |
 | [`tests/`](tests/README.md) | An account that names the controller directly: its life, tampering, the helper signature, replay, tokens, spends past the old bounds, the journal, and what each rule of the script stops. And the controller behind policies it does not know. |
 | [`docs/`](docs/README.md) | How the controller works, the exact protocol, the journal, measurements, security properties and open questions. |

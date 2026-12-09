@@ -195,7 +195,8 @@ byte first. `recover_key` refuses a proof that is not 2,048 bytes long
 kaspa-ots-chain's, which that project's `docs/cryptography.md`
 describes, and are not restated here. `spend_digest`, `recover_key` and `chain_end`
 are functions of [`contracts/ots.ag`](../contracts/ots.ag), which
-`sigscheme.ag` imports. Off chain [`src/ots.rs`](../src/ots.rs) holds
+`sigscheme.ag` imports. `sigscheme.ag` calls `chain_end` and writes the
+other two out. Off chain [`src/ots.rs`](../src/ots.rs) holds
 the signer, `SigningKey::sign`, and `verify`. The signer derives every
 chain start, a nonce key and its salt trials from the key's seed, in
 keyed BLAKE3 under the tags `START`, `NONCE` and `SALT`, as
@@ -397,14 +398,16 @@ See [measurements.md](measurements.md) for what a larger spend costs.
 
 Every hash this package tags carries one byte of its own. Each tag is a
 private constant of [`src/ots.rs`](../src/ots.rs), and no two are the
-same. It is spelled in the one function that makes its hash, and nowhere
-else. A hash the script computes has a function of the same name in
-[`contracts/ots.ag`](../contracts/ots.ag), with the same byte, and the
-script calls it
-(`every_tag_is_one_private_byte_of_its_own_spelled_in_one_function` in
-[`tests/tags.rs`](../tests/tags.rs)). The two functions of each give the
-same bytes
-(`the_rust_and_the_argent_function_of_each_tagged_hash_give_the_same_bytes`).
+same. It is spelled in the one Rust function that makes its hash. A
+hash the script computes has a function of the same name in
+[`contracts/ots.ag`](../contracts/ots.ag), with the same byte, for
+other packages to import. The script itself writes the body of that
+function out with its own arguments, and spells the tag there
+(`every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script`
+in [`tests/tags.rs`](../tests/tags.rs)). The two functions and the
+script's expression of each give the same bytes
+(`each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script`).
+Nothing else spells the tag.
 A format that changes gets a new byte, and a byte that is retired is
 never used again. Other packages number their tags for themselves: the
 same byte there means nothing here.

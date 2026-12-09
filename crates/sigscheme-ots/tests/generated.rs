@@ -18,7 +18,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6567;
+const SCRIPT_BYTES: usize = 6539;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -84,21 +84,24 @@ fn the_app_holds_one_actor_with_one_entry() {
 
     // The entry checks the helper signature against the engine's signing
     // hash and against `m`, and verifies a digest of a message that holds
-    // `m`.
+    // `m`. It writes the digest and the verifier out: see tests/tags.rs.
     assert_eq!(source.matches("require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));").count(), 1);
     assert_eq!(source.matches("require(checkMsgSig(datasig(helper), m, helper_key));").count(), 1);
     assert_eq!(source.matches("byte[] message = byte[](id + account + guard + previous + m);").count(), 1);
-    assert_eq!(source.matches("byte[32] digest = spend_digest(salt, message);").count(), 1);
-    assert_eq!(source.matches("byte[32] pk = recover_key(digest, proof);").count(), 1);
+    assert_eq!(source.matches("byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));").count(), 1);
+    assert_eq!(source.matches("byte[32] pk = blake3(ends);").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
 }
 
 #[test]
 fn the_script_has_no_bound_and_holds_the_public_helper_key() {
     let source = read("sigscheme.ag");
-    // No loop and no bound: the script reads no input or output by index
-    // but its own successor's.
-    assert_eq!(source.matches("for (").count(), 0);
+    // No bound: the script reads no input or output by index but its own
+    // successor's. Its two loops are the verifier's, over the 64 chain
+    // values of the proof, the body of `recover_key` (tests/tags.rs).
+    assert_eq!(source.matches("for (").count(), 2);
+    assert_eq!(source.matches("for (group, 0, 4, 4) {").count(), 1);
+    assert_eq!(source.matches("for (i, 0, 8, 8) {").count(), 1);
     assert_eq!(source.matches("const ").count(), 0);
     assert_eq!(source.matches("tx.inputs").count(), 0);
     assert_eq!(source.matches("tx.outputs").count(), 0);

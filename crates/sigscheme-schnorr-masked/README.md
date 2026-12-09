@@ -255,7 +255,7 @@ Not established:
 
 | Folder | What it holds |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The contract, the file with its one tagged hash that it imports, and the generated Silverscript. |
+| [`contracts/`](contracts/README.md) | The contract, the file with its one tagged hash as a function for other packages to import, and the generated Silverscript. |
 | [`src/`](src/README.md) | The Rust crate. |
 | [`tests/`](tests/README.md) | The seven test files. |
 | [`docs/`](docs/README.md) | Protocol, security, measurements, and the figure. |

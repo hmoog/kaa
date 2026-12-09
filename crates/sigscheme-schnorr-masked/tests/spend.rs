@@ -9,12 +9,19 @@
 
 mod common;
 
+use std::{path::Path, sync::OnceLock};
+
+use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
 use kaa_account::{
+    framework::entry_witness,
+    genesis::verify_singleton_genesis,
     spend::signing_hash,
     vm::{Measurement, execute},
 };
-use kaa_sigscheme_schnorr_masked::{Account, AccountState, Coin, Controller, SchnorrMasked, SchnorrMaskedState, Spend, commitment};
+use kaa_sigscheme_schnorr_masked::{
+    Account, AccountState, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
+};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{PopulatedTransaction, Transaction, TransactionOutput},
@@ -47,16 +54,44 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     assert_eq!(SchnorrMaskedState::of_key(&key.public()), state);
 }
 
+/// The fixture that runs `key_commitment` of `contracts/commitment.ag`:
+/// `tests/contracts/key_commitment.ag`.
+fn key_commitment_fixture() -> &'static Artifact {
+    static BUILT: OnceLock<Artifact> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let directory = tempfile::tempdir().unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contracts/key_commitment.ag");
+        argent::build_file(source, directory.path().join("fixture")).unwrap()
+    })
+}
+
+/// Whether `key_commitment` of `contracts/commitment.ag` gives `expected`
+/// for `key`: the fixture is opened and spent through its one entry.
+fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
+    const ACTOR: &str = "kaa_commitment_fixture::Commitment";
+    let unused = || state! { unused: [0u8; 32] };
+    let tx = kit.launch(&funding(0x6e, 5, RESERVE + FEE), ordinary_unlock(), ACTOR, unused(), RESERVE, &[]).unwrap();
+    let (id, coin) = verify_singleton_genesis(&tx, &kit.actor_script(ACTOR, unused()).unwrap(), "fixture").unwrap();
+    let args = [ArtifactValue::Bytes(key.to_vec()), ArtifactValue::Bytes(expected.to_vec())];
+    let unlock = entry_witness(key_commitment_fixture(), "Commitment", unused(), "commitment_is", &args).unwrap();
+    let successor = back(&coin, coin.utxo.script_public_key.clone(), id, 0);
+    let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor]);
+    run(&tx, &entries, 0).is_ok()
+}
+
 #[test]
-fn the_script_makes_the_commitment_the_library_makes() {
-    // Shows: the script's `key_commitment` (contracts/commitment.ag) gives
-    // the bytes of the library's `commitment` for the key a spend reveals.
-    // Each controller here holds the library's commitment of its key, and
-    // the script's first rule compares its own commitment of the revealed
-    // key with it. Each payment passes in the script engine. A key that is
-    // not the one the commitment was made of is refused
-    // (`a_key_that_does_not_match_the_commitment_is_refused`).
-    let kit = kit();
+fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
+    // Shows: the script's own expression for the commitment, and
+    // `key_commitment` of contracts/commitment.ag, which other packages
+    // import, give the bytes of the library's `commitment`. Each controller
+    // here holds the library's commitment of its key, and the script's
+    // first rule compares its own commitment of the revealed key with it.
+    // Each payment passes in the script engine. A key that is not the one
+    // the commitment was made of is refused
+    // (`a_key_that_does_not_match_the_commitment_is_refused`). A fixture
+    // runs `key_commitment` on the same keys against the same bytes, and
+    // refuses any other bytes.
+    let kit = scripts().kit(framework(), &[key_commitment_fixture()]).unwrap();
     for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
         let signer = open_controller(&kit, tag, key);
         assert_eq!(signer.state.commitment, commitment(&key.public()));
@@ -65,6 +100,11 @@ fn the_script_makes_the_commitment_the_library_makes() {
         let plan = plan(&account, &signer, Key(0x12), vec![coin], vec![pay(10 * KAS - FEE)]);
         let tx = signed(&kit, &plan, key);
         execute(&tx, &plan.entries()).unwrap();
+
+        assert!(key_commitment_is(&kit, &key.public(), &commitment(&key.public())));
+        let mut other = commitment(&key.public());
+        other[31] ^= 1;
+        assert!(!key_commitment_is(&kit, &key.public(), &other));
     }
 }
 

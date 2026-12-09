@@ -17,16 +17,17 @@ commitment = BLAKE3( KEY || key )
 
 | Part | Bytes | Meaning |
 | --- | ---: | --- |
-| `KEY` | 1 | The byte 0x01, the tag of the commitment. It is a private constant of [`src/signing.rs`](../src/signing.rs), spelled once, in `commitment`, and the same byte is spelled once in the script, in `key_commitment` of [`contracts/commitment.ag`](../contracts/commitment.ag) (`the_tag_is_one_private_byte_spelled_in_one_function` in [`tests/generated.rs`](../tests/generated.rs)). |
+| `KEY` | 1 | The byte 0x01, the tag of the commitment. It is a private constant of [`src/signing.rs`](../src/signing.rs), spelled once, in `commitment`. The same byte is spelled once in `key_commitment` of [`contracts/commitment.ag`](../contracts/commitment.ag), for other packages to import, and once in the script, which writes the body of `key_commitment` out (`the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script` in [`tests/generated.rs`](../tests/generated.rs)). |
 | `key` | 32 | The BIP-340 x-only public key that spends the controller next. |
 | `commitment` | 32 | The whole BLAKE3 output, not truncated. It is the controller's state and its only field. |
 
 In the library it is `commitment(key)`, and
 `SchnorrMaskedState::of_key(key)` is the state that holds it. The
-script's `key_commitment` gives the same bytes: a controller that holds
-the library's commitment of a key is spent with that key
-(`the_script_makes_the_commitment_the_library_makes` in
-[`tests/spend.rs`](../tests/spend.rs)).
+script's own expression gives the same bytes: a controller that holds
+the library's commitment of a key is spent with that key. So does
+`key_commitment`, run in a fixture
+(`the_script_and_key_commitment_make_the_commitment_the_library_makes`
+in [`tests/spend.rs`](../tests/spend.rs)).
 
 The output is P2SH. Its script is the hash of the compiled script with
 the commitment in it, so no byte of an opening is the key
@@ -168,7 +169,7 @@ in [`tests/generated.rs`](../tests/generated.rs)).
 As the source spells them, in the same order:
 
 ```
-require(key_commitment(key) == commitment);
+require(blake3(byte[](byte[1](0x01) + key)) == commitment);
 require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
 require(next_commitment != commitment);
 require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);

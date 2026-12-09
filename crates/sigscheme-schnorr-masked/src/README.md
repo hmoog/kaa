@@ -26,7 +26,7 @@ key, secret or public, comes from the caller.
 
 | Item | What it is |
 | --- | --- |
-| `commitment(key)` | BLAKE3 over the package's one tag, the private byte `KEY` (0x01), and the 32-byte x-only key, all 32 bytes of it. It is the one function that spells the tag. The script computes the same with `key_commitment` of `contracts/commitment.ag`. A free function: it is a hash of 32 bytes. |
+| `commitment(key)` | BLAKE3 over the package's one tag, the private byte `KEY` (0x01), and the 32-byte x-only key, all 32 bytes of it. It is the one Rust function that spells the tag. `key_commitment` of `contracts/commitment.ag` computes the same in Argent, for other packages, and the script writes that function's body out. A free function: it is a hash of 32 bytes. |
 | `public_key(secret)` | The x-only public key of a 32-byte secret key. A free function, as `commitment` is. |
 | `MaskedSignature` | What a spend's witness carries of a signature: the x-only key it reveals and a BIP-340 signature by it. `MaskedSignature::sign(secret, m)` signs with no auxiliary randomness, so the same key and `m` always give the same 64 bytes. `m` is a kaa-account `SigningHash`, which only a spend's checks give. |
 | `SigningError` | A secret key that is no key. |

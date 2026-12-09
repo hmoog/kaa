@@ -157,29 +157,37 @@ several packages meet in one transaction, and their wallets sit side by
 side. Three rules keep what one package hashes, signs or derives from
 serving another package, or another controller.
 
-**(a) A tagged hash is made and read only through its package's
-function.** Each hash a package tags has a tag of its own: a private
+**(a) A package spells its own tags, and another package uses its
+functions.** Each hash a package tags has a tag of its own: a private
 one-byte constant, distinct from every other tag of the package.
 Packages number their tags for themselves, so one byte can stand for
 two hashes in two packages. Each tagged hash has exactly one function in
 the package's Rust API and, if a script computes it, one Argent function
-in an importable file of the package. The script calls that function,
-and nothing outside the two functions spells the tag. A format that
-changes gets a new byte, and a byte that is retired is never used
-again. Whoever encodes data of their own by hand uses tags of their own
-and keeps them apart from the package's.
+in an importable file of the package. The package's own script may
+write such a hash out with its tag, which saves the cost of a function
+call; what it writes is the body of the Argent function. Another
+package never spells the tag: its script imports the package's Argent
+function, and its Rust code calls the package's Rust function. Nothing
+but the two functions and the package's own script spells the tag. A
+format that changes gets a new byte, and a byte that is retired is never
+used again. Whoever encodes data of their own by hand uses tags of their
+own and keeps them apart from the package's.
 
 In kaa-sigscheme-ots,
-`every_tag_is_one_private_byte_of_its_own_spelled_in_one_function`
+`every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script`
 reads the sources: six tags, each declared once as a private byte and
-spelled once, in its function, no two the same, and the three that the
-script computes spelled once in `contracts/ots.ag`, in the function of
-the same hash. `the_rust_and_the_argent_function_of_each_tagged_hash_give_the_same_bytes`
-runs each of the three Argent functions in the script engine against the
-bytes of the Rust function. In kaa-sigscheme-schnorr-masked,
-`the_tag_is_one_private_byte_spelled_in_one_function` and
-`the_script_makes_the_commitment_the_library_makes` do the same for its
-one tag.
+spelled once, in its Rust function, no two the same. The three that the
+script computes are spelled once in `contracts/ots.ag`, in the function
+of the same hash, and `contracts/sigscheme.ag` writes each out as the
+body of that function with the script's arguments, and hashes nothing
+else.
+`each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script`
+runs each of the three Argent functions, and the script's own expression
+of each, in the script engine against the bytes of the Rust function. In
+kaa-sigscheme-schnorr-masked,
+`the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script`
+and `the_script_and_key_commitment_make_the_commitment_the_library_makes`
+do the same for its one tag.
 
 **(b) Every signed message binds the signer.** A signature for one
 controller must not open another, also not one of the same type that

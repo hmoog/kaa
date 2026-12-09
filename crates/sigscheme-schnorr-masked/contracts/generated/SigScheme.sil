@@ -3,14 +3,10 @@ pragma silverscript ^0.1.0;
 contract SigScheme(byte[32] init_commitment) {
     byte[32] commitment = init_commitment;
 
-    function key_commitment(byte[32] gen__glob_key): byte[32] {
-        return(blake3(byte[](byte[1](0x01) + gen__glob_key)));
-    }
-
     entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
-        require(key_commitment(key) == commitment);
+        require(blake3(byte[](byte[1](0x01) + key)) == commitment);
         require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
         require(next_commitment != commitment);
         require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);

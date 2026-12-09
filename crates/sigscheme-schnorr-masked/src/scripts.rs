@@ -15,7 +15,8 @@ pub const SCHNORR_MASKED: &str = "kaa_sigscheme_schnorr_masked::SigScheme";
 const CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-/// `sigscheme.ag` imports `commitment.ag`.
+/// `commitment.ag` holds the commitment as a function for other packages
+/// to import. `sigscheme.ag` writes it out and imports nothing.
 pub const SOURCES: [&str; 2] = ["sigscheme.ag", "commitment.ag"];
 
 fn root() -> &'static Path {

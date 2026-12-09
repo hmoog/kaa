@@ -14,8 +14,10 @@
 //! - **The tags.** kaspa-ots-chain tags each of its hashes with a string,
 //!   such as `"KOC1/link"`. Here each is tagged with one byte of this
 //!   package's own: a private constant below, spelled in one function and
-//!   nowhere else. The three a script computes have a function of the same
-//!   name in `contracts/ots.ag`, with the same byte.
+//!   nowhere else in Rust. The three a script computes have a function of
+//!   the same name in `contracts/ots.ag`, with the same byte, and this
+//!   package's script, `contracts/sigscheme.ag`, writes the three out with
+//!   the same bytes.
 //! - **One tag for what a key signs.** In kaspa-ots-chain the digest is
 //!   `BLAKE3("KOC2/msg" || salt || message)`, and this crate's message
 //!   began with a tag of its own. Here the digest is
@@ -42,9 +44,10 @@ const CHAIN_END: u8 = 15;
 // each is spelled in one function only. A format that changes gets a new
 // byte, and a byte that is retired is never used again.
 //
-// A script computes these three too, with the same bytes, in the function
+// A script computes these three too, with the same bytes: in the function
 // of the same name in contracts/ots.ag (the key commitment in
-// `recover_key`).
+// `recover_key`), for other packages, and written out in
+// contracts/sigscheme.ag, this package's own script.
 /// The digest a one-time key signs: [`spend_digest`].
 const SPEND: u8 = 0x01;
 /// A guard: [`link`].
@@ -88,8 +91,8 @@ fn chain(mut state: Word, steps: u8) -> Word {
 }
 
 /// The digest a one-time key signs for `message` under `salt`:
-/// `BLAKE3(SPEND || salt || message)`. A script computes it with
-/// `spend_digest` of `contracts/ots.ag`.
+/// `BLAKE3(SPEND || salt || message)`. `contracts/sigscheme.ag` computes
+/// the same bytes, and so does `spend_digest` of `contracts/ots.ag`.
 pub fn spend_digest(salt: &Word, message: &[u8]) -> Word {
     let mut hasher = blake3::Hasher::new();
     hasher.update(&[SPEND]);
@@ -114,8 +117,9 @@ fn valid_sum(digits: &[u8; CHAINS]) -> bool {
 }
 
 /// The hasher of the key commitment, `BLAKE3(KEY || end 0 || ... || end
-/// 63)`, with the tag in it: the chain ends follow. A script computes the
-/// commitment in `recover_key` of `contracts/ots.ag`.
+/// 63)`, with the tag in it: the chain ends follow. `contracts/sigscheme.ag`
+/// computes the commitment, and so does `recover_key` of
+/// `contracts/ots.ag`.
 fn key_hasher() -> blake3::Hasher {
     let mut hasher = blake3::Hasher::new();
     hasher.update(&[KEY]);
@@ -179,8 +183,8 @@ impl SigningKey {
 }
 
 /// Authenticate this one-time public key and its predecessor guard
-/// together: `BLAKE3(LINK || previous || pk)`. A script computes it with
-/// `link` of `contracts/ots.ag`.
+/// together: `BLAKE3(LINK || previous || pk)`. `contracts/sigscheme.ag`
+/// computes the same bytes, and so does `link` of `contracts/ots.ag`.
 pub fn link(previous: Word, pk: Word) -> Word {
     let mut hasher = blake3::Hasher::new();
     hasher.update(&[LINK]);
