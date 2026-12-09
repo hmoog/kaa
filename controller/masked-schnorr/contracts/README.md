@@ -1,0 +1,69 @@
+# Contracts
+
+The one script of this package, written in
+[Argent](https://github.com/argent-lang/argent). It is an app of its
+own with one actor.
+
+| File | Actor | Entry | Compiled | What it is |
+| --- | --- | --- | ---: | --- |
+| [`masked_schnorr_controller.ag`](masked_schnorr_controller.ag) | `MaskedSchnorrController` | `authorize(key, signature, next_commitment)` | 191 bytes | The masked Schnorr controller. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
+
+The app is `KaaControllerMaskedSchnorr`. The file imports nothing. Its
+state is one field, `commitment`, 32 bytes. Its entry checks, in this
+order:
+
+1. The key given is the one the commitment was made of: BLAKE3 over the
+   tag `KAA1/masked-schnorr/key` and the 32-byte key equals the
+   commitment.
+2. The signature is by that key over the engine's signing hash of this
+   input. The script appends the hash type byte 0x01, "all", to the 64
+   bytes of the witness and hands the result to `OpCheckSig`.
+3. The next commitment is not the current one.
+4. The successor stands at the output with the index this controller is
+   spent at.
+5. The successor keeps this controller's value.
+
+Then the successor holds `next_commitment`. For `emits next` the
+compiler adds that this input admits exactly one output and that the
+output holds this script with the new state. It also checks the length
+of each argument on entry: 32, 64 and 32 bytes.
+
+[docs/protocol.md](../docs/protocol.md) gives every byte, and
+[docs/security.md](../docs/security.md#each-rule-and-what-it-stops)
+says what gets through without each rule.
+`the_app_holds_one_actor_with_one_entry` and
+`the_script_size_is_the_recorded_one` in
+[`tests/generated.rs`](../tests/generated.rs) hold the table above
+against the compiled script.
+
+## `generated/`
+
+| File | From |
+| --- | --- |
+| [`generated/MaskedSchnorrController.sil`](generated/MaskedSchnorrController.sil) | `masked_schnorr_controller.ag` |
+
+This is the Silverscript the pinned Argent compiler produces from the
+contract. It is checked in so that what is compiled into the script can
+be read and compared without a build. It also shows the rules the
+compiler writes for `emits next`, which stand in no source file.
+
+`checked_in_silverscript_is_current` in
+[`tests/generated.rs`](../tests/generated.rs) compiles the contract and
+compares the result with the file byte for byte. It fails if the file
+is missing or stale, and if the directory holds any other file.
+
+```sh
+cargo test --test generated                          # compare
+KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrite
+```
+
+[`tests/necessity.rs`](../tests/necessity.rs) uses the generated
+Silverscript a second way. A copy of the contract with one rule removed
+must compile to the shipped Silverscript without the one line that rule
+compiles to.
+
+## Compiling
+
+The crate compiles the contract itself through `Scripts::compile`,
+with the pinned Argent compiler as a library dependency. The tests do
+that on every run, so no `argentc` binary is needed.
