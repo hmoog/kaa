@@ -1,0 +1,67 @@
+// A test fixture and an experiment: the one-time-signature controller
+// with the engine's signing hash of the transaction in the place of the
+// commitment that effects.ag builds in loops. It is not a shipped type.
+// tests/engine_hash.rs runs it and measures it beside the shipped one.
+//
+// Kaspa Script has no opcode that returns a hash of the spending
+// transaction, but OpCheckSig checks a signature against one: the
+// engine's own signing hash of this input, here with hash type "all".
+// The witness carries a 32-byte value `m` and a Schnorr signature
+// `helper`. The script checks `helper` twice with the same fixed key:
+// once with OpCheckSig against the engine's hash and once with
+// OpCheckSigFromStack against `m`. Then the one-time key signs `m` where
+// the shipped controller signs its own commitment.
+//
+// The helper key authorizes nothing and is public: it is the key of the
+// private key 1, whose x-only public key is the x coordinate of the
+// secp256k1 generator. Anyone can make a helper signature. What the two
+// checks are meant to show is only that `m` is the engine's signing hash
+// of this transaction. The script appends the hash type byte itself, so
+// a witness cannot choose a weaker hash type.
+//
+// Kept from effects.ag: the successor stands at the output with the
+// index this controller is spent at. Dropped: the rules on the version,
+// the subnetwork, the gas and the payload, which the engine's hash covers,
+// and the two loop bounds, which only the loops needed.
+//
+// The actor and the app keep the shipped names, so that the package's
+// library opens and scripts this copy as it does the shipped one.
+
+import "../../../../upstream/kaspa-ots-chain/contracts/ots.ag";
+
+state OtsState {
+    // blake3("KOC1/link" + previous guard + next one-time public key)
+    byte[32] guard;
+}
+
+actor OtsController owns OtsState {
+    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {
+        byte[32] id = OpInputCovenantId(this.activeInputIndex);
+        byte[32] zero = byte[32](id ^ id);
+        require(id != zero);
+        require(previous != zero);
+        require(previous != guard);
+        byte[32] account = OpInputCovenantId(0);
+        require(account != zero);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+
+        pubkey helper_key = pubkey(byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798));
+        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));
+        require(checkMsgSig(datasig(helper), m, helper_key));
+
+        byte[] message = byte[](byte[]("KOA1/spend") + id + account + guard + previous + m);
+        byte[32] digest = blake3(byte[](byte[]("KOC2/msg") + salt + message));
+        byte[32] pk = recover_key(digest, proof);
+        if (blake3(byte[](byte[]("KOC1/link") + previous + pk)) != guard) {
+            require(blake3(byte[](byte[]("KOC1/link") + zero + pk)) == guard);
+        }
+
+        require(next.value == self.value);
+        OtsState updated = { guard: previous };
+        become next <- OtsController(updated);
+    }
+}
+
+app KaaControllerOts {
+    actor OtsController;
+}
