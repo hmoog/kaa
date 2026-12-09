@@ -20,6 +20,7 @@ two scripts as they are. It is not a shipped type.
 | File | Tests | What it shows |
 | --- | ---: | --- |
 | [`account.rs`](account.rs) | 8 | Opening and its verification. The account is spent only beside the output it names, at the input right after it, at any input, and comes back at the output of its own index with its value. It takes the controller ID its witness names, never zero. An account that names itself is frozen. |
+| [`checks.rs`](checks.rs) | 4 | What the library refuses before anything is signed: an account not followed by the controller it names, or with its successor elsewhere; two accounts that name one controller; an account entered at an index the transaction does not stand at; a step that holds the input before it behind an input that changes. Each refused layout is run too, and the script refuses it, except where the open type asks nothing. |
 | [`asset.rs`](asset.rs) | 6 | The receive address depends on the account ID alone. A deposit is an ordinary payment. An asset leaves only beside its account. With an open controller, anybody moves it: the trust statement. |
 | [`necessity.rs`](necessity.rs) | 7 | Each `require` removed from a copy of the contracts, with a transaction that then gets through. One rule has no attack, and the file says why. |
 | [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript is current. One actor and one entry per app. 153 and 59 bytes. |
@@ -28,7 +29,7 @@ two scripts as they are. It is not a shipped type.
 | [`router.rs`](router.rs) | 11 | A controller that delegates, one level below the account. The router fixture names a spend controller and a recovery controller and asks for one of them as an input, as an account asks for its controller. The spend path changes neither the router nor the account. The recovery path replaces the names, needs no account in the transaction, and may move the account away. It does not judge the names: zero, or a name no output carries, closes the path that names it. What it costs: 398 bytes per payment. |
 
 ```sh
-cargo test                       # everything, 51 tests
+cargo test                       # everything, 55 tests
 cargo test --test necessity      # one file
 cargo test --test costs -- --nocapture   # prints what it measures
 ```

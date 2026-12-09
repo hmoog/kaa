@@ -642,7 +642,7 @@ placeholder. The words are those of
 
 | Constructor | The step it makes | Its successor |
 | --- | --- | --- |
-| `Recoverable::spend_step(kit)` | The controller on its spend path. The witness is the one `recoverable_unlock_spend` builds, and holds nothing. | The script the controller holds now: both names as they are. |
+| `Recoverable::spend_step(kit)` | The controller on its spend path. The witness is the one `recoverable_unlock_spend` builds, and holds nothing. The step says that it holds the input before it (`Step::holds_input_before`), so the signing library refuses a layout in which that input changes. | The script the controller holds now: both names as they are. |
 | `Recoverable::recovery_step(kit, next)` | The controller on its recovery path. The witness is the one `recoverable_unlock_recovery` builds, and gives the two names of `next`. | The script with the two names of `next`. |
 
 Both are in [`src/lib.rs`](../src/lib.rs). A step keeps the controller's
@@ -704,16 +704,16 @@ sign:
 | --- | --- | --- |
 | A payment with no path, for an account that names a recoverable controller | by the signing library's check, with a reason | stays free |
 | A payment with a path that starts at a controller the account does not name | by the signing library's check, with a reason | stays free |
-| A payment in which the account comes back naming another controller | when the journal runs the assembled transaction | stays free |
+| A payment in which the account comes back naming another controller | by the signing library's check, with a reason: the spend step holds the input before it, where the account stands | stays free |
 | A repair, marked as a repair, by the key chain named for spending | when the journal runs the assembled transaction | stays free |
 | A payment of another account, behind a recoverable controller that names another key chain for spending | when the journal runs the assembled transaction. The signing library's check passes. | stays free |
 
 The honest payment then binds the key and comes back executed.
 
-For the last three rows the test asserts that the journal refuses and
-that the key stays free. Which script refuses is shown without a
-journal: the recoverable controller, at its own input, while every
-other input passes
+For the last two rows the test asserts that the journal refuses and
+that the key stays free. For all three, which script refuses is shown
+without a journal: the recoverable controller, at its own input, while
+every other input passes
 (`the_key_chain_that_spends_cannot_move_the_account`,
 `the_key_chain_that_spends_does_not_open_the_recovery_path` and
 `another_key_chain_does_not_open_the_spend_path` in `signed_paths.rs`).

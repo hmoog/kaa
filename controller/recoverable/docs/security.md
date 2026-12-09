@@ -244,8 +244,12 @@ recovery:
 - The key chain that spends signs a transaction in which the account
   comes back naming another controller. The account's script allows
   that, and the signature covers it. The recoverable controller
-  refuses, and every other input passes. Shown by
-  `the_key_chain_that_spends_cannot_move_the_account`.
+  refuses, and every other input passes. The signing library refuses
+  to sign it in the first place: the spend step says that it holds the
+  input before it, and the account there does not come back with its
+  script. Shown by `the_key_chain_that_spends_cannot_move_the_account`
+  and, through the journal, by
+  `the_journal_runs_the_whole_path_before_it_binds_a_key`.
 - The key chain that spends signs a payment in which the recoverable
   controller comes back with another spend name, another recovery name
   or both, as an ordinary script, or as an output at the account's
@@ -400,9 +404,13 @@ anywhere among the inputs, and the spend path hold input 0:
 - An index of the account in the witness of the spend path does not
   close it: the key chain writes that witness. Shown by
   `an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it`.
-- The shipped scripts refuse each of these moves. The shipped account
-  beside the spend path that held input 0 is moved behind a coin.
-  Shown by `the_shipped_scripts_refuse_each_of_these_moves` and
+- The shipped scripts refuse each of these moves, and the libraries
+  refuse each layout before anything is signed: kaa-account's
+  `check_paired` where the account is not followed by its controller,
+  and `Step::check_laid_in` of the spend step where the controller
+  stands right after an account that moves. The shipped account beside
+  the spend path that held input 0 is moved behind a coin. Shown by
+  `the_shipped_scripts_refuse_each_of_these_moves` and
   `with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behind_a_coin`.
 - Also shown for the rejected design: one signature moves two accounts
   that name the same controller, an account that names its own ID is

@@ -55,8 +55,11 @@ account beside the old spend path does not
 Still open:
 
 - **No library builds a transaction for several accounts.** The tests
-  build them by hand. Who lays out such a transaction, who pays its fee,
-  and in which order the controllers sign are not settled.
+  build them by hand. The library checks such a layout
+  (`check_paired`, which refuses two accounts that name one controller,
+  and `check_account_input` in kaa-controller-ots), but does not make
+  one. Who lays out such a transaction, who pays its fee, and in which
+  order the controllers sign are not settled.
 - **A credit that both accounts verify.** One account pays another by a
   payment to its address. kaspa-ots-chain's vaults can verify a credit
   in the same transaction, because each vault holds its own balance and

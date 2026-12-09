@@ -231,7 +231,10 @@ and the others where their own rules let them stand. A step of
 kaa-controller-recoverable on its spend path holds the input right
 before it, so the library of kaa-controller-ots puts such a step at
 input 0, in front of the account, or right after an input that comes
-back as it was. That crate cannot read what a step names. The
+back as it was. It refuses a spend that would leave the step behind an
+input that changes, such as an account that moves
+(`the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes`
+in kaa-controller-ots). That crate cannot read what a step names. The
 step's own script refuses a transaction without the output it names, so
 a signer that must not waste a key runs the whole transaction before it
 signs.
@@ -243,6 +246,24 @@ does something lasting, and it may be a controller the account does not
 lead to at all: a step's script passes wherever the output it names is
 among the inputs. So a signing library should sign over a changed step
 only when its caller says that this is meant.
+
+The library checks a layout before anything is signed, and gives a
+reason where a script would only fail. `check_paired` takes a finished
+transaction and the accounts in it. It refuses an account that is not
+followed by the controller it names, and one whose successor is not at
+the output of its own index
+(`the_library_refuses_an_account_not_followed_by_the_controller_it_names`).
+It refuses two accounts that name one controller, which the scripts
+refuse in every order
+(`the_library_refuses_two_accounts_that_name_one_controller`).
+`Account::enter` refuses an index the transaction does not stand at
+(`the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand`).
+A step says with `Step::holds_input_before` that its script asks the
+input right before it to come back as it was, and `Step::check_laid_in`
+refuses a layout that breaks it
+(`a_step_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes`).
+Each of these layouts is run in the same tests, and a script refuses it
+too, except where the open test type asks nothing.
 
 Three things to get right:
 
@@ -351,6 +372,7 @@ let kit = framework.kit(&[&my_type])?;                    // one builder over al
 | Add the controller | `TxContext::actor_input` and `actor_output` with the type's actor |
 | Add controllers of other types on the way to yours | A [`Step`](../src/framework.rs) from each one's crate: `TxContext::input` with its witness, `Step::created` for its successor |
 | Check your own output | `check_live`, `continued` |
+| Check the layout before signing | `check_paired` for the accounts, `Step::check_laid_in` for each step |
 | Add assets | `Kit::check_assets`, `Kit::asset_input` |
 | Add token transfers | `Framework::kit_holding` for the kit, then `kcc20::check`, `kcc20::append_inputs`, `kcc20::append_outputs` |
 | Commit to the account's successor | `Account::created`, or `Account::created_at` for another index: the successor as an output description |

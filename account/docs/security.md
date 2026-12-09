@@ -38,6 +38,17 @@ account's or the asset's own.
 | An opening is accepted only as exactly one output of the account script, naming the expected controller, under the covenant ID consensus derives for it. | `genesis_creates_one_verified_account`, `genesis_verification_rejects_wrong_state_and_ambiguous_lineages` |
 | The checked-in Silverscript is what the pinned compiler produces. Each app holds one actor with one entry. | [tests/generated.rs](../tests/generated.rs) |
 
+The library checks the same layouts before anything is signed, so that
+a mistake in code that builds a transaction is refused with a reason
+before a key is used. These are checks of the library, not of a script:
+
+| The library refuses | Tests |
+| --- | --- |
+| An account not followed by the controller it names, the account as the last input, and an account whose successor is not at the output of its own index (`check_paired`). The script refuses each of these transactions too. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
+| Two accounts that name one controller, before it looks at the order (`check_paired`). The scripts refuse each order run here. | `the_library_refuses_two_accounts_that_name_one_controller` |
+| An account entered at an index the transaction does not stand at (`Account::enter`). | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
+| A step that holds the input before it behind an input that does not come back with its script, a step at another input than the library says, and a step whose successor stands elsewhere (`Step::check_laid_in`). | `a_step_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
+
 ## Tokens
 
 An account holds KCC-20 tokens with no script of its own for them

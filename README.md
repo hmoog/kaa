@@ -81,15 +81,15 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 330 tests
+cargo test --workspace                                # 338 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
-Inside a package folder, `cargo test` runs that package alone: 51 tests
-in `account/`, 119 in `controller/ots/`, 79 in
-`controller/recoverable/`, 39 in `controller/schnorr/` and 42 in
+Inside a package folder, `cargo test` runs that package alone: 55 tests
+in `account/`, 121 in `controller/ots/`, 79 in
+`controller/recoverable/`, 40 in `controller/schnorr/` and 43 in
 `controller/masked-schnorr/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing

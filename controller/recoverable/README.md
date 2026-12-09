@@ -370,7 +370,10 @@ of two libraries, not rules of a script.
   in `paths.rs`).
 - The signing library cannot read what a step names, because it does
   not know a step's type. It refuses what it can see: an account that
-  does not name the first step of the path. A step that names another
+  does not name the first step of the path, and a spend that moves the
+  account while its controller takes the spend path, which holds the
+  input before it (`the_key_chain_that_spends_cannot_move_the_account`).
+  A step that names another
   key chain passes its check. The step's own script refuses, and the
   signing journal runs every input of the assembled transaction before
   it binds a key. So a path that does not lead to the journal's
@@ -518,8 +521,9 @@ value, and nothing is submitted anywhere.
 5. **Pay through level 1.** 4 inputs, 5 outputs, 9,998 bytes: the same
    payment with one more input and output, level 1 on its spend path,
    which checks no signature. That level adds 395 bytes to the payment.
-   Key chain 1 cannot take the account back out: its journal runs that
-   transaction and refuses. No key was used for it.
+   Key chain 1 cannot take the account back out: its signing library
+   refuses that transaction, because level 1 holds the account. No key
+   was used for it.
 6. **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.**
    The spend has to say that it is a repair. Asked for it as a payment,
    the journal refuses. 5 inputs, 5 outputs, 10,407 bytes: level 2 on
