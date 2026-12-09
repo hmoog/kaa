@@ -16,29 +16,82 @@ questions, in the one script that is supposed to have none. The open
 question is whether a minimal, generic escape exists that does not
 become that. None is known.
 
-## 2. One account per transaction
+## 2. Several accounts in one transaction
 
-The account is input 0 and its controller input 1. Two accounts cannot
-pay in one transaction, and one account cannot pay another by a credit
-that both verify in the same transaction. kaspa-ots-chain's vaults can do
-both, because each vault holds its own balance and computes its own
-debit.
+Closed in part. The account no longer stands at input 0. It stands at
+any input, the controller it names stands at the input right after it,
+and its successor at the output with the index of its own input
+(`the_account_stands_at_any_input_with_its_controller_right_after_it`).
+The one-time-signature controller reads the index of its account from
+its witness and signs the account ID it finds there, so a witness that
+points at another input fails the signature
+(`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
+in kaa-controller-ots). The recoverable controller on its spend path
+holds the input right before it, where the account that names it
+stands. Two accounts with controllers of their own pay in one
+transaction, and each signature is needed
+(`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
+in kaa-controller-ots).
 
-Paying another account is still simple here: it is a payment to that
-account's address. What is lost is batching several payers. Relaxing the
-fixed places would need another way for a type to know which input is the
-account it acts for, and for the account to know which input is its
-controller.
+Why the account and its controller stand together, and not just in the
+same transaction: a first design let the account ask for its controller
+anywhere among the inputs and left the recoverable controller's spend
+path holding input 0. Then the key chain named for spending put a coin
+or the recoverable controller itself at input 0, where it comes back as
+it was, put the account behind it, and moved the account to a
+controller of its own choosing in one transaction. Every input passed,
+and the recovery controller had no say over the account afterwards
+(`in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`
+in kaa-controller-recoverable). An index of the account in the witness
+of the spend path does not close it, because the key chain writes that
+witness (`an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it`).
+A controller that holds no key names no account. It knows which input
+is the account it serves only by where it stands: right after the
+account that names it. The shipped scripts refuse each of these moves
+(`the_shipped_scripts_refuse_each_of_these_moves`), and the shipped
+account beside the old spend path does not
+(`with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behind_a_coin`).
+
+Still open:
+
+- **No library builds a transaction for several accounts.** The tests
+  build them by hand. Who lays out such a transaction, who pays its fee,
+  and in which order the controllers sign are not settled.
+- **A credit that both accounts verify.** One account pays another by a
+  payment to its address. kaspa-ots-chain's vaults can verify a credit
+  in the same transaction, because each vault holds its own balance and
+  computes its own debit. Nothing here does.
 
 ## 3. Controllers shared by several accounts
 
 Nothing stops two accounts from naming the same controller. It works if
 the type's signed message names the account. Then one key state serves
 both, a spend of one advances the state for both, and whoever can move
-one can move the other. Whether this is a feature (one key chain, many
-addresses) or a hazard is not settled. A wallet should at least know
-about it: anyone can open a genuine account that names somebody else's
-controller.
+one can move the other. A wallet should at least know about it: anyone
+can open a genuine account that names somebody else's controller.
+
+A controller that the accounts name directly acts for one of them per
+transaction. Each account asks for it right after itself, and a
+controller is one output, at one input. In every order of the inputs of
+a transaction with both accounts, one of them refuses
+(`two_accounts_that_name_one_controller_never_act_in_one_transaction`
+in kaa-controller-ots). The rejected design of question 2 let one
+signature move both
+(`in_the_rejected_design_one_signature_moves_two_accounts_that_name_the_same_controller`
+in kaa-controller-recoverable).
+
+Sharing further down is not limited that way. Two accounts behind
+recoverable controllers of their own, both of which name one key chain
+for spending, pay in one transaction under one signature of that chain
+(`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
+in kaa-controller-recoverable). Each controller still holds its own
+account in place. A key chain that one controller names for spending
+and another names for recovery moves the second account in a payment of
+the first, under the same signature
+(`a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first`).
+In both cases the signature covers the whole transaction, so the key
+holder signed what both accounts do. Whether one key chain for many
+addresses is a feature or a hazard is not settled.
 
 ## 4. Tokens
 

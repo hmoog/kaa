@@ -27,11 +27,11 @@ account's or the asset's own.
 | Property | Tests |
 | --- | --- |
 | An asset is spent only in a transaction that spends its account. Not alone, not beside the controller without the account, not beside another account. | `an_asset_is_spent_only_beside_its_account` |
-| The account is spent only beside the output it names, at input 1. Not beside an ordinary coin, not beside another controller of the same type, not with its controller at another input. | `the_account_is_not_spent_without_the_controller_it_names` |
-| The account is input 0. | `the_account_is_input_zero` |
-| The account comes back at output 0 with its value, as exactly one output holding the account script. | `the_account_comes_back_at_output_zero_with_its_value`, `the_lineage_stays_one_output_of_the_account_script` |
+| The account is spent only beside the output it names, at the input right after it. Not beside an ordinary coin, not beside another controller of the same type, not with its controller at another input, before it or further back. | `the_account_is_not_spent_without_the_controller_it_names` |
+| The account stands at any input, with its controller right after it. | `the_account_stands_at_any_input_with_its_controller_right_after_it` |
+| The account comes back at the output with the index of its own input, with its value, as exactly one output holding the account script. | `the_account_comes_back_at_the_output_of_its_own_index_with_its_value`, `the_lineage_stays_one_output_of_the_account_script` |
 | The account holds the controller ID its witness names. Witness and output must agree. It never comes to name zero. | `the_account_holds_what_its_witness_names_and_never_zero` |
-| An account that names itself is frozen, not open. Its assets stay where they are. | `an_account_that_names_itself_is_frozen` |
+| An account that names itself is frozen, not open, at input 0 or behind a coin. Its assets stay where they are. | `an_account_that_names_itself_is_frozen` |
 | The receive address depends on the account ID alone and survives a move to another controller. | `the_receive_address_depends_on_the_account_id_alone` |
 | A deposit is an ordinary payment that touches neither the account nor the controller. | `a_deposit_is_an_ordinary_payment` |
 | One account input releases any number of assets, at any input after the controller. | `one_account_input_releases_many_assets_anywhere_behind_the_controller` |
@@ -82,10 +82,9 @@ accepts every input of it.
 | Rule removed | What then gets through | Test |
 | --- | --- | --- |
 | `account_id.co_spent()` in the asset | The asset leaves alone. | `an_asset_leaves_only_beside_its_account` |
-| `OpInputCovenantId(1) == controller` | The account follows anything. An asset leaves with no controller in the transaction. | `the_account_follows_only_the_controller_it_names` |
-| `this.activeInputIndex == 0` | An account that names itself, placed at input 1, is its own controller: anybody spends it. A second account rides along behind the first. | `the_account_is_input_zero` |
-| `OpAuthOutputIdx(0, 0) == 0` | The successor sits at another output while output 0 is somebody's coin. A type that authenticates output 0 would be shown a decoy. | `the_account_comes_back_at_output_zero` |
-| `next_controller != zero` | In two steps: the account is made to name zero, then follows any ordinary coin. | `an_account_never_comes_to_name_zero` |
+| `OpInputCovenantId(this.activeInputIndex + 1) == controller` | The account follows anything. An asset leaves with no controller in the transaction. | `the_account_follows_only_the_controller_it_names` |
+| `OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex` | The successor sits at another output while the output with the account's index is somebody's coin. A type that authenticates that output would be shown a decoy, and a recoverable controller that holds the input before it is. | `the_account_comes_back_at_the_output_of_its_own_index`, `without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy` in kaa-controller-recoverable |
+| `next_controller != zero` | In two steps: the account is made to name zero, then follows any ordinary coin right after it, at input 0 or further back. | `an_account_never_comes_to_name_zero` |
 | `next.value == self.value` | The account's reserve is drained or changed. | `the_account_keeps_its_value` |
 
 One rule has no attack:

@@ -19,7 +19,7 @@ a live output that runs it, in a covenant lineage of its own. An account
 names one controller by covenant ID.
 
 The framework never sees a type's script. The account checks one thing:
-the output at input 1 carries the covenant ID the account holds. From
+the input right after it carries the covenant ID the account holds. From
 there on the controller's script is the only thing between anybody and
 everything the account holds.
 
@@ -31,17 +31,24 @@ by the account or the asset script and shown by a test in
 
 1. **Nothing of an account moves without its controller.** An asset is
    spent only in a transaction that spends its account. The account is
-   spent only as input 0, beside the output it names at input 1.
-2. **Input 0 is the account you act for.** A controller's script runs at
-   input 1. If input 0 carries a nonzero covenant ID, then any asset in
-   the transaction that names that ID is released by this spend, and no
-   asset of any other account is.
-3. **Output 0 is the account's next state.** The account comes back as
-   exactly one output, at output 0, with its script and its value. The
-   only thing that can differ is the controller ID it holds. So a
-   controller that authenticates the script of output 0 has authenticated
-   which controller the account names next.
-4. **The account's script is constant.** It is the same 155 bytes under
+   spent only with the output it names at the input right after it, at
+   whatever input the account stands
+   (`the_account_stands_at_any_input_with_its_controller_right_after_it`).
+2. **The account stands right before the controller it names.** A
+   controller that the account names directly runs at the input right
+   after the account's. Any asset in the transaction that names the
+   account's ID is released by this spend. Other accounts may be in the
+   same transaction, each beside a controller of its own, and each of
+   their assets is released by its own account
+   (`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
+   in kaa-controller-ots).
+3. **The output with the account's index is its next state.** The
+   account comes back as exactly one output, at the output with the index
+   of its own input, with its script and its value. The only thing that
+   can differ is the controller ID it holds. So a controller that
+   authenticates the script of that output has authenticated which
+   controller the account names next.
+4. **The account's script is constant.** It is the same 153 bytes under
    every type. Only the controller ID inside it varies, so anyone can
    compute, off chain, the script the account holds for any controller ID
    ([`Kit::account_script`](../src/framework.rs)).
@@ -58,7 +65,7 @@ a second output to themselves.
 So an entry must be complete. There are two sound ways:
 
 - **Sign the whole transaction.** Commit to every input and every output,
-  the account's successor at output 0 included. This is complete without
+  the account's successor included. This is complete without
   knowing what an asset or a token is.
 - **Sign a part, and prove the rest harmless.** Commit to a leading part
   of the inputs and outputs, and require that every input outside it is
@@ -74,12 +81,16 @@ every token script.
 The signed message must also name:
 
 - **The account.** A controller can be named by several accounts. A
-  signature for one must not serve another. Input 0's outpoint or its
-  covenant ID fixes it.
+  signature for one must not serve another. The account's outpoint or
+  its covenant ID fixes it. A controller that learns from its witness
+  where the account stands must sign what it reads there: then a witness
+  that points at another input fails the signature
+  (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
+  in kaa-controller-ots).
 - **The controller.** Two controllers of one type can hold the same key.
   The controller's covenant ID or outpoint fixes it.
-- **Output 0.** Otherwise whoever relays the transaction chooses which
-  controller the account names next.
+- **The account's successor.** Otherwise whoever relays the transaction
+  chooses which controller the account names next.
 
 ### When the account holds tokens
 
@@ -146,10 +157,10 @@ say so.
 | Question | Why it matters |
 | --- | --- |
 | **How is replay prevented?** | A controller is an output, so each state is spent once. A type whose key signs more than once needs the signed message to fix the controller's state or the transaction's inputs. |
-| **Who may move the account to another controller?** | Whoever can make an entry accept another script at output 0. If the everyday key signs output 0 like any other output, the everyday key can. A type that wants a separate role for this needs a separate entry. |
+| **Who may move the account to another controller?** | Whoever can make an entry accept another script for the account's successor. If the everyday key signs that output like any other output, the everyday key can. A type that wants a separate role for this needs a separate entry. |
 | **What if the keys or the state are lost?** | The framework has no way out past the controller. Recovery is a rule of the type, or there is none. |
 | **Who pays the fee?** | A type that signs the whole transaction fixes the fee at signing time. A type that lets a sponsor append key-locked inputs does not. |
-| **May one controller serve several accounts?** | It works if the signed message names the account. Then one key state serves them all, and a spend of one advances the state for all. |
+| **May one controller serve several accounts?** | It works if the signed message names the account. Then one key state serves them all, and a spend of one advances the state for all. A controller they name directly acts for one of them per transaction: each account asks for it right after itself, and it stands at one input (`two_accounts_that_name_one_controller_never_act_in_one_transaction` in kaa-controller-ots). |
 | **How large may a transaction be?** | Script loops are unrolled at compile time. The bounds on inputs and outputs are part of the script and of its size. |
 
 ## A controller that delegates
@@ -177,14 +188,15 @@ the parts are separate types. The controller knows nothing about
 signatures, and what it names can be replaced without touching the
 account or its address.
 
-It costs one input and one output per level: 394 bytes of every
+It costs one input and one output per level: 398 bytes of every
 transaction for the fixture in
 [`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
 [`tests/router.rs`](../tests/router.rs).
 [`kaa-controller-recoverable`](../../controller/recoverable)
 ships this pattern as a type of its own, with a spend path and a
 recovery path. Its script fixes no input index, so controllers of it
-nest.
+nest. On its spend path it holds the input right before it, where the
+account that names it stands.
 
 ### Endpoints and steps
 
@@ -203,16 +215,23 @@ without reading one. A step asks for a covenant ID, so any endpoint can
 stand behind it. The same endpoint serves an account that names it
 directly, with two scripts beside an asset, and an account that names a
 step in front of it. For that, an endpoint's script must not fix the
-input it stands at. It stands at input 1 when the account names it, and
-one place further back behind each step. A rule that puts its successor
-at the output with the index of its own input holds in every place.
+input it stands at. It stands right after the account when the account
+names it, and behind the steps otherwise. A rule that puts its successor
+at the output with the index of its own input holds in every place, and
+so does a witness that says where the account stands, when the account
+ID read there is signed.
 
 In the library the two meet in [`Step`](../src/framework.rs): the
 step's output, the complete script that spends it, and the script of its
 successor. A step's witness holds no signature, so it is known before
 anything is signed. The crate of a step makes one, and the crate of an
-endpoint lays the steps between the account and its own controller in
-the transaction it signs. That crate cannot read what a step names. The
+endpoint lays out the account and the steps in the transaction it
+signs: the first step right after the account, as the account asks,
+and the others where their own rules let them stand. A step of
+kaa-controller-recoverable on its spend path holds the input right
+before it, so the library of kaa-controller-ots puts such a step at
+input 0, in front of the account, or right after an input that comes
+back as it was. That crate cannot read what a step names. The
 step's own script refuses a transaction without the output it names, so
 a signer that must not waste a key runs the whole transaction before it
 signs.
@@ -232,9 +251,18 @@ Three things to get right:
   authenticate everything the transaction does, the delegating
   controller's own successor included. A controller that pulls in an
   output which merely exists has authorized nothing.
-- **Say what each path may change.** A path that leaves output 0 open
-  lets whoever opens that path move the account. The fixture pins output
-  0 on its spend path and leaves it open on its recovery path.
+- **Say what each path may change.** A path that leaves the account's
+  successor open lets whoever opens that path move the account. The
+  fixture holds the input right before it on its spend path, where the
+  account stands, and leaves it open on its recovery path.
+- **Hold the account by where it stands.** A step names no account. It
+  knows which input is the account it serves only because the account
+  names it and stands right before it. A rule about any other input can
+  be met by an input that is not the account: a step that held input 0
+  while the account stood elsewhere let the key behind it move the
+  account away from the step
+  (`in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`
+  in kaa-controller-recoverable).
 - **Verify every opening.** An account ID leads to a controller, and that
   one to further IDs. Nothing on chain checks what a named ID is the ID
   of. Whoever relies on the account verifies each opening, down to the
@@ -247,7 +275,8 @@ names, the two outputs a recoverable controller names, the account an
 asset names. No shipped script and no library here checks that a name
 is right. Every 32 bytes are a possible covenant ID, and a wrong one
 looks like a right one, so a list of wrong names would never be
-complete. The account's own ID freezes the account
+complete. The account's own ID freezes the account, because the account
+never stands right after itself
 (`an_account_that_names_itself_is_frozen`). A recoverable controller's
 own ID in one of its slots opens that path to anybody
 (`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
@@ -256,14 +285,14 @@ already holds the authority to write it. They catch it by verifying the
 opening behind a name before they write it (rule 3 above).
 
 Zero is the one value that is handled, and only where a script reads the
-covenant ID of a fixed input. A coin with no covenant binding reads as
-zero there. The binding is optional and easy to forget, so a held ID of
-zero would be met by any ordinary coin at that input. The account reads
-the covenant ID of input 1 and never comes to name zero
-(`an_account_never_comes_to_name_zero`). The one-time-signature
-controller reads the covenant ID of input 0 and refuses zero there
-(`an_ordinary_coin_cannot_stand_in_for_the_account` and
-`a_controller_acts_for_an_account_in_front_of_it` in
+covenant ID of one input it picks. A coin with no covenant binding reads
+as zero there. The binding is optional and easy to forget, so a held ID
+of zero would be met by any ordinary coin at that input. The account
+reads the covenant ID of the input right after it and never comes to
+name zero (`an_account_never_comes_to_name_zero`). The one-time-signature
+controller reads the covenant ID of the input its witness points at and
+refuses zero there (`an_ordinary_coin_cannot_stand_in_for_the_account`
+and `a_controller_acts_for_an_account_in_front_of_it` in
 kaa-controller-ots). Where a script asks for a name at any input, with
 `co_spent()`, zero is a dead name like any other: no input counts as an
 input of covenant zero, so a path that names zero never opens
@@ -283,10 +312,11 @@ Each is a mistake a type can make, not one the framework can prevent.
 - **Zero is a covenant ID.** `OpInputCovenantId` returns zero for every
   ordinary coin. A check like "input 2 carries the ID I hold" passes for
   any coin if the held ID is zero. Refuse zero wherever a held ID is
-  compared with the covenant ID of a fixed input.
-- **Reading a place without pinning it.** "The script of output 0" means
-  the account's successor only because the account pins it there. A
-  type's own successor needs the same care: pin its place or sign it.
+  compared with the covenant ID of one input.
+- **Reading a place without pinning it.** The output with the account's
+  index is the account's successor only because the account puts it
+  there. A type's own successor needs the same care: pin its place or
+  sign it.
 - **The covenant ID of an output is signed, the binding is not.** A
   script can read which covenant an output belongs to. It cannot read
   which input of that covenant admits it. Sign the ID, and leave the
@@ -296,8 +326,11 @@ Each is a mistake a type can make, not one the framework can prevent.
   stops after a fixed number of appended inputs is a hole one input wide.
 - **A decoy successor.** A type that authenticates "some output holds
   the account script naming C" without fixing which output can be shown
-  a decoy while the real successor names something else. Output 0 is the
-  real one.
+  a decoy while the real successor names something else. The output with
+  the account's index is the real one. A copy of the account without that
+  rule lets a step that holds the input before it be shown such a decoy
+  (`without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy`
+  in kaa-controller-recoverable).
 
 ## Building a type with this crate
 
@@ -314,13 +347,13 @@ let kit = framework.kit(&[&my_type])?;                    // one builder over al
 | Open a controller | [`Kit::launch`](../src/framework.rs) with the type's actor and state |
 | Verify it | [`verify_singleton_genesis`](../src/genesis.rs) with the controller's script |
 | Open the account that names it | `Kit::account_genesis`, then `verify_account_genesis` |
-| Start a transaction | `Account::begin`: the account as input 0 and its successor as output 0 |
+| Start a transaction | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts them at another index |
 | Add the controller | `TxContext::actor_input` and `actor_output` with the type's actor |
 | Add controllers of other types on the way to yours | A [`Step`](../src/framework.rs) from each one's crate: `TxContext::input` with its witness, `Step::created` for its successor |
 | Check your own output | `check_live`, `continued` |
 | Add assets | `Kit::check_assets`, `Kit::asset_input` |
 | Add token transfers | `Framework::kit_holding` for the kit, then `kcc20::check`, `kcc20::append_inputs`, `kcc20::append_outputs` |
-| Commit to output 0 | `Account::created`: the successor as an output description |
+| Commit to the account's successor | `Account::created`, or `Account::created_at` for another index: the successor as an output description |
 | Commit to token inputs and outputs | `kcc20::coins`, `kcc20::created` |
 | Run and measure | `vm::execute`, `vm::Measurement` |
 | Build what the runtime refuses | `framework::entry_witness`, for tests of refusals |
@@ -351,12 +384,12 @@ needs tests of your own:
 ## Checklist
 
 - [ ] Every entry authenticates every input and output it does not prove
-      harmless, output 0 and every token output included.
+      harmless, the account's successor and every token output included.
 - [ ] The signed message names the account and the controller.
 - [ ] Every entry returns exactly one successor of the same actor, in an
       app with that one actor.
-- [ ] Wherever the script compares a held ID with the covenant ID of a
-      fixed input, that ID cannot be zero.
+- [ ] Wherever the script compares a held ID with the covenant ID of one
+      input, that ID cannot be zero.
 - [ ] The type says who may move the account, and what happens when keys
       are lost.
 - [ ] The controller's opening is verified before its ID is written into

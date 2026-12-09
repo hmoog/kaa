@@ -104,8 +104,10 @@ from the output alone.
 
 Tokens move inside a transaction of the account. The helpers put the
 token inputs in one run, transfer by transfer, and the token outputs
-wherever the caller appends them. The tests here and the first type use
-this layout:
+wherever the caller appends them. Most tests here and the first type use
+this layout, with the account at input 0. The account may stand further
+back, its controller right after it, and the tokens move with it in the
+same way (`tokens_move_with_the_account_away_from_input_0`):
 
 | Place | What stands there |
 | --- | --- |

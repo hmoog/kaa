@@ -22,7 +22,7 @@ IDs, and an account that names one does not follow the other.
 
 ## The account
 
-Source: [`contracts/account.ag`](../contracts/account.ag), 155 bytes
+Source: [`contracts/account.ag`](../contracts/account.ag), 153 bytes
 compiled.
 
 The account has one entry, `use(next_controller)`. Its rules:
@@ -30,17 +30,17 @@ The account has one entry, `use(next_controller)`. Its rules:
 | Rule | What it means | What it is for |
 | --- | --- | --- |
 | `id != zero` | The output belongs to a covenant. | A coin outside every covenant that happens to hold this script is not an account. Under the pinned compiler a rule the compiler writes already refuses it, so this is defence in depth. |
-| `this.activeInputIndex == 0` | The account is input 0. | A type reads input 0 as the account it acts for. And at input 0 the account can never be its own input 1, so an account that names itself is frozen, not open. |
-| `OpAuthOutputIdx(0, 0) == 0` | The account's successor is output 0. | A type authenticates "output 0" as the account's next state. That is only sound if the account's successor cannot be anywhere else. |
-| `OpInputCovenantId(1) == controller` | Input 1 carries the covenant ID the account names. | This is the whole authorization: the account follows that output and nothing else. |
-| `next_controller != zero` | The account does not come to name zero. | Zero is the covenant ID of every ordinary coin. An account naming zero would follow any coin at all. |
+| `OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex` | The account's successor is the output with the index of the account's input. | A type authenticates that output as the account's next state. That is only sound if the account's successor cannot be anywhere else. |
+| `OpInputCovenantId(this.activeInputIndex + 1) == controller` | The input right after the account carries the covenant ID the account names. | This is the whole authorization: the account follows that output and nothing else. It also pairs the two: a controller that holds no key reads the input right before its own as the account it serves. And the account never stands right after itself, so an account that names itself is frozen, not open. |
+| `next_controller != zero` | The account does not come to name zero. | Zero is the covenant ID of every ordinary coin, and an ordinary coin can stand right after the account. An account naming zero would follow any coin at all. |
 | `next.value == self.value` | The account keeps its value. | Nobody drains the account's own reserve or pads it. |
 | `emits next: Account` (compiler) | Exactly one successor, holding the account script with the controller ID the witness gave. | The lineage stays one output of this script. "An input with the account's ID" keeps meaning the account. |
 
 The account does not check a signature and does not look at any other
 input or output. It does not decide whether its controller ID may change:
 it takes the ID its witness gives. Whether that witness is acceptable is
-decided by whatever stands at input 1, which must authenticate output 0.
+decided by whatever stands right after it, which must authenticate the
+account's successor.
 
 Every rule except the first has a test that removes it from a copy of the
 contract and shows a transaction the weakened copy accepts and the real
@@ -50,7 +50,7 @@ contract refuses. See [security.md](security.md).
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, in every transaction | 195 | 1,594 |
+| The account, in every transaction | 193 | 1,582 |
 | Each asset | 65 | 192 |
 
 Each further asset adds 119 bytes to the transaction. These numbers are
@@ -138,15 +138,21 @@ controller.
 
 ## One transaction
 
-Every transaction of an account has the same frame:
+Every transaction of an account has the same frame, wherever the account
+stands. With the account at input `a`:
 
 | Place | What stands there | Enforced by |
 | --- | --- | --- |
-| Input 0 | The account | the account |
-| Input 1 | The controller the account names | the account |
-| Inputs 2.. | Assets, tokens the account holds, and whatever else the type allows | the type |
-| Output 0 | The account's successor | the account |
-| Outputs 1.. | Whatever the type returns and allows | the type |
+| Input `a` | The account | the account |
+| Input `a + 1` | The controller the account names | the account |
+| Other inputs | Assets, tokens the account holds, and whatever else the type allows | the type |
+| Output `a` | The account's successor | the account |
+| Other outputs | Whatever the type returns and allows | the type |
 
-A transaction holds one account. Two accounts cannot share one, because
-both would have to be input 0.
+The library puts the account at input 0 unless a type needs something in
+front of it. Two accounts can stand in one transaction, each right before
+its own controller
+(`two_accounts_with_controllers_of_their_own_pay_in_one_transaction` in
+kaa-controller-ots). Two accounts that name the same controller cannot:
+each needs it right after itself, and it stands at one input
+(`two_accounts_that_name_one_controller_never_act_in_one_transaction`).

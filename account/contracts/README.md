@@ -6,7 +6,7 @@ own with one actor and one entry.
 
 | File | Actor | Compiled | What it is |
 | --- | --- | ---: | --- |
-| [`account.ag`](account.ag) | `Account` | 155 bytes | The account: holds its controller's covenant ID and is spent only beside it. |
+| [`account.ag`](account.ag) | `Account` | 153 bytes | The account: holds its controller's covenant ID and is spent only beside it. |
 | [`asset.ag`](asset.ag) | `Asset` | 59 bytes | An asset: native KAS at the account's receive address, spent only beside the account. |
 
 Neither file imports anything, and no account type is compiled with
