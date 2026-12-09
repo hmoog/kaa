@@ -13,8 +13,11 @@
 //! These tests sit in a file of their own because they depend on the
 //! recoverable controller's script, whose spend path holds the input
 //! right before it, where the account stands. This library puts the
-//! account at input 0. Every key is a public test value, and every input
-//! runs in Rusty Kaspa's script engine. Nothing is submitted anywhere.
+//! account at input 0, except in a repair through a lower level, which
+//! stands in front of the account
+//! (`a_repair_through_a_lower_level_passes`). Every key is a public test
+//! value, and every input runs in Rusty Kaspa's script engine. Nothing is
+//! submitted anywhere.
 
 mod common;
 
@@ -225,4 +228,49 @@ fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
     .build();
     sign_controller(kit, &mut by_hand, &entries, 2, &scene.spender.state, SPEND_KEY, &Key(0x32).state());
     assert_refused_by(&by_hand, &entries, &[1]);
+}
+
+#[test]
+fn a_repair_through_a_lower_level_passes() {
+    // Shows: a second level repairs the first. The account names a first
+    // recoverable controller, which names the scene's recoverable
+    // controller for recovery. That one names the masked Schnorr
+    // controller of the spend key for spending. The spend key signs a
+    // repair: the second level takes its spend path and comes back
+    // unchanged, the first takes its recovery path and comes back naming
+    // a fresh masked Schnorr controller for spending. The library puts the
+    // second level in front of the account, at input 0: on its spend path
+    // it holds the input right before it, and in front of the account
+    // that is nothing. The account stands at input 1, the first level at
+    // input 2, the masked Schnorr controller at input 3. Every input
+    // passes, and the fresh controller then pays from the same account.
+    let scene = scene();
+    let kit = &scene.kits.masked;
+    let names = RecoverableState { spend: scene.recoverer.id, recovery: scene.controller.id };
+    let tx = Recoverable::genesis(&scene.kits.rec, &funding(0x70, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let first = Recoverable::verify_genesis(&tx, &scene.kits.rec, &names).unwrap();
+    let account = open_account_naming(kit, 0x71, first.id);
+    let asset = deposit(kit, account.id, 0x72, 10 * KAS);
+    let fresh = open_controller(kit, 0x73, Key(0x74));
+    let next = RecoverableState { spend: fresh.id, ..names };
+    let path = vec![first.recovery_step(&scene.kits.rec, &next).unwrap(), scene.controller.spend_step(&scene.kits.rec).unwrap()];
+    let fee_only = vec![change(kit, account.id, asset.utxo.amount - FEE)];
+    let repair = account.spend(scene.spender.clone(), Key(0x32).state()).path(path).repair(true).assets(vec![asset]).outputs(fee_only);
+    assert_eq!((repair.account_index(), repair.step_indexes(), repair.signer_index()), (1, vec![2, 0], 3));
+    let tx = signed(kit, &repair, SPEND_KEY);
+    let entries = repair.entries();
+    assert_eq!(entries.len(), 5);
+    assert_accepted(&tx, &entries);
+
+    // The first level now names the fresh controller for spending and
+    // still names the second for recovery. The fresh controller pays.
+    let (account, _) = repair.successors(&tx).unwrap();
+    let first = first.successor(&next, &tx, repair.step_indexes()[0]).unwrap();
+    assert_eq!(first.state, next);
+    let asset = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
+    let outputs = payment_outputs(kit, &account, &asset);
+    let payment = through(&account, first.spend_step(&scene.kits.rec).unwrap(), &fresh, Key(0x75), asset, outputs);
+    assert_eq!(payment.account_index(), 0);
+    let paid = signed(kit, &payment, Key(0x74));
+    assert_accepted(&paid, &payment.entries());
 }

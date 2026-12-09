@@ -12,8 +12,11 @@
 //! recoverable controller right after it at input 1, the Schnorr
 //! controller that signs at input 2, the asset at input 3. The
 //! recoverable controller's spend path holds the input right before it,
-//! where the account stands. These tests sit in a file of their own
-//! because they depend on the recoverable controller's script.
+//! where the account stands. A repair through a lower level puts that
+//! level in front of the account instead, as the one-time-signature
+//! library does (`a_repair_through_a_lower_level_passes`). These tests sit
+//! in a file of their own because they depend on the recoverable
+//! controller's script.
 //!
 //! Every transaction runs in Rusty Kaspa's script engine with covenant
 //! rules on. That is local execution, not acceptance by a node. Every key
@@ -160,5 +163,53 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         ..repair
     };
     let paid = payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x75)).unwrap()).unwrap();
+    assert_accepted(&paid, &payment.entries());
+}
+
+#[test]
+fn a_repair_through_a_lower_level_passes() {
+    // Shows: a second level repairs the first. The account names a first
+    // recoverable controller, which names a second one for recovery. The
+    // second names this Schnorr controller for spending. Its key signs a
+    // repair: the second level takes its spend path and comes back
+    // unchanged, the first takes its recovery path and comes back naming
+    // a fresh Schnorr controller for spending. The library puts the
+    // second level in front of the account, at input 0: on its spend
+    // path it holds the input right before it, and in front of the
+    // account that is nothing. The account stands at input 1, the first
+    // level at input 2, the Schnorr controller at input 3. Every input
+    // passes, and the fresh controller then pays from the same account.
+    let scene = behind(0x7a);
+    let kits = &scene.kits;
+    let names = RecoverableState { spend: scene.rescuer.id, recovery: scene.controller.id };
+    let opening = Recoverable::genesis(&kits.rec, &funding(0x7b, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let first = Recoverable::verify_genesis(&opening, &kits.rec, &names).unwrap();
+    let account = open_account_naming(&kits.schnorr, 0x7b, first.id);
+    let asset = deposit(&kits.schnorr, account.id, 0x7b, DEPOSIT);
+    let fresh = open_controller(&kits.schnorr, 0x7c, public(0x7c));
+    let next = RecoverableState { spend: fresh.id, ..names };
+    let path = vec![first.recovery_step(&kits.rec, &next).unwrap(), scene.controller.spend_step(&kits.rec).unwrap()];
+    let back = Output::unbound(DEPOSIT - FEE, kits.schnorr.asset_script(account.id).unwrap());
+    let repair =
+        account.spend(scene.spender.clone(), scene.spender.state).path(path).repair(true).assets(vec![asset]).outputs(vec![back]);
+    assert_eq!((repair.account_index(), repair.step_indexes(), repair.signer_index()), (1, vec![2, 0], 3));
+    let tx = repair.prove(&kits.schnorr, &repair.sign(&kits.schnorr, &key(0x7a)).unwrap()).unwrap();
+    let entries = repair.entries();
+    assert_eq!(entries.len(), 5);
+    assert_accepted(&tx, &entries);
+
+    // The first level now names the fresh controller for spending and
+    // still names the second for recovery. The fresh controller pays.
+    let (account, _) = repair.successors(&tx).unwrap();
+    let first = first.successor(&next, &tx, repair.step_indexes()[0]).unwrap();
+    assert_eq!(first.state, next);
+    let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
+    let payment = account
+        .spend(fresh.clone(), fresh.state)
+        .path(vec![first.spend_step(&kits.rec).unwrap()])
+        .assets(vec![change.clone()])
+        .outputs(vec![paid_out(change.utxo.amount - FEE)]);
+    assert_eq!(payment.account_index(), 0);
+    let paid = payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x7c)).unwrap()).unwrap();
     assert_accepted(&paid, &payment.entries());
 }
