@@ -260,7 +260,7 @@ fn the_chain_is_upstreams_and_each_key_comes_from_the_master_by_slot() {
     // The journal's signature is the one that slot's key gives with no
     // journal, and the script takes it.
     let released = wallet.authorize(&kit, &plan).unwrap();
-    assert_eq!(released.signature, slot_key(&MASTER, 3).sign_v2(&plan.message(&kit).unwrap().bytes().unwrap()));
+    assert_eq!(released.signature, slot_key(&MASTER, 3).sign(&plan.message(&kit).unwrap().bytes().unwrap()));
     execute(&released.transaction, &plan.entries()).unwrap();
 
     // The same master gives the same chain again. Another master gives
@@ -742,7 +742,7 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     // The spend it was reserved for is, and with the signature the dead
     // process would have released.
     let resumed = wallet.authorize(&kit, &recovered).unwrap();
-    assert_eq!(resumed.signature, slot_key(&MASTER, 2).sign_v2(&message));
+    assert_eq!(resumed.signature, slot_key(&MASTER, 2).sign(&message));
     execute(&resumed.transaction, &plan.entries()).unwrap();
     // Resuming wrote nothing new.
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), plan_offset + appended.len() as u64);

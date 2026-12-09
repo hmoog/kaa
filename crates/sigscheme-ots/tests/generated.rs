@@ -20,10 +20,6 @@ use kaspa_txscript::{opcodes::codes, parse_script};
 /// The compiled script in bytes, with its state left blank.
 const SCRIPT_BYTES: usize = 6586;
 
-/// BLAKE3 of `kaspa-ots-chain/contracts/ots.ag` at commit 1ceab42: the
-/// verifier this script imports.
-const VERIFIER_BLAKE3: &str = "d45dfe8a17ce2f9a2f0e6915443a8f03a8d6b082b7a99f822eef728c8fb1f0db";
-
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -133,27 +129,21 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
 }
 
 #[test]
-fn the_verifier_is_upstreams_file_imported_and_not_copied() {
-    // The script imports the verifier from the kaspa-ots-chain checkout
-    // under `upstream/`.
+fn the_verifier_is_imported_from_its_own_file() {
+    // The script imports the verifier from `ots.ag` beside it, and from
+    // nowhere else.
     let source = read("sigscheme.ag");
-    assert_eq!(source.matches("import \"../../../upstream/kaspa-ots-chain/contracts/ots.ag\";").count(), 1);
+    assert_eq!(source.matches("import \"ots.ag\";").count(), 1);
     assert_eq!(source.matches("import ").count(), 1);
+    assert_eq!(source.matches("\nfn ").count(), 0);
 
-    // Nothing in this package defines it.
-    for name in SOURCES {
-        let source = read(name);
-        assert_eq!(source.matches("fn recover_key").count(), 0, "{name}");
-        assert_eq!(source.matches("KOC1/pk").count(), 0, "{name}");
+    // `ots.ag` holds functions and nothing else, and it defines the
+    // verifier once.
+    let verifier = read("ots.ag");
+    assert_eq!(verifier.matches("\nfn recover_key(byte[32] digest, byte[] proof) -> byte[32] {").count(), 1);
+    for word in ["import ", "\nstate ", "\nactor ", "\napp ", "entry "] {
+        assert_eq!(verifier.matches(word).count(), 0, "{word}");
     }
-
-    // And upstream's file is the one this script was written and measured
-    // against. If this fails, upstream changed: read the change, then
-    // record the new value here and in the README.
-    let upstream = fs::read(root().join("../../upstream/kaspa-ots-chain/contracts/ots.ag")).unwrap();
-    let text = String::from_utf8(upstream.clone()).unwrap();
-    assert_eq!(text.matches("fn recover_key(byte[32] digest, byte[] proof) -> byte[32]").count(), 1);
-    assert_eq!(blake3::hash(&upstream).to_hex().as_str(), VERIFIER_BLAKE3);
 }
 
 #[test]

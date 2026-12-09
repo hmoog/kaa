@@ -65,7 +65,7 @@ fn scene() -> Scene {
     let outputs = vec![pay(100 * KAS), change(&kit, account.id, 30 * KAS - FEE)];
     let plan = spend(&account, &signer, chain.after(0), coins, outputs);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign_v2(&raw.message());
+    let signature = chain.key(0).sign(&raw.message());
     let tx = raw.build(&kit, &signature);
     let entries = raw.entries();
     assert_accepted(&tx, &entries);
@@ -451,13 +451,11 @@ fn a_signature_needs_the_chains_next_key() {
     // A later key of the same chain, the chain's last key, and a key of
     // another chain. Each signs the very message the owner signed. The
     // guard commits to one key and to no other.
-    refused(scene.chain.key(1).sign_v2(&message));
-    refused(scene.chain.key(2).sign_v2(&message));
-    refused(Chain::new(0x90, 1).key(0).sign_v2(&message));
-    // The right key under upstream's other message domain.
-    refused(scene.chain.key(0).sign(&message));
-    // The right key in the right domain is the owner's signature.
-    assert_eq!(scene.chain.key(0).sign_v2(&message), scene.signature);
+    refused(scene.chain.key(1).sign(&message));
+    refused(scene.chain.key(2).sign(&message));
+    refused(Chain::new(0x90, 1).key(0).sign(&message));
+    // The right key is the owner's signature.
+    assert_eq!(scene.chain.key(0).sign(&message), scene.signature);
 }
 
 #[test]
@@ -591,7 +589,7 @@ fn signed_as_it_stands(scene: &Scene, tx: &Transaction, entries: &[UtxoEntry], a
         previous: scene.raw.previous,
         sighash: m,
     };
-    let signature = scene.chain.key(0).sign_v2(&message.bytes().unwrap());
+    let signature = scene.chain.key(0).sign(&message.bytes().unwrap());
     let mut tx = tx.clone();
     put_witness(&scene.kit, &mut tx, at, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, &signature, m);
     tx
@@ -748,7 +746,7 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
     let mut read = scene.raw.clone();
     read.account = Account { id: Hash::default(), coin: coin.clone(), state: scene.account.state };
     read.outputs[AT_ACCOUNT] = first.clone();
-    let signature = scene.chain.key(0).sign_v2(&read.message());
+    let signature = scene.chain.key(0).sign(&read.message());
     let (tx, entries) = with_front(&scene, Extra::ordinary(coin), first, &signature);
     assert_rejected(&tx, &entries, AT_OTS);
     assert_rejected(&tx, &entries, FIRST_COIN);
@@ -782,7 +780,7 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     let mut read = scene.raw.clone();
     read.account = second.clone();
     read.outputs[AT_ACCOUNT] = first.clone();
-    let signature = scene.chain.key(0).sign_v2(&read.message());
+    let signature = scene.chain.key(0).sign(&read.message());
     let (tx, entries) = with_front(&scene, front, first, &signature);
     run(&tx, &entries, AT_ACCOUNT).unwrap();
     run(&tx, &entries, AT_OTS).unwrap();

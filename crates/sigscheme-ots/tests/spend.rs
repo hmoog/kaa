@@ -11,12 +11,11 @@ use kaa_account::{
     spend::fee,
     vm::{Measurement, execute},
 };
-use kaa_sigscheme_ots::{Coin, Controller, MessageBytes, Ots, OtsState, Output, Spend, SpendMessage};
+use kaa_sigscheme_ots::{Coin, Controller, MessageBytes, Ots, OtsState, Output, Spend, SpendMessage, ots::verify};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},
 };
-use kaspa_ots_chain::ots::verify_v2;
 use kaspa_txscript::opcodes::codes::OpReturn;
 
 #[test]
@@ -31,9 +30,9 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     // The owner pays 3 KAS out and takes the rest back at the same address.
     let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(3 * KAS), change(&kit, account.id, 7 * KAS - FEE)]);
     let message = plan.message(&kit).unwrap().bytes().unwrap();
-    let signature = chain.key(0).sign_v2(&message);
-    // The signature is upstream's, over upstream's digest.
-    assert!(verify_v2(chain.key(0).public_key(), &message, &signature));
+    let signature = chain.key(0).sign(&message);
+    // The library's own verifier takes the signature.
+    assert!(verify(chain.key(0).public_key(), &message, &signature));
 
     let tx = plan.prove(&kit, &signature).unwrap();
     let units = execute(&tx, &plan.entries()).unwrap();
@@ -133,7 +132,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         let m = sighash(tx, &entries, at);
         let message =
             SpendMessage { controller_id: id.as_bytes(), account_id: id.as_bytes(), guard: state.guard, previous, sighash: m };
-        Ots::unlock(&kit, &state, 0, previous, &chain.key(0).sign_v2(&message.bytes().unwrap()), m).unwrap()
+        Ots::unlock(&kit, &state, 0, previous, &chain.key(0).sign(&message.bytes().unwrap()), m).unwrap()
     };
     // One signature does not spend both: the signing hash names the input
     // it is made for, so input 1 has another `m` than input 0.
@@ -288,7 +287,7 @@ fn the_message_is_the_bytes_the_protocol_document_gives() {
     assert_eq!(Raw::honest(&kit, &plan).message(), bytes);
     // And so is the transaction it describes.
     let key = chain.key(0);
-    let signature = key.sign_v2(&bytes);
+    let signature = key.sign(&bytes);
     let raw = Raw::honest(&kit, &plan);
     let built = raw.build(&kit, &signature);
     assert_accepted(&built, &raw.entries());
@@ -309,7 +308,7 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     let unsigned = plan.unsigned(&kit).unwrap();
     assert!(unsigned.inputs.iter().all(|input| input.signature_script.is_empty()));
     assert_eq!(unsigned.storage_mass(), 0);
-    let assembled = plan.assemble(&kit, &chain.key(0).sign_v2(&message.bytes().unwrap())).unwrap();
+    let assembled = plan.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).unwrap();
     assert!(assembled.inputs.iter().all(|input| !input.signature_script.is_empty()));
     assert!(unsigned.inputs.iter().all(|input| input.compute_commit.compute_budget() == Some(0)));
     assert_ne!(assembled.inputs[AT_OTS].compute_commit.compute_budget(), Some(0));

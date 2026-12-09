@@ -3,8 +3,8 @@
 // It holds the head of a chain of one-time keys and is spent by one
 // signature of the next key of that chain, over the exact transaction.
 // The proof format, the key chain and its link rule are those of
-// kaspa-ots-chain's receive vault, used unchanged: the verifier is
-// imported from that project, not copied.
+// kaspa-ots-chain's receive vault. The verifier is this package's copy of
+// that project's, in ots.ag.
 //
 // It is a sigscheme: it names no other controller and does not know who
 // names it. An account can name it directly, and then it stands at the
@@ -45,7 +45,7 @@
 // script appends the hash type byte itself, so a witness cannot choose a
 // weaker hash type.
 
-import "../../../upstream/kaspa-ots-chain/contracts/ots.ag";
+import "ots.ag";
 
 state SigSchemeState {
     // blake3("KOC1/link" + previous guard + next one-time public key)

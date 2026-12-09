@@ -8,10 +8,10 @@
 
 use argent_runtime::{ArgValue, args};
 use kaa_account::{Kit, Result, SigScheme, SigningHash, Word, kcc20::Transfer};
-use kaspa_ots_chain::ots::Signature;
 
 use crate::{
     message::{SpendMessage, helper_signature},
+    ots::Signature,
     scripts::Ots,
 };
 

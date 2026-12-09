@@ -11,18 +11,17 @@ use std::{collections::BTreeMap, path::Path};
 use argent_runtime::{Artifact, ArtifactValue, state};
 use kaa_account::{Coin, Controller, Framework, Kit, Result, Word, kcc20::Token};
 use kaspa_consensus_core::Hash;
-use kaspa_ots_chain::ots::Signature;
 use serde::{Deserialize, Serialize};
 
-use crate::message::helper_signature;
+use crate::{message::helper_signature, ots::Signature};
 
 /// The actor, qualified by its app.
 pub const OTS: &str = "kaa_sigscheme_ots::SigScheme";
 const OTS_CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this package, relative to `contracts/`.
-/// `sigscheme.ag` imports kaspa-ots-chain's verifier.
-pub const SOURCES: [&str; 1] = ["sigscheme.ag"];
+/// `sigscheme.ag` imports the verifier, `ots.ag`.
+pub const SOURCES: [&str; 2] = ["sigscheme.ag", "ots.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -47,15 +46,12 @@ impl Scripts {
         Ok(Self { ots: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
     }
 
-    /// Copy the contract sources into `work`, laid out as the imports
-    /// expect, after passing each through `edit`, and compile the copy.
-    /// Tests use this to remove one rule and show what it stops.
+    /// Copy the contract sources into `work` after passing each through
+    /// `edit`, and compile the copy. Tests use this to remove one rule and
+    /// show what it stops.
     pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
-        let contracts = work.join("crates/sigscheme-ots/contracts");
-        let upstream = work.join("upstream/kaspa-ots-chain/contracts");
+        let contracts = work.join("contracts");
         std::fs::create_dir_all(&contracts)?;
-        std::fs::create_dir_all(&upstream)?;
-        std::fs::copy(root().join("../../upstream/kaspa-ots-chain/contracts/ots.ag"), upstream.join("ots.ag"))?;
         for name in SOURCES {
             let source = std::fs::read_to_string(root().join("contracts").join(name))?;
             std::fs::write(contracts.join(name), edit(name, source)?)?;
@@ -97,8 +93,9 @@ impl Scripts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OtsState {
-    /// `link(previous guard, next one-time public key)`, as kaspa-ots-chain
-    /// defines it. The chain's last key commits to a zero predecessor.
+    /// `link(previous guard, next one-time public key)`
+    /// ([`crate::ots::link`]). The chain's last key commits to a zero
+    /// predecessor.
     pub guard: Word,
 }
 

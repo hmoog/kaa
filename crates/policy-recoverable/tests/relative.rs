@@ -212,7 +212,7 @@ impl Signer {
             previous: self.previous(),
             sighash: m,
         };
-        self.chain.key(self.used).sign_v2(&message.bytes().unwrap())
+        self.chain.key(self.used).sign(&message.bytes().unwrap())
     }
 
     /// The controller's witness: the index of the account's input,

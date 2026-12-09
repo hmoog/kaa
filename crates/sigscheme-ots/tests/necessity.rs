@@ -303,7 +303,7 @@ fn message(layout: &Raw, fields: Fields) -> Vec<u8> {
 
 /// The signature of key `index` of `chain` over `layout` in `fields`.
 fn signature(layout: &Raw, chain: &Chain, index: usize, fields: Fields) -> Signature {
-    chain.key(index).sign_v2(&message(layout, fields))
+    chain.key(index).sign(&message(layout, fields))
 }
 
 /// Sign `layout` in `fields` with key `index` of `chain` and build it.
@@ -545,7 +545,7 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
         layout.account = Account { id: Hash::default(), coin: front.clone(), state: account.state };
         layout.outputs[AT_ACCOUNT] = TransactionOutput::new(KAS - FEE, ordinary_script());
         let m = layout.sighash();
-        let signature = chain.key(0).sign_v2(&layout.message_with(m));
+        let signature = chain.key(0).sign(&layout.message_with(m));
         let inputs = [
             Extra::ordinary(front),
             Extra {
@@ -597,7 +597,7 @@ fn two_sign(
         previous: chain.after(0),
         sighash: m,
     };
-    let signature = chain.key(0).sign_v2(&theirs.bytes().unwrap());
+    let signature = chain.key(0).sign(&theirs.bytes().unwrap());
     layout.extras[0].unlock = Ots::unlock(kit, &other.state, AT_ACCOUNT, chain.after(0), &signature, m).unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
 }
@@ -1000,7 +1000,7 @@ fn the_tag_separates_domains_and_nothing_else() {
         let payee = other_script();
         intent.extend_from_slice(&payee.version().to_be_bytes());
         intent.extend_from_slice(payee.script());
-        assert_rejected(&layout.build(&kit, &chain.key(0).sign_v2(&intent)), &layout.entries(), AT_OTS);
+        assert_rejected(&layout.build(&kit, &chain.key(0).sign(&intent)), &layout.entries(), AT_OTS);
         // The tampering every other case tries is refused all the same.
         let mut tx = sign(&kit, &layout, &chain, 0, own);
         assert_accepted(&tx, &layout.entries());

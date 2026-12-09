@@ -3,7 +3,7 @@ pragma silverscript ^0.1.0;
 contract SigScheme(byte[32] init_guard) {
     byte[32] guard = init_guard;
 
-    function endpoint(byte[32] gen__glob_node, int gen__glob_digit): byte[32] {
+    function chain_end(byte[32] gen__glob_node, int gen__glob_digit): byte[32] {
         byte[32] gen__glob_x = gen__glob_node;
         if (gen__glob_digit % 2 == 0) {
             gen__glob_x = blake3(byte[](gen__glob_x));
@@ -47,7 +47,7 @@ contract SigScheme(byte[32] init_guard) {
                 int gen__glob_offset = 64 * gen__glob_i;
                 byte[32] gen__glob_high_node = byte[32](gen__glob_nodes.slice(gen__glob_offset, gen__glob_offset + 32));
                 byte[32] gen__glob_low_node = byte[32](gen__glob_nodes.slice(gen__glob_offset + 32, gen__glob_offset + 64));
-                gen__glob_group_ends = byte[](gen__glob_group_ends + endpoint(gen__glob_high_node, gen__glob_pair / 16) + endpoint(gen__glob_low_node, gen__glob_pair % 16));
+                gen__glob_group_ends = byte[](gen__glob_group_ends + chain_end(gen__glob_high_node, gen__glob_pair / 16) + chain_end(gen__glob_low_node, gen__glob_pair % 16));
             }
             gen__glob_ends = byte[](gen__glob_ends + gen__glob_group_ends);
         }

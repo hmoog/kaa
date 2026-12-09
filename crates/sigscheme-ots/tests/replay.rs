@@ -34,7 +34,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
     let (account, signer) = open_account(&kit, 0x71, chain.head());
     let first = spend(&account, &signer, chain.after(0), vec![deposit(&kit, account.id, 0x72, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &first);
-    let signature = chain.key(0).sign_v2(&raw.message());
+    let signature = chain.key(0).sign(&raw.message());
     let tx = raw.build(&kit, &signature);
     assert_accepted(&tx, &raw.entries());
     let (account, signer) = first.successors(&tx).unwrap();
@@ -72,7 +72,7 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
 
     let plan = spend(&first, &first_signer, chain.after(0), vec![deposit(&kit, first.id, 0x73, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign_v2(&raw.message());
+    let signature = chain.key(0).sign(&raw.message());
     assert_accepted(&raw.build(&kit, &signature), &raw.entries());
 
     let other =
@@ -91,7 +91,7 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     let (account, signer) = open_account(&kit, 0x71, chain.head());
     let plan = spend(&account, &signer, chain.after(0), vec![deposit(&kit, account.id, 0x72, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign_v2(&raw.message());
+    let signature = chain.key(0).sign(&raw.message());
     assert_accepted(&raw.build(&kit, &signature), &raw.entries());
 
     // A fabricated twin: the same outpoints, values, guard and scripts
@@ -131,7 +131,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     // The owner signs a payment out of the first.
     let plan = spend(&first, &signer, chain.after(0), vec![deposit(&kit, first.id, 0x73, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign_v2(&raw.message());
+    let signature = chain.key(0).sign(&raw.message());
     assert_accepted(&raw.build(&kit, &signature), &raw.entries());
 
     // Before it confirms, somebody presents the same witness with the
@@ -168,7 +168,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let coin = deposit(&kit, account.id, 0x72, 10 * KAS);
     let plan = spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign_v2(&raw.message());
+    let signature = chain.key(0).sign(&raw.message());
     assert_accepted(&raw.build(&kit, &signature), &raw.entries());
 
     // A fabricated twin: the same outpoints, values, controller, guard
@@ -220,7 +220,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     // the planned first spend would create.
     let next = spend(&planned_account, &planned_signer, chain.after(1), vec![deposits[1].clone()], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &next);
-    let signature = chain.key(1).sign_v2(&raw.message());
+    let signature = chain.key(1).sign(&raw.message());
     assert_accepted(&raw.build(&kit, &signature), &raw.entries());
 
     // The other first spend confirms instead. The guard is the one the
@@ -284,7 +284,7 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
     // comes back holding it.
     let plan = spend(&account, &signer, fresh.head(), vec![deposit(&kit, account.id, 0x73, 5 * KAS)], vec![pay(5 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(1).sign_v2(&raw.message());
+    let signature = chain.key(1).sign(&raw.message());
     let tx = raw.build(&kit, &signature);
     assert_accepted(&tx, &raw.entries());
     let (_, renewed) = plan.successors(&tx).unwrap();

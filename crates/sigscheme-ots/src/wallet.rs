@@ -86,11 +86,11 @@ use std::{
 };
 
 use kaspa_consensus_core::tx::Transaction;
-use kaspa_ots_chain::ots::{Signature, SigningKey, link};
 
 use crate::{
     Kit, Result, Word,
     message::{MESSAGE_BYTES, MessageBytes},
+    ots::{Signature, SigningKey, link},
     spend::Spend,
 };
 
@@ -444,7 +444,7 @@ impl Wallet {
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
         self.reserve(slot, &bytes, &serde_json::to_vec(spend)?)?;
-        Ok(key.sign_v2(&bytes))
+        Ok(key.sign(&bytes))
     }
 
     /// Sign `spend` and return the executed transaction.
@@ -464,7 +464,7 @@ impl Wallet {
         }
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
-        let signature = key.sign_v2(&bytes);
+        let signature = key.sign(&bytes);
         let transaction = spend.prove(kit, &signature)?;
         self.reserve(slot, &bytes, &serde_json::to_vec(spend)?)?;
         Ok(Authorized { signature, transaction })

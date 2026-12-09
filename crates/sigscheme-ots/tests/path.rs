@@ -222,7 +222,7 @@ fn the_controller_signs_from_behind_two_policies() {
         previous: chain.after(0),
         sighash: m,
     };
-    let signature = chain.key(0).sign_v2(&message.bytes().unwrap());
+    let signature = chain.key(0).sign(&message.bytes().unwrap());
     put_witness(&kit, &mut tx, 3, AT_ACCOUNT, &scene.signer.state, chain.after(0), &signature, m);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     for index in 1..entries.len() {
@@ -373,7 +373,7 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     assert_eq!(refusal(&changing), "a policy comes back changed, and the spend does not say it is a repair");
     let said = Spend { repair: true, ..changing };
     let message = said.message(&kit).unwrap();
-    assert!(said.assemble(&kit, &chain.key(0).sign_v2(&message.bytes().unwrap())).is_err());
+    assert!(said.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).is_err());
 
     // A path in front of a controller the account names itself.
     let (account, signer) = open_account(&kit, 0x5a, chain.head());
@@ -395,7 +395,7 @@ fn the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_t
         plan.path[at].holds_input_before = true;
         plan
     };
-    let signed = |plan: &Spend| plan.assemble(&kit, &chain.key(0).sign_v2(&plan.message(&kit).unwrap().bytes().unwrap()));
+    let signed = |plan: &Spend| plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().bytes().unwrap()));
 
     // The account comes back as it was: the first policy may hold it.
     holding(scene.payment(&chain), 0).message(&kit).unwrap();

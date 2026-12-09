@@ -84,9 +84,8 @@ pub struct SpendMessage {
 impl SpendMessage {
     /// `"KOA1/spend" || controller || account || guard || previous || m`
     ///
-    /// The signature is upstream's: over `BLAKE3("KOC2/msg" || salt ||
-    /// these bytes)`, which is what [`kaspa_ots_chain::ots::SigningKey::sign_v2`]
-    /// computes.
+    /// The signature is over `BLAKE3("KOC2/msg" || salt || these bytes)`,
+    /// which is what [`crate::ots::SigningKey::sign`] computes.
     pub fn bytes(&self) -> Result<[u8; MESSAGE_BYTES], MessageError> {
         for (word, name) in [
             (&self.controller_id, "controller ID"),

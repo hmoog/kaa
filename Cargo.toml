@@ -5,10 +5,7 @@
 # crates/sigscheme-ots/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
-# members of this workspace. Argent and kaspa-ots-chain are path
-# dependencies. kaspa-ots-chain's own manifest looks for Argent beside
-# itself, at ../argent-lang/argent, so the two stand under upstream/ in
-# that layout.
+# members of this workspace. Argent is a path dependency.
 [workspace]
 resolver = "3"
 members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recoverable", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
@@ -27,9 +24,8 @@ kaa-policy-recoverable = { path = "crates/policy-recoverable" }
 
 argent = { path = "upstream/argent-lang/argent" }
 argent-runtime = { path = "upstream/argent-lang/argent/crates/argent-runtime" }
-kaspa-ots-chain = { path = "upstream/kaspa-ots-chain" }
 
-# The Kaspa crate versions match kaspa-ots-chain's manifest.
+# The Kaspa crate versions are pinned exactly.
 kaspa-addresses = "=2.1.0"
 kaspa-consensus-core = "=2.1.0"
 kaspa-txscript = "=2.2.0"

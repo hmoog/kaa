@@ -2,7 +2,8 @@
 //!
 //! An [`Ots`] holds a hash chain of one-time keys, and one signature of the
 //! next key covers the exact transaction. The signature scheme, its
-//! verifier and its key chain are kaspa-ots-chain's, used unchanged.
+//! verifier and its key chain are copied from kaspa-ots-chain: [`ots`] and
+//! `contracts/ots.ag`.
 //!
 //! It is a sigscheme: it names no other controller and does not know who
 //! names it. An account names it directly, and then its key signs
@@ -19,13 +20,14 @@
 //! Experimental research code. See `docs/type.md` and `docs/protocol.md`.
 
 pub mod message;
+pub mod ots;
 pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
 pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Kit, Output, Policy, Result, SigScheme, Word, kcc20};
-pub use kaspa_ots_chain::ots::{Signature, SigningKey, link};
 pub use message::{MessageBytes, MessageError, SpendMessage};
+pub use ots::{Signature, SigningKey, link};
 pub use scripts::{OTS, Ots, OtsState, Scripts};
 pub use spend::Spend;
 pub use wallet::{Authorized, SlotStatus, Wallet};

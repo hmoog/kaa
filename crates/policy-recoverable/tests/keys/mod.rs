@@ -147,7 +147,7 @@ impl Keys {
 
     /// The next key's signature over `plan`.
     pub fn signature(&self, kits: &Kits, plan: &Spend) -> Signature {
-        self.key().sign_v2(&plan.message(&kits.ots).unwrap().bytes().unwrap())
+        self.key().sign(&plan.message(&kits.ots).unwrap().bytes().unwrap())
     }
 
     /// `plan` signed by the next key and built by hand, with nothing run.
@@ -157,7 +157,7 @@ impl Keys {
     /// as well, to show what the scripts do with it.
     pub fn signed_unrun(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
         let message = unchecked(kits, plan);
-        let (tx, entries) = self.built_with(kits, plan, &self.key().sign_v2(&message.bytes().unwrap()));
+        let (tx, entries) = self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
         // The signature is over exactly this transaction.
         assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), message.sighash);
         (tx, entries)
@@ -213,7 +213,7 @@ impl Keys {
             previous,
             sighash: m,
         };
-        let signature = self.key().sign_v2(&message.bytes().unwrap());
+        let signature = self.key().sign(&message.bytes().unwrap());
         tx.inputs[index].signature_script = Ots::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
         tx.finalize();
     }

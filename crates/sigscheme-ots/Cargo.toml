@@ -15,7 +15,6 @@ getrandom.workspace = true
 hex.workspace = true
 kaa-account.workspace = true
 kaspa-consensus-core.workspace = true
-kaspa-ots-chain.workspace = true
 kaspa-txscript.workspace = true
 kaspa-txscript-errors.workspace = true
 # The helper signature: BIP-340 by the public helper key, see src/message.rs.

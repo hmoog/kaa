@@ -199,7 +199,7 @@ pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, 
 
 /// Sign a spend with a raw one-time key. No journal: tests only.
 pub fn signature(kit: &Kit<'_>, spend: &Spend, key: SigningKey) -> Signature {
-    key.sign_v2(&spend.message(kit).unwrap().bytes().unwrap())
+    key.sign(&spend.message(kit).unwrap().bytes().unwrap())
 }
 
 /// Sign and assemble a spend with a raw one-time key.
@@ -378,7 +378,7 @@ impl Raw {
     /// Sign exactly this layout with `key`, as a careless or coerced owner
     /// might, and build it.
     pub fn owner_signed(&self, kit: &Kit<'_>, key: SigningKey) -> Transaction {
-        self.build(kit, &key.sign_v2(&self.message()))
+        self.build(kit, &key.sign(&self.message()))
     }
 }
 

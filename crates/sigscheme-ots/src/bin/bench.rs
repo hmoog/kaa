@@ -186,7 +186,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
 }
 
 fn sign(kit: &Kit<'_>, opened: &Opened, plan: &Spend) -> Result<kaa_sigscheme_ots::Signature> {
-    Ok(SigningKey::from_seed(opened.seeds[0]).sign_v2(&plan.message(kit)?.bytes()?))
+    Ok(SigningKey::from_seed(opened.seeds[0]).sign(&plan.message(kit)?.bytes()?))
 }
 
 // ---------------------------------------------------------------------------

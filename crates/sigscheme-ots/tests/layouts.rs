@@ -67,7 +67,7 @@ impl Signer {
             };
             assert_eq!(checked.bytes().unwrap().to_vec(), message);
         }
-        self.chain.key(0).sign_v2(&message)
+        self.chain.key(0).sign(&message)
     }
 
     /// The controller's witness with `account_input` as the account's
