@@ -12,7 +12,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recoverable", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
-exclude = ["upstream", ".context"]
+exclude = ["upstream"]
 
 [workspace.package]
 version = "0.1.0"

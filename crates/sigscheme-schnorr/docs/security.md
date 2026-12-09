@@ -11,18 +11,18 @@ acceptance by a node, and nothing here ran on a node or was submitted
 to any network. Mempool policy, relay and reorganizations are not
 exercised.
 
-The framework's own properties (an asset leaves only beside its
+The framework's own properties (a coin leaves only beside its
 account, the account is spent only beside the controller it names) are
 established in [kaa-account](../../account/docs/security.md). This
-document is about the Schnorr controller. It is an endpoint: it names
+document is about the Schnorr sigscheme. It is a sigscheme: it names
 nobody and decides by one signature check.
 
 ## What was implemented
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The Schnorr controller | [contracts/schnorr_controller.ag](../contracts/schnorr_controller.ag) | One script of 143 bytes with one entry and three `require`s. Spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all". Its successor stands at the output with the same index, keeps its value and holds the key the witness names. |
-| The library | [src/lib.rs](../src/lib.rs), [src/spend.rs](../src/spend.rs) | The compiled script, its output and opening, a deterministic signature by a key the caller holds, and what this controller adds to kaa-account's spend builder, which assembles a spend with a path of steps and token transfers. |
+| The Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 143 bytes with one entry and three `require`s. Spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all". Its successor stands at the output with the same index, keeps its value and holds the key the witness names. |
+| The library | [src/lib.rs](../src/lib.rs), [src/spend.rs](../src/spend.rs) | The compiled script, its output and opening, a deterministic signature by a key the caller holds, and what this controller adds to kaa-account's spend builder, which assembles a spend with a path of policies and token transfers. |
 | Tests | [tests/](../tests/README.md) | 42 tests in nine files. |
 
 Not implemented: a recovery path, any limit on what the key may sign,
@@ -30,9 +30,9 @@ and any record of which keys a controller held before.
 
 ## The claim
 
-![One payment of an account that names the Schnorr controller: the account, the controller and an asset as inputs, the two successors, a payment and change as outputs, all covered by one signature.](images/payment.svg)
+![One payment of an account that names the Schnorr sigscheme: the account, the controller and a coin as inputs, the two successors, a payment and change as outputs, all covered by one signature.](images/payment.svg)
 
-> A Schnorr controller accepts a transaction only under a BIP-340
+> A Schnorr sigscheme accepts a transaction only under a BIP-340
 > signature by the key it holds over the engine's signing hash of its
 > own input with hash type "all": every input by its outpoint, every
 > output by its value, its script and its covenant binding, and the
@@ -40,7 +40,7 @@ and any record of which keys a controller held before.
 > output of its own index, keeps its value and holds the key that
 > signature fixed.
 >
-> Where an account names it directly, an asset of the account leaves
+> Where an account names it directly, a coin at the account's address leaves
 > only as that key signed, and the account comes back as that key
 > signed: as it was, or naming another controller.
 
@@ -67,7 +67,7 @@ What limits the claim:
 
 Unless a test says otherwise, the account names the controller
 directly: the account is input 0, the controller is input 1 and the
-asset is input 2. A test that changes a signed transaction names the
+coin is input 2. A test that changes a signed transaction names the
 inputs that refuse it, and every other input passes (see
 [How a refusal is checked](../tests/README.md#how-a-refusal-is-checked)).
 
@@ -80,7 +80,7 @@ them, and the signature is over the hash.
 | --- | --- |
 | The payee and the change are fixed. Either sent to another script after signing is refused by the controller alone. | `an_output_redirected_after_signing_is_refused` |
 | Every amount is fixed, and with it the fee. One sompi more or less to the payee or the change, or 1 KAS less, is refused by the controller. One sompi moved out of the account's successor is refused by the account and the controller, out of the controller's successor by the controller. | `a_changed_amount_or_fee_is_refused` |
-| Nothing is added or taken away. A coin a stranger appends, with or without an output that takes it back, an output paid out of the fee, the asset left out, and the asset swapped for another asset of the same account are each refused by the controller. The appended coin passes its own script. | `nothing_can_be_added_to_or_taken_from_the_signed_transaction` |
+| Nothing is added or taken away. A coin a stranger appends, with or without an output that takes it back, an output paid out of the fee, the coin left out, and the coin swapped for another coin of the same account are each refused by the controller. The appended coin passes its own script. | `nothing_can_be_added_to_or_taken_from_the_signed_transaction` |
 | The lock time is signed. A payment signed with one carries it, and with another the controller refuses. | `a_lock_time_is_signed_and_carried` in `spend.rs` |
 
 So nobody but the key holder pays the fee of a spend, and nobody raises
@@ -107,12 +107,12 @@ successor of the account.
 
 | Property | Tests in `binding.rs` |
 | --- | --- |
-| A signature does not serve another account that names the same controller. In the same payment from the second account, with its own asset, the controller refuses and the second account and its asset pass. The witness is the same bytes in both transactions: it names neither account. The key signs for the second account when it is asked to. | `the_same_signature_beside_another_account_that_names_the_same_controller_is_refused` |
+| A signature does not serve another account that names the same controller. In the same payment from the second account, with its own coin, the controller refuses and the second account and its coin pass. The witness is the same bytes in both transactions: it names neither account. The key signs for the second account when it is asked to. | `the_same_signature_beside_another_account_that_names_the_same_controller_is_refused` |
 | A signature does not serve another controller that holds the same key: in the same payment of an account that names the other controller, that controller refuses. A controller the account does not name, beside it with a good signature, is refused by the account and not by this script. | `the_same_signature_does_not_serve_another_controller_with_the_same_key` |
 | Only the key changes the account's successor, and with it the controller the account names. Changed in a signed payment, it is refused by the account and the controller, and with the account's witness changed to match, by the controller. Signed by the key, the account comes back naming another controller, that controller's key pays from it, and the old controller is refused by the library and, built by hand, by the account. | `only_the_key_changes_the_accounts_successor` |
-| The script passes where no account is: at input 0 beside an ordinary coin, and at input 1 behind one. Nothing of an account moves there. An asset of the account in such a transaction refuses: the account's rules are the framework's. | `the_script_reads_no_account` |
+| The script passes where no account is: at input 0 beside an ordinary coin, and at input 1 behind one. Nothing of an account moves there. A coin at the account's address in such a transaction refuses: the account's rules are the framework's. | `the_script_reads_no_account` |
 
-The same holds behind a step: the signature covers the step's input and
+The same holds behind a policy: the signature covers the policy's input and
 output like any other (see [Composition](#composition)).
 
 ### The successor and the next key
@@ -137,15 +137,15 @@ output of its own index.
 ### Composition
 
 kaa-policy-recoverable is a dev-dependency of the tests, not of the
-library. Its controller is a step on the path, made by its own library.
+library. Its controller is a policy on the path, made by its own library.
 
 | Property | Tests in `composition.rs` |
 | --- | --- |
-| As the spend controller behind a recoverable controller, the Schnorr controller signs a payment at input 2, and every input passes. The recoverable controller's witness holds nothing of the signature. A signature by the key named for recovery is refused when the library assembles the payment. | `a_payment_passes_with_the_controller_as_the_spend_controller` |
-| As the recovery controller, it signs a repair: the recoverable controller takes its recovery path and comes back naming a fresh Schnorr controller for spending, and every input passes. The fresh controller then pays from the same account. The library signs for the changed step only in a spend that says it is a repair. | `a_repair_passes_with_the_controller_as_the_recovery_controller` |
-| A second level repairs the first: its key, as the spend controller of a second recoverable controller, signs a repair in which the second level takes its spend path and the first its recovery path. The library puts the second level in front of the account, at input 0, the account at input 1, the first level at input 2 and the Schnorr controller at input 3. Every input passes, and the fresh controller the first level now names pays from the same account. | `a_repair_through_a_lower_level_passes` |
+| As the spend controller behind a recoverable policy, the Schnorr sigscheme signs a payment at input 2, and every input passes. The recoverable policy's witness holds nothing of the signature. A signature by the key named for recovery is refused when the library assembles the payment. | `a_payment_passes_with_the_controller_as_the_spend_controller` |
+| As the recovery controller, it signs a repair: the recoverable policy takes its recovery path and comes back naming a fresh Schnorr sigscheme for spending, and every input passes. The fresh controller then pays from the same account. The library signs for the changed policy only in a spend that says it is a repair. | `a_repair_passes_with_the_controller_as_the_recovery_controller` |
+| A second level repairs the first: its key, as the spend controller of a second recoverable policy, signs a repair in which the second level takes its spend path and the first its recovery path. The library puts the second level in front of the account, at input 0, the account at input 1, the first level at input 2 and the Schnorr sigscheme at input 3. Every input passes, and the fresh controller the first level now names pays from the same account. | `a_repair_through_a_lower_level_passes` |
 
-What a recoverable controller enforces on each of its paths is its own
+What a recoverable policy enforces on each of its paths is its own
 package's subject: see
 [kaa-policy-recoverable](../../policy-recoverable/docs/security.md). The
 first two tests have the account at input 0. The layout of the third is
@@ -157,24 +157,24 @@ the one kaa-account's spend builder gives every signing library.
 | --- | --- |
 | An opening funds one output of this script holding the key. Its check refuses another state, a second bound output and an output of another script. | `the_controller_is_opened_as_one_output_that_holds_its_key` |
 | An account is opened on the controller and checked. Any number of accounts can name one controller. | `an_account_is_opened_on_the_controller_and_verified` |
-| The library refuses to sign for a controller the account does not name, a coin that is not an asset of the account and a controller that is not the output it claims to be. It refuses to assemble with a signature by another key or over another plan. | `the_library_signs_and_assembles_only_what_it_can_see_is_right` |
+| The library refuses to sign for a controller the account does not name, a coin that is not at the account's address and a controller that is not the output it claims to be. It refuses to assemble with a signature by another key or over another plan. | `the_library_signs_and_assembles_only_what_it_can_see_is_right` |
 | A signature is the same bytes for the same key and plan, and the assembled transaction has the hash that was signed. | `signing_is_deterministic_and_the_hash_survives_assembly` |
-| Change goes back to the account's address as a new asset, and the next payment spends it under the same key. | `a_payment_may_keep_part_of_the_asset_at_the_address` |
+| Change goes back to the account's address as a new coin, and the next payment spends it under the same key. | `a_payment_may_keep_part_of_the_coin_at_the_address` |
 | The witness is the signature, the next key, the dispatch tag and the script, 248 bytes, with no hash type byte, no ID and no index. | `the_witness_holds_the_signature_the_next_key_and_the_script` |
 
 The library refuses before anything is signed: a next key or an opening
 key that is no x-only public key
 (`a_next_key_that_is_no_key_is_installed_and_then_nothing_signs`,
-`a_controller_is_opened_only_for_an_x_only_key`), a changed step in a
+`a_controller_is_opened_only_for_an_x_only_key`), a changed policy in a
 spend that does not say it is a repair
 (`a_repair_passes_with_the_controller_as_the_recovery_controller`), and
-a controller the account does not name, a coin that is not an asset of
-the account and a controller that is not the output it claims to be
+a controller the account does not name, a coin that is not at
+the account's address and a controller that is not the output it claims to be
 (`the_library_signs_and_assembles_only_what_it_can_see_is_right`). The
 spend builder it shares with the other signing libraries refuses the
 rest of what it can detect, each with its test in
 [kaa-account](../../account/docs/security.md#properties-established):
-an account among the inputs that the caller did not name, a step that
+an account among the inputs that the caller did not name, a policy that
 asks for a controller the spend does not hold or stands on no account's
 way to this controller, a name of an account of the spend, and an
 output that continues a lineage or that nobody can spend.
@@ -183,7 +183,7 @@ output that continues a lineage or that nobody can spend.
 
 | Property | Tests in `tokens.rs` |
 | --- | --- |
-| Tokens of the KCC-20 reference program, one lot held at the account's address and one by its covenant ID, move in one spend this controller signs, beside a payment in KAS. The token inputs follow the asset and the token outputs follow the payee and the change, and the first token input admits the token outputs to the token's lineage. Every input passes, the token's own included. What the account kept moves again in the next spend under the same key. | `one_signature_moves_kas_and_tokens` |
+| Tokens of the KCC-20 reference program, one lot held at the account's address and one by its covenant ID, move in one spend this controller signs, beside a payment in KAS. The token inputs follow the coin and the token outputs follow the payee and the change, and the first token input admits the token outputs to the token's lineage. Every input passes, the token's own included. What the account kept moves again in the next spend under the same key. | `one_signature_moves_kas_and_tokens` |
 
 ### The script is what the documents say
 
@@ -205,7 +205,7 @@ shipped one without the one line the rule compiles to.
 
 | Rule removed | What then gets through | Test in `necessity.rs` |
 | --- | --- | --- |
-| The signature check | A stranger with no key pays the account's asset to themselves and leaves the controller holding a key of their own. | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` |
+| The signature check | A stranger with no key pays the coin at the account's address to themselves and leaves the controller holding a key of their own. | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` |
 | The successor keeps the controller's value | The key signs a payment that takes 1 KAS out of the controller. | `without_the_value_rule_the_key_can_take_the_controllers_value` |
 | The successor stands at the output of the controller's index | The key signs a payment whose successor stands at output 2. | `the_index_rule_fixes_one_layout_and_guards_nothing_else` |
 
@@ -230,8 +230,8 @@ are kept for these reasons:
   controllers of this repository do.
 - The index rule gives a transaction of this controller one layout,
   which kaa-account's
-  [guide](../../account/docs/types.md#endpoints-and-steps) gives an
-  endpoint so that it holds at whatever input the endpoint stands. The
+  [guide](../../account/docs/types.md#controllers-sigschemes-and-policies) gives a
+  sigscheme so that it holds at whatever input the sigscheme stands. The
   library reads the successor there, and with the copy it does not find
   it (`the_index_rule_fixes_one_layout_and_guards_nothing_else`). That
   nobody gains by another layout is what was tried, not a proof.
@@ -250,7 +250,7 @@ the key signs one by other means.
 **Rules the script does not have, on purpose.**
 
 - No rule about input 0 or the account. The signing hash binds the
-  account. A rule like the one-time-signature controller's `account !=
+  account. A rule like the one-time-signature sigscheme's `account !=
   zero` would stop a key from signing a transaction with no account in
   it. For a key that signs once that saves the key. For this key it
   saves nothing: such a transaction moves the controller and nothing of
@@ -264,10 +264,10 @@ the key signs one by other means.
   anything is signed; a lost secret it cannot see either. See
   [A wrong name is not caught](../../account/docs/types.md#a-wrong-name-is-not-caught).
 - No check that the controller's own input carries a covenant ID, which
-  the one-time-signature controller has. An output of this script
+  the one-time-signature sigscheme has. An output of this script
   outside every covenant has no successor the engine counts, so the
   compiled check for exactly one successor refuses it. That is an
-  argument. The one-time-signature controller's test
+  argument. The one-time-signature sigscheme's test
   `a_copy_outside_every_covenant_cannot_be_spent_anyway` shows it for
   its own script, whose entry emits a successor the same way. No test
   here builds such an input for this script. An account names a
@@ -279,8 +279,8 @@ requires of every controller, and where it is:
 | Rule of the guide | Where |
 | --- | --- |
 | 1. Every entry authenticates everything the transaction does with what the account holds | The signature check over the engine's signing hash, hash type "all". The tables above. |
-| 2. Every entry returns exactly one successor of the same type | `emits next: SchnorrController` in an app with one actor (`the_app_holds_one_actor_with_one_entry`) |
-| 3. The lineage starts as one output of this type | Off chain: `SchnorrController::verify_genesis` (`the_controller_is_opened_as_one_output_that_holds_its_key`) |
+| 2. Every entry returns exactly one successor of the same type | `emits next: SigScheme` in an app with one actor (`the_app_holds_one_actor_with_one_entry`) |
+| 3. The lineage starts as one output of this type | Off chain: `Schnorr::verify_genesis` (`the_controller_is_opened_as_one_output_that_holds_its_key`) |
 
 The guide also asks that the signed message names the account and the
 controller. Here the signing hash does: the account's outpoint and the
@@ -300,7 +300,7 @@ address stay.
 Whoever holds the key therefore holds the account. A thief with the key
 takes the account for good, and no script here lets anybody take it
 back. A lost key is the end of the account. Behind a recoverable
-controller this is different: the controller named for recovery can
+policy this is different: the controller named for recovery can
 replace the spend controller
 (`a_repair_passes_with_the_controller_as_the_recovery_controller`), and
 it is a master key in turn (see
@@ -313,12 +313,12 @@ it.
 ## Assumptions
 
 - **The framework holds** as documented in kaa-account.
-- **Every step on a path holds** as its own documents say. An account
+- **Every policy on a path holds** as its own documents say. An account
   that names this controller directly has none.
 - **Every opening was verified**: the account's and the controller's
   (`Account::verify_genesis` in kaa-account,
-  `SchnorrController::verify_genesis` here), and that of every step and
-  of every output a step names. Nothing on chain checks what a named ID
+  `Schnorr::verify_genesis` here), and that of every policy and
+  of every output a policy names. Nothing on chain checks what a named ID
   is the ID of. Each check also needs the transaction to have been
   accepted on the intended network, which the caller establishes.
 - **BIP-340 signatures are unforgeable** under a key whose secret is
@@ -334,7 +334,7 @@ it.
   account names afterwards included.
 - **The wallet knows the amount of every input.** The signing hash
   covers the controller's own amount and only the outpoints of the
-  other inputs. A wallet told a wrong amount for an asset computes the
+  other inputs. A wallet told a wrong amount for a coin computes the
   same hash, and the signature passes
   (`the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` in
   `spend.rs`). Every output is signed, so nobody else is paid. What
@@ -359,9 +359,9 @@ it.
   every output, a token's included, so a signature binds them. That is
   an argument from what the hash covers.
 - **The composition beyond three tests.** One payment behind a
-  recoverable controller, one repair by this controller named for
+  recoverable policy, one repair by this controller named for
   recovery, and one repair through a lower level. A chain of more
-  levels, a repair without the account and a recoverable controller in
+  levels, a repair without the account and a recoverable policy in
   front of this one with real keys at every level are not run here.
 - **Several accounts or several controllers in one transaction** beyond
   the cases above.

@@ -5,12 +5,13 @@ document is the interface between the framework and a type: what a type
 may rely on, what it owes, and how to build and test one with this crate.
 
 Two worked examples are sibling packages:
-[`kaa-sigscheme-ots`](../../sigscheme-ots), a controller that
+[`kaa-sigscheme-ots`](../../sigscheme-ots), a sigscheme that
 verifies hash-based one-time signatures, and
 [`kaa-policy-recoverable`](../../policy-recoverable), a
-controller that holds no key and names two further controllers. Neither
-depends on the other. [Endpoints and steps](#endpoints-and-steps) says
-how two such types meet in one transaction.
+policy that holds no key and names two further controllers. Neither
+depends on the other.
+[Controllers: sigschemes and policies](#controllers-sigschemes-and-policies)
+says how two such types meet in one transaction.
 
 ## What a type is
 
@@ -26,20 +27,20 @@ everything the account holds.
 ## What a type may rely on
 
 These hold for every transaction, whatever the type is. Each is enforced
-by the account or the asset script and shown by a test in
+by the account or the address script and shown by a test in
 [`tests/`](../tests/README.md).
 
-1. **Nothing of an account moves without its controller.** An asset is
+1. **Nothing of an account moves without its controller.** A coin is
    spent only in a transaction that spends its account. The account is
    spent only with the output it names at the input right after it, at
    whatever input the account stands
    (`the_account_stands_at_any_input_with_its_controller_right_after_it`).
 2. **The account stands right before the controller it names.** A
    controller that the account names directly runs at the input right
-   after the account's. Any asset in the transaction that names the
+   after the account's. Any coin in the transaction that names the
    account's ID is released by this spend. Other accounts may be in the
    same transaction, each beside a controller of its own, and each of
-   their assets is released by its own account
+   their coins is released by its own account
    (`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
    in kaa-sigscheme-ots).
 3. **The output with the account's index is its next state.** The
@@ -57,24 +58,24 @@ by the account or the asset script and shown by a test in
 
 ### 1. Every entry authenticates everything the transaction does with what the account holds
 
-The controller's presence releases every asset of the account. Presence
+The controller's presence releases every coin of the account. Presence
 is not authorization. An entry that verifies a signature over "pay 5 KAS
-to Bob" and nothing else lets anybody add a second asset as an input and
+to Bob" and nothing else lets anybody add a second coin as an input and
 a second output to themselves.
 
 So an entry must be complete. There are two sound ways:
 
 - **Sign the whole transaction.** Commit to every input and every output,
   the account's successor included. This is complete without
-  knowing what an asset or a token is.
+  knowing what a coin or a token is.
 - **Sign a part, and prove the rest harmless.** Commit to a leading part
   of the inputs and outputs, and require that every input outside it is
   locked by a plain key and nothing else. A key-locked coin has no script
-  logic. It cannot be an asset of this account. This is how a sponsor can
+  logic. It cannot be a coin of this account. This is how a sponsor can
   add a fee without a new signature from the owner.
 
 Anything looser needs an argument for why an input the entry did not look
-at cannot be the account's. "It is not an asset" is not enough: a token
+at cannot be the account's. "It is not a coin" is not enough: a token
 held by the account is released the same way, and a type cannot recognize
 every token script.
 
@@ -95,8 +96,8 @@ The signed message must also name:
 ### When the account holds tokens
 
 An account can hold KCC-20 tokens ([tokens.md](tokens.md)). A token is
-released the way an asset is: by the account's presence, and for a token
-held at the address by any one asset beside it. The token's script then
+released the way a coin is: by the account's presence, and for a token
+held at the address by any one coin beside it. The token's script then
 checks that amounts are conserved. It does not check where the tokens
 go, and no witness of a token input holds a secret. So rule 1 covers
 tokens, and two parts of it carry the weight:
@@ -108,7 +109,7 @@ tokens, and two parts of it carry the weight:
 - **No input the entry did not authenticate can be a token of the
   account.** If anything may follow the authenticated inputs, it must be
   of a form that cannot be a token: locked by a plain key. A token input
-  is a script, so that rule refuses it, as it refuses an asset.
+  is a script, so that rule refuses it, as it refuses a coin.
 
 Nothing here needs a type to know what a token is. A type that signs the
 whole transaction, or signs a part and admits only key-locked coins
@@ -173,7 +174,7 @@ inputs.
 | --- | --- |
 | The account | spent only beside its controller |
 | The controller | spent only beside the output it names, or beside one of several it names, each on a path of its own |
-| What it names | verifies whatever it verifies: a signature, a policy |
+| What it names | verifies whatever it verifies: a signature, or another rule |
 
 A `cov_id` in the controller's state and one line are all it takes:
 
@@ -198,73 +199,80 @@ recovery path. Its script fixes no input index, so controllers of it
 nest. On its spend path it holds the input right before it, where the
 account that names it stands.
 
-### Endpoints and steps
+### Controllers: sigschemes and policies
 
 Names lead from the account to a controller, and from there perhaps to
-another. Two words for what stands on that path:
+another. **Controller** is the word for anything that stands on that
+path. A controller is of one of two kinds:
 
-- An **endpoint** names nobody. It decides by itself: it checks a
-  signature, or a policy, or refuses everything. Every path of names has
-  to end in one.
-- A **step** is a controller on the way to an endpoint. It checks no
-  signature. It asks for the output it names among the inputs.
+- A **sigscheme** checks a signature and names no other controller. It
+  decides by itself.
+- A **policy** names other controllers and checks no signature. It asks
+  for the output it names among the inputs. A policy that wants a
+  signature names a sigscheme.
+
+Every path of names ends in a controller that names nothing: a
+sigscheme, or a policy that names nothing, such as the placeholder of
+kaa-policy-recoverable, which refuses every transaction
+(`the_placeholder_is_one_output_and_refuses_to_be_spent` in
+kaa-policy-recoverable).
 
 Write the two as separate types and neither needs to know the other.
-The endpoint signs the whole transaction, so it covers every step
-without reading one. A step asks for a covenant ID, so any endpoint can
-stand behind it. The same endpoint serves an account that names it
-directly, with two scripts beside an asset, and an account that names a
-step in front of it. For that, an endpoint's script must not fix the
+The sigscheme signs the whole transaction, so it covers every policy
+without reading one. A policy asks for a covenant ID, so any sigscheme can
+stand behind it. The same sigscheme serves an account that names it
+directly, with two scripts beside a coin, and an account that names a
+policy in front of it. For that, a sigscheme's script must not fix the
 input it stands at. It stands right after the account when the account
-names it, and behind the steps otherwise. A rule that puts its successor
+names it, and behind the policies otherwise. A rule that puts its successor
 at the output with the index of its own input holds in every place, and
 so does a witness that says where the account stands, when the account
 ID read there is signed.
 
-In the library the two meet in [`Step`](../src/framework.rs) and in
+In the library the two meet in [`Policy`](../src/framework.rs) and in
 the spend builder, [`Spend`](../src/spend.rs), which every signing
-library of this workspace shares. A step is the step's output, the
+library of this workspace shares. A `Policy` is the policy's output, the
 complete script that spends it, and the script of its successor. A
-step's witness holds no signature, so it is known before anything is
-signed. The crate of a step makes one, and the builder lays out the
-account and the steps in the transaction the endpoint signs: the first
-step right after the account, as the account asks, and the others where
-their own rules let them stand. A step of kaa-policy-recoverable on
+policy's witness holds no signature, so it is known before anything is
+signed. The crate of a policy makes its `Policy`, and the builder lays out the
+account and the policies in the transaction the sigscheme signs: the first
+policy right after the account, as the account asks, and the others where
+their own rules let them stand. A policy of kaa-policy-recoverable on
 its spend path holds the input right before it, so the builder puts
-such a step at input 0, in front of the account, or right after an
+such a policy at input 0, in front of the account, or right after an
 input that comes back as it was. It refuses a spend that would leave
-the step behind an input that changes, such as an account that moves
-(`the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes`
+the policy behind an input that changes, such as an account that moves
+(`the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes`
 in kaa-sigscheme-ots).
 
-A step also says what its crate knows of it: the controller its script
-asks for among the inputs (`Step::asks_for`) and the covenant IDs its
-successor names (`Step::names`). The builder follows each step to the
-one it asks for. It refuses a step that asks for a controller the spend
+A policy also says what its crate knows of it: the controller its script
+asks for among the inputs (`Policy::asks_for`) and the covenant IDs its
+successor names (`Policy::names`). The builder follows each policy to the
+one it asks for. It refuses a policy that asks for a controller the spend
 does not hold
 (`another_key_chain_does_not_open_the_spend_path` in
-kaa-policy-recoverable), a step that no account of the spend leads
+kaa-policy-recoverable), a policy that no account of the spend leads
 through to the signing controller
-(`a_payment_repairs_nothing_on_the_side`), and two steps that ask for
-each other (`a_way_that_goes_round_in_a_circle_is_refused`). What a step
-does not say, the builder cannot read. The step's own script refuses a
+(`a_payment_repairs_nothing_on_the_side`), and two policies that ask for
+each other (`a_way_that_goes_round_in_a_circle_is_refused`). What a policy
+does not say, the builder cannot read. The policy's own script refuses a
 transaction without the output it names, so a signer that must not
 waste a key runs the whole transaction before it signs.
 
-It can also read whether the step comes back under the script it had
-(`Step::changed`). A step that comes back as it was leaves its
-controller as the transaction found it. A step that comes back changed
+It can also read whether the policy comes back under the script it had
+(`Policy::changed`). A policy that comes back as it was leaves its
+controller as the transaction found it. A policy that comes back changed
 does something lasting, and it may be a controller the account does not
-lead to at all: a step's script passes wherever the output it names is
-among the inputs. So the builder signs over a changed step only when its
+lead to at all: a policy's script passes wherever the output it names is
+among the inputs. So the builder signs over a changed policy only when its
 caller says that the spend is a repair (`a_payment_repairs_nothing_on_the_side`).
 
 Every account that stands as an input is one the caller named: the
 spend's own account, or a further account named beside it
-(`Spend::beside`), which stands right before the step it names. One
+(`Spend::beside`), which stands right before the policy it names. One
 signature covers several accounts only when the caller names each of
-them. An account handed over as a step is refused, and so is a further
-account that names no step of the path or a step another account
+them. An account handed over as a policy is refused, and so is a further
+account that names no policy of the path or a policy another account
 names
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
 and `a_further_account_is_signed_for_only_as_the_spend_names_it` in
@@ -281,10 +289,10 @@ refuse in every order
 (`the_library_refuses_two_accounts_that_name_one_controller`).
 `Account::enter` refuses an index the transaction does not stand at
 (`the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand`).
-A step says with `Step::holds_input_before` that its script asks the
-input right before it to come back as it was, and `Step::check_laid_in`
+A policy says with `Policy::holds_input_before` that its script asks the
+input right before it to come back as it was, and `Policy::check_laid_in`
 refuses a layout that breaks it
-(`a_step_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes`).
+(`a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes`).
 Each of these layouts is run in the same tests, and a script refuses it
 too, except where the open test type asks nothing.
 
@@ -299,12 +307,12 @@ Three things to get right:
   successor open lets whoever opens that path move the account. The
   fixture holds the input right before it on its spend path, where the
   account stands, and leaves it open on its recovery path.
-- **Hold the account by where it stands.** A step names no account. It
+- **Hold the account by where it stands.** A policy names no account. It
   knows which input is the account it serves only because the account
   names it and stands right before it. A rule about any other input can
-  be met by an input that is not the account: a step that held input 0
+  be met by an input that is not the account: a policy that held input 0
   while the account stood elsewhere let the key behind it move the
-  account away from the step
+  account away from the policy
   (`in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller`
   in kaa-policy-recoverable).
 - **Verify every opening.** An account ID leads to a controller, and that
@@ -315,12 +323,12 @@ Three things to get right:
 ## A wrong name is not caught
 
 A name is a covenant ID held in a state: the controller an account
-names, the two outputs a recoverable controller names, the account an
-asset names. No shipped script checks that a name is right. Every 32
+names, the two outputs a recoverable policy names, the account a
+coin names. No shipped script checks that a name is right. Every 32
 bytes are a possible covenant ID, and a wrong one looks like a right
 one, so a list of wrong names would never be complete. The account's own ID freezes the account, because the account
 never stands right after itself
-(`an_account_that_names_itself_is_frozen`). A recoverable controller's
+(`an_account_that_names_itself_is_frozen`). A recoverable policy's
 own ID in one of its slots opens that path to anybody
 (`a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
 in kaa-policy-recoverable). A wrong name is the mistake of whoever
@@ -333,7 +341,7 @@ as zero there. The binding is optional and easy to forget, so a held ID
 of zero would be met by any ordinary coin at that input. The account
 reads the covenant ID of the input right after it and never comes to
 name zero (`an_account_never_comes_to_name_zero`). The one-time-signature
-controller reads the covenant ID of the input its witness points at and
+sigscheme reads the covenant ID of the input its witness points at and
 refuses zero there (`an_ordinary_coin_cannot_stand_in_for_the_account`
 and `a_controller_acts_for_an_account_in_front_of_it` in
 kaa-sigscheme-ots). Where a script asks for a name at any input, with
@@ -363,20 +371,20 @@ Of names, the libraries refuse:
   (`an_account_that_names_itself_is_frozen`, and
   `the_key_points_the_account_at_another_controller` in
   kaa-sigscheme-ots).
-- An asset of account ID zero: `Kit::asset_script` and everything
+- A coin of account ID zero: `Kit::address_script` and everything
   derived from it refuse it
   (`the_receive_address_depends_on_the_account_id_alone`).
-- A recoverable controller that names zero, one output in both slots,
+- A recoverable policy that names zero, one output in both slots,
   or itself: its library opens none, takes no opening of one, and makes
-  no recovery step that installs one
+  no recovery policy that installs one
   (`a_path_that_names_zero_opens_for_nothing`,
   `one_output_in_both_slots_opens_both_paths`,
   `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`
-  and `a_step_is_made_only_of_a_controller_that_is_what_it_says` in
+  and `a_policy_is_made_only_of_a_controller_that_is_what_it_says` in
   kaa-policy-recoverable).
 - In the spend builder, an account that comes back naming another
-  account of the spend, and a step that comes back changed naming one,
-  as far as the step's library says what it names
+  account of the spend, and a policy that comes back changed naming one,
+  as far as the policy's library says what it names
   (`a_further_account_is_signed_for_only_as_the_spend_names_it` and
   `a_repair_that_names_an_account_of_the_spend_is_refused` in
   kaa-policy-recoverable).
@@ -410,7 +418,7 @@ Each is a mistake a type can make, not one the framework can prevent.
   the account script naming C" without fixing which output can be shown
   a decoy while the real successor names something else. The output with
   the account's index is the real one. A copy of the account without that
-  rule lets a step that holds the input before it be shown such a decoy
+  rule lets a policy that holds the input before it be shown such a decoy
   (`without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy`
   in kaa-policy-recoverable).
 
@@ -419,7 +427,7 @@ Each is a mistake a type can make, not one the framework can prevent.
 A type's own crate depends on `kaa-account` and compiles its own app.
 
 ```rust
-let framework = Framework::compile(build_dir)?;          // account + asset
+let framework = Framework::compile(build_dir)?;          // account + address
 let my_type = argent::build_file("contracts/my_type.ag", build_dir)?;
 let kit = framework.kit(&[&my_type])?;                    // one builder over all three
 ```
@@ -430,12 +438,12 @@ let kit = framework.kit(&[&my_type])?;                    // one builder over al
 | Open a controller | `Controller::genesis`, which uses [`Kit::launch`](../src/framework.rs) with the type's actor and state |
 | Verify it | `Controller::verify_genesis`, which uses [`verify_singleton_genesis`](../src/genesis.rs) with the controller's script |
 | Open the account that names it | `Account::genesis`, then `Account::verify_genesis` |
-| Sign for the account, if your type is an endpoint | Implement [`Endpoint`](../src/spend.rs): the message made from the signing hash, the witness arguments, and the type's own checks. `Account::spend` then starts a [`Spend`](../src/spend.rs): set the path, the repair switch, further accounts, assets, outputs, transfers and lock time, and finish into `unsigned`, `signing_hash`, `message`, `assemble` or `prove`. Every check runs before a signing hash leaves it. `Signer` adds `Spend::sign` for a type whose key the library holds |
-| Stand on the way to an endpoint, if your type is a step | Hand out a [`Step`](../src/framework.rs): its witness, the script of its successor, and what it asks for and names (`Step::asks_for`, `Step::names`) |
-| Build a transaction by hand | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts them at another index. `TxContext::actor_input` and `actor_output` add the controller, `TxContext::input` with a step's witness and `Step::created` add a step |
+| Sign for the account, if your type is a sigscheme | Implement [`SigScheme`](../src/spend.rs): the message made from the signing hash, the witness arguments, and the type's own checks. `Account::spend` then starts a [`Spend`](../src/spend.rs): set the path, the repair switch, further accounts, coins, outputs, transfers and lock time, and finish into `unsigned`, `signing_hash`, `message`, `assemble` or `prove`. Every check runs before a signing hash leaves it. `Signer` adds `Spend::sign` for a type whose key the library holds |
+| Stand on the way to a sigscheme, if your type is a policy | Hand out a [`Policy`](../src/framework.rs): its witness, the script of its successor, and what it asks for and names (`Policy::asks_for`, `Policy::names`) |
+| Build a transaction by hand | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts them at another index. `TxContext::actor_input` and `actor_output` add the controller, `TxContext::input` with a policy's witness and `Policy::created` add a policy |
 | Check your own output | `Coin::check_live`, `Coin::continued` |
-| Check the layout before signing | `Account::check_paired` for the accounts, `Account::check_input` for one, `Step::check_laid_in` for each step |
-| Add assets | `Kit::check_assets`, `Kit::asset_input` |
+| Check the layout before signing | `Account::check_paired` for the accounts, `Account::check_input` for one, `Policy::check_laid_in` for each policy |
+| Add coins | `Kit::check_coins`, `Kit::address_input` |
 | Add token transfers | `Framework::kit_holding` for the kit, then `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs` |
 | Commit to the account's successor | `Account::created`: the successor at an index, as an output description |
 | Commit to token inputs and outputs | `Transfer::coins`, `Transfer::created` |

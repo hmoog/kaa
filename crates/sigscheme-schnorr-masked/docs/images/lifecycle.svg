@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 712" width="960" height="712" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">A masked Schnorr controller over one spend</title>
+  <title id="t">A masked Schnorr sigscheme over one spend</title>
   <desc id="d">Top: three boxes. The controller's output holds the commitment to key 1, and key 1 stands on no output. The witness of spend 1 reveals key 1, carries a signature by key 1 over the whole transaction, and names key 2 only by its commitment. The controller's successor holds the commitment to key 2, and key 1 opens it no more. Middle: a timeline of key 1. From the opening until spend 1 is broadcast, the chain holds only its commitment. From broadcast until spend 1 confirms, key 1 stands in a witness and the controller still holds its commitment: whoever derives the secret key from key 1 in that window can sign a competing spend that pays itself and installs a commitment of its own. If spend 1 never confirms, the window does not close. After spend 1 confirms, key 1 opens nothing. Bottom: the five rules of the script in words. The key given is the one the commitment was made of. A signature by that key covers the whole transaction, hash type all. The next commitment differs from the one held. The successor stands at the output with the controller's own index. The successor keeps the controller's value. The script holds no history, so a wallet must not install a key that has signed before. The script is 191 bytes and the benchmark's reference payment with this controller is 1,122 bytes, measured offline.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
   </defs>
   <rect x="0.5" y="0.5" width="959" height="711" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
-  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">ONE SPEND OF A MASKED SCHNORR CONTROLLER</text>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">ONE SPEND OF A MASKED SCHNORR SIGSCHEME</text>
   <text x="30" y="52" font-size="13" fill="#52606d">Each box is what an output holds or what a witness shows.</text>
   <rect x="30" y="76" width="266" height="128" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="44" y="105" font-size="15" font-weight="600">Controller output</text>
@@ -73,6 +73,6 @@
 
   <!-- notes -->
   <text x="30" y="646" font-size="13">The script holds no history. It refuses only the commitment it holds now: a wallet must not install a key that has signed before.</text>
-  <text x="30" y="668" font-size="13">The script reads no account. Its signature covers the account, the assets and every output, as it covers everything else.</text>
+  <text x="30" y="668" font-size="13">The script reads no account. Its signature covers the account, the coins and every output, as it covers everything else.</text>
   <text x="30" y="690" font-size="13">The script is 191 bytes. The benchmark's reference payment with this controller is 1,122 bytes, measured offline.</text>
 </svg>

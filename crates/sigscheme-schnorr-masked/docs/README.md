@@ -4,7 +4,7 @@
 | --- | --- |
 | [protocol.md](protocol.md) | The exact bytes: the state and its domain tag, the witness, what the signature covers and what it leaves out, the hash type the script fixes, the five rules in the order the script checks them, what the script fixes, the order the library lays inputs and outputs in, the domain tags. **Start here.** |
 | [security.md](security.md) | The claim and its limits. What the masking protects and for how long, and what it does not. What the signing hash binds, with the tests that bend a signed payment. Each rule and what gets through without it, and why the two rules no attack was found for are kept. The script's lack of history. Assumptions, what is not verified, the observed costs, and what the controller does not protect against. |
-| [measurements.md](measurements.md) | The benchmark's reference payment, the openings, a payment and a repair behind a recoverable controller, and a comparison with the one-time-signature controller, with the commands that print every number. |
+| [measurements.md](measurements.md) | The benchmark's reference payment, the openings, a payment and a repair behind a recoverable policy, and a comparison with the one-time-signature sigscheme, with the commands that print every number. |
 
 Elsewhere in the package:
 
@@ -17,8 +17,8 @@ Elsewhere in the package:
 
 The framework is documented in
 [kaa-account](../../account/docs/README.md). Its `docs/types.md` is
-the interface a controller implements, and it says what an endpoint and
-a step are. This controller is an endpoint.
+the interface a controller implements, and it says what a sigscheme and
+a policy are. This controller is a sigscheme.
 
 ## Figures
 

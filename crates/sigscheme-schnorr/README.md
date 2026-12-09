@@ -1,17 +1,17 @@
 # kaa-sigscheme-schnorr
 
-A Schnorr controller for [kaa-account](../account). It holds one
+A Schnorr sigscheme for [kaa-account](../account). It holds one
 x-only public key and is spent only under a BIP-340 signature by that
 key over the whole transaction. The signature is checked by the script
 engine's own `OpCheckSig` against the engine's signing hash, with the
 hash type "all" fixed by the script. The witness names the key the
 controller holds afterwards: the same key or another.
 
-It is an endpoint: it names no other controller and decides by itself,
+It is a sigscheme: it names no other controller and decides by itself,
 by checking a signature. An account names it directly, and then its key
-decides everything the account does. Or a step stands in front of it,
-such as a [recoverable controller](../policy-recoverable/README.md). This crate
-knows no step.
+decides everything the account does. Or a policy stands in front of it,
+such as a [recoverable policy](../policy-recoverable/README.md). This crate
+knows no policy.
 
 > **Status: experimental research code.** It is not audited and it is
 > not production-ready financial infrastructure. Do not use it with real
@@ -22,7 +22,7 @@ knows no step.
 > Every spend shows its public key, and no claim of post-quantum
 > security is made.
 
-![One payment of an account that names the Schnorr controller: the account at input 0, the controller at input 1 and an asset at input 2; the account as it was, the controller holding the next key, a payment and change as outputs; one signature covers every input and output.](docs/images/payment.svg)
+![One payment of an account that names the Schnorr sigscheme: the account at input 0, the controller at input 1 and a coin at input 2; the account as it was, the controller holding the next key, a payment and change as outputs; one signature covers every input and output.](docs/images/payment.svg)
 
 The figure is written by
 [`tools/figures/make_schnorr.py`](../../tools/figures/make_schnorr.py).
@@ -31,11 +31,11 @@ The figure is written by
 
 | Output | The rule of its script | Script |
 | --- | --- | --- |
-| Asset, one per payment received | spent only beside its account | kaa-account's |
+| Coin at the address, one per payment received | spent only beside its account | kaa-account's |
 | Account | spent only beside the controller it names | kaa-account's |
-| Schnorr controller | spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all"; comes back at the output of its own index, with its value, holding the next key | 143 bytes, this package's |
+| Schnorr sigscheme | spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all"; comes back at the output of its own index, with its value, holding the next key | 143 bytes, this package's |
 
-The script is [`contracts/schnorr_controller.ag`](contracts/schnorr_controller.ag):
+The script is [`contracts/sigscheme.ag`](contracts/sigscheme.ag):
 one entry, `authorize(signature, next_key)`, with three `require`s.
 
 1. The successor stands at the output with the index the controller is
@@ -79,7 +79,7 @@ other input passes.
   [security.md](docs/security.md#each-rule-is-necessary) says why they
   are kept (`necessity.rs`).
 - The controller signs a payment as the spend controller behind a
-  recoverable controller, a repair as its recovery controller, and a
+  recoverable policy, a repair as its recovery controller, and a
   repair through a lower level as the spend controller of the second
   level (`composition.rs`).
 - One signature moves KCC-20 tokens of the account beside a payment in
@@ -94,7 +94,7 @@ test, the assumptions and what is not verified.
 
 ## What it costs
 
-The reference payment, one asset of 100 KAS, a payee and change, with
+The reference payment, one coin of 100 KAS, a payee and change, with
 the account naming the controller directly
 (`what_the_reference_payment_costs` in `measurements.rs`):
 
@@ -107,7 +107,7 @@ the account naming the controller directly
 | Transactions per block, by mass alone | 142 |
 
 [docs/measurements.md](docs/measurements.md) has the whole run, the
-command and the comparison with the one-time-signature controller.
+command and the comparison with the one-time-signature sigscheme.
 
 ## What it does not protect against
 
@@ -116,7 +116,7 @@ point the account at another controller. A lost key, or a next key that
 nobody can sign for, is the end of an account that names this
 controller directly. The public key stands in the controller's script,
 so every spend shows it. A recovery path exists only
-behind a step such as a recoverable controller.
+behind a policy such as a recoverable policy.
 [security.md](docs/security.md#what-this-controller-does-not-protect-against)
 has the list.
 
@@ -141,15 +141,15 @@ funding. Nothing is submitted anywhere.
 
 | Folder | What is in it |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The script: `schnorr_controller.ag`. Its generated Silverscript is `generated/SchnorrController.sil`. |
+| [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`. Its generated Silverscript is `generated/SigScheme.sil`. |
 | [`src/`](src/README.md) | The Rust crate: the script, its output and its opening, a deterministic signature, and what the controller adds to kaa-account's spend builder. |
-| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, the controller in the slots of a recoverable controller, and tokens. |
+| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, the controller in the slots of a recoverable policy, and tokens. |
 | [`docs/`](docs/README.md) | The exact protocol, the security properties and the measurements. |
 
 ## Related packages
 
 | Package | What it is |
 | --- | --- |
-| [kaa-account](../account) | The framework: the account and the asset. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what an endpoint and a step are. |
-| [kaa-sigscheme-ots](../sigscheme-ots/README.md) | The one-time-signature controller, an endpoint whose key signs once. Its tests check the same signing hash in more ways. |
-| [kaa-policy-recoverable](../policy-recoverable/README.md) | The recoverable controller: a step with a recovery path. This crate does not depend on it. The composition tests here take it as a dev-dependency. |
+| [kaa-account](../account) | The framework: the account and the address. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what a sigscheme and a policy are. |
+| [kaa-sigscheme-ots](../sigscheme-ots/README.md) | The one-time-signature sigscheme, whose key signs once. Its tests check the same signing hash in more ways. |
+| [kaa-policy-recoverable](../policy-recoverable/README.md) | The recoverable policy: a policy with a recovery path. This crate does not depend on it. The composition tests here take it as a dev-dependency. |

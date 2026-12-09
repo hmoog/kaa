@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">An account, its controller and what it holds</title>
-  <desc id="d">Three columns. Left: a controller, the live output of an account type, with a covenant ID of its own. Middle: the account output, whose covenant ID is the account ID. Its only state is the ID of its controller. Right: assets, ordinary outputs at the account's receive address. An asset's script has one rule, that the account is an input of the same transaction, and the account requires its controller. A KCC-20 token output names the account ID as its owner and requires the account as well.</desc>
+  <desc id="d">Three columns. Left: a controller, the live output of an account type, with a covenant ID of its own. Middle: the account output, whose covenant ID is the account ID. Its only state is the ID of its controller. Right: coins, ordinary outputs at the account's receive address. The address script has one rule, that the account is an input of the same transaction, and the account requires its controller. A KCC-20 token output names the account ID as its owner and requires the account as well.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -11,7 +11,7 @@
   <text x="350" y="34" font-size="12" font-weight="600" fill="#52606d">ACCOUNT</text>
   <text x="350" y="52" font-size="13" fill="#52606d">this framework: one output, 153 bytes of script</text>
   <text x="690" y="34" font-size="12" font-weight="600" fill="#52606d">HOLDINGS</text>
-  <text x="690" y="52" font-size="13" fill="#52606d">an asset: this framework, 59 bytes</text>
+  <text x="690" y="52" font-size="13" fill="#52606d">the address: this framework, 59 bytes</text>
 
   <!-- the controller -->
   <rect x="30" y="84" width="250" height="142" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
@@ -39,11 +39,11 @@
 
   <!-- the holdings -->
   <rect x="690" y="84" width="220" height="72" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
-  <text x="704" y="107.5" font-size="15" font-weight="600">Asset</text>
+  <text x="704" y="107.5" font-size="15" font-weight="600">Coin</text>
   <text x="704" y="125.5" font-size="13">KAS paid to the address</text>
   <text x="704" y="143.5" font-size="13">script: spent only beside A</text>
   <rect x="690" y="166" width="220" height="52" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
-  <text x="704" y="188.5" font-size="15" font-weight="600">Another asset</text>
+  <text x="704" y="188.5" font-size="15" font-weight="600">Another coin</text>
   <text x="704" y="206.5" font-size="13">every payment is an output</text>
   <rect x="690" y="250" width="220" height="54" rx="8" fill="#fff4d9" stroke="#b97f00" stroke-width="1.5"/>
   <text x="704" y="273.5" font-size="15" font-weight="600">KCC-20 token output</text>
@@ -61,8 +61,8 @@
   <!-- legend and notes -->
   <path d="M30,352 L76,352" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="86" y="356.5" font-size="13" fill="#52606d">requires as an input of the same transaction</text>
-  <text x="30" y="392" font-size="13">The account ID A is the identity. The receive address is the address of the asset script, whose one rule is: spent only beside A.</text>
+  <text x="30" y="392" font-size="13">The account ID A is the identity. The receive address is the address of the address script, whose one rule is: spent only beside A.</text>
   <text x="30" y="414" font-size="13">To move an account to another type, its controller approves a transaction that writes another ID in place of C.</text>
   <text x="30" y="436" font-size="13">The account cannot see what C is. Whoever writes an ID into an account checks the output behind it first.</text>
-  <text x="30" y="458" font-size="13">A token is somebody else's covenant. It names A as its owner and asks for the account, as an asset does.</text>
+  <text x="30" y="458" font-size="13">A token is somebody else's covenant. It names A as its owner and asks for the account, as a coin does.</text>
 </svg>

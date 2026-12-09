@@ -1,4 +1,4 @@
-# The account and the asset
+# The account and the address
 
 This document describes the two scripts of the framework rule by rule, how
 an account is opened, and what its address is. For what an account type
@@ -10,9 +10,9 @@ must do, see [types.md](types.md).
 | --- | --- |
 | **Account** | One output whose covenant ID is the account ID. It holds one value: the covenant ID of its controller. |
 | **Account ID** | The covenant ID of the account output. Consensus derives it from the funding transaction when the account is opened. It never changes. |
-| **Asset** | An ordinary output at the account's receive address. It holds native KAS. Tokens are not assets: they are outputs of their own token's script that name the account as owner. See [tokens.md](tokens.md). |
+| **Address**, **coin** | The account's receive address, and an ordinary output there. A coin holds native KAS. Tokens are not coins: they are outputs of their own token's script that name the account as owner. See [tokens.md](tokens.md). |
 | **Account ID** | The covenant ID of the account's lineage. The account's identity: tokens name it as their owner. |
-| **Receive address** | The P2SH address of the asset script for one account ID. The account ID in the form a KAS output can carry. |
+| **Receive address** | The P2SH address of the address script for one account ID. The account ID in the form a KAS output can carry. |
 | **Account type** | A script that decides who may spend an account. Not part of this framework. |
 | **Controller** | The live output of an account type, with a covenant ID of its own. An account names exactly one. |
 
@@ -31,7 +31,7 @@ The account has one entry, `use(next_controller)`. Its rules:
 | --- | --- | --- |
 | `id != zero` | The output belongs to a covenant. | A coin outside every covenant that happens to hold this script is not an account. Under the pinned compiler a rule the compiler writes already refuses it, so this is defence in depth. |
 | `OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex` | The account's successor is the output with the index of the account's input. | A type authenticates that output as the account's next state. That is only sound if the account's successor cannot be anywhere else. |
-| `OpInputCovenantId(this.activeInputIndex + 1) == controller` | The input right after the account carries the covenant ID the account names. | This is the whole authorization: the account follows that output and nothing else. It also pairs the two: a controller that holds no key reads the input right before its own as the account it serves. And the account never stands right after itself, so an account that names itself is frozen, not open. |
+| `OpInputCovenantId(this.activeInputIndex + 1) == controller` | The input right after the account carries the covenant ID the account names. | This is the whole authorization: the account follows that output and nothing else. It also pairs the two: a policy reads the input right before its own as the account it serves. And the account never stands right after itself, so an account that names itself is frozen, not open. |
 | `next_controller != zero` | The account does not come to name zero. | Zero is the covenant ID of every ordinary coin, and an ordinary coin can stand right after the account. An account naming zero would follow any coin at all. |
 | `next.value == self.value` | The account keeps its value. | Nobody drains the account's own reserve or pads it. |
 | `emits next: Account` (compiler) | Exactly one successor, holding the account script with the controller ID the witness gave. | The lineage stays one output of this script. "An input with the account's ID" keeps meaning the account. |
@@ -51,18 +51,18 @@ contract refuses. See [security.md](security.md).
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
 | The account, in every transaction | 193 | 1,582 |
-| Each asset | 65 | 192 |
+| Each coin | 65 | 192 |
 
-Each further asset adds 119 bytes to the transaction. These numbers are
+Each further coin adds 119 bytes to the transaction. These numbers are
 the same under every type and are pinned by
 [`tests/costs.rs`](../tests/costs.rs). The account also holds a reserve in
 sompi, which every transaction returns to it unchanged.
 
-## The asset
+## The address
 
-Source: [`contracts/asset.ag`](../contracts/asset.ag), 59 bytes compiled.
+Source: [`contracts/address.ag`](../contracts/address.ag), 59 bytes compiled.
 
-The asset has one rule: `account_id.co_spent()`. The transaction must
+The address script has one rule: `account_id.co_spent()`. The transaction must
 have an input that carries the account's covenant ID.
 
 That is sufficient only because of what the account guarantees. The
@@ -70,11 +70,11 @@ account's lineage holds exactly one live output, so the input with the
 account's ID is the account. And the account is spent only beside the
 controller it names.
 
-An asset is plain P2SH with no covenant binding. Paying one is an ordinary
+A coin is plain P2SH with no covenant binding. Paying one is an ordinary
 payment: one output, no special inputs, no knowledge of covenants. The
-library treats only such unbound outputs as assets
-([`Kit::check_assets`](../src/framework.rs)). The script itself does not
-look at its own covenant ID, so a coin somebody created with the asset
+library treats only such unbound outputs as coins
+([`Kit::check_coins`](../src/framework.rs)). The script itself does not
+look at its own covenant ID, so a coin somebody created with the address
 script *and* a covenant binding can also be spent beside the account. That
 harms nobody: it is a gift to the account in an unusual wrapping.
 
@@ -83,7 +83,7 @@ harms nobody: it is a gift to the account in an unusual wrapping.
 The account ID is the account's identity. It is the covenant ID of the
 account's lineage, fixed when the account is opened.
 
-A KAS output has no owner field. It is locked by a script. The asset
+A KAS output has no owner field. It is locked by a script. The address
 script says "the account with this ID is among the inputs" and nothing
 else, and the receive address of an account is the P2SH address of that
 script holding its account ID. So the address is the account ID in the
@@ -92,8 +92,8 @@ form a KAS output can carry.
 - It depends on the account ID and on nothing else.
 - It does not change when the account moves to another controller, another
   key or another type.
-- Anybody who has the account ID and the compiled asset script derives
-  it: [`Kit::asset_address`](../src/framework.rs). The reverse does not
+- Anybody who has the account ID and the compiled address script derives
+  it: [`Kit::receive_address`](../src/framework.rs). The reverse does not
   work. The address is a hash, and the ID cannot be read back from it.
 
 What to give out:
@@ -127,7 +127,7 @@ Whoever relies on an account checks its opening with
 
 This check is load-bearing. The script's rule against naming zero guards
 every later step, not the start: an account opened naming zero follows any
-ordinary coin from its first transaction. And an asset script cannot tell
+ordinary coin from its first transaction. And an address script cannot tell
 a genuine account ID from any other 32 bytes. An address is only as good
 as the opening behind its account ID.
 
@@ -145,7 +145,7 @@ stands. With the account at input `a`:
 | --- | --- | --- |
 | Input `a` | The account | the account |
 | Input `a + 1` | The controller the account names | the account |
-| Other inputs | Assets, tokens the account holds, and whatever else the type allows | the type |
+| Other inputs | Coins, tokens the account holds, and whatever else the type allows | the type |
 | Output `a` | The account's successor | the account |
 | Other outputs | Whatever the type returns and allows | the type |
 

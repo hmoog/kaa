@@ -4,7 +4,7 @@ Usage: make_recoverable.py <out dir>
 The numbers of paths and chain are the ones `cargo test --test chain --
 --nocapture` prints (`what_the_controller_costs`), with a fixture in the
 slots. The numbers of repair are the ones `cargo run --example chain` prints
-in its steps 6 and 7, with a one-time-signature controller of
+in its steps 6 and 7, with a one-time-signature sigscheme of
 kaa-sigscheme-ots in every spend slot. A label states a script's rule in
 words, never the script's contents."""
 import pathlib, sys
@@ -38,20 +38,20 @@ def notes(f, y, lines, step=24):
 
 
 # ---------------------------------------------------------------- 1. paths
-f = Fig("paths", 960, 602, "An account, its recoverable controller and the two slots",
-        "Five kinds of output. An asset is spent only beside the account A. The account A names a recoverable controller C "
-        "and is spent only beside C. The recoverable controller C holds no key. It names two outputs: a spend controller S "
+f = Fig("paths", 960, 602, "An account, its recoverable policy and the two slots",
+        "Five kinds of output. A coin at the address is spent only beside the account A. The account A names a recoverable policy C "
+        "and is spent only beside C. The recoverable policy C holds no key. It names two outputs: a spend controller S "
         "and a recovery controller R. On its spend path C is spent beside S, and the account and C come back as they were. "
         "On its recovery path C is spent beside R and comes back holding the two names its witness gives, with "
         "the same value. The recovery path checks nothing else, so a repair may also move the account or pay out what the "
         "account holds.")
-header(f, 30, 34, "An account, its recoverable controller and the two slots",
+header(f, 30, 34, "An account, its recoverable policy and the two slots",
        "Each box is an output. Each rule names the output that its own output must be spent beside.")
 W, H, Y1 = 270, 96, 76
 xs = [30, 345, 660]
-f.box(xs[0], Y1, W, H, "asset", "Asset", ["one per payment received", "rule: spent only beside A"])
+f.box(xs[0], Y1, W, H, "coin", "Coin", ["one per payment received", "rule: spent only beside A"])
 f.box(xs[1], Y1, W, H, "account", "Account A", ["names its controller C", "rule: spent only beside C"])
-f.box(xs[2], Y1, W, H, "controller", "Recoverable controller C", ["names S and R, and holds no key", "rule: spent only beside S or R"])
+f.box(xs[2], Y1, W, H, "controller", "Recoverable policy C", ["names S and R, and holds no key", "rule: spent only beside S or R"])
 for a, b in zip(xs, xs[1:]):
     f.arrow([(a + W + 2, Y1 + H / 2), (b - 2, Y1 + H / 2)])
     f.text((a + W + b) / 2, Y1 + H / 2 - 9, "beside", 12, anchor="middle", fill=MUTED)
@@ -63,7 +63,7 @@ panels = [
      ["The account comes back as it was. It still names C.",
       "C comes back as it was: both names and its value.",
       "A payment cannot replace S or R or move the account.",
-      "Which assets leave, and where to, is for S to decide."]),
+      "Which coins leave, and where to, is for S to decide."]),
     (495, "Recovery path", "Recovery controller R", "the recovery slot: the output C names for recovery",
      ["C comes back holding the two names its witness gives,",
       "with its value. S, R or both are replaced.",
@@ -92,14 +92,15 @@ figs.append(f)
 
 
 # ---------------------------------------------------------------- 2. slots
-f = Fig("slots", 960, 470, "What may stand in a slot of a recoverable controller",
-        "A recoverable controller has two slots: a spend slot and a recovery slot. Each names one output by covenant ID. "
-        "Either slot takes any of three kinds of output. A controller that verifies a signature: the path opens when its "
-        "script accepts the transaction. The placeholder: it refuses every transaction, so the path that names it is "
-        "closed. Another recoverable controller: the path opens when that controller is spent, on either of its own paths.")
+f = Fig("slots", 960, 470, "What may stand in a slot of a recoverable policy",
+        "A recoverable policy has two slots: a spend slot and a recovery slot. Each names one output by covenant ID. "
+        "Either slot takes any of three kinds of output. A sigscheme, which verifies a signature: the path opens when its "
+        "script accepts the transaction. The placeholder, a policy that names nothing: it refuses every transaction, so the "
+        "path that names it is closed. Another recoverable policy: the path opens when that controller is spent, on either "
+        "of its own paths.")
 header(f, 30, 34, "What may stand in a slot", "A slot names one output by covenant ID. Either slot takes any of the three kinds on the right.")
 f.rect(30, 76, 300, 260, "controller")
-f.text(46, 104, "Recoverable controller", 15, bold=True)
+f.text(46, 104, "Recoverable policy", 15, bold=True)
 f.text(46, 125, "holds two names and no key", 13, limit=268)
 f.box(46, 142, 268, 82, "rosewhite", "Spend slot", ["names one output", "for the spend path"])
 f.box(46, 238, 268, 82, "rosewhite", "Recovery slot", ["names one output", "for the recovery path"])
@@ -107,11 +108,11 @@ f.box(46, 238, 268, 82, "rosewhite", "Recovery slot", ["names one output", "for 
 f.comment("the three kinds")
 BX, BW, BH = 420, 510, 78
 kinds = [
-    (76, "rosewhite", False, "A controller that verifies a signature",
-     ["The path opens when its script accepts the transaction.", "Example: the one-time-signature controller of kaa-controller-ots."]),
-    (167, "closed", True, "The placeholder",
+    (76, "rosewhite", False, "A sigscheme, which verifies a signature",
+     ["The path opens when its script accepts the transaction.", "Example: the one-time-signature sigscheme of kaa-sigscheme-ots."]),
+    (167, "closed", True, "The placeholder: a policy that names nothing",
      ["It refuses every transaction, so the path that names it is closed.", "The last level of a chain of recoveries names it."]),
-    (258, "controller", False, "Another recoverable controller",
+    (258, "controller", False, "Another recoverable policy",
      ["The path opens when that controller is spent, on either of its paths.", "It names a spend controller and a recovery controller of its own."]),
 ]
 BUS = 374
@@ -133,14 +134,14 @@ figs.append(f)
 
 # ---------------------------------------------------------------- 3. chain
 f = Fig("chain", 960, 714, "A chain of recoveries: three levels and two repairs",
-        "Left: an account A names the controller C1 of the first level. Each level is a recoverable controller. C1 names "
+        "Left: an account A names the controller C1 of the first level. Each level is a recoverable policy. C1 names "
         "the spend controller S1 and, for recovery, C2. C2 names S2 and C3. C3 names S3 and the placeholder P, which "
         "refuses every transaction. Right: the inputs of two repairs. When the second level repairs the first, the inputs "
-        "are the account, C1 on its recovery path, S2, C2 on its spend path and an asset that pays the fee. When the third "
+        "are the account, C1 on its recovery path, S2, C2 on its spend path and a coin that pays the fee. When the third "
         "level repairs the second and the first, the inputs are the account, C1 on its recovery path, C2 on its "
-        "recovery path, S3, C3 on its spend path and an asset that pays the fee. A controller on its spend path returns "
+        "recovery path, S3, C3 on its spend path and a coin that pays the fee. A controller on its spend path returns "
         "the input right before it as it was, here its spend controller. The account stands right before C1.")
-header(f, 30, 34, "Three levels", "Each level is a recoverable controller.")
+header(f, 30, 34, "Three levels", "Each level is a recoverable policy.")
 header(f, 470, 34, "Two repairs", "The inputs of each transaction, in the order the tests lay them out.")
 
 CX, CW, SX, SW = 30, 190, 250, 190
@@ -179,7 +180,7 @@ end = repair(76, "The second level repairs the first", f"5 inputs, {SECOND_REPAI
     ("controller", "C1, recovery path", "comes back naming a fresh S1"),
     ("rosewhite", "S2", "opens the spend path of C2"),
     ("controller", "C2, spend path", "comes back as it was"),
-    ("asset", "Asset of A", "pays the fee"),
+    ("coin", "Coin of A", "pays the fee"),
 ])
 repair(end + 16, "The third level repairs both above it", f"6 inputs, {THIRD_REPAIRS_BOTH} bytes", [
     ("account", "Account A", "comes back as it was"),
@@ -187,7 +188,7 @@ repair(end + 16, "The third level repairs both above it", f"6 inputs, {THIRD_REP
     ("controller", "C2, recovery path", "comes back naming a fresh S2"),
     ("rosewhite", "S3", "opens the spend path of C3"),
     ("controller", "C3, spend path", "comes back as it was"),
-    ("asset", "Asset of A", "pays the fee"),
+    ("coin", "Coin of A", "pays the fee"),
 ])
 
 notes(f, 572, [
@@ -203,19 +204,19 @@ figs.append(f)
 
 # ---------------------------------------------------------------- 4. repair
 f = Fig("repair", 960, 700, "A repair with a key chain at every level",
-        "Left: an account A names level 1. Each of three levels is a recoverable controller, which holds no key. Level 1 "
+        "Left: an account A names level 1. Each of three levels is a recoverable policy, which holds no key. Level 1 "
         "names the controller of key chain 1 for spending and level 2 for recovery. Level 2 names the controller of key "
         "chain 2 and level 3. Level 3 names the controller of key chain 3 and a placeholder, which refuses every "
-        "transaction. The controller of each key chain is a one-time-signature controller. Right: the inputs of the two "
+        "transaction. The controller of each key chain is a one-time-signature sigscheme. Right: the inputs of the two "
         "repairs that examples/chain.rs runs. When level 2 repairs level 1, the inputs are level 2 on its spend path at "
         "input 0, the account at input 1, level 1 on its recovery path at input 2, the controller of key chain 2 at input 3, "
-        f"which signs every input and every output, and an asset that pays the fee at input 4: 5 inputs, {SIGNED_REPAIR_ONE} "
+        f"which signs every input and every output, and a coin that pays the fee at input 4: 5 inputs, {SIGNED_REPAIR_ONE} "
         "bytes. When level 3 repairs levels 1 and 2, the inputs are level 3 on its spend path at input 0, the account at "
         "input 1, level 1 on its recovery path at input 2, level 2 on its recovery path at input 3, the controller of key "
-        f"chain 3 at input 4, which signs, and an asset that pays the fee at input 5: 6 inputs, {SIGNED_REPAIR_TWO} bytes. "
+        f"chain 3 at input 4, which signs, and a coin that pays the fee at input 5: 6 inputs, {SIGNED_REPAIR_TWO} bytes. "
         "In both, the account and the level on its spend path come back as they were, each level on its recovery path "
         "comes back naming a fresh key chain, and only the last input but one checks a signature.")
-header(f, 30, 34, "Three levels", "Each level is a recoverable controller.")
+header(f, 30, 34, "Three levels", "Each level is a recoverable policy.")
 header(f, 508, 34, "Two repairs", "The inputs of each, as examples/chain.rs builds them.")
 
 CX, CW, SX, SW = 30, 204, 256, 236
@@ -226,7 +227,7 @@ f.arrow([(mid, 130), (mid, 158)])
 f.text(mid + 9, 149, "names", 12, fill=MUTED)
 for y, n, below in levels:
     f.box(CX, y, CW, 76, "controller", f"Level {n}", [f"spend slot: key chain {n}", f"recovery slot: {below}"])
-    f.box(SX, y + 12, SW, 52, "rosewhite", f"Controller of key chain {n}", ["a one-time-signature controller"])
+    f.box(SX, y + 12, SW, 52, "rosewhite", f"Controller of key chain {n}", ["one-time-signature sigscheme"])
     f.arrow([(CX + CW + 2, y + 38), (SX - 2, y + 38)])
     f.arrow([(mid, y + 78), (mid, y + 106)], dashed=True)
     f.text(mid + 9, y + 97, "recovery", 12, fill=MUTED)
@@ -254,7 +255,7 @@ end = signed_repair(76, "Level 2 repairs level 1", f"5 inputs, {SIGNED_REPAIR_ON
     ("account", "Account A", "comes back as it was"),
     ("controller", "Level 1, recovery path", "names a fresh key chain"),
     ("rosewhite", "Controller of key chain 2", "signs the transaction"),
-    ("asset", "Asset of A", "pays the fee"),
+    ("coin", "Coin of A", "pays the fee"),
 ])
 signed_repair(end + 16, "Level 3 repairs levels 1 and 2", f"6 inputs, {SIGNED_REPAIR_TWO} bytes", [
     ("controller", "Level 3, spend path", "comes back as it was"),
@@ -262,7 +263,7 @@ signed_repair(end + 16, "Level 3 repairs levels 1 and 2", f"6 inputs, {SIGNED_RE
     ("controller", "Level 1, recovery path", "names a fresh key chain"),
     ("controller", "Level 2, recovery path", "names a fresh key chain"),
     ("rosewhite", "Controller of key chain 3", "signs the transaction"),
-    ("asset", "Asset of A", "pays the fee"),
+    ("coin", "Coin of A", "pays the fee"),
 ])
 
 notes(f, 572, [

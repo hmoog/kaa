@@ -10,12 +10,12 @@ synthetic. Nothing is submitted anywhere.
 cargo test                                  # everything
 cargo test --test adversarial               # one file
 cargo test --test measure -- --nocapture    # prints the numbers of docs/measurements.md
-cargo test --test composition -- --nocapture   # prints the sizes behind a recoverable controller
+cargo test --test composition -- --nocapture   # prints the sizes behind a recoverable policy
 KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/generated/
 ```
 
 Unless a test says otherwise, the account names the controller
-directly: the account is input 0, the controller input 1 and the asset
+directly: the account is input 0, the controller input 1 and the coin
 input 2, and the outputs are the account's successor, the controller's
 successor, the payee and the change.
 [`common/mod.rs`](common/mod.rs) holds the scene, the keys, the
@@ -29,7 +29,7 @@ and the assertions that say which inputs refuse.
 | [`necessity.rs`](necessity.rs) | 6 | Each `require` of the contract removed in a compiled copy. |
 | [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript, the size, the opcodes and the tag. Runs no transaction. |
 | [`measure.rs`](measure.rs) | 1 | The benchmark's reference payment. |
-| [`composition.rs`](composition.rs) | 3 | The controller behind a recoverable controller of kaa-policy-recoverable, a dev-dependency, and a repair through a lower level. |
+| [`composition.rs`](composition.rs) | 3 | The controller behind a recoverable policy of kaa-policy-recoverable, a dev-dependency, and a repair through a lower level. |
 | [`tokens.rs`](tokens.rs) | 1 | KCC-20 tokens of the account moved under one signature. |
 
 ## `spend.rs`
@@ -48,9 +48,9 @@ and the assertions that say which inputs refuse.
 | `a_key_that_does_not_match_the_commitment_is_refused` | Another key, with a good signature of its own over exactly this transaction, does not open the controller. The library does not assemble it. |
 | `the_same_commitment_again_is_refused` | A spend that leaves the commitment in place is refused, also when the key signs exactly that. The library refuses to sign it and says why. |
 | `the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier` | Key 1 installs key 2, key 2 installs key 1 again, and key 1, revealed in the first spend, opens the controller once more. Every input passes. |
-| `the_controller_reads_no_account_and_signs_with_none_in_the_transaction` | The controller passes at input 0 with no account and an ordinary coin for the fee. An asset of the account beside it is refused by the asset. |
-| `the_key_points_the_account_at_another_controller` | An account that names this controller comes back naming whatever the key signs, here another masked Schnorr controller, which then pays. |
-| `the_library_checks_what_it_is_handed` | The library refuses an account that does not name the controller, a controller that is not the live output it claims, an asset of another account, and a commitment of zero, as the next commitment and in an opening. An older commitment is no error to it. |
+| `the_controller_reads_no_account_and_signs_with_none_in_the_transaction` | The controller passes at input 0 with no account and an ordinary coin for the fee. A coin at the account's address beside it is refused by the coin. |
+| `the_key_points_the_account_at_another_controller` | An account that names this controller comes back naming whatever the key signs, here another masked Schnorr sigscheme, which then pays. |
+| `the_library_checks_what_it_is_handed` | The library refuses an account that does not name the controller, a controller that is not the live output it claims, a coin of another account, and a commitment of zero, as the next commitment and in an opening. An older commitment is no error to it. |
 
 ## `adversarial.rs`
 
@@ -71,7 +71,7 @@ cannot make is a signature.
 | `a_second_controller_with_the_same_key_does_not_take_the_signature` | Two controllers can hold the commitment to one key. A signature for one does not spend the other. |
 | `a_witness_cannot_choose_a_weaker_hash_type` | Signatures over the hash under "none", "single" and every "anyone can pay" type are refused. A type byte of the witness's own makes 65 bytes, refused on entry. Under "none" a redirected payment has the same hash. |
 | `signatures_of_the_wrong_length_are_refused` | 0, 63, 65 and 128 bytes are each refused by the controller alone. |
-| `the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` | Not a refusal. A signer told another amount for the account or the asset computes the same hash. Told another amount for the controller, it computes another. |
+| `the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` | Not a refusal. A signer told another amount for the account or the coin computes the same hash. Told another amount for the controller, it computes another. |
 | `whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_spend_in_its_place` | Not a refusal. With the secret of the key the owner's payment revealed, a competing spend of the same outputs pays itself, installs a commitment of its own, and passes. The test holds the owner's secret key in place of a derived one. |
 
 ## `necessity.rs`
@@ -86,8 +86,8 @@ lists rule, test and what gets through.
 | Test | Shows |
 | --- | --- |
 | `every_require_of_the_source_is_in_the_table` | The cases are all the `require`s of the source. |
-| `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key with its own signature pays the asset to the stranger. |
-| `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in a witness pays the asset elsewhere with 64 zero bytes for a signature. |
+| `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key with its own signature pays the coin to the stranger. |
+| `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in a witness pays the coin elsewhere with 64 zero bytes for a signature. |
 | `without_the_rotation_rule_a_revealed_key_keeps_the_controller` | A spend keeps its commitment, and the revealed key opens the controller again. |
 | `without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains` | A payment the key signs with the successor behind the payee passes, and no attempt by anybody else gets through. A list of attempts, not a proof. |
 | `without_the_value_rule_the_key_pays_out_the_controllers_value` | A payment the key signs pays part of the controller's value out. The compiler refuses the bare removal, so the copy says the value is unrestricted. |
@@ -111,19 +111,19 @@ lists rule, test and what gets through.
 
 ## `composition.rs`
 
-The account at input 0, a recoverable controller right after it at
-input 1 as a step on the path, this controller at input 2, the asset at
+The account at input 0, a recoverable policy right after it at
+input 1 on the path, this controller at input 2, the coin at
 input 3, except in the repair through a lower level, which puts the
-second level in front of the account. The recoverable controller's
+second level in front of the account. The recoverable policy's
 spend path holds the input right before it, where the account stands.
 These tests depend on that script, which is why they sit in a file of
 their own.
 
 | Test | Shows |
 | --- | --- |
-| `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recoverable controller come back as they were, and this controller holds the next commitment. A payment in which the account names another controller is refused by the library with a reason, and, signed by the key all the same, by the recoverable controller alone. |
-| `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | A repair passes that installs a fresh spend controller, another masked Schnorr controller, which then pays. The library signs the repair only in a spend that says it is one. It refuses to sign the same payment for the spend controller that was replaced, because the step asks for the fresh one, and built by hand the recoverable controller alone refuses it. |
-| `a_repair_through_a_lower_level_passes` | A second recoverable controller, on its spend path in front of the account at input 0, repairs the first, which comes back naming a fresh spend controller. This controller's key signs at input 3, and every input passes. The fresh controller then pays. |
+| `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recoverable policy come back as they were, and this controller holds the next commitment. A payment in which the account names another controller is refused by the library with a reason, and, signed by the key all the same, by the recoverable policy alone. |
+| `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | A repair passes that installs a fresh spend controller, another masked Schnorr sigscheme, which then pays. The library signs the repair only in a spend that says it is one. It refuses to sign the same payment for the spend controller that was replaced, because the policy asks for the fresh one, and built by hand the recoverable policy alone refuses it. |
+| `a_repair_through_a_lower_level_passes` | A second recoverable policy, on its spend path in front of the account at input 0, repairs the first, which comes back naming a fresh spend controller. This controller's key signs at input 3, and every input passes. The fresh controller then pays. |
 
 ## `tokens.rs`
 
@@ -136,6 +136,6 @@ their own.
 - Acceptance by a node, mempool policy, or which of two transactions
   that spend the same outputs confirms.
 - The ways around the signature with tokens in a transaction: those are
-  tried for the one-time-signature controller only.
+  tried for the one-time-signature sigscheme only.
 - That no other transaction gets through. Every test is one concrete
   transaction.

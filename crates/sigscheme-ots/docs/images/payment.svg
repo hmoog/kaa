@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 438" width="960" height="438" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">One payment of an account that names the one-time-signature controller</title>
-  <desc id="d">One transaction. Inputs: the account at input 0, the one-time-signature controller that the account names at input 1, with a one-time signature in its witness, and an asset of 100 KAS at input 2. Outputs: the account as it was at output 0, the one-time-signature controller holding the guard of the next key at output 1, a payment of 60 KAS to the payee at output 2, and change of 39.95 KAS at the account's own address at output 3. One signature covers every input and every output. The transaction holds nothing else. It is 9,603 bytes.</desc>
+  <title id="t">One payment of an account that names the one-time-signature sigscheme</title>
+  <desc id="d">One transaction. Inputs: the account at input 0, the one-time-signature sigscheme that the account names at input 1, with a one-time signature in its witness, and a coin of 100 KAS at input 2. Outputs: the account as it was at output 0, the one-time-signature sigscheme holding the guard of the next key at output 1, a payment of 60 KAS to the payee at output 2, and change of 39.95 KAS at the account's own address at output 3. One signature covers every input and every output. The transaction holds nothing else. It is 9,603 bytes.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -14,24 +14,24 @@
   <text x="64" y="116.5" font-size="15" font-weight="600">0  Account</text>
   <text x="64" y="134.5" font-size="13">names the controller right after it. Holds no key.</text>
   <rect x="50" y="152" width="380" height="48" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="64" y="172.5" font-size="15" font-weight="600">1  One-time-signature controller</text>
+  <text x="64" y="172.5" font-size="15" font-weight="600">1  One-time-signature sigscheme</text>
   <text x="64" y="190.5" font-size="13">verifies the signature over this transaction</text>
   <rect x="50" y="208" width="380" height="48" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
-  <text x="64" y="228.5" font-size="15" font-weight="600">2  Asset, 100 KAS</text>
+  <text x="64" y="228.5" font-size="15" font-weight="600">2  Coin, 100 KAS</text>
   <text x="64" y="246.5" font-size="13">received at the account's address</text>
   <rect x="500" y="96" width="410" height="48" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
   <text x="514" y="116.5" font-size="15" font-weight="600">0  Account successor</text>
   <text x="514" y="134.5" font-size="13">the account as it was</text>
   <rect x="500" y="152" width="410" height="48" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="514" y="172.5" font-size="15" font-weight="600">1  One-time-signature controller successor</text>
+  <text x="514" y="172.5" font-size="15" font-weight="600">1  One-time-signature sigscheme successor</text>
   <text x="514" y="190.5" font-size="13">holds the guard of the next key</text>
   <rect x="500" y="208" width="410" height="48" rx="8" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
   <text x="514" y="228.5" font-size="15" font-weight="600">2  Payment, 60 KAS</text>
   <text x="514" y="246.5" font-size="13">to the payee: any address</text>
   <rect x="500" y="264" width="410" height="48" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
   <text x="514" y="284.5" font-size="15" font-weight="600">3  Change, 39.95 KAS</text>
-  <text x="514" y="302.5" font-size="13">to the account's address: a new asset</text>
-  <text x="50" y="282" font-size="13" fill="#52606d">More assets and outputs fit. The script sets no</text>
+  <text x="514" y="302.5" font-size="13">to the account's address: a new coin</text>
+  <text x="50" y="282" font-size="13" fill="#52606d">More coins and outputs fit. The script sets no</text>
   <text x="50" y="300" font-size="13" fill="#52606d">bound on either: the mass limits do.</text>
 
   <!-- notes -->

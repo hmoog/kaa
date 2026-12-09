@@ -6,8 +6,8 @@ and one entry.
 
 | File | What it is |
 | --- | --- |
-| [`schnorr_controller.ag`](schnorr_controller.ag) | The actor `SchnorrController`, its state `SchnorrState` (one 32-byte x-only public key) and its one entry `authorize(signature, next_key)`: the successor at the output with the index the controller is spent at, the signature check with the hash type byte for "all" appended by the script, and the successor's value. |
-| [`generated/`](generated/) | `SchnorrController.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
+| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` (one 32-byte x-only public key) and its one entry `authorize(signature, next_key)`: the successor at the output with the index the controller is spent at, the signature check with the hash type byte for "all" appended by the script, and the successor's value. |
+| [`generated/`](generated/) | `SigScheme.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
 Compiled, the script is 143 bytes
 (`the_script_size_is_the_recorded_one` in
@@ -16,12 +16,12 @@ Compiled, the script is 143 bytes
 ## The script, line by line
 
 ```
-entry authorize(byte[64] signature, byte[32] next_key) emits next: SchnorrController {
+entry authorize(byte[64] signature, byte[32] next_key) emits next: SigScheme {
     require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);         // 1
     require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));    // 2
     require(next.value == self.value);                                                   // 3
-    SchnorrState updated = { key: next_key };
-    become next <- SchnorrController(updated);                                           // 4
+    SigSchemeState updated = { key: next_key };
+    become next <- SigScheme(updated);                                                   // 4
 }
 ```
 
@@ -38,7 +38,7 @@ generated Silverscript and not in the source: the controller authorizes
 exactly one output, and that output holds this script with the new
 state.
 
-The script is an endpoint. It names no other controller and has no rule
+The script is a sigscheme. It names no other controller and has no rule
 about who names it or at which input it stands. It reads no input or
 output but its own successor, and it names no covenant ID
 (`the_script_reads_no_account_and_no_other_input_or_output` in
@@ -62,4 +62,4 @@ cargo test --test generated                          # compare
 KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrite
 ```
 
-Edit `schnorr_controller.ag`, never the generated file.
+Edit `sigscheme.ag`, never the generated file.

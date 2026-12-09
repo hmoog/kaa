@@ -10,7 +10,7 @@ FONT = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif"
 KINDS = {
     "controller": ("#eaf2ff", "#2b6cd4"),
     "auth": ("#f3ecff", "#7446c9"),
-    "asset": ("#e8f6ee", "#2a8f55"),
+    "coin": ("#e8f6ee", "#2a8f55"),
     "token": ("#fff4d9", "#b97f00"),
     "plain": ("#f4f5f7", "#7b8794"),
     "person": ("#ffffff", "#52606d"),

@@ -1,19 +1,18 @@
 # Examples
 
 One example, [`chain.rs`](chain.rs): a walkthrough of an account behind
-a chain of recoverable controllers, with a real signature scheme at
+a chain of recoverable policies, with a real signature scheme at
 every level.
 
-The library of this package knows no endpoint that checks a
-signature. The example takes
+The library of this package knows no sigscheme. The example takes
 [`kaa-sigscheme-ots`](../../sigscheme-ots/README.md) as a
-dev-dependency: a one-time-signature controller, an endpoint that signs
-the whole transaction. Each recoverable controller hands itself out as
-a step, on its spend path or on its recovery path, and the signing
-library lays the steps between the account and the controller that
+dev-dependency: the one-time-signature sigscheme, which signs
+the whole transaction. Each recoverable policy hands itself out as
+a `Policy`, on its spend path or on its recovery path, and the signing
+library lays the policies between the account and the controller that
 signs. Every key chain has a signing journal of that library, and the
 journal runs each transaction in the script engine before it binds a
-key. It signs for a step that comes back changed only when the spend
+key. It signs for a policy that comes back changed only when the spend
 is marked as a repair, and the example marks its two repairs.
 
 ```sh
@@ -29,8 +28,8 @@ The step titles are the ones the example prints.
 
 | Step | What it shows |
 | ---: | --- |
-| 1 | **Compile the framework, the recoverable controller and an endpoint that signs.** The five script sizes. Neither library depends on the other. |
-| 2 | **An account that names a key chain directly.** It pays 10 KAS with three inputs: the account, the controller that signs, and the asset. Nothing stands between the account and its key chain. |
+| 1 | **Compile the framework, the recoverable policy and a sigscheme that signs.** The five script sizes. Neither library depends on the other. |
+| 2 | **An account that names a key chain directly.** It pays 10 KAS with three inputs: the account, the controller that signs, and the coin. Nothing stands between the account and its key chain. |
 | 3 | **Open three levels of recovery.** Each level names a key chain to spend and the level below to recover. Level 3 names a placeholder that refuses everything. Level 1 names the key chain the account already has. |
 | 4 | **Key chain 1 signs the account over to level 1.** The account's ID and its address stay. |
 | 5 | **Pay through level 1.** The same payment with one more input and output. Key chain 1 cannot take the account back out: its journal runs that transaction and refuses, and no key is used. |

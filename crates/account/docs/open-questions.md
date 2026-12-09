@@ -22,11 +22,11 @@ Closed in part. The account no longer stands at input 0. It stands at
 any input, the controller it names stands at the input right after it,
 and its successor at the output with the index of its own input
 (`the_account_stands_at_any_input_with_its_controller_right_after_it`).
-The one-time-signature controller reads the index of its account from
+The one-time-signature sigscheme reads the index of its account from
 its witness and signs the account ID it finds there, so a witness that
 points at another input fails the signature
 (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`
-in kaa-sigscheme-ots). The recoverable controller on its spend path
+in kaa-sigscheme-ots). The recoverable policy on its spend path
 holds the input right before it, where the account that names it
 stands. Two accounts with controllers of their own pay in one
 transaction, and each signature is needed
@@ -35,9 +35,9 @@ in kaa-sigscheme-ots).
 
 Why the account and its controller stand together, and not just in the
 same transaction: a first design let the account ask for its controller
-anywhere among the inputs and left the recoverable controller's spend
+anywhere among the inputs and left the recoverable policy's spend
 path holding input 0. Then the key chain named for spending put a coin
-or the recoverable controller itself at input 0, where it comes back as
+or the recoverable policy itself at input 0, where it comes back as
 it was, put the account behind it, and moved the account to a
 controller of its own choosing in one transaction. Every input passed,
 and the recovery controller had no say over the account afterwards
@@ -45,7 +45,7 @@ and the recovery controller had no say over the account afterwards
 in kaa-policy-recoverable). An index of the account in the witness
 of the spend path does not close it, because the key chain writes that
 witness (`an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it`).
-A controller that holds no key names no account. It knows which input
+A policy names no account. It knows which input
 is the account it serves only by where it stands: right after the
 account that names it. The shipped scripts refuse each of these moves
 (`the_shipped_scripts_refuse_each_of_these_moves`), and the shipped
@@ -57,7 +57,7 @@ Still open:
 - **No library builds a transaction in which several controllers
   sign.** The spend builder lays out several accounts only when one
   signature covers them all: further accounts the caller names, each
-  right before the step it names (`Spend::beside`,
+  right before the policy it names (`Spend::beside`,
   `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
   in kaa-policy-recoverable). Accounts with controllers of their
   own, each signing, the tests build by hand. The library checks such
@@ -89,7 +89,7 @@ signature move both
 in kaa-policy-recoverable).
 
 Sharing further down is not limited that way. Two accounts behind
-recoverable controllers of their own, both of which name one key chain
+recoverable policies of their own, both of which name one key chain
 for spending, pay in one transaction under one signature of that chain
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
 in kaa-policy-recoverable). Each controller still holds its own
@@ -103,9 +103,9 @@ transactions. The signing libraries no longer build either unless the
 caller names both accounts: the spend builder signs only a transaction
 in which every account among the inputs is one the caller named, the
 spend's own account or a further one (`Spend::beside`). Without the
-second account it refuses the second controller as a step on no
+second account it refuses the second controller as a policy on no
 account's way to the signer, and the second account handed over as a
-step as an account the spend does not name. Named, both layouts are
+policy as an account the spend does not name. Named, both layouts are
 built, every input passes, and one signature covers both accounts (the
 same two tests, and
 `a_further_account_is_signed_for_only_as_the_spend_names_it` in
@@ -123,7 +123,7 @@ Open:
 
 - **A type cannot recognize every token script.** So a type must sign
   every input and output, or prove unsigned inputs harmless. A rule like
-  "the unsigned inputs are no assets" is not enough, and no rule is known
+  "the unsigned inputs are no coins" is not enough, and no rule is known
   that names what is harmless without naming a script form, as "locked by
   a plain key" does.
 - **Two identifiers of the same length.** Tokens name the account ID.
@@ -133,9 +133,9 @@ Open:
   account ID that cannot be mistaken for an address, and that a wallet
   can turn into the address, is not defined here. KCC-2 defines the
   schemes and their byte encodings, and no text form.
-- **Tokens at the address need a KAS asset to move.** A sender who has
-  only the address names it as the owner. The asset is then what the
-  token points at. Any asset will do and anybody can pay one in, but an
+- **Tokens at the address need a KAS coin to move.** A sender who has
+  only the address names it as the owner. The coin is then what the
+  token points at. Any coin will do and anybody can pay one in, but an
   account that holds only such tokens has to be paid first. Tokens that
   name the account ID do not need it.
 - **Which token programs to trust.** A covenant ID does not say which
@@ -166,9 +166,9 @@ that is open.
 
 A separate research track proposes consensus support for addresses that
 stay fixed while the script behind them changes. This framework reaches
-a fixed address with today's covenant rules by keeping the asset script
+a fixed address with today's covenant rules by keeping the address script
 constant and moving the logic behind an ID. If static addresses arrive
-in consensus, the asset script may become unnecessary. Nothing here
+in consensus, the address script may become unnecessary. Nothing here
 assumes they exist.
 
 ## 7. Races

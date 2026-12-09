@@ -1,8 +1,8 @@
 # Measurements
 
 What the reference payment costs when the account names the Schnorr
-controller, and how that compares with the one-time-signature
-controller.
+sigscheme, and how that compares with the one-time-signature
+sigscheme.
 
 Reproduce with, from the repository root:
 
@@ -19,25 +19,25 @@ kaa-account's `Measurement::take` with the pinned mainnet parameters, and
 the relay fee floor is its `check_relay_fee`. **These are offline
 measurements.** No transaction was submitted to a node.
 
-The payment is the one the one-time-signature controller's benchmark
+The payment is the one the one-time-signature sigscheme's benchmark
 measures, with this controller in its place: the account and the
-controller hold 20 KAS each, the account holds one asset of 100 KAS,
+controller hold 20 KAS each, the account holds one coin of 100 KAS,
 60 KAS go to an ordinary script and the rest, less a fee of 5,000,000
 sompi, goes back to the account's address. The account is input 0, the
-controller input 1 and the asset input 2. The key stays the same.
+controller input 1 and the coin input 2. The key stays the same.
 
 ## The run
 
 | What | Measured |
 | --- | ---: |
-| Script of the Schnorr controller | 143 bytes |
+| Script of the Schnorr sigscheme | 143 bytes |
 | Opening of the controller: transaction bytes | 301 |
 | Opening of the controller: compute, transient, storage mass | 1,671 / 1,204 / 1,502 |
 | Payment: inputs, outputs | 3, 4 |
 | Payment: transaction bytes (estimated serialized size) | 1,041 |
 | Payment: input 0, the account: witness bytes, script units | 193, 1,582 |
-| Payment: input 1, the Schnorr controller: witness bytes, script units | 248, 101,439 |
-| Payment: input 2, the asset: witness bytes, script units | 65, 192 |
+| Payment: input 1, the Schnorr sigscheme: witness bytes, script units | 248, 101,439 |
+| Payment: input 2, the address: witness bytes, script units | 65, 192 |
 | Payment: compute mass | 3,511 |
 | Payment: transient mass | 4,164 |
 | Payment: storage mass | 2,631 |
@@ -55,7 +55,7 @@ than mass, and none of it was measured.
 
 The controller's script runs one signature check, and the engine
 charges a signature operation a fixed number of script units, whatever
-the transaction. The account's and the asset's scripts check no
+the transaction. The account's and the address's scripts check no
 signature and use 1,582 and 192 units. How the controller's 101,439
 units split between the signature check and the rest of its script was
 not measured.
@@ -65,14 +65,14 @@ the 4-byte dispatch tag and the 143-byte script, each with its push
 ([protocol.md](protocol.md#the-witness)). Replacing the key costs the
 same bytes as keeping it.
 
-## Compared with the one-time-signature controller
+## Compared with the one-time-signature sigscheme
 
-The other column is the one-time-signature controller's benchmark,
+The other column is the one-time-signature sigscheme's benchmark,
 measured in that package, not here: see
-[its measurements](../../sigscheme-ots/docs/measurements.md#one-signature-n-assets-one-payee-and-change).
+[its measurements](../../sigscheme-ots/docs/measurements.md#one-signature-n-coins-one-payee-and-change).
 The payment is the same in kind and amount.
 
-| | Schnorr controller | One-time-signature controller |
+| | Schnorr sigscheme | One-time-signature sigscheme |
 | --- | ---: | ---: |
 | Script bytes | 143 | 6,586 |
 | Controller witness bytes | 248 | 8,810 |
@@ -89,21 +89,21 @@ because it depends on the amounts of the inputs and outputs, and they
 are the same.
 
 The two controllers do not offer the same thing. Each key of the
-one-time-signature controller signs once, and its signature is
+one-time-signature sigscheme signs once, and its signature is
 hash-based. This controller's key signs as often as its holder wants,
 and its signature is an elliptic-curve signature. See [security.md](security.md#the-claim).
 
 ## Not measured here
 
-- A payment with more than one asset. The witness of the controller does
+- A payment with more than one coin. The witness of the controller does
   not change with the number of inputs and outputs. That each further
   input and output adds bytes and mass as in the one-time-signature
-  controller's table is expected and not measured.
-- A payment behind a recoverable controller, a repair, and a repair
+  sigscheme's table is expected and not measured.
+- A payment behind a recoverable policy, a repair, and a repair
   through a lower level. The composition tests run all three and
   measure none.
 - Token transfers. `one_signature_moves_kas_and_tokens` runs one and
   measures nothing.
 - The opening of the account and a deposit to its address. They do not
   depend on the controller and are measured in the one-time-signature
-  controller's benchmark.
+  sigscheme's benchmark.

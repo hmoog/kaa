@@ -10,16 +10,16 @@ acceptance by a node, and nothing here ran on a node or was submitted
 to any network. Mempool policy, relay and reorganizations are not
 exercised.
 
-The framework's own properties (an asset leaves only beside its account,
+The framework's own properties (a coin leaves only beside its account,
 the account is spent only beside the controller it names) are
 established in [kaa-account](../../account/docs/security.md). This
-document is about the one-time-signature controller. It is an endpoint:
+document is about the one-time-signature sigscheme. It is a sigscheme:
 it names nobody and decides by one signature check. In the tests, the
 demo and the benchmark of this package the account names it
 directly.
 
-A controller that holds no key can stand between the account and this
-one. What a recoverable controller there enforces (a spend path that
+A policy can stand between the account and this
+one. What a recoverable policy there enforces (a spend path that
 returns the account as it was, a recovery path, chains of levels and
 their repairs) is established in
 [kaa-policy-recoverable](../../policy-recoverable/docs/security.md).
@@ -33,35 +33,35 @@ and
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The one-time-signature controller | [contracts/ots_controller.ag](../contracts/ots_controller.ag) | One script of 6,586 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor stands at the output with the same index. |
+| The one-time-signature sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 6,586 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor stands at the output with the same index. |
 | The signed bytes | [src/message.rs](../src/message.rs) | The message and the helper signature, off chain. `m` is computed with the engine's own function by kaa-account's `spend::signing_hash`. |
-| The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder ([`crates/account/src/spend.rs`](../../account/src/spend.rs)): the message its key signs, the arguments of its witness, and its own refusals. The builder goes from a plan to an assembled and executed transaction: the account, a path of steps (empty when the account names the controller), further accounts the caller names, the controller that signs, assets and tokens. |
+| The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder ([`crates/account/src/spend.rs`](../../account/src/spend.rs)): the message its key signs, the arguments of its witness, and its own refusals. The builder goes from a plan to an assembled and executed transaction: the account, a path of policies (empty when the account names the controller), further accounts the caller names, the controller that signs, coins and tokens. |
 | The signing journal | [src/wallet.rs](../src/wallet.rs) | One local file that binds each one-time key to one message. It signs a checked spend and no bare message. |
 | Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 122 tests in ten files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
 
 Not implemented: a recovery path, and any limit on what the key chain
-may do. This package ships no step: the one in
+may do. This package ships no policy: the one in
 [tests/path.rs](../tests/path.rs) is a test fixture. The library
 assembles no transaction without an account. See
 [open-questions.md](open-questions.md).
 
 ## The claim
 
-![Where the one-time-signature controller stands: right after the account when the account names it, or one input further back for each step between the account and it.](images/composition.svg)
+![Where the one-time-signature sigscheme stands: right after the account when the account names it, or one input further back for each policy between the account and it.](images/composition.svg)
 
-> A one-time-signature controller accepts a transaction only under one
+> A one-time-signature sigscheme accepts a transaction only under one
 > signature of the next key of its chain, over the engine's signing
 > hash of its input: every input by its outpoint and sequence, every
 > output, the lock time and the transaction's other fields. Its
 > successor stands at the output of its own index. Each key opens it
 > once.
 >
-> Where an account names it directly, an asset or a token of the
+> Where an account names it directly, a coin or a token of the
 > account leaves only as that key signed. The account comes back as
 > that key signed: as it was, or naming another controller.
 >
-> Where steps stand between the account and it, its signature covers
-> every step like every other input and output.
+> Where policies stand between the account and it, its signature covers
+> every policy like every other input and output.
 
 Five things limit the claim.
 
@@ -77,17 +77,17 @@ key chain can pay out everything the account holds and can point the
 account at another controller. If the chain stops, nothing else spends
 the account. No second key, no delay and no veto exists in any script
 here, and none was reviewed. A recovery path exists only behind a
-recoverable controller, and that is the subject of
+recoverable policy, and that is the subject of
 [kaa-policy-recoverable](../../policy-recoverable/README.md).
 
 It rests on openings that no script checks. The account names a
 controller by ID. Nothing on chain says what a named ID is the ID of.
 See [Assumptions](#assumptions).
 
-Behind a step it rests on the step's own rules, which are another
-script's. The signature covers the step's input and its output. It does
-not make the step ask for this controller, and the library cannot read
-what a step names. Here that layout is exercised with a test fixture
+Behind a policy it rests on the policy's own rules, which are another
+script's. The signature covers the policy's input and its output. It does
+not make the policy ask for this controller, and the library cannot read
+what a policy names. Here that layout is exercised with a test fixture
 only.
 
 The script does not fix where the controller stands. Two of them can
@@ -103,8 +103,8 @@ show it. Unless another file is named, a test is in the file its
 section names. Outside [tests/path.rs](../tests/path.rs) the account
 names the controller directly in every test. Outside
 [tests/layouts.rs](../tests/layouts.rs) the account is input 0, the
-controller is input 1, and the assets follow from input 2. Test
-names say "controller" for the one-time-signature controller.
+controller is input 1, and the coins follow from input 2. Test
+names say "controller" for the one-time-signature sigscheme.
 
 ### The binding step
 
@@ -152,7 +152,7 @@ and the version, lock time, subnetwork, gas and payload.
 It leaves out:
 
 - **The amounts of the other inputs.** A signer that is told a wrong
-  amount for an asset computes the same `m`, and the signature passes
+  amount for a coin computes the same `m`, and the signature passes
   (`the_hash_leaves_out_the_amounts_of_the_other_inputs` in
   [tests/adversarial.rs](../tests/adversarial.rs)). Every output is
   signed, so no output can be made to pay anybody else. What the wrong
@@ -185,14 +185,14 @@ them.
 
 [tests/adversarial.rs](../tests/adversarial.rs) takes a validly signed
 payment, changes one thing, and checks that the one-time-signature
-controller refuses. Where the account has a rule of its own against the
+sigscheme refuses. Where the account has a rule of its own against the
 change, the test asserts on that input as well. Where the owner's key
 signs the changed layout itself, the test says what still refuses then.
 
 | Property | Tests |
 | --- | --- |
 | The payee, the change and every amount are fixed, the values of the two successors included. The account and the controller each refuse to hold more or less, also when the owner's key signs the shifted values. | `the_payee_cannot_be_changed`, `the_change_cannot_be_sent_elsewhere`, `amounts_cannot_be_changed` |
-| No output is added, removed or reordered. No asset is swapped, added or removed. | `outputs_cannot_be_added_removed_or_reordered`, `assets_cannot_be_swapped_added_or_removed` |
+| No output is added, removed or reordered. No coin is swapped, added or removed. | `outputs_cannot_be_added_removed_or_reordered`, `coins_cannot_be_swapped_added_or_removed` |
 | Nobody who holds a signed spend changes the account's successor, and with it the controller the account names. Another account witness beside the signed spend is refused by the account. With the successor changed to match, the controller refuses. Only a signature of the key changes it: see [The key chain decides everything the account does](#the-key-chain-decides-everything-the-account-does). | `only_the_key_changes_the_accounts_successor` |
 | The controller's successor and its next guard are fixed. | `the_controllers_successor_cannot_be_changed`, `the_controllers_successor_stands_at_its_own_index` |
 | Lock time, sequences, payload, gas, subnetwork and version are fixed. A payment signed with a lock time carries it. | `transaction_metadata_cannot_be_changed`, `a_lock_time_is_signed_and_carried` in [tests/spend.rs](../tests/spend.rs) |
@@ -200,8 +200,8 @@ signs the changed layout itself, the test says what still refuses then.
 | A helper signature by another key is refused. So is one of 63 or 65 bytes, or none: the compiled script checks the length of the argument before either check. A helper signature over the hash under hash type "none", which leaves the outputs out, is refused, with or without a type byte of the witness's own. | `a_helper_signature_by_another_key_is_refused`, `a_helper_signature_of_another_length_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type` |
 | A covenant binding cannot be added to a signed output or taken from one. The account and the controller each refuse a second output under their own ID, also when the owner's key signs it. | `covenant_bindings_cannot_be_added_or_removed` |
 | Only the chain's next key signs. An altered proof or salt is refused, and the chain values a signature reveals do not serve another salt. | `a_signature_needs_the_chains_next_key`, `an_altered_proof_or_salt_is_refused`, `a_reground_salt_cannot_reuse_the_revealed_chain_values` |
-| Nothing of the account leaves without the account. With the account left out, or with an ordinary coin in its place, the assets refuse, whatever the owner's key signs. With an ordinary coin where its witness says the account stands, the controller refuses as well. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
-| An asset follows only its own account, even in a transaction the owner signed. | `an_asset_follows_only_its_own_account_even_when_the_owner_signs` |
+| Nothing of the account leaves without the account. With the account left out, or with an ordinary coin in its place, the coins refuse, whatever the owner's key signs. With an ordinary coin where its witness says the account stands, the controller refuses as well. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
+| A coin follows only its own account, even in a transaction the owner signed. | `a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` |
 
 `the_transaction_the_owner_signed_passes` ties the hand-built
 transaction these tests bend to the one the library assembles: the same
@@ -240,21 +240,21 @@ This controller does not.
 The message names the controller that signs, the covenant ID at input
 0, the guard the key opens and the guard the controller holds
 afterwards. The signing hash covers the outpoint of every input, those
-of the account and of the one-time-signature controller included.
+of the account and of the one-time-signature sigscheme included.
 
 [tests/replay.rs](../tests/replay.rs).
 
 | Property | Tests |
 | --- | --- |
 | A signature is useless once the guard has moved. | `a_signature_is_useless_after_the_guard_moves` |
-| It does not serve another one-time-signature controller that holds the same guard. The key itself fits both guards: only the journal keeps it from signing for both. | `a_signature_cannot_be_used_on_another_controller_with_the_same_guard`, `the_controller_id_alone_separates_otherwise_identical_transactions` |
-| It does not serve another account that names the same one-time-signature controller. | `a_signature_cannot_be_used_for_another_account_that_names_the_same_controller`, `the_account_id_alone_separates_otherwise_identical_transactions` |
+| It does not serve another one-time-signature sigscheme that holds the same guard. The key itself fits both guards: only the journal keeps it from signing for both. | `a_signature_cannot_be_used_on_another_controller_with_the_same_guard`, `the_controller_id_alone_separates_otherwise_identical_transactions` |
+| It does not serve another account that names the same one-time-signature sigscheme. | `a_signature_cannot_be_used_for_another_account_that_names_the_same_controller`, `the_account_id_alone_separates_otherwise_identical_transactions` |
 | It names the outputs it spends, not only the guard. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` |
 | The guard must move, and never to zero. | `the_guard_must_move` |
 | The last key installs the head it signs and no other. An earlier key installs only its chain's next guard. Keys sign in chain order. | `the_last_key_installs_the_head_it_signs_and_no_other`, `a_key_before_the_last_installs_only_its_chains_next_guard`, `keys_sign_in_chain_order` |
 
-Behind a recoverable controller a signature does not serve another
-account whose own recoverable controller names the same key chain
+Behind a recoverable policy a signature does not serve another
+account whose own recoverable policy names the same key chain
 either. That is shown in the other package:
 `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain`
 in its
@@ -278,12 +278,12 @@ has no recovery path.
 
 | Property | Tests |
 | --- | --- |
-| The owner's key signs a spend in which the account comes back naming another one-time-signature controller. Every input passes, and the account ID stays. Afterwards the library of the old chain refuses to sign for the account, the account's script refuses such a transaction built by hand, and the new controller signs. The library points an account neither at zero, which the account's script refuses as well, nor at the account's own ID, which the account's script takes and which would freeze the account. | `the_key_points_the_account_at_another_controller` in [tests/spend.rs](../tests/spend.rs), `only_the_key_changes_the_accounts_successor` in [tests/adversarial.rs](../tests/adversarial.rs), demo step 9 |
+| The owner's key signs a spend in which the account comes back naming another one-time-signature sigscheme. Every input passes, and the account ID stays. Afterwards the library of the old chain refuses to sign for the account, the account's script refuses such a transaction built by hand, and the new controller signs. The library points an account neither at zero, which the account's script refuses as well, nor at the account's own ID, which the account's script takes and which would freeze the account. | `the_key_points_the_account_at_another_controller` in [tests/spend.rs](../tests/spend.rs), `only_the_key_changes_the_accounts_successor` in [tests/adversarial.rs](../tests/adversarial.rs), demo step 9 |
 | The journal signs such a move like any other spend and binds its key to it. Afterwards it refuses to sign for the account it gave away, and uses no key for that. | `a_key_of_the_chain_can_move_the_account` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 | The tokens that name the account go with it. After the move the old chain does not move them, and the new controller does. | `tokens_follow_the_account_wherever_the_key_moves_it` in [tests/tokens.rs](../tests/tokens.rs) |
 | A stopped chain is the end of such an account. The transaction that would repair it is built in full: a controller on a fresh key chain stands right after the account and signs for the account to name it. The account refuses, and no other input does. | `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 
-Behind a recoverable controller this is different, and the other
+Behind a recoverable policy this is different, and the other
 package shows it with real keys in its
 [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
 The key chain that spends cannot move the account
@@ -297,7 +297,7 @@ account holds (`the_key_chain_named_for_recovery_is_a_master_key`).
 
 The script fixes no input index. It requires its successor at the
 output with the index the controller is spent at
-([contracts/ots_controller.ag](../contracts/ots_controller.ag)). Its
+([contracts/sigscheme.ag](../contracts/sigscheme.ag)). Its
 witness says where the account stands, and it signs the account ID it
 reads there. What a reader finds at an input is therefore not by
 position the controller of some account. The account's own state says
@@ -306,19 +306,19 @@ one at the input right after its own.
 
 | Consequence | Who gains or loses | Tests |
 | --- | --- | --- |
-| Beside its account the controller stands right after it, by the account's rule and not by this script's. The two exchanged, or either of them behind an asset, is refused. When the owner's key signs the controller at input 2 with its successor at output 2, the controller and both assets pass, and the account alone refuses. | Nobody gains. The rule that keeps the two side by side is the framework's. | `the_account_and_its_controller_stand_together` in [tests/adversarial.rs](../tests/adversarial.rs) |
-| The witness says at which input the account stands. With the account at input 1 behind a coin, the signature holds it there: the same signature with the witness pointing at the coin, at the asset, at the controller itself or past the last input is refused by the controller, and only by it. At minus one the engine stops the controller's script. The key may sign for the controller's own input as the account: then the account ID in the message is the controller's own, and the account right before the controller still asks for it and passes. | Nobody gains. What is signed is what the script reads, and every signature covers the whole transaction. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [tests/layouts.rs](../tests/layouts.rs) |
+| Beside its account the controller stands right after it, by the account's rule and not by this script's. The two exchanged, or either of them behind a coin, is refused. When the owner's key signs the controller at input 2 with its successor at output 2, the controller and both coins pass, and the account alone refuses. | Nobody gains. The rule that keeps the two side by side is the framework's. | `the_account_and_its_controller_stand_together` in [tests/adversarial.rs](../tests/adversarial.rs) |
+| The witness says at which input the account stands. With the account at input 1 behind a coin, the signature holds it there: the same signature with the witness pointing at the coin, at the coin, at the controller itself or past the last input is refused by the controller, and only by it. At minus one the engine stops the controller's script. The key may sign for the controller's own input as the account: then the account ID in the message is the controller's own, and the account right before the controller still asks for it and passes. | Nobody gains. What is signed is what the script reads, and every signature covers the whole transaction. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [tests/layouts.rs](../tests/layouts.rs) |
 | Two accounts, each right before a controller of its own, pay in one transaction. Each signature is needed. A witness of either controller that points at the other account fails the signature, unless that key signed for the other account. | Nobody gains: each key chain signs the whole transaction, and each account moves only beside its own controller. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
 | Two accounts that name one controller never act in one transaction. In every one of 120 orders of their inputs, at least one of the two accounts refuses, and kaa-account's `Account::check_paired` refuses the two accounts before it looks at the order. | Nobody gains. One signature acts for one account. | `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
-| The library refuses a witness index that does not point at the account it acts for, before anything is signed (`Account::check_input`): the coin in front of the account, the controller itself, the asset and past the last input. With two accounts, each index points at its own account. `Spend::message` runs the check on every spend, beside `Account::check_paired`. | Nobody gains: the script refuses each of these too, so the check gives a reason before a key is used. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` in [tests/layouts.rs](../tests/layouts.rs) |
+| The library refuses a witness index that does not point at the account it acts for, before anything is signed (`Account::check_input`): the coin in front of the account, the controller itself, the coin and past the last input. With two accounts, each index points at its own account. `Spend::message` runs the check on every spend, beside `Account::check_paired`. | Nobody gains: the script refuses each of these too, so the check gives a reason before a key is used. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` in [tests/layouts.rs](../tests/layouts.rs) |
 | The successor stands at the output with the controller's own index. Behind the payee or the change it is refused, also when the owner's key signs that order. Without the rule the successor sits behind the payee. | Nobody is robbed without the rule. Wallets read the successor at that output. | `the_controllers_successor_stands_at_its_own_index` in [tests/adversarial.rs](../tests/adversarial.rs) and in [tests/necessity.rs](../tests/necessity.rs) |
-| Two one-time-signature controllers can stand in one transaction: the one the account names right after it and a second one behind that. Each signs the signing hash of its own input under its own ID, and every input passes the shipped script. With the two exchanged the account refuses. | Nobody gains. Each signature covers the whole transaction, so the second adds nothing and takes nothing, and it decides nothing for the account. The owner of the second chain loses one key. | `a_second_controller_may_sign_along` in [tests/necessity.rs](../tests/necessity.rs) |
-| The controller can stand at input 0 with no account in the transaction. With its witness pointing at input 0, its key then signs with the controller's own ID where the account ID stands, because the message names the covenant ID of whatever that input carries. The controller's script passes. The assets in the same transaction refuse: no input carries their account's ID. | Nobody gains: nothing of an account moves that way. The owner of the chain loses one key. The library's `Spend` does not build such a transaction. | `the_account_cannot_be_left_out` in [tests/adversarial.rs](../tests/adversarial.rs) |
+| Two one-time-signature sigschemes can stand in one transaction: the one the account names right after it and a second one behind that. Each signs the signing hash of its own input under its own ID, and every input passes the shipped script. With the two exchanged the account refuses. | Nobody gains. Each signature covers the whole transaction, so the second adds nothing and takes nothing, and it decides nothing for the account. The owner of the second chain loses one key. | `a_second_controller_may_sign_along` in [tests/necessity.rs](../tests/necessity.rs) |
+| The controller can stand at input 0 with no account in the transaction. With its witness pointing at input 0, its key then signs with the controller's own ID where the account ID stands, because the message names the covenant ID of whatever that input carries. The controller's script passes. The coins in the same transaction refuse: no input carries their account's ID. | Nobody gains: nothing of an account moves that way. The owner of the chain loses one key. The library's `Spend` does not build such a transaction. | `the_account_cannot_be_left_out` in [tests/adversarial.rs](../tests/adversarial.rs) |
 | A controller that the account does not name is refused by the account, not by this script. Its own signature is good and its own script passes. | Nobody gains: a key chain the account does not name moves nothing of the account. The protection is the framework's rule that the account is spent only beside the controller it names. | `the_controller_id_alone_separates_otherwise_identical_transactions` in [tests/replay.rs](../tests/replay.rs), `a_signature_is_for_one_controller_by_more_than_the_field` in [tests/necessity.rs](../tests/necessity.rs), `tokens_follow_the_account_wherever_the_key_moves_it` in [tests/tokens.rs](../tests/tokens.rs), `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
-| The controller signs for whatever account stands at the input its witness names. A second account that names the same controller passes beside it when the owner's key signs that. The first account's assets refuse. | Nobody gains. Assets follow only their own account. | `an_asset_follows_only_its_own_account_even_when_the_owner_signs` in [tests/adversarial.rs](../tests/adversarial.rs) |
+| The controller signs for whatever account stands at the input its witness names. A second account that names the same controller passes beside it when the owner's key signs that. The first account's coins refuse. | Nobody gains. Coins follow only their own account. | `a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` in [tests/adversarial.rs](../tests/adversarial.rs) |
 
 The test with the controller at input 0 runs two transactions. In the
-first the controller passes and the two assets beside it refuse. The
+first the controller passes and the two coins beside it refuse. The
 second holds the controller and an ordinary coin that pays the fee, and
 every input passes: a whole transaction with no account in it, which
 uses up a key and moves nothing of any account.
@@ -330,55 +330,55 @@ One signature does not spend both: `m` is the signing hash of one
 input, and the other input has another. A second message under the
 same key spends the other as well. With the two successors admitted
 crosswise both refuse. Nothing is gained by it, and the library opens
-and accepts one output only: `OtsController::verify_genesis` refuses
+and accepts one output only: `Ots::verify_genesis` refuses
 the opening (`the_controller_genesis_is_one_output_of_this_script` in
 [tests/spend.rs](../tests/spend.rs)).
 
-### Behind a step
+### Behind a policy
 
 Other controllers can stand between the account and this one. The
 account names the first, each names the next, and the last names this
-controller. Such a controller is a step: it holds no key, checks no
+controller. Such a controller is a policy: it holds no key, checks no
 signature and asks for the output it names among the inputs. This
-controller then stands one input further back for each step, and so
+controller then stands one input further back for each policy, and so
 does everything behind it.
 
-This package ships no step, and its library knows none. A spend
-takes steps as a path: for each one its output, the script that spends
-it, the script of its successor, and what the step's crate says it asks
-for and names, made by whoever wrote the step.
+This package ships no policy, and its library knows none. A spend
+takes policies as a path: for each one its output, the script that spends
+it, the script of its successor, and what the policy's crate says it asks
+for and names, made by whoever wrote the policy.
 [tests/path.rs](../tests/path.rs) uses the fixture in
 [tests/contracts/pass.ag](../tests/contracts/pass.ag), which names one
-output, asks for it among the inputs and comes back as it is. Its step
+output, asks for it among the inputs and comes back as it is. Its policy
 says so. It has no rule about the account. It is not a shipped type.
 
 | Property | Tests |
 | --- | --- |
-| The controller signs from behind one step and from behind two. Each of the account, the steps and the controller comes back at the output with the index of its input. The step's witness holds no signature. The next key signs from behind the same step. | `the_controller_signs_from_behind_a_step_it_does_not_know`, `the_controller_signs_from_behind_two_steps` |
-| The signature covers every step. A step's successor with another script or another value, or another output of the step's script in the step's place, is refused by the controller that signs. It does not rely on the step's own rules for that. | `the_signature_covers_every_step` |
-| A token of the account moves from behind a step. | `a_token_moves_from_behind_a_step` |
+| The controller signs from behind one policy and from behind two. Each of the account, the policies and the controller comes back at the output with the index of its input. The policy's witness holds no signature. The next key signs from behind the same policy. | `the_controller_signs_from_behind_a_policy_it_does_not_know`, `the_controller_signs_from_behind_two_policies` |
+| The signature covers every policy. A policy's successor with another script or another value, or another output of the policy's script in the policy's place, is refused by the controller that signs. It does not rely on the policy's own rules for that. | `the_signature_covers_every_policy` |
+| A token of the account moves from behind a policy. | `a_token_moves_from_behind_a_policy` |
 
-What the key chain can do to an account behind a step is what the
-step's script allows. The fixture has no rule about the account, so it
+What the key chain can do to an account behind a policy is what the
+policy's script allows. The fixture has no rule about the account, so it
 would allow whatever the key signs. No test here moves an account from
-behind it. A recoverable controller on its spend path returns the
+behind it. A recoverable policy on its spend path returns the
 account as it was: see
 [kaa-policy-recoverable](../../policy-recoverable/docs/security.md).
 
 ### What the library can and cannot check about a path
 
 The library checks what it can see before it signs. The account names
-the first step of the path, or the controller that signs when the path
-is empty. Every step carries the covenant ID it claims. No controller
-stands in the transaction twice. The assets and the tokens are the
+the first policy of the path, or the controller that signs when the path
+is empty. Every policy carries the covenant ID it claims. No controller
+stands in the transaction twice. The coins and the tokens are the
 account's.
 
-The library does not know a step's type. It reads what the step's
+The library does not know a policy's type. It reads what the policy's
 crate says of it: the controller its script asks for among the inputs
-(`Step::asks_for`) and the covenant IDs its successor names
-(`Step::names`). It follows each step to the one it asks for, and
-refuses a step that asks for a controller the spend does not hold,
-before anything is signed. A step that does not say what it asks for is
+(`Policy::asks_for`) and the covenant IDs its successor names
+(`Policy::names`). It follows each policy to the one it asks for, and
+refuses a policy that asks for a controller the spend does not hold,
+before anything is signed. A policy that does not say what it asks for is
 no error to `Spend::check` or `Spend::message`. Its own script refuses
 the transaction.
 
@@ -388,7 +388,7 @@ So it matters which function signs:
   engine and only then binds the key. A path that does not lead to this
   controller costs no key.
 - `Spend::message` and `Wallet::sign` run every check of the library and
-  no script. A key that `Wallet::sign` binds to a transaction a step
+  no script. A key that `Wallet::sign` binds to a transaction a policy
   refuses is used up. `Wallet::sign` takes a spend, not a message, so
   the journal signs nothing the library has not checked.
 - `Spend::assemble` refuses to build such a transaction, because it
@@ -397,16 +397,16 @@ So it matters which function signs:
 Nobody takes anything in any of these cases. The owner who signs
 without running the transaction loses one key of the chain.
 
-A step's script passes wherever the output it names is among the
+A policy's script passes wherever the output it names is among the
 inputs, whether or not the account leads to it. That is a second thing
 the library cannot see, and here every script passes. Take a key chain
 that one controller names for spending and another account's
 controller names for recovery. A plan pays from the first account and
-carries the second controller as a further step, on its recovery path,
+carries the second controller as a further policy, on its recovery path,
 coming back with other names. The engine accepts it. The journal would
 have signed a payment that also replaced the names of somebody else's
 controller. A review during this work found that, and the library now
-refuses it by what it can read: a step that comes back
+refuses it by what it can read: a policy that comes back
 under another script than it has is refused unless the spend says
 `repair: true`. Said to be a repair, the plan is refused as well: the
 second controller is on no way from an account of the spend to the
@@ -415,24 +415,24 @@ second account too (`Spend::beside`).
 
 | Property | Test |
 | --- | --- |
-| A spend that does not say it is a repair changes no step. The refusal names the reason and binds no key. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), with a fixture step |
-| The plan above is refused as a payment and binds no key. Said to be a repair, it is refused as a step on no account's way to the signing controller, and binds no key. With the second account named as well, it is signed, and the second account stands behind other names. | `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs) |
+| A spend that does not say it is a repair changes no policy. The refusal names the reason and binds no key. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), with a fixture policy |
+| The plan above is refused as a payment and binds no key. Said to be a repair, it is refused as a policy on no account's way to the signing controller, and binds no key. With the second account named as well, it is signed, and the second account stands behind other names. | `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs) |
 
 What this does not give: with `repair: true` the library signs for
-every changed step of the path that leads from an account of the spend
+every changed policy of the path that leads from an account of the spend
 to the signing controller, whichever of those accounts it belongs to. The
 flag says that a change is meant. It does not say which. A wallet that
-lets a key sign a repair has to read each changed step and show it.
+lets a key sign a repair has to read each changed policy and show it.
 
 | Property | Tests |
 | --- | --- |
-| The library refuses a spend with no path although the account names a step, a path that starts with a controller the account does not name, the same controller twice, a step whose output is not of the covenant it claims, and a path in front of a controller the account names itself. With two steps exchanged it refuses as well. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_controller_signs_from_behind_two_steps` in [tests/path.rs](../tests/path.rs) |
-| A step that says it holds the input before it (`Step::holds_input_before`, as the spend path of a recoverable controller says) is refused right after an account that moves. The same plan without the flag is signed and passes, because the fixture asks nothing. In a repair the library puts such a step at input 0, where nothing is asked, and signs. | `the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
-| The account names a step that names a stranger's controller. The step says what it asks for, and `Spend::message` refuses: the stranger's controller is not in the spend. The same step handed over without saying it: `Spend::message` has no objection, `Wallet::authorize` refuses, and the key stays free. A copy of the journal signs that spend through `Wallet::sign` all the same. `Spend::assemble` then refuses to build the transaction, and built by hand the step is the one input that refuses. Behind a step that names this controller the journal signs. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
+| The library refuses a spend with no path although the account names a policy, a path that starts with a controller the account does not name, the same controller twice, a policy whose output is not of the covenant it claims, and a path in front of a controller the account names itself. With two policies exchanged it refuses as well. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_controller_signs_from_behind_two_policies` in [tests/path.rs](../tests/path.rs) |
+| A policy that says it holds the input before it (`Policy::holds_input_before`, as the spend path of a recoverable policy says) is refused right after an account that moves. The same plan without the flag is signed and passes, because the fixture asks nothing. In a repair the library puts such a policy at input 0, where nothing is asked, and signs. | `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
+| The account names a policy that names a stranger's controller. The policy says what it asks for, and `Spend::message` refuses: the stranger's controller is not in the spend. The same policy handed over without saying it: `Spend::message` has no objection, `Wallet::authorize` refuses, and the key stays free. A copy of the journal signs that spend through `Wallet::sign` all the same. `Spend::assemble` then refuses to build the transaction, and built by hand the policy is the one input that refuses. Behind a policy that names this controller the journal signs. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
 | Without any path: the library signs only where the account names the controller and each of the two is the live output it claims to be. A controller on the journal's own chain that the account does not name, and an account that names another controller, leave the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
 
-The same with a real step is shown in the other package:
-`a_step_is_made_only_of_a_controller_that_is_what_it_says` and
+The same with a real policy is shown in the other package:
+`a_policy_is_made_only_of_a_controller_that_is_what_it_says` and
 `the_journal_runs_the_whole_path_before_it_binds_a_key` in its
 [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
 
@@ -445,17 +445,17 @@ nobody can spend or an account pointed at itself, and there the library
 is the only check. Most of the checks are kaa-account's spend builder,
 which the three signing libraries share. Its full list is in
 [crates/account/docs/security.md](../../account/docs/security.md#properties-established).
-This controller adds its own through `Endpoint::check_spend`: the guard
+This controller adds its own through `SigScheme::check_spend`: the guard
 moves on and is not zero, and no token input or kept token output is
 open to borrowed receive. The journal signs nothing but a spend that
 passed all of it.
 
 | The library refuses | Tests |
 | --- | --- |
-| A spend whose account or signing controller is not the live output it claims, whose account does not name the first step or the controller, a step without its covenant ID, a controller twice, and an asset that is not the account's. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
-| A step that comes back changed, in a spend that does not say it is a repair. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), and `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs) |
-| A step that asks for a controller the spend does not hold. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
-| A step that holds the input before it behind an input that changes. | `the_library_refuses_a_step_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
+| A spend whose account or signing controller is not the live output it claims, whose account does not name the first policy or the controller, a policy without its covenant ID, a controller twice, and a coin that is not the account's. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), `a_spend_that_cannot_be_valid_leaves_the_key_free` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
+| A policy that comes back changed, in a spend that does not say it is a repair. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path` in [tests/path.rs](../tests/path.rs), and `a_payment_repairs_nothing_on_the_side` in the other package's [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs) |
+| A policy that asks for a controller the spend does not hold. | `the_journal_runs_a_path_before_it_binds_a_key` in [tests/path.rs](../tests/path.rs) |
+| A policy that holds the input before it behind an input that changes. | `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` in [tests/path.rs](../tests/path.rs) |
 | A witness index that does not point at the account, and two accounts that name one controller. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
 | An account pointed at zero or at its own ID. | `the_key_points_the_account_at_another_controller` in [tests/spend.rs](../tests/spend.rs) |
 | An output of the caller's that pays to a script no transaction can spend: one that starts with OP_RETURN, one that does not parse, or the receive script of account ID zero. Each passes the scripts. And an output of the caller's that continues the lineage of the account or of the signing controller, whose successors the library makes itself. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` in [tests/spend.rs](../tests/spend.rs) |
@@ -478,14 +478,14 @@ in every test.
 | --- | --- |
 | Tokens reach the account by an ordinary KCC-20 transfer to its account ID or to its address. None of the account's keys signs. | `tokens_reach_an_account_without_its_keys` |
 | One signature moves KAS and tokens together: by account ID, at the address, several outputs merged, two tokens in one spend. | `tokens_held_by_covenant_id_move_beside_the_account`, `one_signature_moves_kas_and_tokens`, `several_token_outputs_merge_under_one_signature`, `two_tokens_move_in_one_spend` |
-| Where the tokens go is signed. Another owner, another split, changed borrow fields, one sompi moved, a binding removed: each is refused by the one-time-signature controller, also where the token itself accepts it. | `where_the_tokens_go_is_signed` |
-| No token rides along unsigned. A token of the account added to a signed payment is refused by the one-time-signature controller while every other input passes. | `no_token_rides_along_unsigned` |
+| Where the tokens go is signed. Another owner, another split, changed borrow fields, one sompi moved, a binding removed: each is refused by the one-time-signature sigscheme, also where the token itself accepts it. | `where_the_tokens_go_is_signed` |
+| No token rides along unsigned. A token of the account added to a signed payment is refused by the one-time-signature sigscheme while every other input passes. | `no_token_rides_along_unsigned` |
 | Tokens follow the account. A fresh chain installed by the last key moves them. A controller the account does not name does not: the library refuses, and built by hand the account refuses. The key that signs for the account can hand it, with the tokens that name it, to another controller. | `tokens_follow_the_account_wherever_the_key_moves_it` |
 | The token keeps its own rules. Where the library is wrong about them, the token's script decides and the journal binds no key. | `the_token_keeps_its_own_rules` |
-| Tokens at the address move only beside an asset of the account. Any KAS paid to the address by anybody is enough. | `tokens_at_the_address_need_an_asset_and_any_deposit_will_do` |
+| Tokens at the address move only beside a coin at the account's address. Any KAS paid to the address by anybody is enough. | `tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do` |
 | A top-up by a stranger voids a signature over a token output open to borrowed receive. The library does not sign for one. | `a_top_up_voids_a_signature_over_an_open_token_output` |
 | The journal binds one key to one spend with its transfers. | `the_journal_signs_a_spend_with_tokens_once` |
-| A spend with tokens has no bound either: 12 assets and 3 token inputs to 4 payees and 3 token outputs pass, and a token input or output the signature left out is refused. | `a_spend_with_tokens_has_no_bound` |
+| A spend with tokens has no bound either: 12 coins and 3 token inputs to 4 payees and 3 token outputs pass, and a token input or output the signature left out is refused. | `a_spend_with_tokens_has_no_bound` |
 
 A signature fixes the covenant binding of every output: the covenant ID
 and the input that admits the output. A binding rewritten to name
@@ -493,10 +493,10 @@ another token input is refused by the controller, and by the token,
 because the input that leads a transfer counts the outputs it admits
 itself (`which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule`).
 
-A token moves from behind the fixture step
-(`a_token_moves_from_behind_a_step` in
+A token moves from behind the fixture policy
+(`a_token_moves_from_behind_a_policy` in
 [tests/path.rs](../tests/path.rs)). No test moves tokens behind a
-recoverable controller or in a repair, here or in the other package.
+recoverable policy or in a repair, here or in the other package.
 
 ### There is no bound
 
@@ -509,7 +509,7 @@ transaction bound it.
 
 | Property | Tests |
 | --- | --- |
-| A spend of 30 assets, 32 inputs, passes under committed budgets and the relay fee floor. So does a spend of 12 payees, 14 outputs. The script this one replaced signed at most 16 inputs and 8 outputs. | `a_spend_of_more_than_sixteen_inputs_passes`, `a_spend_of_more_than_eight_outputs_passes` |
+| A spend of 30 coins, 32 inputs, passes under committed budgets and the relay fee floor. So does a spend of 12 payees, 14 outputs. The script this one replaced signed at most 16 inputs and 8 outputs. | `a_spend_of_more_than_sixteen_inputs_passes`, `a_spend_of_more_than_eight_outputs_passes` |
 | The controller runs about the same script units however large the spend. | `the_controller_runs_about_the_same_units_however_large_the_spend` |
 | The smallest spend is the account and its controller with their two successors: 2 inputs and 2 outputs. The scripts accept it. It pays no fee, and `Spend::prove` refuses it. | `the_smallest_spend_is_the_account_and_its_controller` in [tests/spend.rs](../tests/spend.rs) |
 
@@ -535,7 +535,7 @@ refused, the rule would be redundant, or the transaction would be
 failing for an unrelated reason and showing nothing.
 
 [tests/necessity.rs](../tests/necessity.rs), over
-[contracts/ots_controller.ag](../contracts/ots_controller.ag). In every
+[contracts/sigscheme.ag](../contracts/sigscheme.ag). In every
 case the account names the controller directly: the account at input 0
 stands there as it is shipped, and the controller stands right after it
 at input 1. Two cases
@@ -544,7 +544,7 @@ cuts a rule of the account as well.
 `the_test_message_is_the_shipped_message` ties the test's own message
 builder to the library's.
 
-The rules of a recoverable controller are removed one by one in its own
+The rules of a recoverable policy are removed one by one in its own
 package: see
 [its `docs/security.md`](../../policy-recoverable/docs/security.md).
 
@@ -576,7 +576,7 @@ Rules for which no transaction was found, and what covers for each:
 | Rule | Why nothing gets through without it | Test |
 | --- | --- | --- |
 | The controller's own input carries a covenant ID | The entry returns a successor, and the engine counts none for an input outside every covenant. | `a_copy_outside_every_covenant_cannot_be_spent_anyway` |
-| The controller's own ID in the message | The signing hash covers its outpoint and its successor's covenant ID. And the account names one controller and refuses any other right after it. The field, the hash in the message or that rule would each do alone. With all three gone, a signature passes with another one-time-signature controller that holds the same guard. That one copy cuts a rule of the account too. | `a_signature_is_for_one_controller_by_more_than_the_field` |
+| The controller's own ID in the message | The signing hash covers its outpoint and its successor's covenant ID. And the account names one controller and refuses any other right after it. The field, the hash in the message or that rule would each do alone. With all three gone, a signature passes with another one-time-signature sigscheme that holds the same guard. That one copy cuts a rule of the account too. | `a_signature_is_for_one_controller_by_more_than_the_field` |
 | The account ID in the message | The signing hash covers the outpoint of the account's input and its successor's covenant ID. Either the field or the hash in the message would do alone. With both gone, a signature for one account pays from another that names the same controller. | `a_signature_is_for_one_account_twice_over` |
 | The guard in the message | The signing hash covers the controller's outpoint and the script it spends, which holds the guard. Only a fabricated twin with the same outpoint and another guard shows what the field would be for. | `the_guard_in_the_message_is_covered_by_the_signing_hash` |
 | The guard the controller holds afterwards, in the message | The successor's script holds it, and the signing hash covers the successor like every output. With the hash out of the message too, whoever sees the signature installs its own chain. | `the_successor_guard_is_covered_by_the_signed_output` |
@@ -608,10 +608,10 @@ uses no key (`a_spend_the_script_would_refuse_is_never_released`,
 `a_spend_that_cannot_be_valid_leaves_the_key_free`). That holds for
 every spend `Wallet::authorize` takes: a payment, a move of the account
 to another controller (`a_key_of_the_chain_can_move_the_account`), and
-a spend from behind steps
+a spend from behind policies
 (`the_journal_runs_a_path_before_it_binds_a_key` in
 [tests/path.rs](../tests/path.rs)). A repair with the account in it is
-such a spend, with a recoverable controller's recovery step in the
+such a spend, with a recoverable policy's recovery policy in the
 path and `repair: true`. The other package shows it:
 `the_journal_assembles_a_repair_like_a_payment` in its
 [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs).
@@ -627,13 +627,13 @@ therefore not signed through the journal at all
 ## Assumptions
 
 - **The framework holds** as documented in kaa-account.
-- **Every step on a path holds** as its own documents say. An account
+- **Every policy on a path holds** as its own documents say. An account
   that names this controller directly has none. For a recoverable
-  controller and its placeholder, see kaa-policy-recoverable.
+  policy and its placeholder, see kaa-policy-recoverable.
 - **Every opening was verified**: the account's and the
-  one-time-signature controller's (`Account::verify_genesis` in
-  kaa-account, `OtsController::verify_genesis` here), and that of every
-  step and of every output a step names. Nothing on chain checks what a
+  one-time-signature sigscheme's (`Account::verify_genesis` in
+  kaa-account, `Ots::verify_genesis` here), and that of every
+  policy and of every output a policy names. Nothing on chain checks what a
   named ID is the ID of. Each check also needs the transaction to have
   been accepted on the intended network, which the caller establishes.
 - **kaspa-ots-chain's signature is unforgeable for a key used once.**
@@ -679,7 +679,7 @@ therefore not signed through the journal at all
   That an output is spent once is the rule of the UTXO set. No script
   run shows which of the two confirms.
 - **A recovery path.** An account that names this controller directly
-  has none, and this package runs no recoverable controller. What
+  has none, and this package runs no recoverable policy. What
   the two enforce together is tested in the other package and
   stated in
   [its `docs/security.md`](../../policy-recoverable/docs/security.md).
@@ -691,14 +691,14 @@ therefore not signed through the journal at all
   (the one that was run is that of a lower level, built by hand and
   signed with no journal). They neither pay out nor move the account
   through a lower level.
-- **A real step in this package.** The path is exercised here with
+- **A real policy in this package.** The path is exercised here with
   a fixture that has no rule about the account.
-- **Which steps a repair changes.** With `repair: true` the library
-  signs for every changed step on an account's way to the signing
-  controller. It reads what a step says its successor names
-  (`Step::names`) only to refuse a name of an account of the spend.
+- **Which policies a repair changes.** With `repair: true` the library
+  signs for every changed policy on an account's way to the signing
+  controller. It reads what a policy says its successor names
+  (`Policy::names`) only to refuse a name of an account of the spend.
   Nothing here checks what the other names lead to.
-- **Tokens behind a recoverable controller or in a repair.**
+- **Tokens behind a recoverable policy or in a repair.**
 - **The binding step.** That one helper signature passes both checks
   only if `m` is the engine's signing hash is an argument, written in
   [The binding step](#the-binding-step), and nobody has reviewed it.
@@ -728,12 +728,12 @@ that print sizes. [measurements.md](measurements.md) has the tables.
 | What | Observed | Source |
 | --- | --- | --- |
 | Script | 6,586 bytes. It travels in the witness of every transaction it signs: 8,810 bytes with the proof, the salt, the account's input, `m` and the helper signature. | bench |
-| A payment of one asset to one payee with change | 9,603 bytes, compute mass 14,773, transient mass 38,412. 26 fit in an otherwise empty block, by mass alone. | bench |
-| The one-time-signature controller's script units | 379,168 in that payment, of which the two checks of the helper signature are about 200,000. Between 379,081 and 379,426 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
+| A payment of one coin to one payee with change | 9,603 bytes, compute mass 14,773, transient mass 38,412. 26 fit in an otherwise empty block, by mass alone. | bench |
+| The one-time-signature sigscheme's script units | 379,168 in that payment, of which the two checks of the helper signature are about 200,000. Between 379,081 and 379,426 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
 | Inputs and outputs per signature | No bound in the script. A spend of 32 inputs and one of 14 outputs pass. The mass limits bound a transaction. | `a_spend_of_more_than_sixteen_inputs_passes`, `a_spend_of_more_than_eight_outputs_passes` |
-| The same payment behind one recoverable controller | 9,998 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs) |
+| The same payment behind one recoverable policy | 9,998 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs) |
 | Small reserves | With 1 KAS in each of the two outputs a payment recreates, storage mass sets a relay fee floor of 7,796,600 sompi, and 6 such payments fill a block. | bench |
-| One transaction at a time | A signature names the outpoints of the account and of the one-time-signature controller. The next payment spends the two outputs this one creates. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` in [tests/replay.rs](../tests/replay.rs) |
+| One transaction at a time | A signature names the outpoints of the account and of the one-time-signature sigscheme. The next payment spends the two outputs this one creates. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` in [tests/replay.rs](../tests/replay.rs) |
 | One key per transaction | A transaction that never confirms has used up its key, and the chain stops. For an account that names this controller directly that is the end of the account. | reasoned, not tested on a node. `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) shows what a stopped chain means |
 
 ## What this controller does not protect against

@@ -6,9 +6,9 @@ own with one actor.
 
 | File | Actor | Entry | Compiled | What it is |
 | --- | --- | --- | ---: | --- |
-| [`masked_schnorr_controller.ag`](masked_schnorr_controller.ag) | `MaskedSchnorrController` | `authorize(key, signature, next_commitment)` | 191 bytes | The masked Schnorr controller. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
+| [`sigscheme.ag`](sigscheme.ag) | `SigScheme` | `authorize(key, signature, next_commitment)` | 191 bytes | The masked Schnorr sigscheme. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
 
-The app is `KaaControllerMaskedSchnorr`. The file imports nothing. Its
+The app is `KaaSigschemeSchnorrMasked`. The file imports nothing. Its
 state is one field, `commitment`, 32 bytes. Its entry checks, in this
 order:
 
@@ -40,7 +40,7 @@ against the compiled script.
 
 | File | From |
 | --- | --- |
-| [`generated/MaskedSchnorrController.sil`](generated/MaskedSchnorrController.sil) | `masked_schnorr_controller.ag` |
+| [`generated/SigScheme.sil`](generated/SigScheme.sil) | `sigscheme.ag` |
 
 This is the Silverscript the pinned Argent compiler produces from the
 contract. It is checked in so that what is compiled into the script can

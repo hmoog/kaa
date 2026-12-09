@@ -6,8 +6,8 @@ and one entry.
 
 | File | What it is |
 | --- | --- |
-| [`ots_controller.ag`](ots_controller.ag) | The actor `OtsController`, its state `OtsState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It imports kaspa-ots-chain's verifier. |
-| [`generated/`](generated/) | `OtsController.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
+| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It imports kaspa-ots-chain's verifier. |
+| [`generated/`](generated/) | `SigScheme.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
 Compiled, the script is 6,586 bytes.
 `the_script_size_is_the_recorded_one` in
@@ -15,20 +15,20 @@ Compiled, the script is 6,586 bytes.
 kaspa-ots-chain's vault, which holds the same verifier, is 7,073 bytes
 (published there).
 
-The script is an endpoint. It names no other controller, and it has no
+The script is a sigscheme. It names no other controller, and it has no
 rule about who names it or at which input it stands. Its one rule about
 position is relative: the successor stands at the output with the index
 the controller is spent at
 (`the_controllers_successor_stands_at_its_own_index` in
 [`tests/necessity.rs`](../tests/necessity.rs)). So an account can name
-it directly, and a step can stand in front of it.
+it directly, and a policy can stand in front of it.
 
-No step is here. The recoverable controller and the placeholder,
-`recoverable.ag` and `closed.ag`, are in
+No policy is here. The recoverable policy and the placeholder,
+`policy.ag` and `closed.ag`, are in
 [kaa-policy-recoverable](../../policy-recoverable/README.md).
 The one other Argent source of this package is a test
 fixture, [`tests/contracts/pass.ag`](../tests/contracts/pass.ag): the
-step of [`tests/path.rs`](../tests/path.rs). It is no shipped script.
+policy of [`tests/path.rs`](../tests/path.rs). It is no shipped script.
 
 The script has no loop and no bound. It reads no input or output by
 index but its own successor, and the engine's signing hash covers the
@@ -38,7 +38,7 @@ rest, however many inputs and outputs there are
 key, the public key of the private key 1, which is public by design and
 authorizes nothing.
 
-The signature verifier is **not here**. `ots_controller.ag` imports
+The signature verifier is **not here**. `sigscheme.ag` imports
 `recover_key` from the kaspa-ots-chain checkout:
 
 ```
@@ -64,7 +64,7 @@ KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrite
 ## Edited copies
 
 Changing a line changes the script, and so its script hash: an edited
-copy of the one-time-signature controller is another script, and an
+copy of the one-time-signature sigscheme is another script, and an
 output of the one is none of the other. `Scripts::compile_edited`
 compiles such a copy without touching these files. The tests use it to
 remove one rule at a time ([`tests/necessity.rs`](../tests/necessity.rs)).

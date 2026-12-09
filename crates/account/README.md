@@ -49,12 +49,12 @@ There are two scripts. Both are fixed for the life of an account.
 | Script | Size | Holds | Rule |
 | --- | ---: | --- | --- |
 | [`account.ag`](contracts/account.ag) | 153 bytes | the controller's covenant ID | Spent only beside the output it names, at the input right after it. Comes back at the output with the index of its own input, with the same value, naming the ID its witness gives. |
-| [`asset.ag`](contracts/asset.ag) | 59 bytes | the account ID | Spent only in a transaction that also spends the account. |
+| [`address.ag`](contracts/address.ag) | 59 bytes | the account ID | Spent only in a transaction that also spends the account. |
 
 ![One transaction of an account and which script checks what](docs/images/transaction.svg)
 
 The account verifies no signature. Beside its controller it follows: every
-asset may leave, and the account takes whatever controller ID its witness
+coin may leave, and the account takes whatever controller ID its witness
 names. So the whole trust statement is one sentence:
 
 > **An account is exactly as sound as the controller it names.**
@@ -74,12 +74,12 @@ current controller decides whether that may happen. Nothing else changes.
 An account holds KCC-20 tokens under its account ID. A token output
 names the ID as its owner, and to move it asks for the account among
 the inputs. The account asks for its controller. KAS is held the same
-way: an asset's script has that one rule, and the receive address is
+way: the address script has that one rule, and the receive address is
 the hash of that script. A KAS output cannot carry an ID, so it carries
 the address. A token output can carry the ID itself.
 
 A sender who has only the address can name it as the owner instead.
-Such tokens ask for one of the account's KAS assets, which asks for the
+Such tokens ask for a coin at the account's address, which asks for the
 account.
 
 ![One transaction of an account that moves KAS and KCC-20 tokens](docs/images/tokens.svg)
@@ -92,7 +92,7 @@ and what a type must add.
 
 | The framework guarantees | The type decides |
 | --- | --- |
-| An asset leaves only in a transaction that spends its account. A token the account holds does too. | Who may spend, and how that is proven. |
+| A coin leaves only in a transaction that spends its account. A token the account holds does too. | Who may spend, and how that is proven. |
 | The account is spent only beside the one output it names. | What a signature covers. It must cover everything the transaction does with what the account holds. |
 | The account's controller stands at the input right after it, and its successor at the output with the account's own index. | Whether, and by whom, the account may be moved to another controller. |
 | The account comes back as one output with its script and its value. Only the controller ID can change. | Fees, sponsors, limits, recovery. |

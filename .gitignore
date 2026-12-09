@@ -3,8 +3,7 @@ build/
 *.wallet
 *.wallet-*
 
-# Reference material that is no part of this repository.
-/.context/
+# An IDE's settings, no part of this repository.
 /.idea/
 
 # Python bytecode written when the tools run.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="960" height="430" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">The chain of one-time keys behind a one-time-signature controller</title>
-  <desc id="d">Three guards in a row. Guard 1 commits to key 1 and to guard 2. Guard 2 commits to key 2 and to guard 3. Guard 3 commits to key 3 and to no successor: it is the last. The one-time-signature controller holds guard 1 first. Each signature reveals the next guard and installs it. The last key's signature installs the head of a fresh chain, which it signs.</desc>
+  <title id="t">The chain of one-time keys behind a one-time-signature sigscheme</title>
+  <desc id="d">Three guards in a row. Guard 1 commits to key 1 and to guard 2. Guard 2 commits to key 2 and to guard 3. Guard 3 commits to key 3 and to no successor: it is the last. The one-time-signature sigscheme holds guard 1 first. Each signature reveals the next guard and installs it. The last key's signature installs the head of a fresh chain, which it signs.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>

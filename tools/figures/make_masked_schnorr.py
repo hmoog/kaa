@@ -35,7 +35,7 @@ def top_box(f, x, y, w, h, kind, title, lines):
         f.text(x + 14, y + 50 + i * 19, line, 13, limit=w - 28)
 
 
-f = Fig("lifecycle", 960, 712, "A masked Schnorr controller over one spend",
+f = Fig("lifecycle", 960, 712, "A masked Schnorr sigscheme over one spend",
         "Top: three boxes. The controller's output holds the commitment to key 1, and key 1 stands on no output. The "
         "witness of spend 1 reveals key 1, carries a signature by key 1 over the whole transaction, and names key 2 only "
         "by its commitment. The controller's successor holds the commitment to key 2, and key 1 opens it no more. Middle: "
@@ -49,7 +49,7 @@ f = Fig("lifecycle", 960, 712, "A masked Schnorr controller over one spend",
         "with the controller's own index. The successor keeps the controller's value. The script holds no history, so a "
         "wallet must not install a key that has signed before. The script is " + SCRIPT + " bytes and the benchmark's "
         "reference payment with this controller is " + PAYMENT + " bytes, measured offline.")
-header(f, 30, 34, "One spend of a masked Schnorr controller",
+header(f, 30, 34, "One spend of a masked Schnorr sigscheme",
        "Each box is what an output holds or what a witness shows.")
 
 Y1, H, W = 76, 128, 266
@@ -99,7 +99,7 @@ f.comment("notes")
 NY = RY + 26 + 5 * 26 + 18
 for i, line in enumerate([
         "The script holds no history. It refuses only the commitment it holds now: a wallet must not install a key that has signed before.",
-        "The script reads no account. Its signature covers the account, the assets and every output, as it covers everything else.",
+        "The script reads no account. Its signature covers the account, the coins and every output, as it covers everything else.",
         f"The script is {SCRIPT} bytes. The benchmark's reference payment with this controller is {PAYMENT} bytes, measured offline."]):
     f.text(30, NY + i * 22, line, 13, limit=900)
 figs.append(f)

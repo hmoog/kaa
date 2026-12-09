@@ -1,7 +1,7 @@
 # Protocol: the witness and the bytes one signature covers
 
 This is the exact encoding. The script is
-[`contracts/ots_controller.ag`](../contracts/ots_controller.ag). It
+[`contracts/sigscheme.ag`](../contracts/sigscheme.ag). It
 builds the signed message from transaction introspection and from `m`,
 the engine's own signing hash of its input, which it takes from the
 witness and checks against the engine.
@@ -10,9 +10,9 @@ witness and checks against the engine.
 [`tests/spend.rs`](../tests/spend.rs) checks the layout of the message
 field by field.
 
-A step in front of this controller verifies no signature and hashes
-nothing. This package ships no step. The witnesses and rules of the
-recoverable controller and of the placeholder are in
+A policy in front of this controller verifies no signature and hashes
+nothing. This package ships no policy. The witnesses and rules of the
+recoverable policy and of the placeholder are in
 [kaa-policy-recoverable's `docs/controller.md`](../../policy-recoverable/docs/controller.md).
 
 `||` is concatenation. Tags are ASCII without a terminator.
@@ -30,7 +30,7 @@ push(account_input) || push(previous) || push(salt) || push(proof) || push(m) ||
 dispatch tag is four bytes by which a compiled script tells its entries
 apart. The compiler assigns it, and it is part of the compiled script.
 The script is the compiled script with its state.
-`OtsController::unlock` in
+`Ots::unlock` in
 [`src/scripts.rs`](../src/scripts.rs) builds the witness.
 
 ```
@@ -73,7 +73,7 @@ input 0 the witness is 8,810 bytes.
 | Bytes | Field | Source on chain |
 | --- | --- | --- |
 | 0 to 9 | `KOA1/spend` | A constant of the script. |
-| 10 to 41 | controller ID | The covenant ID of the active input: the one-time-signature controller that signs, at whatever input it stands. Nonzero. |
+| 10 to 41 | controller ID | The covenant ID of the active input: the one-time-signature sigscheme that signs, at whatever input it stands. Nonzero. |
 | 42 to 73 | account ID | The covenant ID of whatever stands at input `account_input`. Nonzero. In a spend of an account that is the account ID. A witness that points at another input than the one the key signed for fails the signature (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [`tests/layouts.rs`](../tests/layouts.rs)). |
 | 74 to 105 | guard | The controller's state. |
 | 106 to 137 | previous | The witness. |
@@ -91,9 +91,9 @@ what an account is. In `the_account_cannot_be_left_out`
 itself is input 0, the witness points there, and its own covenant ID
 stands in both fields.
 
-No step has a field of its own in the message. The signing hash covers
+No policy has a field of its own in the message. The signing hash covers
 each one: the outpoint of its input, and the value, script and covenant
-binding of its output (`the_signature_covers_every_step` in
+binding of its output (`the_signature_covers_every_policy` in
 [`tests/path.rs`](../tests/path.rs)).
 
 ## `m`, the engine's signing hash
@@ -166,7 +166,7 @@ in [`tests/adversarial.rs`](../tests/adversarial.rs)). The pinned
 compiler emits each check once
 (`the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack`
 in [`tests/generated.rs`](../tests/generated.rs)). The two checks cost
-200,570 script units and 2,051 compute mass in a payment of one asset,
+200,570 script units and 2,051 compute mass in a payment of one coin,
 and the controller's script units stay about the same however many
 inputs and outputs the transaction has
 ([measurements.md](measurements.md)).
@@ -195,7 +195,7 @@ be taken for one of upstream's, because upstream's vault intent starts
 with `"KOC2/pay"` and this one with `"KOA1/spend"`
 (`the_tag_separates_domains_and_nothing_else` in
 [`tests/necessity.rs`](../tests/necessity.rs)). A one-time key must in
-any case be dedicated to one one-time-signature controller. A key fits
+any case be dedicated to one one-time-signature sigscheme. A key fits
 every controller that holds its guard, and only the journal keeps it
 from signing for two
 (`a_signature_cannot_be_used_on_another_controller_with_the_same_guard`
@@ -243,8 +243,8 @@ stands at the output with the index the controller is spent at
 [`tests/necessity.rs`](../tests/necessity.rs) and in
 [`tests/adversarial.rs`](../tests/adversarial.rs)). The script has no
 rule about the input it stands at. So it passes right after an account
-that names it, further back behind steps, at input 2 beside another
-one-time-signature controller at input 1
+that names it, further back behind policies, at input 2 beside another
+one-time-signature sigscheme at input 1
 (`a_second_controller_may_sign_along`), and at input 0 with no account
 in the transaction (`the_account_cannot_be_left_out`).
 
@@ -259,11 +259,11 @@ fixed by the scripts that stand there:
   `outputs_cannot_be_added_removed_or_reordered` and
   `amounts_cannot_be_changed` in
   [`tests/adversarial.rs`](../tests/adversarial.rs)).
-- A step's script says what it asks for and where its successor
+- A policy's script says what it asks for and where its successor
   stands. The fixture of [`tests/path.rs`](../tests/path.rs) asks for
   the output it names among the inputs and puts its successor at the
   output with the index it is spent at, with the same value. For the
-  recoverable controller see
+  recoverable policy see
   [its `docs/controller.md`](../../policy-recoverable/docs/controller.md).
 
 ## The order the library uses
@@ -273,44 +273,44 @@ signer chose, and the signature covers it in that order.
 kaa-account's spend builder
 ([`crates/account/src/spend.rs`](../../account/src/spend.rs)) lays out a
 `Spend` of this controller like this, with n
-steps in its `path`. n is 0 when the account names the controller. In
-a payment, and in every spend that changes no step, k is 0. In a spend
-that changes a step, k is the number of steps after the first that come
+policies in its `path`. n is 0 when the account names the controller. In
+a payment, and in every spend that changes no policy, k is 0. In a spend
+that changes a policy, k is the number of policies after the first that come
 back as they were: those stand in front of the account.
 
 | Inputs | |
 | --- | --- |
-| 0 to k - 1 | the steps after the first that come back as they were, in the order of the path |
+| 0 to k - 1 | the policies after the first that come back as they were, in the order of the path |
 | k | the account (`Spend::account_index`) |
-| k + 1 to n | the other steps, in the order of the path: the one the account names first (`Spend::step_indexes` gives each step's input) |
-| 1 + n | the one-time-signature controller that signs (`Spend::signer_index`) |
-| 2 + n and on | the account's KAS assets (`Spend::first_free`) |
+| k + 1 to n | the other policies, in the order of the path: the one the account names first (`Spend::policy_indexes` gives each policy's input) |
+| 1 + n | the one-time-signature sigscheme that signs (`Spend::signer_index`) |
+| 2 + n and on | the coins at the account's address (`Spend::first_free`) |
 | then | KCC-20 token outputs the account holds: one transfer after another, the input that leads each transfer first |
 
 | Outputs | |
 | --- | --- |
 | k | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
-| each step's input | that step's successor, with the value it had and the script the step gives |
-| 1 + n | the one-time-signature controller's successor, with the value it had and the guard `previous` |
+| each policy's input | that policy's successor, with the value it had and the script the policy gives |
+| 1 + n | the one-time-signature sigscheme's successor, with the value it had and the guard `previous` |
 | 2 + n and on | payments and change |
 | then | the token outputs of each transfer, in the same order as the transfers |
 
-The steps in front of the account are for the recoverable controller:
+The policies in front of the account are for the recoverable policy:
 on its spend path it holds the input right before it, so it stands at
 input 0 or right after an input that comes back as it was. In a repair
-the step right after the account comes back changed.
+the policy right after the account comes back changed.
 
 A spend can name further accounts that the same signature covers
-(`Spend::beside`). Each stands right before the step it names, with its
+(`Spend::beside`). Each stands right before the policy it names, with its
 successor at the output of its own index, and the signing controller
-then stands one input further back for each. Their assets follow the
+then stands one input further back for each. Their coins follow the
 account's. No test of this package names one. The other package does
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
 in its [`tests/pairing.rs`](../../policy-recoverable/tests/pairing.rs)).
 
 The layout of this package's tests, demo and benchmark is the one
-with no step: the account at input 0, the controller at input 1, the
-assets from input 2, and the two successors at outputs 0 and 1
+with no policy: the account at input 0, the controller at input 1, the
+coins from input 2, and the two successors at outputs 0 and 1
 (`an_account_receives_at_its_address_and_pays_by_one_signature` in
 [`tests/spend.rs`](../tests/spend.rs)).
 
@@ -331,30 +331,30 @@ signature fixes where tokens go.
 A token that names the account ID asks for an input of the account's
 lineage, and the account is one, wherever it stands. A token held at the
 account's address names, in its own witness, the index of an input
-locked to the address. The library points it at the first asset: input
+locked to the address. The library points it at the first coin: input
 2 when the account names the controller. That witness is not signed and
 holds no secret.
 
-## Behind steps
+## Behind policies
 
 [`tests/path.rs`](../tests/path.rs) runs these layouts with a test
-fixture as the step. The controller that signs comes back at the output
-with the index of its input, and so does every step.
+fixture as the policy. The controller that signs comes back at the output
+with the index of its input, and so does every policy.
 
 | Test | Inputs, in order |
 | --- | --- |
-| `the_controller_signs_from_behind_a_step_it_does_not_know` | the account, the step, the one-time-signature controller, an asset |
-| `the_controller_signs_from_behind_two_steps` | the account, the step the account names, the step that one names, the one-time-signature controller, an asset |
-| `a_token_moves_from_behind_a_step` | the account, the step, the one-time-signature controller, an asset, a token |
+| `the_controller_signs_from_behind_a_policy_it_does_not_know` | the account, the policy, the one-time-signature sigscheme, a coin |
+| `the_controller_signs_from_behind_two_policies` | the account, the policy the account names, the policy that one names, the one-time-signature sigscheme, a coin |
+| `a_token_moves_from_behind_a_policy` | the account, the policy, the one-time-signature sigscheme, a coin, a token |
 
-The account asks for the first step at the input right after it, input
+The account asks for the first policy at the input right after it, input
 1 here. Behind that the order is the library's. Neither the fixture nor this controller has a rule
-about the input it stands at. With the two steps exchanged, the account
+about the input it stands at. With the two policies exchanged, the account
 refuses and every other input passes
-(`the_controller_signs_from_behind_two_steps`).
+(`the_controller_signs_from_behind_two_policies`).
 
 A repair that has the account in it is such a spend, with a recoverable
-controller on its recovery path among the steps. Such a step comes back
+policy on its recovery path among the policies. Such a policy comes back
 under another script, and the library signs for one only when the spend
 says `repair: true`. Its layouts are the
 sibling package's subject: see
@@ -383,7 +383,7 @@ See [measurements.md](measurements.md) for what a larger spend costs.
 
 | Tag | Used for | Defined by |
 | --- | --- | --- |
-| `KOA1/spend` | The signed message | `contracts/ots_controller.ag` |
+| `KOA1/spend` | The signed message | `contracts/sigscheme.ag` |
 | `TransactionSigningHash` | The key of the engine's signing hash, `m` | Rusty Kaspa's consensus |
 | `BIP0340/challenge` | The challenge hash of both checks of the helper signature | BIP-340, in the script engine |
 | `KOC2/msg` | The signature digest | kaspa-ots-chain |

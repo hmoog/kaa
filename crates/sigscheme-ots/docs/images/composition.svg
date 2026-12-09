@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 712" width="960" height="712" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">Where the one-time-signature controller stands</title>
-  <desc id="d">An asset is spent only beside the account A. The account A names one controller and is spent only beside that controller, which stands right after it. The one-time-signature controller holds the guard of a chain of one-time keys and names nobody. It is spent by one signature of the next key over the whole transaction. It stands in one of two places. Named by the account: the inputs are the account at input 0, the one-time-signature controller right after it at input 1 and the assets from input 2. Its key chain decides everything the account does, also which controller the account names next. There is no recovery path: a stopped chain is the end of the account. Behind a step: the account names a controller that holds no key and names this one, for example a recoverable controller of kaa-controller-recoverable. The inputs are the account at input 0, the step at input 1, the one-time-signature controller at input 2 and the assets from input 3. The controller stands one input further back for each step. Its signature covers the steps like everything else. What its key chain can do to the account is what the steps allow.</desc>
+  <title id="t">Where the one-time-signature sigscheme stands</title>
+  <desc id="d">A coin at the address is spent only beside the account A. The account A names one controller and is spent only beside that controller, which stands right after it. The one-time-signature sigscheme holds the guard of a chain of one-time keys and names nobody. It is spent by one signature of the next key over the whole transaction. It stands in one of two places. Named by the account: the inputs are the account at input 0, the one-time-signature sigscheme right after it at input 1 and the coins from input 2. Its key chain decides everything the account does, also which controller the account names next. There is no recovery path: a stopped chain is the end of the account. Behind a policy: the account names a policy, which holds no key and names this one, for example a recoverable policy of kaa-policy-recoverable. The inputs are the account at input 0, the policy at input 1, the one-time-signature sigscheme at input 2 and the coins from input 3. The controller stands one input further back for each policy. Its signature covers the policies like everything else. What its key chain can do to the account is what the policies allow.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
   </defs>
   <rect x="0.5" y="0.5" width="959" height="711" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
-  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">WHERE THE ONE-TIME-SIGNATURE CONTROLLER STANDS</text>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">WHERE THE ONE-TIME-SIGNATURE SIGSCHEME STANDS</text>
   <text x="30" y="52" font-size="13" fill="#52606d">Each box is an output. Each rule says when its own output is spent.</text>
   <rect x="30" y="76" width="196" height="116" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
-  <text x="44" y="105" font-size="15" font-weight="600">Asset</text>
+  <text x="44" y="105" font-size="15" font-weight="600">Coin</text>
   <text x="44" y="124" font-size="13">one per payment received</text>
   <text x="44" y="142" font-size="13">at the account's address</text>
   <text x="44" y="160" font-size="13">rule: spent only beside A</text>
@@ -19,9 +19,9 @@
   <text x="285" y="142" font-size="13">rule: spent only beside that one,</text>
   <text x="285" y="160" font-size="13">which stands right after it</text>
   <rect x="560" y="76" width="370" height="116" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="574" y="105" font-size="15" font-weight="600">One-time-signature controller</text>
+  <text x="574" y="105" font-size="15" font-weight="600">One-time-signature sigscheme</text>
   <text x="574" y="124" font-size="13">holds the guard of a chain of one-time keys</text>
-  <text x="574" y="142" font-size="13">names nobody: it is an endpoint</text>
+  <text x="574" y="142" font-size="13">names nobody: it is a sigscheme</text>
   <text x="574" y="160" font-size="13">rule: spent by one signature of the next key</text>
   <text x="574" y="178" font-size="13">over the whole transaction</text>
   <path d="M228,134.0 L269,134.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -35,48 +35,48 @@
   <text x="46" y="298" font-size="13" fill="#52606d">The inputs of a payment: the path is empty.</text>
   <rect x="46" y="312" width="403" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="58" y="329.5" font-size="13" font-weight="600">0  Account A</text>
-  <text x="296" y="329.5" font-size="13">names the controller</text>
+  <text x="298" y="329.5" font-size="13">names the controller</text>
   <rect x="46" y="344" width="403" height="26" rx="6" fill="#ffffff" stroke="#c2385a" stroke-width="1.2"/>
-  <text x="58" y="361.5" font-size="13" font-weight="600">1  One-time-signature controller</text>
-  <text x="296" y="361.5" font-size="13">signs the transaction</text>
+  <text x="58" y="361.5" font-size="13" font-weight="600">1  One-time-signature sigscheme</text>
+  <text x="298" y="361.5" font-size="13">signs the transaction</text>
   <rect x="46" y="376" width="403" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
-  <text x="58" y="393.5" font-size="13" font-weight="600">2  Asset</text>
-  <text x="296" y="393.5" font-size="13">more assets follow</text>
+  <text x="58" y="393.5" font-size="13" font-weight="600">2  Coin</text>
+  <text x="298" y="393.5" font-size="13">more coins follow</text>
   <text x="46" y="460" font-size="13">The account names the controller itself.</text>
   <text x="46" y="482" font-size="13">The controller stands right after the account.</text>
   <text x="46" y="504" font-size="13">Its key chain decides everything the account does,</text>
   <text x="46" y="526" font-size="13">also which controller the account names next.</text>
   <text x="46" y="548" font-size="13">No recovery path: a stopped chain is the end of the account.</text>
   <rect x="495" y="254" width="435" height="336" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
-  <text x="511" y="280" font-size="12" font-weight="600" fill="#52606d">BEHIND A STEP</text>
-  <text x="511" y="298" font-size="13" fill="#52606d">The inputs of a payment: one step on the path.</text>
+  <text x="511" y="280" font-size="12" font-weight="600" fill="#52606d">BEHIND A POLICY</text>
+  <text x="511" y="298" font-size="13" fill="#52606d">The inputs of a payment: one policy on the path.</text>
   <rect x="511" y="312" width="403" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="523" y="329.5" font-size="13" font-weight="600">0  Account A</text>
-  <text x="761" y="329.5" font-size="13">names the step</text>
+  <text x="763" y="329.5" font-size="13">names the policy</text>
   <rect x="511" y="344" width="403" height="26" rx="6" fill="#fdecef" stroke="#c2385a" stroke-width="1.2"/>
-  <text x="523" y="361.5" font-size="13" font-weight="600">1  Step, holds no key</text>
-  <text x="761" y="361.5" font-size="13">names the controller</text>
+  <text x="523" y="361.5" font-size="13" font-weight="600">1  Policy, holds no key</text>
+  <text x="763" y="361.5" font-size="13">names the controller</text>
   <rect x="511" y="376" width="403" height="26" rx="6" fill="#ffffff" stroke="#c2385a" stroke-width="1.2"/>
-  <text x="523" y="393.5" font-size="13" font-weight="600">2  One-time-signature controller</text>
-  <text x="761" y="393.5" font-size="13">signs the transaction</text>
+  <text x="523" y="393.5" font-size="13" font-weight="600">2  One-time-signature sigscheme</text>
+  <text x="763" y="393.5" font-size="13">signs the transaction</text>
   <rect x="511" y="408" width="403" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
-  <text x="523" y="425.5" font-size="13" font-weight="600">3  Asset</text>
-  <text x="761" y="425.5" font-size="13">more assets follow</text>
-  <text x="511" y="460" font-size="13">The account names a controller that holds no key and names</text>
-  <text x="511" y="482" font-size="13">this one, for example a recoverable controller of</text>
-  <text x="511" y="504" font-size="13">kaa-controller-recoverable.</text>
-  <text x="511" y="526" font-size="13">The controller stands one input further back for each step.</text>
-  <text x="511" y="548" font-size="13">Its signature covers the steps like everything else. What</text>
-  <text x="511" y="570" font-size="13">its key chain can do to the account is what the steps allow.</text>
+  <text x="523" y="425.5" font-size="13" font-weight="600">3  Coin</text>
+  <text x="763" y="425.5" font-size="13">more coins follow</text>
+  <text x="511" y="460" font-size="13">The account names a policy, which holds no key and names</text>
+  <text x="511" y="482" font-size="13">this one, for example a recoverable policy of</text>
+  <text x="511" y="504" font-size="13">kaa-policy-recoverable.</text>
+  <text x="511" y="526" font-size="13">The controller stands one input further back for each policy.</text>
+  <text x="511" y="548" font-size="13">Its signature covers the policies like everything else. What</text>
+  <text x="511" y="570" font-size="13">its key chain can do to the account is what the policies allow.</text>
   <path d="M620,194 L620,222 L247,222 L247,252" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <path d="M760,194 L760,252" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="259" y="214" font-size="12" fill="#52606d">the account names it: it stands right after it</text>
-  <text x="770" y="219" font-size="12" fill="#52606d">a step names it:</text>
+  <text x="770" y="219" font-size="12" fill="#52606d">a policy names it:</text>
   <text x="770" y="234" font-size="12" fill="#52606d">it stands further back</text>
 
   <!-- notes -->
   <text x="30" y="622" font-size="13">The controller's script fixes no input. Its successor stands at the output with the index of the controller's own input.</text>
   <text x="30" y="646" font-size="13">In either place one signature covers every input and every output. Nobody can add to the transaction or change it.</text>
-  <text x="30" y="670" font-size="13">The recoverable controller and its recovery path are the subject of kaa-controller-recoverable. Neither library depends on the other.</text>
+  <text x="30" y="670" font-size="13">The recoverable policy and its recovery path are the subject of kaa-policy-recoverable. Neither library depends on the other.</text>
   <text x="30" y="694" font-size="13">The account ID is the identity. Whoever pays the account sees none of the controllers.</text>
 </svg>

@@ -1,7 +1,7 @@
 # Protocol: the state, the witness and what one signature covers
 
 This is the exact encoding. The script is
-[`contracts/schnorr_controller.ag`](../contracts/schnorr_controller.ag).
+[`contracts/sigscheme.ag`](../contracts/sigscheme.ag).
 The library in [`src/`](../src/README.md) builds the same bytes off
 chain. A test is named with its file under [`tests/`](../tests/README.md).
 
@@ -13,9 +13,9 @@ chain. A test is named with its file under [`tests/`](../tests/README.md).
 key        32 bytes        an x-only public key, as BIP-340 takes it
 ```
 
-That is all a Schnorr controller holds. Its output script is the P2SH
+That is all a Schnorr sigscheme holds. Its output script is the P2SH
 of the compiled script with the key in it
-(`SchnorrController::script`). Another key is another
+(`Schnorr::script`). Another key is another
 output script
 (`the_controller_is_opened_as_one_output_that_holds_its_key` in
 `spend.rs`).
@@ -62,7 +62,7 @@ The compiler assigns it. The script is the compiled script with the key
 in it, 143 bytes, and its P2SH is the controller's output script. The
 witness is 248 bytes, and it holds no hash type byte, no covenant ID and
 no index (`the_witness_holds_the_signature_the_next_key_and_the_script`
-in `spend.rs`). `SchnorrController::unlock` builds it.
+in `spend.rs`). `Schnorr::unlock` builds it.
 
 The compiled script checks the length of `signature` on entry, before
 the signature check. None, one byte, 63 bytes, 65 bytes and 128 bytes
@@ -96,7 +96,7 @@ transaction without witnesses, compute budgets and storage mass
 | The hash type | one byte, 0x01 |
 
 The parts and their order are given in full in the one-time-signature
-controller's
+sigscheme's
 [protocol.md](../../sigscheme-ots/docs/protocol.md#m-the-engines-signing-hash),
 which checks a helper signature against the same hash.
 
@@ -162,9 +162,9 @@ whatever else the same key locks.
 | Input 0, the account | not read |
 
 "Exactly one" and "this script" are written by the compiler for
-`emits next: SchnorrController` and stand in the generated Silverscript,
+`emits next: SigScheme` and stand in the generated Silverscript,
 not in the source
-([`contracts/generated/SchnorrController.sil`](../contracts/generated/SchnorrController.sil)).
+([`contracts/generated/SigScheme.sil`](../contracts/generated/SigScheme.sil)).
 
 The version, the subnetwork, the gas, the payload, the lock time and
 every other input and output are not rules of the script. Each is in
@@ -176,7 +176,7 @@ payload, and with the lock time the spend gives
 The one rule about position is relative: the successor stands at the
 output with the index the controller is spent at. The script has no rule
 about the input it stands at. It passes at input 1 beside an account that
-names it, at input 2 behind a recoverable controller
+names it, at input 2 behind a recoverable policy
 (`a_payment_passes_with_the_controller_as_the_spend_controller` in
 `composition.rs`), and at input 0 or 1 with no account in the
 transaction (`the_script_reads_no_account` in `binding.rs`).
@@ -184,45 +184,45 @@ transaction (`the_script_reads_no_account` in `binding.rs`).
 ## The order the library uses
 
 kaa-account's spend builder, which [`src/spend.rs`](../src/spend.rs)
-uses with this controller as the endpoint, builds a `Spend` like this,
-with n steps in its `path`. n is 0 when the account names the
+uses with this controller as the sigscheme, builds a `Spend` like this,
+with n policies in its `path`. n is 0 when the account names the
 controller.
 
 | Inputs | |
 | --- | --- |
 | 0 | the account |
-| 1 to n | the steps of the path, in order: the one the account names first |
-| 1 + n | the Schnorr controller that signs (`Spend::signer_index`) |
-| 2 + n and on | the account's KAS assets (`Spend::first_free`) |
+| 1 to n | the policies of the path, in order: the one the account names first |
+| 1 + n | the Schnorr sigscheme that signs (`Spend::signer_index`) |
+| 2 + n and on | the coins at the account's address (`Spend::first_free`) |
 
 | Outputs | |
 | --- | --- |
 | 0 | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
-| 1 to n | each step's successor at the index of its input, with the value it had and the script the step gives |
-| 1 + n | the Schnorr controller's successor, with the value it had and `next_key` |
+| 1 to n | each policy's successor at the index of its input, with the value it had and the script the policy gives |
+| 1 + n | the Schnorr sigscheme's successor, with the value it had and `next_key` |
 | 2 + n and on | payments and change |
 
 The tests with no path have the account at input 0, the controller at
-input 1 and the asset at input 2
+input 1 and the coin at input 2
 (`an_account_pays_by_one_schnorr_signature` in `spend.rs`). The tests
-with one step have the account at input 0, a recoverable controller at
-input 1, the Schnorr controller at input 2 and the asset at input 3
+with one policy have the account at input 0, a recoverable policy at
+input 1, the Schnorr sigscheme at input 2 and the coin at input 3
 (`a_payment_passes_with_the_controller_as_the_spend_controller` and
 `a_repair_passes_with_the_controller_as_the_recovery_controller` in
 `composition.rs`).
 
-The steps stand in the order of the path, except in a spend that
-changes a step: there every later step that comes back unchanged stands
+The policies stand in the order of the path, except in a spend that
+changes a policy: there every later policy that comes back unchanged stands
 in front of the account, from input 0 on, and the account behind them.
-A step that holds the input before it, as the spend path of a
-recoverable controller does, cannot stand right after a step that comes
+A policy that holds the input before it, as the spend path of a
+recoverable policy does, cannot stand right after a policy that comes
 back changed, and in front of the account it holds nothing. So a repair
 through a lower level is built: the second level at input 0, the
 account at input 1, the first level at input 2 and the Schnorr
-controller at input 3
+sigscheme at input 3
 (`a_repair_through_a_lower_level_passes` in `composition.rs`). This is
 the layout of kaa-sigscheme-ots, which the builder now gives every
-signing library. `Spend::account_index`, `Spend::step_indexes` and
+signing library. `Spend::account_index`, `Spend::policy_indexes` and
 `Spend::signer_index` say where each part stands.
 
 The library's smallest spend is the account and the controller with
@@ -231,7 +231,7 @@ their two successors. The scripts accept it. It pays no fee, and
 (`the_smallest_spend_is_the_account_and_its_controller` in `spend.rs`).
 
 Token transfers, where a spend has them, follow: the token inputs after
-the assets and the token outputs after the other outputs. The script
+the coins and the token outputs after the other outputs. The script
 needs nothing for tokens, because the signing hash covers a token input
 and a token output like any other
 (`one_signature_moves_kas_and_tokens` in `tokens.rs`).

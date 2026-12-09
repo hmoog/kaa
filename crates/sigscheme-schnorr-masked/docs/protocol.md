@@ -1,9 +1,9 @@
 # Protocol: the state, the witness and what one signature covers
 
 This is the exact encoding. The script is
-[`contracts/masked_schnorr_controller.ag`](../contracts/masked_schnorr_controller.ag),
+[`contracts/sigscheme.ag`](../contracts/sigscheme.ag),
 and the Silverscript the pinned compiler makes of it is
-[`contracts/generated/MaskedSchnorrController.sil`](../contracts/generated/MaskedSchnorrController.sil).
+[`contracts/generated/SigScheme.sil`](../contracts/generated/SigScheme.sil).
 [`src/signing.rs`](../src/signing.rs) computes the same commitment and
 the same signing hash off chain.
 
@@ -24,7 +24,7 @@ commitment = BLAKE3( "KAA1/masked-schnorr/key" || key )
 `the_controller_genesis_is_one_output_of_this_script` in
 [`tests/spend.rs`](../tests/spend.rs) checks the commitment against
 BLAKE3 over the tag and the key, computed afresh. In the library it is
-`commitment(key)`, and `MaskedSchnorrState::of_key(key)` is the state
+`commitment(key)`, and `SchnorrMaskedState::of_key(key)` is the state
 that holds it.
 
 The output is P2SH. Its script is the hash of the compiled script with
@@ -50,7 +50,7 @@ push(key) || push(signature) || push(next_commitment) || push(dispatch tag) || p
 The dispatch tag is four bytes by which a compiled script tells its
 entries apart. The compiler assigns it. The script is the compiled
 script with the commitment in it, 191 bytes. The library builds the
-witness with `MaskedSchnorrController::unlock`, and `Spend::assemble`
+witness with `SchnorrMasked::unlock`, and `Spend::assemble`
 builds it through the Argent runtime.
 `the_witness_is_the_layout_the_protocol_document_gives` in
 [`tests/spend.rs`](../tests/spend.rs) parses the witness of a payment
@@ -93,7 +93,7 @@ of version 1 and hash type "all" it covers, in this order:
 | The payload | a hash of it, zero on the native subnetwork with an empty payload |
 | The hash type | one byte, 0x01 |
 
-This is the same hash the one-time-signature controller of
+This is the same hash the one-time-signature sigscheme of
 kaa-sigscheme-ots takes as its `m`. Here a BIP-340 signature by the
 revealed key is checked against it directly, with no message of the
 package's own around it.
@@ -112,7 +112,7 @@ It does not cover:
 So the signature covers the account's input by its outpoint and the
 account's successor at output 0 by its value, its script and its
 covenant binding, without the script reading the account. It covers
-every asset, every step on a path and the controller's own successor
+every coin, every policy on a path and the controller's own successor
 the same way. [security.md](security.md#what-the-signing-hash-binds)
 lists the tests.
 
@@ -174,7 +174,7 @@ require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
 require(next.value == self.value);
 ```
 
-The compiler adds, for `emits next: MaskedSchnorrController`, that this
+The compiler adds, for `emits next: SigScheme`, that this
 input admits exactly one output and that the output holds this script
 with `next_commitment` as its state. Before the rules it checks the
 length of each argument. Each of the five rules is removed in a copy in
@@ -224,49 +224,49 @@ signed (`the_same_commitment_again_is_refused`,
 ## The order the library uses
 
 kaa-account's spend builder, which [`src/spend.rs`](../src/spend.rs)
-uses with this controller as the endpoint, builds a `Spend` like this,
-with n steps in its `path`. n is 0 when the account names the
+uses with this controller as the sigscheme, builds a `Spend` like this,
+with n policies in its `path`. n is 0 when the account names the
 controller.
 
 | Inputs | |
 | --- | --- |
 | 0 | the account |
-| 1 to n | the steps of the path, in order: the one the account names first |
-| 1 + n | the masked Schnorr controller (`Spend::signer_index`) |
-| 2 + n and on | the account's KAS assets (`Spend::first_free`) |
+| 1 to n | the policies of the path, in order: the one the account names first |
+| 1 + n | the masked Schnorr sigscheme (`Spend::signer_index`) |
+| 2 + n and on | the coins at the account's address (`Spend::first_free`) |
 
 | Outputs | |
 | --- | --- |
 | 0 | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
-| 1 to n | each step's successor at the index of its input, with the value it had and the script the step gives |
+| 1 to n | each policy's successor at the index of its input, with the value it had and the script the policy gives |
 | 1 + n | the controller's successor, with the value it had and `next_commitment` |
 | 2 + n and on | `outputs`: payments and change |
 
 The tests, the measurement and most of this package's documents use the
-layout with no step: the account at input 0, the controller at input 1,
-the asset at input 2, and the two successors at outputs 0 and 1
+layout with no policy: the account at input 0, the controller at input 1,
+the coin at input 2, and the two successors at outputs 0 and 1
 (`an_account_receives_at_its_address_and_pays_by_one_signature` in
 [`tests/spend.rs`](../tests/spend.rs)).
 [`tests/composition.rs`](../tests/composition.rs) puts one recoverable
-controller of kaa-policy-recoverable on the path, so the controller
+policy of kaa-policy-recoverable on the path, so the controller
 stands at input 2, and in one test two, below.
 
-The steps stand in the order of the path, except in a spend that
-changes a step: there every later step that comes back unchanged stands
+The policies stand in the order of the path, except in a spend that
+changes a policy: there every later policy that comes back unchanged stands
 in front of the account, from input 0 on, and the account behind them.
-A step that holds the input before it, as the spend path of a
-recoverable controller does, cannot stand right after a step that comes
+A policy that holds the input before it, as the spend path of a
+recoverable policy does, cannot stand right after a policy that comes
 back changed, and in front of the account it holds nothing. So a repair
 through a lower level is built: the second level at input 0, the
 account at input 1, the first level at input 2 and the controller at
 input 3 (`a_repair_through_a_lower_level_passes` in
 [`tests/composition.rs`](../tests/composition.rs)). This is the layout
 of kaa-sigscheme-ots, which the builder now gives every signing
-library. `Spend::account_index`, `Spend::step_indexes` and
+library. `Spend::account_index`, `Spend::policy_indexes` and
 `Spend::signer_index` say where each part stands.
 
 Token transfers, where a spend has them, follow: the token inputs after
-the assets and the token outputs after the other outputs. A token input
+the coins and the token outputs after the other outputs. A token input
 or output is an input or an output like any other to the signing hash,
 so the signature covers it (`one_signature_moves_kas_and_tokens` in
 [`tests/tokens.rs`](../tests/tokens.rs)).

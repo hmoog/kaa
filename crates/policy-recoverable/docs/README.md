@@ -2,7 +2,7 @@
 
 | Document | What it covers |
 | --- | --- |
-| [controller.md](controller.md) | The two scripts rule by rule, with the test that shows each rule. What the compiler writes for `emits next`. Where a controller stands beside an account and without one. The order of openings. The placeholder. How controllers nest. How the library of whatever signs uses the controller as a step: the two step constructors and what each refuses, and why a step that changes is signed for only in a plan marked as a repair. What the controller costs, with the fixture and with a key chain in the slots. **Start here.** |
+| [controller.md](controller.md) | The two scripts rule by rule, with the test that shows each rule. What the compiler writes for `emits next`. Where a controller stands beside an account and without one. The order of openings. The placeholder. How controllers nest. How the library of whatever signs uses the controller as a policy: the two policy constructors and what each refuses, and why a policy that changes is signed for only in a plan marked as a repair. What the controller costs, with the fixture and with a key chain in the slots. **Start here.** |
 | [security.md](security.md) | What is established and by which test, with the fixture in the slots and with a real signature scheme there. What the two libraries check, and what their checks do not cover. What the script leaves open: the recovery path as a master key, why no script judges a name, the controller's own ID in a slot, the account's ID in the spend slot, names that no output carries, one output in both slots, the index rule. Races and history. What happens to a spend controller that was replaced. Assumptions, and what is not established. |
 
 Elsewhere in the package:
@@ -19,8 +19,8 @@ Elsewhere in the package:
 
 | Figure | Shows |
 | --- | --- |
-| [images/paths.svg](images/paths.svg) | An account, its recoverable controller and the two slots, with what each path returns. |
-| [images/slots.svg](images/slots.svg) | What may stand in a slot: a controller that verifies a signature, the placeholder, another recoverable controller. |
+| [images/paths.svg](images/paths.svg) | An account, its recoverable policy and the two slots, with what each path returns. |
+| [images/slots.svg](images/slots.svg) | What may stand in a slot: a sigscheme, the placeholder, another recoverable policy. |
 | [images/chain.svg](images/chain.svg) | Three levels, the last naming the placeholder, and the inputs of two repairs the tests run. |
 | [images/repair.svg](images/repair.svg) | A repair with a key chain at every level: three levels, and the inputs of the two repairs the walkthrough runs. |
 

@@ -1,9 +1,9 @@
 # Open questions
 
-What is undecided or unsolved for the one-time-signature controller and
+What is undecided or unsolved for the one-time-signature sigscheme and
 for accounts that use it. Questions about the framework itself are in
 [kaa-account's open questions](../../account/docs/open-questions.md).
-What a recoverable controller leaves open, with this controller named
+What a recoverable policy leaves open, with this controller named
 in its slots or with anything else, is in
 [kaa-policy-recoverable's `docs/security.md`](../../policy-recoverable/docs/security.md).
 
@@ -23,7 +23,7 @@ when its journal is lost, when the record of its next key is damaged,
 or when a key is bound to a transaction that never confirms.
 
 **What does not.** A recovery path in this package. One exists only
-behind a recoverable controller, a controller that holds no key and
+behind a recoverable policy, a policy and
 stands between the account and this one. Its script, what was run in
 its recovery slot and what that leaves open are the subject of
 [kaa-policy-recoverable](../../policy-recoverable/README.md).
@@ -43,7 +43,7 @@ kind is named for recovery. They stay open here:
   (`the_key_chain_named_for_recovery_is_a_master_key` in that
   package's `tests/signed_paths.rs`).
 - **A signature names outpoints.** Every payment spends the recoverable
-  controller's output. So a repair signed before a payment is void
+  policy's output. So a repair signed before a payment is void
   after it, and its key is used up. Somebody who holds the key that
   pays could void each attempt that way. A payment and a repair spend
   the same outputs, one of them confirms, and no script run shows
@@ -63,7 +63,7 @@ Open for this package:
 - Whether the recovery rule should be a second entry in the script that
   signs, in place of a controller of its own between the account and
   that script. A payment would then have one input less. What that
-  saves was not measured here. A recoverable controller adds 395 bytes
+  saves was not measured here. A recoverable policy adds 395 bytes
   to a payment today ([measurements.md](measurements.md)). Two things
   speak against the second entry. A repair would spend the stopped
   controller and reveal its whole script. And every script that signs
@@ -72,8 +72,8 @@ Open for this package:
 ## 2. A SPHINCS+ verifier in script
 
 A controller for a hash-based signature whose key signs more than once,
-such as SLH-DSA (SPHINCS+), would be another endpoint, for an account to
-name directly or for a recoverable controller to name for recovery.
+such as SLH-DSA (SPHINCS+), would be another sigscheme, for an account to
+name directly or for a recoverable policy to name for recovery.
 Whether a verifier for SLH-DSA-SHA2-128s (FIPS 205, the smallest
 parameter set) could be written in Argent and run by Kaspa's script
 engine was measured, and no controller was built.
@@ -94,7 +94,7 @@ into indices, the address of each layer and the compression of the FORS
 roots. Extrapolated from the slices, not measured: about 98,400 bytes of
 script (96,800 to 101,500), about 107,600 bytes a transaction, and a
 transient mass of about 430,400, so that two such transactions fit in a
-block. A payment of the one-time-signature controller is 9,603 bytes.
+block. A payment of the one-time-signature sigscheme is 9,603 bytes.
 About 63% of the script would be the chain steps of the WOTS+ layers:
 Kaspa Script has no loop, so every step is spelled out.
 
@@ -127,7 +127,7 @@ transaction, checks it, assembles it, refuses it if `m` changed, and
 proves it, once for the three signing libraries of this workspace.
 This package keeps what is its own: the message, `helper_signature` in
 [`src/message.rs`](../src/message.rs), and the witness. The two Schnorr
-controllers sign the engine's signing hash directly with `OpCheckSig`,
+sigschemes sign the engine's signing hash directly with `OpCheckSig`,
 so they need neither the helper signature nor the two checks.
 
 The script half is still open. The two checks are in this controller's
@@ -141,9 +141,9 @@ signs, and no second controller that signs a message of its own exists.
 
 The library assembles every spend that starts at an account
 ([`src/spend.rs`](../src/spend.rs), `Spend`): a payment, a move of the
-account to another controller, and a spend from behind steps. A repair
-with the account in it is such a spend, with a recoverable controller's
-recovery step in the path. So the journal runs a repair of that kind
+account to another controller, and a spend from behind policies. A repair
+with the account in it is such a spend, with a recoverable policy's
+recovery policy in the path. So the journal runs a repair of that kind
 before it binds a key
 (`the_journal_assembles_a_repair_like_a_payment` in the other
 package's
@@ -154,7 +154,7 @@ answered that far.
 What the library does not assemble is a transaction without an account.
 A `Spend` holds one. Two kinds of such a transaction are known:
 
-- The repair of a lower level alone. A recoverable controller stands at
+- The repair of a lower level alone. A recoverable policy stands at
   input 0, the witness points there, and it takes the account's place
   in the message. The other
   package builds one by hand and signs it with a key held in memory
@@ -171,7 +171,7 @@ could hold an account the caller did not name. So a transaction
 without an account can no longer be signed through the journal at all.
 It is signed with a key held in memory, outside the one-time guarantee,
 as the other package's test above does. See
-[wallet.md](wallet.md#spends-behind-steps-and-repairs).
+[wallet.md](wallet.md#spends-behind-policies-and-repairs).
 
 Open:
 
@@ -183,19 +183,19 @@ Open:
   output whose opening was verified.
 - The name of a field of the message in the library. `SpendMessage`
   calls the second field `account_id`. In a repair without the account
-  it holds the ID of a recoverable controller.
+  it holds the ID of a recoverable policy.
 - What the journal stores as the plan of such a transaction, so that an
   interrupted one can be rebuilt, and how the journal would check it
   before it signs.
 
 ## 5. The value of a controller that is left behind
 
-A one-time-signature controller that nothing names any more stays where
+A one-time-signature sigscheme that nothing names any more stays where
 it is, with its value. That happens when its key chain points the
 account at another controller
 (`the_key_points_the_account_at_another_controller` in
 [tests/spend.rs](../tests/spend.rs)), and when a repair behind a
-recoverable controller replaces it. Its script returns that value to
+recoverable policy replaces it. Its script returns that value to
 its one successor with every signature and has no other entry
 (`the_controller_keeps_its_reserve` in
 [tests/necessity.rs](../tests/necessity.rs) removes that rule). So
@@ -203,21 +203,21 @@ nothing reclaims the value: not the key chain if it still exists, and
 nobody if it is lost. In the demo the controller left behind in step 9
 holds 20 KAS.
 
-What a recoverable controller and a placeholder hold is locked in the
+What a recoverable policy and a placeholder hold is locked in the
 same way. That is stated in
 [kaa-policy-recoverable's `docs/security.md`](../../policy-recoverable/docs/security.md).
 
 Open: whether a controller should have an entry that closes it and
 releases its value, and who may take that entry. Such an entry is a
 second way to spend an output whose every rule has a test today. It
-would also have to say what becomes of an account or a step that still
+would also have to say what becomes of an account or a policy that still
 names the controller.
 
 ## 6. The exact transaction, and nothing else
 
 This controller signs the exact transaction and nothing else. That is a
 decision. One rule says what a signature means, and it needs no
-knowledge of what an asset or a token is, of where the controller
+knowledge of what a coin or a token is, of where the controller
 stands, or of what stands between it and the account.
 
 What it costs: nobody else pays a fee and nobody raises one, a
@@ -231,13 +231,13 @@ not a plan.
 | Option | What it would give | What it would cost |
 | --- | --- | --- |
 | A sponsored form, as kaspa-ots-chain's vault has one: somebody else adds inputs to a signed payment and pays the fee, or raises it | A fee from another party, raised without a second signature of the owner | The script has to prove that whatever is added takes nothing of the account. That needs a closed rule for what may be added, and a script cannot recognize every token script ([kaa-account's open questions](../../account/docs/open-questions.md), question 4). |
-| An exact debit, as kaspa-ots-chain's vault signs one: a destination, an amount and an allowance, and no outpoint | A signature that survives an input that disappears while enough is left | Here the balance sits in assets the controller does not hold. A script that signs less than the transaction has to prove the rest harmless, as above. |
+| An exact debit, as kaspa-ots-chain's vault signs one: a destination, an amount and an allowance, and no outpoint | A signature that survives an input that disappears while enough is left | Here the balance sits in coins the controller does not hold. A script that signs less than the transaction has to prove the rest harmless, as above. |
 | A skip branch: the next key of the chain signs again for a position whose transaction never confirmed | A stopped position costs one more key and not the chain | A second way to open a guard. The earlier transaction stays valid until one of the two confirms. It does not help when the journal is lost. kaspa-ots-chain has no skip branch either. |
-| A recovery path: a recoverable controller between the account and this one, which names another controller for recovery | The account and its address survive a stopped chain | One more input and output in every payment, a second key that is a master key, and everything in question 1. |
+| A recovery path: a recoverable policy between the account and this one, which names another controller for recovery | The account and its address survive a stopped chain | One more input and output in every payment, a second key that is a master key, and everything in question 1. |
 
 ## 7. The reserve
 
-The account and the one-time-signature controller each hold a reserve,
+The account and the one-time-signature sigscheme each hold a reserve,
 and every payment returns both. Each of the two scripts returns its
 output with exactly the value it had (`amounts_cannot_be_changed` in
 [tests/adversarial.rs](../tests/adversarial.rs)). So a reserve is
@@ -245,13 +245,13 @@ chosen once, at the opening. It is not topped up and not drawn on.
 
 Storage mass penalizes small outputs, and two come back in every
 payment. With small reserves, storage mass and not size sets the relay
-fee floor. For a payment of one asset to one payee with change, the
+fee floor. For a payment of one coin to one payee with change, the
 floor is 7,796,600 sompi with 1 KAS in each of the two and 1,920,600
 sompi from 5 KAS up ([measurements.md](measurements.md), "The
 reserve"). Other amounts in the other inputs and outputs change the
 figures.
 
-Every step between the account and this controller is a further output
+Every policy between the account and this controller is a further output
 with a reserve of its own, and it comes back in every spend it stands
 in. The benchmark here varies the reserve in the direct layout only.
 
@@ -273,8 +273,8 @@ the account names controls the account.
 An opening shows the first state of a lineage. The account's state
 changes when its key chain points it at another controller, so a
 relying party has to follow the account's lineage and verify the
-opening of every controller the account came to name. Behind steps
-there is more to follow: every step, every output a step names, and
+opening of every controller the account came to name. Behind policies
+there is more to follow: every policy, every output a policy names, and
 every repair that changed a name.
 
 Open:
@@ -283,7 +283,7 @@ Open:
   belongs to a well-formed account. That is question 5 of
   [kaa-account's open questions](../../account/docs/open-questions.md).
   Here there are at least two openings to prove, and more for each
-  step.
+  policy.
 - How a wallet records the checks and shows their result has not been
   designed. The demo runs them and prints the IDs.
 - How a relying party learns that the account was pointed at another
@@ -304,8 +304,8 @@ and each signature is needed
 [tests/layouts.rs](../tests/layouts.rs)). Two accounts that name this
 one controller never act in one transaction
 (`two_accounts_that_name_one_controller_never_act_in_one_transaction`).
-An asset follows only its own account
-(`an_asset_follows_only_its_own_account_even_when_the_owner_signs` in
+A coin follows only its own account
+(`a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` in
 [tests/adversarial.rs](../tests/adversarial.rs)). Paying another
 account is a payment to its address, which is simpler than a
 vault-to-vault credit. Question 2 of
@@ -346,7 +346,7 @@ controller's value would still tie that one to an output.
 
 What it would save is an estimate, not a measurement. At commit
 `d061e75` a copy of the script without the two helper checks was
-measured on the payment of one asset: 9,544 bytes and compute mass
+measured on the payment of one coin: 9,544 bytes and compute mass
 12,714, against 9,595 and 14,765 for the shipped script of that commit
 ([measurements.md](measurements.md#compared-with-the-loop-built-commitment)).
 That copy still carries `m` and the helper signature in its witness, 98
@@ -369,7 +369,7 @@ Where the account names the controller directly, the file is all there
 is: a lost or damaged journal is a stopped chain, and a stopped chain
 is the end of the account (question 1).
 
-A key chain that a recoverable controller names for recovery makes this
+A key chain that a recoverable policy names for recovery makes this
 harder, not easier. Its journal is used rarely and has to be kept for
 as long as the account lives, in one copy that is never restored from a
 backup.
@@ -377,11 +377,11 @@ backup.
 ## 12. Tokens sent to the address need KAS at the address
 
 A sender who has only the address names it as the owner of a token.
-Such a token moves only beside one of the account's KAS assets. An
+Such a token moves only beside a coin at the account's address. An
 account with such tokens and no KAS cannot move them. The remedy is
 cheap: anybody can pay any amount of KAS to the address, and a sender
-can add that output to the transfer. With an asset there, the owner can
-also move the tokens to the account ID, and they need no asset from
+can add that output to the transfer. With a coin there, the owner can
+also move the tokens to the account ID, and they need no coin from
 then on.
 
 What a wallet shows to senders is not decided. The account ID and the
@@ -407,7 +407,7 @@ The ways out are all unattractive. The owner can sign anyway, outside
 `Spend::check`, and hope no top-up arrives first. A controller whose
 keys sign more than once could move such tokens. None exists. The key
 chain of an account that names this controller directly could point the
-account at one, and behind a recoverable controller only a repair
+account at one, and behind a recoverable policy only a repair
 installs another controller. Or a controller could sign a token
 transfer without naming the token's outpoint, which is the exact debit
 of question 6 again. None of this is built.
@@ -422,8 +422,8 @@ could be reviewed.
 
 No claim about post-quantum security is made. Such a claim would need a
 review of the signature scheme and of every other way an account's
-funds can move: the framework's two scripts, and every step between the
-account and this controller with whatever that step names.
+funds can move: the framework's two scripts, and every policy between the
+account and this controller with whatever that policy names.
 
 ## 15. Whether the script should refuse to stand at input 0
 
@@ -435,7 +435,7 @@ whatever input its witness names for the account it signs for. At
 input 0, with its witness pointing there, that is its own ID. A key that signs such a message passes the script
 (`the_account_cannot_be_left_out` in
 [tests/adversarial.rs](../tests/adversarial.rs)). Nothing of an account
-moves that way, because an asset or a token asks for its account among
+moves that way, because a coin or a token asks for its account among
 the inputs. A key is used up: that test signs a whole transaction of
 the controller and an ordinary coin, and every input passes. The
 library's `Spend` does not build such a transaction, and the journal
@@ -449,25 +449,25 @@ signature at input 0 is such a mistake: the holder of the key signs with the
 controller's own ID where an account's ID belongs. A position is not a
 name, but the same reasoning applies.
 
-## 16. What a step tells the library
+## 16. What a policy tells the library
 
 Partly answered. A spend takes each controller between the account and
-this one as a step: its output, the script that spends it, the script
-of its successor, and now what the step's crate says of it: the
-controller its script asks for among the inputs (`Step::asks_for`) and
-the covenant IDs its successor names (`Step::names`). The type of a
-step is kaa-account's, so that changed there, and the recoverable
-controller's library fills both. The library checks that a step
+this one as a policy: its output, the script that spends it, the script
+of its successor, and now what the policy's crate says of it: the
+controller its script asks for among the inputs (`Policy::asks_for`) and
+the covenant IDs its successor names (`Policy::names`). The type of a
+policy is kaa-account's, so that changed there, and the recoverable
+policy's library fills both. The library checks that a policy
 carries its covenant ID and that the account names the first one. It
-follows each step to the one it asks for, and refuses, with a reason
-and before anything is signed, a step that asks for a controller the
+follows each policy to the one it asks for, and refuses, with a reason
+and before anything is signed, a policy that asks for a controller the
 spend does not hold (`the_journal_runs_a_path_before_it_binds_a_key`
 in [tests/path.rs](../tests/path.rs), and
 `another_key_chain_does_not_open_the_spend_path` in the other
 package's
 [`tests/signed_paths.rs`](../../policy-recoverable/tests/signed_paths.rs)).
 
-A step that does not say what it asks for is still read by nobody but
+A policy that does not say what it asks for is still read by nobody but
 its script. Then a path that does not lead to the controller that
 signs is found only when the transaction runs. `Wallet::authorize`
 runs it before it binds a key. A caller who signs through
@@ -476,7 +476,7 @@ is used (the second half of the same test). `Wallet::sign` no longer
 takes a bare message, so it signs only what the library has checked
 (question 4).
 
-Open: whether a step that says nothing should be refused, so that a
+Open: whether a policy that says nothing should be refused, so that a
 signer never depends on a script it cannot read before it signs. That
-would close the path to step types whose crate does not fill the two
+would close the path to policy types whose crate does not fill the two
 fields.

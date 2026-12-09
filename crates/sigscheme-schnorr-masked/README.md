@@ -1,6 +1,6 @@
 # kaa-sigscheme-schnorr-masked
 
-A Schnorr controller for [kaa-account](../account) that holds a
+A Schnorr sigscheme for [kaa-account](../account) that holds a
 commitment to its key instead of the key. Its state is BLAKE3 over the
 tag `KAA1/masked-schnorr/key` and a BIP-340 x-only public key. A spend
 reveals the key, carries a BIP-340 signature by it over the engine's
@@ -9,11 +9,11 @@ another key. The script checks the signature with the engine's own
 `OpCheckSig` and fixes the hash type to "all", so one signature covers
 every input and every output of the transaction.
 
-It is an endpoint: it names no other controller and decides by itself,
+It is a sigscheme: it names no other controller and decides by itself,
 by checking a signature. An account names it directly, and then its key
-decides everything the account does. Or a step stands in front of it,
-such as a [recoverable controller](../policy-recoverable/README.md). This
-package ships no step, and its crate knows none.
+decides everything the account does. Or a policy stands in front of it,
+such as a [recoverable policy](../policy-recoverable/README.md). This
+package ships no policy, and its crate knows none.
 
 > **Status: experimental research code.** It is not audited and it is
 > not production-ready financial infrastructure. Do not use it with real
@@ -24,13 +24,13 @@ package ships no step, and its crate knows none.
 > no claim is made that it is secure, and no claim of post-quantum
 > security is made.
 
-![One spend of a masked Schnorr controller: the output holds the commitment to key 1, the spend's witness reveals key 1 and names key 2 by its commitment, and the successor holds the commitment to key 2. Key 1 is exposed from broadcast until the spend confirms. The five rules of the script in words.](docs/images/lifecycle.svg)
+![One spend of a masked Schnorr sigscheme: the output holds the commitment to key 1, the spend's witness reveals key 1 and names key 2 by its commitment, and the successor holds the commitment to key 2. Key 1 is exposed from broadcast until the spend confirms. The five rules of the script in words.](docs/images/lifecycle.svg)
 
 | Output | The rule of its script | Script |
 | --- | --- | --- |
-| Asset, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
+| Coin at the address, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
 | Account | spent only with the controller it names right after it | 153 bytes, kaa-account's |
-| Masked Schnorr controller | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 191 bytes, this package's |
+| Masked Schnorr sigscheme | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 191 bytes, this package's |
 
 ## What the masking protects, and what it does not
 
@@ -78,7 +78,7 @@ has the full account.
 ## One payment
 
 A payment of an account that names the controller has the account at
-input 0, the controller at input 1 and the assets from input 2. Outputs
+input 0, the controller at input 1 and the coins from input 2. Outputs
 0 and 1 are the account as it was and the controller holding the next
 commitment
 (`an_account_receives_at_its_address_and_pays_by_one_signature` in
@@ -99,12 +99,12 @@ does not serve another transaction, another account or another
 controller ([`tests/adversarial.rs`](tests/adversarial.rs),
 [docs/security.md](docs/security.md#what-the-signing-hash-binds)).
 
-The benchmark's reference payment, with reserves of 20 KAS, one asset
+The benchmark's reference payment, with reserves of 20 KAS, one coin
 of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,122
 bytes. The controller's witness is 329 of them, and its script runs
 102,035 script units. Compute mass is 3,592, and 139 such payments fit
 in an otherwise empty block by mass alone. The same payment with
-kaa-sigscheme-ots's one-time-signature controller is 9,603 bytes.
+kaa-sigscheme-ots's one-time-signature sigscheme is 9,603 bytes.
 [docs/measurements.md](docs/measurements.md) has every number and the
 command that prints it.
 
@@ -116,12 +116,12 @@ command that prints it.
   (`the_key_points_the_account_at_another_controller` in
   [`tests/spend.rs`](tests/spend.rs)). Such an account has no recovery
   path.
-- **Behind a step.** The account names a controller that holds no key
+- **Behind a policy.** The account names a policy
   and names this one. In the library's layout the controller stands one
-  input further back for each step, and the signing hash covers each
-  step's input and output as it covers every other.
+  input further back for each policy, and the signing hash covers each
+  policy's input and output as it covers every other.
   [`tests/composition.rs`](tests/composition.rs) runs it behind one
-  recoverable controller of kaa-policy-recoverable, as its spend
+  recoverable policy of kaa-policy-recoverable, as its spend
   controller
   (`as_the_spend_controller_of_a_recoverable_controller_a_payment_passes`)
   and as its recovery controller
@@ -140,7 +140,7 @@ its own input, which holds in every place.
 ## How it works
 
 The one entry of
-[`contracts/masked_schnorr_controller.ag`](contracts/masked_schnorr_controller.ag)
+[`contracts/sigscheme.ag`](contracts/sigscheme.ag)
 takes the key, the signature and the next commitment, and requires, in
 this order:
 
@@ -196,13 +196,13 @@ Shown by the tests, in Rusty Kaspa's script engine:
 - Rules 1, 2 and 3 of the script each stop a transaction that gets
   through without them ([`tests/necessity.rs`](tests/necessity.rs)).
 - The controller works as the spend and as the recovery controller of
-  a recoverable controller, and as the spend controller of a second
+  a recoverable policy, and as the spend controller of a second
   level that repairs the first
   ([`tests/composition.rs`](tests/composition.rs)).
 - One signature moves KCC-20 tokens beside KAS
   ([`tests/tokens.rs`](tests/tokens.rs)).
 - The library refuses the current commitment and zero as the next
-  commitment, and a changed step in a spend that does not say it is a
+  commitment, and a changed policy in a spend that does not say it is a
   repair, before anything is signed
   (`the_same_commitment_again_is_refused` and
   `the_library_checks_what_it_is_handed` in
@@ -229,7 +229,7 @@ Not established:
 - That no other transaction gets through. Every test is one concrete
   transaction.
 - The ways around the signature with tokens in a transaction, which are
-  tried for the one-time-signature controller only.
+  tried for the one-time-signature sigscheme only.
 - Any independent review, and any claim of post-quantum security.
 
 ## Limits
@@ -244,8 +244,8 @@ Not established:
   (`the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` in
   [`tests/adversarial.rs`](tests/adversarial.rs)). A wallet takes each
   amount from the transaction that created the outpoint.
-- **The library signs a step that comes back changed only in a spend
-  that says it is a repair.** What a step does not say of itself, the
+- **The library signs a policy that comes back changed only in a spend
+  that says it is a repair.** What a policy does not say of itself, the
   wallet checks
   ([src/README.md](src/README.md#what-the-library-checks-and-what-it-leaves-to-the-caller)).
 - **Every opening has to be verified.** Nothing on chain checks what a

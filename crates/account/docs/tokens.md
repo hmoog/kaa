@@ -36,10 +36,10 @@ one more input.
 | --- | --- | --- |
 | KCC-2 scheme | `covenant-id/v1`, number `0x04` | `p2sh/v1`, number `0x03` |
 | The token's owner field | The account ID | The script hash in the account's receive address |
-| What the token asks for | An input of that lineage: the account output | An input locked to that script: one of the account's KAS assets |
+| What the token asks for | An input of that lineage: the account output | An input locked to that script: a coin at the account's address |
 | What a sender needs | The account ID | The address |
-| A KAS asset among the inputs | Not needed | Needed |
-| Who requires whom | token → account → controller | token → asset → account → controller |
+| A KAS coin among the inputs | Not needed | Needed |
+| Who requires whom | token → account → controller | token → coin → account → controller |
 | In the crate | `TokenState::held_by` | `TokenState::held_at` |
 
 **Why the account ID is the default.** It is what the account is.
@@ -49,7 +49,7 @@ An account whose controller, keys or type change is that case. The
 token asks for the account and nothing stands between them.
 
 KAS is held the same way. A KAS output has no owner field, so the
-framework's asset script states the same rule, that the account is
+framework's address script states the same rule, that the account is
 among the inputs, and the receive address is the hash of that script.
 The address is the account ID in the form a KAS output can carry. A
 token output can carry the ID itself.
@@ -61,13 +61,13 @@ to: `Kit::address_commitment` gives the 32 bytes such an output
 names, and the account moves it.
 
 The price is that a transaction which moves such tokens needs one of the
-account's KAS assets among its inputs, for the token to point at. Any
-asset will do, of any size, whoever paid it in. An account that holds
-tokens at its address and not one KAS asset cannot move them until
+account's coins at the address among its inputs, for the token to point at. Any
+coin will do, of any size, whoever paid it in. An account that holds
+tokens at its address and not one KAS coin cannot move them until
 somebody pays the address. Anybody can.
 
 Both forms can be held and moved together. Anybody who has the account
-ID derives the address from it (`Kit::asset_address`). The address is a
+ID derives the address from it (`Kit::receive_address`). The address is a
 hash, so the ID cannot be read back from it.
 
 KCC-2 also says what this framework asks of every type: "participation
@@ -81,7 +81,7 @@ authenticate what the transaction does. See
 
 A deposit is an ordinary KCC-20 transfer, or a mint, with the account in
 the owner field. Neither the account, nor its controller, nor any of its
-assets is in the transaction
+coins is in the transaction
 (`tokens_reach_an_account_without_the_account_taking_part`).
 
 KCC-20 also has *borrowed receive*: an output can be left open so that a
@@ -112,7 +112,7 @@ same way (`tokens_move_with_the_account_away_from_input_0`):
 | Place | What stands there |
 | --- | --- |
 | Input 0, input 1 | The account and its controller |
-| Next inputs | The account's KAS assets |
+| Next inputs | The coins at the account's address |
 | Next inputs | Token inputs, transfer by transfer |
 | Output 0 | The account's successor |
 | Output 1 | The controller's successor |
@@ -135,7 +135,7 @@ configuration file names as its `transfer` and `delegator` entrypoints:
 account ID: the token's script looks for the account itself. For a token
 held at the address it is one byte: the index of an input locked to the
 address. `Layout` tells the helpers where the first token input sits and
-which asset to point at.
+which coin to point at.
 
 **No token witness holds a secret.** The program, the new states, a path
 byte and an index: anybody can write all of it. What keeps a token where
@@ -157,15 +157,15 @@ transaction, each with a transfer of its own.
 ## What the framework guarantees, and what it leaves to the type
 
 Shown with a controller that checks nothing, so that each property is
-the token's, the asset's or the account's:
+the token's, the coin's or the account's:
 
 | The framework and the token give | Test |
 | --- | --- |
 | Tokens arrive without the account taking part, in both forms. | `tokens_reach_an_account_without_the_account_taking_part` |
-| Tokens at the address move beside any asset of the account, and beside nothing else. | `tokens_at_the_address_move_beside_an_asset` |
+| Tokens at the address move beside any coin of the account, and beside nothing else. | `tokens_at_the_address_move_beside_a_coin_there` |
 | Tokens held by covenant ID move beside the account output. | `tokens_held_by_covenant_id_move_beside_the_account` |
-| Every attempt to move them without the account beside the controller it names is refused: alone, beside another account, beside an asset somebody paid in, beside the account with another controller or with none. | `a_token_does_not_move_without_its_account` |
-| That rests on one rule of the asset and one of the account. Without either, the tokens leave. | `a_tokens_safety_rests_on_one_rule_of_the_asset_and_one_of_the_account` |
+| Every attempt to move them without the account beside the controller it names is refused: alone, beside another account, beside a coin somebody paid in, beside the account with another controller or with none. | `a_token_does_not_move_without_its_account` |
+| That rests on one rule of the address and one of the account. Without either, the tokens leave. | `a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account` |
 | The token's own rules hold inside a transaction of the account. | `the_token_keeps_its_own_rules` |
 
 **The type decides everything else**, and here that is most of what
@@ -179,7 +179,7 @@ matters:
   so a type fixes them by authenticating every output: value, covenant ID
   and script.
 - **That nothing rides along.** A token of the account is released by the
-  account's presence, like an asset. If a type lets inputs join that it
+  account's presence, like a coin. If a type lets inputs join that it
   did not authenticate, one of them can be a token of the account.
 - **Whether open outputs are acceptable**, as above.
 
@@ -206,7 +206,7 @@ the scripts. A source that compiles to anything else is refused
 (`the_token_is_the_published_reference_program`).
 
 What a token program can do to an account, by reasoning and not by test:
-its script runs in the token's own inputs. It cannot release an asset,
+its script runs in the token's own inputs. It cannot release a coin,
 the account or another token, because none of those asks the token for
 anything. It can make its own tokens unmovable.
 
@@ -232,7 +232,7 @@ token costs what its own program costs.
 | Each further token input | 4,094 |
 
 Every token input carries the whole program in its witness. A
-transaction of the account with one asset is 819 bytes without tokens and
+transaction of the account with one coin is 819 bytes without tokens and
 5,114 with one token output moved (compute mass 1,929 and 6,794,
 transient mass 20,456 with the token). With the fixture's amounts, 2 KAS
 in the account and in the controller and 1 KAS in each token output,
@@ -246,7 +246,7 @@ measurements is of the open type and costs next to nothing.
 - **One token program, not reviewed here.** Everything was run against
   the KCC-20 reference implementation only. KCC-20 is a draft standard.
 - **Local execution only.** No node, no mempool, no reorganizations.
-- **An asset is needed for tokens at the address.** See above. Tokens
+- **A coin is needed for tokens at the address.** See above. Tokens
   that name the account ID do not need one.
 - **A wrong pairing burns tokens.** A sender who writes the account ID
   under `p2sh/v1`, or the address's script hash under `covenant-id/v1`,
