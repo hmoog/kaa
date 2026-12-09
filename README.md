@@ -28,7 +28,7 @@ folder: `kaa-account` is `account/`, and `kaa-controller-ots` is
 
 | Folder | Package | What it is |
 | --- | --- | --- |
-| [`account/`](account/README.md) | `kaa-account` | The framework. Two scripts, the account (155 bytes) and the asset (59 bytes), and the library a wallet builds transactions with. An account holds KAS and KCC-20 tokens. The [guide for type authors](account/docs/types.md) says what a controller owes the framework. |
+| [`account/`](account/README.md) | `kaa-account` | The framework. Two scripts, the account (153 bytes) and the asset (59 bytes), and the library a wallet builds transactions with. An account holds KAS and KCC-20 tokens. The [guide for type authors](account/docs/types.md) says what a controller owes the framework. |
 | [`controller/ots/`](controller/ots/README.md) | `kaa-controller-ots` | A controller that verifies hash-based one-time signatures, with the signature scheme of kaspa-ots-chain. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
 | [`controller/schnorr/`](controller/schnorr/README.md) | `kaa-controller-schnorr` | A controller that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`controller/masked-schnorr/`](controller/masked-schnorr/README.md) | `kaa-controller-masked-schnorr` | A controller that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
@@ -56,7 +56,7 @@ The framework has two words for controllers
 An account names an endpoint directly, or it names a step that leads to
 one.
 
-![Where the one-time-signature controller stands: at input 1 when the account names it, or one input further back for each step between the account and it.](controller/ots/docs/images/composition.svg)
+![Where the one-time-signature controller stands: right after the account when the account names it, or one input further back for each step between the account and it.](controller/ots/docs/images/composition.svg)
 
 A recoverable controller has two slots. On its spend path it asks for
 the output it names for spending and returns the account as it was. On
@@ -81,14 +81,14 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 311 tests
+cargo test --workspace                                # 330 tests
 cargo run -p kaa-controller-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-controller-ots --bin bench           # the tables of controller/ots/docs/measurements.md
 cargo run -p kaa-controller-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 51 tests
-in `account/`, 116 in `controller/ots/`, 63 in
+in `account/`, 119 in `controller/ots/`, 79 in
 `controller/recoverable/`, 39 in `controller/schnorr/` and 42 in
 `controller/masked-schnorr/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
@@ -130,13 +130,13 @@ from size alone: see
 
 | Transaction | Bytes |
 | --- | ---: |
-| A payment of one asset, the one-time-signature controller named by the account | 9,595 |
-| The same payment behind one recoverable controller | 9,981 |
+| A payment of one asset, the one-time-signature controller named by the account | 9,603 |
+| The same payment behind one recoverable controller | 9,998 |
 | The same payment from kaspa-ots-chain's vault, for comparison | 9,530 |
-| A payment of one asset, the Schnorr controller named by the account | 1,043 |
-| A payment of one asset, the masked Schnorr controller named by the account | 1,124 |
-| Level 2 repairs level 1 | 10,381 |
-| Level 3 repairs levels 1 and 2 | 10,833 |
+| A payment of one asset, the Schnorr controller named by the account | 1,041 |
+| A payment of one asset, the masked Schnorr controller named by the account | 1,122 |
+| Level 2 repairs level 1 | 10,407 |
+| Level 3 repairs levels 1 and 2 | 10,868 |
 
 The first and the third row are the output of the benchmark. The two
 Schnorr payments are asserted by `what_the_reference_payment_costs` in
@@ -161,7 +161,9 @@ Each package states its own in full. The ones that matter first:
   ([controller/ots/docs/security.md](controller/ots/docs/security.md)).
 - **A key chain named for recovery is a master key.** Nothing limits a
   repair by a delay or a veto. Neither a script nor a library looks at
-  what a new name leads to
+  what a new name leads to. The key chain of every lower level of
+  recovery is one as well: it repairs the levels above it and moves the
+  account in one transaction
   ([controller/recoverable/docs/security.md](controller/recoverable/docs/security.md)).
 - **A Schnorr key is no post-quantum key.** The Schnorr controller is
   exactly as strong as an ordinary Kaspa signature

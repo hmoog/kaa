@@ -16,14 +16,14 @@ svg.KINDS["rosewhite"] = ("#ffffff", "#c2385a")
 svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
 
 out = pathlib.Path(sys.argv[1])
-ACCOUNT = "155"              # bench, "Scripts"
+ACCOUNT = "153"              # bench, "Scripts"
 ASSET = "59"                 # bench, "Scripts"
-OTS = "6,577"                # bench, "Scripts"
-PAYMENT = "9,595"           # bench, one asset, one payee and change
+OTS = "6,586"                # bench, "Scripts"
+PAYMENT = "9,603"           # bench, one asset, one payee and change
 UP_SCRIPT = "7,073"          # bench, "Scripts": kaspa-ots-chain, measured there
 UP_PAYMENT = "9,530"         # bench, "Compared with kaspa-ots-chain's vault payment"
-DIFFERENCE = "65"           # bench, the sentence under that table
-PERCENT = "+0.7%"           # bench, the same sentence
+DIFFERENCE = "73"           # bench, the sentence under that table
+PERCENT = "+0.8%"           # bench, the same sentence
 # The amounts of the payment the bench measures. It does not print them:
 # src/bin/bench.rs, DEPOSIT, FEE and payment(), 100 - 60 - 0.05 KAS.
 DEPOSITED = "100"
@@ -72,9 +72,9 @@ def inputs(f, x, y, w, rows, split):
 # ---------------------------------------------------------------- 1. composition
 f = Fig("composition", 960, 712, "Where the one-time-signature controller stands",
         "An asset is spent only beside the account A. The account A names one controller and is spent only beside that "
-        "controller, which stands at input 1. The one-time-signature controller holds the guard of a chain of one-time keys "
+        "controller, which stands right after it. The one-time-signature controller holds the guard of a chain of one-time keys "
         "and names nobody. It is spent by one signature of the next key over the whole transaction. It stands in one of two "
-        "places. Named by the account: the inputs are the account at input 0, the one-time-signature controller at input 1 "
+        "places. Named by the account: the inputs are the account at input 0, the one-time-signature controller right after it at input 1 "
         "and the assets from input 2. Its key chain decides everything the account does, also which controller the account "
         "names next. There is no recovery path: a stopped chain is the end of the account. Behind a step: the account names "
         "a controller that holds no key and names this one, for example a recoverable controller of "
@@ -85,7 +85,7 @@ header(f, 30, 34, "Where the one-time-signature controller stands",
        "Each box is an output. Each rule says when its own output is spent.")
 H, Y1 = 116, 76
 top = [(30, 196, "asset", "Asset", ["one per payment received", "at the account's address", "rule: spent only beside A"]),
-       (271, 244, "account", "Account A", ["names one controller", "rule: spent only beside that one,", "which stands at input 1"]),
+       (271, 244, "account", "Account A", ["names one controller", "rule: spent only beside that one,", "which stands right after it"]),
        (560, 370, "rosewhite", "One-time-signature controller",
         ["holds the guard of a chain of one-time keys", "names nobody: it is an endpoint", "rule: spent by one signature of the next key",
          "over the whole transaction"])]
@@ -105,7 +105,7 @@ places = [
       ("rosewhite", "One-time-signature controller", "signs the transaction"),
       ("asset", "Asset", "more assets follow")],
      ["The account names the controller itself.",
-      "The controller stands at input 1.",
+      "The controller stands right after the account.",
       "Its key chain decides everything the account does,",
       "also which controller the account names next.",
       "No recovery path: a stopped chain is the end of the account."]),
@@ -131,7 +131,7 @@ for x, name, sub, rows, lines in places:
 CTRL = top[2][0]
 f.arrow([(CTRL + 60, Y1 + H + 2), (CTRL + 60, 222), (247, 222), (247, PY - 2)])
 f.arrow([(CTRL + 200, Y1 + H + 2), (CTRL + 200, PY - 2)])
-f.text(259, 214, "the account names it: it stands at input 1", 12, fill=MUTED)
+f.text(259, 214, "the account names it: it stands right after it", 12, fill=MUTED)
 f.text(CTRL + 210, 219, "a step names it:", 12, fill=MUTED)
 f.text(CTRL + 210, 234, "it stands further back", 12, fill=MUTED)
 
@@ -155,7 +155,7 @@ f.rect(30, 22, 900, 308, "frame", rx=10)
 f.text(50, 50, "Signed by one one-time signature: every input and every output. The transaction holds nothing else.", 13, bold=True, fill=MUTED, limit=860)
 header(f, 50, 82, "Inputs")
 header(f, 500, 82, "Outputs")
-ins = [("account", "0  Account", "names the controller at input 1. Holds no key."),
+ins = [("account", "0  Account", "names the controller right after it. Holds no key."),
        ("rosewhite", "1  One-time-signature controller", "verifies the signature over this transaction"),
        ("asset", f"2  Asset, {DEPOSITED} KAS", "received at the account's address")]
 outs = [("account", "0  Account successor", "the account as it was"),
@@ -172,7 +172,7 @@ f.text(50, 300, "bound on either: the mass limits do.", 13, fill=MUTED, limit=38
 notes(f, 360, [
     "Nobody can add to the transaction or change it after the signature, so nobody else can pay or raise its fee.",
     "The signature is kaspa-ots-chain's: 2,048 bytes of proof and a 32-byte salt, verified by that project's script code, unchanged.",
-    f"This payment is {PAYMENT} bytes, measured offline. The account's script fixes inputs 0 and 1. The controller's own script fixes no input.",
+    f"This payment is {PAYMENT} bytes, measured offline. The account asks for its controller right after it. The controller's script fixes no input.",
 ], step=22)
 figs.append(f)
 

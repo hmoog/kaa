@@ -55,5 +55,5 @@
   <!-- notes -->
   <text x="30" y="518" font-size="13">The witness picks the path, so anybody can pick either. That gives nothing away: C authorizes nothing.</text>
   <text x="30" y="542" font-size="13">Whatever stands in a slot must itself authenticate everything the transaction does.</text>
-  <text x="30" y="566" font-size="13">S and R are outputs of their own. A payment carries the script of S and never the script of R. C is 238 bytes of script.</text>
+  <text x="30" y="566" font-size="13">S and R are outputs of their own. A payment carries the script of S and never the script of R. C is 247 bytes of script.</text>
 </svg>

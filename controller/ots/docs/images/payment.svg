@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 438" width="960" height="438" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">One payment of an account that names the one-time-signature controller</title>
-  <desc id="d">One transaction. Inputs: the account at input 0, the one-time-signature controller that the account names at input 1, with a one-time signature in its witness, and an asset of 100 KAS at input 2. Outputs: the account as it was at output 0, the one-time-signature controller holding the guard of the next key at output 1, a payment of 60 KAS to the payee at output 2, and change of 39.95 KAS at the account's own address at output 3. One signature covers every input and every output. The transaction holds nothing else. It is 9,595 bytes.</desc>
+  <desc id="d">One transaction. Inputs: the account at input 0, the one-time-signature controller that the account names at input 1, with a one-time signature in its witness, and an asset of 100 KAS at input 2. Outputs: the account as it was at output 0, the one-time-signature controller holding the guard of the next key at output 1, a payment of 60 KAS to the payee at output 2, and change of 39.95 KAS at the account's own address at output 3. One signature covers every input and every output. The transaction holds nothing else. It is 9,603 bytes.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -12,7 +12,7 @@
   <text x="500" y="82" font-size="12" font-weight="600" fill="#52606d">OUTPUTS</text>
   <rect x="50" y="96" width="380" height="48" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
   <text x="64" y="116.5" font-size="15" font-weight="600">0  Account</text>
-  <text x="64" y="134.5" font-size="13">names the controller at input 1. Holds no key.</text>
+  <text x="64" y="134.5" font-size="13">names the controller right after it. Holds no key.</text>
   <rect x="50" y="152" width="380" height="48" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
   <text x="64" y="172.5" font-size="15" font-weight="600">1  One-time-signature controller</text>
   <text x="64" y="190.5" font-size="13">verifies the signature over this transaction</text>
@@ -37,5 +37,5 @@
   <!-- notes -->
   <text x="30" y="360" font-size="13">Nobody can add to the transaction or change it after the signature, so nobody else can pay or raise its fee.</text>
   <text x="30" y="382" font-size="13">The signature is kaspa-ots-chain's: 2,048 bytes of proof and a 32-byte salt, verified by that project's script code, unchanged.</text>
-  <text x="30" y="404" font-size="13">This payment is 9,595 bytes, measured offline. The account's script fixes inputs 0 and 1. The controller's own script fixes no input.</text>
+  <text x="30" y="404" font-size="13">This payment is 9,603 bytes, measured offline. The account asks for its controller right after it. The controller's script fixes no input.</text>
 </svg>

@@ -17,11 +17,11 @@ svg.KINDS["rosewhite"] = ("#ffffff", "#c2385a")
 svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
 
 out = pathlib.Path(sys.argv[1])
-RECOVERABLE_BYTES = "238"
-SECOND_REPAIRS_FIRST = "1657"
-THIRD_REPAIRS_BOTH = "2109"
-SIGNED_REPAIR_ONE = "10,381"  # example, step 6: 5 inputs, 5 outputs, 10381 bytes
-SIGNED_REPAIR_TWO = "10,833"  # example, step 7: 6 inputs, 6 outputs, 10833 bytes
+RECOVERABLE_BYTES = "247"
+SECOND_REPAIRS_FIRST = "1673"
+THIRD_REPAIRS_BOTH = "2134"
+SIGNED_REPAIR_ONE = "10,407"  # example, step 6: 5 inputs, 5 outputs, 10407 bytes
+SIGNED_REPAIR_TWO = "10,868"  # example, step 7: 6 inputs, 6 outputs, 10868 bytes
 figs = []
 
 
@@ -132,13 +132,14 @@ figs.append(f)
 
 
 # ---------------------------------------------------------------- 3. chain
-f = Fig("chain", 960, 690, "A chain of recoveries: three levels and two repairs",
+f = Fig("chain", 960, 714, "A chain of recoveries: three levels and two repairs",
         "Left: an account A names the controller C1 of the first level. Each level is a recoverable controller. C1 names "
         "the spend controller S1 and, for recovery, C2. C2 names S2 and C3. C3 names S3 and the placeholder P, which "
         "refuses every transaction. Right: the inputs of two repairs. When the second level repairs the first, the inputs "
         "are the account, C1 on its recovery path, S2, C2 on its spend path and an asset that pays the fee. When the third "
-        "level repairs the second and the first, the inputs are the account, C1 on its recovery path, S3, C2 on its "
-        "recovery path, C3 on its spend path and an asset that pays the fee.")
+        "level repairs the second and the first, the inputs are the account, C1 on its recovery path, C2 on its "
+        "recovery path, S3, C3 on its spend path and an asset that pays the fee. A controller on its spend path returns "
+        "the input right before it as it was, here its spend controller. The account stands right before C1.")
 header(f, 30, 34, "Three levels", "Each level is a recoverable controller.")
 header(f, 470, 34, "Two repairs", "The inputs of each transaction, in the order the tests lay them out.")
 
@@ -183,8 +184,8 @@ end = repair(76, "The second level repairs the first", f"5 inputs, {SECOND_REPAI
 repair(end + 16, "The third level repairs both above it", f"6 inputs, {THIRD_REPAIRS_BOTH} bytes", [
     ("account", "Account A", "comes back as it was"),
     ("controller", "C1, recovery path", "comes back naming a fresh S1"),
-    ("rosewhite", "S3", "opens the spend path of C3"),
     ("controller", "C2, recovery path", "comes back naming a fresh S2"),
+    ("rosewhite", "S3", "opens the spend path of C3"),
     ("controller", "C3, spend path", "comes back as it was"),
     ("asset", "Asset of A", "pays the fee"),
 ])
@@ -192,7 +193,8 @@ repair(end + 16, "The third level repairs both above it", f"6 inputs, {THIRD_REP
 notes(f, 572, [
     "C1's recovery path opens when C2 is among the inputs, on either of C2's paths. So the third level repairs the first too.",
     "Each controller comes back at the output with the index of its input. Its script fixes no input index.",
-    "A controller on its spend path returns input 0 with the script it had, so neither repair moves the account.",
+    "A controller on its spend path returns the input right before it as it was: here its spend controller.",
+    "The account stands right before C1, not before a lower level, so a repair may also move the account.",
     "P refuses every transaction, so nothing repairs the third level.",
     "In tests/chain.rs every spend controller is a fixture that checks nothing. A real one verifies a signature.",
 ])
@@ -205,11 +207,11 @@ f = Fig("repair", 960, 700, "A repair with a key chain at every level",
         "names the controller of key chain 1 for spending and level 2 for recovery. Level 2 names the controller of key "
         "chain 2 and level 3. Level 3 names the controller of key chain 3 and a placeholder, which refuses every "
         "transaction. The controller of each key chain is a one-time-signature controller. Right: the inputs of the two "
-        "repairs that examples/chain.rs runs. When level 2 repairs level 1, the inputs are the account at input 0, level 1 "
-        "on its recovery path at input 1, level 2 on its spend path at input 2, the controller of key chain 2 at input 3, "
+        "repairs that examples/chain.rs runs. When level 2 repairs level 1, the inputs are level 2 on its spend path at "
+        "input 0, the account at input 1, level 1 on its recovery path at input 2, the controller of key chain 2 at input 3, "
         f"which signs every input and every output, and an asset that pays the fee at input 4: 5 inputs, {SIGNED_REPAIR_ONE} "
-        "bytes. When level 3 repairs levels 1 and 2, the inputs are the account at input 0, level 1 on its recovery path at "
-        "input 1, level 2 on its recovery path at input 2, level 3 on its spend path at input 3, the controller of key "
+        "bytes. When level 3 repairs levels 1 and 2, the inputs are level 3 on its spend path at input 0, the account at "
+        "input 1, level 1 on its recovery path at input 2, level 2 on its recovery path at input 3, the controller of key "
         f"chain 3 at input 4, which signs, and an asset that pays the fee at input 5: 6 inputs, {SIGNED_REPAIR_TWO} bytes. "
         "In both, the account and the level on its spend path come back as they were, each level on its recovery path "
         "comes back naming a fresh key chain, and only the last input but one checks a signature.")
@@ -248,17 +250,17 @@ def signed_repair(y, title, size, rows):
 
 
 end = signed_repair(76, "Level 2 repairs level 1", f"5 inputs, {SIGNED_REPAIR_ONE} bytes", [
+    ("controller", "Level 2, spend path", "comes back as it was"),
     ("account", "Account A", "comes back as it was"),
     ("controller", "Level 1, recovery path", "names a fresh key chain"),
-    ("controller", "Level 2, spend path", "comes back as it was"),
     ("rosewhite", "Controller of key chain 2", "signs the transaction"),
     ("asset", "Asset of A", "pays the fee"),
 ])
 signed_repair(end + 16, "Level 3 repairs levels 1 and 2", f"6 inputs, {SIGNED_REPAIR_TWO} bytes", [
+    ("controller", "Level 3, spend path", "comes back as it was"),
     ("account", "Account A", "comes back as it was"),
     ("controller", "Level 1, recovery path", "names a fresh key chain"),
     ("controller", "Level 2, recovery path", "names a fresh key chain"),
-    ("controller", "Level 3, spend path", "comes back as it was"),
     ("rosewhite", "Controller of key chain 3", "signs the transaction"),
     ("asset", "Asset of A", "pays the fee"),
 ])
@@ -267,7 +269,7 @@ notes(f, 572, [
     "One signature covers each whole transaction. Only the last input but one checks a signature: a level holds no key.",
     "Key chain 2 signs nothing in the second repair. A level is repaired by the level below it, whatever became of its own key chain.",
     "The placeholder refuses every transaction, so nothing repairs level 3.",
-    "Whoever holds key chain 2 or 3 holds the account: a repair may also pay out what the account holds.",
+    "Whoever holds key chain 2 or 3 holds the account: a repair may also pay out what it holds and move it.",
     "The sizes are those of steps 6 and 7 of the example: local execution in the script engine, not acceptance by a node.",
 ])
 figs.append(f)
