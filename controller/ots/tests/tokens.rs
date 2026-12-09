@@ -29,7 +29,6 @@ use kaa_account::vm::Measurement;
 use kaa_controller_ots::{
     Account, Coin, OtsController, OtsKit, Output, Spend,
     kcc20::{self, TokenCoin, TokenState, Transfer},
-    message::MessageError,
     wallet::Wallet,
 };
 use kaspa_addresses::{Prefix, Version};
@@ -219,9 +218,9 @@ fn one_signature_moves_kas_and_tokens() {
     // The account, its controller, the asset and the token. The two
     // successors, the payee, the change and the two token outputs, which
     // the token input admits to its lineage. The signature covers every
-    // one of them.
+    // one of them through the engine's signing hash of the transaction.
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 6));
-    let covered = plan.effects(&kit).unwrap();
+    let covered = plan.unsigned(&kit).unwrap();
     assert_eq!((covered.inputs.len(), covered.outputs.len()), (4, 6));
     for index in [FIRST_FREE + 2, FIRST_FREE + 3] {
         assert_eq!(tx.outputs[index].covenant, Some(CovenantBinding::new(TOKEN as u16, scene.minter.token_id)));
@@ -510,12 +509,12 @@ fn where_the_tokens_go_is_signed() {
 }
 
 #[test]
-fn which_token_input_admits_the_outputs_is_the_tokens_rule() {
-    // A signature covers the covenant ID of every output. It does not cover
-    // which input of that covenant admits the output: the script language
-    // cannot read that. For a token it makes no difference. The token's
-    // rules run in the input that leads a transfer, and that input counts
-    // the outputs it admits itself.
+fn which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule() {
+    // A signature covers the covenant binding of every output: the
+    // engine's signing hash holds the covenant ID and the input that
+    // admits the output. The token's rules run in the input that leads a
+    // transfer, and that input counts the outputs it admits itself. So two
+    // things refuse a binding rewritten to name another token input.
     let kit = token_kit();
     let mut scene = Scene::new(&kit);
     let first = scene.at_address(&kit, 0x74, 300);
@@ -530,8 +529,9 @@ fn which_token_input_admits_the_outputs_is_the_tokens_rule() {
     let mut rebound = tx.clone();
     rebound.outputs[PAID].covenant = Some(CovenantBinding::new(TOKEN as u16 + 1, scene.minter.token_id));
     rebound.finalize();
-    // The controller's message is unchanged, so it passes.
-    run(&rebound, &entries, AT_OTS_CONTROLLER).unwrap();
+    // The controller's signing hash has changed, so it refuses.
+    assert_ne!(sighash(&rebound, &entries, AT_OTS_CONTROLLER), sighash(&tx, &entries, AT_OTS_CONTROLLER));
+    assert!(matches!(run(&rebound, &entries, AT_OTS_CONTROLLER), Err(TxScriptError::VerifyError)));
     // The leader finds no output of its own and refuses.
     assert_rejected(&rebound, &entries, TOKEN);
 }
@@ -957,22 +957,20 @@ fn sized(kit: &OtsKit<'_>, scene: &mut Scene, assets: usize, payees: usize, crea
 }
 
 #[test]
-fn tokens_count_against_the_bounds() {
+fn a_spend_with_tokens_has_no_bound() {
+    // The script reads no input or output by index but its own successor's,
+    // so a spend has no bound on either beyond the mass limits. The
+    // account, its controller, 12 assets and 3 token inputs: 17 inputs.
+    // The two successors, 4 payees and 3 token outputs: 9 outputs.
     let kit = token_kit();
-    let bounds = kit.bounds();
-    assert_eq!((bounds.inputs, bounds.outputs), (16, 8));
-
-    // The largest spend that carries this token's largest transfer: the
-    // account, its controller, 11 assets and 3 token inputs. The two
-    // successors, 3 payees and 3 token outputs.
     let mut scene = Scene::new(&kit);
-    let largest = sized(&kit, &mut scene, 11, 3, 3);
-    let tx = largest.prove(&kit, &signature(&kit, &largest, scene.chain.key(0))).unwrap();
-    let measured = Measurement::take(&tx, &largest.entries()).unwrap();
-    assert_eq!((measured.inputs, measured.outputs), (16, 8));
-    let leader = FIRST_FREE + largest.assets.len();
+    let large = sized(&kit, &mut scene, 12, 4, 3);
+    let tx = large.assemble(&kit, &signature(&kit, &large, scene.chain.key(0))).unwrap();
+    let measured = Measurement::take(&tx, &large.entries()).unwrap();
+    assert_eq!((measured.inputs, measured.outputs), (17, 9));
+    let leader = FIRST_FREE + large.assets.len();
     println!(
-        "11 assets and 3 token inputs to 3 payees and 3 token outputs: {} tx bytes, controller {} script units, token leader {}, the inputs that follow it {} and {}, relay floor {} sompi",
+        "12 assets and 3 token inputs to 4 payees and 3 token outputs: {} tx bytes, controller {} script units, token leader {}, the inputs that follow it {} and {}, relay floor {} sompi",
         measured.estimated_tx_bytes,
         measured.script_units[AT_OTS_CONTROLLER],
         measured.script_units[leader],
@@ -981,39 +979,15 @@ fn tokens_count_against_the_bounds() {
         measured.relay_fee_floor_sompi
     );
 
-    // One asset more makes 17 inputs. The library refuses before a key is
-    // used, and the controller's script refuses what the owner signs by
-    // hand: it counts the inputs of the transaction.
-    let mut scene = Scene::new(&kit);
-    let over = sized(&kit, &mut scene, 12, 3, 3);
-    over.check(&kit).unwrap();
-    assert_eq!(over.effects(&kit).unwrap().commitment(bounds), Err(MessageError::TooManyInputs(17, 16)));
-    assert!(over.message(&kit).is_err());
-    let layout = Raw::honest(&kit, &over);
-    assert_eq!(layout.entries().len(), 17);
-    let tx = layout.owner_signed(&kit, scene.chain.key(0));
-    assert_rejected(&tx, &layout.entries(), AT_OTS_CONTROLLER);
-    // Nor does a signature over the first 16 let the last token ride. The
-    // transaction is over the bound all the same, and the signature does
-    // not cover the input.
+    // A signature over the spend without its last token input does not let
+    // that input ride: the signing hash covers every input.
+    let layout = Raw::honest(&kit, &large);
     let mut short = layout.clone();
     let last = short.extras.pop().unwrap();
     let partial = scene.chain.key(0).sign_v2(&short.message());
     short.extras.push(last);
     assert_rejected(&short.build(&kit, &partial), &short.entries(), AT_OTS_CONTROLLER);
-
-    // One payee more makes 9 outputs.
-    let mut scene = Scene::new(&kit);
-    let over = sized(&kit, &mut scene, 11, 4, 3);
-    over.check(&kit).unwrap();
-    assert_eq!(over.effects(&kit).unwrap().commitment(bounds), Err(MessageError::TooManyOutputs(9, 8)));
-    assert!(over.message(&kit).is_err());
-    let layout = Raw::honest(&kit, &over);
-    assert_eq!(layout.outputs.len(), 9);
-    let tx = layout.owner_signed(&kit, scene.chain.key(0));
-    assert_rejected(&tx, &layout.entries(), AT_OTS_CONTROLLER);
-    // The last output is a token output. A signature over the first eight
-    // does not let it follow, for the same two reasons.
+    // Nor does one without the last token output let it follow.
     let mut short = layout.clone();
     let last = short.outputs.pop().unwrap();
     let partial = scene.chain.key(0).sign_v2(&short.message());

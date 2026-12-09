@@ -326,15 +326,15 @@ fn a_bound_key_refuses_every_other_message() {
     later.lock_time = 1;
     refused(wallet.authorize(&kit, &later), BOUND);
     // The low-level signer applies the same rule, whichever field differs:
-    // the effects, the account or the controller.
+    // the signing hash, the account or the controller.
     let message = plan.message(&kit).unwrap();
-    let mut effects = message;
-    effects.effects[0] ^= 1;
+    let mut hashed = message;
+    hashed.sighash[0] ^= 1;
     let mut account = message;
     account.account_id[0] ^= 1;
     let mut elsewhere = message;
     elsewhere.controller_id[0] ^= 1;
-    for changed in [effects, account, elsewhere] {
+    for changed in [hashed, account, elsewhere] {
         refused(wallet.sign(&changed, b""), BOUND);
     }
     assert_eq!(wallet.sign(&message, b"").unwrap(), first.signature);
@@ -343,7 +343,7 @@ fn a_bound_key_refuses_every_other_message() {
     drop(wallet);
     let mut wallet = Wallet::open(&fixture.path).unwrap();
     refused(wallet.authorize(&kit, &other), BOUND);
-    refused(wallet.sign(&effects, b""), BOUND);
+    refused(wallet.sign(&hashed, b""), BOUND);
     assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, first.signature);
     assert!(wallet.status(Some(signer.state.guard)).unwrap().bound);
 }
@@ -373,10 +373,6 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     let mut theirs = plan.clone();
     theirs.assets.push(deposit(&kit, twin_account.id, 0x7e, 10 * KAS));
     refused(wallet.authorize(&kit, &theirs), "not an unbound asset of this account");
-    // More inputs than the script's loops reach.
-    let mut crowded = plan.clone();
-    crowded.assets = (0..bounds().inputs as u8).map(|tag| deposit(&kit, account.id, 0x90 + tag, KAS)).collect();
-    refused(wallet.authorize(&kit, &crowded), "exceed the script bound");
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
     misdescribed.account.state.controller = [0x55; 32];
@@ -615,7 +611,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     let mut layout = honest.clone();
     layout.next_controller = target.id.as_bytes();
     layout.outputs[AT_ACCOUNT].script_public_key = kit.account_script(&AccountState::naming(target.id)).unwrap();
-    assert_eq!(message, SpendMessage { effects: layout.commitment(), ..stays.message(&kit).unwrap() });
+    assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 
     // The journal signs it, and every script takes it. The account goes.

@@ -6,10 +6,10 @@ mod common;
 
 use common::*;
 use kaa_account::vm::{Measurement, execute};
-use kaa_controller_ots::{Coin, Effects, MessageBytes, MessageError, OtsState, Spend, SpendMessage, verify_ots_controller_genesis};
+use kaa_controller_ots::{Coin, MessageBytes, OtsState, Spend, SpendMessage, message::fee, verify_ots_controller_genesis};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
-    tx::{CovenantBinding, TransactionOutput},
+    tx::{CovenantBinding, Transaction, TransactionOutput},
 };
 use kaspa_ots_chain::ots::verify_v2;
 
@@ -103,10 +103,9 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     assert!(verify_ots_controller_genesis(&twins, &kit, &state).is_err());
 
     // The engine itself accepts an opening of two outputs under one ID,
-    // and the script, which fixes no input, lets one signature spend
-    // both in one transaction: each stands at its own index and comes
-    // back there. Nothing is gained by it. It is why the library opens
-    // and accepts one output only.
+    // and the script fixes no input, so both can stand in one transaction,
+    // each at its own index. It is why the library opens and accepts one
+    // output only.
     let fund = funding(0x23, 7, 2 * RESERVE + FEE);
     let script = kit.ots_controller_script(&state).unwrap();
     let mut created = vec![TransactionOutput::new(RESERVE, script.clone()), TransactionOutput::new(RESERVE, script)];
@@ -123,26 +122,38 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let inputs = [0, 1].map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
     let outputs = [0, 1].map(|index| TransactionOutput::with_covenant(RESERVE, next.clone(), Some(CovenantBinding::new(index, id))));
     let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
-    let message = SpendMessage {
-        controller_id: id.as_bytes(),
-        // Input 0 carries the same ID.
-        account_id: id.as_bytes(),
-        guard: state.guard,
-        previous,
-        effects: Effects::of_transaction(&tx, &entries, kit.bounds()).unwrap().commitment(kit.bounds()).unwrap(),
+    // The owner's key signs the message for input `at` of `tx` as it
+    // stands. Input 0 carries the same ID as the controller.
+    let witness = |tx: &Transaction, at: usize| {
+        let m = sighash(tx, &entries, at);
+        let message =
+            SpendMessage { controller_id: id.as_bytes(), account_id: id.as_bytes(), guard: state.guard, previous, sighash: m };
+        kit.ots_controller_unlock(&state, previous, &chain.key(0).sign_v2(&message.bytes().unwrap()), m).unwrap()
     };
-    let unlock = kit.ots_controller_unlock(&state, previous, &chain.key(0).sign_v2(&message.bytes().unwrap())).unwrap();
+    // One signature does not spend both: the signing hash names the input
+    // it is made for, so input 1 has another `m` than input 0.
+    let first = witness(&tx, 0);
     for input in &mut tx.inputs {
-        input.signature_script = unlock.clone();
+        input.signature_script = first.clone();
     }
+    tx.finalize();
+    run(&tx, &entries, 0).unwrap();
+    assert_rejected(&tx, &entries, 1);
+    // A second message under the same key spends input 1 as well. The
+    // journal never signs one.
+    tx.inputs[1].signature_script = witness(&tx, 1);
     tx.finalize();
     assert_accepted(&tx, &entries);
 
     // Each comes back at its own index and nowhere else: with the two
-    // successors admitted crosswise, both refuse.
+    // successors admitted crosswise, and each input signed for that, both
+    // refuse.
     let mut crossed = tx.clone();
     for (index, output) in crossed.outputs.iter_mut().enumerate() {
         output.covenant = Some(CovenantBinding::new(1 - index as u16, id));
+    }
+    for at in 0..2 {
+        crossed.inputs[at].signature_script = witness(&crossed, at);
     }
     crossed.finalize();
     for index in 0..entries.len() {
@@ -208,15 +219,8 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     let tx = signed(&kit, &plan, chain.key(0));
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
     assert_accepted(&tx, &plan.entries());
-    assert_eq!(plan.effects(&kit).unwrap().fee().unwrap(), 0);
+    assert_eq!(fee(&plan.unsigned(&kit).unwrap(), &plan.entries()).unwrap(), 0);
     assert!(plan.prove(&kit, &signature_of(&kit, &plan, &chain, 0)).is_err());
-
-    // With less there is nothing for the library to sign.
-    let mut less = tx.clone();
-    less.inputs.truncate(1);
-    less.outputs.truncate(1);
-    less.finalize();
-    assert_eq!(Effects::of_transaction(&less, &plan.entries()[..1], kit.bounds()).unwrap_err(), MessageError::Empty);
 }
 
 #[test]
@@ -235,7 +239,9 @@ fn the_message_is_the_bytes_the_protocol_document_gives() {
     assert_eq!(bytes[42..74], account.id.as_bytes());
     assert_eq!(bytes[74..106], chain.head());
     assert_eq!(bytes[106..138], chain.after(0));
-    assert_eq!(bytes[138..], plan.effects(&kit).unwrap().commitment(&bounds()).unwrap());
+    // The last word is the engine's signing hash of the controller's
+    // input, taken before any witness is in the transaction.
+    assert_eq!(bytes[138..], sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS_CONTROLLER));
     // The hand-built form used by the attack tests is the same bytes.
     assert_eq!(Raw::honest(&kit, &plan).message(), bytes);
     // And so is the transaction it describes.
@@ -244,6 +250,32 @@ fn the_message_is_the_bytes_the_protocol_document_gives() {
     let raw = Raw::honest(&kit, &plan);
     let built = raw.build(&kit, &signature);
     assert_accepted(&built, &raw.entries());
+}
+
+#[test]
+fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
+    // The library takes `m` before any witness, compute budget or storage
+    // mass is in the transaction. The engine's signing hash at this
+    // transaction version covers none of the three, so the assembled
+    // transaction has the same hash, and its own input runs against it.
+    let kit = kit();
+    let chain = Chain::new(0x38, 2);
+    let (account, signer) = open_account(&kit, 0x39, chain.head());
+    let asset = deposit(&kit, account.id, 0x3a, 4 * KAS);
+    let plan = spend(&account, &signer, chain.after(0), vec![asset], vec![pay(4 * KAS - FEE)]);
+    let message = plan.message(&kit).unwrap();
+    let unsigned = plan.unsigned(&kit).unwrap();
+    assert!(unsigned.inputs.iter().all(|input| input.signature_script.is_empty()));
+    assert_eq!(unsigned.storage_mass(), 0);
+    let assembled = plan.assemble(&kit, &chain.key(0).sign_v2(&message.bytes().unwrap())).unwrap();
+    assert!(assembled.inputs.iter().all(|input| !input.signature_script.is_empty()));
+    assert!(unsigned.inputs.iter().all(|input| input.compute_commit.compute_budget() == Some(0)));
+    assert_ne!(assembled.inputs[AT_OTS_CONTROLLER].compute_commit.compute_budget(), Some(0));
+    assert_ne!(assembled.storage_mass(), 0);
+    assert_eq!(sighash(&assembled, &plan.entries(), AT_OTS_CONTROLLER), message.sighash);
+    // The budgets it commits are the ones the inputs need: every input
+    // passes under them.
+    execute(&assembled, &plan.entries()).unwrap();
 }
 
 #[test]
@@ -257,8 +289,8 @@ fn a_lock_time_is_signed_and_carried() {
     let without = spend(&plan.account, &plan.signer, plan.previous, plan.assets.clone(), plan.outputs.clone());
     assert_ne!(plan.message(&kit).unwrap(), without.message(&kit).unwrap());
 
-    // The script widens the lock time to the same eight bytes the library
-    // signs. The engine here does not enforce the lock itself.
+    // The engine's signing hash covers the lock time. The engine here does
+    // not enforce the lock itself.
     let tx = signed(&kit, &plan, chain.key(0));
     assert_eq!(tx.lock_time, 1_234_567);
     assert_accepted(&tx, &plan.entries());

@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use kaa_account::{Account, Coin, Output, Step, Word};
 use kaa_controller_ots::{
-    self as ots, Effects, OtsController, OtsKit, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
+    self as ots, OtsController, OtsKit, OtsState, Signature, SigningKey, Spend, SpendMessage, link, message::signing_hash,
     verify_ots_controller_genesis,
 };
 use kaa_controller_recoverable::{Recoverable, RecoverableKit, RecoverableState};
@@ -158,34 +158,30 @@ impl Keys {
     pub fn signed_unrun(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
         let (tx, entries) = self.built_with(kits, plan, &self.signature(kits, plan));
         // The signature is over exactly this transaction.
-        assert_eq!(Effects::of_transaction(&tx, &entries, kits.ots.bounds()).unwrap(), plan.effects(&kits.ots).unwrap());
+        let signed = plan.message(&kits.ots).unwrap().sighash;
+        assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), signed);
         (tx, entries)
     }
 
     /// `plan` built by hand, input for input and output for output what
     /// the signing library would build, with `signature` in the witness
-    /// of this chain's controller whatever it was made for. Nothing is
-    /// run.
+    /// of this chain's controller whatever it was made for. Beside it the
+    /// witness carries this transaction's own signing hash as `m` and the
+    /// helper signature over it. Nothing is run.
     pub fn built_with(&self, kits: &Kits, plan: &Spend, signature: &Signature) -> (Transaction, Vec<UtxoEntry>) {
         assert!(plan.transfers.is_empty() && plan.lock_time == 0, "built by hand without tokens and without a lock time");
         let kit = &kits.ots;
         let next = plan.account_next().unwrap();
         let mut inputs = vec![Extra::account(&kits.rec, &plan.account, next.controller)];
         inputs.extend(plan.path.iter().map(|step| Extra { coin: step.coin.clone(), unlock: step.unlock.clone() }));
-        inputs.push(Extra {
-            coin: plan.signer.coin.clone(),
-            unlock: kit.ots_controller_unlock(&plan.signer.state, plan.previous, signature).unwrap(),
-        });
+        inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
         inputs.extend(plan.assets.iter().map(|asset| Extra::asset(&kits.rec, plan.account.id, asset.clone())));
-        let outputs: Vec<TransactionOutput> = plan
-            .effects(kit)
-            .unwrap()
-            .outputs
-            .iter()
-            .map(|output| TransactionOutput::with_covenant(output.value, output.script.clone(), output.covenant))
-            .collect();
-        let (tx, entries) = raw(&inputs, &outputs);
+        let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
+        let at = plan.signer_index();
+        let m = signing_hash(&tx, &entries, at).unwrap();
+        tx.inputs[at].signature_script = kit.ots_controller_unlock(&plan.signer.state, plan.previous, signature, m).unwrap();
+        tx.finalize();
         (tx, entries)
     }
 
@@ -196,16 +192,17 @@ impl Keys {
     pub fn sign_exactly(&self, kits: &Kits, tx: &mut Transaction, entries: &[UtxoEntry], index: usize) {
         let kit = &kits.ots;
         let previous = self.chain.after(self.used);
+        let m = signing_hash(tx, entries, index).unwrap();
         let message = SpendMessage {
             controller_id: self.signer.id.as_bytes(),
             // Whatever stands at input 0 takes the account's place.
             account_id: entries[0].covenant_id.unwrap_or_default().as_bytes(),
             guard: self.signer.state.guard,
             previous,
-            effects: Effects::of_transaction(tx, entries, kit.bounds()).unwrap().commitment(kit.bounds()).unwrap(),
+            sighash: m,
         };
         let signature = self.key().sign_v2(&message.bytes().unwrap());
-        tx.inputs[index].signature_script = kit.ots_controller_unlock(&self.signer.state, previous, &signature).unwrap();
+        tx.inputs[index].signature_script = kit.ots_controller_unlock(&self.signer.state, previous, &signature, m).unwrap();
         tx.finalize();
     }
 

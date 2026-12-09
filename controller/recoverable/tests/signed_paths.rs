@@ -321,18 +321,19 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
         vec![deposit(&kits.rec, second.id, 0x74, 10 * KAS)],
         vec![paid_out(10 * KAS - FEE)],
     );
-    // The message names the account. Its words before the effects are
-    // otherwise the same. The effects differ too: they name the outpoints
-    // of the account and of its recoverable controller, and the outpoint
-    // of the key chain's controller is the only one the two transactions
-    // share.
+    // The message names the account. Its words before the signing hash
+    // are otherwise the same. The hash differs too: it covers the
+    // outpoints of the account and of its recoverable controller, and the
+    // outpoint of the key chain's controller is the only one the two
+    // transactions share.
     let message = |plan: &Spend| plan.message(&kits.ots).unwrap().bytes().unwrap();
     let (signed, presented) = (message(&plan), message(&other));
     assert_eq!(presented[..42], signed[..42]);
     assert_ne!(presented[42..74], signed[42..74]);
     assert_eq!(presented[74..138], signed[74..138]);
     assert_ne!(presented[138..], signed[138..]);
-    let inputs = |plan: &Spend| plan.effects(&kits.ots).unwrap().inputs;
+    let inputs =
+        |plan: &Spend| plan.unsigned(&kits.ots).unwrap().inputs.iter().map(|input| input.previous_outpoint).collect::<Vec<_>>();
     let (first_inputs, second_inputs) = (inputs(&plan), inputs(&other));
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
     assert_ne!(second_inputs[AT_CONTROLLER], first_inputs[AT_CONTROLLER]);
@@ -361,15 +362,14 @@ fn the_two_libraries_meet_over_the_same_scripts() {
 
     // The recoverable controller's script does not change with what
     // stands in its slots: it is the same without the signing scheme in
-    // the kit, and the same beside a signing script compiled with other
-    // loop bounds, which is another script and so another type.
+    // the kit, and the same beside a signing script compiled from an
+    // edited copy, which is another script and so another type.
     let names = RecoverableState { spend: id, recovery: kaspa_consensus_core::Hash::from_bytes([0xa5; 32]) };
     let script = kits.rec.recoverable_script(&names).unwrap();
     assert_eq!(kit().recoverable_script(&names).unwrap(), script);
-    let wider = kaa_controller_ots::Scripts::compile_with_bounds(
-        kaa_controller_ots::Bounds { inputs: 20, outputs: 10 },
-        tempfile::tempdir().unwrap().path(),
-    )
+    let wider = kaa_controller_ots::Scripts::compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
+        Ok(source.replace("byte[](\"KOA1/spend\")", "byte[](\"KOA1/spend/other\")"))
+    })
     .unwrap();
     assert_ne!(wider.script_bytes().unwrap(), ots_scripts().script_bytes().unwrap());
     assert_eq!(scripts().kit(framework(), &[wider.app()]).unwrap().recoverable_script(&names).unwrap(), script);

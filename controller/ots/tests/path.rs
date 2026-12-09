@@ -37,11 +37,8 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
 use kaa_account::{Step, framework::entry_witness, genesis::verify_singleton_genesis};
-use kaa_controller_ots::{Account, Coin, Effects, OtsController, OtsKit, Spend, SpendMessage, Wallet, kcc20::Transfer};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{CovenantBinding, TransactionOutput},
-};
+use kaa_controller_ots::{Account, Coin, OtsController, OtsKit, Spend, SpendMessage, Wallet, kcc20::Transfer};
+use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
 // The fixture
@@ -213,16 +210,16 @@ fn the_controller_signs_from_behind_two_steps() {
     for index in [1, 2] {
         tx.outputs[index].covenant.as_mut().unwrap().authorizing_input = index as u16;
     }
+    let m = sighash(&tx, &entries, 3);
     let message = SpendMessage {
         controller_id: scene.signer.id.as_bytes(),
         account_id: scene.account.id.as_bytes(),
         guard: scene.signer.state.guard,
         previous: chain.after(0),
-        effects: Effects::of_transaction(&tx, &entries, kit.bounds()).unwrap().commitment(kit.bounds()).unwrap(),
+        sighash: m,
     };
     let signature = chain.key(0).sign_v2(&message.bytes().unwrap());
-    tx.inputs[3].signature_script = kit.ots_controller_unlock(&scene.signer.state, chain.after(0), &signature).unwrap();
-    tx.finalize();
+    put_witness(&kit, &mut tx, 3, &scene.signer.state, chain.after(0), &signature, m);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     for index in 1..entries.len() {
         run(&tx, &entries, index).unwrap();
@@ -413,17 +410,13 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let mut inputs = vec![
         Extra { coin: account.coin.clone(), unlock: kit.account_unlock(&account.state, account.state.controller).unwrap() },
         Extra { coin: astray.coin.clone(), unlock: astray.step().unlock },
-        Extra { coin: signer.coin.clone(), unlock: kit.ots_controller_unlock(&signer.state, previous, &signature).unwrap() },
+        Extra {
+            coin: signer.coin.clone(),
+            unlock: kit.ots_controller_unlock(&signer.state, previous, &signature, message.sighash).unwrap(),
+        },
     ];
     inputs.extend(layout.extras.iter().cloned());
-    let outputs: Vec<TransactionOutput> = plan
-        .effects(&kit)
-        .unwrap()
-        .outputs
-        .iter()
-        .map(|output| TransactionOutput::with_covenant(output.value, output.script.clone(), output.covenant))
-        .collect();
-    let (tx, entries) = raw(&inputs, &outputs, &[], 0);
+    let (tx, entries) = raw(&inputs, &plan.unsigned(&kit).unwrap().outputs, &[], 0);
     assert_eq!(entries, plan.entries());
     assert_rejected(&tx, &entries, 1);
     for index in [0, 2, 3] {

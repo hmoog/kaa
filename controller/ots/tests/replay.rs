@@ -17,7 +17,15 @@ mod common;
 
 use common::*;
 use kaa_controller_ots::{Account, OtsController, OtsState, SpendMessage, message::MessageError};
-use kaspa_consensus_core::{Hash, tx::CovenantBinding};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{CovenantBinding, TransactionOutpoint},
+};
+
+/// The outpoints a layout spends, in order.
+fn outpoints(raw: &Raw) -> Vec<TransactionOutpoint> {
+    raw.unsigned().inputs.iter().map(|input| input.previous_outpoint).collect()
+}
 
 #[test]
 fn a_signature_is_useless_after_the_guard_moves() {
@@ -88,15 +96,15 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
 
     // A fabricated twin: the same outpoints, values, guard and scripts
     // under another controller ID. The controller ID reaches the signature
-    // twice: as a field of the message, and inside the effects as the
-    // covenant ID of output 1.
+    // twice: as a field of the message, and inside the engine's signing
+    // hash as the covenant ID of output 1.
     let twin_id = Hash::from_bytes([0x44; 32]);
     let mut twin = raw.clone();
     twin.signer = OtsController { id: twin_id, ..raw.signer.clone() };
     twin.signer.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_OTS_CONTROLLER].covenant = Some(CovenantBinding::new(AT_OTS_CONTROLLER as u16, twin_id));
-    assert_eq!(twin.effects().inputs, raw.effects().inputs);
-    assert_ne!(twin.effects(), raw.effects());
+    assert_eq!(outpoints(&twin), outpoints(&raw));
+    assert_ne!(twin.sighash(), raw.sighash());
     assert_ne!(twin.message()[10..42], raw.message()[10..42]);
     assert_eq!(twin.message()[42..138], raw.message()[42..138]);
 
@@ -132,15 +140,15 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     // same size.
     let other = spend(&second, &signer, chain.after(0), vec![deposit(&kit, second.id, 0x74, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
     let replay = Raw::honest(&kit, &other);
-    // The message names the account. Its words before the effects are
-    // otherwise the same. The effects differ too: they name the outpoint
-    // of the account, and the controller's outpoint is the only one the
-    // two transactions share.
+    // The message names the account. Its words before the signing hash are
+    // otherwise the same. The hash differs too: it covers the outpoint of
+    // the account, and the controller's outpoint is the only one the two
+    // transactions share.
     assert_eq!(replay.message()[..42], raw.message()[..42]);
     assert_ne!(replay.message()[42..74], raw.message()[42..74]);
     assert_eq!(replay.message()[74..138], raw.message()[74..138]);
     assert_ne!(replay.message()[138..], raw.message()[138..]);
-    let (first_inputs, second_inputs) = (raw.effects().inputs, replay.effects().inputs);
+    let (first_inputs, second_inputs) = (outpoints(&raw), outpoints(&replay));
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
     assert_eq!(second_inputs[AT_OTS_CONTROLLER], first_inputs[AT_OTS_CONTROLLER]);
     let tx = replay.build(&kit, &signature);
@@ -166,7 +174,8 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     // A fabricated twin: the same outpoints, values, controller, guard
     // and output scripts under a different account ID. The account ID
     // reaches the signature twice: as a field of the message, and inside
-    // the effects as the covenant ID of the account's successor.
+    // the engine's signing hash as the covenant ID of the account's
+    // successor.
     let twin_id = Hash::from_bytes([0x33; 32]);
     let mut twin = raw.clone();
     twin.account = Account { id: twin_id, ..raw.account.clone() };
@@ -175,8 +184,8 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let mut twin_asset = asset;
     twin_asset.utxo.script_public_key = kit.asset_script(twin_id).unwrap();
     twin.extras = vec![Extra::asset(&kit, twin_id, twin_asset)];
-    assert_ne!(twin.effects(), raw.effects());
-    assert_eq!(twin.effects().inputs, raw.effects().inputs);
+    assert_ne!(twin.sighash(), raw.sighash());
+    assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.message(), raw.message());
 
     assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS_CONTROLLER);

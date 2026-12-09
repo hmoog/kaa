@@ -10,15 +10,15 @@ use std::{fs, path::Path};
 
 use common::*;
 use kaa_controller_ots::{
-    Bounds, Scripts,
-    message::{EFFECTS_TAG, INPUTS_TAG, OUTPUTS_TAG, SPEND_TAG},
+    Scripts,
+    message::{HELPER_PUBLIC_KEY, HELPER_SECRET, SPEND_TAG},
     scripts::{OTS_CONTROLLER, SOURCES},
 };
+use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
+use kaspa_txscript::{opcodes::codes, parse_script};
 
-/// The compiled script in bytes, with its state left blank. The loops of
-/// `contracts/effects.ag` are unrolled, so the size changes with the
-/// bounds.
-const SCRIPT_BYTES: usize = 7604;
+/// The compiled script in bytes, with its state left blank.
+const SCRIPT_BYTES: usize = 6577;
 
 /// BLAKE3 of `kaspa-ots-chain/contracts/ots.ag` at commit 1ceab42: the
 /// verifier this script imports.
@@ -75,59 +75,50 @@ fn the_app_holds_one_actor_with_one_entry() {
     let source = read("ots_controller.ag");
     assert_eq!(source.matches("\n    entry ").count(), 1);
     assert_eq!(
-        source.matches("\n    entry authorize(byte[32] previous, byte[32] salt, byte[] proof) emits next: OtsController {").count(),
+        source
+            .matches(
+                "\n    entry authorize(byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: OtsController {"
+            )
+            .count(),
         1
     );
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(source.matches("    actor OtsController;").count(), 1);
-    // `effects.ag` is a function the script imports, no app.
-    let effects = read("effects.ag");
-    for declaration in ["\n    entry ", "\nactor ", "\napp "] {
-        assert_eq!(effects.matches(declaration).count(), 0);
-    }
 
-    // The entry authenticates the effects: it verifies a digest of a
-    // message that holds what checked_effects() returns.
-    assert_eq!(source.matches("byte[32] effects = checked_effects(zero);").count(), 1);
-    assert_eq!(
-        source.matches("byte[] message = byte[](byte[](\"KOA1/spend\") + id + account + guard + previous + effects);").count(),
-        1
-    );
+    // The entry checks the helper signature against the engine's signing
+    // hash and against `m`, and verifies a digest of a message that holds
+    // `m`.
+    assert_eq!(source.matches("require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));").count(), 1);
+    assert_eq!(source.matches("require(checkMsgSig(datasig(helper), m, helper_key));").count(), 1);
+    assert_eq!(source.matches("byte[] message = byte[](byte[](\"KOA1/spend\") + id + account + guard + previous + m);").count(), 1);
     assert_eq!(source.matches("byte[32] digest = blake3(byte[](byte[](\"KOC2/msg\") + salt + message));").count(), 1);
     assert_eq!(source.matches("byte[32] pk = recover_key(digest, proof);").count(), 1);
     assert_eq!(source.matches("OtsState updated = { guard: previous };").count(), 1);
 }
 
 #[test]
-fn the_bounds_in_the_contract_are_the_shipped_bounds() {
-    let effects = read("effects.ag");
-    let shipped = Bounds::SHIPPED;
-    for (name, value) in [("MAX_INPUTS", shipped.inputs), ("MAX_OUTPUTS", shipped.outputs)] {
-        assert_eq!(effects.matches(&format!("const int {name} = {value};")).count(), 1, "{name}");
-        assert_eq!(effects.matches(&format!("const int {name} = ")).count(), 1, "{name} is declared once");
-        // The script refuses a transaction over the bound.
-        let list = name.trim_start_matches("MAX_").to_lowercase();
-        assert_eq!(effects.matches(&format!("require(tx.{list}.length <= {name});")).count(), 1, "{name}");
-    }
-    // These two are every bound there is.
-    assert_eq!(effects.matches("const int ").count(), 2);
-    for name in SOURCES {
-        assert_eq!(read(name).matches("const int ").count(), if name == "effects.ag" { 2 } else { 0 }, "{name}");
-    }
-    assert_eq!(scripts().bounds, shipped);
-    assert_eq!(kit().bounds(), &shipped);
+fn the_script_has_no_bound_and_holds_the_public_helper_key() {
+    let source = read("ots_controller.ag");
+    // No loop and no bound: the script reads no input or output by index
+    // but its own successor's.
+    assert_eq!(source.matches("for (").count(), 0);
+    assert_eq!(source.matches("const ").count(), 0);
+    assert_eq!(source.matches("tx.inputs").count(), 0);
+    assert_eq!(source.matches("tx.outputs").count(), 0);
 
-    // Each domain tag is spelled once in the contracts, where the Rust
-    // side expects it.
-    for (file, tag) in
-        [("effects.ag", INPUTS_TAG), ("effects.ag", OUTPUTS_TAG), ("effects.ag", EFFECTS_TAG), ("ots_controller.ag", SPEND_TAG)]
-    {
-        let spelled = format!("byte[](\"{}\")", std::str::from_utf8(tag).unwrap());
-        for name in SOURCES {
-            assert_eq!(read(name).matches(&spelled).count(), usize::from(name == file), "{spelled} in {name}");
-        }
-    }
+    // The helper key is spelled once, and it is the public key of the
+    // private key 1, which the library signs with.
+    let key = format!("pubkey(byte[32](0x{}))", hex::encode(HELPER_PUBLIC_KEY));
+    assert_eq!(source.matches(&key).count(), 1);
+    assert_eq!(source.matches("helper_key").count(), 3);
+    assert_eq!(x_only(&HELPER_SECRET), HELPER_PUBLIC_KEY);
+    assert_eq!(HELPER_SECRET[..31], [0; 31]);
+    assert_eq!(HELPER_SECRET[31], 1);
+
+    // The message tag is spelled once, where the Rust side expects it.
+    let spelled = format!("byte[](\"{}\")", std::str::from_utf8(SPEND_TAG).unwrap());
+    assert_eq!(source.matches(&spelled).count(), 1);
 
     // Every source the build copies exists, and every source is copied.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
@@ -147,12 +138,7 @@ fn the_verifier_is_upstreams_file_imported_and_not_copied() {
     // under `upstream/`.
     let source = read("ots_controller.ag");
     assert_eq!(source.matches("import \"../../../upstream/kaspa-ots-chain/contracts/ots.ag\";").count(), 1);
-    assert_eq!(source.matches("\nimport ").count(), 2);
-    assert_eq!(source.matches("import \"./effects.ag\";").count(), 1);
-    // The other source imports nothing.
-    for name in SOURCES {
-        assert_eq!(read(name).matches("import ").count(), if name == "ots_controller.ag" { 2 } else { 0 }, "{name}");
-    }
+    assert_eq!(source.matches("import ").count(), 1);
 
     // Nothing in this package defines it.
     for name in SOURCES {
@@ -174,4 +160,39 @@ fn the_verifier_is_upstreams_file_imported_and_not_copied() {
 fn the_script_size_is_the_recorded_one() {
     assert_eq!(scripts().script_bytes().unwrap(), SCRIPT_BYTES);
     assert_eq!(scripts().ots.sil_abi.contracts["OtsController"].compiled.bytecode.len(), SCRIPT_BYTES);
+}
+
+/// The opcodes of the compiled script, by value, with their text.
+fn opcodes() -> Vec<(u8, String)> {
+    let bytecode = &scripts().ots.sil_abi.contracts["OtsController"].compiled.bytecode;
+    parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
+        .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
+        .collect()
+}
+
+#[test]
+fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
+    let ops = opcodes();
+    for (code, pushed) in [(codes::OpCheckSig, "OpData1 0x01 OpCat OpOver"), (codes::OpCheckSigFromStack, "Op2 OpPick")] {
+        let found: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == code).map(|(at, _)| at).collect();
+        assert_eq!(found.len(), 1, "opcode {code:#04x}");
+        let at = found[0];
+        // What the check is handed, and the `OpVerify` of its `require`.
+        let before: Vec<&str> = ops[at - 4..at].iter().map(|(_, text)| text.as_str()).collect();
+        assert!(before.join(" ").ends_with(pushed), "{before:?}");
+        assert_eq!(ops[at + 1].0, codes::OpVerify);
+    }
+    // The helper key is pushed once.
+    let key = format!("OpData32 0x{}", hex::encode(HELPER_PUBLIC_KEY));
+    assert_eq!(ops.iter().filter(|(_, text)| *text == key).count(), 1);
+    // The length of the helper, the one argument of 64 bytes, is checked
+    // on entry, before either check.
+    let sized: Vec<usize> = ops
+        .windows(3)
+        .enumerate()
+        .filter(|(_, three)| three[0].0 == codes::OpSize && three[1].1 == "OpData1 0x40" && three[2].0 == codes::OpNumEqualVerify)
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(sized.len(), 1);
+    assert!(ops[..sized[0]].iter().all(|(value, _)| *value != codes::OpCheckSig && *value != codes::OpCheckSigFromStack));
 }

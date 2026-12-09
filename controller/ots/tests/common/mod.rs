@@ -10,11 +10,10 @@ use kaa_account::{
     vm::{Budget, commit_storage_mass, execute_input},
 };
 use kaa_controller_ots::{
-    Account, AccountState, Bounds, Coin, Effects, OtsController, OtsKit, OtsState, Output, Scripts, Signature, SigningKey, Spend,
-    SpentInput, Word,
+    Account, AccountState, Coin, OtsController, OtsKit, OtsState, Output, Scripts, Signature, SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
     link,
-    message::versioned_script,
+    message::{helper_signature, signing_hash},
     verify_ots_controller_genesis,
 };
 use kaspa_addresses::{Address, Prefix, Version};
@@ -245,24 +244,6 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput], payload: &[u8], lock
     (tx, entries)
 }
 
-/// Which optional fields a signed message covers. The real contract covers
-/// all of them. `tests/necessity.rs` compiles variants that drop one, and
-/// signs in the matching format.
-#[derive(Clone, Copy)]
-pub struct Format {
-    pub lock_time: bool,
-    pub sequence: bool,
-    pub input_value: bool,
-    /// Whether an output is signed with the covenant ID it carries.
-    pub binding: bool,
-}
-
-impl Default for Format {
-    fn default() -> Self {
-        Self { lock_time: true, sequence: true, input_value: true, binding: true }
-    }
-}
-
 /// A spend with the account and the controller it names as inputs 0 and
 /// 1, described piece by piece, so that a test can change one piece.
 #[derive(Clone)]
@@ -280,7 +261,6 @@ pub struct Raw {
     pub outputs: Vec<TransactionOutput>,
     pub lock_time: u64,
     pub payload: Vec<u8>,
-    pub format: Format,
 }
 
 impl Raw {
@@ -321,7 +301,6 @@ impl Raw {
             outputs,
             lock_time: plan.lock_time,
             payload: vec![],
-            format: Format::default(),
         }
     }
 
@@ -333,81 +312,60 @@ impl Raw {
         self.coins().map(|coin| coin.utxo.clone()).collect()
     }
 
-    /// The effects the controller's script will compute for this
-    /// layout. No validity checks: tests sign shapes an honest wallet
-    /// would refuse.
-    pub fn effects(&self) -> Effects {
-        Effects {
-            lock_time: self.lock_time,
-            inputs: self.coins().map(|coin| SpentInput { outpoint: coin.outpoint, value: coin.utxo.amount, sequence: 0 }).collect(),
-            outputs: self
-                .outputs
-                .iter()
-                .map(|output| Output { value: output.value, script: output.script_public_key.clone(), covenant: output.covenant })
-                .collect(),
-        }
+    /// The transaction of this layout with every witness left empty: what
+    /// the engine's signing hash covers, which leaves witnesses out.
+    pub fn unsigned(&self) -> Transaction {
+        let inputs = self.coins().map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0)).collect();
+        Transaction::new(
+            TX_VERSION_TOCCATA,
+            inputs,
+            self.outputs.clone(),
+            self.lock_time,
+            SUBNETWORK_ID_NATIVE,
+            0,
+            self.payload.clone(),
+        )
     }
 
-    /// The effects commitment in this layout's format, assembled without
-    /// the wallet-side sanity checks.
-    pub fn commitment(&self) -> Word {
-        let effects = self.effects();
-        let mut spent = b"KOA1/in".to_vec();
-        for input in &effects.inputs {
-            spent.extend_from_slice(&input.outpoint.transaction_id.as_bytes());
-            spent.extend_from_slice(&u64::from(input.outpoint.index).to_le_bytes());
-            if self.format.input_value {
-                spent.extend_from_slice(&input.value.to_le_bytes());
-            }
-            if self.format.sequence {
-                spent.extend_from_slice(&input.sequence.to_le_bytes());
-            }
-        }
-        if self.format.input_value && self.format.sequence {
-            assert_eq!(spent, effects.inputs_preimage());
-        }
-        let mut created = b"KOA1/out".to_vec();
-        for output in &effects.outputs {
-            let script = versioned_script(&output.script);
-            created.extend_from_slice(&output.value.to_le_bytes());
-            if self.format.binding {
-                created.extend_from_slice(&output.covenant_id().as_bytes());
-            }
-            created.extend_from_slice(&(script.len() as u64).to_le_bytes());
-            created.extend_from_slice(&script);
-        }
-        if self.format.binding {
-            assert_eq!(created, effects.outputs_preimage());
-        }
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(b"KOA1/fx");
-        if self.format.lock_time {
-            hasher.update(&effects.lock_time.to_le_bytes());
-        }
-        hasher.update(blake3::hash(&spent).as_bytes());
-        hasher.update(blake3::hash(&created).as_bytes());
-        *hasher.finalize().as_bytes()
+    /// The engine's signing hash of the controller's input: the `m` an
+    /// owner signs for this layout.
+    pub fn sighash(&self) -> Word {
+        signing_hash(&self.unsigned(), &self.entries(), AT_OTS_CONTROLLER).unwrap()
     }
 
-    /// The message bytes, assembled without the wallet-side sanity checks.
-    pub fn message(&self) -> Vec<u8> {
+    /// The message bytes with `m`, assembled without the wallet-side
+    /// sanity checks.
+    pub fn message_with(&self, m: Word) -> Vec<u8> {
         let mut bytes = b"KOA1/spend".to_vec();
         bytes.extend_from_slice(&self.signer.id.as_bytes());
         bytes.extend_from_slice(&self.account.id.as_bytes());
         bytes.extend_from_slice(&self.signer.state.guard);
         bytes.extend_from_slice(&self.previous);
-        bytes.extend_from_slice(&self.commitment());
+        bytes.extend_from_slice(&m);
         bytes
     }
 
-    /// Build the transaction with `signature` in the controller's
-    /// witness.
+    /// The message an owner signs for exactly this layout.
+    pub fn message(&self) -> Vec<u8> {
+        self.message_with(self.sighash())
+    }
+
+    /// Build the transaction with `signature` in the controller's witness,
+    /// and with this layout's own `m` and the helper signature over it:
+    /// everything in the witness but the one-time signature fits the
+    /// layout.
     pub fn build(&self, kit: &OtsKit<'_>, signature: &Signature) -> Transaction {
+        let m = self.sighash();
+        self.build_with(kit, signature, m, &helper_signature(&m))
+    }
+
+    /// Build the transaction with this witness for the controller.
+    pub fn build_with(&self, kit: &OtsKit<'_>, signature: &Signature, m: Word, helper: &[u8]) -> Transaction {
         let mut inputs = vec![
             Extra { coin: self.account.coin.clone(), unlock: kit.account_unlock(&self.account.state, self.next_controller).unwrap() },
             Extra {
                 coin: self.signer.coin.clone(),
-                unlock: kit.ots_controller_unlock(&self.signer.state, self.previous, signature).unwrap(),
+                unlock: kit.ots_controller_unlock_with_helper(&self.signer.state, self.previous, signature, m, helper).unwrap(),
             },
         ];
         inputs.extend(self.extras.iter().cloned());
@@ -419,6 +377,28 @@ impl Raw {
     pub fn owner_signed(&self, kit: &OtsKit<'_>, key: SigningKey) -> Transaction {
         self.build(kit, &key.sign_v2(&self.message()))
     }
+}
+
+/// The engine's signing hash of input `index`: the `m` a controller
+/// spent there signs.
+pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
+    signing_hash(tx, entries, index).unwrap()
+}
+
+/// Put into input `at` of `tx` the witness of the controller `signer` with
+/// `signature` over a message with `m`, the helper signature over `m`, and
+/// `previous` for its successor.
+pub fn put_witness(
+    kit: &OtsKit<'_>,
+    tx: &mut Transaction,
+    at: usize,
+    signer: &OtsState,
+    previous: Word,
+    signature: &Signature,
+    m: Word,
+) {
+    tx.inputs[at].signature_script = kit.ots_controller_unlock(signer, previous, signature, m).unwrap();
+    tx.finalize();
 }
 
 /// Sign input `index`, which spends [`ordinary_script`], over the whole transaction.
@@ -470,6 +450,17 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     }
 }
 
+/// Assert that input `index` is rejected by its own script and that every
+/// other input passes.
+pub fn assert_rejected_only_at(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
+    assert_rejected(tx, entries, index);
+    for other in (0..entries.len()).filter(|other| *other != index) {
+        if let Err(error) = run(tx, entries, other) {
+            panic!("input {other} failed as well: {error}");
+        }
+    }
+}
+
 /// Assert that the engine refuses the transaction before any script
 /// runs, because an output is bound to a covenant that no input of the
 /// transaction carries on. Every input fails then, whatever its script.
@@ -493,11 +484,6 @@ pub fn assert_accepted(tx: &Transaction, entries: &[UtxoEntry]) {
 /// own script, and return the index of the first that is.
 pub fn assert_refused(tx: &Transaction, entries: &[UtxoEntry]) -> usize {
     (0..entries.len()).find(|index| run(tx, entries, *index).is_err()).expect("every input unexpectedly passed")
-}
-
-/// The shipped loop bounds.
-pub fn bounds() -> Bounds {
-    Bounds::SHIPPED
 }
 
 // ---------------------------------------------------------------------------
