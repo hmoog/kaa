@@ -150,6 +150,65 @@ into an account: [`verify_singleton_genesis`](../src/genesis.rs) with
 the type's script. Nothing on chain checks it. An account cannot see what
 an ID leads to.
 
+### 4. Its tags, its signatures and its keys are its own
+
+[Sigschemes and policies](#controllers-sigschemes-and-policies) of
+several packages meet in one transaction, and their wallets sit side by
+side. Three rules keep what one package hashes, signs or derives from
+serving another package, or another controller.
+
+**(a) A tagged hash is made and read only through its package's
+function.** Each hash a package tags has a tag of its own: a private
+one-byte constant, distinct from every other tag of the package.
+Packages number their tags for themselves, so one byte can stand for
+two hashes in two packages. Each tagged hash has exactly one function in
+the package's Rust API and, if a script computes it, one Argent function
+in an importable file of the package. The script calls that function,
+and nothing outside the two functions spells the tag. A format that
+changes gets a new byte, and a byte that is retired is never used
+again. Whoever encodes data of their own by hand uses tags of their own
+and keeps them apart from the package's.
+
+In kaa-sigscheme-ots,
+`every_tag_is_one_private_byte_of_its_own_spelled_in_one_function`
+reads the sources: six tags, each declared once as a private byte and
+spelled once, in its function, no two the same, and the three that the
+script computes spelled once in `contracts/ots.ag`, in the function of
+the same hash. `the_rust_and_the_argent_function_of_each_tagged_hash_give_the_same_bytes`
+runs each of the three Argent functions in the script engine against the
+bytes of the Rust function. In kaa-sigscheme-schnorr-masked,
+`the_tag_is_one_private_byte_spelled_in_one_function` and
+`the_script_makes_the_commitment_the_library_makes` do the same for its
+one tag.
+
+**(b) Every signed message binds the signer.** A signature for one
+controller must not open another, also not one of the same type that
+holds the same key. The message binds the controller that verifies it,
+by holding that controller's own covenant ID, or because it is the
+engine's signing hash of the controller's own input, which covers the
+outpoint the controller is spent from. This is rule 1's demand that the
+message name the controller. A policy checks no signature, so the rule
+falls to the sigscheme it names. A signature for one controller does
+not open a second that holds the same key, in each sigscheme of the
+workspace:
+`a_signature_cannot_be_used_on_another_controller_with_the_same_guard`
+and `the_controller_id_alone_separates_otherwise_identical_transactions`
+in kaa-sigscheme-ots,
+`the_same_signature_does_not_serve_another_controller_with_the_same_key`
+in kaa-sigscheme-schnorr, and
+`a_second_controller_with_the_same_key_does_not_take_the_signature` in
+kaa-sigscheme-schnorr-masked.
+
+**(c) Key derivation domains carry the full package name.** A key
+derived from a wallet's secret, off chain, is derived under a readable
+domain that holds the package's full name and the version of its
+format, such as `kaa-sigscheme-ots/v1/wallet/slot`. Then no two packages
+derive the same key from one secret. These domains cost no script byte.
+`each_key_comes_from_the_master_by_slot_under_the_crates_full_name` in
+kaa-sigscheme-ots checks the domain of its keys and that the domain of
+its earlier format gives other keys. The two Schnorr sigschemes hold no
+key and derive none: their keys come from the caller.
+
 ## What a type decides
 
 The framework has no opinion on any of these. A type should have one, and
@@ -164,42 +223,7 @@ say so.
 | **May one controller serve several accounts?** | It works if the signed message names the account. Then one key state serves them all, and a spend of one advances the state for all. A controller they name directly acts for one of them per transaction: each account asks for it right after itself, and it stands at one input (`two_accounts_that_name_one_controller_never_act_in_one_transaction` in kaa-sigscheme-ots). |
 | **How large may a transaction be?** | Script loops are unrolled at compile time. The bounds on inputs and outputs are part of the script and of its size. |
 
-## A controller that delegates
-
-A controller does not have to hold a key. It can do what an account
-does, one level down: name another output and ask for it among the
-inputs.
-
-| Output | Rule |
-| --- | --- |
-| The account | spent only beside its controller |
-| The controller | spent only beside the output it names, or beside one of several it names, each on a path of its own |
-| What it names | verifies whatever it verifies: a signature, or another rule |
-
-A `cov_id` in the controller's state and one line are all it takes:
-
-```
-require(spend.co_spent());
-```
-
-This buys two things. A transaction carries only the scripts it uses: a
-controller with a spend path and a recovery path, each behind an output
-of its own, never reveals the recovery script in an everyday spend. And
-the parts are separate types. The controller knows nothing about
-signatures, and what it names can be replaced without touching the
-account or its address.
-
-It costs one input and one output per level: 398 bytes of every
-transaction for the fixture in
-[`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
-[`tests/router.rs`](../tests/router.rs).
-[`kaa-policy-recoverable`](../../policy-recoverable)
-ships this pattern as a type of its own, with a spend path and a
-recovery path. Its script fixes no input index, so controllers of it
-nest. On its spend path it holds the input right before it, where the
-account that names it stands.
-
-### Controllers: sigschemes and policies
+## Controllers: sigschemes and policies
 
 Names lead from the account to a controller, and from there perhaps to
 another. **Controller** is the word for anything that stands on that
@@ -296,13 +320,48 @@ refuses a layout that breaks it
 Each of these layouts is run in the same tests, and a script refuses it
 too, except where the open test type asks nothing.
 
+## A policy: a controller that names another
+
+A controller does not have to hold a key. A policy does what an account
+does, one level down: it names another output and asks for it among the
+inputs.
+
+| Output | Rule |
+| --- | --- |
+| The account | spent only beside its controller |
+| The policy | spent only beside the output it names, or beside one of several it names, each on a path of its own |
+| What it names | verifies whatever it verifies: a signature, or another rule |
+
+A `cov_id` in the policy's state and one line are all it takes:
+
+```
+require(spend.co_spent());
+```
+
+This buys two things. A transaction carries only the scripts it uses: a
+controller with a spend path and a recovery path, each behind an output
+of its own, never reveals the recovery script in an everyday spend. And
+the parts are separate types. The policy knows nothing about
+signatures, and what it names can be replaced without touching the
+account or its address.
+
+It costs one input and one output per level: 398 bytes of every
+transaction for the fixture in
+[`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
+[`tests/router.rs`](../tests/router.rs).
+[`kaa-policy-recoverable`](../../policy-recoverable)
+ships this pattern as a type of its own, with a spend path and a
+recovery path. Its script fixes no input index, so controllers of it
+nest. On its spend path it holds the input right before it, where the
+account that names it stands.
+
 Three things to get right:
 
-- **Presence is still not authorization.** A delegating controller checks
-  no signature. Rule 1 moves to whatever it pulls in: that output must
-  authenticate everything the transaction does, the delegating
-  controller's own successor included. A controller that pulls in an
-  output which merely exists has authorized nothing.
+- **Presence is still not authorization.** A policy checks no
+  signature. Rule 1 moves to whatever it names: that output must
+  authenticate everything the transaction does, the policy's own
+  successor included. A policy that asks for an output which merely
+  exists has authorized nothing.
 - **Say what each path may change.** A path that leaves the account's
   successor open lets whoever opens that path move the account. The
   fixture holds the input right before it on its spend path, where the
@@ -478,6 +537,9 @@ needs tests of your own:
 - [ ] Every entry authenticates every input and output it does not prove
       harmless, the account's successor and every token output included.
 - [ ] The signed message names the account and the controller.
+- [ ] Every tagged hash has one tag of its own, one byte, spelled only
+      in the one Rust function and the one Argent function that make the
+      hash. Every key derivation domain carries the package's full name.
 - [ ] Every entry returns exactly one successor of the same actor, in an
       app with that one actor.
 - [ ] Wherever the script compares a held ID with the covenant ID of one
@@ -485,7 +547,7 @@ needs tests of your own:
 - [ ] The type says who may move the account, and what happens when keys
       are lost.
 - [ ] The controller's opening is verified before its ID is written into
-      an account. If the controller delegates, so is the opening of
+      an account. If the controller is a policy, so is the opening of
       every output it names, and each of those authenticates the whole
       transaction.
 - [ ] Tamper, replay and necessity tests exist and pass.

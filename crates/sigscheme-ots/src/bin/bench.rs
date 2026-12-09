@@ -473,7 +473,7 @@ fn main() -> Result<()> {
     println!("{}", mass_row("kaspa-ots-chain: vault pays ordinary script, self-paid (measured there)", &UPSTREAM_SELF_PAID));
     let (ours, theirs) = (one_coin.estimated_tx_bytes, UPSTREAM_SELF_PAID.bytes);
     println!(
-        "\nThe payment is {} bytes {} than upstream's ({:+.1}%).",
+        "\nThe payment is {} bytes {} than kaspa-ots-chain's ({:+.1}%).",
         thousands(ours.abs_diff(theirs)),
         if ours >= theirs { "larger" } else { "smaller" },
         100.0 * (ours as f64 / theirs as f64 - 1.0),

@@ -20,8 +20,8 @@ out = pathlib.Path(sys.argv[1])
 RECOVERABLE_BYTES = "247"
 SECOND_REPAIRS_FIRST = "1673"
 THIRD_REPAIRS_BOTH = "2134"
-SIGNED_REPAIR_ONE = "10,407"  # example, step 6: 5 inputs, 5 outputs, 10407 bytes
-SIGNED_REPAIR_TWO = "10,868"  # example, step 7: 6 inputs, 6 outputs, 10868 bytes
+SIGNED_REPAIR_ONE = "10,388"  # example, step 6: 5 inputs, 5 outputs, 10388 bytes
+SIGNED_REPAIR_TWO = "10,849"  # example, step 7: 6 inputs, 6 outputs, 10849 bytes
 figs = []
 
 

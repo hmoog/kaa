@@ -6,15 +6,19 @@ own with one actor.
 
 | File | Actor | Entry | Compiled | What it is |
 | --- | --- | --- | ---: | --- |
-| [`sigscheme.ag`](sigscheme.ag) | `SigScheme` | `authorize(key, signature, next_commitment)` | 191 bytes | The masked Schnorr sigscheme. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
+| [`sigscheme.ag`](sigscheme.ag) | `SigScheme` | `authorize(key, signature, next_commitment)` | 174 bytes | The masked Schnorr sigscheme. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
+| [`commitment.ag`](commitment.ag) | none | none | in `sigscheme.ag` | One function, `key_commitment`: the commitment to a key under this package's one-byte tag. `sigscheme.ag` imports it. |
 
-The app is `KaaSigschemeSchnorrMasked`. The file imports nothing. Its
-state is one field, `commitment`, 32 bytes. Its entry checks, in this
-order:
+The app is `KaaSigschemeSchnorrMasked`. The file imports
+`commitment.ag` and nothing else. Its state is one field, `commitment`,
+32 bytes. Its entry checks, in this order:
 
-1. The key given is the one the commitment was made of: BLAKE3 over the
-   tag `KAA1/masked-schnorr/key` and the 32-byte key equals the
-   commitment.
+1. The key given is the one the commitment was made of:
+   `key_commitment` of the key, BLAKE3 over the byte 0x01 and the 32
+   bytes, equals the commitment. The tag is spelled there and in the
+   library's `commitment` only
+   (`the_tag_is_one_private_byte_spelled_in_one_function` in
+   [`tests/generated.rs`](../tests/generated.rs)).
 2. The signature is by that key over the engine's signing hash of this
    input. The script appends the hash type byte 0x01, "all", to the 64
    bytes of the witness and hands the result to `OpCheckSig`.

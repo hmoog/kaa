@@ -1,6 +1,6 @@
 # Tests
 
-44 tests in seven files. Every transaction in them runs in Rusty Kaspa's
+45 tests in seven files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key is a public test value derived from a
 fixed byte, every signature is deterministic, and every coin is
@@ -24,10 +24,10 @@ and the assertions that say which inputs refuse.
 
 | File | Tests | What it shows |
 | --- | ---: | --- |
-| [`spend.rs`](spend.rs) | 15 | Opening, paying, and what a spend reveals and installs. |
+| [`spend.rs`](spend.rs) | 16 | Opening, paying, and what a spend reveals and installs. |
 | [`adversarial.rs`](adversarial.rs) | 12 | A payment the owner's key signed, bent or with its signature used elsewhere. |
 | [`necessity.rs`](necessity.rs) | 6 | Each `require` of the contract removed in a compiled copy. |
-| [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript, the size, the opcodes and the tag. Runs no transaction. |
+| [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript, the size, the opcodes, the sources and the tag. Runs no transaction. |
 | [`measure.rs`](measure.rs) | 1 | The benchmark's reference payment. |
 | [`composition.rs`](composition.rs) | 3 | The controller behind a recoverable policy of kaa-policy-recoverable, a dev-dependency, and a repair through a lower level. |
 | [`tokens.rs`](tokens.rs) | 1 | KCC-20 tokens of the account moved under one signature. |
@@ -36,7 +36,8 @@ and the assertions that say which inputs refuse.
 
 | Test | Shows |
 | --- | --- |
-| `the_controller_genesis_is_one_output_of_this_script` | An opening is verified against the script with the state it claims, and only as one output of a lineage of its own. The commitment is BLAKE3 over the tag and the x-only key, all 32 bytes. |
+| `the_controller_genesis_is_one_output_of_this_script` | An opening is verified against the script with the state it claims, and only as one output of a lineage of its own. The state holds the library's commitment of the x-only key. |
+| `the_script_makes_the_commitment_the_library_makes` | Four controllers, each holding the library's commitment of another key, are each spent with that key: the script's `key_commitment` gives the library's bytes. |
 | `an_account_that_names_the_controller_is_opened_and_verified` | The account is opened after its controller and names it. The library tells a controller the account names from one it does not. |
 | `an_account_receives_at_its_address_and_pays_by_one_signature` | The library's layout, 3 inputs and 4 outputs. Every input passes under the budget the library commits, the fee reaches the relay floor, and both successors are what they should be. |
 | `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` | What the key signs is taken before the witnesses, the compute budgets and the storage mass are in the transaction, and none of them is in it. |
@@ -97,11 +98,11 @@ lists rule, test and what gets through.
 | Test | Shows |
 | --- | --- |
 | `checked_in_silverscript_is_current` | `contracts/generated/` holds exactly what the compiler writes for the contract. |
-| `the_script_size_is_the_recorded_one` | The compiled script is 191 bytes. |
-| `the_app_holds_one_actor_with_one_entry` | One actor, one entry taking the key, the signature and the next commitment, and every source compiled. |
-| `the_script_reads_no_account_and_no_other_input` | No opcode in the script reads another input, a covenant ID or another output than its successor, and it has no loop. |
-| `the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all` | The lengths 32, 64 and 32 are checked on entry. One `OpCheckSig`, handed the signature with 0x01 appended and the key, followed by `OpVerify`. One tag push and one BLAKE3. |
-| `the_tag_is_this_packages_own` | No source of another package in the workspace spells the tag. |
+| `the_script_size_is_the_recorded_one` | The compiled script is 174 bytes. |
+| `the_app_holds_one_actor_with_one_entry` | One actor, one entry taking the key, the signature and the next commitment, and every source compiled. `sigscheme.ag` imports `commitment.ag` and nothing else, and that file holds one function. |
+| `the_script_reads_no_account_and_no_other_input` | No opcode in the script reads another input, a covenant ID or another output than its successor, and no source has a loop. |
+| `the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all` | The lengths 32, 64 and 32 are checked on entry. One `OpCheckSig`, handed the signature with 0x01 appended and the key, followed by `OpVerify`. One BLAKE3, over the one-byte tag and the key. |
+| `the_tag_is_one_private_byte_spelled_in_one_function` | The tag is a private one-byte constant of `src/signing.rs`, spelled once, in `commitment`. In script the same byte is spelled once, in `key_commitment` of `contracts/commitment.ag`, and `sigscheme.ag` hashes nothing itself. |
 
 ## `measure.rs`
 

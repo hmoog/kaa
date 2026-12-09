@@ -29,11 +29,11 @@ folder: `kaa-account` is `crates/account/`, and `kaa-sigscheme-ots` is
 | Folder | Package | What it is |
 | --- | --- | --- |
 | [`crates/account/`](crates/account/README.md) | `kaa-account` | The framework. Two scripts, the account (153 bytes) and the address (59 bytes), and the library a wallet builds transactions with, including the spend builder the three signing libraries share. An account holds KAS and KCC-20 tokens. The [guide for type authors](crates/account/docs/types.md) says what a controller owes the framework. |
-| [`crates/sigscheme-ots/`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | A sigscheme that verifies hash-based one-time signatures, with the signature scheme of kaspa-ots-chain. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
+| [`crates/sigscheme-ots/`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | A sigscheme that verifies hash-based one-time signatures, with a copy of kaspa-ots-chain's signature scheme under tags of its own. One signature covers the whole transaction. It comes with a signing journal that releases one message per key. |
 | [`crates/sigscheme-schnorr/`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | A sigscheme that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`crates/sigscheme-schnorr-masked/`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | A sigscheme that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
 | [`crates/policy-recoverable/`](crates/policy-recoverable/README.md) | `kaa-policy-recoverable` | A policy. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
-| `upstream/` | none | The three projects this one builds on, as git submodules at pinned commits. Nothing in them is changed. |
+| `upstream/` | none | Argent, the compiler and runtime, and the KCC-20 reference token, as git submodules at pinned commits. Nothing in them is changed. |
 | [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
 The two controllers are examples. Neither is part of the framework, and
@@ -81,15 +81,15 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 345 tests
+cargo test --workspace                                # 348 tests
 cargo run -p kaa-sigscheme-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-sigscheme-ots --bin bench           # the tables of crates/sigscheme-ots/docs/measurements.md
 cargo run -p kaa-policy-recoverable --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 55 tests
-in `crates/account/`, 122 in `crates/sigscheme-ots/`, 82 in
-`crates/policy-recoverable/`, 42 in `crates/sigscheme-schnorr/` and 44 in
+in `crates/account/`, 124 in `crates/sigscheme-ots/`, 82 in
+`crates/policy-recoverable/`, 42 in `crates/sigscheme-schnorr/` and 45 in
 `crates/sigscheme-schnorr-masked/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
@@ -103,7 +103,6 @@ that also rewrites the path dependencies under `upstream/`.
 | Pinned | Version |
 | --- | --- |
 | Argent (compiler and runtime) | submodule `upstream/argent` at commit `427df7f` of `github.com/argent-lang/argent` |
-| kaspa-ots-chain (verifier, signer, link rule) | submodule `upstream/kaspa-ots-chain` at commit `1ceab42` of `github.com/michaelsutton/kaspa-ots-chain`. Its `contracts/ots.ag` has BLAKE3 `d45dfe8a17ce2f9a2f0e6915443a8f03a8d6b082b7a99f822eef728c8fb1f0db`. |
 | KCC-20 reference token (tests, demo and benchmark only) | submodule `upstream/kcc20-reference` at commit `27f8403` of `github.com/argent-lang/kcc20-reference`. Its public-mint program is compiled from source and taken only if it is the published program byte for byte. |
 | `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-txscript-errors` | `=2.1.0` |
 | `kaspa-txscript` | `=2.2.0` |
@@ -113,13 +112,17 @@ that also rewrites the path dependencies under `upstream/`.
 | Rust | 1.94.0 or later, edition 2024 (developed with 1.100.0) |
 
 The versions stand once, in the [workspace manifest](Cargo.toml), and
-one `Cargo.lock` is checked in. Argent and kaspa-ots-chain are path
-dependencies into `upstream/`. kaspa-ots-chain's own manifest looks for
-Argent beside itself, which is why the two cannot be fetched by cargo
-and stand under `upstream/` in that layout.
+one `Cargo.lock` is checked in. Argent is a path dependency into
+`upstream/argent`.
 
-Tests fail if the upstream verifier file is not the one at the pinned
-commit, or if a checked-in generated script is not what the pinned
+The one-time signature is not a dependency. `kaa-sigscheme-ots` holds a
+copy of the signature of kaspa-ots-chain
+(`github.com/michaelsutton/kaspa-ots-chain`, commit `1ceab42`): the
+signer in `src/ots.rs` and the verifier in `contracts/ots.ag`. The
+structure is kept and the tags are the package's own
+([crates/sigscheme-ots/docs/protocol.md](crates/sigscheme-ots/docs/protocol.md#tags)).
+
+Tests fail if a checked-in generated script is not what the pinned
 compiler produces (`tests/generated.rs` in each package).
 
 ## What it costs
@@ -130,13 +133,13 @@ from size alone: see
 
 | Transaction | Bytes |
 | --- | ---: |
-| A payment of one coin, the one-time-signature sigscheme named by the account | 9,603 |
-| The same payment behind one recoverable policy | 9,998 |
+| A payment of one coin, the one-time-signature sigscheme named by the account | 9,584 |
+| The same payment behind one recoverable policy | 9,979 |
 | The same payment from kaspa-ots-chain's vault, for comparison | 9,530 |
 | A payment of one coin, the Schnorr sigscheme named by the account | 1,041 |
-| A payment of one coin, the masked Schnorr sigscheme named by the account | 1,122 |
-| Level 2 repairs level 1 | 10,407 |
-| Level 3 repairs levels 1 and 2 | 10,868 |
+| A payment of one coin, the masked Schnorr sigscheme named by the account | 1,105 |
+| Level 2 repairs level 1 | 10,388 |
+| Level 3 repairs levels 1 and 2 | 10,849 |
 
 The first and the third row are the output of the benchmark. The two
 Schnorr payments are asserted by `what_the_reference_payment_costs` in

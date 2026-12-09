@@ -1,8 +1,8 @@
 # kaa-sigscheme-schnorr-masked
 
 A Schnorr sigscheme for [kaa-account](../account) that holds a
-commitment to its key instead of the key. Its state is BLAKE3 over the
-tag `KAA1/masked-schnorr/key` and a BIP-340 x-only public key. A spend
+commitment to its key instead of the key. Its state is BLAKE3 over a
+one-byte tag of this package's own and a BIP-340 x-only public key. A spend
 reveals the key, carries a BIP-340 signature by it over the engine's
 signing hash of the controller's input, and installs the commitment to
 another key. The script checks the signature with the engine's own
@@ -30,7 +30,7 @@ package ships no policy, and its crate knows none.
 | --- | --- | --- |
 | Coin at the address, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
 | Account | spent only with the controller it names right after it | 153 bytes, kaa-account's |
-| Masked Schnorr sigscheme | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 191 bytes, this package's |
+| Masked Schnorr sigscheme | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 174 bytes, this package's |
 
 ## What the masking protects, and what it does not
 
@@ -100,11 +100,11 @@ controller ([`tests/adversarial.rs`](tests/adversarial.rs),
 [docs/security.md](docs/security.md#what-the-signing-hash-binds)).
 
 The benchmark's reference payment, with reserves of 20 KAS, one coin
-of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,122
-bytes. The controller's witness is 329 of them, and its script runs
-102,035 script units. Compute mass is 3,592, and 139 such payments fit
+of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,105
+bytes. The controller's witness is 312 of them, and its script runs
+101,953 script units. Compute mass is 3,575, and 139 such payments fit
 in an otherwise empty block by mass alone. The same payment with
-kaa-sigscheme-ots's one-time-signature sigscheme is 9,603 bytes.
+kaa-sigscheme-ots's one-time-signature sigscheme is 9,584 bytes.
 [docs/measurements.md](docs/measurements.md) has every number and the
 command that prints it.
 
@@ -173,7 +173,7 @@ and lists the pinned versions.
 From this folder:
 
 ```sh
-cargo test                                  # 44 tests
+cargo test                                  # 45 tests
 cargo test --test measure -- --nocapture    # the numbers of docs/measurements.md
 ```
 
@@ -255,7 +255,7 @@ Not established:
 
 | Folder | What it holds |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The contract and the generated Silverscript. |
+| [`contracts/`](contracts/README.md) | The contract, the file with its one tagged hash that it imports, and the generated Silverscript. |
 | [`src/`](src/README.md) | The Rust crate. |
 | [`tests/`](tests/README.md) | The seven test files. |
 | [`docs/`](docs/README.md) | Protocol, security, measurements, and the figure. |

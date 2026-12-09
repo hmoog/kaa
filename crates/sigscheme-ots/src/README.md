@@ -4,10 +4,10 @@
 talks to a node: callers supply outpoints and UTXO entries they have
 verified on their intended network.
 
-The crate depends on kaa-account, for the framework, on
-kaspa-ots-chain, for the signer and the verifier's source, and on
-Argent, for the compiler and its runtime. It does not
-depend on kaa-policy-recoverable and knows no policy. A policy
+The crate depends on kaa-account, for the framework, and on Argent,
+for the compiler and its runtime. The one-time signature is its own
+copy of kaspa-ots-chain's, in [`ots.rs`](ots.rs). It does not depend on
+kaa-policy-recoverable and knows no policy. A policy
 reaches it as a `kaa_account::Policy`, which the policy's own crate makes.
 
 The assembly of a transaction is not this crate's code any more. It is
@@ -22,7 +22,8 @@ or kept output open to borrowing, and the key chain and its journal.
 
 | Module | What it holds |
 | --- | --- |
-| [`lib.rs`](lib.rs) | The crate's description and its re-exports: this crate's own types, kaa-account's `Account`, `AccountState`, `Beside`, `Coin`, `Controller`, `Kit`, `Output`, `Policy`, `Result`, `SigScheme`, `Word` and its module `kcc20`, and kaspa-ots-chain's `Signature`, `SigningKey` and `link`. |
+| [`lib.rs`](lib.rs) | The crate's description and its re-exports: this crate's own types, kaa-account's `Account`, `AccountState`, `Beside`, `Coin`, `Controller`, `Kit`, `Output`, `Policy`, `Result`, `SigScheme`, `Word` and its module `kcc20`, and from `ots` the `Signature`, `SigningKey` and `link`. |
+| [`ots.rs`](ots.rs) | The one-time signature, copied from kaspa-ots-chain at commit `1ceab42` with this package's tags: `SigningKey` (its `public_key` and `sign`), `Signature`, `verify`, `link`, `spend_digest` and `digits_of`. Every tag of the package is a private one-byte constant here, spelled in the one function that makes its hash. The module comment says what differs from kaspa-ots-chain. |
 | [`scripts.rs`](scripts.rs) | `Scripts` compiles the one script of this package. `Scripts::kit(framework, others)` and `Scripts::kit_holding(framework, others, tokens)` make kaa-account's `Kit` with this script in it, the apps of whatever policies stand in a transaction, and the token programs a wallet moves. `Scripts::apps()` hands the compiled app to a kit that somebody else assembles. `Ots` and `OtsState` describe the output, and `Ots` is a kaa-account `Controller`. From that trait come its script (`Ots::script`), the transaction that opens it (`Ots::genesis`) and the check of that opening (`Ots::verify_genesis`). `Ots::check` says whether an output is the live controller it claims to be, `check_named_by` also whether an account names it, and `successor` reads it back after a transaction it signed at a given input. `check_state` refuses a zero guard. The witness that spends it is `Ots::unlock`, or `Ots::unlock_with_helper` with a helper signature of the caller's. |
 | [`message.rs`](message.rs) | The exact bytes a signature covers: `SpendMessage`, and the `m` it ends in. `helper_signature` signs `m` with the public helper key. `m` itself is computed by kaa-account's `spend::signing_hash`, and a transaction's fee by its `spend::fee`. Must match the contract byte for byte. |
 | [`spend.rs`](spend.rs) | `Spend`, which is `kaa_account::Spend<Ots>`: one transaction of an account that this controller signs, from plan to assembled and executed transaction. It holds the account, the `path` of policies between the account and the controller, whether the spend is a `repair`, the `signer`, the controller the account names afterwards (`next_controller`), what the signer holds afterwards (`next`, an `OtsState` with the next guard), the coins at the address it spends, its outputs, the KCC-20 transfers it makes, the lock time, and further accounts the caller names (`beside`). A spend starts as `account.spend(signer, next)`. The file holds the `SigScheme` impl: the message this controller's key signs, the arguments of its witness, and its own refusals (`check_spend`). kaa-account's `Account::check_input` checks that the index a witness carries points at the account it acts for, for a transaction laid out by hand. |
@@ -37,9 +38,9 @@ or kept output open to borrowing, and the key chain and its journal.
 
 ```
 Spend ──unsigned──▶ Transaction without witnesses ──signing_hash──▶ m
-Spend ──check, m──▶ SpendMessage ──bytes──▶ 170-byte message
+Spend ──check, m──▶ SpendMessage ──bytes──▶ 160-byte message
                                               │
-                         kaspa-ots-chain's SigningKey::sign_v2
+                         SigningKey::sign (ots.rs)
                                               │
 Spend + Signature ──assemble──▶ Transaction ──prove──▶ executed in the script engine
 ```

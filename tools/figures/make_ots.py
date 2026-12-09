@@ -18,12 +18,12 @@ svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
 out = pathlib.Path(sys.argv[1])
 ACCOUNT = "153"              # bench, "Scripts"
 ADDRESS = "59"               # bench, "Scripts"
-OTS = "6,586"                # bench, "Scripts"
-PAYMENT = "9,603"           # bench, one coin, one payee and change
+OTS = "6,567"                # bench, "Scripts"
+PAYMENT = "9,584"           # bench, one coin, one payee and change
 UP_SCRIPT = "7,073"          # bench, "Scripts": kaspa-ots-chain, measured there
 UP_PAYMENT = "9,530"         # bench, "Compared with kaspa-ots-chain's vault payment"
-DIFFERENCE = "73"           # bench, the sentence under that table
-PERCENT = "+0.8%"           # bench, the same sentence
+DIFFERENCE = "54"           # bench, the sentence under that table
+PERCENT = "+0.6%"           # bench, the same sentence
 # The amounts of the payment the bench measures. It does not print them:
 # src/bin/bench.rs, DEPOSIT, FEE and payment(), 100 - 60 - 0.05 KAS.
 DEPOSITED = "100"
@@ -171,7 +171,7 @@ f.text(50, 300, "bound on either: the mass limits do.", 13, fill=MUTED, limit=38
 
 notes(f, 360, [
     "Nobody can add to the transaction or change it after the signature, so nobody else can pay or raise its fee.",
-    "The signature is kaspa-ots-chain's: 2,048 bytes of proof and a 32-byte salt, verified by that project's script code, unchanged.",
+    "The signature is a copy of kaspa-ots-chain's with one-byte tags of this package's own: 2,048 bytes of proof and a 32-byte salt.",
     f"This payment is {PAYMENT} bytes, measured offline. The account asks for its controller right after it. The controller's script fixes no input.",
 ], step=22)
 figs.append(f)
@@ -259,7 +259,7 @@ for i, line in enumerate(["holds the balance: one coin per payment received", "r
 f.arrow([(432, 248), (498, 248)])
 
 notes(f, 452, [
-    "Same: the signature scheme, its verifier (imported, not copied), the key chain and its link rule.",
+    "Same: the signature scheme, its verifier, the key chain and its link rule, copied here with one-byte tags of this package's own.",
     "Different: what is signed. The vault signs a payment intent and computes the rest. Here one signature covers every input and output.",
     f"Cost: one payment is {PAYMENT} bytes here and {UP_PAYMENT} there, {DIFFERENCE} bytes more ({PERCENT}).",
     "Not here: several payers, and a fee that somebody else pays or raises.",

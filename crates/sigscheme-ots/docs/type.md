@@ -2,7 +2,7 @@
 
 How the script of this package works, where it stands, why its one
 signature covers the whole transaction, and how it compares with
-kaspa-ots-chain, the project it takes its signature from.
+kaspa-ots-chain, the project its signature is copied from.
 
 Read [kaa-account's `docs/types.md`](../../account/docs/types.md)
 first for what a type is and what it owes the framework. Its section
@@ -28,9 +28,9 @@ stands between the two.
 
 | | |
 | --- | --- |
-| Source | [`contracts/sigscheme.ag`](../contracts/sigscheme.ag) |
+| Source | [`contracts/sigscheme.ag`](../contracts/sigscheme.ag), which imports [`contracts/ots.ag`](../contracts/ots.ag) |
 | Actor, state, entry | `SigScheme`, `SigSchemeState`, `authorize` |
-| Compiled script | 6,586 bytes |
+| Compiled script | 6,567 bytes |
 | Place in a transaction | any input, with its successor at the output of the same index. Right after the account when the account names it, input 1 in the library's layout. Behind policies the library puts it at input 1 plus the number of policies. |
 | Rule | spent by one signature of the next one-time key over the whole transaction |
 
@@ -142,8 +142,8 @@ the witness saying so
 in [tests/layouts.rs](../tests/layouts.rs)).
 
 In a payment with one coin the one-time-signature sigscheme's witness
-is 8,810 bytes and its script runs about 379,000 units. The transaction
-has 3 inputs and 4 outputs and is 9,603 bytes
+is 8,791 bytes and its script runs about 379,000 units. The transaction
+has 3 inputs and 4 outputs and is 9,584 bytes
 ([measurements.md](measurements.md)).
 
 `an_account_receives_at_its_address_and_pays_by_one_signature` in
@@ -170,14 +170,16 @@ actor, `SigScheme`, with one entry,
    against `m`. One signature passes both only if `m` is the engine's
    hash. That step is an argument, not reviewed
    ([security.md](security.md#the-binding-step));
-6. forms the 170-byte message, which ends in `m`, and its digest;
-7. recovers the one-time public key from the proof with
-   kaspa-ots-chain's `recover_key`, imported from that project's
-   `contracts/ots.ag`;
-8. checks the key against the guard with kaspa-ots-chain's link rule;
+6. forms the 160-byte message, which ends in `m`, and the digest the
+   key signs, `spend_digest`;
+7. recovers the one-time public key from the proof with `recover_key`;
+8. checks the key against the guard with the link rule, `link`;
 9. returns exactly one successor with the same value, holding
    `previous`.
 
+`spend_digest`, `recover_key` and `link` are functions of
+[`contracts/ots.ag`](../contracts/ots.ag), this package's copy of
+kaspa-ots-chain's verifier with tags of its own.
 [protocol.md](protocol.md) gives every byte.
 [tests/necessity.rs](../tests/necessity.rs) removes the rules one by
 one and records, for each, the transaction that gets through without
@@ -199,7 +201,8 @@ own lineage, and its lineage starts with one output of this script
 
 ![A chain of three guards behind a one-time-signature sigscheme, and what each signature does.](images/chain.svg)
 
-The chain and its rule are kaspa-ots-chain's, unchanged. A guard
+The chain and its rule are kaspa-ots-chain's, with this package's link
+tag. A guard
 commits to one key and to the guard that follows. Spending reveals the
 following guard, proves knowledge of the key by signing with it, and
 installs the following guard. A key therefore opens the controller
@@ -505,13 +508,13 @@ a question in [open-questions.md](open-questions.md).
 ![kaspa-ots-chain's vault beside kaa-account with this controller named by the account: the same signature, and other places for everything else.](images/compared.svg)
 
 The signature scheme, its verifier, the key chain and its link rule are
-upstream's, unchanged. The rest differs, and the two do not offer the
-same.
+kaspa-ots-chain's, copied with tags of this package's own. The rest
+differs, and the two do not offer the same.
 
 | | kaspa-ots-chain (receive vault, KOC2) | kaa-account with this controller, named by the account |
 | --- | --- | --- |
-| Signature scheme and verifier | hash-chain one-time signature, `recover_key` | the same code, imported |
-| Key chain | guard links, last key installs a fresh head | the same rule |
+| Signature scheme and verifier | hash-chain one-time signature, `recover_key` | a copy of the same code, with one-byte tags |
+| Key chain | guard links, last key installs a fresh head | the same rule, with this package's link tag |
 | Where the balance is | in the vault output | in coins at the account's address |
 | Receive address | the deposit inbox, swept into the vault by a second transaction; or a donor spends the vault through its `receive` entry | the account's address; a deposit is final as an ordinary payment |
 | A deposit touches the owner's output | yes: it replaces the vault, so donors race for its outpoint | no |
@@ -524,9 +527,9 @@ same.
 | Change the signature scheme | open another vault and move the funds | one signature of the key chain points the account at another controller, and the account and its address stay. Run here only with controllers of this script. |
 | Tokens | none: the vault holds KAS | KCC-20 tokens under the same account ID, moved by the same signature |
 
-A one-coin payment to an ordinary script is 9,603 bytes here and
-9,530 bytes there, as that project publishes it: 73 bytes more
-(+0.8%). [measurements.md](measurements.md) has the table.
+A one-coin payment to an ordinary script is 9,584 bytes here and
+9,530 bytes there, as that project publishes it: 54 bytes more
+(+0.6%). [measurements.md](measurements.md) has the table.
 
 A form in which somebody else pays the fee answers a real problem: a
 one-time key cannot sign twice, so a transaction that does not confirm

@@ -507,10 +507,10 @@ bytes are the estimated serialized size. The fee is 0.05 KAS each time.
 
 | Transaction | Inputs | Outputs | Bytes | Relay fee floor (sompi) | Script units of each input, in order |
 | --- | ---: | ---: | ---: | ---: | --- |
-| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,603 | 1,920,600 | `[1582, 379301, 192]` |
-| The same payment behind one level | 4 | 5 | 9,998 | 1,999,600 | `[1582, 742, 379215, 192]` |
-| Level 2 repairs level 1 | 5 | 5 | 10,407 | 2,081,400 | `[653, 1597, 2070, 379152, 192]` |
-| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,868 | 2,173,600 | `[653, 1597, 2070, 2070, 379126, 192]` |
+| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,584 | 1,916,800 | `[1582, 379210, 192]` |
+| The same payment behind one level | 4 | 5 | 9,979 | 1,995,800 | `[1582, 742, 379560, 192]` |
+| Level 2 repairs level 1 | 5 | 5 | 10,388 | 2,077,600 | `[653, 1597, 2070, 379217, 192]` |
+| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,849 | 2,169,800 | `[653, 1597, 2070, 2070, 379219, 192]` |
 
 One level adds 395 bytes to a payment: one input and one output, and a
 script that checks no signature. That is the number
@@ -519,9 +519,9 @@ A level runs 742 script units on its spend path at input 1, 653 at
 input 0, where it reads no input before it, and 2070 on its recovery
 path. In the repairs the account stands at input 1 and runs 1597 units,
 against 1582 at input 0. Nearly everything else is the controller that
-signs. Its script is 6,586 bytes, and its script units differ from one
-signature to the next: the test prints 379189 for the payment behind
-one level, and the walkthrough 379215.
+signs. Its script is 6,567 bytes, and its script units differ from one
+signature to the next: the test prints 379315 for the payment behind
+one level, and the walkthrough 379560.
 
 The test asserts the four byte counts. The relay fee floors are those
 of the walkthrough, where the account and every controller hold 20 KAS.
@@ -537,10 +537,10 @@ value, and nothing is submitted anywhere.
 1. **Compile the framework, the recoverable policy and a sigscheme
    that signs.** The account is 153 bytes and the address 59
    (kaa-account), the recoverable policy 247 and the placeholder
-   109 (this package), the one-time-signature sigscheme 6,586
+   109 (this package), the one-time-signature sigscheme 6,567
    (kaa-sigscheme-ots). Neither library depends on the other.
 2. **An account that names a key chain directly.** A payment of 10 KAS
-   has 3 inputs and 4 outputs and is 9,603 bytes: the account, the
+   has 3 inputs and 4 outputs and is 9,584 bytes: the account, the
    controller that signs, and the coin. Nothing stands between the
    account and its key chain. If that journal is lost, so is the
    account.
@@ -550,9 +550,9 @@ value, and nothing is submitted anywhere.
    Level 1 names the key chain the account already has. Nothing of the
    account has moved yet.
 4. **Key chain 1 signs the account over to level 1.** 3 inputs, 3
-   outputs, 9,551 bytes. The account names level 1 now. Its ID stayed,
+   outputs, 9,532 bytes. The account names level 1 now. Its ID stayed,
    and so did its address.
-5. **Pay through level 1.** 4 inputs, 5 outputs, 9,998 bytes: the same
+5. **Pay through level 1.** 4 inputs, 5 outputs, 9,979 bytes: the same
    payment with one more input and output, level 1 on its spend path,
    which checks no signature. That level adds 395 bytes to the payment.
    Key chain 1 cannot take the account back out: its signing library
@@ -560,7 +560,7 @@ value, and nothing is submitted anywhere.
    was used for it.
 6. **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.**
    The spend has to say that it is a repair. Asked for it as a payment,
-   the journal refuses. 5 inputs, 5 outputs, 10,407 bytes: level 2 on
+   the journal refuses. 5 inputs, 5 outputs, 10,388 bytes: level 2 on
    its spend path, the account, level 1 on its recovery path, key chain
    2, the coin. Level 2 holds the input right before it. Level 1 comes
    back changed, so level 2 stands at input 0. Key chain 2 signed all
@@ -568,9 +568,9 @@ value, and nothing is submitted anywhere.
    repair in the script engine before it bound a key. If the lost
    journal turns up and is asked to pay, it runs the payment and
    refuses. The fresh key chain pays 10 KAS from the same account and
-   the same address: 4 inputs, 5 outputs, 9,998 bytes.
+   the same address: 4 inputs, 5 outputs, 9,979 bytes.
 7. **Key chains 1 and 2 are both lost. Level 3 repairs both levels in
-   one transaction.** 6 inputs, 6 outputs, 10,868 bytes: level 3 on its
+   one transaction.** 6 inputs, 6 outputs, 10,849 bytes: level 3 on its
    spend path, the account, levels 1 and 2 on their recovery paths, key
    chain 3, the coin. Level 2 among the inputs is all that level
    1's recovery path asks for, so one signature repairs both.
@@ -707,10 +707,7 @@ them through this crate when they run.
 
 The library depends on Argent and on kaa-account. kaa-sigscheme-ots is
 a dev-dependency: only the tests and the example use it, and the
-library knows no sigscheme that signs. It brings kaspa-ots-chain with
-it, whose verifier its contract imports. Cargo reads the manifest of a
-dev-dependency for every command, so the library alone does not build
-either when the kaspa-ots-chain submodule is missing.
+library knows no sigscheme that signs.
 
 From this folder:
 

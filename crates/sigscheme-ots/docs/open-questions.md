@@ -94,7 +94,7 @@ into indices, the address of each layer and the compression of the FORS
 roots. Extrapolated from the slices, not measured: about 98,400 bytes of
 script (96,800 to 101,500), about 107,600 bytes a transaction, and a
 transient mass of about 430,400, so that two such transactions fit in a
-block. A payment of the one-time-signature sigscheme is 9,603 bytes.
+block. A payment of the one-time-signature sigscheme is 9,584 bytes.
 About 63% of the script would be the chain steps of the WOTS+ layers:
 Kaspa Script has no loop, so every step is spelled out.
 
@@ -246,7 +246,7 @@ chosen once, at the opening. It is not topped up and not drawn on.
 Storage mass penalizes small outputs, and two come back in every
 payment. With small reserves, storage mass and not size sets the relay
 fee floor. For a payment of one coin to one payee with change, the
-floor is 7,796,600 sompi with 1 KAS in each of the two and 1,920,600
+floor is 7,796,600 sompi with 1 KAS in each of the two and 1,916,800
 sompi from 5 KAS up ([measurements.md](measurements.md), "The
 reserve"). Other amounts in the other inputs and outputs change the
 figures.
@@ -415,9 +415,11 @@ of question 6 again. None of this is built.
 ## 14. Review
 
 Neither the script, nor the journal, nor the signature construction
-reused from kaspa-ots-chain, nor the binding step that ties the message
+copied from kaspa-ots-chain, nor the binding step that ties the message
 to the transaction ([security.md](security.md#the-binding-step)) has
-been reviewed by anyone but their authors. No controller that limits what a key chain may do exists that
+been reviewed by anyone but their authors. kaspa-ots-chain's argument
+for its signature was written for its own tags and has not been redone
+for this package's ([security.md](security.md#the-one-time-signature)). No controller that limits what a key chain may do exists that
 could be reviewed.
 
 No claim about post-quantum security is made. Such a claim would need a

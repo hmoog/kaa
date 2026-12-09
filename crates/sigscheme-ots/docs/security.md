@@ -33,11 +33,12 @@ and
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The one-time-signature sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 6,586 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor stands at the output with the same index. |
+| The one-time-signature sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 6,567 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor stands at the output with the same index. |
+| The one-time signature | [src/ots.rs](../src/ots.rs), [contracts/ots.ag](../contracts/ots.ag) | A copy of kaspa-ots-chain's signature at commit `1ceab42`: the signer and its key chain in Rust, the verifier and the tagged hashes the script computes in Argent. The structure is kaspa-ots-chain's, the tags are one byte each of this package's own. See [The one-time signature](#the-one-time-signature). |
 | The signed bytes | [src/message.rs](../src/message.rs) | The message and the helper signature, off chain. `m` is computed with the engine's own function by kaa-account's `spend::signing_hash`. |
 | The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder ([`crates/account/src/spend.rs`](../../account/src/spend.rs)): the message its key signs, the arguments of its witness, and its own refusals. The builder goes from a plan to an assembled and executed transaction: the account, a path of policies (empty when the account names the controller), further accounts the caller names, the controller that signs, coins and tokens. |
 | The signing journal | [src/wallet.rs](../src/wallet.rs) | One local file that binds each one-time key to one message. It signs a checked spend and no bare message. |
-| Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 122 tests in ten files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
+| Tests, demo, benchmark | [tests/](../tests/README.md), `cargo run --bin demo`, `cargo run --bin bench` | 124 tests in eleven files, a walkthrough of nine steps, and the tables of [measurements.md](measurements.md). |
 
 Not implemented: a recovery path, and any limit on what the key chain
 may do. This package ships no policy: the one in
@@ -135,8 +136,8 @@ helper signature by another key, of another length or over the hash
 under another hash type. Each is refused, and the input that refuses is
 the controller.
 
-From `m` on, the signature is upstream's, over a message that holds
-`m`. The engine's signing hash is a BLAKE2b-256 hash keyed with
+From `m` on, the signature is the one-time signature this package
+copied from kaspa-ots-chain, over a message that holds `m`. The engine's signing hash is a BLAKE2b-256 hash keyed with
 `TransactionSigningHash`. That a signature over `m` fixes the
 transaction rests on that hash as well.
 
@@ -521,10 +522,12 @@ transaction bound it.
 | --- | --- |
 | The checked-in Silverscript is what the pinned compiler produces, and nothing else lives beside it. | `checked_in_silverscript_is_current` |
 | The app holds one actor with one entry, `authorize(previous, salt, proof, m, helper)`. | `the_app_holds_one_actor_with_one_entry` |
-| The script has no loop and no bound. It spells the helper key once, and that key is the public key of the private key 1, which the library signs with. The message tag is spelled once. | `the_script_has_no_bound_and_holds_the_public_helper_key` |
+| The script has no loop and no bound. It spells the helper key once, and that key is the public key of the private key 1, which the library signs with. | `the_script_has_no_bound_and_holds_the_public_helper_key` |
 | The compiled script holds one `OpCheckSig`, handed the helper with the type byte 0x01 appended, and one `OpCheckSigFromStack`, each followed by `OpVerify`. The helper key is pushed once. The length of the helper is checked on entry, before either check. | `the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack` |
-| The verifier is imported from the kaspa-ots-chain checkout. No file here defines it, and that file's hash equals a recorded value. | `the_verifier_is_upstreams_file_imported_and_not_copied` |
-| The script has the recorded size: 6,586 bytes. | `the_script_size_is_the_recorded_one` |
+| The verifier is a file of this package, `ots.ag`, which `sigscheme.ag` imports. `sigscheme.ag` defines no function, and `ots.ag` holds nothing but functions. | `the_verifier_is_imported_from_its_own_file` |
+| Every tag of the package is a private one-byte constant of `src/ots.rs`, no two alike, spelled once, in the function that makes its hash. The three hashes the script computes have the same byte, spelled once, in the function of `ots.ag` for that hash, and `sigscheme.ag` hashes nothing itself. | `every_tag_is_one_private_byte_of_its_own_spelled_in_one_function` in [tests/tags.rs](../tests/tags.rs) |
+| The Argent function of each of those three hashes gives the bytes of its Rust function: the digest a key signs, a guard over a successor and over zero, and the public key recovered from a signature. Each refuses other bytes. | `the_rust_and_the_argent_function_of_each_tagged_hash_give_the_same_bytes` in [tests/tags.rs](../tests/tags.rs) |
+| The script has the recorded size: 6,567 bytes. | `the_script_size_is_the_recorded_one` |
 
 ## Each rule is necessary
 
@@ -580,7 +583,7 @@ Rules for which no transaction was found, and what covers for each:
 | The account ID in the message | The signing hash covers the outpoint of the account's input and its successor's covenant ID. Either the field or the hash in the message would do alone. With both gone, a signature for one account pays from another that names the same controller. | `a_signature_is_for_one_account_twice_over` |
 | The guard in the message | The signing hash covers the controller's outpoint and the script it spends, which holds the guard. Only a fabricated twin with the same outpoint and another guard shows what the field would be for. | `the_guard_in_the_message_is_covered_by_the_signing_hash` |
 | The guard the controller holds afterwards, in the message | The successor's script holds it, and the signing hash covers the successor like every output. With the hash out of the message too, whoever sees the signature installs its own chain. | `the_successor_guard_is_covered_by_the_signed_output` |
-| The `KOA1/spend` tag | It separates these bytes from anything else the same key might sign. Nothing here signs anything else. | `the_tag_separates_domains_and_nothing_else` |
+| The spend tag in the digest a key signs | It keeps that digest apart from the other hashes of this package: a guard, the public key, a chain step. Cut out, it lets nothing through that could be built here, and a signature over the digest of one format does not pass the script of the other. | `the_tag_separates_domains_and_nothing_else` |
 
 These are kept on purpose. The four message fields make the message say
 what it authorizes without reference to a transaction, and the hash in
@@ -624,6 +627,71 @@ an account the caller did not name. A transaction without an account is
 therefore not signed through the journal at all
 ([open-questions.md](open-questions.md), question 4).
 
+## The one-time signature
+
+The signature, its verifier, the key chain and its link rule are a copy
+of kaspa-ots-chain's at commit `1ceab42`
+([src/ots.rs](../src/ots.rs), [contracts/ots.ag](../contracts/ots.ag)).
+When the copy was made, with kaspa-ots-chain's tags still in it, it
+reproduced that project's published test vector for the profile it
+calls KOC2 byte for byte, and the compiled script was byte for byte the
+one that imported that project's file. That was checked once, as the
+commit that made the copy records (`8ff2247`). No test here compares
+with kaspa-ots-chain.
+
+What differs is the tags ([protocol.md](protocol.md#tags)). Each string
+tag is a byte of this package's own, and what a key signs carries one
+tag, `SPEND || salt || message`, where kaspa-ots-chain's digest tag and
+this controller's message tag stood. The fields of the message and
+their order are unchanged. Every other hash, the chain steps, the
+parameters (64 chains, chain end 15, digit sum 480, a 32-byte salt and
+a 2,048-byte proof) and the order of each hash's inputs are
+kaspa-ots-chain's.
+
+That project's `docs/cryptography.md` argues that a forgery under one
+honestly generated key, after at most one signature, yields one of
+three things: a distinguisher for keyed BLAKE3 under the seed, a BLAKE3
+collision, or a preimage of a chain step at one of the first fifteen
+depths. The note says it was written and reviewed by AI models, and
+that a human cryptographic review is pending. Its argument was written
+for its own tags. It has not been redone for these, and nobody has
+reviewed it for them. Read against this package's encoding, each step
+uses a property the one-byte tags appear to keep. This is a reading,
+not a proof:
+
+- **Keyed derivation.** The note needs the chain starts and the nonce
+  key, both keyed under the seed, to have different encodings. Here a
+  start hashes `START || index`, two bytes, and the nonce key
+  `NONCE || message`, with another first byte.
+- **The guard and the public key.** The note turns two different
+  openings of one guard, or two different lists of chain ends under one
+  public key, into a collision. That needs only a fixed framing: here
+  `LINK || previous || pk`, 65 bytes, and `KEY ||` 64 chain ends,
+  2,049 bytes.
+- **The digest.** The note turns two different messages with the same
+  digits into a collision, because the tag is fixed and the salt is 32
+  bytes. Both hold for `SPEND || salt || message`.
+- **The chains.** Untagged in kaspa-ots-chain and here.
+
+Not established:
+
+- That the reduction holds for these tags and this message format. It
+  is argued above and not proved.
+- Anything the note leaves open: concrete security levels, many keys
+  attacked at once, and keys derived from one master. The journal
+  derives every seed from one master under
+  `kaa-sigscheme-ots/v1/wallet/slot` ([wallet.md](wallet.md#file-layout)).
+- Separation from the hashes of other packages. Tags are numbered by
+  each package for itself: the masked Schnorr sigscheme also tags with
+  the byte 0x01. Its one tagged hash takes 33 bytes, and none of this
+  package's tagged hashes does. That is an observation about lengths,
+  not a test.
+- Separation from kaspa-ots-chain. The same seed gives another public
+  key here than there. A seed used in both would still sign twice, and
+  only a journal keeps a key to one message.
+
+No claim of post-quantum security is made.
+
 ## Assumptions
 
 - **The framework holds** as documented in kaa-account.
@@ -636,9 +704,11 @@ therefore not signed through the journal at all
   policy and of every output a policy names. Nothing on chain checks what a
   named ID is the ID of. Each check also needs the transaction to have
   been accepted on the intended network, which the caller establishes.
-- **kaspa-ots-chain's signature is unforgeable for a key used once.**
-  The scheme, its parameters and its verifier are used unchanged and
-  were not reviewed here.
+- **The one-time signature is unforgeable for a key used once.** Its
+  structure, parameters and verifier are a copy of kaspa-ots-chain's,
+  with tags of this package's own. Neither was reviewed here, and the
+  argument kaspa-ots-chain gives for its own tags has not been redone
+  for these. See [The one-time signature](#the-one-time-signature).
 - **BLAKE3** is collision and preimage resistant.
 - **The BIP-340 challenge hash and the engine's signing hash are
   collision resistant**, and the pinned script engine computes the
@@ -727,11 +797,11 @@ that print sizes. [measurements.md](measurements.md) has the tables.
 
 | What | Observed | Source |
 | --- | --- | --- |
-| Script | 6,586 bytes. It travels in the witness of every transaction it signs: 8,810 bytes with the proof, the salt, the account's input, `m` and the helper signature. | bench |
-| A payment of one coin to one payee with change | 9,603 bytes, compute mass 14,773, transient mass 38,412. 26 fit in an otherwise empty block, by mass alone. | bench |
-| The one-time-signature sigscheme's script units | 379,168 in that payment, of which the two checks of the helper signature are about 200,000. Between 379,081 and 379,426 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
+| Script | 6,567 bytes. It travels in the witness of every transaction it signs: 8,791 bytes with the proof, the salt, the account's input, `m` and the helper signature. | bench |
+| A payment of one coin to one payee with change | 9,584 bytes, compute mass 14,754, transient mass 38,336. 26 fit in an otherwise empty block, by mass alone. | bench |
+| The one-time-signature sigscheme's script units | 379,168 in that payment, of which the two checks of the helper signature are about 200,000. Between 378,963 and 379,253 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
 | Inputs and outputs per signature | No bound in the script. A spend of 32 inputs and one of 14 outputs pass. The mass limits bound a transaction. | `a_spend_of_more_than_sixteen_inputs_passes`, `a_spend_of_more_than_eight_outputs_passes` |
-| The same payment behind one recoverable policy | 9,998 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs) |
+| The same payment behind one recoverable policy | 9,979 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recoverable/tests/signed_chain.rs) |
 | Small reserves | With 1 KAS in each of the two outputs a payment recreates, storage mass sets a relay fee floor of 7,796,600 sompi, and 6 such payments fill a block. | bench |
 | One transaction at a time | A signature names the outpoints of the account and of the one-time-signature sigscheme. The next payment spends the two outputs this one creates. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` in [tests/replay.rs](../tests/replay.rs) |
 | One key per transaction | A transaction that never confirms has used up its key, and the chain stops. For an account that names this controller directly that is the end of the account. | reasoned, not tested on a node. `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) shows what a stopped chain means |

@@ -15,7 +15,9 @@ nothing. This package ships no policy. The witnesses and rules of the
 recoverable policy and of the placeholder are in
 [kaa-policy-recoverable's `docs/controller.md`](../../policy-recoverable/docs/controller.md).
 
-`||` is concatenation. Tags are ASCII without a terminator.
+`||` is concatenation. A tag of this package is one byte, written as
+its name in capitals: `SPEND` is the byte 0x01. [Tags](#tags) lists
+them.
 
 ## The witness
 
@@ -58,32 +60,32 @@ in the compiled script).
 The witness holds no count of inputs or outputs. It holds one index:
 where the account stands. The signing hash covers as many inputs and
 outputs as the transaction has, and the script reads its own place from
-the input it runs at. With the 6,586-byte script and the account at
-input 0 the witness is 8,810 bytes.
+the input it runs at. With the 6,567-byte script and the account at
+input 0 the witness is 8,791 bytes.
 
 ## The message
 
-170 bytes, fixed length:
+160 bytes, fixed length:
 
 ```
-"KOA1/spend" || controller ID || account ID || guard || previous || m
-     10              32              32          32        32       32
+controller ID || account ID || guard || previous || m
+      32              32          32        32       32
 ```
 
 | Bytes | Field | Source on chain |
 | --- | --- | --- |
-| 0 to 9 | `KOA1/spend` | A constant of the script. |
-| 10 to 41 | controller ID | The covenant ID of the active input: the one-time-signature sigscheme that signs, at whatever input it stands. Nonzero. |
-| 42 to 73 | account ID | The covenant ID of whatever stands at input `account_input`. Nonzero. In a spend of an account that is the account ID. A witness that points at another input than the one the key signed for fails the signature (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [`tests/layouts.rs`](../tests/layouts.rs)). |
-| 74 to 105 | guard | The controller's state. |
-| 106 to 137 | previous | The witness. |
-| 138 to 169 | `m` | The witness, checked against the engine's signing hash of the active input. |
+| 0 to 31 | controller ID | The covenant ID of the active input: the one-time-signature sigscheme that signs, at whatever input it stands. Nonzero. |
+| 32 to 63 | account ID | The covenant ID of whatever stands at input `account_input`. Nonzero. In a spend of an account that is the account ID. A witness that points at another input than the one the key signed for fails the signature (`the_witness_says_where_the_account_stands_and_the_signature_holds_it_there` in [`tests/layouts.rs`](../tests/layouts.rs)). |
+| 64 to 95 | guard | The controller's state. |
+| 96 to 127 | previous | The witness. |
+| 128 to 159 | `m` | The witness, checked against the engine's signing hash of the active input. |
 
-The tag says "spend" whatever the transaction does: the script has one
-entry and one message.
+The message holds no tag. The digest the key signs puts the spend tag in
+front of it ([The signature](#the-signature)). The script has one entry
+and one message.
 
 In the library the message is `SpendMessage`, and its fields for bytes
-10 to 41 and 42 to 73 are called `controller_id` and `account_id`. The
+0 to 31 and 32 to 63 are called `controller_id` and `account_id`. The
 second name fits a spend of an account, which is all that `Spend`
 builds. The script reads the input the witness names and does not know
 what an account is. In `the_account_cannot_be_left_out`
@@ -173,38 +175,50 @@ inputs and outputs the transaction has
 
 ## The signature
 
-The signature is kaspa-ots-chain's KOC2 signature, unchanged:
+The signature is a copy of kaspa-ots-chain's at commit `1ceab42`, the
+profile that project calls KOC2, with this package's tags. Its structure
+is that project's: BLAKE3 with 32-byte outputs, 64 chains of base-16
+digits that end after 15 steps, digits that sum to 480, a 32-byte salt
+and a proof of 64 chain values, 2,048 bytes.
 
 ```
-digest = BLAKE3( "KOC2/msg" || salt || message )
-pk     = recover_key(digest, proof)          kaspa-ots-chain's contracts/ots.ag
+digest = BLAKE3( SPEND || salt || message )                 spend_digest
+pk     = recover_key(digest, proof)
+       = BLAKE3( KEY || end 0 || ... || end 63 )            the public key
+end i  = chain value i hashed 15 - digit i more times      chain_end
 ```
 
-`recover_key` is imported from the kaspa-ots-chain checkout, not copied
-(`the_verifier_is_upstreams_file_imported_and_not_copied` in
-[`tests/generated.rs`](../tests/generated.rs)). It refuses a proof
-that is not 2,048 bytes long (`an_altered_proof_or_salt_is_refused` in
+The digits are the 64 nibbles of the digest, the high nibble of each
+byte first. `recover_key` refuses a proof that is not 2,048 bytes long
+(`an_altered_proof_or_salt_is_refused` in
 [`tests/adversarial.rs`](../tests/adversarial.rs)). Its other rules are
-upstream's and are not restated here. Off chain the same bytes are
-produced by that project's `SigningKey::sign_v2(message)` and checked
-by `verify_v2`.
+kaspa-ots-chain's, which that project's `docs/cryptography.md`
+describes, and are not restated here. `spend_digest`, `recover_key` and `chain_end`
+are functions of [`contracts/ots.ag`](../contracts/ots.ag), which
+`sigscheme.ag` imports. Off chain [`src/ots.rs`](../src/ots.rs) holds
+the signer, `SigningKey::sign`, and `verify`. The signer derives every
+chain start, a nonce key and its salt trials from the key's seed, in
+keyed BLAKE3 under the tags `START`, `NONCE` and `SALT`, as
+kaspa-ots-chain derives them under its own.
 
-The digest domain is upstream's on purpose: it lets both the signer and
-the verifier be used as they are. A message of this controller cannot
-be taken for one of upstream's, because upstream's vault intent starts
-with `"KOC2/pay"` and this one with `"KOA1/spend"`
+What a key signs carries one tag, `SPEND`, in front of the salt. In
+kaspa-ots-chain the digest has a tag of its own, and the message this
+controller signed carried a second one. Cut out, the spend tag lets
+nothing through that could be built here
 (`the_tag_separates_domains_and_nothing_else` in
-[`tests/necessity.rs`](../tests/necessity.rs)). A one-time key must in
-any case be dedicated to one one-time-signature sigscheme. A key fits
-every controller that holds its guard, and only the journal keeps it
-from signing for two
+[`tests/necessity.rs`](../tests/necessity.rs)). It keeps the digest
+apart from the other hashes of this package. The tags differ from
+kaspa-ots-chain's, so the same seed gives another public key here than
+there. A one-time key must in any case be dedicated to one
+one-time-signature sigscheme. A key fits every controller that holds
+its guard, and only the journal keeps it from signing for two
 (`a_signature_cannot_be_used_on_another_controller_with_the_same_guard`
 in [`tests/replay.rs`](../tests/replay.rs)).
 
 ## The guard
 
 ```
-link(a, pk) = BLAKE3( "KOC1/link" || a || pk )        kaspa-ots-chain's rule
+link(a, pk) = BLAKE3( LINK || a || pk )               link, kaspa-ots-chain's rule
 
 accept if  link(previous, pk) == guard
        or  link(zero, pk)     == guard                the chain's last key
@@ -379,18 +393,48 @@ stay about the same however large the spend
 (`the_controller_runs_about_the_same_units_however_large_the_spend`).
 See [measurements.md](measurements.md) for what a larger spend costs.
 
-## Domain tags
+## Tags
 
-| Tag | Used for | Defined by |
+Every hash this package tags carries one byte of its own. Each tag is a
+private constant of [`src/ots.rs`](../src/ots.rs), and no two are the
+same. It is spelled in the one function that makes its hash, and nowhere
+else. A hash the script computes has a function of the same name in
+[`contracts/ots.ag`](../contracts/ots.ag), with the same byte, and the
+script calls it
+(`every_tag_is_one_private_byte_of_its_own_spelled_in_one_function` in
+[`tests/tags.rs`](../tests/tags.rs)). The two functions of each give the
+same bytes
+(`the_rust_and_the_argent_function_of_each_tagged_hash_give_the_same_bytes`).
+A format that changes gets a new byte, and a byte that is retired is
+never used again. Other packages number their tags for themselves: the
+same byte there means nothing here.
+
+| Tag | Byte | Hashes | Rust | Argent |
+| --- | --- | --- | --- | --- |
+| `SPEND` | 0x01 | the digest a one-time key signs: `SPEND \|\| salt \|\| message` | `ots::spend_digest` | `spend_digest` |
+| `LINK` | 0x02 | a guard: `LINK \|\| previous \|\| pk` | `ots::link` | `link` |
+| `KEY` | 0x03 | the public key: `KEY \|\|` the 64 chain ends | `key_hasher`, through `SigningKey::public_key` and `verify` | `recover_key` |
+| `START` | 0x04 | a chain start: keyed by the seed, `START \|\| index` | `SigningKey::start` | none, off chain |
+| `NONCE` | 0x05 | the nonce key: keyed by the seed, `NONCE \|\| message` | `SigningKey::nonce_key` | none, off chain |
+| `SALT` | 0x06 | one salt trial: keyed by the nonce key, `SALT \|\| attempt` | `salt` | none, off chain |
+
+A chain step is BLAKE3 of the 32-byte value alone, with no tag, in
+kaspa-ots-chain as here.
+
+kaspa-ots-chain tags the same hashes with strings: `KOC2/msg` for the
+digest, `KOC1/link`, `KOC1/pk`, `KOC1/start`, `KOC1/nonce` and
+`KOC1/trial`. Its link rule and the order of every field are kept here.
+
+Other domains of what this controller signs and runs, none of them this
+package's:
+
+| Domain | Used for | Defined by |
 | --- | --- | --- |
-| `KOA1/spend` | The signed message | `contracts/sigscheme.ag` |
 | `TransactionSigningHash` | The key of the engine's signing hash, `m` | Rusty Kaspa's consensus |
 | `BIP0340/challenge` | The challenge hash of both checks of the helper signature | BIP-340, in the script engine |
-| `KOC2/msg` | The signature digest | kaspa-ots-chain |
-| `KOC1/link` | The guard | kaspa-ots-chain |
-| `KOC1/pk`, `KOC1/start`, `KOC1/nonce`, `KOC1/trial` | Key and signature internals | kaspa-ots-chain |
-| `KOA1/wallet/slot` | The seed of each one-time key, from the journal's master and the slot number | the signing journal, [`src/wallet.rs`](../src/wallet.rs) |
-| `KOA1/wallet/table`, `KOA1/wallet/record`, `KOA1/wallet/plan` | The keyed tags over the journal's guard table, its records and its stored plans | the signing journal |
 
-The journal's tags never appear on chain. Its file starts with the
-magic `KOAWLT01`. See [wallet.md](wallet.md).
+The signing journal derives keys and tags off chain under readable
+domains that carry the package's full name and the version of its
+format, such as `kaa-sigscheme-ots/v1/wallet/slot`. They never appear
+on chain. Its file starts with `kaa-sigscheme-ots/v1/wallet`. See
+[wallet.md](wallet.md#file-layout).

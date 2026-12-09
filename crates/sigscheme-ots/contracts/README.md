@@ -6,14 +6,15 @@ and one entry.
 
 | File | What it is |
 | --- | --- |
-| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It imports kaspa-ots-chain's verifier. |
+| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It imports `ots.ag`. |
+| [`ots.ag`](ots.ag) | Functions only: the verifier of the one-time signature, `recover_key`, and every tagged hash the script computes, `spend_digest` and `link`. A copy of kaspa-ots-chain's `contracts/ots.ag` at commit `1ceab42`, with this package's tags. |
 | [`generated/`](generated/) | `SigScheme.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
-Compiled, the script is 6,586 bytes.
+Compiled, the script is 6,567 bytes.
 `the_script_size_is_the_recorded_one` in
 [`tests/generated.rs`](../tests/generated.rs) records the size.
-kaspa-ots-chain's vault, which holds the same verifier, is 7,073 bytes
-(published there).
+kaspa-ots-chain's vault, which holds the verifier this one is copied
+from, is 7,073 bytes (published there).
 
 The script is a sigscheme. It names no other controller, and it has no
 rule about who names it or at which input it stands. Its one rule about
@@ -26,9 +27,12 @@ it directly, and a policy can stand in front of it.
 No policy is here. The recoverable policy and the placeholder,
 `policy.ag` and `closed.ag`, are in
 [kaa-policy-recoverable](../../policy-recoverable/README.md).
-The one other Argent source of this package is a test
-fixture, [`tests/contracts/pass.ag`](../tests/contracts/pass.ag): the
-policy of [`tests/path.rs`](../tests/path.rs). It is no shipped script.
+The other Argent sources of this package are test fixtures:
+[`tests/contracts/pass.ag`](../tests/contracts/pass.ag), the policy of
+[`tests/path.rs`](../tests/path.rs), and
+[`tests/contracts/hashes.ag`](../tests/contracts/hashes.ag), which runs
+the tagged hashes of `ots.ag` against the library's in
+[`tests/tags.rs`](../tests/tags.rs). Neither is a shipped script.
 
 The script has no loop and no bound. It reads no input or output by
 index but its own successor, and the engine's signing hash covers the
@@ -38,16 +42,26 @@ rest, however many inputs and outputs there are
 key, the public key of the private key 1, which is public by design and
 authorizes nothing.
 
-The signature verifier is **not here**. `sigscheme.ag` imports
-`recover_key` from the kaspa-ots-chain checkout:
+The signature verifier is in `ots.ag`, which `sigscheme.ag` imports:
 
 ```
-import "../../../upstream/kaspa-ots-chain/contracts/ots.ag";
+import "ots.ag";
 ```
 
-That file is used as it is at commit `1ceab42`. A test compares its hash
-with a recorded value, so a changed upstream file is noticed
-(`the_verifier_is_upstreams_file_imported_and_not_copied`).
+`ots.ag` is kaspa-ots-chain's `contracts/ots.ag` at commit `1ceab42`
+with three changes, which its header lists: the tags are this package's
+own bytes, the two tagged hashes `sigscheme.ag` computes besides the
+public key are functions of that file (`spend_digest` and `link`), and
+the function that hashes a chain value to its chain end is called
+`chain_end`. `sigscheme.ag` defines no function, and `ots.ag` holds
+functions only (`the_verifier_is_imported_from_its_own_file`).
+`sigscheme.ag` computes no hash itself, and each tag is spelled once, in
+the function of its hash, with the byte the library's function for the
+same hash uses
+(`every_tag_is_one_private_byte_of_its_own_spelled_in_one_function` in
+[`tests/tags.rs`](../tests/tags.rs)). The Argent and the Rust function
+of each give the same bytes
+(`the_rust_and_the_argent_function_of_each_tagged_hash_give_the_same_bytes`).
 
 ## `generated/`
 

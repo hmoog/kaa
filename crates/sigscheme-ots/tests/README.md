@@ -1,6 +1,6 @@
 # Tests
 
-122 tests in ten files. Every transaction in them runs in Rusty Kaspa's
+124 tests in eleven files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key, seed and coin is a public test value.
 
@@ -24,7 +24,8 @@ input 0, the controller is input 1, and the coins follow from input 2.
 | [`necessity.rs`](necessity.rs) | 19 | Each rule of the one-time-signature sigscheme's script (`sigscheme.ag`), removed in a compiled copy: the transaction the shipped script refuses and the copy accepts. The two checks of the helper signature and `m` in the message are among them, and the check of the one-time signature is cut as a whole once. Rules with no such transaction are recorded as such, with what covers for them. One case cuts nothing: two one-time-signature sigschemes sign one transaction, and every input passes the shipped script. |
 | [`path.rs`](path.rs) | 7 | The controller behind controllers it does not know. A fixture stands between the account and the controller, once and twice. The controller signs one input further back for each, its signature covers every policy, and a token moves from behind a policy. The library refuses what it can see is wrong with a path, a policy that comes back changed among it unless the spend says it is a repair, a policy that holds the input before it behind an account that moves, and a policy that asks for a controller the spend does not hold. The journal runs the rest in the script engine before it binds a key. A copy of the journal that signs such a spend through `Wallet::sign` uses its key up, and the assembly refuses the transaction. |
 | [`layouts.rs`](layouts.rs) | 4 | The account away from input 0. The witness says where the account stands, and a witness that points anywhere else, at the coin in front of it, at a coin, at the controller itself, past the last input or at minus one, is refused. The library refuses such an index before anything is signed. Two accounts with controllers of their own pay in one transaction, and each signature is needed. Two accounts that name one controller never act in one transaction, in any order of the inputs, and the library refuses them in every order. |
-| [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript is current, the app holds one actor with one entry, the script has no bound and holds the public helper key, the compiled script holds one check against the engine and one against the stack and checks the helper's length first, the script has the recorded size, and the verifier is kaspa-ots-chain's file, imported and unchanged. |
+| [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript is current, the app holds one actor with one entry, the script has no bound and holds the public helper key, the compiled script holds one check against the engine and one against the stack and checks the helper's length first, the script has the recorded size, and the verifier is a file of its own, `ots.ag`, which the script imports. |
+| [`tags.rs`](tags.rs) | 2 | Every tag of the package is a private one-byte constant of `src/ots.rs`, no two alike, each spelled once, in the function that makes its hash. The three hashes a script computes have the same byte, spelled once, in the function of `contracts/ots.ag` for that hash, and the script hashes nothing itself. Run in a fixture, each of those three Argent functions gives the bytes of its Rust function. |
 | [`wallet_journal.rs`](wallet_journal.rs) | 23 | The signing journal: one message per key, crash points, damaged files, two processes, no secrets in output. `Wallet::sign` and `Wallet::authorize` both take a checked spend and refuse alike. A key of the chain can move the account, and nobody raises a signed fee. And what it cannot prevent or repair: a restored copy that signs twice, and a stuck chain, which is the end of an account that names the controller directly. |
 
 `generated.rs` runs no transaction. It compares files, sizes and
@@ -63,6 +64,11 @@ inputs and comes back as it is at the output with its own index. It has
 no rule about the account. `path.rs` compiles it and hands it to the
 library as a policy. It stands for any controller between an account and
 this one. It is not a shipped type.
+
+[`contracts/hashes.ag`](contracts/hashes.ag) is the fixture of
+`tags.rs`. It imports `contracts/ots.ag` and has one entry per tagged
+hash a script computes, which passes only if the function gives exactly
+the bytes handed in. It is not a shipped type either.
 
 Every opened output holds 2 KAS (`RESERVE`), and payments pay the
 common fee of 5,000,000 sompi (`FEE`). A payment returns two outputs of

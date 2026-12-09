@@ -2,7 +2,7 @@
 
 | Document | What it covers |
 | --- | --- |
-| [protocol.md](protocol.md) | The exact bytes: the state and its domain tag, the witness, what the signature covers and what it leaves out, the hash type the script fixes, the five rules in the order the script checks them, what the script fixes, the order the library lays inputs and outputs in, the domain tags. **Start here.** |
+| [protocol.md](protocol.md) | The exact bytes: the state and its domain tag, the witness, what the signature covers and what it leaves out, the hash type the script fixes, the five rules in the order the script checks them, what the script fixes, the order the library lays inputs and outputs in, the package's one tag and the function behind it. **Start here.** |
 | [security.md](security.md) | The claim and its limits. What the masking protects and for how long, and what it does not. What the signing hash binds, with the tests that bend a signed payment. Each rule and what gets through without it, and why the two rules no attack was found for are kept. The script's lack of history. Assumptions, what is not verified, the observed costs, and what the controller does not protect against. |
 | [measurements.md](measurements.md) | The benchmark's reference payment, the openings, a payment and a repair behind a recoverable policy, and a comparison with the one-time-signature sigscheme, with the commands that print every number. |
 

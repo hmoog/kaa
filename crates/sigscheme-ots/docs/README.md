@@ -3,7 +3,7 @@
 | Document | What it covers |
 | --- | --- |
 | [type.md](type.md) | The one-time-signature sigscheme: where it stands, named by the account or behind policies, one payment, the script and its key chain, why it signs the whole transaction, its one rule about position, how tokens fit, a comparison with kaspa-ots-chain, and how an account is opened. **Start here.** |
-| [protocol.md](protocol.md) | The exact bytes: the witness, the signed message, the engine's signing hash `m` and what it covers, the helper signature, what the script fixes, the order the library uses, the layouts behind policies, why there is no bound, the domain tags. |
+| [protocol.md](protocol.md) | The exact bytes: the witness, the signed message, the engine's signing hash `m` and what it covers, the helper signature, what the script fixes, the order the library uses, the layouts behind policies, why there is no bound, and every tag of the package with the function behind it. |
 | [wallet.md](wallet.md) | The signing journal: what it guarantees, what it cannot, how to use it, its file layout. |
 | [measurements.md](measurements.md) | Sizes and masses of payments of an account that names the controller directly, beside kaspa-ots-chain's published numbers. Token transfers. What the two signature checks cost over more inputs and outputs, what the reserve costs, and the comparison with the loop-built commitment this script replaced. |
 | [security.md](security.md) | What was implemented, the binding step and what the signing hash covers, each property with the test that shows it, the assumptions, what is not verified, and the observed performance limits. |

@@ -4,9 +4,12 @@ A one-time-signature sigscheme for [kaa-account](../account). It
 holds the head of a chain of hash-based one-time keys and is spent by
 one signature of the next key of that chain, over the whole
 transaction. The signature scheme, its on-chain verifier, the key chain
-and its link rule are those of
-[kaspa-ots-chain](https://github.com/michaelsutton/kaspa-ots-chain),
-used unchanged: the verifier is imported from that project, not copied.
+and its link rule are a copy of those of
+[kaspa-ots-chain](https://github.com/michaelsutton/kaspa-ots-chain) at
+commit `1ceab42`, in [`src/ots.rs`](src/ots.rs) and
+[`contracts/ots.ag`](contracts/ots.ag). The structure is kept. The tags
+are this package's own, one byte each, and what a key signs carries one
+tag where it carried two ([docs/protocol.md](docs/protocol.md#tags)).
 
 It is a sigscheme: it names no other controller and decides by itself,
 by checking a signature. An account names it directly, and then its key
@@ -37,7 +40,7 @@ dev-dependency, for its tests and its example.
 | --- | --- | --- |
 | Coin at the address, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
 | Account | spent only beside the controller it names, right after it | 153 bytes, kaa-account's |
-| One-time-signature sigscheme | spent by one signature of the next one-time key over the whole transaction | 6,586 bytes, this package's |
+| One-time-signature sigscheme | spent by one signature of the next one-time key over the whole transaction | 6,567 bytes, this package's |
 
 ## How it composes
 
@@ -139,8 +142,8 @@ the owner signs. Nobody can pay it or raise it afterwards
 [`tests/wallet_journal.rs`](tests/wallet_journal.rs)).
 
 With one coin, one payee and change, a payment has 3 inputs and 4
-outputs and is 9,603 bytes. The one-time-signature sigscheme's
-witness is 8,810 of them: its script, the 2,048-byte proof, the salt
+outputs and is 9,584 bytes. The one-time-signature sigscheme's
+witness is 8,791 of them: its script, the 2,048-byte proof, the salt
 and the arguments, the account's input, `m` and the helper signature
 among them. [docs/measurements.md](docs/measurements.md) has
 every number and how to reproduce it.
@@ -166,9 +169,9 @@ and is repaired.
 
 | | kaspa-ots-chain's vault | kaa-account with this controller, named by the account |
 | --- | --- | --- |
-| Signature scheme, verifier, key chain, link rule | its own | the same, unchanged |
+| Signature scheme, verifier, key chain, link rule | its own | a copy, with tags of this package's own |
 | Receive | a donor spends the vault, or an inbox address swept by a second transaction | an ordinary 267-byte payment to a fixed address |
-| Pay an ordinary address | 9,530 bytes (published there) | 9,603 bytes |
+| Pay an ordinary address | 9,530 bytes (published there) | 9,584 bytes |
 | Somebody else pays the fee | yes | no |
 | Several payers share a transaction | yes | yes, each account right before a controller of its own; built by hand in a test, not by the library |
 | Tokens | none | KCC-20 tokens under the same account ID, moved by the same signature |
@@ -176,9 +179,10 @@ and is repaired.
 
 The vault signs a payment intent and computes its own debit. Here the
 balance sits in outputs of its own, and one signature covers every
-input and every output. A payment is 73 bytes larger than upstream's
-(+0.8%). Behind one recoverable policy the same payment is 9,998
-bytes, 468 more than upstream's (+4.9%): that is measured in
+input and every output. A payment is 54 bytes larger than
+kaspa-ots-chain's (+0.6%). Behind one recoverable policy the same
+payment is 9,979 bytes, 449 more than kaspa-ots-chain's (+4.7%): that
+is measured in
 [kaa-policy-recoverable](../policy-recoverable/README.md).
 [docs/type.md](docs/type.md#compared-with-kaspa-ots-chain) has the full
 comparison.
@@ -198,7 +202,8 @@ public, must pass against the engine's hash and against `m`. That this
 ties `m` to the transaction is an argument, not reviewed
 ([docs/security.md](docs/security.md#the-binding-step)). The script
 then verifies the one-time signature over a message that ends in `m`
-with kaspa-ots-chain's `recover_key`, checks the key against the guard,
+with `recover_key`, this package's copy of kaspa-ots-chain's verifier,
+checks the key against the guard,
 and returns one successor holding the next guard.
 [docs/type.md](docs/type.md) goes through it rule by rule, and
 [docs/protocol.md](docs/protocol.md) gives every byte.
@@ -231,9 +236,9 @@ real: never restore an old copy of a journal, never run two.
 
 This package is one of three in the kaa workspace. The
 [root README](../../README.md) says how to get the upstream submodules
-and lists the pinned versions. This package needs all three of them:
-Argent, kaspa-ots-chain, and the KCC-20 reference token for its token
-tests, the demo and the benchmark.
+and lists the pinned versions. This package needs both of them: Argent,
+and the KCC-20 reference token for its token tests, the demo and the
+benchmark.
 
 `kaa-policy-recoverable` is not needed to build or to test this
 package. `Cargo.toml` names no such dependency, and no test, binary
@@ -242,7 +247,7 @@ or contract reads a file of it.
 From this folder:
 
 ```sh
-cargo test                       # 122 tests
+cargo test                       # 124 tests
 cargo run --bin demo             # the walkthrough below
 cargo run --bin bench            # the tables of docs/measurements.md
 ```
@@ -263,13 +268,13 @@ controller directly, and prints what each one shows.
 5. Two ordinary wallets pay the address: 100 KAS and 50 KAS, two
    coins.
 6. Pay 120 KAS out of both coins with one signature: 4 inputs, 4
-   outputs, 9,722 bytes. The journal returns the same signature for
+   outputs, 9,703 bytes. The journal returns the same signature for
    the same spend and refuses a different spend under the same key.
 7. A token holder pays 500 KCC-20 tokens to the account ID.
 8. Pay 300 tokens and 5 KAS with one signature: 4 inputs, 6 outputs,
-   14,090 bytes.
+   14,071 bytes.
 9. Hand the account to a second key chain with one signature: 3 inputs,
-   3 outputs, 9,551 bytes. The account's ID and address stay. The
+   3 outputs, 9,532 bytes. The account's ID and address stay. The
    first chain has keys left, and its journal refuses to pay from the
    account without using one. The second chain pays.
 
@@ -407,21 +412,20 @@ matter first:
 ## Pinned versions
 
 The [root README](../../README.md#pinned-versions) has the table for
-the whole workspace. What this package adds to it: kaspa-ots-chain's
-`contracts/ots.ag`, the verifier this script imports, has BLAKE3
-`d45dfe8a17ce2f9a2f0e6915443a8f03a8d6b082b7a99f822eef728c8fb1f0db`.
+the whole workspace. This package adds no pin of its own: the signature
+is a copy in this package, not a dependency.
 
-A test fails if the upstream verifier file is not the one at the pinned
-commit, or if the checked-in generated Silverscript is stale
-(`the_verifier_is_upstreams_file_imported_and_not_copied` and
-`checked_in_silverscript_is_current` in
-[`tests/generated.rs`](tests/generated.rs)).
+A test fails if the checked-in generated Silverscript is stale
+(`checked_in_silverscript_is_current` in
+[`tests/generated.rs`](tests/generated.rs)), and the verifier is one
+file of this package that `sigscheme.ag` imports
+(`the_verifier_is_imported_from_its_own_file` in the same file).
 
 ## Package layout
 
 | Folder | What is in it |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`. Its generated Silverscript is `generated/SigScheme.sil`. |
+| [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`, and `ots.ag`, the verifier and the tagged hashes it imports. Its generated Silverscript is `generated/SigScheme.sil`. |
 | [`src/`](src/README.md) | The Rust crate: the script's output and its opening, the signed bytes, the assembly of a transaction, the signing journal, the demo and the benchmark. |
 | [`tests/`](tests/README.md) | An account that names the controller directly: its life, tampering, the helper signature, replay, tokens, spends past the old bounds, the journal, and what each rule of the script stops. And the controller behind policies it does not know. |
 | [`docs/`](docs/README.md) | How the controller works, the exact protocol, the journal, measurements, security properties and open questions. |
@@ -432,4 +436,4 @@ commit, or if the checked-in generated Silverscript is stale
 | --- | --- |
 | [kaa-account](../account) | The framework: the account and the address. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what a sigscheme and a policy are. |
 | [kaa-policy-recoverable](../policy-recoverable/README.md) | The recoverable policy and the placeholder: a policy with a recovery path. This crate does not depend on it. Its tests and its example take this crate as a dev-dependency and put this controller in its slots. Its [`docs/controller.md`](../policy-recoverable/docs/controller.md) gives its rules, and its [`docs/security.md`](../policy-recoverable/docs/security.md) says what whoever opens the recovery path can do. |
-| kaspa-ots-chain | The project this controller takes its signature from: the submodule `upstream/kaspa-ots-chain`. |
+| kaspa-ots-chain | The project this controller's signature is copied from, at commit `1ceab42` of `github.com/michaelsutton/kaspa-ots-chain`. Not a dependency and not a submodule. |

@@ -7,25 +7,26 @@ and the Silverscript the pinned compiler makes of it is
 [`src/signing.rs`](../src/signing.rs) computes the same commitment and
 the same signing hash off chain.
 
-`||` is concatenation. Tags are ASCII without a terminator.
+`||` is concatenation. `KEY` is this package's one tag, the byte 0x01.
 
 ## The state
 
 ```
-commitment = BLAKE3( "KAA1/masked-schnorr/key" || key )
+commitment = BLAKE3( KEY || key )
 ```
 
 | Part | Bytes | Meaning |
 | --- | ---: | --- |
-| `"KAA1/masked-schnorr/key"` | 23 | The domain tag. It is this package's own: no other package of the workspace spells it, and it is none of the `KOA` tags of kaa-sigscheme-ots or the `KOC` tags of kaspa-ots-chain (`the_tag_is_this_packages_own` in [`tests/generated.rs`](../tests/generated.rs)). |
+| `KEY` | 1 | The byte 0x01, the tag of the commitment. It is a private constant of [`src/signing.rs`](../src/signing.rs), spelled once, in `commitment`, and the same byte is spelled once in the script, in `key_commitment` of [`contracts/commitment.ag`](../contracts/commitment.ag) (`the_tag_is_one_private_byte_spelled_in_one_function` in [`tests/generated.rs`](../tests/generated.rs)). |
 | `key` | 32 | The BIP-340 x-only public key that spends the controller next. |
 | `commitment` | 32 | The whole BLAKE3 output, not truncated. It is the controller's state and its only field. |
 
-`the_controller_genesis_is_one_output_of_this_script` in
-[`tests/spend.rs`](../tests/spend.rs) checks the commitment against
-BLAKE3 over the tag and the key, computed afresh. In the library it is
-`commitment(key)`, and `SchnorrMaskedState::of_key(key)` is the state
-that holds it.
+In the library it is `commitment(key)`, and
+`SchnorrMaskedState::of_key(key)` is the state that holds it. The
+script's `key_commitment` gives the same bytes: a controller that holds
+the library's commitment of a key is spent with that key
+(`the_script_makes_the_commitment_the_library_makes` in
+[`tests/spend.rs`](../tests/spend.rs)).
 
 The output is P2SH. Its script is the hash of the compiled script with
 the commitment in it, so no byte of an opening is the key
@@ -49,7 +50,7 @@ push(key) || push(signature) || push(next_commitment) || push(dispatch tag) || p
 
 The dispatch tag is four bytes by which a compiled script tells its
 entries apart. The compiler assigns it. The script is the compiled
-script with the commitment in it, 191 bytes. The library builds the
+script with the commitment in it, 174 bytes. The library builds the
 witness with `SchnorrMasked::unlock`, and `Spend::assemble`
 builds it through the Argent runtime.
 `the_witness_is_the_layout_the_protocol_document_gives` in
@@ -167,7 +168,7 @@ in [`tests/generated.rs`](../tests/generated.rs)).
 As the source spells them, in the same order:
 
 ```
-require(blake3(byte[](byte[]("KAA1/masked-schnorr/key") + key)) == commitment);
+require(key_commitment(key) == commitment);
 require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
 require(next_commitment != commitment);
 require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
@@ -271,10 +272,25 @@ or output is an input or an output like any other to the signing hash,
 so the signature covers it (`one_signature_moves_kas_and_tokens` in
 [`tests/tokens.rs`](../tests/tokens.rs)).
 
-## Domain tags
+## Tags
 
-| Tag | Used for | Defined by |
+This package tags one hash. Its tag is one byte of its own, spelled in
+the one function that makes the hash in Rust and in the one that makes
+it in Argent. A format that changes gets a new byte, and a byte that is
+retired is never used again. Other packages number their tags for
+themselves: the one-time-signature sigscheme uses 0x01 too, for another
+hash.
+
+| Tag | Byte | Hashes | Rust | Argent |
+| --- | --- | --- | --- | --- |
+| `KEY` | 0x01 | the commitment to a key: `KEY \|\| key` | `commitment` in [`src/signing.rs`](../src/signing.rs) | `key_commitment` in [`contracts/commitment.ag`](../contracts/commitment.ag) |
+
+The tag was the 23-byte string `KAA1/masked-schnorr/key` before.
+
+Other domains of what this controller signs, none of them this
+package's:
+
+| Domain | Used for | Defined by |
 | --- | --- | --- |
-| `KAA1/masked-schnorr/key` | The commitment to a key | this package, [`src/signing.rs`](../src/signing.rs) and the contract |
 | `TransactionSigningHash` | The key of the engine's signing hash `m` | Rusty Kaspa's consensus |
 | `BIP0340/challenge`, `BIP0340/aux`, `BIP0340/nonce` | The signature | BIP-340, in the script engine and in `secp256k1` |

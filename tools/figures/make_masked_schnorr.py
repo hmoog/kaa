@@ -14,8 +14,8 @@ svg.KINDS["maskedwhite"] = ("#ffffff", "#1d7f86")
 svg.KINDS["window"] = ("#fff4d9", "#b97f00")
 
 out = pathlib.Path(sys.argv[1])
-SCRIPT = "191"        # tests/measure.rs, script_bytes
-PAYMENT = "1,122"     # tests/measure.rs, tx_bytes: the benchmark's reference payment
+SCRIPT = "174"        # tests/measure.rs, script_bytes
+PAYMENT = "1,105"     # tests/measure.rs, tx_bytes: the benchmark's reference payment
 AMBER = "#8a5d00"
 figs = []
 

@@ -74,17 +74,17 @@ The payment is the same in kind and amount.
 
 | | Schnorr sigscheme | One-time-signature sigscheme |
 | --- | ---: | ---: |
-| Script bytes | 143 | 6,586 |
-| Controller witness bytes | 248 | 8,810 |
+| Script bytes | 143 | 6,567 |
+| Controller witness bytes | 248 | 8,791 |
 | Controller script units | 101,439 | 379,168 |
-| Transaction bytes | 1,041 | 9,603 |
-| Compute mass | 3,511 | 14,773 |
-| Transient mass | 4,164 | 38,412 |
+| Transaction bytes | 1,041 | 9,584 |
+| Compute mass | 3,511 | 14,754 |
+| Transient mass | 4,164 | 38,336 |
 | Storage mass | 2,631 | 2,631 |
-| Relay fee floor (sompi) | 351,100 | 1,920,600 |
+| Relay fee floor (sompi) | 351,100 | 1,916,800 |
 | Transactions per block, by mass alone | 142 | 26 |
 
-The payment is 8,562 bytes smaller. The storage mass is the same,
+The payment is 8,543 bytes smaller. The storage mass is the same,
 because it depends on the amounts of the inputs and outputs, and they
 are the same.
 

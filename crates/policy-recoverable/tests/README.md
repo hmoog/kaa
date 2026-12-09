@@ -91,15 +91,15 @@ assembles each of the four transactions.
 
 | Transaction | Inputs | Outputs | Bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
-| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,603 | `[1582, 379001, 192]` |
-| The same payment behind a recoverable policy | 4 | 5 | 9,998 | `[1582, 742, 379189, 192]` |
-| The second level repairs the first | 5 | 5 | 10,407 | `[653, 1597, 2070, 379143, 192]` |
-| The third level repairs both above it | 6 | 6 | 10,868 | `[653, 1597, 2070, 2070, 379128, 192]` |
+| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,584 | `[1582, 379101, 192]` |
+| The same payment behind a recoverable policy | 4 | 5 | 9,979 | `[1582, 742, 379315, 192]` |
+| The second level repairs the first | 5 | 5 | 10,388 | `[653, 1597, 2070, 379253, 192]` |
+| The third level repairs both above it | 6 | 6 | 10,849 | `[653, 1597, 2070, 2070, 379250, 192]` |
 
 One level adds 395 bytes to a payment, as with the fixture. In the two
 repairs the level that agrees stands at input 0 and the account at
 input 1. The test also prints the three script sizes: 247 bytes for the
-recoverable policy, 109 for the placeholder and 6,586 for the
+recoverable policy, 109 for the placeholder and 6,567 for the
 one-time-signature sigscheme. The units of the controller that signs change with the
 signature. `cargo run --example chain` prints the same byte counts with
 other units, and with the fee and the relay fee floor of each

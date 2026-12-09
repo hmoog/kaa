@@ -42,7 +42,7 @@ checkout publishes.
 | --- | ---: |
 | Account (kaa-account) | 153 |
 | Address (kaa-account) | 59 |
-| Ots (kaa-sigscheme-ots) | 6,586 |
+| Ots (kaa-sigscheme-ots) | 6,567 |
 | Vault (kaspa-ots-chain, measured there) | 7,073 |
 
 ## Opening and receiving
@@ -59,12 +59,12 @@ The controller and the account hold 20 KAS each. Storage mass penalizes small ou
 
 | Coins | Inputs | Estimated tx bytes | One-time-signature sigscheme witness bytes | One-time-signature sigscheme script units | Compute mass | Transient mass | Storage mass | Relay fee floor (sompi) | Txs/block |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 3 | 9,603 | 8,810 | 379,168 | 14,773 | 38,412 | 2,631 | 1,920,600 | 26 |
-| 2 | 4 | 9,722 | 8,810 | 379,125 | 14,892 | 38,888 | 2,708 | 1,944,400 | 25 |
-| 4 | 6 | 9,960 | 8,810 | 379,270 | 15,130 | 39,840 | 2,655 | 1,992,000 | 25 |
-| 8 | 10 | 10,436 | 8,810 | 379,081 | 15,606 | 41,744 | 2,347 | 2,087,200 | 23 |
-| 14 | 16 | 11,150 | 8,810 | 379,082 | 16,320 | 44,600 | 1,778 | 2,230,000 | 22 |
-| 30 | 32 | 13,054 | 8,810 | 379,426 | 18,224 | 52,216 | 239 | 2,610,800 | 19 |
+| 1 | 3 | 9,584 | 8,791 | 379,168 | 14,754 | 38,336 | 2,631 | 1,916,800 | 26 |
+| 2 | 4 | 9,703 | 8,791 | 379,227 | 14,873 | 38,812 | 2,708 | 1,940,600 | 25 |
+| 4 | 6 | 9,941 | 8,791 | 379,063 | 15,111 | 39,764 | 2,655 | 1,988,200 | 25 |
+| 8 | 10 | 10,417 | 8,791 | 379,253 | 15,587 | 41,668 | 2,347 | 2,083,400 | 23 |
+| 14 | 16 | 11,131 | 8,791 | 379,173 | 16,301 | 44,524 | 1,778 | 2,226,200 | 22 |
+| 30 | 32 | 13,035 | 8,791 | 379,227 | 18,205 | 52,140 | 239 | 2,607,000 | 19 |
 
 Each further coin adds about 119 transaction bytes and 119 compute mass.
 
@@ -72,10 +72,10 @@ Each further coin adds about 119 transaction bytes and 119 compute mass.
 
 | Transaction | Estimated tx bytes | Compute mass | Transient mass | Storage mass | Txs/block |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| kaa-sigscheme-ots: one coin, one payee, change | 9,603 | 14,773 | 38,412 | 2,631 | 26 |
+| kaa-sigscheme-ots: one coin, one payee, change | 9,584 | 14,754 | 38,336 | 2,631 | 26 |
 | kaspa-ots-chain: vault pays ordinary script, self-paid (measured there) | 9,530 | 12,060 | 38,120 | 1,011 | 26 |
 
-The payment is 73 bytes larger than upstream's (+0.8%).
+The payment is 54 bytes larger than kaspa-ots-chain's (+0.6%).
 
 This compares one kind of payment, not what the two projects can do. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This controller has none: a signature here covers every input and every output.
 
@@ -84,7 +84,7 @@ Where the bytes of that payment go:
 | Part | Bytes |
 | --- | ---: |
 | Account witness (input 0) | 193 |
-| One-time-signature sigscheme witness (input 1): script, 2,048-byte proof, salt, arguments | 8,810 |
+| One-time-signature sigscheme witness (input 1): script, 2,048-byte proof, salt, arguments | 8,791 |
 | Address witness (input 2) | 65 |
 | Everything else: outpoints, 4 outputs, framing | 535 |
 
@@ -100,13 +100,13 @@ The token's script is 4,031 bytes. It travels in the witness of every token inpu
 
 | Token transfer in one signed spend | Inputs | Estimated tx bytes | One-time-signature sigscheme witness bytes | One-time-signature sigscheme script units | Compute mass | Transient mass | Storage mass | Relay fee floor (sompi) | Txs/block |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| By account ID: 1 token input, all to one payee | 4 | 13,845 | 8,810 | 379,300 | 19,225 | 55,380 | 3,041 | 2,769,000 | 18 |
-| By account ID: 1 token input, a payee and the rest kept | 4 | 14,038 | 8,810 | 379,089 | 19,988 | 56,152 | 5,066 | 2,807,600 | 17 |
-| By account ID: 3 token inputs merged to one payee | 6 | 22,033 | 8,810 | 379,043 | 28,613 | 88,132 | 21 | 4,406,600 | 11 |
-| By account ID: 1 token input, all to one payee, no coin in the spend | 3 | 13,673 | 8,810 | 379,366 | 18,683 | 54,692 | 5 | 2,734,600 | 18 |
-| At the address: 1 token input, all to one payee | 4 | 13,846 | 8,810 | 379,272 | 19,226 | 55,384 | 3,041 | 2,769,200 | 18 |
-| At the address: 1 token input, a payee and the rest kept | 4 | 14,039 | 8,810 | 379,123 | 19,989 | 56,156 | 5,066 | 2,807,800 | 17 |
-| At the address: 3 token inputs merged to one payee | 6 | 22,034 | 8,810 | 379,036 | 28,614 | 88,136 | 21 | 4,406,800 | 11 |
+| By account ID: 1 token input, all to one payee | 4 | 13,826 | 8,791 | 379,272 | 19,206 | 55,304 | 3,041 | 2,765,200 | 18 |
+| By account ID: 1 token input, a payee and the rest kept | 4 | 14,019 | 8,791 | 379,277 | 19,969 | 56,076 | 5,066 | 2,803,800 | 17 |
+| By account ID: 3 token inputs merged to one payee | 6 | 22,014 | 8,791 | 379,403 | 28,594 | 88,056 | 21 | 4,402,800 | 11 |
+| By account ID: 1 token input, all to one payee, no coin in the spend | 3 | 13,654 | 8,791 | 379,048 | 18,664 | 54,616 | 5 | 2,730,800 | 18 |
+| At the address: 1 token input, all to one payee | 4 | 13,827 | 8,791 | 379,153 | 19,207 | 55,308 | 3,041 | 2,765,400 | 18 |
+| At the address: 1 token input, a payee and the rest kept | 4 | 14,020 | 8,791 | 379,495 | 19,970 | 56,080 | 5,066 | 2,804,000 | 17 |
+| At the address: 3 token inputs merged to one payee | 6 | 22,015 | 8,791 | 379,080 | 28,595 | 88,060 | 21 | 4,403,000 | 11 |
 
 For tokens held by account ID, the token input that leads a transfer has a witness of 4,153 bytes. It runs 26,192 script units for one input and one output, and 84,650 when it leads the merge of three. An input that follows it has a witness of 4,040 bytes and runs 36,855 units.
 
@@ -116,9 +116,9 @@ What small token outputs cost. The second row of the table above, a payee and th
 | ---: | ---: | ---: | ---: |
 | 1 | 80,629 | 8,062,900 | 6 |
 | 2 | 40,658 | 4,065,800 | 12 |
-| 5 | 16,731 | 2,807,600 | 17 |
-| 10 | 8,849 | 2,807,600 | 17 |
-| 20 | 5,066 | 2,807,600 | 17 |
+| 5 | 16,731 | 2,803,800 | 17 |
+| 10 | 8,849 | 2,803,800 | 17 |
+| 20 | 5,066 | 2,803,800 | 17 |
 
 ## The two signature checks: inputs and outputs
 
@@ -126,13 +126,13 @@ Payments from one or more coins of 100 KAS each, 60 KAS of each paid out in equa
 
 | Inputs | Outputs | Estimated tx bytes | One-time-signature sigscheme script units | Compute mass |
 | ---: | ---: | ---: | ---: | ---: |
-| 3 | 4 | 9,603 | 379,212 | 14,773 |
-| 8 | 4 | 10,198 | 379,204 | 15,368 |
-| 16 | 4 | 11,150 | 379,314 | 16,320 |
-| 32 | 4 | 13,054 | 379,162 | 18,224 |
-| 3 | 8 | 9,811 | 379,366 | 16,421 |
-| 3 | 16 | 10,227 | 379,082 | 19,717 |
-| 3 | 32 | 11,059 | 379,189 | 26,309 |
+| 3 | 4 | 9,584 | 379,057 | 14,754 |
+| 8 | 4 | 10,179 | 379,159 | 15,349 |
+| 16 | 4 | 11,131 | 378,963 | 16,301 |
+| 32 | 4 | 13,035 | 379,163 | 18,205 |
+| 3 | 8 | 9,792 | 379,124 | 16,402 |
+| 3 | 16 | 10,208 | 379,230 | 19,698 |
+| 3 | 32 | 11,040 | 379,210 | 26,290 |
 
 ## The reserve: what small outputs cost
 
@@ -140,10 +140,10 @@ Payments from one or more coins of 100 KAS each, 60 KAS of each paid out in equa
 | ---: | ---: | ---: | ---: |
 | 1 | 77,966 | 7,796,600 | 6 |
 | 2 | 38,016 | 3,801,600 | 13 |
-| 5 | 14,146 | 1,920,600 | 26 |
-| 10 | 6,336 | 1,920,600 | 26 |
-| 20 | 2,631 | 1,920,600 | 26 |
-| 50 | 766 | 1,920,600 | 26 |
+| 5 | 14,146 | 1,916,800 | 26 |
+| 10 | 6,336 | 1,916,800 | 26 |
+| 20 | 2,631 | 1,916,800 | 26 |
+| 50 | 766 | 1,916,800 | 26 |
 
 ## Compared with the loop-built commitment
 
@@ -161,9 +161,10 @@ cargo test --offline -p kaa-sigscheme-ots --test engine_hash -- --nocapture meas
 That test does not exist at the head of the branch, and the loop-built
 script is not shipped any more. "Engine hash" is the script shipped
 when that commit was measured: 6,577 bytes, before the input of the
-account moved into the witness. The script shipped now is 6,586 bytes
-and its witness 10 bytes longer, as the benchmark above shows; the rows
-below were not measured again. The last row is
+account moved into the witness and before the tags of this package
+became one byte each. The script shipped now is 6,567 bytes and its
+witness 9 bytes shorter, as the benchmark above shows; the rows below
+were not measured again. The last row is
 a copy with the two checks of the helper signature cut out, measured
 only to say what the two checks cost. It is not a script anybody could
 use: without the checks, `m` is whatever the witness says.
@@ -197,8 +198,8 @@ and its
 [`examples/chain.rs`](../../policy-recoverable/examples/chain.rs).
 
 Two numbers from there. The payment of one coin to one payee with
-change is 9,998 bytes behind one recoverable policy, with 4 inputs
-and 5 outputs. That is 395 bytes more than the 9,603 bytes of the same
+change is 9,979 bytes behind one recoverable policy, with 4 inputs
+and 5 outputs. That is 395 bytes more than the 9,584 bytes of the same
 payment here.
 
 ## Larger spends
@@ -209,39 +210,39 @@ the old bounds, for the fixtures' fee and amounts:
 
 | Spend | Inputs | Outputs | Estimated tx bytes | Controller script units | Compute mass |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 30 coins, 1 payee | 32 | 3 | 13,001 | 379,128 | 17,801 |
-| 1 coin, 12 payees | 3 | 14 | 10,122 | 379,201 | 18,882 |
+| 30 coins, 1 payee | 32 | 3 | 12,982 | 379,226 | 17,782 |
+| 1 coin, 12 payees | 3 | 14 | 10,103 | 379,154 | 18,863 |
 
 `cargo test --offline -p kaa-sigscheme-ots --test tokens -- --nocapture`
 prints a spend of 12 coins and 3 token inputs to 4 payees and 3 token
-outputs: 17 inputs and 9 outputs, 23,887 bytes, 379,036 script units in
+outputs: 17 inputs and 9 outputs, 23,868 bytes, 379,065 script units in
 the controller.
 
 ## Reading the numbers
 
-- **A payment is 73 bytes larger than the vault's**: 0.8% more for a
-  self-paid payment. The script is smaller, 6,586 bytes against 7,073,
+- **A payment is 54 bytes larger than the vault's**: 0.6% more for a
+  self-paid payment. The script is smaller, 6,567 bytes against 7,073,
   and the witness carries 98 bytes for `m` and the helper signature and
   one for the account's input. The account's witness is 193 bytes and
   the address witness 65. The rest is
   the inputs and outputs the split adds.
-- **Compute mass is higher than the vault's**: 14,773 against 12,060
+- **Compute mass is higher than the vault's**: 14,754 against 12,060
   for that payment. The two checks of the helper signature cost 2,051
   of it. A block still holds 26 such payments by mass alone, as many as
   of the vault's.
 - **A recoverable policy in front adds 395 bytes to that payment.**
-  It is then 9,998 bytes, 468 more than the vault's (+4.9%). That is
+  It is then 9,979 bytes, 449 more than the vault's (+4.7%). That is
   measured in the other package, and so is what a repair costs.
 - **The controller's script units stay flat.** Each signature check is
   charged at one fixed price, whatever the transaction it hashes, so
-  the controller ran between 379,081 and 379,426 units in every payment
+  the controller ran between 378,963 and 379,253 units in every payment
   above, from 3 to 32 inputs and from 4 to 32 outputs. What still grows
   with the transaction is its size and, per output, the compute mass of
   its script: about 119 bytes and 119 compute mass per coin, and about
   52 bytes and 412 compute mass per payee.
 - **The script units of the signing input depend on the signature.**
-  A payment of one coin to one payee with change ran 379,168, 379,305,
-  379,001 and 379,301 units with four different keys and fundings: in
+  A payment of one coin to one payee with change ran 379,168, 379,273,
+  379,101 and 379,210 units with four different keys and fundings: in
   the benchmark, in the demo's last payment, and in the other package's
   test and example.
 - **Against the loop-built commitment** a payment is 929 bytes smaller
@@ -264,12 +265,12 @@ the controller.
 - **A token transfer costs what the token's script costs.** The KCC-20
   reference program is 4,031 bytes and travels in the witness of every
   token input. A spend that moves one token output to one payee is
-  13,845 bytes, and one that merges three is 22,033. The controller's
-  witness is the same 8,810 bytes. Whether the account holds the tokens
+  13,826 bytes, and one that merges three is 22,014. The controller's
+  witness is the same 8,791 bytes. Whether the account holds the tokens
   by its account ID or at its address makes one byte of difference.
 - **A token output is a UTXO, and small ones are expensive.** With 1 KAS
   in each token output, a transfer that keeps change has a fee floor of
-  8,062,900 sompi and six fit in a block, against 2,807,600 and 17 with
+  8,062,900 sompi and six fit in a block, against 2,803,800 and 17 with
   5 KAS or more.
 - **Verification work is kaspa-ots-chain's, and two signature checks.**
   The one-time signature is 480 chain hashes on chain. Without the two

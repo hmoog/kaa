@@ -17,7 +17,7 @@ key, secret or public, comes from the caller.
 
 | Item | What it is |
 | --- | --- |
-| `Scripts` | The compiled script. `compile` builds `contracts/`. `compile_from` builds sources laid out as `contracts/` is. `compile_edited` builds a copy of the sources after an edit: the tests use it to remove one rule, and a copy is another script. `apps` hands the app to a kit that another library assembles. `kit` puts the script into a kaa-account `Kit` together with the apps of whatever stands between the account and this controller. `kit_holding` does the same for a wallet that also moves tokens of the given KCC-20 programs. `script_bytes` gives the compiled size, 191 bytes. |
+| `Scripts` | The compiled script. `compile` builds `contracts/`. `compile_from` builds sources laid out as `contracts/` is. `compile_edited` builds a copy of the sources after an edit: the tests use it to remove one rule, and a copy is another script. `apps` hands the app to a kit that another library assembles. `kit` puts the script into a kaa-account `Kit` together with the apps of whatever stands between the account and this controller. `kit_holding` does the same for a wallet that also moves tokens of the given KCC-20 programs. `script_bytes` gives the compiled size, 174 bytes. |
 | `SchnorrMaskedState` | The commitment, 32 bytes. `of_key(key)` is the state that commits to an x-only public key. `artifact` is the state as the Argent runtime takes it. `check` refuses the zero commitment. |
 | `SchnorrMasked` | The live output of one controller: its covenant ID, its output and its state, and kaa-account's `Controller` for it. `script(kit, state)` is the P2SH output script of a controller holding `state`. `genesis(kit, funding, unlock, state, reserve, change)` is the transaction that opens one, and `verify_genesis(tx, kit, state)` the check of an opening: the funding transaction binds exactly one output, that output holds this script with `state`, and its covenant ID is the one derived for a lineage that starts with it alone. Both refuse the zero commitment. `check` says whether the output is the controller it claims to be. `check_named_by` adds whether an account names it. `successor(next, tx, index)` reads the controller out of a transaction that spent it at input `index`, at the output of the same index. `unlock(kit, state, signature, next)` is the witness that spends it with a `MaskedSignature` and leaves it holding `next`. |
 | `SCHNORR_MASKED`, `SOURCES` | The actor as a kit names it, and the contract source. |
@@ -26,8 +26,7 @@ key, secret or public, comes from the caller.
 
 | Item | What it is |
 | --- | --- |
-| `KEY_TAG` | `KAA1/masked-schnorr/key`, the domain tag of the commitment. |
-| `commitment(key)` | BLAKE3 over `KEY_TAG` and the 32-byte x-only key, all 32 bytes of it. The script computes the same. A free function: it is a hash of 32 bytes. |
+| `commitment(key)` | BLAKE3 over the package's one tag, the private byte `KEY` (0x01), and the 32-byte x-only key, all 32 bytes of it. It is the one function that spells the tag. The script computes the same with `key_commitment` of `contracts/commitment.ag`. A free function: it is a hash of 32 bytes. |
 | `public_key(secret)` | The x-only public key of a 32-byte secret key. A free function, as `commitment` is. |
 | `MaskedSignature` | What a spend's witness carries of a signature: the x-only key it reveals and a BIP-340 signature by it. `MaskedSignature::sign(secret, m)` signs with no auxiliary randomness, so the same key and `m` always give the same 64 bytes. `m` is a kaa-account `SigningHash`, which only a spend's checks give. |
 | `SigningError` | A secret key that is no key. |

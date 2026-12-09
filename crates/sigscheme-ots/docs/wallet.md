@@ -19,8 +19,9 @@ so give a chain's head to one one-time-signature sigscheme only.
 The design is kaspa-ots-chain's signing journal (`chain-wallet` in that
 project's CLI): one exclusively locked file, one preallocated record per
 key, a keyed tag over every record, and a synced reservation before a
-signature leaves the process. That journal lives in upstream's binary,
-not in its library, so it is reimplemented here to the same design. Two
+signature leaves the process. That journal lives in kaspa-ots-chain's
+binary, not in its library, so it is reimplemented here to the same
+design. Two
 things differ. The record holds the exact signed message and points at
 the stored plan, so an interrupted payment can be rebuilt. And
 `Wallet::authorize` runs a spend in the script engine before it binds
@@ -32,7 +33,7 @@ On one local filesystem that honors file locks and durable writes, with
 exactly one copy of the file:
 
 - **One message per key.** A signature is returned only after a record
-  binding its key to the exact 170-byte message has been written and
+  binding its key to the exact 160-byte message has been written and
   synced to disk. A bound key never signs another message. Asking again
   for the same message returns the identical signature.
 - **No unreserve.** No function frees a record. A key bound to a
@@ -281,13 +282,15 @@ stranger's top-up could void the signature after the key is bound. See
 
 ## File layout
 
-Magic `KOAWLT01`. All integers little-endian.
+The file starts with the package's name and the version of its format,
+`kaa-sigscheme-ots/v1/wallet`, 27 bytes of ASCII. All integers
+little-endian.
 
 | Part | Bytes | Content |
 | --- | ---: | --- |
-| Header | 76 | magic (8), slot count (4), master (32), tag over the guard table (32) |
+| Header | 95 | magic (27), slot count (4), master (32), tag over the guard table (32) |
 | Guard table | 32 per slot | the guard of each slot. Slot 1 holds the last key, the highest slot is the head. |
-| Records | 215 per slot | state (1: free or bound), the signed message (170), plan offset (8), plan length (4), tag (32) |
+| Records | 205 per slot | state (1: free or bound), the signed message (160), plan offset (8), plan length (4), tag (32) |
 | Plans | variable | appended: each stored plan, followed by its 32-byte tag. `authorize` and `sign` store the spend as JSON. |
 
 The signed message in a record is the one in
@@ -298,17 +301,28 @@ transaction: the spend with its coins, their outpoints and amounts, its
 outputs and its transfers.
 
 Every seed and every tag is keyed BLAKE3 under the file's master, with a
-domain that names this protocol version:
+domain that carries the package's full name and the version of the
+format, so that no key is shared between packages or versions:
 
 | Domain | Derives |
 | --- | --- |
-| `KOA1/wallet/slot` | the seed of one one-time key, from the slot number |
-| `KOA1/wallet/table` | the tag over the guard table |
-| `KOA1/wallet/record` | the tag over one record, including its slot number |
-| `KOA1/wallet/plan` | the tag over one stored plan |
+| `kaa-sigscheme-ots/v1/wallet/slot` | the seed of one one-time key, from the slot number |
+| `kaa-sigscheme-ots/v1/wallet/table` | the tag over the guard table |
+| `kaa-sigscheme-ots/v1/wallet/record` | the tag over one record, including its slot number |
+| `kaa-sigscheme-ots/v1/wallet/plan` | the tag over one stored plan |
 
 One file has one master, so two journals share no key. A stored plan is
-a public description of a transaction and holds no secret.
+a public description of a transaction and holds no secret. The sizes
+above are asserted in `a_journal_is_created_once_and_reopens_as_it_was`,
+and the slot domain in
+`each_key_comes_from_the_master_by_slot_under_the_crates_full_name`.
+
+**Journals of the earlier format are not read.** A file that starts with
+`KOAWLT01`, written before this package's tags changed, is refused as
+an unrecognized file, and so is a file of another version or another
+package (`a_damaged_header_or_guard_table_refuses_to_open`). Its keys
+were derived under other domains and signed another message format.
+Every key here is a test key, so nothing converts an old journal.
 
 ## Tests
 
@@ -318,7 +332,7 @@ each the account names the one-time-signature sigscheme directly.
 | What is shown | Tests |
 | --- | --- |
 | The file is created once, with mode 0600 on Unix, and reopens as it was. One signer holds it at a time. | `a_journal_is_created_once_and_reopens_as_it_was`, `one_signer_holds_the_file_at_a_time` |
-| The chain is upstream's, each key comes from the master by slot, and two journals share no key. | `the_chain_is_upstreams_and_each_key_comes_from_the_master_by_slot`, `journals_derive_independent_keys` |
+| Each key comes from the master by slot, under a domain with the package's full name. The chain links each key to the guard that follows it and the last key to zero. Two journals share no key. | `each_key_comes_from_the_master_by_slot_under_the_crates_full_name`, `journals_derive_independent_keys` |
 | One message per key. A retry returns the same signature, and every other spend is refused, by `authorize` and by `sign`, also after a restart and by two processes at once. | `authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature`, `a_bound_key_refuses_every_other_message`, `two_processes_racing_for_one_key_release_one_message` |
 | A spend that cannot be valid, or that the script refuses, leaves the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free`, `a_spend_the_script_would_refuse_is_never_released` |
 | Keys sign in chain order. One chain behind two one-time-signature sigschemes signs for one of them. | `keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard` |

@@ -21,10 +21,10 @@ names nobody and decides by one signature check.
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The masked Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 191 bytes with one entry. It holds a BLAKE3 commitment to a BIP-340 x-only public key. It is spent by a witness that gives the key, a signature by it over the engine's signing hash of its input with hash type "all", and the commitment its successor holds, which must differ from the current one. Its successor stands at the output of its own index with its value. |
+| The masked Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 174 bytes with one entry. It holds a BLAKE3 commitment to a BIP-340 x-only public key, under a one-byte tag of this package's own that [contracts/commitment.ag](../contracts/commitment.ag) spells. It is spent by a witness that gives the key, a signature by it over the engine's signing hash of its input with hash type "all", and the commitment its successor holds, which must differ from the current one. Its successor stands at the output of its own index with its value. |
 | The signed bytes | [src/signing.rs](../src/signing.rs) | The commitment of a key, a public key from a secret key, and a deterministic BIP-340 signature over the engine's signing hash, which kaa-account computes with the engine's own function. |
 | The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder, which takes a plan to an assembled and executed transaction: the account, a path of policies (empty when the account names the controller), the controller, the coins and token transfers. |
-| Tests | [tests/](../tests/README.md) | 44 tests in seven files, and the numbers of [measurements.md](measurements.md). |
+| Tests | [tests/](../tests/README.md) | 45 tests in seven files, and the numbers of [measurements.md](measurements.md). |
 
 Not implemented: a policy of this package's own, a recovery path, and any
 limit on what the key may sign.
@@ -370,9 +370,9 @@ Offline measurements with the pinned mainnet mass parameters, from
 
 | What | Observed |
 | --- | --- |
-| Script | 191 bytes. It travels in the witness of every spend: 329 bytes with the key, the signature, the next commitment and the dispatch tag. |
-| The benchmark's reference payment: one coin, a payee and change | 1,122 bytes, compute mass 3,592, transient mass 4,488, storage mass 2,631. 139 fit in an otherwise empty block, by mass alone. |
-| The controller's script units in that payment | 102,035 |
+| Script | 174 bytes. It travels in the witness of every spend: 312 bytes with the key, the signature, the next commitment and the dispatch tag. |
+| The benchmark's reference payment: one coin, a payee and change | 1,105 bytes, compute mass 3,575, transient mass 4,420, storage mass 2,631. 139 fit in an otherwise empty block, by mass alone. |
+| The controller's script units in that payment | 101,953 |
 
 ## What this controller does not protect against
 
