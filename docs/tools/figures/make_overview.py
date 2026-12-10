@@ -71,7 +71,7 @@ f.arrow([(617, Y + H / 2), (658, Y + H / 2)])
 legend_requires(f, 214)
 notes(f, 250, [
     "The account comes back unchanged in every spend, except for the controller it names, which may change if C approves it.",
-    "So an account is exactly as sound as the controller it names.",
+    "So an account whose opening was checked is exactly as sound as the controller it names.",
 ])
 figs.append(f)
 

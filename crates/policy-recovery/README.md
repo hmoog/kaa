@@ -55,9 +55,11 @@ Whoever can open the recovery path holds the account.
 | The [closed policy](../policy-closed/README.md) | is closed for good |
 | Another recovery policy | opens when that policy is spent, on either of its paths |
 
-Whatever stands in a slot must authenticate the whole transaction
-itself. An output among the inputs shows that it is there, not that its
-owner agreed to the transaction.
+Whatever stands in a slot must itself authenticate everything the
+transaction does with what the account holds
+([what a controller owes](../account/docs/controllers.md#what-a-controller-owes)). An output among the
+inputs shows that it is there, not that its owner agreed to the
+transaction.
 
 [docs/policy.md](docs/policy.md) goes through the script rule by rule.
 

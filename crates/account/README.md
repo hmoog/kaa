@@ -48,9 +48,11 @@ no covenant binding, the only kind the library counts as a coin
 (`Kit::check_coins`). Any wallet pays the address, and a payment touches
 nothing of the account.
 
-One rule is enough because of what the account guarantees. Its lineage
-is one output, so the input with the account ID is the account, and the
-account is spent only with its controller at the input right after it.
+One rule is enough. The account's lineage is one output, so the input
+with the account ID is the account. That an asset moves only in a
+transaction that spends its account, and the account only with the
+controller it names at the input right after it, is the framework's
+guarantee.
 
 The address depends on the account ID alone. It stays when the account
 comes to name another controller. Anyone who has the account ID derives
@@ -86,8 +88,9 @@ ID from somebody else:
 3. Its covenant ID is the one consensus derives for a lineage that starts
    with this output alone.
 
-No script can make this check, because a script runs when its output is
-spent, not when it is created. A bad opening is not caught later:
+No script of the account can make this check: a script runs when its
+output is spent, not when it is created, and the funding transaction may
+spend any output. A bad opening is not caught later:
 
 - An account opened naming zero follows any ordinary coin from its first
   spend on. The rule against zero guards only what a spend installs.
@@ -183,7 +186,7 @@ let (account, controller) = spend.successors(&tx)?;
 The [Schnorr sigscheme](../sigscheme-schnorr/README.md) shows the whole
 flow with a real controller, from its opening on.
 
-The builder lays the account out at input 0, the policies of the path
+In a payment the builder lays the account out at input 0, the policies of the path
 after it and the sigscheme behind them, then the coins and the token
 inputs. Further accounts that the same signature covers
 (`Spend::beside`) stand right before the policy each names. A spend that

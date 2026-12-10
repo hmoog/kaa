@@ -19,7 +19,8 @@ An account behind a recovery policy is exactly as sound as what stands
 in its slots, and in the slots of every level below. A path asks only
 that the output it names is among the inputs. That shows the output is
 there, not that its owner agreed to the transaction, so whatever stands
-in a slot must authenticate the whole transaction itself.
+in a slot must itself authenticate everything the transaction does
+with what the account holds.
 
 ## Who holds what
 
@@ -177,7 +178,8 @@ These tests compile copies of the scripts with one rule cut or replaced.
 - Every opening is verified, down to the last controller of every
   level, and each funding transaction was accepted on the intended
   network.
-- Whatever stands in a slot authenticates the whole transaction.
+- Whatever stands in a slot authenticates everything the transaction
+  does with what the account holds.
 - Whoever signs a repair knows what each new name is the ID of.
 - The keys of whatever signs are handled as their scheme requires. A
   signing journal is never restored from an old copy and never run

@@ -26,5 +26,5 @@
 
   <!-- notes -->
   <text x="30" y="250" font-size="13" fill="#52606d">The account comes back unchanged in every spend, except for the controller it names, which may change if C approves it.</text>
-  <text x="30" y="272" font-size="13" fill="#52606d">So an account is exactly as sound as the controller it names.</text>
+  <text x="30" y="272" font-size="13" fill="#52606d">So an account whose opening was checked is exactly as sound as the controller it names.</text>
 </svg>

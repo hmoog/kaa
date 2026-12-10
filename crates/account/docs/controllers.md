@@ -67,10 +67,12 @@ There are two ways:
   coin or a token is. Every sigscheme of this repository does it.
 - **Sign a part, and prove the rest harmless:** sign a leading part of
   the inputs and outputs that holds every successor of the spend (the
-  account's, the controller's own and each policy's), and require that
-  every input outside it is locked by a plain key. A key-locked input
-  has no script logic, so it cannot be a coin or a token of the account.
-  This lets a sponsor add a fee without a new signature. No controller
+  account's, the controller's own and each policy's) and whose outputs
+  take all the value of its inputs, and require that every input outside
+  it is locked by a plain key. A key-locked input has no script logic,
+  so it cannot be a coin or a token of the account, and an output
+  outside the part can take only what those inputs bring. This lets a
+  sponsor add a fee without a new signature. No controller
   of this repository does it, and no test runs it.
 
 Anything looser needs an argument that an input it did not look at
@@ -174,8 +176,8 @@ README](../../../README.md#policies-compose)).
 What to get right:
 
 - **Presence is still not authorization.** A policy authorizes nothing
-  by itself. Rule 1 falls to what it names, which must authenticate the
-  whole transaction, the policy's own successor included.
+  by itself. Rule 1 falls to what it names, which must authenticate
+  everything the transaction does with what the account holds, the policy's own successor included.
 - **Say what each path may change.** A path that leaves the account's
   successor free lets whoever opens it make the account name another
   controller. The recovery policy holds the account on its spend path
@@ -298,5 +300,5 @@ the controller's, and needs tests of its own:
       controller, and what happens when its keys are lost.
 - [ ] Its opening is verified before its ID is written anywhere. For a
       policy, so is the opening of every controller it names, and each of
-      those authenticates the whole transaction.
+      those authenticates everything the transaction does with what the account holds.
 - [ ] Tamper, replay and necessity tests exist and pass.

@@ -1,18 +1,11 @@
 # Motivation
 
-## The problem
-
-A Kaspa address names a lock: a public key, or the hash of a script. A
-new key means a new address: every sender has to learn it, and the
-funds at the old address have to be moved. That is rare while a key can
-sign forever. With stateful signature schemes it becomes the normal
-case, and some candidates for a post-quantum transition are stateful: a
-hash-based one-time key signs once, a few-time key a bounded number of
-times, and their state advances with every spend.
-
-An account therefore needs an identity on chain that does not depend on
-its key, and the signature scheme should be a replaceable module of the
-account rather than the account itself.
+The [root README](../README.md#why) states the problem: with stateful
+signature schemes a new key is the normal case, so an account needs an
+identity on chain that does not depend on its key, and the signature
+scheme should be a replaceable module of it. This document sets out
+what such an account has to keep of Kaspa as it is, what kaa gives up
+for it, and what is out of scope.
 
 ## Requirements
 
@@ -55,13 +48,18 @@ interface.
   inputs of every spend. The account adds 187 witness bytes, each coin
   65. What the controller adds depends on its scheme.
 - **The controller is trusted completely.** The account checks no
-  signature. It is exactly as sound as the controller it names.
-- **An account's opening is checked off chain.** No script runs when an
-  output is created, so nothing on chain shows that an account ID
-  belongs to a well-formed account. The owner's wallet verifies the
+  signature. An account whose opening was checked is exactly as sound
+  as the controller it names.
+- **An account's opening is checked off chain.** The account's script
+  does not run when the account is created, so nothing on chain shows
+  that an account ID belongs to a well-formed account. The owner's wallet verifies the
   opening before it hands out the address, and so does anyone who takes
   an account ID from somebody else
   ([opening an account](../crates/account/README.md#opening-an-account)).
+- **A reserve per output.** The account and each controller keep the
+  value they were opened with, and every spend returns it. Below a few
+  KAS, storage mass raises the fee of every payment
+  ([costs](../crates/sigscheme-ots/docs/costs.md)).
 
 ## Out of scope
 
