@@ -200,7 +200,7 @@ and its controller are inputs of every spend.
 | [`crates/policy-recovery`](crates/policy-recovery/README.md) | `kaa-policy-recovery` | Example policy: recovery. |
 | [`crates/policy-closed`](crates/policy-closed/README.md) | `kaa-policy-closed` | Example policy: closed for good. |
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
-| [`docs/`](docs/tools/README.md) | | Motivation, building, the README figures, and the tools that write figures and check the documents. |
+| [`docs/`](docs/README.md) | | Motivation, building, the README figures, and the tools that write figures and check the documents. |
 
 Every library depends on `kaa-account` alone. The scripts are written in
 [Argent](https://github.com/argent-lang/argent), the libraries in Rust.
