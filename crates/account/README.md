@@ -56,16 +56,15 @@ Each rule is tested by removing it from a copy of the script:
 
 ### The address
 
-[`src/scripts.rs`](src/scripts.rs), 38 bytes. The address script holds
+[`src/scripts.rs`](src/scripts.rs), 34 bytes. The address script holds
 the account ID and has one rule: the transaction has an input that
-carries that covenant ID. It also authorizes no output, so a coin there
-ends whatever lineage it might carry. The address is the ordinary P2SH
+carries that covenant ID. The address is the ordinary P2SH
 address of that script: the hash of a fixed script with the account ID
 in it. A coin is an ordinary output there with no covenant binding, the
 only kind the library counts as a coin (`Kit::check_coins`). Any wallet
 pays the address, and a payment touches nothing of the account.
 
-The guarantee rests on the first rule alone. Once the opening is checked, the account's lineage
+One rule is enough. Once the opening is checked, the account's lineage
 is one output, so the input with the account ID is the account, and the
 account is spent only with the controller it names right after it. So
 an asset moves only where that controller decides: the framework's
@@ -87,7 +86,7 @@ the pinned compiler is the source of truth for it. A payment reveals
 both scripts, so every payment pays for their size. Compiled from
 Argent, the account was 147 bytes with a witness of 187, and the address
 59 bytes with a coin's witness of 65. Written by hand, they are 90 and
-38 bytes, with witnesses of 125 and 39: a payment of one coin is 88
+34 bytes, with witnesses of 125 and 35: a payment of one coin is 92
 bytes smaller.
 
 Writing by hand gives up the compiler's checks, among them its rule
@@ -248,11 +247,11 @@ lists each refusal.
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
 | The account, at input 0 | 125 | 794 |
-| Each coin | 39 | 112 |
+| Each coin | 35 | 102 |
 
 Script units are what Rusty Kaspa's script engine meters when it runs an
 input, and each input commits a budget of them. Each further coin adds
-93 bytes to the transaction. These numbers are the same under every
+89 bytes to the transaction. These numbers are the same under every
 controller, and `tests/costs.rs` pins them. At input 1, where a repair
 puts it, the account runs 802 units. What the controller adds depends
 on it. A token transfer costs what the token's program costs:
@@ -301,7 +300,7 @@ assumed and what is not verified.
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
-| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 38 bytes, and the address as the hash of the template with the account ID in it. |
+| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 34 bytes, and the address as the hash of the template with the account ID in it. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures. Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

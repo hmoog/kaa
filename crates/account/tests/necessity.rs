@@ -21,15 +21,6 @@
 //! The account's rules keep that ID on one output, and that output an
 //! account.
 //!
-//! Checks with no attack found:
-//!
-//! - The address's rule that a coin at it authorizes no output. A coin
-//!   outside every covenant authorizes none anyway, and a coin that does
-//!   carry a covenant ID carries its own, never the account's. Without
-//!   the rule, such a coin hands its ID on beside a spend of the account,
-//!   which the account's controller approves. See
-//!   `a_coin_at_the_address_ends_whatever_lineage_it_carries`.
-//!
 //! This runs the script engine locally with covenant rules on. It is not
 //! acceptance by a node.
 
@@ -144,29 +135,6 @@ fn a_coin_at_the_address_leaves_only_beside_its_account() {
         let coin = deposit(kit, account.id, 0x12, 5 * KAS);
         let (tx, entries) = raw(&[Extra::address(kit, account.id, coin)], &[taken(5 * KAS - FEE)]);
         (tx, entries, 0)
-    });
-}
-
-#[test]
-fn a_coin_at_the_address_ends_whatever_lineage_it_carries() {
-    // A coin under a covenant ID that holds the address script, spent
-    // beside its account, does not hand that ID on. Anybody can fund such
-    // a coin, under an ID of its own and never the account's. No attack
-    // on the account was found without the rule: see the file's notes.
-    admits(address_without(AddressRule::AuthorizesNothing), |kit| {
-        let (account, controller) = open_account(kit, 0x84);
-        let funded = kit
-            .launch_script(&funding(0x85, 1, 5 * KAS + FEE), ordinary_unlock(), kit.address_script(account.id).unwrap(), 5 * KAS, &[])
-            .unwrap();
-        let bound = Coin::from_output(&funded, 0).unwrap();
-        let id = bound.utxo.covenant_id.unwrap();
-        assert_ne!(id, account.id);
-        let (mut inputs, mut outputs) = honest(kit, &account, &controller, &[], &[]);
-        inputs.push(Extra::address(kit, account.id, bound.clone()));
-        outputs.push(TransactionOutput::with_covenant(5 * KAS - FEE, bound.utxo.script_public_key, Some(CovenantBinding::new(2, id))));
-        let (tx, entries) = raw(&inputs, &outputs);
-        assert_passes(&tx, &entries, 0);
-        (tx, entries, 2)
     });
 }
 
@@ -533,7 +501,7 @@ fn every_rule_is_a_segment_of_its_own() {
     // two are the same segment.
     use AccountRule::*;
     let account = [ControllerRightAfter, ZeroCloses, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorScript];
-    let address = [AddressRule::AuthorizesNothing, AddressRule::AccountIsSpent];
+    let address = [AddressRule::AccountIsSpent];
     let id = [0x55; 32];
     let standard = Framework::standard();
     let mut seen = vec![standard.account.redeem(&id)];

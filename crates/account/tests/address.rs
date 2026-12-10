@@ -13,7 +13,7 @@ use kaa_account::{Account, AccountState, Coin, Output};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
-    tx::{TransactionOutput, UtxoEntry},
+    tx::{CovenantBinding, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::pay_to_address_script;
 
@@ -289,6 +289,41 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     // coin to that.
     let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
     inputs.push(Extra::address(&kit, account.id, bound));
+    let (tx, entries) = raw(&inputs, &outputs);
+    assert_accepted(&tx, &entries);
+}
+
+#[test]
+fn a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_carry_that_id_on() {
+    // Anybody can fund an output that holds the address script and starts
+    // a lineage of its own. Its covenant ID is new, never the account's,
+    // because the account's lineage stays one output. The address does not
+    // look at that ID: alone the output stays where it is, and beside its
+    // account it leaves like any coin, as the controller approves. The
+    // spend may drop the ID, as the test above shows, or carry it on to any
+    // script and any number of outputs. The ID stands for nothing anybody
+    // checks: whoever funded the output chose it.
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x84);
+    let funded = kit
+        .launch_script(&funding(0x85, 1, 5 * KAS + FEE), ordinary_unlock(), kit.address_script(account.id).unwrap(), 5 * KAS, &[])
+        .unwrap();
+    let bound = Coin::from_output(&funded, 0).unwrap();
+    let id = bound.utxo.covenant_id.unwrap();
+    assert_ne!(id, account.id);
+    let held = Extra::address(&kit, account.id, bound.clone());
+
+    // Alone.
+    let (tx, entries) = raw(std::slice::from_ref(&held), &[taken(5 * KAS - FEE)]);
+    assert_rejected(&tx, &entries, 0);
+
+    // Beside its account, at input 2, carrying its ID on to two outputs:
+    // one at the address, one to somebody else's script.
+    let (mut inputs, mut outputs) = honest(&kit, &account, &controller, &[], &[]);
+    inputs.push(held);
+    let carried = |value, script| TransactionOutput::with_covenant(value, script, Some(CovenantBinding::new(2, id)));
+    outputs.push(carried(2 * KAS, bound.utxo.script_public_key.clone()));
+    outputs.push(carried(3 * KAS - FEE, other_script()));
     let (tx, entries) = raw(&inputs, &outputs);
     assert_accepted(&tx, &entries);
 }

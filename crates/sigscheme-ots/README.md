@@ -113,10 +113,10 @@ prints it.
 | --- | ---: |
 | Script of the sigscheme | 6,533 bytes |
 | Witness of the sigscheme's input | 8,757 bytes |
-| Script units of the sigscheme | 376,629 |
-| Transaction | 9,456 bytes |
-| Compute / transient / storage mass | 14,626 / 37,824 / 2,631 |
-| Relay fee floor | 1,891,200 sompi |
+| Script units of the sigscheme | 376,443 |
+| Transaction | 9,452 bytes |
+| Compute / transient / storage mass | 14,622 / 37,808 / 2,631 |
+| Relay fee floor | 1,890,400 sompi |
 | Transactions per block, by mass alone | 26 |
 
 [kaa-account](../account/README.md#what-it-costs) says what script

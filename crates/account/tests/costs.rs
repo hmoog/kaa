@@ -30,10 +30,10 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     // signature.
     assert_eq!(one.input_script_bytes[0], 125);
     assert_eq!(one.script_units[0], three.script_units[0]);
-    // The witness of a coin at the address: its 38-byte script and push
+    // The witness of a coin at the address: its 34-byte script and push
     // framing.
-    assert_eq!(one.input_script_bytes[2], 39);
-    assert_eq!(three.input_script_bytes[2..], [39, 39, 39]);
+    assert_eq!(one.input_script_bytes[2], 35);
+    assert_eq!(three.input_script_bytes[2..], [35, 35, 35]);
     assert_eq!(three.script_units[2], three.script_units[4]);
 
     // Each further coin adds the same to the transaction.
@@ -49,9 +49,9 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
 /// Script units the account's entry uses, as the pinned engine counts them.
 const ACCOUNT_UNITS: u64 = 794;
 /// Script units the address's entry uses.
-const COIN_UNITS: u64 = 112;
+const COIN_UNITS: u64 = 102;
 /// Transaction bytes one more coin at the address adds.
-const COIN_TX_BYTES: u64 = 93;
+const COIN_TX_BYTES: u64 = 89;
 
 #[test]
 fn a_token_transfer_costs_what_the_token_program_costs() {

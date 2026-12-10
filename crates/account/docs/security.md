@@ -47,10 +47,11 @@ that name another crate use that crate's controllers.
 | An account that names itself is frozen, and its coins stay where they are. | `an_account_that_names_itself_is_frozen` |
 | A coin at the address is spent only in a transaction that spends its account. Not alone, not beside the controller without the account, not beside another account. | `a_coin_at_the_address_is_spent_only_beside_its_account` |
 | One account input releases any number of coins, at any other input. | `one_account_input_releases_many_coins_anywhere_behind_the_controller` |
+| An output at the address under a covenant ID of its own, which anybody can fund, leaves only beside its account, like a coin. The address does not look at that ID: the spend may drop it or carry it on. It is never the account's ID, because the account's lineage stays one output. | `a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_carry_that_id_on`, `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 | The address depends on the account ID alone and stays when the account comes to name another controller. | `the_receive_address_depends_on_the_account_id_alone` |
 | A deposit is an ordinary payment that touches neither the account nor its controller. | `a_deposit_is_an_ordinary_payment` |
 | Under an open controller anybody moves a coin anywhere. | `with_an_open_controller_anybody_moves_a_coin_anywhere` |
-| The two scripts are the listings in the tests, opcode by opcode, 90 and 38 bytes, and the address is the hash of the address script with the account ID in it. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it`, `the_framework_reports_its_two_scripts` |
+| The two scripts are the listings in the tests, opcode by opcode, 90 and 34 bytes, and the address is the hash of the address script with the account ID in it. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it`, `the_framework_reports_its_two_scripts` |
 
 ### What the engine and the compiler guarantee
 
@@ -73,7 +74,6 @@ the account ID that anybody can spend releases every coin at the address.
 | Property | Test |
 | --- | --- |
 | Without the address's rule that an input carries the account ID, a coin leaves alone. | `a_coin_at_the_address_leaves_only_beside_its_account` |
-| Without the address's rule that a coin authorizes no output, a coin under a covenant ID of its own hands that ID on beside the account. No attack on the account was found: the ID is never the account's. The rule is kept so that the address ends every lineage. | `a_coin_at_the_address_ends_whatever_lineage_it_carries` |
 | Without the rule that the controller stands right after the account, the account follows anything, and a coin leaves with no controller in the transaction. | `the_account_follows_only_the_controller_it_names` |
 | Without the rule that zero closes, the account is made to name zero and then follows any ordinary coin right after it. | `an_account_never_comes_to_name_zero` |
 | Without the rule that the next controller is 32 bytes, a longer name turns the successor into a script anybody spends, and the coins at the address go with it. | `the_controller_named_next_is_32_bytes` |

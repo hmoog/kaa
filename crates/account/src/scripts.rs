@@ -64,11 +64,9 @@ pub enum AccountRule {
     SuccessorScript,
 }
 
-/// The rules of the address script.
+/// The rule of the address script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddressRule {
-    /// A coin at the address authorizes no output.
-    AuthorizesNothing,
     /// An input carries the account ID.
     AccountIsSpent,
 }
@@ -189,13 +187,10 @@ pub fn account_edited(edit: impl Fn(AccountRule, Vec<u8>) -> Vec<u8>) -> Templat
 /// The address script without `rule`, for a test that shows what the rule
 /// stops. It runs on an empty stack: its witness is the script alone.
 pub fn address_without(rule: Option<AddressRule>) -> Template {
-    use AddressRule::*;
-    let mut before = Vec::new();
-    if rule != Some(AuthorizesNothing) {
-        before.extend([OpTxInputIndex, OpAuthOutputCount, OpNot, OpVerify]);
-    }
-    before.push(OpData32);
     // [account ID] -> [inputs carrying it], true when there is one
-    let after = if rule == Some(AccountIsSpent) { vec![OpDrop, Op1] } else { vec![OpCovInputCount] };
-    Template { before, after }
+    let after = match rule {
+        Some(AddressRule::AccountIsSpent) => vec![OpDrop, Op1],
+        None => vec![OpCovInputCount],
+    };
+    Template { before: vec![OpData32], after }
 }

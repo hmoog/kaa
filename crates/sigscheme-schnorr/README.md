@@ -101,14 +101,14 @@ this sigscheme in its place:
 | Script of the sigscheme | 137 bytes |
 | Witness of the sigscheme's input | 242 bytes |
 | Script units of the sigscheme | 101,399 |
-| Transaction | 941 bytes |
-| Compute / transient / storage mass | 3,411 / 3,764 / 2,631 |
-| Relay fee floor | 341,100 sompi |
+| Transaction | 937 bytes |
+| Compute / transient / storage mass | 3,407 / 3,748 / 2,631 |
+| Relay fee floor | 340,700 sompi |
 | Transactions per block, by mass alone | 146 |
 
 The witness is the signature, the next key, the entry's dispatch tag
 and the script, each with its push, so replacing the key costs nothing
-extra. The same payment with the one-time-signature sigscheme is 9,456
+extra. The same payment with the one-time-signature sigscheme is 9,452
 bytes. The masses use the pinned mainnet parameters, and nothing was
 submitted to a node.
 `cargo test -p kaa-sigscheme-schnorr --test costs -- --nocapture`

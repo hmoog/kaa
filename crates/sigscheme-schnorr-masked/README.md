@@ -91,9 +91,9 @@ this sigscheme in its place:
 | Script of the sigscheme | 163 bytes |
 | Witness of the sigscheme's input | 301 bytes |
 | Script units of the sigscheme | 101,819 |
-| Transaction | 1,000 bytes |
-| Compute / transient / storage mass | 3,470 / 4,000 / 2,631 |
-| Relay fee floor | 347,000 sompi |
+| Transaction | 996 bytes |
+| Compute / transient / storage mass | 3,466 / 3,984 / 2,631 |
+| Relay fee floor | 346,600 sompi |
 | Transactions per block, by mass alone | 144 |
 
 The witness is the key, the signature, the next commitment, the entry's

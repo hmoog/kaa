@@ -92,11 +92,7 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
 /// empty stack: its witness is the script alone.
 #[rustfmt::skip]
 fn address_listing(account_id: &[u8; 32]) -> Vec<u8> {
-    let mut script = vec![
-        // A coin at the address authorizes no output.
-        OpTxInputIndex, OpAuthOutputCount, OpNot, OpVerify,
-        OpData32,
-    ];
+    let mut script = vec![OpData32];
     script.extend(account_id);
     // An input carries the account ID.
     script.push(OpCovInputCount);
@@ -119,7 +115,7 @@ fn the_address_script_is_this_listing() {
     let id = [0xa5; 32];
     let template = scripts::address();
     assert_eq!(template.redeem(&id), address_listing(&id));
-    assert_eq!(template.len(), 38);
+    assert_eq!(template.len(), 34);
 }
 
 #[test]
@@ -141,5 +137,5 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
 
 #[test]
 fn the_framework_reports_its_two_scripts() {
-    assert_eq!(kit().framework().script_bytes(), [("Account".to_string(), 90), ("Address".to_string(), 38)]);
+    assert_eq!(kit().framework().script_bytes(), [("Account".to_string(), 90), ("Address".to_string(), 34)]);
 }

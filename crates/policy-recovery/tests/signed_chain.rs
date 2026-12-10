@@ -363,5 +363,5 @@ fn what_a_repair_costs() {
     // A signature is the same size whatever it signs, so these sizes are
     // fixed. The documents quote them. A level on its spend path costs
     // one input, one output and a script that checks no signature.
-    assert_eq!((direct_bytes, behind_bytes, repair_bytes, both_bytes), (9_456, 9_841, 10_240, 10_691));
+    assert_eq!((direct_bytes, behind_bytes, repair_bytes, both_bytes), (9_452, 9_837, 10_236, 10_687));
 }
