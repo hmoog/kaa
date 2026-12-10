@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">Two kinds of controller</title>
+  <desc id="d">A tree. At the top, a controller: what an account or a policy names. Below it two kinds. A sigscheme checks a signature and names no other controller: one-time signatures, Schnorr and masked Schnorr are the examples of this repository. A policy names other controllers and checks no signature: the recovery policy and the closed policy are the examples.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="499" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <rect x="355" y="30" width="250" height="84" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="369" y="59.5" font-size="15" font-weight="600">Controller</text>
+  <text x="369" y="77.5" font-size="13">named by an account or a policy</text>
+  <text x="369" y="95.5" font-size="13">decides whether a spend is fine</text>
+  <path d="M480,116 L480,140" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <path d="M245,140 L715,140" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <path d="M245,140 L245,168" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <path d="M715,140 L715,168" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <rect x="80" y="168" width="330" height="76" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="94" y="193.5" font-size="15" font-weight="600">Sigscheme</text>
+  <text x="94" y="211.5" font-size="13">checks a signature</text>
+  <text x="94" y="229.5" font-size="13">names no other controller</text>
+  <rect x="550" y="168" width="330" height="76" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="564" y="193.5" font-size="15" font-weight="600">Policy</text>
+  <text x="564" y="211.5" font-size="13">names other controllers</text>
+  <text x="564" y="229.5" font-size="13">checks no signature</text>
+  <rect x="140" y="272" width="270" height="50" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="154" y="293.5" font-size="15" font-weight="600">One-time signatures</text>
+  <text x="154" y="311.5" font-size="13" fill="#52606d">kaa-sigscheme-ots</text>
+  <path d="M110,297 L138,297" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <rect x="140" y="334" width="270" height="50" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="154" y="355.5" font-size="15" font-weight="600">Schnorr</text>
+  <text x="154" y="373.5" font-size="13" fill="#52606d">kaa-sigscheme-schnorr</text>
+  <path d="M110,359 L138,359" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <rect x="140" y="396" width="270" height="50" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="154" y="417.5" font-size="15" font-weight="600">Masked Schnorr</text>
+  <text x="154" y="435.5" font-size="13" fill="#52606d">kaa-sigscheme-schnorr-masked</text>
+  <path d="M110,421 L138,421" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <path d="M110,246 L110,421" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <rect x="610" y="272" width="270" height="50" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="624" y="293.5" font-size="15" font-weight="600">Recovery policy</text>
+  <text x="624" y="311.5" font-size="13" fill="#52606d">kaa-policy-recovery</text>
+  <path d="M580,297 L608,297" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <rect x="610" y="334" width="270" height="50" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="624" y="355.5" font-size="15" font-weight="600">Closed policy</text>
+  <text x="624" y="373.5" font-size="13" fill="#52606d">kaa-policy-closed</text>
+  <path d="M580,359 L608,359" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <path d="M580,246 L580,359" fill="none" stroke="#52606d" stroke-width="1.5"/>
+
+  <!-- notes -->
+  <text x="30" y="476" font-size="13" fill="#52606d">Every chain of names ends in a sigscheme, or in a policy that names nothing, such as the closed policy.</text>
+</svg>

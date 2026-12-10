@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">Policies compose</title>
+  <desc id="d">A tree of names. Account A names the recovery policy P1. P1 names sigscheme S1 for spending and the recovery policy P2 for recovery. P2 names sigscheme S2 for spending and the closed policy for recovery. S1 signs payments. If S1's keys are lost, P1 is repaired through P2, which is spent beside S2. Nothing repairs P2.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="559" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <rect x="355" y="30" width="250" height="64" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
+  <text x="369" y="58.5" font-size="15" font-weight="600">Account A</text>
+  <text x="369" y="76.5" font-size="13">names P1</text>
+  <rect x="355" y="134" width="250" height="80" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="369" y="161.5" font-size="15" font-weight="600">Recovery policy P1</text>
+  <text x="369" y="179.5" font-size="13">spend: S1</text>
+  <text x="369" y="197.5" font-size="13">recovery: P2</text>
+  <rect x="80" y="264" width="320" height="76" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="94" y="289.5" font-size="15" font-weight="600">Sigscheme S1</text>
+  <text x="94" y="307.5" font-size="13">one-time signatures</text>
+  <text x="94" y="325.5" font-size="13">signs every payment</text>
+  <rect x="560" y="254" width="320" height="96" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="574" y="289.5" font-size="15" font-weight="600">Recovery policy P2</text>
+  <text x="574" y="307.5" font-size="13">spend: S2</text>
+  <text x="574" y="325.5" font-size="13">recovery: the closed policy</text>
+  <rect x="420" y="396" width="250" height="76" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="434" y="421.5" font-size="15" font-weight="600">Sigscheme S2</text>
+  <text x="434" y="439.5" font-size="13">a backup key</text>
+  <text x="434" y="457.5" font-size="13">signs repairs of P1</text>
+  <rect x="700" y="396" width="230" height="76" rx="8" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
+  <text x="714" y="421.5" font-size="15" font-weight="600">Closed policy</text>
+  <text x="714" y="439.5" font-size="13">refuses everything</text>
+  <text x="714" y="457.5" font-size="13">nothing repairs P2</text>
+  <path d="M480,96 L480,132" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="506.0" y="118.0" font-size="12" text-anchor="middle" fill="#52606d">names</text>
+  <path d="M400,200 L280,262" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="314.0" y="222.0" font-size="12" text-anchor="middle" fill="#52606d">spend</text>
+  <path d="M560,200 L690,252" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="655.0" y="217.0" font-size="12" text-anchor="middle" fill="#52606d">recovery</text>
+  <path d="M650,352 L560,394" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="581.0" y="364.0" font-size="12" text-anchor="middle" fill="#52606d">spend</text>
+  <path d="M780,352 L810,394" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="829.0" y="364.0" font-size="12" text-anchor="middle" fill="#52606d">recovery</text>
+
+  <!-- notes -->
+  <text x="30" y="504" font-size="13" fill="#52606d">A payment spends A beside P1, and P1 beside S1. A repair spends P1 beside P2, and P2 beside S2:</text>
+  <text x="30" y="526" font-size="13" fill="#52606d">the backup key gives P1 a new spend controller. Each arrow points to the controller that must be spent beside.</text>
+</svg>

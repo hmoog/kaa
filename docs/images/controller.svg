@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">The account requires its controller, and the controller decides</title>
+  <desc id="d">Three outputs in a row. An asset requires the account. The account names its controller and requires it right after itself. The controller's script decides whether the transaction is fine. The account checks no signature.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="319" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <rect x="30" y="60" width="270" height="108" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
+  <text x="44" y="101.5" font-size="15" font-weight="600">Asset</text>
+  <text x="44" y="119.5" font-size="13">a coin or a token of A</text>
+  <text x="44" y="137.5" font-size="13">requires the account</text>
+  <rect x="345" y="60" width="270" height="108" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
+  <text x="359" y="92.5" font-size="15" font-weight="600">Account A</text>
+  <text x="359" y="110.5" font-size="13">names its controller C</text>
+  <text x="359" y="128.5" font-size="13">requires C right after it</text>
+  <text x="359" y="146.5" font-size="13">checks no signature</text>
+  <rect x="660" y="60" width="270" height="108" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
+  <text x="674" y="101.5" font-size="15" font-weight="600">Controller C</text>
+  <text x="674" y="119.5" font-size="13">its script decides whether</text>
+  <text x="674" y="137.5" font-size="13">the transaction is fine</text>
+  <path d="M302,114.0 L343,114.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M617,114.0 L658,114.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M30,214 L76,214" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="86" y="218.5" font-size="13" fill="#52606d">requires as an input of the same transaction</text>
+
+  <!-- notes -->
+  <text x="30" y="250" font-size="13" fill="#52606d">The account comes back unchanged in every spend, except for the controller it names, which may change if C approves it.</text>
+  <text x="30" y="272" font-size="13" fill="#52606d">So an account is exactly as sound as the controller it names.</text>
+</svg>

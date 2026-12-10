@@ -1,0 +1,238 @@
+"""Figures for the root README: one concept per figure, in the order the
+README introduces them. Usage: make_overview.py <out dir> (docs/images).
+A label states a rule in words, never a script's contents."""
+import pathlib, sys
+import svg
+from svg import Fig, MUTED
+
+svg.KINDS["account"] = ("#eaf2ff", "#2b6cd4")
+svg.KINDS["controller"] = ("#fdecef", "#c2385a")
+svg.KINDS["sigscheme"] = ("#e6f4f5", "#1d7f86")
+svg.KINDS["policy"] = ("#f3ecff", "#7446c9")
+svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
+svg.KINDS["accountwhite"] = ("#ffffff", "#2b6cd4")
+
+out = pathlib.Path(sys.argv[1])
+figs = []
+
+
+def header(f, x, y, label, sub=None):
+    f.text(x, y, label.upper(), 12, bold=True, fill=MUTED)
+    if sub:
+        f.text(x, y + 18, sub, 13, fill=MUTED)
+
+
+def notes(f, y, lines, step=22):
+    f.comment("notes")
+    for i, line in enumerate(lines):
+        f.text(30, y + i * step, line, 13, fill=MUTED, limit=900)
+
+
+def labelled(f, pts, label, dx=0, dy=-9):
+    f.arrow(pts)
+    (x1, y1), (x2, y2) = pts[0], pts[-1]
+    f.text((x1 + x2) / 2 + dx, (y1 + y2) / 2 + dy, label, 12, anchor="middle", fill=MUTED)
+
+
+def legend_requires(f, y):
+    f.arrow([(30, y), (76, y)])
+    f.text(86, y + 4.5, "requires as an input of the same transaction", 13, fill=MUTED)
+
+
+# ---------------------------------------------------------------- 1. ownership
+f = Fig("ownership", 960, 380, "An account owns assets",
+        "Left: what an account owns. Coins, ordinary outputs at the account's address, and KCC-20 token outputs that name the "
+        "account ID as their owner. Each is spent only in a transaction that also spends the account. Right: the account, one "
+        "output whose covenant ID is the account ID.")
+header(f, 30, 34, "Assets", "what the account owns")
+header(f, 620, 34, "Account", "its identity")
+f.box(30, 80, 330, 72, "coin", "Coin", ["KAS paid to the account's address", "spent only if the account is spent too"])
+f.box(30, 162, 330, 52, "coin", "Another coin", ["every payment received is a coin of its own"])
+f.box(30, 224, 330, 72, "token", "KCC-20 token output", ["owner = the account ID A", "spent only if the account is spent too"])
+f.box(620, 140, 300, 96, "account", "Account A", ["its covenant ID A is the account ID", "fixed for the life of the account"])
+labelled(f, [(362, 116), (618, 170)], "requires", dy=-12)
+f.arrow([(362, 188), (618, 188)])
+labelled(f, [(362, 260), (618, 206)], "requires", dy=16)
+legend_requires(f, 328)
+notes(f, 360, ["The address is an ordinary P2SH address. A payment to it is an ordinary payment and touches nothing of the account."])
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 2. controller
+f = Fig("controller", 960, 320, "The account requires its controller, and the controller decides",
+        "Three outputs in a row. An asset requires the account. The account names its controller and requires it right after "
+        "itself. The controller's script decides whether the transaction is fine. The account checks no signature.")
+W, H, Y = 270, 108, 60
+f.box(30, Y, W, H, "coin", "Asset", ["a coin or a token of A", "requires the account"])
+f.box(345, Y, W, H, "account", "Account A", ["names its controller C", "requires C right after it", "checks no signature"])
+f.box(660, Y, W, H, "controller", "Controller C", ["its script decides whether", "the transaction is fine"])
+f.arrow([(302, Y + H / 2), (343, Y + H / 2)])
+f.arrow([(617, Y + H / 2), (658, Y + H / 2)])
+legend_requires(f, 214)
+notes(f, 250, [
+    "The account comes back unchanged in every spend, except for the controller it names, which may change if C approves it.",
+    "So an account is exactly as sound as the controller it names.",
+])
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 3. transaction
+f = Fig("transaction", 960, 480, "A payment and which script checks what",
+        "Inputs: the account, its controller right after it, here a sigscheme, and two coins. Outputs: the successors of the "
+        "account and the controller, a payment and change. The account checks that its controller stands right after it and that "
+        "it comes back bound to its input with its value. Each coin checks only that the account is an input. The controller "
+        "checks everything else.")
+f.rect(30, 22, 900, 330, "frame", rx=10)
+f.text(50, 50, "One payment", 13, bold=True, fill=MUTED)
+header(f, 50, 82, "Inputs")
+header(f, 500, 82, "Outputs, in any order")
+ins = [("account", "Account A", "at any input"),
+       ("sigscheme", "Controller C, a sigscheme", "right after the account"),
+       ("coin", "Coin, 10 KAS", "at any other input"),
+       ("coin", "Coin, 5 KAS", "any number of them")]
+outs = [("account", "Account A", "same script and value, bound to the account's input"),
+        ("sigscheme", "Controller C", "with its next key, bound to its input"),
+        ("plain", "Payment, 12 KAS", "to any address"),
+        ("coin", "Change, 2.9 KAS", "to the account's address: a new coin")]
+for i, (kind, title, line) in enumerate(ins):
+    f.box(50, 96 + i * 62, 380, 52, kind, title, [line])
+for i, (kind, title, line) in enumerate(outs):
+    f.box(500, 96 + i * 62, 410, 52, kind, title, [line])
+checks = [("account", "The account checks", "its controller stands right after it, and it comes back bound to its input with its value"),
+          ("coin", "Each coin checks", "the account is an input of this transaction. Nothing else."),
+          ("sigscheme", "The controller checks", "everything else: a signature over the whole transaction, the controller the account names next")]
+for i, (kind, title, line) in enumerate(checks):
+    y = 376 + i * 30
+    f.rect(30, y, 18, 18, kind, rx=4, sw=1.2)
+    f.text(58, y + 14, title, 13, bold=True)
+    f.text(214, y + 14, line, 13, limit=716)
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 4. kinds
+f = Fig("kinds", 960, 500, "Two kinds of controller",
+        "A tree. At the top, a controller: what an account or a policy names. Below it two kinds. A sigscheme checks a signature "
+        "and names no other controller: one-time signatures, Schnorr and masked Schnorr are the examples of this repository. "
+        "A policy names other controllers and checks no signature: the recovery policy and the closed policy are the examples.")
+f.box(355, 30, 250, 84, "controller", "Controller", ["named by an account or a policy", "decides whether a spend is fine"], dashed=True)
+f.line([(480, 116), (480, 140)])
+f.line([(245, 140), (715, 140)])
+f.line([(245, 140), (245, 168)])
+f.line([(715, 140), (715, 168)])
+f.box(80, 168, 330, 76, "sigscheme", "Sigscheme", ["checks a signature", "names no other controller"])
+f.box(550, 168, 330, 76, "policy", "Policy", ["names other controllers", "checks no signature"])
+leaves = [
+    (110, "sigscheme", [("One-time signatures", "kaa-sigscheme-ots"), ("Schnorr", "kaa-sigscheme-schnorr"),
+                        ("Masked Schnorr", "kaa-sigscheme-schnorr-masked")]),
+    (580, "policy", [("Recovery policy", "kaa-policy-recovery"), ("Closed policy", "kaa-policy-closed")]),
+]
+for x, kind, items in leaves:
+    mids = []
+    for i, (title, crate) in enumerate(items):
+        y = 272 + i * 62
+        f.box(x + 30, y, 270, 50, kind, title, [crate], line_fill=MUTED)
+        mids.append(y + 25)
+        f.line([(x, y + 25), (x + 28, y + 25)])
+    f.line([(x, 246), (x, mids[-1])])
+notes(f, 476, ["Every chain of names ends in a sigscheme, or in a policy that names nothing, such as the closed policy."])
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 5. composition
+f = Fig("composition", 960, 560, "Policies compose",
+        "A tree of names. Account A names the recovery policy P1. P1 names sigscheme S1 for spending and the recovery policy P2 "
+        "for recovery. P2 names sigscheme S2 for spending and the closed policy for recovery. S1 signs payments. If S1's keys "
+        "are lost, P1 is repaired through P2, which is spent beside S2. Nothing repairs P2.")
+f.box(355, 30, 250, 64, "account", "Account A", ["names P1"])
+f.box(355, 134, 250, 80, "policy", "Recovery policy P1", ["spend: S1", "recovery: P2"])
+f.box(80, 264, 320, 76, "sigscheme", "Sigscheme S1", ["one-time signatures", "signs every payment"])
+f.box(560, 254, 320, 96, "policy", "Recovery policy P2", ["spend: S2", "recovery: the closed policy"])
+f.box(420, 396, 250, 76, "sigscheme", "Sigscheme S2", ["a backup key", "signs repairs of P1"])
+f.box(700, 396, 230, 76, "closed", "Closed policy", ["refuses everything", "nothing repairs P2"])
+labelled(f, [(480, 96), (480, 132)], "names", dx=26, dy=4)
+labelled(f, [(400, 200), (280, 262)], "spend", dx=-26)
+labelled(f, [(560, 200), (690, 252)], "recovery", dx=30)
+labelled(f, [(650, 352), (560, 394)], "spend", dx=-24)
+labelled(f, [(780, 352), (810, 394)], "recovery", dx=34)
+notes(f, 504, [
+    "A payment spends A beside P1, and P1 beside S1. A repair spends P1 beside P2, and P2 beside S2:",
+    "the backup key gives P1 a new spend controller. Each arrow points to the controller that must be spent beside.",
+])
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 6. recovery
+f = Fig("recovery", 960, 380, "The two paths of the recovery policy",
+        "Left, the spend path: the recovery policy P is spent beside its spend controller S and comes back as it was, and so "
+        "does the account right before it. Right, the recovery path: P is spent beside its recovery controller R and comes back "
+        "holding two new names.")
+for px, title, beside, beside_lines, after_lines, foot in [
+    (30, "Spend path", "Spend controller S", ["approves the transaction"], ["spend: S", "recovery: R"],
+     "P and the account before it come back as they were."),
+    (495, "Recovery path", "Recovery controller R", ["approves the new names"], ["spend: S2", "recovery: R2"],
+     "P comes back holding the two names R approved."),
+]:
+    f.rect(px, 22, 435, 330, "frame", rx=10)
+    f.text(px + 20, 50, title, 13, bold=True, fill=MUTED)
+    f.box(px + 20, 74, 170, 92, "policy", "Policy P", ["spend: S", "recovery: R"])
+    f.box(px + 245, 74, 170, 92, "policy", "Policy P", after_lines)
+    f.arrow([(px + 192, 120), (px + 243, 120)])
+    f.box(px + 20, 220, 230, 70, "controller", beside, beside_lines)
+    labelled(f, [(px + 105, 168), (px + 105, 218)], "spent beside", dx=50, dy=4)
+    f.text(px + 20, 322, foot, 13, fill=MUTED, limit=395)
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 7. rotation
+f = Fig("rotation", 960, 300, "Rotating a key",
+        "A sigscheme C holds key K1. A spend signed by K1 installs key K2. C keeps its covenant ID, so the account that names C, "
+        "its address and its assets do not change.")
+header(f, 30, 34, "Before")
+header(f, 620, 34, "After")
+f.box(30, 60, 310, 92, "sigscheme", "Sigscheme C", ["holds key K1"])
+f.box(620, 60, 310, 92, "sigscheme", "Sigscheme C", ["holds key K2", "the same covenant ID"])
+labelled(f, [(342, 106), (618, 106)], "a spend signed by K1")
+f.box(30, 190, 900, 64, "coin", "Unchanged", ["The account still names C. Its ID, its address and every asset stay as they are."])
+figs.append(f)
+
+
+# ---------------------------------------------------------------- 8. move
+f = Fig("move", 960, 380, "Changing the controller",
+        "Left: account A names controller C1. Middle: a transaction that C1 approves writes the ID C2 into the account. Right: "
+        "the account names C2. The account ID, the address and every asset are the same before and after.")
+header(f, 30, 34, "Before")
+header(f, 370, 34, "The change")
+header(f, 690, 34, "After")
+
+
+def account_naming(f, x, y, names):
+    f.rect(x, y, 240, 86, "account")
+    f.text(x + 14, y + 26, "Account A", 15, bold=True)
+    f.rect(x + 14, y + 38, 212, 34, "accountwhite", rx=6, sw=1.2)
+    f.text(x + 26, y + 60, "controller", 13, bold=True)
+    f.text(x + 112, y + 60, names, 13)
+
+
+account_naming(f, 30, 54, "C1")
+f.box(30, 180, 240, 76, "controller", "Controller C1", ["for example a sigscheme"])
+f.arrow([(150, 140), (150, 178)])
+f.rect(350, 54, 260, 202, "frame", rx=10)
+f.text(366, 80, "One transaction, approved by C1", 13, bold=True, fill=MUTED, limit=232)
+f.box(366, 94, 228, 46, "account", "in  Account A", ["names C1"])
+f.box(366, 146, 228, 46, "controller", "in  Controller C1", ["approves the change"])
+f.box(366, 198, 228, 46, "account", "out  Account A", ["names C2"])
+account_naming(f, 690, 54, "C2")
+f.box(690, 180, 240, 76, "controller", "Controller C2", ["any sigscheme or policy", "opened and verified first"])
+f.arrow([(810, 140), (810, 178)])
+f.arrow([(272, 97), (348, 97)])
+f.arrow([(612, 97), (688, 97)])
+f.box(30, 290, 900, 64, "coin", "Unchanged", ["The account ID A, the address, and every asset the account holds. Nothing is sent anywhere."])
+figs.append(f)
+
+
+out.mkdir(parents=True, exist_ok=True)
+for f in figs:
+    (out / f"{f.name}.svg").write_text(f.render())
+    for w in f.warnings:
+        print("WARN", w)
+print("wrote", [f.name for f in figs])

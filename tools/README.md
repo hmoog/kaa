@@ -10,6 +10,7 @@ Every figure under a `docs/images/` folder is written by a generator in
 
 | Generator | Writes the figures of |
 | --- | --- |
+| `figures/make_overview.py` | [`docs/images/`](../docs/images), the figures of the root README |
 | `figures/make_account.py` | [`crates/account/docs/images/`](../crates/account/docs/images) |
 | `figures/make_ots.py` | [`crates/sigscheme-ots/docs/images/`](../crates/sigscheme-ots/docs/images) |
 | `figures/make_recovery.py` | [`crates/policy-recovery/docs/images/`](../crates/policy-recovery/docs/images) |

@@ -1,9 +1,15 @@
 # kaa: account abstraction for Kaspa
 
-kaa gives a Kaspa account an identity on chain that outlives its keys.
-The signature scheme becomes a module: it can be rotated, replaced or put
-behind a recovery rule, while the account keeps its address and
-everything it holds.
+kaa is a framework for accounts on Kaspa whose identity outlives their
+keys. How a spend is authorized becomes a module: a **sigscheme** that
+checks a signature, or a **policy** that combines other modules under a
+rule such as recovery. Keys can be rotated, schemes replaced and lost
+keys recovered, while the account keeps its address and everything it
+holds.
+
+kaa uses Kaspa's covenant rules as they are. Addresses are ordinary P2SH
+addresses, funds are ordinary UTXOs, and a payment is one ordinary
+transaction.
 
 > **Status: experimental research code.** Not audited, not for real
 > funds, not deployed. Every transaction here is executed locally in
@@ -14,80 +20,176 @@ everything it holds.
 
 On Kaspa today an address is a key. That works for a key that can sign
 forever. Many post-quantum signature schemes cannot: they are stateful,
-and hash-based one-time signatures need a new key for every spend. If
-the address is the key, the address changes with every payment, and
-every sender has to learn the new one.
+and a hash-based one-time key signs exactly once. If the address is the
+key, every payment ends at a new address, and every sender has to learn
+it.
 
-kaa separates the account from the key, without changing how Kaspa
-transactions work: senders pay an ordinary address, the owner signs one
-ordinary transaction, and a wallet supports a new scheme by adding a
-module, not a new processing pipeline. [Motivation and goals](docs/motivation.md).
+So an account needs an identity on chain that does not depend on its
+key, and the signature scheme should be a replaceable part of it rather
+than the account itself. [Motivation](docs/motivation.md) sets out the
+requirements and the trade-offs.
 
-## The idea
+## How it works
 
-An ordinary address ties three things together. kaa keeps them apart:
+### An account owns assets
 
-```mermaid
-flowchart LR
-    coins["<b>Funds</b><br/>coins at the account's address"]
-    account["<b>Identity</b><br/>the account: a fixed ID<br/>that names one controller"]
-    controller["<b>Authority</b><br/>the controller:<br/>decides every spend"]
-    coins -- "move only with" --> account
-    account -- "names" --> controller
-    classDef fund fill:#eef0f3,stroke:#6b7280,color:#111
-    classDef acc fill:#dbe8fb,stroke:#1d4ed8,color:#111
-    classDef ctl fill:#fdf0d5,stroke:#b45309,color:#111
-    class coins fund
-    class account acc
-    class controller ctl
-```
+An account is a small output on chain. Its covenant ID is the **account
+ID**, fixed when the account is opened and never changed. The account
+owns two kinds of assets:
 
-- **Funds** sit at an ordinary address derived from the account ID.
-  Receiving never touches the account.
-- **Identity** is the account: one small output whose ID never changes.
-- **Authority** is the controller the account names. A controller is a
-  **sigscheme**, which checks a signature, or a **policy**, which
-  combines other controllers under a rule such as recovery.
+- **KAS**, as coins at the account's address. The address is an ordinary
+  P2SH address. Its script holds the account ID and has one rule: the
+  coin is spent only in a transaction that also spends the account.
+- **KCC-20 tokens**, which name the account ID as their owner. A token
+  moves only in a transaction that also spends its owner.
 
-Nothing about the protocol changes. The address is an ordinary P2SH
-address, funds are ordinary UTXOs, and transactions use Kaspa's covenant
-rules as they are. The only difference is what unlocks a coin: instead
-of a signature check, its script requires the account in the same
-transaction, and the account requires its controller, which
-authenticates the transaction.
+![Coins and token outputs require the account](docs/images/ownership.svg)
+
+Anyone pays the address with any wallet. A payment creates a coin and
+touches nothing of the account, so payments never wait for each other
+and nothing has to be collected later. Details:
+[the address](crates/account/docs/account.md#the-address) and
+[tokens](crates/account/docs/tokens.md).
+
+### The account requires its controller
+
+The account holds no key and checks no signature. It holds a single
+value: the covenant ID of its **controller**, another output. The
+account is spent only with its controller at the input right after it,
+and it comes back with the same script and value. The one thing that may
+change is the controller it names.
+
+![An asset requires the account, and the account requires its controller](docs/images/controller.svg)
+
+So every spend of an asset brings in the account, and the account brings
+in its controller. Details:
+[the account](crates/account/docs/account.md#the-account).
+
+### The controller decides
+
+The controller's script decides whether a transaction is fine. It must
+authenticate everything the transaction does with what the account
+holds: every input, every output, and the controller the account names
+next. A signature over the whole transaction does all of that. The
+account trusts its controller completely: **an account is exactly as
+sound as the controller it names.**
+
+![A payment, and which script checks what](docs/images/transaction.svg)
+
+Outputs can stand in any order. Kaspa binds every continuing output to
+the input it continues, and each script finds its successor by that
+binding. Details:
+[what a controller owes the framework](crates/account/docs/types.md#what-a-type-owes).
+
+### Two kinds of controller
+
+- A **sigscheme** checks a signature. It names no other controller and
+  decides by itself.
+- A **policy** names other controllers and checks no signature. It is
+  spent only beside a controller it names and adds a rule of its own.
+
+![A controller is a sigscheme or a policy](docs/images/kinds.svg)
+
+This repository has three example sigschemes and two example policies:
+
+| Controller | Kind | What it does |
+| --- | --- | --- |
+| [One-time signatures](crates/sigscheme-ots/README.md) | sigscheme | Hash-based one-time signatures: every spend uses a key once and installs the next. |
+| [Schnorr](crates/sigscheme-schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
+| [Masked Schnorr](crates/sigscheme-schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
+| [Recovery](crates/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
+| [Closed](crates/policy-closed/README.md) | policy | Names nothing and refuses everything: closes a slot or an account for good. |
+
+Anyone can write and deploy another one. The account and the address do
+not change for it.
+
+### Policies compose
+
+A policy names controllers, and a policy is a controller, so policies
+nest. An account names the controller at the top of a tree, and each
+policy names the controllers below it. Every branch ends in a sigscheme,
+or in a policy that names nothing. A transaction spends the outputs
+along one path through the tree.
+
+![A tree of controllers: an account, two recovery policies, two sigschemes and the closed policy](docs/images/composition.svg)
+
+### Example: the recovery policy
+
+The recovery policy names a spend controller and a recovery controller,
+and has one path for each:
+
+- On its **spend path** it is spent beside the spend controller. It
+  comes back as it was, and so does the account right before it. Whoever
+  holds the spend key cannot change either.
+- On its **recovery path** it is spent beside the recovery controller
+  and comes back holding two new names. The account need not be in the
+  transaction.
+
+![The spend path and the recovery path of the recovery policy](docs/images/recovery.svg)
+
+A lost spend key is replaced through the recovery path, and the account
+and its assets stay where they are. The recovery controller can itself
+be a recovery policy, which gives chains of recovery, and the closed
+policy ends a chain. Details:
+[kaa-policy-recovery](crates/policy-recovery/README.md).
+
+### Keys change, the account stays
+
+A sigscheme keeps its key in its own state, and a spend can install the
+next key. The one-time-signature sigscheme does this with every spend.
+The sigscheme keeps its covenant ID, so the account sees no change.
+
+![Rotating a key](docs/images/rotation.svg)
+
+An account can also come to name another controller, for example a new
+sigscheme or a policy. The current controller approves that like any
+other part of a transaction. The account ID, the address and every
+asset stay.
+
+![Changing the controller](docs/images/move.svg)
+
+### What stays the same
+
+Nothing about the protocol changes. Coins are ordinary UTXOs at an
+ordinary P2SH address, and every transaction is an ordinary Kaspa
+transaction under the covenant rules as they are. What differs from
+today is only how a spend is authorized: instead of a signature check in
+the coin's script, a chain of requirements leads from the coin to the
+account to its controller, and the controller authenticates the
+transaction.
 
 ## Goals
 
 - **Ordinary transactions.** A payment is one transaction, signed over
   exactly what it does. No intents, no malleability, no inbox to sweep.
-- **Parallel receives.** Paying an account is a plain payment to its
-  address. Any number of payers can pay at once.
+- **Parallel receives.** Paying an account never touches the account.
 - **Composable transactions.** Several accounts in one transaction,
-  outputs in any order, no limit on inputs or outputs from script loops.
-- **Modularity.** Anyone can deploy a sigscheme or a policy. The
-  framework does not change.
-- **Wallet neutrality.** Senders need nothing new. Owners use one library
-  interface for every sigscheme and policy.
+  outputs in any order, and no limit on inputs or outputs from script
+  loops.
+- **Modularity.** Anyone can deploy a sigscheme or a policy without
+  changing the framework.
+- **Wallet neutrality.** Senders need nothing new. Owners drive every
+  sigscheme and policy through one library interface.
 
-## How it works
-
-The [design](docs/design.md) explains the account, the address, a
-transaction, and how controllers are changed and combined, one concept
-at a time.
+The price: an account spends one transaction at a time, and the account
+and its controller are inputs of every spend.
+[Motivation](docs/motivation.md) explains both.
 
 ## This repository
 
-| Crate | What it is |
-| --- | --- |
-| [`kaa-account`](crates/account/README.md) | The framework: the account and address scripts, and the library wallets build transactions with. |
-| [`kaa-sigscheme-ots`](crates/sigscheme-ots/README.md) | Example sigscheme: hash-based one-time signatures. |
-| [`kaa-sigscheme-schnorr`](crates/sigscheme-schnorr/README.md) | Example sigscheme: a Schnorr key. |
-| [`kaa-sigscheme-schnorr-masked`](crates/sigscheme-schnorr-masked/README.md) | Example sigscheme: a Schnorr key kept behind a commitment until it signs. |
-| [`kaa-policy-recovery`](crates/policy-recovery/README.md) | Example policy: a spend controller and a recovery controller. |
-| [`kaa-policy-closed`](crates/policy-closed/README.md) | Example policy: refuses everything, to close a slot or an account for good. |
+| Folder | Crate | What it is |
+| --- | --- | --- |
+| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account and address scripts, and the library wallets build transactions with. |
+| [`crates/sigscheme-ots`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | Example sigscheme: hash-based one-time signatures. |
+| [`crates/sigscheme-schnorr`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | Example sigscheme: a Schnorr key. |
+| [`crates/sigscheme-schnorr-masked`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | Example sigscheme: a Schnorr key behind a hash. |
+| [`crates/policy-recovery`](crates/policy-recovery/README.md) | `kaa-policy-recovery` | Example policy: recovery. |
+| [`crates/policy-closed`](crates/policy-closed/README.md) | `kaa-policy-closed` | Example policy: closed for good. |
+| `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
+| [`tools/`](tools/README.md) | | Figure generators and the documentation check. |
 
-The scripts are written in [Argent](https://github.com/argent-lang/argent),
-the libraries in Rust.
+Every library depends on `kaa-account` alone. The scripts are written in
+[Argent](https://github.com/argent-lang/argent), the libraries in Rust.
 
 ## Build
 
@@ -98,4 +200,4 @@ cargo test --workspace
 ```
 
 The first build compiles Rusty Kaspa's script engine and takes several
-minutes. [Building and pinned versions](docs/building.md).
+minutes. [Building, walkthroughs and pinned versions](docs/building.md).

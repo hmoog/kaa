@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">The two paths of the recovery policy</title>
+  <desc id="d">Left, the spend path: the recovery policy P is spent beside its spend controller S and comes back as it was, and so does the account right before it. Right, the recovery path: P is spent beside its recovery controller R and comes back holding two new names.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="379" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <rect x="30" y="22" width="435" height="330" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <text x="50" y="50" font-size="13" font-weight="600" fill="#52606d">Spend path</text>
+  <rect x="50" y="74" width="170" height="92" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="64" y="107.5" font-size="15" font-weight="600">Policy P</text>
+  <text x="64" y="125.5" font-size="13">spend: S</text>
+  <text x="64" y="143.5" font-size="13">recovery: R</text>
+  <rect x="275" y="74" width="170" height="92" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="289" y="107.5" font-size="15" font-weight="600">Policy P</text>
+  <text x="289" y="125.5" font-size="13">spend: S</text>
+  <text x="289" y="143.5" font-size="13">recovery: R</text>
+  <path d="M222,120 L273,120" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="50" y="220" width="230" height="70" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
+  <text x="64" y="251.5" font-size="15" font-weight="600">Spend controller S</text>
+  <text x="64" y="269.5" font-size="13">approves the transaction</text>
+  <path d="M135,168 L135,218" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="185.0" y="197.0" font-size="12" text-anchor="middle" fill="#52606d">spent beside</text>
+  <text x="50" y="322" font-size="13" fill="#52606d">P and the account before it come back as they were.</text>
+  <rect x="495" y="22" width="435" height="330" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <text x="515" y="50" font-size="13" font-weight="600" fill="#52606d">Recovery path</text>
+  <rect x="515" y="74" width="170" height="92" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="529" y="107.5" font-size="15" font-weight="600">Policy P</text>
+  <text x="529" y="125.5" font-size="13">spend: S</text>
+  <text x="529" y="143.5" font-size="13">recovery: R</text>
+  <rect x="740" y="74" width="170" height="92" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
+  <text x="754" y="107.5" font-size="15" font-weight="600">Policy P</text>
+  <text x="754" y="125.5" font-size="13">spend: S2</text>
+  <text x="754" y="143.5" font-size="13">recovery: R2</text>
+  <path d="M687,120 L738,120" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="515" y="220" width="230" height="70" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
+  <text x="529" y="251.5" font-size="15" font-weight="600">Recovery controller R</text>
+  <text x="529" y="269.5" font-size="13">approves the new names</text>
+  <path d="M600,168 L600,218" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="650.0" y="197.0" font-size="12" text-anchor="middle" fill="#52606d">spent beside</text>
+  <text x="515" y="322" font-size="13" fill="#52606d">P comes back holding the two names R approved.</text>
+</svg>

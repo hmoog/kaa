@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">Rotating a key</title>
+  <desc id="d">A sigscheme C holds key K1. A spend signed by K1 installs key K2. C keeps its covenant ID, so the account that names C, its address and its assets do not change.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="299" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">BEFORE</text>
+  <text x="620" y="34" font-size="12" font-weight="600" fill="#52606d">AFTER</text>
+  <rect x="30" y="60" width="310" height="92" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="44" y="102.5" font-size="15" font-weight="600">Sigscheme C</text>
+  <text x="44" y="120.5" font-size="13">holds key K1</text>
+  <rect x="620" y="60" width="310" height="92" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="634" y="93.5" font-size="15" font-weight="600">Sigscheme C</text>
+  <text x="634" y="111.5" font-size="13">holds key K2</text>
+  <text x="634" y="129.5" font-size="13">the same covenant ID</text>
+  <path d="M342,106 L618,106" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="480.0" y="97.0" font-size="12" text-anchor="middle" fill="#52606d">a spend signed by K1</text>
+  <rect x="30" y="190" width="900" height="64" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
+  <text x="44" y="218.5" font-size="15" font-weight="600">Unchanged</text>
+  <text x="44" y="236.5" font-size="13">The account still names C. Its ID, its address and every asset stay as they are.</text>
+</svg>

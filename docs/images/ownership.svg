@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">An account owns assets</title>
+  <desc id="d">Left: what an account owns. Coins, ordinary outputs at the account's address, and KCC-20 token outputs that name the account ID as their owner. Each is spent only in a transaction that also spends the account. Right: the account, one output whose covenant ID is the account ID.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="379" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">ASSETS</text>
+  <text x="30" y="52" font-size="13" fill="#52606d">what the account owns</text>
+  <text x="620" y="34" font-size="12" font-weight="600" fill="#52606d">ACCOUNT</text>
+  <text x="620" y="52" font-size="13" fill="#52606d">its identity</text>
+  <rect x="30" y="80" width="330" height="72" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
+  <text x="44" y="103.5" font-size="15" font-weight="600">Coin</text>
+  <text x="44" y="121.5" font-size="13">KAS paid to the account's address</text>
+  <text x="44" y="139.5" font-size="13">spent only if the account is spent too</text>
+  <rect x="30" y="162" width="330" height="52" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
+  <text x="44" y="184.5" font-size="15" font-weight="600">Another coin</text>
+  <text x="44" y="202.5" font-size="13">every payment received is a coin of its own</text>
+  <rect x="30" y="224" width="330" height="72" rx="8" fill="#fff4d9" stroke="#b97f00" stroke-width="1.5"/>
+  <text x="44" y="247.5" font-size="15" font-weight="600">KCC-20 token output</text>
+  <text x="44" y="265.5" font-size="13">owner = the account ID A</text>
+  <text x="44" y="283.5" font-size="13">spent only if the account is spent too</text>
+  <rect x="620" y="140" width="300" height="96" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
+  <text x="634" y="175.5" font-size="15" font-weight="600">Account A</text>
+  <text x="634" y="193.5" font-size="13">its covenant ID A is the account ID</text>
+  <text x="634" y="211.5" font-size="13">fixed for the life of the account</text>
+  <path d="M362,116 L618,170" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="490.0" y="131.0" font-size="12" text-anchor="middle" fill="#52606d">requires</text>
+  <path d="M362,188 L618,188" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M362,260 L618,206" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="490.0" y="249.0" font-size="12" text-anchor="middle" fill="#52606d">requires</text>
+  <path d="M30,328 L76,328" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="86" y="332.5" font-size="13" fill="#52606d">requires as an input of the same transaction</text>
+
+  <!-- notes -->
+  <text x="30" y="360" font-size="13" fill="#52606d">The address is an ordinary P2SH address. A payment to it is an ordinary payment and touches nothing of the account.</text>
+</svg>
