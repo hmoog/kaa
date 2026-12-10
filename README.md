@@ -113,6 +113,13 @@ along one path through the tree.
 
 ![A tree of controllers: an account, two recovery policies, two sigschemes and the closed policy](docs/images/composition.svg)
 
+Only the controllers on that path are in the transaction. Each
+controller is an output of its own, and like every P2SH output its
+script is revealed only when it is spent. A controller on another path
+adds nothing to the transaction, however large its script.
+
+![Only the path a transaction takes is in it: a payment and a repair](docs/images/paths.svg)
+
 ### Example: the recovery policy
 
 The recovery policy names a spend controller and a recovery controller,
@@ -130,7 +137,14 @@ and has one path for each:
 A lost spend key is replaced through the recovery path, and the account
 and its assets stay where they are. The recovery controller can itself
 be a recovery policy, which gives chains of recovery, and the closed
-policy ends a chain. Details:
+policy ends a chain.
+
+Payments never carry the recovery side. A recovery mechanism can
+therefore be as large as it needs to be without making everyday spends
+more expensive. With the one-time-signature sigscheme, a payment behind
+the recovery policy is 9,929 bytes, against 9,544 when the account names
+the sigscheme directly. The difference of 385 bytes is the recovery
+policy itself, whatever its recovery controller is. Details:
 [kaa-policy-recovery](crates/policy-recovery/README.md).
 
 ### Keys change, the account stays

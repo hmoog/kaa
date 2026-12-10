@@ -161,6 +161,52 @@ notes(f, 504, [
 figs.append(f)
 
 
+# ---------------------------------------------------------------- 5b. paths
+f = Fig("paths", 960, 450, "Only the path a transaction takes is in it",
+        "The tree of the previous figure twice. Left, a payment: the account A, the recovery policy P1 and the sigscheme S1 are "
+        "inputs. P2, S2 and the closed policy are not in the transaction and add nothing to it. Right, a repair of P1: P1 on its "
+        "recovery path, P2 on its spend path and S2 are inputs. The account need not be in it.")
+BLUE = "#2b6cd4"
+nodes = {
+    "A": (157, 70, 120, "account", "Account A"),
+    "P1": (157, 140, 120, "policy", "Policy P1"),
+    "S1": (30, 220, 136, "sigscheme", "Sigscheme S1"),
+    "P2": (275, 220, 130, "policy", "Policy P2"),
+    "S2": (156, 300, 136, "sigscheme", "Sigscheme S2"),
+    "X": (300, 300, 115, "closed", "Closed"),
+}
+edges = {
+    ("A", "P1"): [(217, 112), (217, 138)],
+    ("P1", "S1"): [(190, 182), (110, 218)],
+    ("P1", "P2"): [(245, 182), (330, 218)],
+    ("P2", "S2"): [(310, 262), (240, 298)],
+    ("P2", "X"): [(370, 262), (362, 298)],
+}
+for px, title, on, foot in [
+    (30, "A payment", {"A", "P1", "S1"}, "In it: A, P1 and S1. The recovery side adds nothing."),
+    (495, "A repair of P1", {"P1", "P2", "S2"}, "In it: P1, P2 and S2. The account need not be."),
+]:
+    f.rect(px, 22, 435, 370, "frame", rx=10)
+    f.text(px + 20, 50, title, 13, bold=True, fill=MUTED)
+    for name, (x, y, w, kind, label) in nodes.items():
+        if name in on:
+            f.box(px + x, y, w, 40, kind, label, [], title_size=14)
+        else:
+            f.box(px + x, y, w, 40, "closed", label, [], title_size=14, dashed=True)
+    for (a, b), pts in edges.items():
+        moved = [(px + x, y) for x, y in pts]
+        if a in on and b in on:
+            f.arrow(moved, color=BLUE, sw=2)
+        else:
+            f.arrow(moved, dashed=True)
+    f.text(px + 20, 372, foot, 13, fill=MUTED, limit=395)
+f.rect(30, 412, 18, 18, "person", rx=4, sw=1.2)
+f.text(58, 426, "an input of the transaction", 13, fill=MUTED)
+f.rect(300, 412, 18, 18, "closed", dashed=True, rx=4, sw=1.2)
+f.text(328, 426, "not in the transaction: its script is never revealed and costs nothing", 13, fill=MUTED, limit=600)
+figs.append(f)
+
+
 # ---------------------------------------------------------------- 6. recovery
 f = Fig("recovery", 960, 380, "The two paths of the recovery policy",
         "Left, the spend path: the recovery policy P is spent beside its spend controller S and comes back as it was, and so "
