@@ -24,7 +24,7 @@ and `OpAuthOutputIdx` indexes. The account's rules:
 
 | Rule | What it is for |
 | --- | --- |
-| The input right after the account carries the covenant ID it names. | The account's only check: it follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
+| The input right after the account carries the covenant ID it names. | The account follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
 | The account comes back as exactly one output, bound to its input under the account ID, holding the account script with the controller its witness gives. | The lineage stays one output, so "an input with the account ID" always means the account. The compiler writes this rule for every entry that emits a successor. |
 | That successor keeps the account's value. | Nobody drains the account's reserve or pads it. |
 | The account never comes to name zero. | Zero is the covenant ID every ordinary coin reads as, and an ordinary coin can stand right after the account. An account naming zero would follow any coin. |
@@ -107,7 +107,8 @@ The check does not show that the funding transaction was accepted on the
 intended network: the caller establishes that. The caller also verifies
 the controller's opening first, with its crate's
 `Controller::verify_genesis`, because the account cannot see what an ID
-leads to. And the caller pins the account ID it gets back: anyone can
+leads to, and for a policy the opening of every controller it names,
+down to the last ([policies](docs/controllers.md#policies)). And the caller pins the account ID it gets back: anyone can
 open another genuine account that names the same controller.
 
 ### Where things stand in a transaction

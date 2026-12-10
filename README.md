@@ -29,7 +29,7 @@ transaction.
 On Kaspa today an address names a lock: a key, or the hash of a script.
 Another key is another address, and so is another signature scheme.
 That works while a key can sign forever and the scheme never changes.
-Post-quantum signatures change both. A hash-based one-time key signs
+Post-quantum signatures can change both. A hash-based one-time key signs
 exactly once, so every spend needs a new key. And the move from Schnorr
 to a post-quantum scheme, or later from one such scheme to a better
 one, is a change of scheme. If the address is the lock, each such change
@@ -111,6 +111,7 @@ binding, not by its place. Details:
 - A **policy** checks no signature and names other controllers, or
   none. It is spent only **beside** a controller it names, that is, in
   the same transaction at any input, and adds a rule of its own.
+  Authenticating the transaction falls to the sigscheme it leads to.
 
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
 
@@ -124,8 +125,9 @@ This repository has three example sigschemes and two example policies:
 | [Recovery](crates/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
 | [Closed](crates/policy-closed/README.md) | policy | Names nothing and refuses everything: ends a chain of recovery, or closes an account for good. |
 
-Anyone can write and deploy another one. The account and the address do
-not change for it.
+Anyone can write and deploy another one
+([writing a controller](crates/account/docs/controllers.md)). The
+account and the address do not change for it.
 
 ### Keys change, the account stays
 
@@ -236,8 +238,8 @@ bytes more for a recovery policy in front of it. Beyond bytes:
 - **A signed transaction that never confirms** wastes its signature,
   for example when one of its inputs is reorganized away. For a
   one-time key that uses the key up. Signing less than the whole
-  transaction would spare the signature, but every transaction would
-  become malleable, and the script would have to prove that whatever
+  transaction would spare the signature when the lost input is one it
+  leaves open, but every transaction would become malleable, and the script would have to prove that whatever
   was added takes nothing of the account
   ([the options](crates/sigscheme-ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
 - **The opening is checked off chain**, because the account's script
@@ -264,7 +266,7 @@ first:
 | Point | Where |
 | --- | --- |
 | Nothing on chain checks an opening. A wallet checks it, for the account and every controller it leads to. | [kaa-account](crates/account/README.md#opening-an-account) |
-| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature by a public key. The argument that this fixes the transaction rests on hash collision resistance and has not been independently reviewed. | [The argument](crates/sigscheme-ots/docs/protocol.md#the-argument) |
+| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](crates/sigscheme-ots/docs/protocol.md#the-argument) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](crates/sigscheme-ots/docs/wallet.md#what-it-does-not) |
 | The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-policy-recovery](crates/policy-recovery/README.md#limits) |
 | Every property is shown by concrete transactions in a local script engine: tested, not proven, and never run on a node. | Each crate's security document |
@@ -273,7 +275,11 @@ Open questions are kept per crate. Those of the framework are
 [kaa-account's](crates/account/docs/open-questions.md), among them how
 a wallet that holds only an account ID finds the live account after a
 restore, and how a light client learns that an address belongs to a
-well-formed account.
+well-formed account. Those of a signature scheme start with
+[the one-time-signature sigscheme's](crates/sigscheme-ots/docs/open-questions.md):
+whether a many-time hash-based verifier such as SLH-DSA fits a
+transaction at an acceptable mass, and an opcode that would give a
+script the transaction's hash.
 
 ## This repository
 
