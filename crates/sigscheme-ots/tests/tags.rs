@@ -120,7 +120,7 @@ fn verifier_body(source: &str) -> String {
 }
 
 #[test]
-fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script() {
+fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script() {
     let source = read("src/ots.rs");
     let lines: Vec<&str> = source.lines().collect();
     let verifier = read("contracts/ots.ag");

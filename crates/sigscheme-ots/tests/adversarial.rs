@@ -801,7 +801,7 @@ fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Trans
             .unwrap();
     let pushed = [&[64u8][..], &STAND_IN].concat();
     let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
-    assert_eq!(at.len(), 1, "the placeholder is pushed once");
+    assert_eq!(at.len(), 1, "the stand-in is pushed once");
     // A push of 1 to 75 bytes is its length and the bytes. An empty push
     // is OP_0.
     assert!(helper.len() <= 75);
@@ -913,6 +913,7 @@ fn the_hash_leaves_out_the_amounts_of_the_other_inputs() {
     let mut told = scene.entries.clone();
     told[FIRST_COIN].amount += KAS;
     assert_eq!(sighash(&scene.tx, &told, AT_OTS), scene.raw.sighash());
+    run(&scene.tx, &told, AT_OTS).unwrap();
     assert_accepted(&scene.tx, &scene.entries);
     // The controller's own amount is covered.
     let mut own = scene.entries.clone();

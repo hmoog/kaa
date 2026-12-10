@@ -10,7 +10,7 @@
 //! file, a guard table and one preallocated record per key, a keyed tag
 //! over each, and a synced reservation before a signature leaves the
 //! process. Two things differ. The record holds the exact signed message
-//! and points at the stored plan, so an interrupted payment can be rebuilt.
+//! and points at the stored spend, so an interrupted payment can be rebuilt.
 //! And [`Wallet::authorize`] runs the transaction in the script engine
 //! before it binds the key.
 //!
@@ -30,7 +30,7 @@
 //!   the same message returns the identical signature. No function frees a
 //!   record.
 //! * No key for a transaction that did not run. [`Wallet::authorize`]
-//!   checks the plan, signs in memory, and runs the complete transaction
+//!   checks the spend, signs in memory, and runs the complete transaction
 //!   in the script engine under its committed budgets, the mass limits and
 //!   the default relay fee floor. Only then is the key bound and the
 //!   signature returned. A spend that fails
@@ -59,25 +59,25 @@
 //! * The engine runs against the UTXO entries the caller supplies. Nothing
 //!   here talks to a node, so the journal cannot know that an input exists
 //!   or is unspent. A key bound to a transaction that never confirms is
-//!   used up, and the chain stops there: there is no skip branch, as in
-//!   kaspa-ots-chain. The fee of a signed transaction cannot be raised:
-//!   not by signing again, and not by anybody else, because the signature
-//!   covers the whole transaction.
+//!   used up, and the chain stops there: there is no skip branch, and
+//!   kaspa-ots-chain has none either. The fee of a signed transaction
+//!   cannot be raised: not by signing again, and not by anybody else,
+//!   because the signature covers the whole transaction.
 //! * Only the last key of a chain can install the head of another chain:
 //!   the sigscheme's script takes a foreign guard from no other key. The
 //!   journal checks that the replacement is nonzero and not a guard of its
 //!   own. It cannot check that a fresh journal for it exists, is unused and
-//!   is yours. A wrong replacement locks the sigscheme for good.
+//!   is yours. A wrong replacement freezes the sigscheme.
 //! * A crash while a record is being written can leave that slot damaged.
 //!   No signature was released for it, and none ever will be. If it was
 //!   the next key, the sigscheme's guard waits for a key that never
-//!   signs, and no later key fits that guard: the chain is stuck.
-//! * A stuck chain is stuck for good when the account names this
-//!   sigscheme directly: nothing else can spend the account. An account
-//!   that names a recovery policy (kaa-policy-recovery) with this
-//!   sigscheme for its spend path has a second way: whatever that policy
-//!   names for its recovery path replaces this one, and the account and
-//!   its address stay.
+//!   signs, and no later key fits that guard: the chain stops.
+//! * A stopped chain freezes an account that names this sigscheme
+//!   directly: nothing else can spend the account. An account that names
+//!   a recovery policy (kaa-policy-recovery) with this sigscheme for its
+//!   spend path has a second way: whatever that policy names for its
+//!   recovery path replaces this one, and the account and its address
+//!   stay.
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
@@ -107,13 +107,13 @@ const RECORD_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/record";
 const PLAN_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/plan";
 /// Magic, slot count, master, guard table tag.
 const HEADER_BYTES: u64 = MAGIC.len() as u64 + 4 + 32 + 32;
-/// Free or bound, the signed message, where its plan is stored and how long
-/// that is.
+/// Free or bound, the signed message, where its stored spend starts and how
+/// long it is.
 const RECORD_BODY: usize = 1 + MESSAGE_BYTES + 8 + 4;
 const RECORD_BYTES: usize = RECORD_BODY + 32;
 const ZERO: Word = [0; 32];
 pub const MAX_SLOTS: u32 = 4096;
-/// Stored plans are public spend descriptions. This bound only stops a
+/// Stored spends are public descriptions of spends. This bound only stops a
 /// damaged length field from causing a huge allocation.
 const MAX_PLAN_BYTES: u32 = 1 << 20;
 
@@ -272,7 +272,7 @@ impl Wallet {
         if !(1..=MAX_SLOTS).contains(&count) {
             return Err("damaged wallet header".into());
         }
-        // Stored plans follow the fixed part, so the file may be longer.
+        // Stored spends follow the fixed part, so the file may be longer.
         let fixed = HEADER_BYTES + u64::from(count) * (32 + RECORD_BYTES as u64);
         if file.metadata()?.len() < fixed {
             return Err("incomplete or damaged wallet".into());
@@ -351,8 +351,8 @@ impl Wallet {
             Some(bound) if bound.message != *message => return Err(BOUND.into()),
             Some(_) => {}
             None => {
-                let plan_len = u32::try_from(plan.len()).ok().filter(|len| *len <= MAX_PLAN_BYTES).ok_or("plan too large")?;
-                // The plan goes to the end of the file first. A crash here
+                let plan_len = u32::try_from(plan.len()).ok().filter(|len| *len <= MAX_PLAN_BYTES).ok_or("stored spend too large")?;
+                // The stored spend goes to the end of the file first. A crash here
                 // leaves unreferenced bytes and a free slot.
                 let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_bytes());
                 self.file.seek(SeekFrom::Start(plan_offset))?;
@@ -473,7 +473,7 @@ impl Wallet {
         Ok(Authorized { signature, transaction })
     }
 
-    /// The plan stored when the key for `guard` was bound, if it is bound.
+    /// The spend stored when the key for `guard` was bound, if it is bound.
     /// Use it to rebuild and rebroadcast an interrupted payment.
     pub fn pending(&mut self, guard: Word) -> Result<Option<Vec<u8>>> {
         let slot = self.slot(guard)?;
@@ -481,14 +481,14 @@ impl Wallet {
             return Ok(None);
         };
         if binding.plan_len > MAX_PLAN_BYTES || binding.plan_offset < self.fixed_bytes() {
-            return Err("damaged plan reference".into());
+            return Err("damaged reference to a stored spend".into());
         }
         let mut stored = vec![0; binding.plan_len as usize + 32];
         self.file.seek(SeekFrom::Start(binding.plan_offset))?;
-        self.file.read_exact(&mut stored).map_err(|_| "stored plan is incomplete")?;
+        self.file.read_exact(&mut stored).map_err(|_| "stored spend is incomplete")?;
         let (plan, tag) = stored.split_at(binding.plan_len as usize);
         if tag != keyed(&self.master, PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]) {
-            return Err("stored plan is damaged; supply the original spend to retry".into());
+            return Err("stored spend is damaged; supply the original spend to retry".into());
         }
         Ok(Some(plan.to_vec()))
     }

@@ -154,6 +154,13 @@ It leaves out:
 
 ### The helper signature
 
+This is the known way to get the signing hash onto the stack with an
+opcode that checks a signature against a value on the stack: one
+signature, checked once against the transaction and once against that
+value (R. O'Connor and M. Piekarska, "Enhancing Bitcoin Transactions
+with Covenants", Financial Cryptography workshops, 2017). Here the key
+is public, so anyone can make the signature.
+
 ```
 helper key = 79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
              the x-only public key of the private key 1: the x coordinate of the secp256k1 generator G

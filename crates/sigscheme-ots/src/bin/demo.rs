@@ -242,7 +242,7 @@ fn main() -> Result<()> {
     step(3, "Open a one-time-signature sigscheme that holds the head guard, and verify it");
     let signer = open_ots(&kit, 0x41, wallet.head())?;
     println!("   sigscheme ID {}", short(&signer.id.as_bytes()));
-    println!("   It verifies the one-time signatures. It names nobody: it is a sigscheme.");
+    println!("   It verifies the one-time signatures. It names no controller: it is a sigscheme.");
 
     step(4, "Open the account that names the sigscheme, and verify it");
     let state = AccountState::naming(signer.id);
@@ -312,7 +312,7 @@ fn main() -> Result<()> {
     let (sent, entries) = key_transfer(&kit, &token, &senders, by_id)?;
     show(&sent, &entries)?;
     println!("   The token output's owner is the account ID itself: {}", by_id.owner == account.id.as_bytes());
-    println!("   The address above is that ID in the form a KAS output can carry. A token output carries the ID.");
+    println!("   KAS is paid to the address, which is derived from the account ID. A token output names the ID itself.");
     println!("   An ordinary KCC-20 transfer. It touched neither the account nor its sigscheme.");
     let tokens = TokenCoin { coin: Coin::from_output(&sent, 0)?, state: by_id };
 
@@ -412,9 +412,9 @@ fn main() -> Result<()> {
     show(&paid, &plan.entries())?;
     println!("   The second chain pays 1 KAS from the same account.");
 
-    println!("\nA stopped key chain is the end of an account that names its sigscheme directly: nothing else can spend it.");
+    println!("\nA stopped key chain freezes an account that names its sigscheme directly: nothing else can spend it.");
     println!("kaa-policy-recovery puts the recovery policy between the account and this sigscheme.");
     println!("Its example `chain` walks through that, with this sigscheme at every level.");
-    println!("\nShown here by local execution only. See docs/security.md for what is and is not established.");
+    println!("\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified.");
     Ok(())
 }

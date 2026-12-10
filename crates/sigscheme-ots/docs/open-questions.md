@@ -1,8 +1,7 @@
 # Open questions
 
 What is still open for the one-time-signature sigscheme. Questions about
-the framework are kaa-account's, and those about recovery are
-kaa-policy-recovery's.
+the framework are kaa-account's.
 
 ## 1. A transaction that never confirms
 
@@ -15,17 +14,16 @@ replace a stopped one. Other answers exist, and none is built:
 | Option | What it would give | What it would cost |
 | --- | --- | --- |
 | A fee another party pays or raises, as kaspa-ots-chain's vault allows | A signed payment that a third party can get confirmed | The script would have to prove that whatever is added takes nothing of the account, which needs a closed rule for what may be added. |
-| A signed debit, as the vault signs: a destination, an amount and an allowance, and no outpoint | A signature that survives an input that disappears | The account's balance sits in coins the sigscheme does not hold. A script that signs less than the transaction has to prove the rest harmless. |
+| A signed debit, as the vault signs: a destination, an amount and an allowance, and no outpoint | A signature that survives the loss of an input it leaves open. If an input it names, such as the account's own output, is reorganized away, a new signature is needed all the same. | The account's balance sits in coins the sigscheme does not hold. A script that signs less than the transaction has to prove the rest harmless, and every transaction becomes malleable. |
 | A skip branch: the next key signs again for a position whose transaction never confirmed | A stopped position costs one key, not the chain | A second way to open a guard, and the first transaction stays valid until one of the two confirms. kaspa-ots-chain has none either. |
 
 ## 2. Several payers in one transaction
 
-Two accounts, each with a sigscheme of its own, can pay in one
-transaction, and each signature covers all of it. The library does not
-lay such a transaction out: a `Spend` holds the accounts one signature
-covers. And each payer binds a one-time key to a transaction that
-confirms only once every other payer has signed. A payer that signs first
-and is then left alone has used up a key. No protocol for that exists.
+The framework leaves open who lays out a transaction in which several
+sigschemes sign ([kaa-account](../../account/README.md)). For one-time
+keys it is harder: each payer binds a key to a transaction that confirms
+only once every other payer has signed, so a payer that signs first and
+is then left alone has used up a key.
 
 ## 3. Transactions without an account
 
@@ -63,9 +61,9 @@ The sigscheme holds a reserve, chosen at its opening. Every spend returns
 it unchanged, so it is never topped up and never drawn on. Small reserves
 raise the relay fee floor of every payment ([the reserve](costs.md#the-reserve)).
 When an account stops naming the sigscheme, its reserve stays locked:
-the script has no other entry. Open: the smallest practical reserve, and
-whether a sigscheme should have an entry that closes it and releases its
-value, who may use it, and what becomes of whatever still names it.
+the script has no other entry. Open: whether a sigscheme should have an
+entry that closes it and releases its value, who may use it, and what
+becomes of whatever still names it.
 
 ## 7. An opcode for the transaction's hash
 
@@ -82,26 +80,8 @@ to consensus, which kaa does not make.
 
 ## 8. A hash-based sigscheme whose keys sign more than once
 
-A sigscheme for SLH-DSA (SPHINCS+, FIPS 205) would sign more than once
-per key and could stand beside this one, named directly or by a recovery
-policy. Whether a verifier for SLH-DSA-SHA2-128s, the smallest parameter
-set, fits in Kaspa Script was measured in three slices, written in Argent
-and run in the script engine with the compiler and engine versions
-pinned here. The measurement is under `controller/sphincs/` at commit
-`b2ad6f9`.
-
-| Part | Script bytes | Script units of a run | Witness bytes |
-| --- | ---: | ---: | ---: |
-| One WOTS+ layer | 11,124 | 96,131 to 300,707 | 11,744 |
-| Authentication path, height 9 | 843 | 10,205 to 10,312 | 1,042 to 1,044 |
-| One FORS tree, height 12 | 1,164 | 14,980 to 15,037 | 1,416 to 1,418 |
-
-A whole verifier is seven WOTS+ layers, seven authentication paths, 14
-FORS trees and glue that was not built. The measurement extrapolates a
-script of about 98,400 bytes and a transaction of about 107,600 bytes,
-two of which fit in a block by transient mass, against 9,544 bytes for a
-payment here. Every chain step is spelled out, because Kaspa Script has
-no loop. Open: whether to build it, the parts not built, agreement with
-the standard's test vectors (the slices were checked against two
-references written from one reading of FIPS 205), and a wallet for its
-key.
+A sigscheme for SLH-DSA (FIPS 205) would sign more than once per key and
+could stand beside this one, named directly or by a recovery policy.
+Kaspa Script has no loop, so every hash chain of its verifier is spelled
+out. Open: whether such a verifier fits a transaction at an acceptable
+mass.

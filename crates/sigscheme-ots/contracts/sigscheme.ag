@@ -18,21 +18,15 @@
 // (kaa-policy-recovery) for its spend path or its recovery path, and
 // then it stands behind that one. Whoever names it checks no
 // signature. It asks for this output among the inputs and leaves the rest
-// to this script. So this script owes what kaa-account asks of a
-// controller:
-//   1. every entry authenticates everything the transaction does with what
-//      the account holds, the account's own successor included;
-//   2. every entry returns exactly one successor of the same lineage;
-//   3. the lineage starts with one output and holds this script only.
-// It has one entry, which signs the engine's signing hash of this input.
-// So rule 1 holds without knowing the account's address or a token, and
+// to this script. So this script owes what kaa-account's
+// docs/controllers.md asks of every controller. It has one entry, which
+// signs the engine's signing hash of this input, so the whole transaction
+// is authenticated without knowing the account's address or a token, and
 // without knowing where this output stands or who named it.
 //
-// What kaspa-ots-chain's vault does itself, the account framework does
-// here. Funds are received at the account's address and held in outputs
-// of their own, so this script holds no balance and has no deposit entry,
-// no payment modes and no receipts. It answers one question: did the
-// holder of the key chain sign this transaction?
+// Funds are held at the account's address, not here, so this script holds
+// no balance. It answers one question: did the holder of the key chain
+// sign this transaction?
 //
 // Kaspa Script has no opcode that returns a hash of the spending
 // transaction, but OpCheckSig checks a signature against one: the
@@ -41,8 +35,7 @@
 // twice with the same fixed key: with OpCheckSig against the engine's
 // hash, hash type "all", and with OpCheckSigFromStack against `m`. Then
 // the one-time key signs `m`. docs/protocol.md gives the exact bytes and
-// the argument that ties `m` to the transaction, which has not been
-// independently reviewed.
+// the argument that ties `m` to the transaction.
 //
 // The helper key is public by design and authorizes nothing: it is the
 // key of the private key 1, whose x-only public key is the x coordinate

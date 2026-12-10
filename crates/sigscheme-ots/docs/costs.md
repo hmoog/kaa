@@ -34,8 +34,9 @@ nothing else. Throughput is not inferred from size alone.
 
 ## Payments
 
-One signature, n coins of 100 KAS, 60 KAS to one payee and the rest back
-at the address as change:
+One signature, n coins of 100 KAS, 60 KAS of each coin to one payee and
+the rest back at the address as change. The first row is the
+[reference payment](../README.md#what-it-costs).
 
 | Coins | Inputs | Estimated tx bytes | Sigscheme witness bytes | Sigscheme script units | Compute mass | Transient mass | Storage mass | Relay fee floor (sompi) | Txs/block |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -137,11 +138,3 @@ an ordinary payment that touches nothing of the account. This compares
 one kind of payment, not what the two can do. The vault also has a
 payment whose fee another party pays. Here a signature covers every
 input and every output, so nobody else pays or raises the fee.
-
-## Behind a recovery policy
-
-The same one-coin payment through a recovery policy is 9,929 bytes, with
-4 inputs and 5 outputs: 385 bytes more. That is printed by
-`cargo run -p kaa-policy-recovery --example chain`. What the
-recovery policy and a repair cost is
-[kaa-policy-recovery](../../policy-recovery/README.md)'s subject.

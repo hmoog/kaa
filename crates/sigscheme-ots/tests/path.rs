@@ -1,6 +1,6 @@
 //! The sigscheme behind policies it does not know.
 //!
-//! The one-time-signature sigscheme names nobody. An account names it
+//! The one-time-signature sigscheme names no controller. An account names it
 //! directly in the other tests of this crate. Here policies stand between
 //! the account and it. The account names the first of them, each names the
 //! next, and the last names the sigscheme. None of them checks a
@@ -421,7 +421,7 @@ fn the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_t
 #[test]
 fn the_journal_runs_a_path_before_it_binds_a_key() {
     // What a policy names the library reads only as far as the policy says
-    // it: it does not know the policy's type. A policy that says it asks
+    // it: it does not know what the policy is. A policy that says it asks
     // for a controller the spend does not hold is refused before anything
     // is signed. One that does not say so refuses the transaction in the
     // script engine, and the journal runs the whole transaction there
@@ -453,6 +453,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     // refuses.
     let mut careless = Wallet::create_with_master(&directory.path().join("copy.journal"), 4, [0x6a; 32]).unwrap();
     let signature = careless.sign(&kit, &plan).unwrap();
+    assert!(careless.status(None).unwrap().bound);
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
     let mut inputs = vec![

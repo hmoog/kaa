@@ -142,7 +142,7 @@ const TABLE_TAG: u64 = MASTER_AT + 32;
 /// Magic, slot count, master, guard table tag.
 const HEADER: u64 = TABLE_TAG + 32;
 const MESSAGE: u64 = MESSAGE_BYTES as u64;
-/// Free or bound, the message, plan offset, plan length, tag.
+/// Free or bound, the message, where the stored spend starts and its length, the tag.
 const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;
 
 fn record_offset(slots: u64, slot: u64) -> u64 {
@@ -703,15 +703,15 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn an_interrupted_payment_is_rebuilt_from_the_stored_plan() {
+fn an_interrupted_payment_is_rebuilt_from_the_stored_spend() {
     let (fixture, kit, _, signer, plan, other) = funded(3);
     let guard = signer.state.guard;
     let released = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
     // The process dies here: the transaction was never broadcast and the
-    // caller's copy of the plan is gone.
+    // caller's copy of the spend is gone.
 
     let mut wallet = Wallet::open(&fixture.path).unwrap();
-    let stored = wallet.pending(guard).unwrap().expect("a bound key has a stored plan");
+    let stored = wallet.pending(guard).unwrap().expect("a bound key has a stored spend");
     let recovered: Spend = serde_json::from_slice(&stored).unwrap();
     assert_eq!(recovered, plan);
     let rebuilt = wallet.authorize(&kit, &recovered).unwrap();
@@ -726,7 +726,7 @@ fn an_interrupted_payment_is_rebuilt_from_the_stored_plan() {
 #[test]
 fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     // The file as a process leaves it that died with the reservation
-    // synced and the signature not yet out: the plan and its tag at the
+    // synced and the signature not yet out: the stored spend and its tag at the
     // end, and a record that binds the head's key to the message. Written
     // here byte by byte from the layout, with no call to the journal.
     let (fixture, kit, _, signer, plan, other) = funded_from_master(2);
@@ -747,7 +747,7 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     poke(&fixture.path, plan_offset, &appended);
     poke(&fixture.path, record_offset(2, 2), &record);
 
-    // The next process finds the key bound and the plan beside it.
+    // The next process finds the key bound and the stored spend beside it.
     let mut wallet = Wallet::open(&fixture.path).unwrap();
     assert_eq!(wallet.status(None).unwrap(), SlotStatus { slot: 2, bound: true, terminal: false });
     let recovered: Spend = serde_json::from_slice(&wallet.pending(signer.state.guard).unwrap().unwrap()).unwrap();
@@ -766,10 +766,10 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
 }
 
 #[test]
-fn a_crash_between_the_plan_and_the_reservation_leaves_the_key_free() {
+fn a_crash_between_the_stored_spend_and_the_reservation_leaves_the_key_free() {
     let (fixture, kit, _, signer, plan, other) = funded(3);
     let guard = signer.state.guard;
-    // The plan is appended and synced before the record is written. Stop
+    // The stored spend is appended and synced before the record is written. Stop
     // there: the file has grown but no record points at the new bytes.
     let mut file = OpenOptions::new().append(true).open(&fixture.path).unwrap();
     file.write_all(&serde_json::to_vec(&other).unwrap()).unwrap();
@@ -833,7 +833,7 @@ fn a_damaged_reservation_never_releases_a_signature() {
     }
 
     // Damage a bound record in each of its fields: the state byte, the
-    // message, the plan reference, the tag.
+    // message, the reference to the stored spend, the tag.
     let fields = [0, 1, 100, MESSAGE, MESSAGE + 1, MESSAGE + 8, MESSAGE + 9, MESSAGE + 12, MESSAGE + 13, RECORD - 1];
     for position in fields {
         let (fixture, kit, .., plan, other) = funded(2);
@@ -969,23 +969,23 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
 }
 
 #[test]
-fn a_damaged_stored_plan_blocks_nothing_but_its_own_retrieval() {
+fn a_damaged_stored_spend_blocks_nothing_but_its_own_retrieval() {
     let (fixture, kit, _, signer, plan, other) = funded(2);
     let released = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
     flip(&fixture.path, SeekFrom::End(-40));
 
     let mut wallet = Wallet::open(&fixture.path).unwrap();
-    refused(wallet.pending(signer.state.guard), "stored plan is damaged");
+    refused(wallet.pending(signer.state.guard), "stored spend is damaged");
     // The reservation is intact: the original spend can be supplied again,
     // and nothing else is accepted.
     assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, released.signature);
     refused(wallet.authorize(&kit, &other), BOUND);
-    // A stored plan that was cut off.
+    // A stored spend that was cut off.
     drop(wallet);
     let length = fs::metadata(&fixture.path).unwrap().len();
     OpenOptions::new().write(true).open(&fixture.path).unwrap().set_len(length - 1).unwrap();
     let mut wallet = Wallet::open(&fixture.path).unwrap();
-    refused(wallet.pending(signer.state.guard), "stored plan is incomplete");
+    refused(wallet.pending(signer.state.guard), "stored spend is incomplete");
     assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, released.signature);
 }
 
@@ -994,7 +994,7 @@ fn a_damaged_stored_plan_blocks_nothing_but_its_own_retrieval() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn no_secret_appears_in_errors_debug_output_or_stored_plans() {
+fn no_secret_appears_in_errors_debug_output_or_stored_spends() {
     let (fixture, kit, _, signer, plan, other) = funded_from_master(2);
     let guard = signer.state.guard;
     let secrets: Vec<Word> = [MASTER].into_iter().chain((1..=2).map(|slot| slot_seed(&MASTER, slot))).collect();
@@ -1022,7 +1022,7 @@ fn no_secret_appears_in_errors_debug_output_or_stored_plans() {
     seen.push(error(Wallet::try_open(&fixture.path)));
     drop(wallet);
     seen.push(error(Wallet::create_with_master(&fixture.path, 2, MASTER)));
-    // A damaged record, a damaged plan, a damaged table.
+    // A damaged record, a damaged stored spend, a damaged table.
     let pristine = fs::read(&fixture.path).unwrap();
     flip(&fixture.path, SeekFrom::End(-40));
     seen.push(error(Wallet::open(&fixture.path).unwrap().pending(guard)));

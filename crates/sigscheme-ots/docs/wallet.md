@@ -1,10 +1,8 @@
 # The signing journal
 
-A one-time key must sign one message. The script lets a key open the
-sigscheme once, but nothing on chain stops a key from signing two
-different transactions before either confirms, and two signatures under
-one key can reveal enough to forge a third. The journal, `Wallet` in
-[`src/wallet.rs`](../src/wallet.rs), prevents that. It is a local file,
+The journal, `Wallet` in [`src/wallet.rs`](../src/wallet.rs), makes each
+one-time key sign one message, which no script can
+([a key signs once](../README.md#a-key-signs-once)). It is a local file,
 and everything it guarantees is local.
 
 One file holds one key chain, and a key chain belongs to one sigscheme.
@@ -20,7 +18,7 @@ key.
 
 ## What it guarantees
 
-On one local filesystem that honours file locks and durable writes, with
+On one local filesystem that honors file locks and durable writes, with
 exactly one copy of the file:
 
 - **One message per key.** A key's signature is released for one message
@@ -49,7 +47,7 @@ exactly one copy of the file:
 > cannot detect either.
 
 - A local file journal does not solve filesystem rollback, virtual
-  machine snapshots or synchronisation across devices.
+  machine snapshots or synchronization across devices.
 - The file holds the master secret unencrypted, and every key derives
   from it. On Unix the file is created with mode 0600. Encrypt and
   restrict it at the storage layer, and never put a journal, its master
@@ -64,14 +62,8 @@ exactly one copy of the file:
   a higher fee is another message. `authorize` requires the default relay
   fee floor, which does not promise a confirmation.
 - A crash while a record is being written can leave that key's record
-  damaged. No signature was released for it, and none will be.
-
-A key that is used up, or whose record is damaged, stops the chain: the
-sigscheme's guard waits for that key, and no later key fits it. An
-account that names the sigscheme directly then cannot be spent again. A
-[recovery policy](../../policy-recovery/README.md) in front of the
-sigscheme can replace a stopped chain, with a second key chain and a
-journal of its own.
+  damaged. No signature was released for it, and none will be, so the
+  chain stops there.
 
 ## Using it
 
@@ -116,8 +108,7 @@ let previous = wallet.previous(signer.state.guard, Some(fresh.head()))?;
 
 The journal refuses a replacement from any other key, a zero head and a
 head of its own chain. It cannot check that a journal for the head
-exists, is unused and is yours. A wrong head locks the sigscheme for
-good.
+exists, is unused and is yours. A wrong head freezes the sigscheme.
 
 ### Moving the account
 

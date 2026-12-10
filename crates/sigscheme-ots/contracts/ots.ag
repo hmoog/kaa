@@ -36,7 +36,7 @@ fn link(byte[32] previous, byte[32] pk) -> byte[32] {
 
 // Exactly 15 - digit rounds: each zero bit in the low nibble contributes
 // its place value. Keeping the hashes in groups of at most four limits the
-// size of the code emitted by the current Silverscript compiler.
+// size of the code the pinned Silverscript compiler emits.
 fn chain_end(byte[32] node, int digit) -> byte[32] {
     byte[32] x = node;
     if (digit % 2 == 0) {

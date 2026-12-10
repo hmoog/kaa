@@ -922,7 +922,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let mut wallet = Wallet::open(&path).unwrap();
     assert!(wallet.authorize(&kit, &plan).unwrap().signature == authorized.signature);
 
-    // The stored plan is the spend, transfers included.
+    // The stored spend holds the transfers too.
     let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
     assert_eq!(stored, plan);
     assert_eq!(stored.transfers[0].outputs[0].state, key_held(&BOB, 300));

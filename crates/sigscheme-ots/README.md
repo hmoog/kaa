@@ -1,13 +1,11 @@
 # kaa-sigscheme-ots
 
-The one-time-signature sigscheme. It is a
+The one-time-signature sigscheme is an example
 [sigscheme](../../README.md#two-kinds-of-controller) whose key is a chain
 of hash-based one-time keys: every spend is signed by the next key of the
 chain, over the whole transaction, and installs the key after it. The
 sigscheme keeps its covenant ID, so the account that names it sees no
 change ([keys change, the account stays](../../README.md#keys-change-the-account-stays)).
-It is the case that motivates kaa: if the address were the key, every
-payment would end at a new address.
 
 ## How it works
 
@@ -20,11 +18,8 @@ the first guard.
 
 ![The key chain: three guards, each committing to a one-time key and to the next guard, and what each spend does](docs/images/chain.svg)
 
-A spend is signed by the key the guard commits to, and returns the
-sigscheme holding the next guard. The key that signed opens nothing any
-more. The last key commits to no further guard: its spend installs the
-head of a fresh chain, which is part of what it signs. That renews the
-keys behind the same sigscheme.
+Each spend moves the sigscheme one guard on. The last key installs the
+head of a fresh chain, which renews the keys behind the same sigscheme.
 
 ### What a key signs
 
@@ -33,8 +28,11 @@ ID, the covenant ID of the account it signs for, the guard, the next
 guard, and `m`, the script engine's own signing hash of the sigscheme's
 input. That hash covers every input and every output of the transaction.
 No opcode returns it to a script, so the witness carries `m` with a
-helper signature, and the script checks that one signature against both
-the engine's hash and `m`. It passes both only if they are equal.
+helper signature: a BIP-340 signature by the public key whose secret is
+1, which anyone can make. The script checks that one signature against
+both the engine's hash and `m`. Short of a collision of the BIP-340
+challenge hash, it passes both only if they are equal
+([the argument](docs/protocol.md#the-argument)).
 
 ![What one spend checks: m is the transaction, the five words of the message, the one-time signature over them, and the successor](docs/images/signature.svg)
 
@@ -43,9 +41,8 @@ So one signature covers the whole transaction, as
 requires. Nobody can change a signed transaction or add to it, and the
 fee is fixed when the owner signs. Tokens need no rule of their own: a
 token output is an output, signed with its covenant binding.
-[The protocol](docs/protocol.md) gives every byte, the argument for the
-helper signature, and the origin of the one-time signature in
-kaspa-ots-chain.
+[The protocol](docs/protocol.md) gives every byte and the origin of the
+one-time signature in kaspa-ots-chain.
 
 ### A key signs once
 
@@ -60,43 +57,42 @@ signature leaves it.
 
 The library adds this sigscheme to kaa-account's spend builder.
 
-| Rust | What it is |
+| Item | What it is |
 | --- | --- |
 | `Scripts` | The compiled script. `Scripts::kit` makes the kit a wallet builds transactions with. |
 | `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a kaa-account `Controller`: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. |
 | `Spend` | One transaction of an account that this sigscheme signs, started with `Account::spend`. |
 | `Wallet` | The signing journal of one key chain. |
 
-To open an account, a wallet:
+A wallet follows this flow:
 
-1. creates a journal with `Wallet::create`. `Wallet::head` is the first
-   guard of its key chain;
-2. opens a sigscheme holding that guard with `Ots::genesis`, and checks
-   the opening with `Ots::verify_genesis`;
-3. opens the account that names the sigscheme with `Account::genesis`,
-   and checks it with `Account::verify_genesis`. The address follows from
-   the account ID.
+1. **Open.** `Wallet::create` makes a journal, and `Wallet::head` is the
+   first guard of its key chain. `Ots::genesis` opens a sigscheme holding
+   that guard, and `Ots::verify_genesis` checks the opening.
+   `Account::genesis` opens the account that names the sigscheme, and
+   `Account::verify_genesis` checks it. The address follows from the
+   account ID.
+2. **Pay.** `Wallet::previous` gives the next guard: the chain is built
+   from its last key backwards, so the next guard is the previous one in
+   build order. The payment is laid out as a `Spend`, and
+   `Wallet::authorize` checks it, signs it, runs the whole transaction in
+   the script engine, binds the key and returns the transaction.
+   `Spend::successors` reads back the account and the sigscheme one key
+   on.
 
-To pay, it asks the journal for the next guard, lays the payment out as a
-`Spend`, and calls `Wallet::authorize`. That checks the spend, signs it,
-runs the whole transaction in the script engine, binds the key and
-returns the transaction. `Spend::successors` reads back the account and
-the sigscheme one key on.
+   ```rust
+   let previous = wallet.previous(signer.state.guard, None)?;
+   let spend = account.spend(signer, OtsState { guard: previous }).coins(coins).outputs(outputs);
+   let authorized = wallet.authorize(&kit, &spend)?;
+   let (account, signer) = spend.successors(&authorized.transaction)?;
+   ```
 
-```rust
-let previous = wallet.previous(signer.state.guard, None)?;
-let spend = account.spend(signer, OtsState { guard: previous }).coins(coins).outputs(outputs);
-let authorized = wallet.authorize(&kit, &spend)?;
-let (account, signer) = spend.successors(&authorized.transaction)?;
-```
-
-To change keys or controllers:
-
-- the last key installs the head of a fresh journal's chain:
-  `wallet.previous(guard, Some(fresh.head()))`;
-- `Spend::next_controller` points the account at another controller,
-  such as a [recovery policy](../policy-recovery/README.md). The account
-  ID, the address and every asset stay.
+3. **Renew the keys.** The last key installs the head of a fresh
+   journal's chain: `wallet.previous(guard, Some(fresh.head()))`.
+4. **Change the controller.** `Spend::next_controller` points the account
+   at another controller, such as a
+   [recovery policy](../policy-recovery/README.md). The account ID, the
+   address and every asset stay.
 
 `cargo run -p kaa-sigscheme-ots --bin demo` walks through all of this
 offline: the two openings, two payments received, a payment, tokens
@@ -104,34 +100,42 @@ received and paid, and the account handed to a second key chain.
 
 ## What it costs
 
-Measured offline with `cargo run -p kaa-sigscheme-ots --bin bench`, for
-an account that names the sigscheme directly.
+The reference payment: the account names the sigscheme directly, and one
+coin of 100 KAS pays 60 KAS to a payee, with the rest less the fee back
+at the address as change. `cargo run -p kaa-sigscheme-ots --bin bench`
+prints it.
 
-| What | Measured |
+| The reference payment | Measured |
 | --- | ---: |
-| Script | 6,533 bytes |
-| The sigscheme's witness in a spend | 8,757 bytes |
-| A payment of one coin to one payee, with change | 9,544 bytes |
-| Each further coin | about 119 bytes |
-| The sigscheme's script units, in every payment measured | 376,330 to 376,626 |
+| Script of the sigscheme | 6,533 bytes |
+| Witness of the sigscheme's input | 8,757 bytes |
+| Script units of the sigscheme | 376,605 |
+| Transaction | 9,544 bytes |
+| Compute / transient / storage mass | 14,714 / 38,176 / 2,631 |
+| Relay fee floor | 1,908,800 sompi |
+| Transactions per block, by mass alone | 26 |
 
-[Costs](docs/costs.md) has the tables and kaspa-ots-chain's published
-numbers beside them.
+Script units are what the script engine meters when it runs an input,
+under a budget the input commits to. [Costs](docs/costs.md) has more
+coins, more payees, tokens, other reserves, and kaspa-ots-chain's
+published numbers.
 
 ## Limits
 
 - **A transaction that never confirms uses up its key.** Nobody can raise
   the fee of a signed transaction, and an input that disappears takes it
   with it. The chain then stops: no key can be skipped.
-- **A stopped chain is the end of an account that names this sigscheme
+- **A stopped chain freezes an account that names this sigscheme
   directly.** Nothing else can spend that account. A recovery path exists
   only behind a [recovery policy](../policy-recovery/README.md).
 - **The key chain owns such an account.** Its next key can pay out
   everything the account holds, or point the account at another
   controller.
-- **The journal is the key chain.** A lost journal stops the chain. A
-  restored older copy, or a second writable copy, can sign twice with one
-  key.
+- **The journal is the key chain, and it has no backup.** A lost journal
+  stops the chain, and a restored older copy, or a second writable copy,
+  can sign twice with one key. An account is protected against a lost
+  device by a [recovery policy](../policy-recovery/README.md) whose
+  recovery controller is kept elsewhere.
 - **The signature leaves out the amounts of the other inputs.** A wallet
   told a wrong amount pays another fee than it means to. It takes each
   amount from the transaction that created the coin.
@@ -146,18 +150,19 @@ what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| `contracts/sigscheme.ag` | The script: the actor `SigScheme` and its one entry, `authorize`. |
-| `contracts/ots.ag` | The verifier of the one-time signature and each tagged hash a script computes, as functions other crates can import. |
-| `contracts/generated/` | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-ots --test generated` rewrites it. |
-| `src/ots.rs` | The one-time signature: signer, verifier and tags. |
-| `src/message.rs` | The signed message and the helper signature. |
-| `src/scripts.rs` | `Scripts`, `Ots` and `OtsState`: compiling, opening and spending the sigscheme. |
-| `src/spend.rs` | `Spend`, and what this sigscheme adds to kaa-account's spend builder. |
-| `src/wallet.rs` | `Wallet`, the signing journal. |
-| `src/bin/` | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
-| `tests/` | Every transaction runs in the script engine. `common/` holds the fixtures, `contracts/` two fixture scripts: `pass.ag`, a policy that names one output, and `hashes.ag`, which runs the functions of `ots.ag`. |
-| `docs/protocol.md` | The one-time signature, the key chain, the witness, the signed bytes and the binding to the engine's signing hash. |
-| `docs/wallet.md` | The signing journal. |
-| `docs/security.md` | What the sigscheme guarantees, the evidence, the assumptions. |
-| `docs/costs.md` | Sizes and masses, beside kaspa-ots-chain's. |
-| `docs/open-questions.md` | What is still open. |
+| [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
+| [`contracts/ots.ag`](contracts/ots.ag) | The verifier of the one-time signature and each tagged hash a script computes, as functions other crates can import. |
+| [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-ots --test generated` rewrites it. |
+| [`src/ots.rs`](src/ots.rs) | The one-time signature: signer, verifier and tags. |
+| [`src/message.rs`](src/message.rs) | The signed message and the helper signature. |
+| [`src/scripts.rs`](src/scripts.rs) | `Scripts`, `Ots` and `OtsState`: compiling, opening and spending the sigscheme. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`, and what this sigscheme adds to kaa-account's spend builder. |
+| [`src/wallet.rs`](src/wallet.rs) | `Wallet`, the signing journal. |
+| [`src/bin/`](src/bin) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
+| [`tests/`](tests) | The tests. Every transaction runs in the script engine. |
+| [`tests/common/`](tests/common/mod.rs), [`tests/contracts/`](tests/contracts) | The fixtures: `pass.ag`, a policy that names one output and has no rule about the account, and `hashes.ag`, which runs the functions of `ots.ag`. Never name `pass.ag`'s policy in a real account. |
+| [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the key chain, the witness, the signed bytes and the binding to the engine's signing hash. |
+| [`docs/wallet.md`](docs/wallet.md) | The signing journal. |
+| [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |
+| [`docs/costs.md`](docs/costs.md) | Sizes and masses, beside kaspa-ots-chain's. |
+| [`docs/open-questions.md`](docs/open-questions.md) | What is still open. |
