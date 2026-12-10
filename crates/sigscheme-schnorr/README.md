@@ -25,7 +25,7 @@ knows no policy.
 ![One payment of an account that names the Schnorr sigscheme: the account at input 0, the controller at input 1 and a coin at input 2; the account as it was, the controller holding the next key, a payment and change as outputs; one signature covers every input and output.](docs/images/payment.svg)
 
 The figure is written by
-[`tools/figures/make_schnorr.py`](../../tools/figures/make_schnorr.py).
+[`docs/tools/figures/make_schnorr.py`](../../docs/tools/figures/make_schnorr.py).
 
 ## The outputs of an account that names it
 

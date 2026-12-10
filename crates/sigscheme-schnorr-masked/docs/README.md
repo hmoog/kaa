@@ -28,6 +28,6 @@ a policy are. This controller is a sigscheme.
 
 The figure is plain hand-laid-out SVG with its own background, so it
 reads the same in light and dark themes. It is written by
-`tools/figures/make_masked_schnorr.py` at the root of the workspace. A
+`docs/tools/figures/make_masked_schnorr.py`. A
 label in it states a rule in words. The rules as the script spells them
 are in [protocol.md](protocol.md#the-rules-in-the-order-the-script-checks-them).

@@ -22,12 +22,12 @@ policy that can stand in front of this controller, is documented in
 | [images/payment.svg](images/payment.svg) | One payment of an account that names the controller: its inputs and outputs, the rule of each script, and that one signature covers all of them. |
 
 The figure is written by
-[`tools/figures/make_schnorr.py`](../../../tools/figures/make_schnorr.py).
+[`docs/tools/figures/make_schnorr.py`](../../../docs/tools/figures/make_schnorr.py).
 Its numbers are written in the generator and are the ones the measuring
 test prints. To change it, change the generator, write into a scratch
 folder from the repository root, and copy the figure into
 `docs/images/`:
 
 ```sh
-python3 tools/figures/make_schnorr.py /tmp/figures
+python3 docs/tools/figures/make_schnorr.py /tmp/figures
 ```
