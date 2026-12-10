@@ -19,13 +19,14 @@
 // recovery controller.
 //
 // Either slot takes a sigscheme, the closed policy of kaa-policy-closed,
-// which closes the slot for good, or another recovery policy, a level
-// below this one. That last case is why this script fixes no input index:
-// two recovery policies stand in one transaction when the lower one
-// repairs the upper one. Nor does it fix an output index: its successor is
-// the one output bound to its input, wherever it stands. The account asks
-// for the controller it names at the input right after it, so the account
-// that names this policy stands right before it.
+// which closes the slot for good, or another recovery policy. In the
+// recovery slot that is a level below this one, and that case is why this
+// script fixes no input index: two recovery policies stand in one
+// transaction when the lower one repairs the upper one. Nor does it fix an
+// output index: its successor is the one output bound to its input,
+// wherever it stands. The account asks for the controller it names at the
+// input right after it, so the account that names this policy stands
+// right before it.
 
 state PolicyState {
     // The covenant ID of the spend controller.
@@ -42,10 +43,10 @@ actor Policy owns PolicyState {
         // wherever that stands. The account that names this policy stands
         // there, so it keeps naming this policy: whoever holds the spend
         // controller cannot take the account away from the recovery
-        // controller. An input that authorizes no output, such as an
-        // ordinary coin, is refused there: the engine gives no such
-        // output. At input 0 nothing stands before this policy, and no
-        // account that names it can be in the transaction.
+        // controller. An input for which the engine counts no output,
+        // such as an ordinary coin, is refused there. At input 0 nothing
+        // stands before this policy, and no account that names it can be
+        // in the transaction.
         if (this.activeInputIndex > 0) {
             require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
         }

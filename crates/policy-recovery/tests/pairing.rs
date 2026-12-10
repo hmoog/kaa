@@ -5,12 +5,12 @@
 //! at the input right after it. Its successor is the one output bound to
 //! its input, at any index. On its spend path a recovery policy requires
 //! that the first output the input right before it authorizes holds the
-//! script that input had. An input outside every covenant authorizes no
-//! output, so the policy refuses to stand right behind one. So the input
-//! that a recovery policy holds in place is the account that names it,
-//! whenever that account is in the transaction: the account must stand
-//! right before its controller, and a controller is one output, so at most
-//! one account names it there.
+//! script that input had. The engine counts no output for an input
+//! outside every covenant, so the policy refuses to stand right behind
+//! one. So the input that a recovery policy holds in place is the account
+//! that names it, whenever that account is in the transaction: the
+//! account must stand right before its controller, and a controller is
+//! one output, so at most one account names it there.
 //!
 //! The tests below lay out the inputs of a payment and of the repairs of a
 //! three-level chain in every order, with the outputs in each rotation
@@ -58,8 +58,8 @@ enum Kind {
     Repaired,
     /// An input outside every covenant that asks for nothing the
     /// transaction lacks, and its change to the script it had: a coin of
-    /// whoever pays the fee, or a coin at the account's address. It
-    /// authorizes no output.
+    /// whoever pays the fee, or a coin at the account's address. The
+    /// engine counts no output for it.
     Coin,
     /// An input that asks for nothing the transaction lacks and whose
     /// script comes back nowhere: a key chain's controller, whose guard
@@ -327,9 +327,8 @@ fn wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decid
     // before the first level. So the account moves in the same
     // transaction, in every layout in which it passes as it was. The
     // second level passes only at input 0. It refuses behind the coin,
-    // which belongs to no covenant and authorizes no output, and behind
-    // the first level, the key chain and the moved account, whose scripts
-    // change. Right behind the account as it was it never passes: the
+    // for which the engine counts no output, and behind the first level,
+    // the key chain and the moved account, whose scripts change. Right behind the account as it was it never passes: the
     // account refuses unless the first level stands there.
     let scene = chained(0x20);
     let kits = &scene.kits;

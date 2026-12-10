@@ -439,8 +439,9 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     assert_accepted(&tx, &entries);
 
     // An ordinary coin right before the level that agrees. It belongs to
-    // no covenant, so it authorizes no output, and the level on its spend
-    // path refuses, even with the coin's change paid to the script it had.
+    // no covenant, so the engine counts no output for it, and the level on
+    // its spend path refuses, even with the coin's change paid to the
+    // script it had.
     // Its spend controller right before it instead, whose successor stands
     // at another output than its index, and the repair passes.
     let coin_before =

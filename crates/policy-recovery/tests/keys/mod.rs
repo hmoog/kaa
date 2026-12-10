@@ -2,8 +2,8 @@
 //!
 //! The scheme is kaa-sigscheme-ots: a controller that holds a chain of
 //! one-time keys and is spent by a signature over the whole transaction.
-//! It is a sigscheme. It names nobody and knows nothing of this package,
-//! and this package's library knows nothing of it. It is a dev-dependency
+//! It is a sigscheme. It names nobody and knows nothing of this crate,
+//! and this crate's library knows nothing of it. It is a dev-dependency
 //! here: the tests compose the two, each through its own library, and that
 //! is all the wiring there is.
 //!

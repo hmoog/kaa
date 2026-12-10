@@ -31,14 +31,14 @@ use serde::{Deserialize, Serialize};
 pub const CLOSED: &str = "kaa_policy_closed::Policy";
 const CLOSED_CONTRACT: &str = "Policy";
 
-/// Every contract source of this package, relative to `contracts/`.
+/// Every contract source of this crate, relative to `contracts/`.
 pub const SOURCES: [&str; 1] = ["policy.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The compiled script of this package: one app with one actor.
+/// The compiled script of this crate: one app with one actor.
 pub struct Scripts {
     /// The closed policy.
     pub closed: Artifact,
@@ -57,7 +57,7 @@ impl Scripts {
         Ok(Self { closed: argent::build_file(sources.join("policy.ag"), out.join("policy"))? })
     }
 
-    /// The apps of this package, for a kit that somebody else assembles.
+    /// The apps of this crate, for a kit that somebody else assembles.
     pub fn apps(&self) -> Vec<&Artifact> {
         vec![&self.closed]
     }

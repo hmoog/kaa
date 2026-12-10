@@ -45,7 +45,7 @@ fn the_closed_policy_is_one_output_and_refuses_to_be_spent() {
 
     // It is no better at leaving: alone, to an ordinary output.
     let (tx, entries) = raw(&[Extra::closed(&kit, &closed)], &[pay(RESERVE - FEE)]);
-    assert_rejected(&tx, &entries, 0);
+    assert_refused_by(&tx, &entries, &[0]);
 }
 
 #[test]

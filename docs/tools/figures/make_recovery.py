@@ -37,14 +37,15 @@ def labelled(f, pts, label, dx=0, dy=-9, dashed=False):
 
 
 # ---------------------------------------------------------------- repair
-f = Fig("repair", 960, 660, "Repairs through a chain of recovery",
+f = Fig("repair", 960, 682, "Repairs through a chain of recovery",
         "Left: account A names level 1. Each level is a recovery policy. Level 1 names key chain 1 for spending and level 2 "
         "for recovery, level 2 names key chain 2 and level 3, level 3 names key chain 3 and the closed policy. Each key chain is "
         "a one-time-signature sigscheme. Right: the inputs of two repairs, in order. Level 2 repairs level 1: level 2 on its "
         "spend path at input 0, the account, level 1 on its recovery path, key chain 2, which signs, and a coin of A. Level 3 "
         "repairs levels 1 and 2: level 3 on its spend path at input 0, the account, level 1 and level 2 on their recovery "
         "paths, key chain 3, which signs, and a coin of A. The account and the level on its spend path come back as they "
-        "were, and each level on its recovery path comes back naming a fresh key chain.")
+        "were, and each level on its recovery path comes back naming a fresh key chain. The account is in these repairs "
+        "because a coin of A pays the fee: a repair needs no account.")
 header(f, 30, 34, "A chain of three levels")
 header(f, 490, 34, "Two repairs", "The inputs of each, in order.")
 
@@ -96,9 +97,10 @@ repair(end + 16, "Level 3 repairs levels 1 and 2", [
 
 notes(f, 566, [
     "A level's recovery path asks only that the level below it is among the inputs. So level 3 also repairs level 1.",
-    "The level that agrees takes its spend path at input 0, where no input stands before it to hold.",
+    "The lower level whose key signs takes its spend path at input 0, where no input stands before it to hold.",
     "The account stands right before level 1, the level it names. One signature covers every input and every output.",
     "The closed policy refuses every transaction, so nothing repairs level 3.",
+    "The account is in these repairs because a coin of A pays the fee. A repair needs no account.",
 ])
 figs.append(f)
 

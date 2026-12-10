@@ -1,14 +1,11 @@
-//! A walkthrough of an account behind a chain of recovery policies, with
-//! a key chain of the one-time-signature sigscheme at every level.
+//! A walkthrough of an account behind a chain of recovery policies.
 //!
-//! The scheme is kaa-sigscheme-ots: a controller that holds a chain of
-//! one-time keys and is spent by a signature over the whole transaction.
-//! It is a sigscheme. It names nobody and knows nothing of this package,
-//! and the library of this package knows nothing of it. It is a
-//! dev-dependency: this example composes the two. Each recovery
-//! policy hands itself out as a policy, on its spend path or on its
-//! recovery path, and the signing library lays the policies between the
-//! account and the controller that signs.
+//! Every spend slot holds a one-time-signature sigscheme of
+//! kaa-sigscheme-ots, a dev-dependency, each with a key chain of its own.
+//! Neither library knows the other: this example composes them. Each
+//! recovery policy hands itself out as a policy, on its spend path or on
+//! its recovery path, and the signing library lays the policies between
+//! the account and the sigscheme that signs.
 //!
 //! The account starts out naming a key chain directly. That key chain
 //! signs it over to a recovery policy. Then key chains are lost and the
@@ -18,7 +15,7 @@
 //! is submitted anywhere. The journals are created in a temporary
 //! directory from public demo masters: these keys protect nothing.
 //!
-//! Run it with `cargo run --example chain`.
+//! Run it with `cargo run -p kaa-policy-recovery --example chain`.
 
 use std::path::Path;
 
@@ -239,7 +236,7 @@ fn main() -> Result<()> {
     let opening = Account::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
     let account = Account::verify_genesis(&opening, &kits.rec, &AccountState::naming(first.id()))?;
     let address = kits.rec.receive_address(account.id, Prefix::Testnet)?;
-    println!("   key chain 1, controller ID {}", short(&first.id().as_bytes()));
+    println!("   key chain 1, sigscheme ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     let coin = deposit(&kits, account.id, 0x71, 100 * KAS)?;
@@ -264,7 +261,7 @@ fn main() -> Result<()> {
         (3, &level3, &third, "a closed policy that refuses everything"),
     ] {
         println!(
-            "   level {number}, controller ID {}: key chain {number} ({}) to spend, {below} to recover",
+            "   level {number}, policy ID {}: key chain {number} ({}) to spend, {below} to recover",
             short(&level.id.as_bytes()),
             short(&keys.id().as_bytes())
         );
@@ -390,6 +387,6 @@ fn main() -> Result<()> {
     println!("   The closed policy is refused by the script engine: {refusal}");
     println!("   One refused input makes the transaction invalid. If key chain 3 is lost, level 3 stays as it is.");
 
-    println!("\nLocal execution in the script engine only. See docs/security.md for what is and is not established.");
+    println!("\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified.");
     Ok(())
 }

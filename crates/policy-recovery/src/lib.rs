@@ -38,14 +38,14 @@ const RECOVERABLE_CONTRACT: &str = "Policy";
 /// successor is the one output bound to its input, wherever it stands.
 pub const BESIDE_ACCOUNT: usize = 1;
 
-/// Every contract source of this package, relative to `contracts/`.
+/// Every contract source of this crate, relative to `contracts/`.
 pub const SOURCES: [&str; 1] = ["policy.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The compiled script of this package: one app with one actor.
+/// The compiled script of this crate: one app with one actor.
 pub struct Scripts {
     /// The recovery policy.
     pub recoverable: Artifact,
@@ -78,7 +78,7 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The apps of this package, for a kit that somebody else assembles.
+    /// The apps of this crate, for a kit that somebody else assembles.
     pub fn apps(&self) -> Vec<&Artifact> {
         vec![&self.recoverable]
     }

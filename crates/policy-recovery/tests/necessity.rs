@@ -204,7 +204,7 @@ fn shipped_silverscript() -> &'static str {
 
 /// The scripts with one rule of `policy.ag` removed, in a kit that also
 /// knows the fixture. Whatever is opened with it is not a controller of
-/// this package.
+/// this crate.
 fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
@@ -335,7 +335,8 @@ const CONDITION: &str = "if (this.activeInputIndex > 0) {
 enum Fifth {
     Nothing,
     /// A coin of whoever pays the fee, whose change comes back to its own
-    /// script. It belongs to no covenant, so it authorizes no output.
+    /// script. It belongs to no covenant, so the engine counts no output
+    /// for it.
     Coin,
     /// The fixture that checks nothing: a covenant input that comes back as
     /// it was.
@@ -424,9 +425,10 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     assert_eq!(shipped, [vec![2, 0, 1, 3], vec![2, 3, 0, 1]]);
     assert!(accepted(copy, Fifth::Nothing).is_empty());
     // A coin of whoever pays the fee does not help the copy: it belongs to
-    // no covenant, so it authorizes no output, and the second level right
-    // after it refuses. Beside a covenant input that comes back as it was,
-    // the fixture, the copy has layouts: the second level right after it.
+    // no covenant, so the engine counts no output for it, and the second
+    // level right after it refuses. Beside a covenant input that comes back
+    // as it was, the fixture, the copy has layouts: the second level right
+    // after it.
     assert!(accepted(copy, Fifth::Coin).is_empty());
     let with_fixture = accepted(copy, Fifth::Fixture);
     assert!(!with_fixture.is_empty());

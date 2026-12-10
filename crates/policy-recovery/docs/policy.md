@@ -9,16 +9,14 @@ each claim, is in [security.md](security.md).
 
 ## State and entries
 
-| | |
-| --- | --- |
-| State | `spend` and `recovery`: the covenant IDs of the spend controller and of the recovery controller. |
-| `spend()` | The spend path. It takes no argument. |
-| `recover(next_spend, next_recovery)` | The recovery path. It takes the two names the policy holds afterwards. |
+The state is two names, `spend` and `recovery`: the covenant IDs of the
+spend controller and of the recovery controller. `spend()` is the spend
+path and takes no argument. `recover(next_spend, next_recovery)` is the
+recovery path and takes the two names the policy holds afterwards.
 
-No entry takes a signature, and the witness of the spend path holds
-nothing at all. Anybody can write either witness: the policy decides
-nothing, the controller it is spent beside does. The app holds one
-actor, so no other script can enter the lineage of a recovery policy.
+No entry takes a signature, and the witness of the spend path is empty.
+The app holds one actor, so no other script can enter the lineage of a
+recovery policy.
 
 ## The spend path
 
@@ -46,14 +44,11 @@ entry spend() emits next: Policy {
 
 ### The pin
 
-The account asks for the controller it names at the input right after
-it. So the account that names a recovery policy stands right before it.
-The pin requires that the first output that input authorizes holds the
-script the input had. For an account that output is its successor, the
-one output bound to it under the account ID, wherever it stands. The
-account's script holds the ID of the controller it names, so the
-account comes back naming the policy. Whoever holds the spend controller
-cannot move the account away from its recovery controller.
+The pin compares the script of the input right before the policy with
+the script of the first output that input authorizes. For an account
+that output is its successor, the one output bound to it under the
+account ID, wherever it stands. [The README](../README.md#two-paths)
+says why that holds the account.
 
 - It finds the successor by its binding, not by its place. An output
   that holds the account's script at another index, outside every
@@ -68,20 +63,12 @@ cannot move the account away from its recovery controller.
   | The same account, coming back naming another controller | refused |
   | An input whose first authorized output holds the script it had | passes |
   | A recovery policy on its recovery path, coming back with new names | refused |
-  | An ordinary coin, even with its change paid to the script it had | refused: it authorizes no output |
+  | An ordinary coin, even with its change paid to the script it had | refused: the engine counts no output for it |
   | Nothing: the policy stands at input 0 | passes |
 
 At input 0 nothing stands before the policy, and no account that names
 it can be in the transaction. So the pin asks for nothing there. That is
-where a lower level stands in a repair. Refusing input 0 instead would
-make the script one byte smaller and hold the account just as well, but
-a repair through a lower level would then need one more covenant input
-that comes back as it was, right before the lower level.
-
-The pin holds the input before the policy and nothing else. In a repair
-the account stands right before the level it names, the level being
-repaired, never right before the lower level. So a lower level holds no
-account, and a repair through it may also move the account.
+where a lower level stands in a repair.
 
 ## The recovery path
 
@@ -104,19 +91,11 @@ entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
    exactly the two names of the witness. A successor with the old names,
    or with other names, is refused.
 
-The path looks at nothing else:
-
-- **The account.** It may be absent. If it is in the transaction, it
-  may come back naming another controller.
-- **The rest of the transaction.** A repair may pay out what the account
-  holds.
-- **What the names are.** A name that no output carries closes the path
-  that names it. Zero is such a name: no input counts as an input of
-  covenant zero. The policy's own ID opens the path that names it to
-  anybody, because the policy is itself an input of its own covenant.
-  The account's ID as the spend name opens the spend path beside the
-  account alone. [security.md](security.md#names-the-script-does-not-judge)
-  lists these cases.
+The path looks at nothing else: not the account, which may be absent or
+come back naming another controller, not the rest of the transaction,
+and not what the names are.
+[security.md](security.md#names-the-script-does-not-judge) lists what
+each kind of name does.
 
 ## What the compiler writes
 

@@ -14,9 +14,10 @@ library.
 
 ### Two paths
 
-The recovery policy holds two names, the covenant IDs of its spend
-controller and of its recovery controller. It is spent only beside the
-output one of them names, and it has one path for each:
+The recovery policy holds two names: in its **spend slot** the covenant
+ID of its spend controller, in its **recovery slot** that of its
+recovery controller. It is spent only beside the output one of them
+names, and it has one path for each:
 
 | | Spend path | Recovery path |
 | --- | --- | --- |
@@ -40,12 +41,13 @@ Whoever holds the spend controller pays out what the account holds, but
 cannot move the account away from its recovery controller. At input 0
 nothing stands before the policy, and the pin asks for nothing.
 
-**The recovery path checks nothing else.** A repair may install any two
-names, move the account to another controller and pay out what the
+**The recovery path checks nothing else.** A transaction on it, a
+[repair](../../README.md#example-the-recovery-policy), may install any
+two names, move the account to another controller and pay out what the
 account holds. The account need not be in the transaction at all.
 Whoever can open the recovery path holds the account.
 
-**What a slot takes.** A slot takes any output. Three kinds are meant:
+**What a slot takes.** A slot can name any output. Three kinds are meant:
 
 | In the slot | The path that names it |
 | --- | --- |
@@ -55,9 +57,7 @@ Whoever can open the recovery path holds the account.
 
 Whatever stands in a slot must authenticate the whole transaction
 itself. An output among the inputs shows that it is there, not that its
-owner agreed to the transaction. A recovery policy with the closed
-policy in both slots never moves again, and neither does the account
-that names it.
+owner agreed to the transaction.
 
 [docs/policy.md](docs/policy.md) goes through the script rule by rule.
 
@@ -65,19 +65,17 @@ that names it.
 
 A recovery policy in the recovery slot is a level below. A level's
 recovery path opens whenever the level below is among the inputs, and
-the level below is spent only beside a controller it names. So the
-lowest level whose spend key still works repairs every level above it,
-in one transaction. The closed policy in the last recovery slot ends the
+the level below is spent only beside a controller it names. So any
+level whose spend key works repairs every level above it, in one
+transaction. The closed policy in the last recovery slot ends the
 chain: nothing repairs the last level.
 
 ![A chain of three levels, each naming a key chain for spending and the level below for recovery, the last naming the closed policy. Beside it, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2.](docs/images/repair.svg)
 
-In a repair the level that agrees takes its spend path at input 0,
-where no input stands before it to hold. The account stands right
-before the level it names, which is the level being repaired. So a lower
-level holds no account, and a repair through it may also move the
-account. The spend controller of every lower level is a key to the
-account.
+The spend controller of every lower level is a key to the account. The
+account stands right before the level it names, the one being repaired,
+so a lower level holds no account, and a repair through it may also
+move the account.
 
 ## Using it
 
@@ -111,10 +109,16 @@ policy to that builder as a kaa-account `Policy`.
    comes back changed only in a spend marked so.
 
 ```rust
-let rec = scripts.kit(&framework, &[&closing.closed, &signing.ots])?;  // this crate's kit
-let payment = vec![level1.spend_policy(&rec)?];                        // the path of a payment
+// scripts, closing, signing: the compiled scripts of this crate, kaa-policy-closed and kaa-sigscheme-ots
+// level1, level2: two levels of a chain, each a Recoverable; the account names level 1
+// next: the RecoverableState level 1 holds after the repair
+let rec = scripts.kit(&framework, &[&closing.closed, &signing.ots])?;
+let payment = vec![level1.spend_policy(&rec)?];
 let repair = vec![level1.recovery_policy(&rec, &next)?, level2.spend_policy(&rec)?];
-// The signing library's `Spend` takes either as its path. A repair also calls `.repair(true)`.
+
+// signer, previous: level 1's spend controller and its next guard, as in kaa-sigscheme-ots
+let spend = account.spend(signer, OtsState { guard: previous }).path(payment).coins(coins).outputs(outputs);
+// A repair takes `repair` as its path, is signed by level 2's spend controller, and adds `.repair(true)`.
 ```
 
 What the libraries refuse before anything is signed:
@@ -132,8 +136,6 @@ What the libraries refuse before anything is signed:
   does not hold, a policy on no way from a named account to the
   controller that signs, and a policy that comes back naming an account
   of the spend.
-
-Neither library looks at what a new name leads to outside the spend.
 
 The walkthrough `cargo run -p kaa-policy-recovery --example chain`
 opens an account that names a key chain directly, moves it behind three
@@ -161,42 +163,32 @@ its recovery path. Nearly all the rest is the sigscheme that signs.
 
 ## Limits
 
-- A repair has no delay and no veto. Whoever holds the recovery
-  controller, or the spend controller of a lower level, holds the
-  account. See [docs/security.md](docs/security.md).
-- Nothing looks at what a new name leads to outside the spend. Whoever
-  signs a repair has to know what each new name is the ID of.
-- The spend builder starts every transaction at an account. A repair
-  of a lower level without the account is built by hand from the two
+- **No delay and no veto.** Whoever holds the recovery controller, or
+  the spend controller of a lower level, holds the account
+  ([who holds what](docs/security.md#who-holds-what)).
+- **Nothing checks what a new name leads to** outside the spend.
+  Whoever signs a repair has to know what each new name is the ID of.
+- **A repair without the account is built by hand** from the two
   witnesses, and no signing journal runs it before it binds a key.
-- Nothing repairs the last level of a chain.
-- A recovery policy keeps its value on both paths, so what it holds is
-  locked for as long as it lives.
+- **Nothing repairs the last level** of a chain.
+- **The policy's value is locked** for as long as it lives: both paths
+  keep it.
 
 ## Layout
 
-| Path | What it is |
+| Path | What it holds |
 | --- | --- |
-| `contracts/policy.ag` | The script. |
-| `contracts/generated/` | The Silverscript the pinned Argent compiler writes for it, checked in. |
-| `src/lib.rs` | The library. |
-| `tests/paths.rs` | The two paths, with a fixture that checks nothing in the slots. |
-| `tests/chain.rs` | Chains of three levels with the fixture, and what the policy costs. |
-| `tests/necessity.rs` | Each `require` of the script removed in a compiled copy. |
-| `tests/relative.rs` | Copies with other rules in place of the pin, and why the pin is needed. |
-| `tests/pairing.rs` | The inputs of a payment and of repairs in every order. |
-| `tests/signed_paths.rs`, `tests/signed_chain.rs` | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
-| `tests/generated.rs` | The checked-in Silverscript, the entries and the script size. |
-| `tests/common/`, `tests/keys/`, `tests/contracts/open.ag` | Shared helpers, the key chains of the signing tests, and the fixture. |
-| `examples/chain.rs` | The walkthrough. |
+| [`contracts/policy.ag`](contracts/policy.ag) | The script. |
+| [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-policy-recovery --test generated` rewrites it. |
+| [`src/lib.rs`](src/lib.rs) | The library. |
+| [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
+| [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
+| [`tests/necessity.rs`](tests/necessity.rs) | Each `require` of the script removed in a compiled copy. |
+| [`tests/relative.rs`](tests/relative.rs) | Copies with other rules in place of the pin, and why the pin is needed. |
+| [`tests/pairing.rs`](tests/pairing.rs) | The inputs of a payment and of repairs in every order. |
+| [`tests/signed_paths.rs`](tests/signed_paths.rs), [`tests/signed_chain.rs`](tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
+| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
+| [`tests/common/`](tests/common/), [`tests/keys/`](tests/keys/), [`tests/contracts/open.ag`](tests/contracts/open.ag) | Shared helpers, the key chains of the signing tests, and the fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |
+| [`examples/chain.rs`](examples/chain.rs) | The walkthrough. |
 | [`docs/policy.md`](docs/policy.md) | The script rule by rule, where the policy stands, and how it is opened. |
-| [`docs/security.md`](docs/security.md) | What holds, what is left to the slots, the evidence, and what is not established. |
-
-```sh
-cargo test -p kaa-policy-recovery
-cargo run -p kaa-policy-recovery --example chain
-KAA_UPDATE_GENERATED=1 cargo test -p kaa-policy-recovery --test generated   # rewrites contracts/generated/
-```
-
-Never name an output of the fixture `tests/contracts/open.ag` in a real
-account or slot: it gives the account to anybody.
+| [`docs/security.md`](docs/security.md) | What holds, what is left to the slots, the evidence, and what is not verified. |

@@ -20,17 +20,11 @@ entry never() emits next: Policy {
 output of this script. The two lines after it are what Argent asks of
 an entry that emits a successor: a word on the successor's value, here
 that it is left free, which writes no rule, and the successor itself.
-That every transaction is refused is an argument from the source. The
-tests show refused transactions.
 
-The state is empty. Every closed policy is the same script, 30 bytes,
-told apart from another by its covenant ID alone. The script never
-reaches the chain: an output of it is an ordinary P2SH output, and the
-script would stand only in the witness of a spend, which never passes.
-What a closed policy costs is its output and the value locked in it,
-which stays there for good.
+The state is empty. Every closed policy is the same script, told apart
+from another by its covenant ID alone.
 
-## What it is for
+### What it closes
 
 A path that asks for a closed policy asks for an output that is never
 spent. So:
@@ -40,8 +34,8 @@ spent. So:
   policy never opens, and the other path works as usual. The last
   level of a chain of recovery names one for recovery, and nothing
   repairs that level.
-- **A recovery policy with a closed policy in both slots never moves
-  again**, and neither does the account that names it.
+- **A recovery policy with a closed policy in both slots is frozen**,
+  and so is the account that names it.
 - **An account that names a closed policy is frozen.** The account is
   spent only beside its controller, right after it, and the closed
   policy refuses there. The account never moves again, and what it holds
@@ -66,17 +60,24 @@ where a slot or an account is to be closed. The crate hands out no
 `Policy`: no transaction that spends a closed policy passes, so there is
 nothing to sign.
 
-**The library cannot tell a closed policy from any other controller.**
-[kaa-account](../account/README.md) names controllers by covenant ID
-(`AccountState::naming`, `Account::next`, `Spend::next_controller`), and
-nothing on chain or in a library checks what a covenant ID is the ID of.
-Whoever writes a closed policy's ID into an account freezes the account
-for good, and no library refuses it.
+## What it costs
+
+Its output and the value locked in it, for good. The script, 30 bytes,
+never reaches the chain: an output of it holds a P2SH script, and the
+script would stand only in the witness of a spend, which never passes.
+
+## Limits
+
+- **No library tells a closed policy from any other controller.**
+  Controllers are named by covenant ID, and whoever writes a closed
+  policy's ID into an account freezes the account for good.
 
 ## What the tests show
 
-Every transaction runs in Rusty Kaspa's script engine with covenant
-rules on. That is local execution, not acceptance by a node.
+Every transaction in these tests runs in Rusty Kaspa's script engine,
+locally, with covenant rules on. That is not acceptance by a node. A
+test that expects a refusal names the inputs that must refuse, and every
+other input must pass.
 
 | Property | Test |
 | --- | --- |
@@ -84,7 +85,7 @@ rules on. That is local execution, not acceptance by a node.
 | An account that names a closed policy is refused beside it, for a payment of its coin and for a move to another controller, and refuses without it. | `an_account_that_names_the_closed_policy_never_moves_again` |
 | The state is stored as an empty object, and a state with a field is refused. | `a_closed_policy_is_stored_and_read_back_as_it_was` |
 | The checked-in Silverscript is current. The app holds one actor with one entry, which takes no argument and refuses with `require(false)`, the state holds no field, and the source names no other output. The script is 30 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one` |
-| A recovery policy that names a closed policy has that path closed, and nothing repairs the last level of a chain (in kaa-policy-recovery). | `a_policy_that_names_the_closed_policy_for_recovery_cannot_take_its_recovery_path`, `a_policy_that_names_the_closed_policy_for_spending_cannot_take_its_spend_path`, `the_last_level_names_the_closed_policy_and_nothing_repairs_it` |
+| A recovery policy that names a closed policy is refused that path, beside the closed policy and without it, and the other path works. The last level of a chain is refused its recovery path beside the closed policy, its own spend controller and the level above. | `a_policy_that_names_the_closed_policy_for_recovery_cannot_take_its_recovery_path`, `a_policy_that_names_the_closed_policy_for_spending_cannot_take_its_spend_path`, `the_last_level_names_the_closed_policy_and_nothing_repairs_it` (all in kaa-policy-recovery) |
 
 Not shown by a test: that no transaction spends a closed policy, which
 is the argument from the source; a recovery policy with both slots
@@ -94,16 +95,11 @@ token moving only beside its owner.
 
 ## Layout
 
-| Path | What it is |
+| Path | What it holds |
 | --- | --- |
-| `contracts/policy.ag` | The script. |
-| `contracts/generated/Policy.sil` | The Silverscript the pinned Argent compiler writes for it, checked in. |
-| `src/lib.rs` | The library. |
-| `tests/refusals.rs` | The opening, the refusals, a frozen account and the stored state. |
-| `tests/generated.rs` | The checked-in Silverscript, the entry and the script size. |
-| `tests/common/` | Shared helpers that build transactions by hand. |
-
-```sh
-cargo test -p kaa-policy-closed
-KAA_UPDATE_GENERATED=1 cargo test -p kaa-policy-closed --test generated   # rewrites contracts/generated/
-```
+| [`contracts/policy.ag`](contracts/policy.ag) | The script. |
+| [`contracts/generated/Policy.sil`](contracts/generated/Policy.sil) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-policy-closed --test generated` rewrites it. |
+| [`src/lib.rs`](src/lib.rs) | The library. |
+| [`tests/refusals.rs`](tests/refusals.rs) | The opening, the refusals, a frozen account and the stored state. |
+| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entry and the script size. |
+| [`tests/common/`](tests/common/) | Shared helpers that build transactions by hand. |

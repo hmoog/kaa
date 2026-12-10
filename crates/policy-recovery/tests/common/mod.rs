@@ -1,6 +1,6 @@
 //! Shared fixtures. Every key and UTXO here is a public test value.
 //!
-//! The library of this package holds no signature scheme. Wherever a
+//! The library of this crate holds no signature scheme. Wherever a
 //! recovery policy takes a spend controller or a recovery controller,
 //! the tests that use only this file name an output of the fixture in
 //! `tests/contracts/open.ag`, which checks nothing. Anybody can then build
@@ -67,7 +67,7 @@ pub fn framework() -> &'static Framework {
     BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// The script of this package, as shipped.
+/// The script of this crate, as shipped.
 pub fn scripts() -> &'static Scripts {
     static BUILT: OnceLock<Scripts> = OnceLock::new();
     BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())

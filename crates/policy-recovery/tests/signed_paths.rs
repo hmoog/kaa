@@ -1,6 +1,6 @@
 //! The two paths with a real signature scheme in the slots.
 //!
-//! The other tests of this package name a fixture that checks nothing
+//! The other tests of this crate name a fixture that checks nothing
 //! wherever a recovery policy takes a spend controller or a recovery
 //! controller, so that every refusal there is the recovery policy's
 //! own. Here the slots hold sigschemes that check a signature:
@@ -382,7 +382,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_ne!(wider.script_bytes().unwrap(), ots_scripts().script_bytes().unwrap());
     assert_eq!(Recoverable::script(&scripts().kit(framework(), &wider.apps()).unwrap(), &names).unwrap(), script);
 
-    // The signing scheme's app is another app than this package's.
+    // The signing scheme's app is another app than this crate's.
     let own: Vec<String> = scripts().apps().iter().map(|artifact| artifact.app.clone()).collect();
     assert!(!own.contains(&ots_scripts().apps()[0].app), "{own:?}");
 }
@@ -539,7 +539,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
 #[test]
 fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
     // The signing library takes a policy as it is given, and reads only
-    // what the policy says of itself. So this package's library makes a
+    // what the policy says of itself. So this crate's library makes a
     // policy only of a controller that is the live output it claims to be,
     // and no repair whose names could not open its paths for their
     // controllers alone.
