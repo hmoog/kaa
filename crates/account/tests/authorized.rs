@@ -332,7 +332,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
             "account/contracts/generated/Account.sil",
             "account/contracts/generated/Address.sil",
             "policy-closed/contracts/generated/Policy.sil",
-            "policy-recovery/contracts/generated/policy/Policy.sil",
+            "policy-recovery/contracts/generated/Policy.sil",
             "sigscheme-ots/contracts/generated/SigScheme.sil",
             "sigscheme-schnorr-masked/contracts/generated/SigScheme.sil",
             "sigscheme-schnorr/contracts/generated/SigScheme.sil",

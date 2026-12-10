@@ -44,11 +44,10 @@ fn built() -> &'static Built {
         let scripts = Scripts::compile(build.path()).unwrap();
         let mut silverscript = Vec::new();
         // `Scripts::compile` compiles the contract into the directory
-        // `policy` under `build`, and it keeps that directory in
-        // `contracts/generated/` too.
+        // `policy` under `build`.
         for name in scripts.recoverable.sil_abi.contracts.keys() {
             let path = build.path().join("policy/sil").join(format!("{name}.sil"));
-            silverscript.push((format!("policy/{name}.sil"), fs::read_to_string(path).unwrap()));
+            silverscript.push((format!("{name}.sil"), fs::read_to_string(path).unwrap()));
         }
         Built { scripts, silverscript }
     })
@@ -58,16 +57,16 @@ fn built() -> &'static Built {
 /// of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/policy/Policy.sil` is byte for byte what
-    // the compiler writes for the contract as it is, and nothing else
-    // lives beside it.
+    // Shows: `contracts/generated/Policy.sil` is byte for byte what the
+    // compiler writes for the contract as it is, and nothing else lives
+    // beside it.
     let generated = root().join("contracts/generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let fresh = &built().silverscript;
     for (name, text) in fresh {
         let path = generated.join(name);
         if update {
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::create_dir_all(&generated).unwrap();
             fs::write(&path, text).unwrap();
         }
         let stored =
@@ -75,17 +74,12 @@ fn checked_in_silverscript_is_current() {
         assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
     }
     let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["policy/Policy.sil"]);
-    let mut present: Vec<String> = Vec::new();
-    for directory in fs::read_dir(&generated).unwrap() {
-        let directory = directory.unwrap();
-        let prefix = directory.file_name().into_string().unwrap();
-        for entry in fs::read_dir(directory.path()).unwrap() {
-            present.push(format!("{prefix}/{}", entry.unwrap().file_name().into_string().unwrap()));
-        }
-    }
+    assert_eq!(names, ["Policy.sil"]);
+    // Nothing else lives there.
+    let mut present: Vec<String> =
+        fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
     present.sort();
-    assert_eq!(present, ["policy/Policy.sil"]);
+    assert_eq!(present, names);
 }
 
 #[test]
