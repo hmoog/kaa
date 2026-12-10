@@ -638,7 +638,7 @@ When the copy was made, with kaspa-ots-chain's tags still in it, it
 reproduced that project's published test vector for the profile it
 calls KOC2 byte for byte, and the compiled script was byte for byte the
 one that imported that project's file. That was checked once, as the
-commit that made the copy records (`8ff2247`). No test here compares
+commit that made the copy records (`d1d7f6a`). No test here compares
 with kaspa-ots-chain.
 
 What differs is the tags ([protocol.md](protocol.md#tags)). Each string

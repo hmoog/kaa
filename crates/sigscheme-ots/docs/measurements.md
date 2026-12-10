@@ -150,7 +150,7 @@ Payments from one or more coins of 100 KAS each, 60 KAS of each paid out in equa
 Until this version the script signed a commitment it rebuilt in loops
 from every input and every output, with bounds of 16 inputs and 8
 outputs, in a script of 7,604 bytes. The table compares the two on the
-benchmark's payments. It was measured at commit `d061e75`, where the
+benchmark's payments. It was measured at commit `2159d64`, where the
 script that signs the engine's signing hash was still a test fixture,
 with
 

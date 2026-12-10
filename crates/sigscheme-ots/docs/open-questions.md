@@ -104,9 +104,9 @@ FIPS 205, not against its test vectors), the parts that were not built,
 the stack depth of a whole verifier, and acceptance by a node.
 
 The measurement's code, its two references and the output of its run
-are no longer in the tree. They are in the history at commit `3e273da`,
+are no longer in the tree. They are in the history at commit `b2ad6f9`,
 under `controller/sphincs/`
-(`git show 3e273da:controller/sphincs/README.md`).
+(`git show b2ad6f9:controller/sphincs/README.md`).
 
 Open: whether to build such a controller at all, and if so the parts
 that were not built, agreement with the standard, what such a signature
@@ -346,7 +346,7 @@ signing hash covers. The rule that the controller's successor holds the
 controller's value would still tie that one to an output.
 
 What it would save is an estimate, not a measurement. At commit
-`d061e75` a copy of the script without the two helper checks was
+`2159d64` a copy of the script without the two helper checks was
 measured on the payment of one coin: 9,544 bytes and compute mass
 12,714, against 9,595 and 14,765 for the shipped script of that commit
 ([measurements.md](measurements.md#compared-with-the-loop-built-commitment)).
