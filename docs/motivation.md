@@ -6,7 +6,7 @@ A Kaspa address names a lock: a public key, or the hash of a script. A
 new key means a new address: every sender has to learn it, and the
 funds at the old address have to be moved. That is rare while a key can
 sign forever. With stateful signature schemes it becomes the normal
-case, and many candidates for a post-quantum transition are stateful: a
+case, and some candidates for a post-quantum transition are stateful: a
 hash-based one-time key signs once, a few-time key a bounded number of
 times, and their state advances with every spend.
 
@@ -21,9 +21,11 @@ and the owner signs exactly that transaction, so nobody can change it
 afterwards. If a signed transaction can never confirm, for example
 because one of its inputs was reorganized away, its signature is
 wasted; for a one-time key that means the key is used up. Signing an
-intent that others complete later would not avoid a new signature in
-that case, and it would make transactions malleable. kaa signs exact
-transactions, and a [recovery policy](../crates/policy-recovery/README.md)
+intent that others complete later spares a new signature only for the
+inputs the intent leaves open. If an input it names, such as the
+account's own output, is reorganized away, a new signature is needed
+either way, and the intent makes every transaction malleable. kaa signs
+exact transactions, and a [recovery policy](../crates/policy-recovery/README.md)
 covers the rare key chain that cannot go on.
 
 **Receiving works as it does today.** A payer sends an ordinary payment

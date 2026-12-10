@@ -3,13 +3,13 @@
 kaa is a framework for accounts on Kaspa whose identity outlives their
 keys. How a spend is authorized becomes a module: a **sigscheme** that
 checks a signature, or a **policy** that combines other modules under a
-rule such as recovery. Keys can be rotated, schemes replaced and lost
-keys recovered, while the account keeps its address and everything it
+rule such as recovery. Keys can be rotated, schemes replaced and a lost
+key replaced, while the account keeps its address and everything it
 holds.
 
-kaa uses Kaspa's covenant rules as they are. Addresses are ordinary P2SH
-addresses, funds are ordinary UTXOs, and a payment is one ordinary
-transaction.
+kaa changes nothing about the protocol. It uses Kaspa's covenant rules
+as they are: addresses are ordinary P2SH addresses, funds are ordinary
+UTXOs, and a payment is one ordinary transaction.
 
 > **Status: experimental research code.** Not audited, not for real
 > funds, not deployed. Every transaction here is executed locally in
@@ -18,11 +18,12 @@ transaction.
 
 ## Why
 
-On Kaspa today an address is a key. That works for a key that can sign
-forever. Many post-quantum signature schemes cannot: they are stateful,
-and a hash-based one-time key signs exactly once. If the address is the
-key, every payment ends at a new address, and every sender has to learn
-it.
+On Kaspa today an address names a lock: a key, or the hash of a script.
+Another key is another address. That works for a key that can sign
+forever. Some post-quantum signature schemes cannot: hash-based one-time
+and few-time keys are stateful, and a one-time key signs exactly once.
+If the address is the key, every payment ends at a new address, and
+every sender has to learn it.
 
 So an account needs an identity on chain that does not depend on its
 key, and the signature scheme should be a replaceable part of it rather
@@ -65,8 +66,9 @@ and nothing has to be collected later. Details:
 The account holds no key and checks no signature. It holds a single
 value: the covenant ID of its **controller**, another output. The
 account is spent only with its controller at the input right after it,
-and it comes back as it was, except that it may come to name another
-controller.
+so that a policy finds the account it serves at the input right before
+its own. The account comes back as it was, except that it may come to
+name another controller.
 
 ![An asset requires the account, and the account requires its controller](docs/images/controller.svg)
 
@@ -78,10 +80,14 @@ in its controller. Details:
 
 The controller's script decides whether a transaction is fine. It must
 authenticate everything the transaction does with what the account
-holds: every input, every output, and the controller the account names
-next. A signature over the whole transaction does all of that. The
-account trusts its controller completely: **an account is exactly as
-sound as the controller it names.**
+holds: which assets leave and where they go, and what the account and
+every controller on its way hold next. A signature over the whole
+transaction does all of that. The account trusts its controller
+completely: **an account whose opening was checked is exactly as sound
+as the controller it names.** No script can check an opening, because a
+script runs when its output is spent, not when it is created, so whoever
+relies on an account ID checks the transaction that opened it
+([opening an account](crates/account/README.md#opening-an-account)).
 
 ![A payment, and which script checks what](docs/images/transaction.svg)
 
@@ -179,15 +185,14 @@ asset stay.
 
 ![Changing the controller](docs/images/move.svg)
 
-### What stays the same
+### What changes
 
-Nothing about the protocol changes. Coins are ordinary UTXOs at an
-ordinary P2SH address, and every transaction is an ordinary Kaspa
-transaction under the covenant rules as they are. What differs from
-today is only how a spend is authorized: instead of a signature check in
-the coin's script, a chain of requirements leads from the coin to the
+Only how a spend is authorized. Instead of a signature check in the
+coin's script, a chain of requirements leads from the coin to the
 account to its controller, and the controller authenticates the
-transaction.
+transaction. Coins stay ordinary UTXOs at an ordinary P2SH address,
+every transaction is an ordinary Kaspa transaction, and the covenant
+rules are used as they are.
 
 ## Goals
 
