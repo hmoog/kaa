@@ -1,8 +1,9 @@
 //! What the framework's own part of a transaction costs.
 //!
-//! The controller here is of the open test type, so the totals say nothing
-//! about a real account. The account's and the address's own numbers do:
-//! they are the same under every type.
+//! The controller here is an open controller, a test fixture that checks
+//! nothing, so the totals say nothing about a real account. The account's
+//! and the address's own numbers do: they are the same under every
+//! controller.
 
 mod common;
 
@@ -14,7 +15,7 @@ use kaa_account::{
 };
 
 #[test]
-fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_type() {
+fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x11);
     let coins: Vec<_> = (0..3).map(|index| deposit(&kit, account.id, 0x20 + index, 5 * KAS)).collect();

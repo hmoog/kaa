@@ -1,17 +1,17 @@
-//! What every controller offers, whatever its type.
+//! What every controller offers, whatever its script.
 //!
-//! A controller is the live output of a type somebody wrote: a sigscheme,
-//! which checks a signature and names no other controller, or a policy,
-//! which names other controllers and checks no signature. A policy that
-//! wants a signature names a sigscheme. Each type's own crate implements
-//! [`Controller`] for its live output. The trait gives every type the same
-//! operations under the same names: its script, its opening, the check of
-//! an opening, the check of a live output, whether an account names it,
-//! and its successor. A wallet can treat controllers alike through it. What
-//! a type does beyond that, a policy's witnesses or a sigscheme's
-//! signature, stays in its crate: a sigscheme implements
-//! [`crate::SigScheme`] for the spend builder, and a policy's crate fills a
-//! [`crate::Policy`].
+//! A controller is an output whose script somebody else wrote: a
+//! sigscheme, which checks a signature and names no other controller, or a
+//! policy, which names other controllers and checks no signature. A policy
+//! that wants a signature names a sigscheme. Each controller's crate
+//! implements [`Controller`] for its live output. The trait gives every
+//! controller the same operations under the same names: its script, its
+//! opening, the check of an opening, the check of a live output, whether an
+//! account names it, and its successor. A wallet can treat controllers
+//! alike through it. What a controller does beyond that, a policy's
+//! witnesses or a sigscheme's signature, stays in its crate: a sigscheme
+//! implements [`crate::SigScheme`] for the spend builder, and a policy's
+//! crate fills a [`crate::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 
@@ -24,11 +24,11 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{Account, Coin, Kit, Output, Result, genesis::verify_singleton_genesis};
 
-/// The live output of one controller of a type.
+/// The live output of one controller.
 ///
-/// A type supplies its actor, its state, how its state is written for the
-/// Argent runtime, and what its library refuses in a state. The rest is
-/// provided.
+/// A controller's crate supplies its actor, its state, how its state is
+/// written for the Argent runtime, and what its library refuses in a state.
+/// The rest is provided.
 pub trait Controller: Sized {
     /// What the controller holds.
     type State: Copy + Debug + PartialEq + Eq + Serialize + DeserializeOwned;
@@ -55,9 +55,9 @@ pub trait Controller: Sized {
     /// `state` as the Argent runtime takes it.
     fn artifact(state: &Self::State) -> BTreeMap<String, ArtifactValue>;
 
-    /// What the type's library refuses in a state it opens, verifies or
-    /// installs, for the controller with covenant ID `id`. The script
-    /// holds whatever it is given. Nothing is refused unless a type says
+    /// What the controller's library refuses in a state it opens, verifies
+    /// or installs, for the controller with covenant ID `id`. The script
+    /// holds whatever it is given. Nothing is refused unless the crate says
     /// so.
     fn check_state(_state: &Self::State, _id: Hash) -> Result<()> {
         Ok(())
@@ -92,11 +92,11 @@ pub trait Controller: Sized {
     /// Verify the singleton controller in an accepted funding transaction
     /// and return it with its covenant ID.
     ///
-    /// "This output is a controller of this type holding `state`" means
-    /// exactly that this check passed: the lineage starts with one output,
-    /// and that output holds the type's script with `state`. Every later
+    /// "This output is such a controller holding `state`" means exactly
+    /// that this check passed: the lineage starts with one output, and that
+    /// output holds the controller's script with `state`. Every later
     /// output of the lineage holds the same script if each entry of the
-    /// type returns one successor of itself.
+    /// script returns one successor of itself.
     ///
     /// The caller must separately establish that the transaction was
     /// accepted on the intended network.

@@ -1,10 +1,10 @@
 //! The account's address: what the receive script and the address scheme
 //! give.
 //!
-//! Every controller here is of the open test type, which checks nothing.
-//! So whatever keeps a coin at the address in place below is the address
-//! script and the account's, and nothing else. The last test is the other
-//! side: what the two scripts leave to the type.
+//! Every controller here is an open controller, a test fixture that checks
+//! nothing. So whatever keeps a coin at the address in place below is the
+//! address script and the account's, and nothing else. The last test is
+//! the other side: what the two scripts leave to the controller.
 
 mod common;
 
@@ -45,7 +45,8 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     assert_ne!(kit.address_script(sibling.id).unwrap(), script);
     assert_ne!(kit.receive_address(sibling.id, Prefix::Testnet).unwrap(), address);
 
-    // No type is in the script. A kit that knows no type derives the same.
+    // No controller is in the script. A kit that knows no controller
+    // derives the same.
     let bare = framework().kit(&[]).unwrap();
     assert_eq!(bare.address_script(account.id).unwrap(), script);
 
@@ -146,7 +147,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
     assert_rejected(&tx, &entries, 0);
 
     // Beside the controller its account names, without the account. The
-    // controller has no objection: it is of the open type. The coin asks
+    // controller has no objection: it is an open controller. The coin asks
     // for the account, and not for whatever the account follows.
     let (tx, entries) =
         raw(&[Extra::controller(&controller), held.clone()], &[controller_output(&kit, &controller, 0), taken(5 * KAS - FEE)]);
@@ -331,8 +332,8 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     // This is not a defect of the account or of the coin. It is the trust
     // statement of the framework: an account is exactly as sound as the
     // controller it names. The coin asks for the account. The account asks
-    // for its controller. The controller here is of the open type and asks
-    // for nothing. Who may spend, what a signature covers and where a coin
-    // may go are a type's to decide, and the framework decides none of
-    // them.
+    // for its controller. The controller here is an open controller and
+    // asks for nothing. Who may spend, what a signature covers and where a
+    // coin may go are the controller's to decide, and the framework decides
+    // none of them.
 }

@@ -4,16 +4,17 @@
 //! key. That output names one other output by covenant ID, its controller,
 //! and lets itself be spent only beside it. Funds sit in outputs that only
 //! name the account. Everything about who may spend, and how that is
-//! proven, belongs to the controller: the live output of an account type
-//! that somebody else wrote.
+//! proven, belongs to the controller: a sigscheme or a policy that somebody
+//! else wrote.
 //!
 //! This crate holds the two scripts that are fixed for the life of an
-//! account, the derivations a wallet needs for them, and the parts an
-//! account type's own code builds transactions from: the kit, the
-//! [`Controller`] trait every controller implements, and the [`Spend`]
-//! builder every library of a sigscheme signs with. It knows no type.
+//! account, the derivations a wallet needs for them, and the parts a
+//! controller's own crate builds transactions from: the kit, the
+//! [`Controller`] trait every controller implements, the [`Policy`] a
+//! policy's crate hands out, and the [`Spend`] builder every sigscheme
+//! signs with. It knows no controller.
 //!
-//! Experimental research code. See `docs/account.md` and `docs/types.md`.
+//! Experimental research code. See `README.md` and `docs/controllers.md`.
 
 pub mod controller;
 pub mod framework;

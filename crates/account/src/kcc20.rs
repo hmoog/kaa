@@ -14,10 +14,10 @@
 //!   This is the form a sender uses who has only the address.
 //!
 //! Either way the token verifies no signature. The account asks for its
-//! controller, and what the controller then requires is its type's
-//! business. A type that authenticates every output of a transaction, as
-//! the type interface asks, thereby names where every token goes. Deposits
-//! are ordinary KCC-20 transfers and never touch the account.
+//! controller, and what the controller then requires is its own business.
+//! A controller that authenticates every output of a transaction, as
+//! `docs/controllers.md` asks, thereby fixes where every token goes.
+//! Deposits are ordinary KCC-20 transfers and never touch the account.
 //!
 //! The token program is not ours. [`Token::load`] reads the program artifact
 //! a token publishes, and [`Token::rebuild`] recompiles its source and takes
@@ -265,8 +265,9 @@ pub struct TokenOutput {
 /// the account holds, all of one token, and the token outputs that replace
 /// them.
 ///
-/// The first input leads the transfer and the others delegate to it, as
-/// KCC-1 assigns the roles: the token's rules run once, in the leader.
+/// The first input leads the transfer and the others run the token's
+/// delegator entry, as KCC-1 assigns the roles: the token's rules run once,
+/// in the leader.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transfer {
@@ -454,10 +455,10 @@ impl Transfer {
     /// Whether the transfers keep the account's tokens closed to borrowed
     /// receive.
     ///
-    /// A type whose keys sign once asks for this. Anyone may replace a token
-    /// output that is open to borrowed receive, by topping it up. A signature
-    /// over the old output then fits no transaction, and its key is spent for
-    /// nothing.
+    /// A sigscheme whose keys sign once asks for this. Anyone may replace a
+    /// token output that is open to borrowed receive, by topping it up. A
+    /// signature over the old output then fits no transaction, and its key
+    /// is spent for nothing.
     pub fn check_closed_to_borrowing(kit: &Kit<'_>, account: Hash, transfers: &[Transfer]) -> Result<()> {
         transfers.iter().try_for_each(|transfer| transfer.check_closed(kit, account))
     }
@@ -487,7 +488,7 @@ impl Transfer {
     }
 
     /// The token outputs as the transaction creates them, in output order. A
-    /// type that signs outputs signs these.
+    /// controller that signs outputs signs these.
     pub fn created(kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<Vec<Output>> {
         let mut outputs = Vec::new();
         for (leader, transfer) in Self::leaders(transfers, layout.first_input) {

@@ -16,7 +16,7 @@
 //! the account, and the account lets itself be spent only beside the
 //! controller it names.
 //!
-//! **The controllers here are of the open type, which checks nothing.** So
+//! **The controllers here are open controllers, which check nothing.** So
 //! what these tests show is what the token, the coin and the account
 //! enforce among themselves:
 //!
@@ -27,9 +27,9 @@
 //!
 //! They do not show that anybody in particular decided where the tokens
 //! go. With an open controller anybody can build the account's transaction,
-//! and `under_the_open_type_anybody_moves_the_tokens` does. Who may, and
-//! over which outputs, is the account type's to settle: `docs/types.md`
-//! says what a type owes once an account holds tokens.
+//! and `under_an_open_controller_anybody_moves_the_tokens` does. Who may,
+//! and over which outputs, is the controller's to settle:
+//! `docs/controllers.md` says what a controller owes the framework.
 
 mod common;
 
@@ -312,7 +312,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     assert_eq!(topped_up.inputs[0].previous_outpoint, open.coin.outpoint);
     assert_ne!(topped.coin.outpoint, open.coin.outpoint);
 
-    // A type whose keys sign once cannot afford that, and asks
+    // A sigscheme whose keys sign once cannot afford that, and asks
     // `check_closed_to_borrowing` before it signs.
     let closed = |tokens: &Transfer| Transfer::check_closed_to_borrowing(&kit, id, std::slice::from_ref(tokens));
     let error = closed(&stale).unwrap_err().to_string();
@@ -526,7 +526,7 @@ fn several_token_outputs_merge_in_one_transaction() {
     let error = scene.refusal(&kit, &over);
     assert!(error.contains("at most 3 inputs"), "{error}");
     // The Argent runtime will not lay it out either: the token's interface
-    // gives a leader at most two delegates. The bound inside the token's
+    // gives a leader at most two further inputs. The bound inside the token's
     // script is not what answers here.
     let error = scene.laid_out(&kit, &over).err().unwrap();
     assert!(
@@ -554,7 +554,7 @@ fn two_tokens_move_in_one_transaction() {
     // Each token's outputs are admitted by its own leader.
     assert_eq!(tx.outputs[3].covenant, Some(CovenantBinding::new(3, scene.minter.token_id)));
     assert_eq!(tx.outputs[4].covenant, Some(CovenantBinding::new(4, other.token_id)));
-    // What a type signs for them is what the transaction holds.
+    // What a controller signs for them is what the transaction holds.
     let created = Transfer::created(&kit, &transfers, token_layout(1)).unwrap();
     for (output, created) in tx.outputs[3..].iter().zip(&created) {
         assert_eq!((output.value, &output.script_public_key, output.covenant), (created.value, &created.script, created.covenant));
@@ -799,18 +799,19 @@ fn what_a_token_takes_for_its_account_is_any_input_of_that_lineage() {
 }
 
 #[test]
-fn under_the_open_type_anybody_moves_the_tokens() {
+fn under_an_open_controller_anybody_moves_the_tokens() {
     let kit = token_kit();
     let mut scene = Scene::new(&kit);
     let id = scene.id();
     let held = scene.at_address(&kit, 0x74, 500);
 
-    // Nobody signs anything in this transaction. The open type asks for
-    // nothing, so whoever builds the account's transaction decides where
-    // its tokens go, and its KAS with them. The framework has done its
-    // part: the tokens left only beside the account and the controller it
-    // names. Whether that controller's owner agreed is what a real type
-    // settles, by authenticating every output of the transaction.
+    // Nobody signs anything in this transaction. The open controller asks
+    // for nothing, so whoever builds the account's transaction decides
+    // where its tokens go, and its KAS with them. The framework has done
+    // its part: the tokens left only beside the account and the controller
+    // it names. Whether that controller's owner agreed is what a real
+    // controller settles, by authenticating every output of the
+    // transaction.
     let tokens = transfer(vec![held], vec![key_held(&THIEF, 500)]);
     let taken = Output::unbound(10 * KAS - TOKEN_FEE, other_script());
     let (tx, entries) = token_spend(

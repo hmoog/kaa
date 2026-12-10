@@ -46,8 +46,8 @@ pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
 pub const SOURCES: [&str; 2] = ["account.ag", "address.ag"];
 
 /// The two scripts of the framework, each compiled as an app of its own.
-/// No account type is compiled with them, so writing or replacing a type
-/// changes neither.
+/// No controller is compiled with them, so writing or replacing a
+/// controller changes neither.
 pub struct Framework {
     pub account: Artifact,
     pub address: Artifact,
@@ -81,7 +81,7 @@ impl Framework {
         Self::compile_from(&sources, &work.join("build"))
     }
 
-    /// A kit over the framework and the given apps: account types, and
+    /// A kit over the framework and the given apps: controllers, and
     /// whatever else a transaction of the account may contain.
     pub fn kit<'a>(&'a self, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(others, &[])
@@ -100,7 +100,7 @@ impl Framework {
         Ok(Kit { builder: TxBuilder::from_bundle(&bundle)?, framework: self, apps, tokens: tokens.to_vec() })
     }
 
-    /// Compiled size of each script with placeholder state, by name.
+    /// Compiled size of each script, by name.
     pub fn script_bytes(&self) -> Vec<(String, usize)> {
         [&self.account, &self.address]
             .into_iter()
@@ -111,15 +111,15 @@ impl Framework {
 }
 
 /// A transaction builder over the framework and the apps it was given:
-/// account types, policies, sigschemes and token programs. Every library of
-/// this workspace takes the same kit. It derives the script of an output
-/// of any of its apps ([`Kit::actor_script`]), the witness that spends one
+/// sigschemes, policies and token programs. Every library of this
+/// workspace takes the same kit. It derives the script of an output of any
+/// of its apps ([`Kit::actor_script`]), the witness that spends one
 /// ([`Kit::unlock`]) and the opening of a new lineage ([`Kit::launch`]).
-/// The types of each library call these with their own actor and state:
-/// see [`crate::Controller`].
+/// Each controller's crate calls these with its own actor and state: see
+/// [`crate::Controller`].
 ///
-/// The account's address belongs to no type. Its script, witness and the
-/// inputs it releases depend on an account ID alone, and are here.
+/// The account's address belongs to no controller. Its script, witness and
+/// the inputs it releases depend on an account ID alone, and are here.
 pub struct Kit<'a> {
     builder: TxBuilder<'a>,
     framework: &'a Framework,
@@ -270,8 +270,8 @@ impl Output {
 /// A policy checks no signature. It asks for the output it names among the
 /// inputs. So the script that spends it is complete before anything is
 /// signed, and the library of a sigscheme can lay a policy into the
-/// transaction it signs without knowing the policy's type. Whoever writes
-/// that type makes the policy.
+/// transaction it signs without knowing the policy's script. The policy's
+/// own crate makes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
@@ -326,7 +326,7 @@ impl Policy {
     /// controller exactly as the transaction found it. One that changes
     /// does something lasting to a controller, and whoever signs should
     /// be told so: this is all the library of a sigscheme can read off a
-    /// policy of a type it does not know.
+    /// policy it does not know.
     pub fn changed(&self) -> bool {
         self.script != self.coin.utxo.script_public_key
     }
@@ -404,7 +404,7 @@ pub struct Account {
 /// It lets a caller construct transactions the runtime would refuse to
 /// build, which is what a test of a refusal needs. [`Kit::unlock`] is the
 /// same for an actor of a kit's apps. This one takes any compiled app,
-/// which is somebody else's type, so it stays a function.
+/// which may be somebody else's, so it stays a function.
 pub fn entry_witness(
     artifact: &Artifact,
     contract: &str,
@@ -524,8 +524,8 @@ impl Kit<'_> {
     /// a lineage of its own. `funding` is input 0 and authorizes it, and it
     /// is output 0. `change` outputs follow it.
     ///
-    /// This is how an account is opened, and how an account type opens a
-    /// controller. Whoever relies on the result checks it with
+    /// This is how an account is opened, and how a controller's crate opens
+    /// a controller. Whoever relies on the result checks it with
     /// [`crate::genesis::verify_singleton_genesis`].
     pub fn launch(
         &self,
@@ -585,7 +585,7 @@ impl Account {
     /// return it with its account ID.
     ///
     /// The output must hold the account script with `state`. Verify the
-    /// controller it names first, with its type's own check: an account is
+    /// controller it names first, with its own crate's check: an account is
     /// exactly as sound as the output it names.
     ///
     /// The caller must separately establish that the transaction was

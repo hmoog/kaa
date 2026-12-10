@@ -1,15 +1,11 @@
 // The account: one small output whose covenant ID is the account ID.
 //
-// It is a router. It holds no key, verifies no signature and has no rule
-// about what a transaction may do. It names one other output by covenant
-// ID, its controller, and lets itself be spent only beside that output.
-// Everything else is the controller's business: which signature scheme
-// approves a spend, what a signature covers, who may point the account at
-// another controller, and how a lost key is replaced.
-//
-// A controller is the live output of an account type: a script somebody
-// wrote and opened. This file knows no type. docs/types.md says what a type
-// must do to be safe to name.
+// It holds no key, verifies no signature and has no rule about what a
+// transaction may do. It names one other output by covenant ID, its
+// controller, and lets itself be spent only beside that output. Everything
+// else is the controller's to decide: which signature approves a spend,
+// what a signature covers, who may make the account name another
+// controller, and how a lost key is replaced.
 //
 // Coins at the account's address and tokens ask only for this account, so
 // two things here protect them. The lineage holds exactly one output, so
@@ -18,17 +14,17 @@
 //
 // The account stands at any input, and the controller it names stands at
 // the input right after it. So several accounts act in one transaction,
-// each beside its own controller, and an account and its controller always
-// stand together: a policy, such as the recovery policy, finds the
-// account it serves at the input right before its own.
+// each right before its own controller, and a policy, such as the
+// recovery policy, finds the account it serves at the input right before
+// its own.
 //
 // A spend may write another controller's ID into the account. The account
-// does not decide whether it may: whatever stands right after it under the
-// controller's ID does, and it must authenticate the account's successor.
-// The successor may stand at any output. It is the one output bound to the
-// account's input under the account's ID, which the compiler's rules for
-// `emits next` make the only output this input authorizes, so a reader
-// finds it with OpAuthOutputIdx(input, 0).
+// does not decide whether it may: the controller right after it does, and
+// it must authenticate the account's successor. The successor may stand at
+// any output. It is the one output bound to the account's input under the
+// account's ID, which the compiler's rules for `emits next` make the only
+// output this input authorizes, so a script finds it with
+// OpAuthOutputIdx(input, 0).
 //
 // What an ID leads to cannot be checked here. Whoever writes one into an
 // account vouches for it. An account is exactly as sound as the controller

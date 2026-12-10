@@ -1,7 +1,7 @@
 //! The account: what its one script enforces, whatever its controller is.
 //!
-//! Every controller here is of the open test type, which checks nothing.
-//! So each refusal below is the account's own.
+//! Every controller here is an open controller, a test fixture that checks
+//! nothing. So each refusal below is the account's own.
 
 mod common;
 
@@ -120,8 +120,8 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
     );
     assert_rejected(&tx, &entries, 0);
 
-    // Beside another controller of the very same type. A controller is one
-    // output, known by its ID. Its script is not what the account names.
+    // Beside another open controller. A controller is one output, known by
+    // its ID. Its script is not what the account names.
     let stranger = open_controller(&kit, 0x33);
     assert_eq!(stranger.script(&kit) == controller.script(&kit), stranger.tag == controller.tag);
     let (tx, entries) = raw(
@@ -252,8 +252,8 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     let second = open_controller(&kit, 0x62);
 
     // Beside its controller the account takes whatever ID its witness
-    // gives. Whether that may happen is for the controller to say, and the
-    // open type says nothing.
+    // gives. Whether that may happen is for the controller to say, and an
+    // open controller says nothing.
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     assert_accepted(&tx, &entries);
     let moved = account.successor(&AccountState::naming(second.id), &tx, 0).unwrap();

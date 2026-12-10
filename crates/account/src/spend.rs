@@ -48,7 +48,7 @@ use crate::{
 ///
 /// It does not cover the witnesses, the committed compute budgets or the
 /// storage mass, so it can be taken before they are set. It stays a
-/// function: it is a hash of a transaction, which is not a type of this
+/// function: it is a hash of a transaction, which is not defined in this
 /// crate, and it signs nothing.
 pub fn signing_hash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<Word> {
     if tx.inputs.len() != entries.len() || index >= entries.len() {
@@ -191,8 +191,8 @@ pub struct Spend<S: SigScheme> {
     /// another such policy. [`Spend::policy_indexes`] says where each one
     /// stands.
     ///
-    /// The library of the sigscheme does not know their types. The crate of
-    /// each makes its policy, and says what the policy asks for and names
+    /// The library of the sigscheme does not know their scripts. The crate
+    /// of each makes its policy, and says what the policy asks for and names
     /// ([`Policy::asks_for`], [`Policy::names`]) as far as it knows: the
     /// builder reads that, and whether a policy comes back as it was (see
     /// `repair`). A policy's script passes wherever the output it names is

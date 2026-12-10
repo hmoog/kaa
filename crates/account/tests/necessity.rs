@@ -6,12 +6,12 @@
 //! contracts must refuse it, and the weakened copy must accept every input
 //! of it. The two differ in that one line, so that line is what refuses.
 //!
-//! Every controller here is of the open test type, which checks nothing.
-//! Nobody signs for an account below: whoever writes a transaction holds no
-//! key but the one to their own coins. So each refusal is the account's own
-//! or the address's own. Some rules are there for what a type may rely on.
-//! The open type cannot show that, and those cases say in words what the
-//! rule is for.
+//! Every controller here is an open controller, a test fixture that checks
+//! nothing. Nobody signs for an account below: whoever writes a transaction
+//! holds no key but the one to their own coins. So each refusal is the
+//! account's own or the address's own. Some rules are there for what a
+//! controller may rely on. An open controller cannot show that, and those
+//! cases say in words what the rule is for.
 //!
 //! This runs the script engine locally with covenant rules on. It is not
 //! acceptance by a node.
@@ -152,7 +152,7 @@ fn taken(value: u64) -> TransactionOutput {
 #[test]
 fn a_coin_at_the_address_leaves_only_beside_its_account() {
     // The coin at the address is spent alone. Its account is not in the
-    // transaction, so no controller is, and no type is asked.
+    // transaction, so no controller is, and none is asked.
     admits(weakened(ADDRESS_SOURCE, ACCOUNT_IS_SPENT), |kit| {
         let (account, _) = open_account(kit, 0x11);
         let coin = deposit(kit, account.id, 0x12, 5 * KAS);
@@ -169,16 +169,14 @@ fn a_coin_at_the_address_leaves_only_beside_its_account() {
 fn the_account_follows_only_the_controller_it_names() {
     // The account is spent beside one of its coins and nothing else, and
     // comes back naming a controller of the writer's. The coin sees its
-    // account. No controller is in the transaction, so whatever its type
-    // asks for, it is not asked. This check is the only thing between an
+    // account. No controller is in the transaction, so whatever it asks
+    // for, it is not asked. This check is the only thing between an
     // account and whoever writes that transaction.
     //
     // Why the controller must stand right after the account, and not just
-    // anywhere among the inputs, cannot be shown with the open type: a
-    // controller that holds no key reads the input before its own as the
-    // account it serves. `crates/policy-recovery/tests/relative.rs` runs
-    // the account that asks for its controller anywhere, and a key that
-    // spends moves it away from its recovery controller.
+    // anywhere among the inputs, cannot be shown with an open controller:
+    // a policy reads the input right before its own as the account it
+    // serves. The tests of kaa-policy-recovery show what that holds.
     admits(weakened(ACCOUNT_SOURCE, CONTROLLER_RIGHT_AFTER), |kit| {
         let (account, _) = open_account(kit, 0x21);
         let coin = deposit(kit, account.id, 0x22, 5 * KAS);
@@ -196,8 +194,8 @@ fn an_account_never_comes_to_name_zero() {
     let weak = weakened(ACCOUNT_SOURCE, NEXT_IS_NOT_ZERO);
     let zero = AccountState { controller: [0; 32] };
 
-    // First step: the account is made to name zero. With the open type
-    // anybody does it. Behind a real type it takes one careless approval.
+    // First, the account is made to name zero. With an open controller
+    // anybody does it. Behind a real one it takes one careless approval.
     let zeroed = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x51);
         let (tx, entries) = raw(
@@ -211,7 +209,7 @@ fn an_account_never_comes_to_name_zero() {
         (tx, entries, 0)
     });
 
-    // Second step, on the weakened copy, where the first one passes. Zero
+    // Then, on the weakened copy, where the first transaction passes. Zero
     // is no output, and it is worse than a dead end: zero is what the
     // covenant ID of an input outside every covenant reads as. The account
     // now follows any coin at all. No controller is in this transaction.
@@ -242,7 +240,7 @@ fn an_account_never_comes_to_name_zero() {
     assert_accepted(&tx, &entries);
 
     // What the rule does not reach, on the real contracts. It guards every
-    // step of an account and cannot guard the start: a script does not run
+    // spend of an account and cannot guard the start: a script does not run
     // when its output is funded. Anybody can fund an account that names
     // zero, and it follows any coin from its first transaction on. Nobody
     // is robbed by that. Whoever relies on an account checks how it began,
@@ -266,9 +264,9 @@ fn the_account_keeps_its_value() {
     let weak = weakened(ACCOUNT_SOURCE, VALUE_IS_KEPT);
 
     // The reserve is drained to one sompi, and whoever writes the
-    // transaction takes the rest. With the open type the reserve is
+    // transaction takes the rest. With an open controller the reserve is
     // anybody's in any case, so this shows the rule and not a theft. What
-    // it is for: the account keeps its own reserve, whatever its type
+    // it is for: the account keeps its own reserve, whatever its controller
     // signs or leaves unsigned, and whoever assembles a transaction cannot
     // shave it.
     admits(weak, |kit| {

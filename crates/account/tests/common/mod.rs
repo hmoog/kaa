@@ -1,6 +1,6 @@
 //! Shared fixtures. Every key and UTXO here is a public test value.
 //!
-//! The controllers in these tests are of the open type in
+//! The controllers in these tests are open controllers, of the script in
 //! `tests/contracts/open.ag`, which checks nothing. Whatever a test shows
 //! with such a controller is enforced by the account and the coin alone.
 #![allow(dead_code)]
@@ -36,7 +36,7 @@ pub const KAS: u64 = 100_000_000;
 pub const RESERVE: u64 = 2 * KAS;
 pub const FEE: u64 = 5_000_000;
 
-/// The open test type, qualified by its app.
+/// The open controller's actor, qualified by its app.
 pub const OPEN: &str = "kaa_open_type::Open";
 const OPEN_CONTRACT: &str = "Open";
 
@@ -47,7 +47,7 @@ pub fn framework() -> &'static Framework {
     BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// The open test type, compiled as an app of its own.
+/// The open controller's script, compiled as an app of its own.
 pub fn open_type() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -61,7 +61,7 @@ pub fn kit() -> Kit<'static> {
     framework().kit(&[open_type()]).unwrap()
 }
 
-/// A kit over a weakened copy of the framework and the open type.
+/// A kit over a weakened copy of the framework and the open controller.
 pub fn kit_of(framework: &'static Framework) -> Kit<'static> {
     framework.kit(&[open_type()]).unwrap()
 }
@@ -102,7 +102,7 @@ pub fn generator_signs(tx: &MutableTransaction<Transaction>, index: usize) -> Ve
     sign_input(&tx.as_verifiable(), index, &secret, SIG_HASH_ALL)
 }
 
-/// The live output of one controller of the open type.
+/// The live output of one open controller.
 #[derive(Clone, Debug)]
 pub struct Controller {
     pub id: Hash,
@@ -120,7 +120,7 @@ impl Controller {
     }
 
     /// The signature script that spends this controller. It holds nothing:
-    /// the open type asks for nothing.
+    /// an open controller asks for nothing.
     pub fn unlock(&self) -> Vec<u8> {
         entry_witness(open_type(), OPEN_CONTRACT, self.state(), "spend", &[]).unwrap()
     }
@@ -133,7 +133,7 @@ impl Controller {
     }
 }
 
-/// Fund a controller of the open type and return it verified.
+/// Fund an open controller and return it verified.
 pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
     let word = [tag; 32];
     let tx = kit.launch(&funding(tag, 1, RESERVE + FEE), ordinary_unlock(), OPEN, state! { tag: word }, RESERVE, &[]).unwrap();
@@ -153,7 +153,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account 
     Account::verify_genesis(&account_genesis(kit, tag, controller), kit, &AccountState::naming(controller)).unwrap()
 }
 
-/// Fund a controller of the open type and the account that names it.
+/// Fund an open controller and the account that names it.
 pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Account, Controller) {
     let controller = open_controller(kit, tag);
     (open_account_naming(kit, tag, controller.id), controller)
@@ -366,7 +366,7 @@ pub fn token() -> &'static Token {
 }
 
 /// The kit of a wallet that also knows the token program. The controllers
-/// are still of the open type.
+/// are still open controllers.
 pub fn token_kit() -> Kit<'static> {
     framework().kit_holding(&[open_type()], &[token()]).unwrap()
 }

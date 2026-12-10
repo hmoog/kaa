@@ -1,0 +1,46 @@
+// A test fixture: a policy with two paths. It names two other controllers
+// and asks for one of them as an input of the transaction, the way an
+// account asks for its controller.
+//
+// - `spend`: the spend controller is an input. The policy and the account
+//   right before it come back as they are.
+// - `recover`: the recovery controller is an input. The policy comes back
+//   naming the controllers the witness gives.
+//
+// The witness picks the path, so anybody can pick either. The policy
+// verifies no signature. What a transaction may do is decided by the
+// controller it asks for.
+//
+// It stands at input 1, right after an account at input 0. The recovery
+// policy of kaa-policy-recovery is the real one, and stands anywhere.
+
+state PolicyState {
+    cov_id spend;
+    cov_id recovery;
+}
+
+actor Policy owns PolicyState {
+    entry spend() emits next: Policy {
+        require(this.activeInputIndex == 1);
+        require(spend.co_spent());
+        // The input right before this one, where an account that names
+        // this policy stands, comes back as it was. The key that spends
+        // cannot make the account name another controller, and so cannot
+        // take it away from its recovery.
+        require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
+        require(this.activeInputIndex == 1);
+        require(recovery.co_spent());
+        require(next.value == self.value);
+        PolicyState updated = { spend: next_spend, recovery: next_recovery };
+        become next <- Policy(updated);
+    }
+}
+
+app KaaPolicyFixture {
+    actor Policy;
+}

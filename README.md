@@ -48,7 +48,7 @@ owns two kinds of assets:
 Anyone pays the address with any wallet. A payment creates a coin and
 touches nothing of the account, so payments never wait for each other
 and nothing has to be collected later. Details:
-[the address](crates/account/docs/account.md#the-address) and
+[the address](crates/account/README.md#the-address) and
 [tokens](crates/account/docs/tokens.md).
 
 ### The account requires its controller
@@ -63,7 +63,7 @@ change is the controller it names.
 
 So every spend of an asset brings in the account, and the account brings
 in its controller. Details:
-[the account](crates/account/docs/account.md#the-account).
+[the account](crates/account/README.md#the-account).
 
 ### The controller decides
 
@@ -79,7 +79,7 @@ sound as the controller it names.**
 Outputs can stand in any order. Kaspa binds every continuing output to
 the input it continues, and each script finds its successor by that
 binding. Details:
-[what a controller owes the framework](crates/account/docs/types.md#what-a-type-owes).
+[what a controller owes the framework](crates/account/docs/controllers.md#what-a-controller-owes).
 
 ### Two kinds of controller
 

@@ -9,7 +9,8 @@
 //! refuses here is also run in the script engine, where the account's
 //! script refuses it too.
 //!
-//! Every controller here is of the open type, which checks nothing.
+//! Every controller here is an open controller, a test fixture that checks
+//! nothing.
 
 mod common;
 
@@ -57,7 +58,7 @@ fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
     refused(&tx, &entries, &[&account], "the input right after the account at input 1 is not the controller it names");
     assert_rejected(&tx, &entries, 1);
 
-    // Another controller of the same type right after it.
+    // Another open controller right after it.
     let stranger = open_controller(&kit, 0x94);
     let (tx, entries) = raw(&[me(), Extra::controller(&stranger)], &[kept(0), controller_output(&kit, &stranger, 1)]);
     refused(&tx, &entries, &[&account], "is not the controller it names");
@@ -169,7 +170,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
     policy(true).check_laid_in(&tx, &entries, 1).unwrap();
 
     // The account moves: a policy that holds it is refused, one that does
-    // not is laid in. The open type asks nothing, so the scripts accept
+    // not is laid in. The open controller asks nothing, so the scripts accept
     // this transaction. The spend path of a recovery policy is the
     // script that asks, and its tests show the refusal there.
     let (tx, entries) = raw(

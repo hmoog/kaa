@@ -22,10 +22,10 @@ use crate::{Coin, Result};
 /// lineage in errors.
 ///
 /// [`crate::Account::verify_genesis`] and
-/// [`crate::Controller::verify_genesis`] rest on it: "this controller is
-/// of type T" means exactly that its genesis passed here with T's script.
-/// It stays a function: it asks a transaction a question, and a
-/// transaction is not a type of this crate.
+/// [`crate::Controller::verify_genesis`] rest on it: "this controller runs
+/// script T" means exactly that its opening passed here with T. It stays a
+/// function: it asks a transaction a question, and a transaction is not
+/// defined in this crate.
 ///
 /// The transaction may carry ordinary change at any index.
 pub fn verify_singleton_genesis(tx: &Transaction, script: &ScriptPublicKey, what: &str) -> Result<(Hash, Coin)> {
