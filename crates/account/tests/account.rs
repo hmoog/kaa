@@ -183,16 +183,17 @@ fn the_account_stands_at_any_input_with_its_controller_right_after_it() {
     assert_rejected(&tx, &entries, 1);
 
     // At input 1, with its successor at output 0 and the coin's change at
-    // output 1.
+    // output 1: the successor is bound to input 1, wherever it stands.
     let (tx, entries) = raw(
         &[coin(0x47), Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
         &[account_output(&kit, &account, &account.state, RESERVE, 1), change(), controller_output(&kit, &controller, 2)],
     );
-    assert_rejected(&tx, &entries, 1);
+    assert_accepted(&tx, &entries);
+    assert_eq!(account.successor(&account.state, &tx, 1).unwrap().coin.outpoint.index, 0);
 }
 
 #[test]
-fn the_account_comes_back_at_the_output_of_its_own_index_with_its_value() {
+fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x51);
     let coin = deposit(&kit, account.id, 0x52, 5 * KAS);
@@ -207,11 +208,17 @@ fn the_account_comes_back_at_the_output_of_its_own_index_with_its_value() {
     let (tx, entries) = build(&[returned.clone(), controller_back.clone(), payment.clone()]);
     assert_accepted(&tx, &entries);
 
-    // The successor somewhere else. A controller that authenticates the
-    // output with the account's index as the account's successor must be
-    // able to rely on the place.
-    let (tx, entries) = build(&[payment.clone(), controller_back.clone(), returned.clone()]);
-    assert_rejected(&tx, &entries, 0);
+    // The successor at any output: it is the output bound to the account's
+    // input, and a controller finds it there with `OpAuthOutputIdx`. In
+    // every order of the three outputs every input passes, and the library
+    // finds the successor where it stands.
+    for (order, at) in [([0, 2, 1], 0), ([1, 0, 2], 1), ([1, 2, 0], 2), ([2, 0, 1], 1), ([2, 1, 0], 2)] {
+        let parts = [&returned, &controller_back, &payment];
+        let outputs: Vec<TransactionOutput> = order.iter().map(|part| parts[*part].clone()).collect();
+        let (tx, entries) = build(&outputs);
+        assert_accepted(&tx, &entries);
+        assert_eq!(account.successor(&account.state, &tx, 0).unwrap().coin.outpoint.index, at);
+    }
 
     // The reserve changed, in either direction.
     for value in [RESERVE - 1, RESERVE + 1, 1] {

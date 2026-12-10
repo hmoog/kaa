@@ -19,10 +19,10 @@
 //! - Only the key chain that is named opens a path, however good another
 //!   one's signature is.
 //! - The key chain that spends cannot move the account, cannot change the
-//!   two names, cannot take the controller's value, cannot put the
-//!   controller's successor elsewhere and does not open the recovery
+//!   two names, cannot take the controller's value, cannot give the
+//!   controller a second output or none and does not open the recovery
 //!   path, although its signature covers each of those transactions
-//!   exactly.
+//!   exactly. It may put the outputs of a payment in any order.
 //! - A signature for one account is not good for another whose
 //!   controller names the same key chain.
 //! - The key chain that is named for recovery repairs the account. It is
@@ -233,13 +233,15 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
 }
 
 #[test]
-fn the_key_chain_that_spends_cannot_put_the_controllers_successor_elsewhere() {
-    // A payment to a payee with change. The owner's key signs each of
-    // these transactions exactly as it stands, so the controller that
-    // signs passes wherever its own successor still stands at its own
-    // index. A signature does not stand in for the rules of the other
-    // scripts: each says where its own successor stands, and the
-    // recovery policy comes back as one output.
+fn a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output() {
+    // A payment to a payee with change: five outputs. The signing library
+    // builds it in each of their 120 orders, the owner's key signs each,
+    // and every input passes: each successor is the output bound to its
+    // input, wherever it stands. The library finds each successor there. A
+    // signature does not stand in for the rules of the other scripts: the
+    // recovery policy comes back as one output, and a transaction that
+    // gives it a second output or none is refused by it, although the key
+    // signs it exactly.
     let scene = pair(0x16);
     let kits = &scene.kits;
     let honest = scene.spending.plan(
@@ -249,40 +251,37 @@ fn the_key_chain_that_spends_cannot_put_the_controllers_successor_elsewhere() {
         vec![paid_out(4 * KAS), to_the_account(kits, &scene.account, 6 * KAS - FEE)],
     );
     let (payee, id) = (honest.first_free(), scene.controller.id);
-    let (tx, entries) = scene.spending.signed(kits, &honest);
-    assert_eq!((entries.len(), tx.outputs.len()), (4, 5));
-    assert_accepted(&tx, &entries);
+    let policy = &honest.path[0];
+    let mut passed = 0;
+    for order in orders(honest.output_count()) {
+        let plan = honest.clone().output_order(order.clone());
+        let (tx, entries) = scene.spending.signed(kits, &plan);
+        assert_eq!((entries.len(), tx.outputs.len()), (4, 5));
+        assert_accepted(&tx, &entries);
+        let at = |builder: usize| order.iter().position(|place| *place == builder).unwrap() as u32;
+        let (account, signer) = plan.successors(&tx).unwrap();
+        assert_eq!(account.coin.outpoint.index, at(AT_ACCOUNT));
+        assert_eq!(signer.coin.outpoint.index, at(AT_SIGNER));
+        assert_eq!(policy.successor(&tx, AT_CONTROLLER).unwrap().outpoint.index, at(AT_CONTROLLER));
+        assert_eq!(plan.output_index(payee).unwrap() as u32, at(payee));
+        passed += 1;
+    }
+    assert_eq!(passed, 120);
 
     type Change = Box<dyn Fn(&mut Transaction)>;
-    let cases: [(&str, Change, &[usize]); 5] = [
-        (
-            "the account's successor and the controller's change places",
-            Box::new(|tx| tx.outputs.swap(AT_ACCOUNT, AT_CONTROLLER)),
-            &[AT_ACCOUNT, AT_CONTROLLER],
-        ),
-        (
-            "the two controllers' successors change places",
-            Box::new(|tx| tx.outputs.swap(AT_CONTROLLER, AT_SIGNER)),
-            &[AT_CONTROLLER, AT_SIGNER],
-        ),
-        (
-            "the controller's successor stands behind the payee",
-            Box::new(move |tx| tx.outputs.swap(AT_CONTROLLER, payee)),
-            &[AT_CONTROLLER],
-        ),
+    let cases: [(&str, Change); 2] = [
         (
             "the payee's output is a second output of the controller's lineage",
             Box::new(move |tx| tx.outputs[payee].covenant = Some(CovenantBinding::new(AT_CONTROLLER as u16, id))),
-            &[AT_CONTROLLER],
         ),
-        ("the controller's successor leaves its lineage", Box::new(|tx| tx.outputs[AT_CONTROLLER].covenant = None), &[AT_CONTROLLER]),
+        ("the controller's successor leaves its lineage", Box::new(|tx| tx.outputs[AT_CONTROLLER].covenant = None)),
     ];
-    for (what, change, refusing) in cases {
+    for (what, change) in cases {
         let (mut tx, entries) = scene.spending.signed_unrun(kits, &honest);
         change(&mut tx);
         scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
-        println!("{what}: refused by {refusing:?}");
-        assert_refused_by(&tx, &entries, refusing);
+        println!("{what}: refused by the controller");
+        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -673,6 +672,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     let free = |wallet: &mut Wallet| !wallet.status(None).unwrap().bound;
     let refusal = |wallet: &mut Wallet, spend: &Spend| match wallet.authorize(&kits.ots, spend) {
@@ -777,6 +777,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     assert_eq!(
         wallet.authorize(&kits.ots, &plan).map(|_| ()).unwrap_err().to_string(),
@@ -837,6 +838,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     // The spend has to say that it is a repair. Asked for the same
     // transaction as a payment, the journal refuses and binds no key.

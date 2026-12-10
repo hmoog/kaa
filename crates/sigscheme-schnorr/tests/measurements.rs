@@ -46,15 +46,15 @@ struct Recorded {
 }
 
 const RECORDED: Recorded = Recorded {
-    script_bytes: 143,
+    script_bytes: 137,
     opening: (301, 1_671, 1_204, 1_502),
-    witness_bytes: [193, 248, 65],
-    script_units: [1_582, 101_439, 192],
-    tx_bytes: 1_041,
-    compute_mass: 3_511,
-    transient_mass: 4_164,
+    witness_bytes: [187, 242, 65],
+    script_units: [1_545, 101_399, 192],
+    tx_bytes: 1_029,
+    compute_mass: 3_499,
+    transient_mass: 4_116,
     storage_mass: 2_631,
-    relay_fee_floor: 351_100,
+    relay_fee_floor: 349_900,
     per_block: 142,
 };
 
@@ -102,6 +102,7 @@ fn what_the_reference_payment_costs() {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     let signature = plan.sign(&kit, &owner).unwrap();
     let mut tx = plan.prove(&kit, &signature).unwrap();

@@ -194,6 +194,7 @@ pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, 
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     }
 }
 

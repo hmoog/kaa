@@ -127,13 +127,6 @@ impl Scene {
         (raw.owner_signed(&self.kit, self.chain.key(0)), raw.entries())
     }
 
-    /// A changed layout that the owner's key signs as it is. The
-    /// controller's rules alone must refuse it.
-    fn refuses_even_signed(&self, change: impl FnOnce(&mut Raw)) {
-        let (tx, entries) = self.signed_as_changed(change);
-        assert_rejected(&tx, &entries, AT_OTS);
-    }
-
     /// A further coin of the account, with its witness.
     fn coin(&self, tag: u8, value: u64) -> Extra {
         Extra::address(&self.kit, self.account.id, deposit(&self.kit, self.account.id, tag, value))
@@ -241,12 +234,11 @@ fn outputs_cannot_be_added_removed_or_reordered() {
     scene.refuses(|tx| tx.outputs.swap(PAYEE, CHANGE));
 
     // The two successors in each other's place. Each still names the input
-    // that admits it, so the covenant rules have no objection. The scripts
-    // have. The account's successor is output 0, the controller's stands
-    // at the index the controller is spent at, and the controller signed
-    // the order. Both refuse.
+    // that admits it, so the covenant rules have no objection, and neither
+    // has the account: its successor may stand at any output. The
+    // controller signed the order, and refuses.
     let tx = scene.changed(|tx| tx.outputs.swap(AT_ACCOUNT, AT_OTS));
-    assert_rejected(&tx, &scene.entries, AT_ACCOUNT);
+    run(&tx, &scene.entries, AT_ACCOUNT).unwrap();
     assert_rejected(&tx, &scene.entries, AT_OTS);
 }
 
@@ -602,25 +594,17 @@ fn the_account_and_its_controller_stand_together() {
     let (tx, entries) = exchanged(&scene, AT_OTS, FIRST_COIN);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     assert_rejected(&tx, &entries, FIRST_COIN);
-    // The owner's key signs that order. The controller still refuses, and
-    // not for where it stands: its script lets it stand at any input. It
-    // asks for its successor at the output with the same index, and the
-    // successor is still output 1.
+    // The owner's key signs that order. The controller is content at
+    // input 2: its script lets it stand at any input, and its successor,
+    // still output 1, is bound to it. What refuses now is the account
+    // alone. It asks for the controller it names right after it, and that
+    // rule is what keeps the two side by side.
     let signed = signed_as_it_stands(&scene, &tx, &entries, FIRST_COIN);
-    assert_rejected(&signed, &entries, FIRST_COIN);
-    // With the successor moved behind the payee as well, and that signed,
-    // the controller is content at input 2. What refuses now is the
-    // account alone. It asks for the controller it names right after it,
-    // and that rule is what keeps the two side by side.
-    let mut moved = tx.clone();
-    moved.outputs.swap(AT_OTS, PAYEE);
-    moved.finalize();
-    let moved = signed_as_it_stands(&scene, &moved, &entries, FIRST_COIN);
     // The coin at input 1, the controller at input 2 and the other coin.
     for index in 1..entries.len() {
-        run(&moved, &entries, index).unwrap();
+        run(&signed, &entries, index).unwrap();
     }
-    assert_rejected(&moved, &entries, AT_ACCOUNT);
+    assert_rejected(&signed, &entries, AT_ACCOUNT);
 
     // The same signing of the transaction as the owner built it gives the
     // owner's signature back.
@@ -631,17 +615,21 @@ fn the_account_and_its_controller_stand_together() {
 }
 
 #[test]
-fn the_controllers_successor_stands_at_its_own_index() {
+fn the_controllers_successor_stands_where_the_key_signed_it() {
     let scene = scene();
     // The controller's successor behind the payee or the change. It still
-    // names input 1 as the input that admits it.
+    // names input 1 as the input that admits it. The key signed another
+    // order, and the controller refuses.
     scene.refuses(|tx| tx.outputs.swap(AT_OTS, PAYEE));
     scene.refuses(|tx| tx.outputs.swap(AT_OTS, CHANGE));
-    // The owner's key signs that order. The controller still refuses: its
-    // successor stands at the output with the index the controller is
-    // spent at, which is 1 here. So what is signed as output 1 is always
-    // the controller's next state.
-    scene.refuses_even_signed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
+    // The owner's key signs that order. Every input passes: the
+    // controller's successor is the output bound to it, wherever it stands,
+    // and the signature covers where it stands. The library finds it
+    // there.
+    let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
+    assert_accepted(&tx, &entries);
+    let next = OtsState { guard: scene.raw.previous };
+    assert_eq!(scene.signer.successor(&next, &tx, AT_OTS).unwrap().coin.outpoint.index as usize, PAYEE);
 }
 
 #[test]

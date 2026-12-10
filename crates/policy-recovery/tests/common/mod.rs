@@ -433,6 +433,22 @@ pub fn run(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<u64,
     execute_input(tx, entries, index, Budget::Unlimited)
 }
 
+/// Every order of `n` things: each a list of `0..n`.
+pub fn orders(n: usize) -> Vec<Vec<usize>> {
+    if n == 0 {
+        return vec![vec![]];
+    }
+    let mut all = vec![];
+    for shorter in orders(n - 1) {
+        for at in 0..=shorter.len() {
+            let mut order = shorter.clone();
+            order.insert(at, n - 1);
+            all.push(order);
+        }
+    }
+    all
+}
+
 /// Assert that the covenant bindings of the transaction are well formed:
 /// every bound output continues the covenant of the input that admits it,
 /// or starts one. A transaction that fails here runs no script at all, so

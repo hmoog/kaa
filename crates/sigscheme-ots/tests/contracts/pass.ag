@@ -1,7 +1,6 @@
 // A test fixture: a policy that passes the question on. It names one other
 // controller and asks for it among the inputs, the way an account asks for
-// its controller. It comes back as it is, at the output with the index it
-// is spent at.
+// its controller. It comes back as it is, at any output.
 //
 // It stands for any policy on the path between an account and the
 // one-time-signature sigscheme: this package ships none and knows none.
@@ -21,7 +20,6 @@ state PassState {
 
 actor Pass owns PassState {
     entry pass() emits next: Pass {
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(named.co_spent());
         require(next.value == self.value);
         become next <- self;

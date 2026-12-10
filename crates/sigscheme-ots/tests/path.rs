@@ -16,8 +16,8 @@
 //!
 //! What is shown:
 //!
-//! - the controller signs at whatever input the path leaves it, and its
-//!   successor stands at the output of the same index;
+//! - the controller signs at whatever input the path leaves it, and in the
+//!   builder's order its successor stands at the output of the same index;
 //! - the signature covers every policy, input and output, like everything
 //!   else in the transaction;
 //! - a token of the account moves from behind a policy;
@@ -153,7 +153,8 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     assert_eq!(entries.len(), 4);
     assert_accepted(&tx, &entries);
 
-    // Each comes back at the output with the index of its input.
+    // In the builder's order each comes back at the output with the index
+    // of its input.
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(account.state, scene.account.state);
     assert_eq!(signer.coin.outpoint.index, 2);

@@ -46,10 +46,10 @@ pub const CLOSED: &str = "kaa_policy_closed::Policy";
 const RECOVERABLE_CONTRACT: &str = "Policy";
 const CLOSED_CONTRACT: &str = "Policy";
 
-/// Where a controller stands beside its account, and where its successor
-/// stands then. The account's own script asks for its controller at this
-/// input. The controller's script fixes no input index. It puts its
-/// successor at the output with the index it is spent at.
+/// Where a controller stands beside its account: the account's own script
+/// asks for its controller at this input. The controller's script fixes no
+/// input index, and no output index either: its successor is the one
+/// output bound to its input, wherever it stands.
 pub const BESIDE_ACCOUNT: usize = 1;
 
 /// Every contract source of this package, relative to `contracts/`.

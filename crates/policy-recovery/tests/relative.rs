@@ -8,8 +8,11 @@
 //! This file compiles a copy of the account in that design and runs
 //! transactions against it, beside a copy of the recovery policy whose
 //! spend path still requires that output 0 holds the script input 0 held,
-//! as it did then. The one-time-signature sigscheme, the placeholder and
-//! the address are the shipped scripts.
+//! as it did then. In that design each successor stood at the output of
+//! its input's index. The copies, like the shipped scripts, ask nothing
+//! about where a successor stands, and the tests put each one there. The
+//! one-time-signature sigscheme, the placeholder and the address are the
+//! shipped scripts.
 //!
 //! The finding that rejected the design: the rule about input 0 keeps the
 //! account naming the recovery policy only while the account stands at
@@ -49,10 +52,9 @@ use keys::{Chain, Keys};
 // The copies
 // ---------------------------------------------------------------------------
 
-/// The account in the rejected design: it asks for its controller anywhere
-/// among the inputs, and lets its controller make it name zero. `id !=
-/// zero`, the successor at the output of the account's own index and the
-/// value rule are the shipped ones.
+/// The account in the rejected design: it asks for its controller
+/// anywhere among the inputs, and lets its controller make it name zero.
+/// `id != zero` and the value rule are the shipped ones.
 const ACCOUNT_EDITS: [(&str, &str); 2] = [
     ("require(OpInputCovenantId(this.activeInputIndex + 1) == controller);", "require(cov_id(controller).co_spent());"),
     ("        require(next_controller != zero);\n", ""),
@@ -61,7 +63,7 @@ const ACCOUNT_EDITS: [(&str, &str); 2] = [
 /// The rule of the shipped spend path that holds the input before the
 /// controller.
 const SHIPPED_PIN: &str = "if (this.activeInputIndex > 0) {
-            require(tx.outputs[this.activeInputIndex - 1].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+            require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
         }";
 
 /// The recovery policy as it was before: its spend path holds input 0.
@@ -109,7 +111,6 @@ fn copies() -> &'static Copies {
         let sil = |path: &str| std::fs::read_to_string(directory.path().join(path)).unwrap();
         let account = sil("framework/build/account/sil/Account.sil");
         for line in [
-            "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);",
             "require(OpCovInputCount(controller) > 0);",
             "require(id != zero);",
             "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",

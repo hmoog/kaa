@@ -18,9 +18,8 @@
 //!
 //! "Every input" includes the account at input 0, which stands there as it
 //! is shipped. The account has rules of its own (`contracts/account.ag` in
-//! kaa-account): its successor stands at the output of its own index with
-//! the same value, and the controller it names stands right after it. A
-//! transaction that broke
+//! kaa-account): its successor keeps its value, and the controller it
+//! names stands right after it. A transaction that broke
 //! one of them would show nothing about the controller, so no transaction
 //! that a weakened copy must accept does. Two cases differ and say so. One
 //! has no account in its transaction: it is about the rule that asks for
@@ -49,8 +48,6 @@
 //! - the link rule: a stranger's key signs, pays itself and installs its
 //!   own chain.
 //! - `next.value == self.value`: the fee is taken out of the controller.
-//! - `OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex`:
-//!   the controller's successor sits behind the payee.
 //! - the check of the helper signature against the engine's signing hash
 //!   (`checkSig`): a payee is redirected under the owner's witness.
 //! - the check of the helper signature against `m` (`checkMsgSig`): the
@@ -85,7 +82,7 @@
 //! - the guard in the message: the signing hash covers the controller's
 //!   outpoint and the script it spends, which holds the guard.
 //! - `previous` in the message: the successor's script holds it, and the
-//!   signing hash covers output 1 like every output.
+//!   signing hash covers the successor like every output.
 //! - the spend tag in the digest a key signs, which
 //!   `contracts/sigscheme.ag` writes out: it keeps that digest apart from
 //!   the other hashes of this package. Nothing here hashes the same bytes
@@ -658,22 +655,6 @@ fn a_second_controller_may_sign_along() {
     }
 }
 
-#[test]
-fn the_controllers_successor_stands_at_its_own_index() {
-    // Signed by the owner: a layout with the controller's successor behind
-    // the payee. Nobody is robbed. Every output is signed wherever it
-    // sits, and with it the guard the successor holds. Other outputs may
-    // belong to covenants, so nothing but this rule says where the
-    // successor sits, and wallets read it at the output with the index the
-    // controller was spent at: output 1 here.
-    necessary(cut(SOURCE, "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);"), |kit| {
-        let (chain, account, signer, coin) = funded(kit);
-        let mut layout = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]));
-        layout.outputs.swap(AT_OTS, FIRST_FREE);
-        (layout.owner_signed(kit, chain.key(0)), layout.entries(), AT_OTS)
-    });
-}
-
 // ---------------------------------------------------------------------------
 // The helper signature
 // ---------------------------------------------------------------------------
@@ -771,11 +752,6 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
     let own = cut(SOURCE, "require(id != zero);");
     let build = weakened(&[own]);
     build.works(ALL);
-    build.refuses(orphaned);
-    build.refuses(born);
-    // The rule about where the successor stands reads the same successor.
-    // It is not what refuses: without it the copy is refused all the same.
-    let build = weakened(&[own, cut(SOURCE, "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);")]);
     build.refuses(orphaned);
     build.refuses(born);
 

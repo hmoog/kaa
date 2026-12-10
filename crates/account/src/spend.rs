@@ -31,7 +31,7 @@ use kaspa_consensus_core::{
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::is_unspendable;
+use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
@@ -160,7 +160,12 @@ pub trait Signer: SigScheme {
 /// front of the account instead, from input 0 on, in the order of the
 /// path. A further account the caller names ([`Spend::beside`]) stands
 /// right before the policy it names, and its coins follow the spend's own.
-/// Every successor stands at the output with the index of its input.
+///
+/// In the builder's own order of outputs every successor stands at the
+/// output with the index of its input, then come `outputs`, then the token
+/// outputs. [`Spend::output_order`] puts them in any other order. A
+/// successor is bound to its input wherever it stands, and every script of
+/// this workspace finds it there.
 ///
 /// The signature covers the whole transaction. So the builder refuses
 /// every transaction with an account among its inputs that the caller
@@ -231,6 +236,17 @@ pub struct Spend<S: SigScheme> {
     /// the spend does to it. Empty for a spend of one account.
     #[serde(default)]
     pub beside: Vec<Beside>,
+    /// The order of the outputs, if not the builder's own. Empty for the
+    /// builder's order: the successors, each at the index of its input,
+    /// then `outputs`, then the token outputs. Otherwise a permutation of
+    /// that order: output `p` of the transaction is output
+    /// `output_order[p]` of the builder's order. So a caller puts its
+    /// outputs before or between the successors. The outputs of one token
+    /// transfer keep their order among themselves: the token's leader
+    /// checks its next states in that order, and [`Spend::check`] refuses
+    /// an order that changes it.
+    #[serde(default)]
+    pub output_order: Vec<usize>,
 }
 
 /// A further account the caller names for a spend. It stands in the
@@ -305,6 +321,7 @@ impl<S: SigScheme> Spend<S> {
             transfers: vec![],
             lock_time: 0,
             beside: vec![],
+            output_order: vec![],
         }
     }
 
@@ -356,6 +373,14 @@ impl<S: SigScheme> Spend<S> {
         self
     }
 
+    /// The order of the outputs: output `p` of the transaction is output
+    /// `order[p]` of the builder's own order. Empty for the builder's
+    /// order.
+    pub fn output_order(mut self, order: Vec<usize>) -> Self {
+        self.output_order = order;
+        self
+    }
+
     // -----------------------------------------------------------------------
     // Where everything stands
     // -----------------------------------------------------------------------
@@ -394,24 +419,28 @@ impl<S: SigScheme> Spend<S> {
         self.parts().iter().position(|placed| *placed == part).expect("every part has a place")
     }
 
-    /// Where the account stands, and its successor: behind the policies
-    /// that stand in front of it. Input 0 unless the spend changes a policy
-    /// and has a later policy that comes back as it was: a repair through a
-    /// lower level.
+    /// Where the account stands: behind the policies that stand in front
+    /// of it. Input 0 unless the spend changes a policy and has a later
+    /// policy that comes back as it was: a repair through a lower level.
+    /// Its successor is bound to this input, and stands at the same index
+    /// in the builder's order of outputs.
     pub fn account_index(&self) -> usize {
         self.index_of(Part::Account)
     }
 
-    /// Where each policy of the path stands, and its successor, in the
-    /// order of the path. The policies in front of the account stand from
-    /// input 0 on, the others from the input right after the account on,
-    /// each group in the order of the path.
+    /// Where each policy of the path stands, in the order of the path. The
+    /// policies in front of the account stand from input 0 on, the others
+    /// from the input right after the account on, each group in the order
+    /// of the path. Each successor is bound to its policy's input, and
+    /// stands at the same index in the builder's order of outputs.
     pub fn policy_indexes(&self) -> Vec<usize> {
         (0..self.path.len()).map(|at| self.index_of(Part::Policy(at))).collect()
     }
 
-    /// Where each further account stands, and its successor, in the order
-    /// of [`Spend::beside`]: right before the policy it names.
+    /// Where each further account stands, in the order of
+    /// [`Spend::beside`]: right before the policy it names. Each successor
+    /// is bound to its account's input, and stands at the same index in
+    /// the builder's order of outputs.
     pub fn beside_indexes(&self) -> Vec<usize> {
         (0..self.beside.len()).map(|other| self.index_of(Part::Beside(other))).collect()
     }
@@ -424,14 +453,16 @@ impl<S: SigScheme> Spend<S> {
         policies
     }
 
-    /// Where the signing controller stands, and its successor: behind the
-    /// accounts and every policy.
+    /// Where the signing controller stands: behind the accounts and every
+    /// policy. Its successor is bound to this input, and stands at the same
+    /// index in the builder's order of outputs.
     pub fn signer_index(&self) -> usize {
         self.path.len() + 1 + self.beside.len()
     }
 
-    /// The first input and the first output after the accounts, the path
-    /// and the signing controller.
+    /// The first input after the accounts, the path and the signing
+    /// controller, and the first output after their successors in the
+    /// builder's order of outputs.
     pub fn first_free(&self) -> usize {
         self.signer_index() + 1
     }
@@ -450,8 +481,9 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// The account and the signing controller after this spend confirms in
-    /// `tx`. The successor of policy `i` of the path is the output with
-    /// index `policy_indexes()[i]`: [`Policy::successor`] reads it.
+    /// `tx`, each found by its binding to its input, wherever it stands.
+    /// The successor of policy `i` of the path is bound to input
+    /// `policy_indexes()[i]`: [`Policy::successor`] finds it.
     pub fn successors(&self, tx: &Transaction) -> Result<(Account, S)> {
         Ok((
             self.account.successor(&self.account_next()?, tx, self.account_index())?,
@@ -501,6 +533,7 @@ impl<S: SigScheme> Spend<S> {
     /// The policy's own script refuses a transaction without the output it
     /// asks for, and [`Spend::assemble`] runs it.
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
+        self.check_output_order()?;
         self.account.check(kit)?;
         self.account_next()?;
         self.signer.check(kit)?;
@@ -659,13 +692,23 @@ impl<S: SigScheme> Spend<S> {
         Ok(())
     }
 
-    /// Check the laid-out transaction before anything is signed: each
-    /// account is followed by the controller it names and comes back at
-    /// its own index ([`Account::check_paired`]), each account stands
-    /// where the builder says ([`Account::check_input`]), and each policy
-    /// stands where its script asks ([`Policy::check_laid_in`]). The
-    /// scripts refuse the rest anyway; this gives a reason instead.
+    /// Check the laid-out transaction before anything is signed: its
+    /// covenant bindings are what the engine accepts, each account is
+    /// followed by the controller it names and comes back as one output
+    /// bound to it ([`Account::check_paired`]), each account stands where
+    /// the builder says ([`Account::check_input`]), and each policy stands
+    /// where its script asks ([`Policy::check_laid_in`]). The engine and
+    /// the scripts refuse the rest anyway; this gives a reason instead.
+    ///
+    /// The bindings: every bound output continues the covenant of the
+    /// input that authorizes it, or starts a covenant under the ID the
+    /// engine derives from that input's outpoint and the outputs it starts,
+    /// where they stand. So a caller's output that starts a covenant under
+    /// an ID made for another place, as [`Spend::output_order`] can move
+    /// it, is refused here.
     fn check_layout(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
+        CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
+            .map_err(|error| format!("the engine refuses the covenant bindings of the outputs: {error}"))?;
         let accounts: Vec<&Account> = std::iter::once(&self.account).chain(self.beside.iter().map(|beside| &beside.account)).collect();
         Account::check_paired(tx, entries, &accounts)?;
         self.account.check_input(tx, self.account_index())?;
@@ -716,8 +759,79 @@ impl<S: SigScheme> Spend<S> {
         })
     }
 
-    /// Every output in order: the successors first, then `outputs`, then
-    /// the token outputs.
+    /// How many outputs the spend makes: a successor for each input before
+    /// the coins, `outputs` and the token outputs.
+    pub fn output_count(&self) -> usize {
+        self.first_free() + self.outputs.len() + self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
+    }
+
+    /// Where output `at` of the builder's order stands in the transaction:
+    /// at `at`, unless [`Spend::output_order`] moves it.
+    pub fn output_index(&self, at: usize) -> Result<usize> {
+        self.check_output_order()?;
+        if at >= self.output_count() {
+            return Err(format!("the spend makes {} outputs, and output {at} is not one of them", self.output_count()).into());
+        }
+        Ok(match self.output_order.is_empty() {
+            true => at,
+            false => self.output_order.iter().position(|placed| *placed == at).expect("a permutation holds every output"),
+        })
+    }
+
+    /// The order of the outputs is the builder's, or a permutation of it
+    /// that keeps the outputs of each token transfer in their order.
+    fn check_output_order(&self) -> Result<()> {
+        if self.output_order.is_empty() {
+            return Ok(());
+        }
+        let count = self.output_count();
+        if self.output_order.len() != count {
+            return Err(
+                format!("the order of the outputs names {} outputs, and the spend makes {count}", self.output_order.len()).into()
+            );
+        }
+        let mut seen = vec![false; count];
+        for &at in &self.output_order {
+            if at >= count || seen[at] {
+                return Err(
+                    format!("the order of the outputs is no order of the spend's {count} outputs: each must stand once").into()
+                );
+            }
+            seen[at] = true;
+        }
+        let place = |at: usize| self.output_order.iter().position(|placed| *placed == at).expect("checked above");
+        let mut first = count - self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>();
+        for transfer in &self.transfers {
+            let places: Vec<usize> = (first..first + transfer.outputs.len()).map(place).collect();
+            if !places.is_sorted() {
+                return Err(
+                    "the order of the outputs changes the order of a token transfer's outputs, which its leader checks in order"
+                        .into(),
+                );
+            }
+            first += transfer.outputs.len();
+        }
+        Ok(())
+    }
+
+    /// `outputs`, in the builder's order, put in [`Spend::output_order`].
+    fn ordered<T>(&self, outputs: Vec<T>) -> Result<Vec<T>> {
+        self.check_output_order()?;
+        if self.output_order.is_empty() {
+            return Ok(outputs);
+        }
+        if outputs.len() != self.output_order.len() {
+            return Err(
+                format!("the spend lays out {} outputs, and its order names {}", outputs.len(), self.output_order.len()).into()
+            );
+        }
+        let mut slots: Vec<Option<T>> = outputs.into_iter().map(Some).collect();
+        Ok(self.output_order.iter().map(|at| slots[*at].take().expect("checked to be an order")).collect())
+    }
+
+    /// Every output in order: in the builder's order the successors first,
+    /// then `outputs`, then the token outputs, and then put in
+    /// [`Spend::output_order`].
     fn created(&self, kit: &Kit<'_>) -> Result<Vec<Output>> {
         let next = self.account_next()?;
         let mut outputs = Vec::new();
@@ -731,7 +845,7 @@ impl<S: SigScheme> Spend<S> {
         outputs.push(self.signer_created(kit)?);
         outputs.extend(self.outputs.iter().cloned());
         outputs.extend(Transfer::created(kit, &self.transfers, self.token_layout())?);
-        Ok(outputs)
+        self.ordered(outputs)
     }
 
     /// The transaction this spend makes, without witnesses, compute
@@ -820,7 +934,9 @@ impl<S: SigScheme> Spend<S> {
         for output in &self.outputs {
             context = context.output(output.script.clone(), output.covenant, output.value);
         }
-        Transfer::append_outputs(context, kit, &self.transfers, self.token_layout())
+        let mut context = Transfer::append_outputs(context, kit, &self.transfers, self.token_layout())?;
+        context.outputs = self.ordered(std::mem::take(&mut context.outputs))?;
+        Ok(context)
     }
 
     /// Build the transaction with `signature` over [`Spend::message`], run

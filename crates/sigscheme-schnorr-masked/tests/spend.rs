@@ -20,11 +20,11 @@ use kaa_account::{
     vm::{Measurement, execute},
 };
 use kaa_sigscheme_schnorr_masked::{
-    Account, AccountState, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
+    Account, AccountState, Coin, Controller, Kit, Output, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
 };
 use kaspa_consensus_core::{
-    hashing::sighash::SigHashReusedValuesUnsync,
-    tx::{PopulatedTransaction, Transaction, TransactionOutput},
+    hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
+    tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
@@ -464,6 +464,104 @@ fn the_key_points_the_account_at_another_controller() {
 }
 
 #[test]
+fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs() {
+    // Shows: two accounts, each naming a masked Schnorr sigscheme of its
+    // own, pay in one transaction. Each account stands right before its
+    // controller, the two pairs in either order, and a coin of each
+    // follows. Five outputs: the four successors and one payment. In each
+    // of their 120 orders both keys sign exactly that transaction, every
+    // input passes, and the library pairs each account with its controller
+    // and finds every successor where it stands. Each successor is bound to
+    // its own input, so one in the place of another is no harm to either.
+    // Two successors exchanged after both keys signed are refused by both
+    // controllers.
+    let kit = kit();
+    let keys = [Key(0x81), Key(0x83)];
+    let signers = [open_controller(&kit, 0x80, keys[0]), open_controller(&kit, 0x82, keys[1])];
+    let accounts = [open_account_naming(&kit, 0x84, signers[0].id), open_account_naming(&kit, 0x85, signers[1].id)];
+    let coins = [deposit(&kit, accounts[0].id, 0x86, 10 * KAS), deposit(&kit, accounts[1].id, 0x87, 10 * KAS)];
+    let next = [Key(0x88).state(), Key(0x89).state()];
+    let mut passed = 0;
+    for pairs in [[0, 1], [1, 0]] {
+        let mut inputs = vec![];
+        let mut parts = vec![];
+        for (at, which) in pairs.into_iter().enumerate() {
+            let (account, signer) = (&accounts[which], &signers[which]);
+            inputs.push(Extra::account(&kit, account, account.state.controller));
+            inputs.push(Extra::unsigned(signer.coin.clone()));
+            parts.push(back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, 2 * at));
+            parts.push(controller_output(&kit, signer, &next[which], 2 * at + 1));
+        }
+        for which in 0..2 {
+            inputs.push(Extra::address(&kit, accounts[which].id, coins[which].clone()));
+        }
+        parts.push(TransactionOutput::new(20 * KAS - FEE, other_script()));
+        let signed = |outputs: &[TransactionOutput]| {
+            let (mut tx, entries) = raw(&inputs, outputs);
+            for (at, which) in pairs.into_iter().enumerate() {
+                sign_controller(&kit, &mut tx, &entries, 2 * at + 1, &signers[which].state, keys[which], &next[which]);
+            }
+            (tx, entries)
+        };
+        for order in orders(parts.len()) {
+            let outputs: Vec<TransactionOutput> = order.iter().map(|part| parts[*part].clone()).collect();
+            let (tx, entries) = signed(&outputs);
+            assert_accepted(&tx, &entries);
+            let placed = [&accounts[pairs[0]], &accounts[pairs[1]]];
+            assert_eq!(Account::check_paired(&tx, &entries, &placed).unwrap(), vec![0, 2]);
+            let found = |part: usize| order.iter().position(|placed| *placed == part).unwrap() as u32;
+            for (at, which) in pairs.into_iter().enumerate() {
+                let account = accounts[which].successor(&accounts[which].state, &tx, 2 * at).unwrap();
+                assert_eq!(account.coin.outpoint.index, found(2 * at));
+                let signer = signers[which].successor(&next[which], &tx, 2 * at + 1).unwrap();
+                assert_eq!(signer.coin.outpoint.index, found(2 * at + 1));
+            }
+            passed += 1;
+        }
+        let (mut tx, entries) = signed(&parts);
+        tx.outputs.swap(0, 2);
+        tx.finalize();
+        assert_refused_by(&tx, &entries, &[1, 3]);
+    }
+    assert_eq!(passed, 240);
+}
+
+#[test]
+fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
+    // Shows: a caller may start a covenant of its own in a spend: an output
+    // bound to the coin's input under the ID the engine derives from that
+    // coin's outpoint and the output, where it stands. The ID depends on
+    // that place. Moved by the order of the outputs, the output carries an
+    // ID made for another place, and the library refuses the spend before
+    // anything is signed. With the ID made for the place the order gives
+    // it, the spend is signed and every input passes.
+    let scene = scene();
+    let kit = &scene.kit;
+    let started = |at: u32| {
+        let script = other_script();
+        let id = covenant_id(scene.coin.outpoint, std::iter::once((at, &TransactionOutput::new(KAS, script.clone()))));
+        Output { value: KAS, script, covenant: Some(CovenantBinding::new(FIRST_FREE as u16, id)) }
+    };
+    let with = |output: Output| {
+        let outputs = vec![pay(5 * KAS), change(kit, scene.account.id, 4 * KAS - FEE), output];
+        plan(&scene.account, &scene.signer, scene.next, vec![scene.coin.clone()], outputs)
+    };
+    // In the builder's order the new output stands at output 4.
+    let laid = with(started(4));
+    let tx = signed(kit, &laid, scene.key);
+    assert_accepted(&tx, &laid.entries());
+
+    // The same output first.
+    let first = vec![4, 0, 1, 2, 3];
+    let moved = with(started(4)).output_order(first.clone());
+    let error = moved.signing_hash(kit).unwrap_err().to_string();
+    assert!(error.starts_with("the engine refuses the covenant bindings of the outputs"), "{error}");
+    let placed = with(started(0)).output_order(first);
+    let tx = signed(kit, &placed, scene.key);
+    assert_accepted(&tx, &placed.entries());
+}
+
+#[test]
 fn the_library_checks_what_it_is_handed() {
     // Shows: the library refuses a plan whose account does not name the
     // controller, whose controller is not the live output it claims, or
@@ -471,7 +569,8 @@ fn the_library_checks_what_it_is_handed() {
     // install or to open a controller with. The current commitment again is
     // refused by the script and the library
     // (`the_same_commitment_again_is_refused`). An older one is the
-    // wallet's to avoid: the library holds no history.
+    // wallet's to avoid: the library holds no history. It refuses an order
+    // of the outputs that is no order of the spend's outputs.
     let scene = scene();
     let other = open_controller(&scene.kit, 0x62, Key(0x11));
     let mut plan = scene.payment();
@@ -499,4 +598,19 @@ fn the_library_checks_what_it_is_handed() {
     let mut plan = scene.payment();
     plan.next.commitment = commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
+
+    // An order of the outputs that is no order of the spend's four
+    // outputs: too short, too long, one output twice, an index past the
+    // last. The builder's own order spelled out is an order like any other.
+    let ordered = |order: Vec<usize>| scene.payment().output_order(order).signing_hash(&scene.kit);
+    for (order, why) in [
+        (vec![1, 0, 2], "the order of the outputs names 3 outputs, and the spend makes 4"),
+        (vec![1, 0, 2, 3, 4], "the order of the outputs names 5 outputs, and the spend makes 4"),
+        (vec![1, 1, 2, 3], "the order of the outputs is no order of the spend's 4 outputs: each must stand once"),
+        (vec![0, 1, 2, 4], "the order of the outputs is no order of the spend's 4 outputs: each must stand once"),
+    ] {
+        assert_eq!(ordered(order).unwrap_err().to_string(), why);
+    }
+    assert_eq!(ordered(vec![0, 1, 2, 3]).unwrap(), scene.payment().signing_hash(&scene.kit).unwrap());
+    assert_ne!(ordered(vec![3, 2, 1, 0]).unwrap(), scene.payment().signing_hash(&scene.kit).unwrap());
 }

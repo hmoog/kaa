@@ -79,8 +79,9 @@ fn behind(tag: u8) -> Behind {
 fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // Shows: the Schnorr sigscheme signs a payment from behind a
     // recovery policy on its spend path. Every input passes. The
-    // recovery policy's witness holds nothing of the signature, and the
-    // Schnorr sigscheme comes back at the output of its own index, input 2.
+    // recovery policy's witness holds nothing of the signature, and in the
+    // builder's order the Schnorr sigscheme comes back at the output of
+    // its own index, input 2.
     let scene = behind(0x71);
     let kits = &scene.kits;
     let policy = scene.controller.spend_policy(&kits.rec).unwrap();
@@ -97,6 +98,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     assert_eq!(plan.signer_index(), AT_SIGNER);
     let tx = plan.prove(&kits.schnorr, &plan.sign(&kits.schnorr, &key(0x71)).unwrap()).unwrap();
@@ -141,6 +143,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     assert!(Spend { repair: false, ..repair.clone() }.signing_hash(&kits.schnorr).is_err());
     let rescue = key(0x74);

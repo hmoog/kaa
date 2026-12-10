@@ -12,7 +12,7 @@ use argent_runtime::{
 use kaspa_addresses::{Address, Prefix};
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{extract_script_pub_key_address, pay_to_script_hash_signature_script_with_flags};
 use serde::{Deserialize, Serialize};
@@ -34,10 +34,10 @@ const ADDRESS_CONTRACT: &str = "Address";
 
 /// Where [`Account::begin`] puts the account, the controller it names and
 /// the account's successor. The account's script enforces less: the
-/// account stands at any input, its successor at the output with the same
-/// index, and the controller it names at the input right after it. These
-/// three are the library's layout for one account, with the account in
-/// front.
+/// account stands at any input, its successor at any output, bound to the
+/// account's input, and the controller it names at the input right after
+/// it. These three are the library's layout for one account, with the
+/// account in front.
 pub const ACCOUNT_INPUT: usize = 0;
 pub const CONTROLLER_INPUT: usize = ACCOUNT_INPUT + 1;
 pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
@@ -186,14 +186,34 @@ impl Coin {
         })
     }
 
-    /// Output `index` of `tx`, if it continues the covenant `id`. `what`
-    /// names the covenant in errors.
-    pub fn continued(tx: &Transaction, index: usize, id: Hash, what: &str) -> Result<Self> {
-        let coin = Self::from_output(tx, index as u32)?;
-        if coin.utxo.covenant_id != Some(id) {
-            return Err(format!("output {index} does not continue this {what}").into());
+    /// The successor in `tx` of the covenant `id` spent at input `input`,
+    /// wherever it stands: see [`Coin::continued_at`]. `what` names the
+    /// covenant in errors.
+    pub fn continued(tx: &Transaction, input: usize, id: Hash, what: &str) -> Result<Self> {
+        let index = Self::continued_at(&tx.outputs, input, id, what)?;
+        Self::from_output(tx, index as u32)
+    }
+
+    /// Where the successor of the covenant `id` spent at input `input`
+    /// stands among `outputs`: the one output bound to that input under
+    /// `id`, at whatever index. That is the output the script engine gives
+    /// the input as the first it authorizes. Refused unless exactly one
+    /// output carries `id` and it is bound to `input`: every lineage of
+    /// this workspace stays one output, and its scripts refuse a second.
+    pub fn continued_at(outputs: &[TransactionOutput], input: usize, id: Hash, what: &str) -> Result<usize> {
+        let carrying: Vec<usize> = outputs
+            .iter()
+            .enumerate()
+            .filter(|(_, output)| output.covenant.is_some_and(|binding| binding.covenant_id == id))
+            .map(|(at, _)| at)
+            .collect();
+        match carrying[..] {
+            [] => Err(format!("no output continues the {what} spent at input {input}").into()),
+            [at] if outputs[at].covenant.map(|binding| usize::from(binding.authorizing_input)) == Some(input) => Ok(at),
+            [at] => Err(format!("output {at} continues the {what}, and is not bound to input {input}, where it is spent").into()),
+            _ => Err(format!("{} outputs continue the {what} spent at input {input}, and a lineage stays one output", carrying.len())
+                .into()),
         }
-        Ok(coin)
     }
 
     /// Whether this is a live output of the covenant `id` under `script`.
@@ -260,15 +280,19 @@ pub struct Policy {
     pub coin: Coin,
     /// The complete signature script that spends it.
     pub unlock: Vec<u8>,
-    /// The script of its successor. The successor stands at the output
-    /// with the index the policy is spent at, and keeps the policy's value.
+    /// The script of its successor. The successor is bound to the input
+    /// the policy is spent at, may stand at any output, and keeps the
+    /// policy's value.
     pub script: ScriptPublicKey,
     /// Whether the policy's script asks that the input right before it come
-    /// back as it was: that the output with that index hold the script of
-    /// that input. The spend path of a recovery policy asks it, so that
-    /// the account it serves, which stands there, stays. At input 0 the
-    /// script asks nothing. A library that lays the policy in refuses a
-    /// layout that breaks it: see [`Policy::check_laid_in`].
+    /// back as it was: that the first output that input authorizes, as the
+    /// script engine finds it by its binding, hold the script of that
+    /// input. The spend path of a recovery policy asks it, so that the
+    /// account it serves, which stands there, stays. An input before it
+    /// that authorizes no output, such as a coin outside every covenant,
+    /// does not come back in that sense, and the script refuses it. At
+    /// input 0 the script asks nothing. A library that lays the policy in
+    /// refuses a layout that breaks it: see [`Policy::check_laid_in`].
     #[serde(default)]
     pub holds_input_before: bool,
     /// The controller the policy's script asks for among the inputs, as the
@@ -286,8 +310,9 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// The successor as the output at `index`, the index the policy is
-    /// spent at, as a sigscheme that signs outputs commits to it.
+    /// The successor of the policy spent at input `index`, bound to that
+    /// input, as a sigscheme that signs outputs commits to it. It may
+    /// stand at any output.
     pub fn created(&self, index: usize) -> Output {
         Output {
             value: self.coin.utxo.amount,
@@ -307,31 +332,47 @@ impl Policy {
     }
 
     /// The policy's output after a transaction that spent it at input
-    /// `index`.
+    /// `index`: the output bound to that input, wherever it stands.
     pub fn successor(&self, tx: &Transaction, index: usize) -> Result<Coin> {
         Coin::continued(tx, index, self.id, "policy")
     }
 
     /// Whether `tx`, which spends `entries` in input order, lays the policy
     /// in at input `index` as its script asks: the policy is that input,
-    /// its successor stands at the output of the same index, and a policy
-    /// that holds the input before it stands at input 0 or behind an
-    /// input whose output holds the script it had.
+    /// one output is its successor, bound to that input wherever it
+    /// stands, and a policy that holds the input before it stands at
+    /// input 0 or behind a covenant input whose first authorized output
+    /// holds the script that input had.
     pub fn check_laid_in(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
         check_entries(tx, entries)?;
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!("input {index} is not the policy laid in there").into());
         }
-        if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, self.id)) {
-            return Err(format!("output {index} is not the successor of the policy spent at input {index}").into());
-        }
+        Coin::continued_at(&tx.outputs, index, self.id, "policy")?;
         if self.holds_input_before && index > 0 {
-            let kept = tx.outputs.get(index - 1).map(|output| &output.script_public_key);
-            if kept != Some(&entries[index - 1].script_public_key) {
+            let before = &entries[index - 1];
+            let Some(id) = before.covenant_id else {
                 return Err(format!(
-                    "the policy at input {index} holds the input before it, and that input does not come back with its script"
+                    "the policy at input {index} holds the input before it, and that input belongs to no covenant, so it authorizes no output"
                 )
                 .into());
+            };
+            // The first output the input before authorizes, as the engine
+            // finds it: bound to that input under the ID it carries.
+            let first = tx.outputs.iter().find(|output| output.covenant == Some(CovenantBinding::new((index - 1) as u16, id)));
+            match first {
+                None => {
+                    return Err(
+                        format!("the policy at input {index} holds the input before it, and that input authorizes no output").into()
+                    );
+                }
+                Some(output) if output.script_public_key != before.script_public_key => {
+                    return Err(format!(
+                        "the policy at input {index} holds the input before it, and that input does not come back with its script"
+                    )
+                    .into());
+                }
+                Some(_) => {}
             }
         }
         Ok(())
@@ -582,9 +623,9 @@ impl Account {
     /// Where each of `accounts` stands in `tx`, which spends `entries` in
     /// input order, checked against the account's script before anything is
     /// signed: each account is one input, the input right after it carries
-    /// the covenant ID it names, and its successor stands at the output with
-    /// its own index. The script refuses the rest anyway. Checking here gives
-    /// a reason instead of a failed execution.
+    /// the covenant ID it names, and exactly one output carries its ID,
+    /// bound to its input, at any index. The script refuses the rest
+    /// anyway. Checking here gives a reason instead of a failed execution.
     ///
     /// Refused as well: two of `accounts` that name one controller. A
     /// controller is one input, and it stands right after one account only,
@@ -608,9 +649,7 @@ impl Account {
             if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(named) {
                 return Err(format!("the input right after the account at input {index} is not the controller it names").into());
             }
-            if tx.outputs.get(index).and_then(|output| output.covenant) != Some(CovenantBinding::new(index as u16, account.id)) {
-                return Err(format!("the account at input {index} does not come back at output {index}").into());
-            }
+            Coin::continued_at(&tx.outputs, index, account.id, "account")?;
             indexes.push(index);
         }
         Ok(indexes)
@@ -642,18 +681,16 @@ impl Account {
     }
 
     /// Append the account to `context` as input `index`, and its successor,
-    /// holding `next`, as output `index`. Refused unless `context` holds
-    /// `index` inputs and `index` outputs already. The caller appends the
-    /// controller the account names right after it, as input `index + 1`;
-    /// [`Account::check_paired`] checks the finished transaction.
+    /// holding `next` and bound to that input, as the next output, wherever
+    /// that stands. Refused unless `context` holds `index` inputs already.
+    /// The caller appends the controller the account names right after it,
+    /// as input `index + 1`; [`Account::check_paired`] checks the finished
+    /// transaction.
     pub fn enter<'a>(&self, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
-        if context.inputs.len() != index || context.outputs.len() != index {
-            return Err(format!(
-                "the account enters at input {index}, and the transaction holds {} inputs and {} outputs",
-                context.inputs.len(),
-                context.outputs.len()
-            )
-            .into());
+        if context.inputs.len() != index {
+            return Err(
+                format!("the account enters at input {index}, and the transaction holds {} inputs", context.inputs.len()).into()
+            );
         }
         Ok(self.append(context, next, index))
     }
@@ -668,9 +705,9 @@ impl Account {
         )
     }
 
-    /// The account's successor for an account spent at input `index`, the
-    /// output with the same index, as a controller that signs outputs
-    /// commits to it.
+    /// The account's successor for an account spent at input `index`, bound
+    /// to that input, as a controller that signs outputs commits to it. It
+    /// may stand at any output.
     pub fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output> {
         Ok(Output {
             value: self.coin.utxo.amount,
@@ -680,7 +717,8 @@ impl Account {
     }
 
     /// The account after a transaction that spent it at input `index` and
-    /// leaves it holding `next`: its successor is output `index`.
+    /// leaves it holding `next`: its successor is the output bound to that
+    /// input, wherever it stands.
     pub fn successor(&self, next: &AccountState, tx: &Transaction, index: usize) -> Result<Account> {
         Ok(Account { id: self.id, coin: Coin::continued(tx, index, self.id, "account")?, state: *next })
     }

@@ -9,7 +9,6 @@ contract Account(byte[32] init_controller) {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(OpInputCovenantId(this.activeInputIndex + 1) == controller);
         require(next_controller != zero);
         require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);

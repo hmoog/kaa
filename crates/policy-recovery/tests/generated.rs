@@ -19,7 +19,7 @@ use kaa_policy_recovery::{CLOSED, RECOVERABLE, SOURCES, ScriptBytes, Scripts};
 
 /// The size of each compiled script in bytes, as `Scripts::script_bytes`
 /// counts it: the recovery policy and the placeholder.
-const SCRIPT_BYTES: ScriptBytes = ScriptBytes { recoverable: 247, closed: 109 };
+const SCRIPT_BYTES: ScriptBytes = ScriptBytes { recoverable: 237, closed: 109 };
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

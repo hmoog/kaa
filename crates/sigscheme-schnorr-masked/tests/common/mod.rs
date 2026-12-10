@@ -250,6 +250,7 @@ pub fn plan(account: &Account, signer: &SchnorrMasked, next: Key, coins: Vec<Coi
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     }
 }
 
@@ -432,6 +433,22 @@ pub fn sign_controller(
 ) {
     let m = signing_hash(tx, entries, index).unwrap();
     put_controller_witness(kit, tx, index, state, &key.public(), &key.sign(&m), next);
+}
+
+/// Every order of `n` things: each a list of `0..n`.
+pub fn orders(n: usize) -> Vec<Vec<usize>> {
+    if n == 0 {
+        return vec![vec![]];
+    }
+    let mut all = vec![];
+    for shorter in orders(n - 1) {
+        for at in 0..=shorter.len() {
+            let mut order = shorter.clone();
+            order.insert(at, n - 1);
+            all.push(order);
+        }
+    }
+    all
 }
 
 /// The inputs and the outputs of a transaction that is not built yet. A

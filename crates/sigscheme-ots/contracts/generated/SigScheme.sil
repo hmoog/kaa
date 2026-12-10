@@ -72,7 +72,6 @@ contract SigScheme(byte[32] init_guard) {
         require(previous != guard);
         byte[32] account = OpInputCovenantId(account_input);
         require(account != zero);
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         pubkey helper_key = pubkey(byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798));
         require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));
         require(checkMsgSig(datasig(helper), m, helper_key));

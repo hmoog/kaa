@@ -182,3 +182,62 @@ fn one_signature_moves_kas_and_tokens() {
     let tx = next.prove(&kit, &next.sign(&kit, &Key(0x82).secret()).unwrap()).unwrap();
     assert_accepted(&tx, &next.entries());
 }
+
+#[test]
+fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
+    // Shows: what the token asks of where its outputs stand. Its leader,
+    // the first token input, admits every output under the token's ID and
+    // checks the k-th of them, in the order of the outputs, against the
+    // k-th next state of its transfer. So the token outputs may stand
+    // anywhere among the others, in the order of the transfer. One token
+    // input of the account sends 300 tokens to a key and keeps 200: five
+    // outputs, the two successors, the change and two token outputs. Of
+    // their 120 orders, the 60 that keep the two token outputs in the
+    // order of the transfer are signed by the library, and every input
+    // passes. The library refuses the other 60 before anything is signed.
+    // Signed by hand, each of those is refused by the token's leader.
+    let kit = token_kit();
+    let controller = open_controller(&kit, 0x91, Key(0x91));
+    let account = open_account_naming(&kit, 0x92, controller.id);
+    let coin = deposit(&kit, account.id, 0x93, 10 * KAS);
+    let mut minter = Minter::launch(&kit, 0x94);
+    let held = minter.mint(&kit, 0x95, TokenState::held_by(account.id, 500, EXTENSION));
+    let next = Key(0x92).state();
+    let transfer = Transfer {
+        inputs: vec![held],
+        outputs: vec![to(key_held(Key(0xb2), 300)), to(TokenState::held_by(account.id, 200, EXTENSION))],
+    };
+    let outputs = vec![change(&kit, account.id, 10 * KAS - TOKEN_FEE - TOKEN_SOMPI)];
+    let plan = account.spend(controller.clone(), next).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
+    let (first, second) = (plan.first_free() + 1, plan.first_free() + 2);
+    let leader = plan.first_free() + 1;
+    let entries = plan.entries();
+    let (mut kept, mut refused) = (0, 0);
+    for order in orders(plan.output_count()) {
+        let at = |builder: usize| order.iter().position(|place| *place == builder).unwrap();
+        let ordered = plan.clone().output_order(order.clone());
+        if at(first) < at(second) {
+            let tx = ordered.prove(&kit, &ordered.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
+            assert_accepted(&tx, &entries);
+            for builder in [first, second] {
+                assert_eq!(tx.outputs[at(builder)].covenant, Some(CovenantBinding::new(leader as u16, minter.token_id)));
+            }
+            kept += 1;
+        } else {
+            let error = ordered.sign(&kit, &Key(0x91).secret()).unwrap_err().to_string();
+            assert!(error.contains("changes the order of a token transfer's outputs"), "{error}");
+            // The same transaction with the two token outputs the other
+            // way round, built and signed by the library, then exchanged
+            // and signed again exactly as it stands.
+            let mut swapped = order.clone();
+            swapped.swap(at(first), at(second));
+            let other = plan.clone().output_order(swapped);
+            let mut tx = other.prove(&kit, &other.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
+            tx.outputs.swap(at(first), at(second));
+            sign_controller(&kit, &mut tx, &entries, AT_CONTROLLER, &controller.state, Key(0x91), &next);
+            assert_refused_by(&tx, &entries, &[leader]);
+            refused += 1;
+        }
+    }
+    assert_eq!((kept, refused), (60, 60));
+}

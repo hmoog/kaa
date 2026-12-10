@@ -9,12 +9,13 @@
 //!
 //! When a lower level repairs the level above it, two controllers of this
 //! script stand in one transaction: the upper one on its recovery path,
-//! and the lower one on its spend path. The script fixes no input index,
-//! only that the successor stands at the output with the index the
-//! controller is spent at, and that on the spend path the input right
-//! before the controller comes back with the script it had. So the lower
-//! level stands at input 0, or right after an input that comes back as it
-//! was: here its spend controller, which the fixture returns unchanged.
+//! and the lower one on its spend path. The script fixes no input index
+//! and no output index. On the spend path it asks that the input right
+//! before the controller comes back with the script it had: the first
+//! output that input authorizes holds that script. So the lower level
+//! stands at input 0, or right after a covenant input that comes back as
+//! it was: here its spend controller, which the fixture returns
+//! unchanged.
 //!
 //! **The spend controller of each level is a fixture that checks nothing
 //! here** (`tests/contracts/open.ag`), where a real chain has a controller
@@ -350,15 +351,16 @@ fn the_last_level_names_the_placeholder_and_nothing_repairs_it() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn the_controller_stands_at_any_input_and_its_successor_at_the_output_of_the_same_index() {
-    // Shows: the script fixes no input index. The third level repairs the
-    // second with the four inputs in four orders. The controller on its
-    // spend path stands at each of the four inputs, and the controller on
-    // its recovery path at inputs 1, 2 and 3. Each successor stands at the
-    // output with its controller's index, and a successor at another
-    // output is refused by its controller. The next test says what holds
-    // for the input right before the controller on its spend path: in
-    // each order here that is nothing, the fixture or the coin.
+fn the_controller_stands_at_any_input_and_its_successor_at_any_output() {
+    // Shows: the script fixes no input index and no output index. The
+    // third level repairs the second with the four inputs in four orders.
+    // The controller on its spend path stands at each of the four inputs,
+    // and the controller on its recovery path at inputs 1, 2 and 3. In
+    // each of the four, every one of the 24 orders of the outputs passes:
+    // each successor is bound to its input wherever it stands, and the
+    // library finds both controllers' successors there. The next test says
+    // what holds for the input right before the controller on its spend
+    // path: in each order here that is nothing or the fixture.
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
@@ -371,30 +373,30 @@ fn the_controller_stands_at_any_input_and_its_successor_at_the_output_of_the_sam
         _ => payer(),
     };
     let laid_out = |order: [usize; 4]| Layout::paired(order.iter().enumerate().map(|(at, which)| part(*which, at)).collect());
+    let mut passed = 0;
     for order in [
         [agreeing, repaired, spending, paying],
         [spending, agreeing, repaired, paying],
         [paying, spending, agreeing, repaired],
         [paying, repaired, spending, agreeing],
     ] {
-        let (tx, entries) = laid_out(order).build();
-        assert_accepted(&tx, &entries);
+        let layout = laid_out(order);
+        let at = |which: usize| order.iter().position(|part| *part == which).unwrap();
+        for outputs in orders(4) {
+            let shuffled =
+                Layout { inputs: layout.inputs.clone(), outputs: outputs.iter().map(|o| layout.outputs[*o].clone()).collect() };
+            let (tx, entries) = shuffled.build();
+            assert_accepted(&tx, &entries);
+            let found = |controller: &Recoverable, state: &RecoverableState, input: usize| {
+                controller.successor(state, &tx, input).unwrap().coin.outpoint.index as usize
+            };
+            let third = &scene.third.controller;
+            assert_eq!(found(third, &third.state, at(agreeing)), outputs.iter().position(|o| *o == at(agreeing)).unwrap());
+            assert_eq!(found(&scene.second.controller, &next, at(repaired)), outputs.iter().position(|o| *o == at(repaired)).unwrap());
+            passed += 1;
+        }
     }
-
-    // The successor of the controller that is repaired changes places
-    // with the successor of the fixture, which does not care where it
-    // stands. Each is still admitted by its own input. The controller
-    // refuses.
-    let mut layout = laid_out([agreeing, repaired, spending, paying]);
-    layout.outputs.swap(1, 2);
-    let (tx, entries) = layout.build();
-    assert_refused_by(&tx, &entries, &[1]);
-
-    // The same for the controller on its spend path.
-    let mut layout = laid_out([paying, repaired, spending, agreeing]);
-    layout.outputs.swap(2, 3);
-    let (tx, entries) = layout.build();
-    assert_refused_by(&tx, &entries, &[3]);
+    assert_eq!(passed, 96);
 }
 
 #[test]
@@ -402,9 +404,10 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     // Shows: the spend path's rule about the input right before the
     // controller holds for whatever stands there, not only for an account.
     // It limits where the other inputs of a repair may stand: what stands
-    // right before the level that agrees must come back at the output of
-    // its index with the script it had. At input 0 nothing stands before
-    // the controller, and the rule asks for nothing.
+    // right before the level that agrees must authorize an output, and
+    // the first it authorizes must hold the script it had. At input 0
+    // nothing stands before the controller, and the rule asks for
+    // nothing.
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
@@ -434,19 +437,21 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
             .build();
     assert_accepted(&tx, &entries);
 
-    // An ordinary coin right before the level that agrees. Its change
-    // pays the script it had, with another value, and the repair passes.
-    // With the change paid to another script, the level on its spend path
-    // refuses.
+    // An ordinary coin right before the level that agrees. It belongs to
+    // no covenant, so it authorizes no output, and the level on its spend
+    // path refuses, even with the coin's change paid to the script it had.
+    // Its spend controller right before it instead, whose successor stands
+    // at another output than its index, and the repair passes.
     let coin_before =
         || Layout::paired(vec![scene.second.repaired(kit, &next, 0), scene.third.spending(1), payer(), scene.third.agreeing(kit, 3)]);
     let (tx, entries) = coin_before().build();
-    assert_accepted(&tx, &entries);
-    assert_ne!(tx.outputs[2].value, entries[2].amount);
-    let mut layout = coin_before();
-    layout.outputs[2] = TransactionOutput::new(KAS - FEE, other_script());
-    let (tx, entries) = layout.build();
+    assert_eq!(tx.outputs[2].script_public_key, entries[2].script_public_key);
     assert_refused_by(&tx, &entries, &[3]);
+    let mut layout =
+        Layout::paired(vec![scene.second.repaired(kit, &next, 0), payer(), scene.third.spending(2), scene.third.agreeing(kit, 3)]);
+    layout.outputs.swap(0, 2);
+    let (tx, entries) = layout.build();
+    assert_accepted(&tx, &entries);
 }
 
 #[test]
@@ -603,8 +608,8 @@ fn what_the_controller_costs() {
     // The numbers as measured. If one of these fails, a script or a
     // layout changed: read the change, then record the new number here
     // and wherever a document quotes it.
-    assert_eq!((bytes.recoverable, bytes.closed), (247, 109));
-    assert_eq!((through.bytes, direct.bytes), (1211, 816));
-    assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (254, 320));
-    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (944, 1673, 2134, 1339));
+    assert_eq!((bytes.recoverable, bytes.closed), (237, 109));
+    assert_eq!((through.bytes, direct.bytes), (1195, 810));
+    assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (244, 310));
+    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (934, 1647, 2098, 1319));
 }

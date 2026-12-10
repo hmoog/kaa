@@ -18,7 +18,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6539;
+const SCRIPT_BYTES: usize = 6533;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

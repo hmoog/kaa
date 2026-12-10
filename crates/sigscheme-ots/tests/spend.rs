@@ -108,8 +108,8 @@ fn the_controller_genesis_is_one_output_of_this_script() {
 
     // The engine itself accepts an opening of two outputs under one ID,
     // and the script fixes no input, so both can stand in one transaction,
-    // each at its own index. It is why the library opens and accepts one
-    // output only.
+    // each with its successor bound to it. It is why the library opens and
+    // accepts one output only.
     let fund = funding(0x23, 7, 2 * RESERVE + FEE);
     let script = Ots::script(&kit, &state).unwrap();
     let mut created = vec![TransactionOutput::new(RESERVE, script.clone()), TransactionOutput::new(RESERVE, script)];
@@ -149,19 +149,26 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     tx.finalize();
     assert_accepted(&tx, &entries);
 
-    // Each comes back at its own index and nowhere else: with the two
-    // successors admitted crosswise, and each input signed for that, both
-    // refuse.
-    let mut crossed = tx.clone();
-    for (index, output) in crossed.outputs.iter_mut().enumerate() {
-        output.covenant = Some(CovenantBinding::new(1 - index as u16, id));
-    }
-    for at in 0..2 {
-        crossed.inputs[at].signature_script = witness(&crossed, at);
-    }
-    crossed.finalize();
+    // Each comes back as the one output bound to it, wherever that
+    // stands: with the two successors admitted crosswise, and each input
+    // signed for that, both pass. With both bound to input 0, and each
+    // input signed for that, both refuse: input 0 authorizes two outputs,
+    // and input 1 none.
+    let rebound = |to: [u16; 2]| {
+        let mut rebound = tx.clone();
+        for (index, output) in rebound.outputs.iter_mut().enumerate() {
+            output.covenant = Some(CovenantBinding::new(to[index], id));
+        }
+        for at in 0..2 {
+            rebound.inputs[at].signature_script = witness(&rebound, at);
+        }
+        rebound.finalize();
+        rebound
+    };
+    assert_accepted(&rebound([1, 0]), &entries);
+    let doubled = rebound([0, 0]);
     for index in 0..entries.len() {
-        assert_rejected(&crossed, &entries, index);
+        assert_rejected(&doubled, &entries, index);
     }
 }
 

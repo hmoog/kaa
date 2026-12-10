@@ -27,9 +27,9 @@
 // Rule 2 is `emits next` in an app with one actor. Rule 3 is checked off
 // chain when the controller is opened.
 //
-// Layout enforced here:
-//   the successor stands at the output with the index this controller is
-//   spent at, with the same value
+// Layout enforced here: none. The successor keeps the value and may stand
+// at any output: it is the one output bound to this input under its
+// covenant ID, and the signature covers where every output stands.
 
 state SigSchemeState {
     // The x-only public key that signs.
@@ -40,10 +40,6 @@ actor SigScheme owns SigSchemeState {
     // `signature` is 64 bytes, a BIP-340 signature by `key` without the
     // hash type byte. `next_key` is the key the successor holds.
     entry authorize(byte[64] signature, byte[32] next_key) emits next: SigScheme {
-        // The successor stands at the output with the index this
-        // controller is spent at. Where the others stand is fixed by their
-        // own scripts.
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
         require(next.value == self.value);
         SigSchemeState updated = { key: next_key };

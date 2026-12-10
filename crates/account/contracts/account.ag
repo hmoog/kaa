@@ -24,8 +24,11 @@
 //
 // A spend may write another controller's ID into the account. The account
 // does not decide whether it may: whatever stands right after it under the
-// controller's ID does, and it must authenticate the account's successor
-// at the output with the account's own index.
+// controller's ID does, and it must authenticate the account's successor.
+// The successor may stand at any output. It is the one output bound to the
+// account's input under the account's ID, which the compiler's rules for
+// `emits next` make the only output this input authorizes, so a reader
+// finds it with OpAuthOutputIdx(input, 0).
 //
 // What an ID leads to cannot be checked here. Whoever writes one into an
 // account vouches for it. An account is exactly as sound as the controller
@@ -42,13 +45,11 @@ actor Account owns AccountState {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
-        // The successor stands at the output with the index of this input,
-        // and the controller at the input right after it. More than a
-        // layout rule: a policy reads the input before its own as the
-        // account it serves. And the account never
-        // stands right after itself, so an account that names itself is
-        // frozen and not open to anybody.
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
+        // The controller stands at the input right after this one. More
+        // than a layout rule: a policy reads the input before its own as
+        // the account it serves. And the account never stands right after
+        // itself, so an account that names itself is frozen and not open
+        // to anybody.
         require(OpInputCovenantId(this.activeInputIndex + 1) == controller);
         // Zero is the covenant ID of every ordinary coin, and an ordinary
         // coin can stand right after the account.

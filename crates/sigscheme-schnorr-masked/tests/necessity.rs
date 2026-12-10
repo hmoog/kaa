@@ -13,11 +13,14 @@
 //! | the commitment check | `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key, with a good signature of its own, pays the coin at the account's address to the stranger and installs the stranger's commitment. |
 //! | the signature check | `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in the witness of a spend sends the coin at the account's address elsewhere with no signature at all. |
 //! | the rotation rule | `without_the_rotation_rule_a_revealed_key_keeps_the_controller` | A spend leaves the commitment it opened in place. The key, now in a confirmed witness, opens the controller again. |
-//! | the index rule | `without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains` | A spend the key signs with the controller's successor behind the payee. Nothing else: no transaction was found in which anybody gains by it. |
 //! | the value rule | `without_the_value_rule_the_key_pays_out_the_controllers_value` | A spend the key signs that pays part of the controller's own value out. Nobody but the key holder can make it. |
 //!
 //! `every_require_of_the_source_is_in_the_table` counts the `require`s of
 //! the source against this table.
+//!
+//! Where the successor stands is no rule of the script: it is the one
+//! output bound to the controller's input, at any index, and the signature
+//! covers where it stands (`the_successor_stands_where_the_key_signed_it`).
 //!
 //! The value rule cannot simply be cut. The compiler refuses an entry that
 //! says nothing about the value of its successor, so the copy says
@@ -80,11 +83,6 @@ const SIGNATURE: Cut = Cut {
 };
 const ROTATION: Cut =
     Cut { text: "require(next_commitment != commitment);", replacement: "", compiled: "require(next_commitment != commitment);" };
-const INDEX: Cut = Cut {
-    text: "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);",
-    replacement: "",
-    compiled: "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);",
-};
 const VALUE: Cut = Cut {
     text: "require(next.value == self.value);",
     replacement: "unrestricted(next.value);",
@@ -92,7 +90,7 @@ const VALUE: Cut = Cut {
 };
 
 /// Every `require` of the source.
-const CUTS: [&Cut; 5] = [&COMMITMENT, &SIGNATURE, &ROTATION, &INDEX, &VALUE];
+const CUTS: [&Cut; 4] = [&COMMITMENT, &SIGNATURE, &ROTATION, &VALUE];
 
 fn source() -> String {
     fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap()
@@ -297,50 +295,40 @@ fn plan_of(account: &Account, signer: &SchnorrMasked, coin: Coin, outputs: Vec<O
 
 /// The payment of `scene` with the controller's successor and the payee
 /// in each other's places, signed by the key exactly as it stands.
-fn misplaced(scene: &Scene, change: impl FnOnce(&mut Vec<TransactionOutput>)) -> Built {
+fn misplaced(scene: &Scene) -> Built {
     let mut layout = payment_layout(scene, &scene.next.state());
     layout.outputs.swap(AT_CONTROLLER, FIRST_FREE);
-    change(&mut layout.outputs);
     let (mut tx, entries) = layout.build();
     sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &scene.next.state());
     (tx, entries)
 }
 
 #[test]
-fn without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains() {
-    // Shows: `require(OpAuthOutputIdx(this.activeInputIndex, 0) ==
-    // this.activeInputIndex);` puts the successor at the output with the
-    // index the controller is spent at. Without it, a payment the key
-    // signs with the successor behind the payee passes, and that is all.
-    // The signature covers every output, so nobody but the key holder
-    // decides where the successor stands. No transaction was found in
-    // which anybody else gains. The rule is kept so that a transaction of
-    // this controller has one layout, which the library and a reader of a
-    // transaction rely on, and which the policy and sigscheme pattern of
-    // kaa-account's docs/types.md asks for.
-    let (shipped, weak) = shipped_and_without(&INDEX);
-    let (tx, entries) = misplaced(&shipped, |_| {});
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-    let (tx, entries) = misplaced(&weak, |_| {});
+fn the_successor_stands_where_the_key_signed_it() {
+    // Shows: the script asks nothing about the index of its successor. A
+    // payment the key signs with the successor behind the payee passes,
+    // and the library finds the successor there. The signature covers every
+    // output, so nobody but the key holder decides where the successor
+    // stands. In the signed payment, the payee at output 1 sent elsewhere
+    // is refused. So is the successor at output 2 holding a stranger's
+    // commitment, with the owner's key and signature and the witness
+    // changed to match: the signature covers both outputs. This is a list
+    // of attempts, not a proof.
+    let scene = scene();
+    let (tx, entries) = misplaced(&scene);
     assert_accepted(&tx, &entries);
-    // The library looks for the successor at the index its controller was
-    // spent at, and finds the payee.
-    assert!(weak.payment().successors(&tx).is_err());
+    let (_, controller) = scene.payment().successors(&tx).unwrap();
+    assert_eq!(controller.coin.outpoint.index as usize, FIRST_FREE);
 
-    // What was tried against the copy. In the signed misplaced payment,
-    // the payee at output 1 sent elsewhere is refused. So is the successor
-    // at output 2 holding a stranger's commitment, with the owner's key
-    // and signature and the witness changed to match: the signature
-    // covers both outputs. This is a list of attempts, not a proof.
     let mut redirected = tx.clone();
     redirected.outputs[AT_CONTROLLER].script_public_key = other_script();
     redirected.finalize();
     assert_refused_by(&redirected, &entries, &[AT_CONTROLLER]);
     let stranger = Key(0x66).state();
-    let signature = weak.key.sign(&signing_hash(&tx, &entries, AT_CONTROLLER).unwrap());
+    let signature = scene.key.sign(&signing_hash(&tx, &entries, AT_CONTROLLER).unwrap());
     let mut taken = tx.clone();
-    taken.outputs[FIRST_FREE] = controller_output(&weak.kit, &weak.signer, &stranger, AT_CONTROLLER);
-    put_controller_witness(&weak.kit, &mut taken, AT_CONTROLLER, &weak.signer.state, &weak.key.public(), &signature, &stranger);
+    taken.outputs[FIRST_FREE] = controller_output(&scene.kit, &scene.signer, &stranger, AT_CONTROLLER);
+    put_controller_witness(&scene.kit, &mut taken, AT_CONTROLLER, &scene.signer.state, &scene.key.public(), &signature, &stranger);
     assert_refused_by(&taken, &entries, &[AT_CONTROLLER]);
 }
 

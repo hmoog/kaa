@@ -14,7 +14,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 143;
+const SCRIPT_BYTES: usize = 137;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -98,12 +98,13 @@ fn the_app_holds_one_actor_with_one_entry() {
 fn the_script_reads_no_account_and_no_other_input_or_output() {
     // Shows: the source reads nothing of the transaction but what the
     // compiler needs for its own successor. It names no covenant ID and no
-    // input index, loops over nothing, and spells the hash type once.
+    // input or output index, loops over nothing, and spells the hash type
+    // once.
     let source = read("sigscheme.ag");
-    for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "cov_id", "for (", "const "] {
+    for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "OpAuthOutputIdx", "co_spent", "cov_id", "for (", "const "] {
         assert_eq!(source.matches(absent).count(), 0, "{absent}");
     }
-    assert_eq!(source.matches("require(").count(), 3);
+    assert_eq!(source.matches("require(").count(), 2);
     assert_eq!(source.matches("require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));").count(), 1);
     assert_eq!(source.matches("0x01").count(), 1);
 }

@@ -122,8 +122,8 @@ pub trait Controller: Sized {
     }
 
     /// The controller after a transaction that spent it at input `index`
-    /// and leaves it holding `next`. Every controller of this workspace
-    /// puts its successor at the output of the index it is spent at.
+    /// and leaves it holding `next`: its successor is the one output bound
+    /// to that input under its covenant ID, wherever it stands.
     fn successor(&self, next: &Self::State, tx: &Transaction, index: usize) -> Result<Self> {
         Ok(Self::new(self.id(), Coin::continued(tx, index, self.id(), Self::WHAT)?, *next))
     }

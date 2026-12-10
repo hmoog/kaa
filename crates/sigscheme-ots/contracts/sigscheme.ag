@@ -79,10 +79,6 @@ actor SigScheme owns SigSchemeState {
         // address only follows it if it carries that address's account ID.
         byte[32] account = OpInputCovenantId(account_input);
         require(account != zero);
-        // The successor stands at the output with the index this
-        // controller is spent at. Where the others stand is fixed by their
-        // own scripts.
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
 
         // `m` is the engine's signing hash of this input.
         pubkey helper_key = pubkey(byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798));

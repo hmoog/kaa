@@ -9,7 +9,6 @@ contract SigScheme(byte[32] init_commitment) {
         require(blake3(byte[](byte[1](0x01) + key)) == commitment);
         require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
         require(next_commitment != commitment);
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
         State updated = State {commitment: next_commitment};
         validateOutputState(gen__next_output_idx, updated);

@@ -13,9 +13,11 @@
 //! recovery policy's script, whose spend path holds the input right
 //! before it, where the account stands. This library puts the account at
 //! input 0, except in a repair through a lower level, which stands in front
-//! of the account (`a_repair_through_a_lower_level_passes`). Every key is a
-//! public test value, and every input runs in Rusty Kaspa's script engine.
-//! Nothing is submitted anywhere.
+//! of the account (`a_repair_through_a_lower_level_passes`). The outputs of
+//! a spend stand in any order the caller gives
+//! (`every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes`).
+//! Every key is a public test value, and every input runs in Rusty Kaspa's
+//! script engine. Nothing is submitted anywhere.
 
 mod common;
 
@@ -86,6 +88,7 @@ fn through(account: &Account, policy: Policy, signer: &SchnorrMasked, next: Key,
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     }
 }
 
@@ -275,4 +278,69 @@ fn a_repair_through_a_lower_level_passes() {
     assert_eq!(payment.account_index(), 0);
     let paid = signed(kit, &payment, Key(0x74));
     assert_accepted(&paid, &payment.entries());
+}
+
+// ---------------------------------------------------------------------------
+// Every order of the outputs
+// ---------------------------------------------------------------------------
+
+/// `plan` in every order of its outputs, each signed by `key` and assembled
+/// by the library, which runs every input as it builds. Every input
+/// passes, and the library finds each successor where the order put it.
+/// Returns how many orders passed.
+fn passes_in_every_order(kit: &Kit<'_>, plan: &Spend, key: Key) -> usize {
+    let mut passed = 0;
+    for order in orders(plan.output_count()) {
+        let ordered = plan.clone().output_order(order);
+        let tx = signed(kit, &ordered, key);
+        let entries = ordered.entries();
+        assert_accepted(&tx, &entries);
+        let (account, signer) = ordered.successors(&tx).unwrap();
+        assert_eq!(account.coin.outpoint.index as usize, ordered.output_index(ordered.account_index()).unwrap());
+        assert_eq!(signer.coin.outpoint.index as usize, ordered.output_index(ordered.signer_index()).unwrap());
+        for (policy, index) in ordered.path.iter().zip(ordered.policy_indexes()) {
+            let successor = policy.successor(&tx, index).unwrap();
+            assert_eq!(successor.outpoint.index as usize, ordered.output_index(index).unwrap());
+        }
+        passed += 1;
+    }
+    passed
+}
+
+#[test]
+fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
+    // Shows: the outputs of a spend stand in any order. The library puts
+    // them in the order the spend gives (`Spend::output_order`), the key
+    // signs exactly that transaction, and every input passes: each script
+    // finds its successor by its binding to its input, wherever it stands.
+    // Three spends, each in every order of its outputs: a payment of an
+    // account that names the masked Schnorr sigscheme directly (four
+    // outputs, 24 orders), a payment behind a recovery policy (five, 120)
+    // and a repair through a lower level (five, 120).
+    let scene = scene();
+    let kit = &scene.kits.masked;
+
+    let signer = open_controller(kit, 0x60, Key(0x61));
+    let direct = open_account_naming(kit, 0x62, signer.id);
+    let coin = deposit(kit, direct.id, 0x63, 10 * KAS);
+    let payment = plan(&direct, &signer, Key(0x64), vec![coin.clone()], payment_outputs(kit, &direct, &coin));
+    assert_eq!(passes_in_every_order(kit, &payment, Key(0x61)), 24);
+
+    let policy = scene.controller.spend_policy(&scene.kits.rec).unwrap();
+    let outputs = payment_outputs(kit, &scene.account, &scene.coin);
+    let behind = through(&scene.account, policy, &scene.spender, Key(0x32), scene.coin.clone(), outputs);
+    assert_eq!(passes_in_every_order(kit, &behind, SPEND_KEY), 120);
+
+    let names = RecoverableState { spend: scene.recoverer.id, recovery: scene.controller.id };
+    let tx = Recoverable::genesis(&scene.kits.rec, &funding(0x65, 2, RESERVE + FEE), ordinary_unlock(), &names, RESERVE, &[]).unwrap();
+    let first = Recoverable::verify_genesis(&tx, &scene.kits.rec, &names).unwrap();
+    let account = open_account_naming(kit, 0x66, first.id);
+    let coin = deposit(kit, account.id, 0x67, 10 * KAS);
+    let fresh = open_controller(kit, 0x68, Key(0x69));
+    let next = RecoverableState { spend: fresh.id, ..names };
+    let path = vec![first.recovery_policy(&scene.kits.rec, &next).unwrap(), scene.controller.spend_policy(&scene.kits.rec).unwrap()];
+    let fee_only = vec![change(kit, account.id, coin.utxo.amount - FEE)];
+    let repair = account.spend(scene.spender.clone(), Key(0x32).state()).path(path).repair(true).coins(vec![coin]).outputs(fee_only);
+    assert_eq!((repair.account_index(), repair.policy_indexes(), repair.signer_index()), (1, vec![2, 0], 3));
+    assert_eq!(passes_in_every_order(kit, &repair, SPEND_KEY), 120);
 }

@@ -28,12 +28,11 @@
 // of this script stand in one transaction when the lower one repairs the
 // upper one.
 //
-// Layout enforced here:
-//   the successor stands at the output with the index this controller is
-//   spent at, with the same value
+// Layout enforced here: none about outputs. The successor keeps the value
+// and may stand at any output, as may every other successor: a successor
+// is the one output bound to its input under that input's covenant ID.
 // The account's own script puts the controller it names at the input right
-// after the account, and the account's successor at the output with the
-// account's index. So an account that names this controller stands right
+// after the account. So an account that names this controller stands right
 // before it, and at most one does in a transaction.
 
 state PolicyState {
@@ -45,16 +44,19 @@ state PolicyState {
 
 actor Policy owns PolicyState {
     entry spend() emits next: Policy {
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(spend.co_spent());
         // The input right before this one comes back with the script it
         // had. An account that names this controller stands there, so it
         // keeps naming this controller: whoever holds the spend key cannot
-        // take the account away from its recovery controller. At input 0
-        // nothing stands before this controller, and no account that names
-        // it can be in the transaction.
+        // take the account away from its recovery controller. Its
+        // successor is the first output that input authorizes, wherever it
+        // stands. An input before this one that authorizes no output,
+        // because it belongs to no covenant or emits nothing, is refused:
+        // the engine gives no such output. At input 0 nothing stands
+        // before this controller, and no account that names it can be in
+        // the transaction.
         if (this.activeInputIndex > 0) {
-            require(tx.outputs[this.activeInputIndex - 1].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+            require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
         }
         require(next.value == self.value);
         become next <- self;
@@ -75,7 +77,6 @@ actor Policy owns PolicyState {
     // account of this controller, which stands right before this one, so
     // such a recovery moves the account in the same transaction.
     entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
-        require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
         require(recovery.co_spent());
         require(next.value == self.value);
         PolicyState updated = { spend: next_spend, recovery: next_recovery };

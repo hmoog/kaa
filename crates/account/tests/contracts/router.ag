@@ -21,20 +21,18 @@ state RouterState {
 actor Router owns RouterState {
     entry spend() emits next: Router {
         require(this.activeInputIndex == 1);
-        require(OpAuthOutputIdx(1, 0) == 1);
         require(spend.co_spent());
         // The input right before this one, where an account that names
         // this router stands, comes back as it was. The key that spends
         // cannot move the account away from this router, and so not away
         // from its recovery.
-        require(tx.outputs[this.activeInputIndex - 1].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+        require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
         require(next.value == self.value);
         become next <- self;
     }
 
     entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Router {
         require(this.activeInputIndex == 1);
-        require(OpAuthOutputIdx(1, 0) == 1);
         require(recovery.co_spent());
         require(next.value == self.value);
         RouterState updated = { spend: next_spend, recovery: next_recovery };

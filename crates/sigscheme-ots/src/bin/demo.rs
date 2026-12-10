@@ -274,6 +274,7 @@ fn main() -> Result<()> {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     let authorized = wallet.authorize(&kit, &plan)?;
     let payment = authorized.transaction;
@@ -340,6 +341,7 @@ fn main() -> Result<()> {
         }],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     let authorized = wallet.authorize(&kit, &plan)?;
     let paid = authorized.transaction;
@@ -371,6 +373,7 @@ fn main() -> Result<()> {
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
+        output_order: vec![],
     };
     let handed = wallet.authorize(&kit, &plan)?.transaction;
     show(&handed, &plan.entries())?;
@@ -396,6 +399,7 @@ fn main() -> Result<()> {
             transfers: vec![],
             lock_time: 0,
             beside: vec![],
+            output_order: vec![],
         })
     };
     let late = pay(&left_behind, wallet.previous(left_behind.state.guard, None)?)?;

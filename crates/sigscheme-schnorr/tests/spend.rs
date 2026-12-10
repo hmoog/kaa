@@ -213,8 +213,8 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
 fn the_witness_holds_the_signature_the_next_key_and_the_script() {
     // Shows: the controller's witness is four pushes and nothing else: the
     // 64-byte signature, the 32-byte next key, the 4-byte tag by which the
-    // compiled script finds its entry, and the 143-byte script with the
-    // key it holds, whose P2SH is the controller's output script. 248
+    // compiled script finds its entry, and the 137-byte script with the
+    // key it holds, whose P2SH is the controller's output script. 242
     // bytes in all. It holds no hash type byte, no ID and no index.
     let scene = scene(0x10);
     let plan = scene.plan(public(0x0f), scene.payment().outputs);
@@ -229,12 +229,12 @@ fn the_witness_holds_the_signature_the_next_key_and_the_script() {
         })
         .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    assert_eq!(lengths, [64, 32, 4, 143]);
+    assert_eq!(lengths, [64, 32, 4, 137]);
     assert_eq!(pushes[0], signature);
     assert_eq!(pushes[1], public(0x0f));
     assert_eq!(pay_to_script_hash_script(&pushes[3]), scene.controller.coin.utxo.script_public_key);
     assert_eq!(pushes[3].windows(32).filter(|window| *window == scene.controller.state.key).count(), 1);
-    assert_eq!(witness.len(), 248);
+    assert_eq!(witness.len(), 242);
 }
 
 #[test]

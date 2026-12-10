@@ -28,15 +28,14 @@
 //!   authorizes no output. This holds in every checked-in script of the
 //!   workspace (`the_compiler_requires_one_authorized_output_and_makes_it_the_successor`).
 //! - So a second output bound to the account's input under the account's
-//!   ID is refused wherever it stands, also by a copy of the account
-//!   without its rule about the successor's index, and the same holds for
-//!   the controller's input. The first output of a new lineage bound to the
+//!   ID is refused wherever it stands, and the same holds for the
+//!   controller's input. The first output of a new lineage bound to the
 //!   account's input is no successor and is not refused
 //!   (`a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands`).
 //! - A script that reads another input's successor through
 //!   `OpAuthOutputIdx` finds the account's real successor in every order of
 //!   the outputs, and never a decoy with the account's script at another
-//!   output, bound or not
+//!   output, bound or not. The library finds the same output
 //!   (`a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`).
 //!
 //! This is execution in Rusty Kaspa's script engine with covenant rules on,
@@ -47,7 +46,7 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_account::{AccountState, Coin, Framework, framework::SOURCES};
+use kaa_account::{AccountState, Coin};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -355,11 +354,11 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
                 let updated = body.iter().filter(|line| line.starts_with("validateOutputState(gen__next_output_idx, ")).count();
                 assert_eq!(body.iter().filter(|line| *line == same).count() + updated, 1, "{at}");
                 assert_eq!(body.iter().filter(|line| line.starts_with("validateOutputState(")).count(), updated, "{at}");
-                // Nothing else asks for another authorized output of this
-                // input.
+                // Nothing else asks for an authorized output of this input,
+                // and nothing asks where the successor stands.
                 let asked = body.iter().filter(|line| line.contains("OpAuthOutputIdx(this.activeInputIndex, ")).count();
-                let index_rule = body.iter().filter(|line| line.contains("OpAuthOutputIdx(this.activeInputIndex, 0) == ")).count();
-                assert_eq!(asked, 1 + index_rule, "{at}");
+                assert_eq!(asked, 1, "{at}");
+                assert!(!body.iter().any(|line| line.contains("gen__next_output_idx ==")), "{at}");
             } else {
                 assert_eq!(body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 0);", "{at}");
             }
@@ -374,93 +373,61 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
 // The account and its controller, as they are
 // ---------------------------------------------------------------------------
 
-/// The account's rule about the index of its successor.
-const SUCCESSOR_AT_ITS_INDEX: &str = "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);";
-
-/// A copy of the framework whose account has no rule about the index of
-/// its successor. Compiled once.
-fn without_index_rule() -> &'static Framework {
-    static BUILT: std::sync::OnceLock<Framework> = std::sync::OnceLock::new();
-    BUILT.get_or_init(|| {
-        let directory = tempfile::tempdir().unwrap();
-        let framework = Framework::compile_edited(directory.path(), |name, source| {
-            assert!(SOURCES.contains(&name));
-            if name != "account.ag" {
-                return Ok(source);
-            }
-            assert_eq!(source.matches(SUCCESSOR_AT_ITS_INDEX).count(), 1);
-            Ok(source.replace(SUCCESSOR_AT_ITS_INDEX, ""))
-        })
-        .unwrap();
-        // The copy holds both rules the compiler writes, and nothing about
-        // the index.
-        let copy = fs::read_to_string(directory.path().join("build/account/sil/Account.sil")).unwrap();
-        assert!(copy.contains("require(OpAuthOutputCount(this.activeInputIndex) == 1);"));
-        assert!(!copy.contains("== this.activeInputIndex);"));
-        framework
-    })
-}
-
 #[test]
 fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands() {
-    for (copy, kit, index_rule) in
-        [("the real account", kit(), true), ("the account without its index rule", kit_of(without_index_rule()), false)]
-    {
-        let (account, controller) = open_account(&kit, 0x91);
-        let theirs = open_controller(&kit, 0x92);
-        let coin = deposit(&kit, account.id, 0x93, 5 * KAS);
-        let (inputs, honest_outputs) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);
-        let (tx, entries) = raw(&inputs, &honest_outputs);
-        assert_accepted(&tx, &entries);
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x91);
+    let theirs = open_controller(&kit, 0x92);
+    let coin = deposit(&kit, account.id, 0x93, 5 * KAS);
+    let (inputs, honest_outputs) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);
+    let (tx, entries) = raw(&inputs, &honest_outputs);
+    assert_accepted(&tx, &entries);
 
-        // Where an extra output may stand so that the real account still
-        // finds its successor at its own index: behind output 0.
-        let first = if index_rule { 1 } else { 0 };
-        for at in first..=honest_outputs.len() {
-            let with = |extra: TransactionOutput| {
-                let mut outputs = honest_outputs.clone();
-                outputs.insert(at, extra);
-                outputs
-            };
-            // A second successor of the account: the same, or one that
-            // names another controller, or another script under the ID.
-            for extra in [
-                honest_outputs[0].clone(),
-                account_output(&kit, &account, &AccountState::naming(theirs.id), RESERVE, 0),
-                TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, account.id))),
-            ] {
-                let (tx, entries) = raw(&inputs, &with(extra));
-                assert!(run(&tx, &entries, 0).is_err(), "{copy}: a second account output at {at}");
-                assert_rejected(&tx, &entries, 0);
-            }
-            // A second successor of the controller.
-            let (tx, entries) = raw(&inputs, &with(controller_output(&kit, &controller, 1)));
-            assert_rejected(&tx, &entries, 1);
-
-            // The first output of a new lineage, bound to the account's
-            // input: no successor, and nobody refuses it. Its ID comes from
-            // the account's outpoint, so it is no ID that exists already.
-            let mut outputs =
-                with(TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, Hash::default()))));
-            derive_new_lineages(&inputs, &mut outputs, &[at]);
-            assert_ne!(outputs[at].covenant.unwrap().covenant_id, account.id);
-            let (tx, entries) = raw(&inputs, &outputs);
-            assert_accepted(&tx, &entries);
+    // An extra output at every place.
+    for at in 0..=honest_outputs.len() {
+        let with = |extra: TransactionOutput| {
+            let mut outputs = honest_outputs.clone();
+            outputs.insert(at, extra);
+            outputs
+        };
+        // A second successor of the account: the same, or one that
+        // names another controller, or another script under the ID.
+        for extra in [
+            honest_outputs[0].clone(),
+            account_output(&kit, &account, &AccountState::naming(theirs.id), RESERVE, 0),
+            TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, account.id))),
+        ] {
+            let (tx, entries) = raw(&inputs, &with(extra));
+            assert!(run(&tx, &entries, 0).is_err(), "a second account output at {at}");
+            assert_rejected(&tx, &entries, 0);
         }
+        // A second successor of the controller.
+        let (tx, entries) = raw(&inputs, &with(controller_output(&kit, &controller, 1)));
+        assert_rejected(&tx, &entries, 1);
+
+        // The first output of a new lineage, bound to the account's
+        // input: no successor, and nobody refuses it. Its ID comes from
+        // the account's outpoint, so it is no ID that exists already.
+        let mut outputs = with(TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, Hash::default()))));
+        derive_new_lineages(&inputs, &mut outputs, &[at]);
+        assert_ne!(outputs[at].covenant.unwrap().covenant_id, account.id);
+        let (tx, entries) = raw(&inputs, &outputs);
+        assert_accepted(&tx, &entries);
     }
 }
 
 #[test]
 fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
-    // The account without its index rule, its controller, a coin and a
-    // reader: an input whose script finds the account's successor through
-    // `OpAuthOutputIdx(0, 0)` and compares its script with the account's.
+    // The account, its controller, a coin and a reader: an input whose
+    // script finds the account's successor through `OpAuthOutputIdx(0, 0)`
+    // and compares its script with the account's.
     // Beside the account's successor stand the controller's, a payment, and
     // two decoys that hold the account's script: one without a binding and
     // one that starts a lineage of its own from the coin. In every order
     // of the five outputs every input passes, and the reader lands on the
-    // real successor. The decoys are never returned.
-    let kit = kit_of(without_index_rule());
+    // real successor, and so does the library. The decoys are never
+    // returned.
+    let kit = kit();
     let (account, controller) = open_account(&kit, 0xa1);
     let coin = deposit(&kit, account.id, 0xa2, 5 * KAS);
     let (mut inputs, honest_outputs) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
@@ -479,6 +446,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
         inputs[reader] = fabricated(0xa3, reads_successor_of(0, successor), None);
         let (tx, entries) = raw(&inputs, &outputs);
         assert_accepted(&tx, &entries);
+        assert_eq!(account.successor(&account.state, &tx, 0).unwrap().coin.outpoint.index as usize, successor);
         // A reader that expects the successor anywhere else is refused.
         for elsewhere in (0..outputs.len()).filter(|&at| at != successor) {
             let mut wrong = inputs.clone();

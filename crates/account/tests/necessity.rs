@@ -29,7 +29,9 @@
 //! Rules that are no `require` and cannot be taken out here: the account
 //! comes back as exactly one output, and that output holds the account's
 //! script. The compiler writes both for `emits next: Account`. See
-//! `the_lineage_stays_one_output_of_the_account_script`.
+//! `the_lineage_stays_one_output_of_the_account_script`. Where that output
+//! stands is no rule: it is the one output bound to the account's input,
+//! at any index.
 
 mod common;
 
@@ -64,12 +66,10 @@ const ADDRESS_SOURCE: &str = "address.ag";
 /// weakened copy. The compiler insists that an entry mentions the value of
 /// what it emits, so the value rule is replaced and not just removed.
 const ID_IS_NOT_ZERO: (&str, &str) = ("require(id != zero);", "");
-const SUCCESSOR_AT_ITS_INDEX: (&str, &str) = ("require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);", "");
 const CONTROLLER_RIGHT_AFTER: (&str, &str) = ("require(OpInputCovenantId(this.activeInputIndex + 1) == controller);", "");
 const NEXT_IS_NOT_ZERO: (&str, &str) = ("require(next_controller != zero);", "");
 const VALUE_IS_KEPT: (&str, &str) = ("require(next.value == self.value);", "unrestricted(next.value);");
-const ACCOUNT_CHECKS: [(&str, &str); 5] =
-    [ID_IS_NOT_ZERO, SUCCESSOR_AT_ITS_INDEX, CONTROLLER_RIGHT_AFTER, NEXT_IS_NOT_ZERO, VALUE_IS_KEPT];
+const ACCOUNT_CHECKS: [(&str, &str); 4] = [ID_IS_NOT_ZERO, CONTROLLER_RIGHT_AFTER, NEXT_IS_NOT_ZERO, VALUE_IS_KEPT];
 
 /// The one `require` of the address.
 const ACCOUNT_IS_SPENT: (&str, &str) = ("require(account_id.co_spent());", "");
@@ -186,54 +186,6 @@ fn the_account_follows_only_the_controller_it_names() {
         let (tx, entries) = raw(
             &[Extra::account(kit, &account, theirs.id.as_bytes()), Extra::address(kit, account.id, coin)],
             &[account_output(kit, &account, &AccountState::naming(theirs.id), RESERVE, 0), taken(5 * KAS - FEE)],
-        );
-        (tx, entries, 0)
-    });
-}
-
-#[test]
-fn the_account_comes_back_at_the_output_of_its_own_index() {
-    let weak = weakened(ACCOUNT_SOURCE, SUCCESSOR_AT_ITS_INDEX);
-
-    // The account is input 0, output 0 is somebody's coin and the
-    // account's successor is further back.
-    admits(weak, |kit| {
-        let (account, controller) = open_account(kit, 0x41);
-        let coin = deposit(kit, account.id, 0x42, 5 * KAS);
-        let (inputs, mut outputs) = honest(kit, &account, &controller, std::slice::from_ref(&coin), &[taken(5 * KAS - FEE)]);
-        outputs.swap(0, 2);
-        let (tx, entries) = raw(&inputs, &outputs);
-        (tx, entries, 0)
-    });
-
-    // What the rule is for cannot be shown with the open type, where
-    // nothing is signed. A type may authenticate "the script of the output
-    // with the account's index" as the account's next state, as the spend
-    // path of a recovery policy does. That is sound only because the
-    // account puts its successor there. Without the rule that output can be
-    // a decoy: a coin outside every covenant that holds the script a signer
-    // approved, while the real successor sits further back and names a
-    // controller of whoever carries the signature. A type that reads only
-    // the script of that output finds what was signed. Here is that layout,
-    // with the account at input 0. The decoy holds the account's present
-    // script, and the account leaves for another controller.
-    // `crates/policy-recovery/tests/necessity.rs` runs it against a
-    // recovery policy.
-    admits(weak, |kit| {
-        let (account, controller) = open_account(kit, 0x43);
-        let theirs = open_controller(kit, 0x44);
-        let decoy = TransactionOutput::new(KAS, account.coin.utxo.script_public_key.clone());
-        let (tx, entries) = raw(
-            &[
-                Extra::account(kit, &account, theirs.id.as_bytes()),
-                Extra::controller(&controller),
-                Extra::ordinary(ordinary_coin(0x45, KAS + FEE)),
-            ],
-            &[
-                decoy,
-                controller_output(kit, &controller, 1),
-                account_output(kit, &account, &AccountState::naming(theirs.id), RESERVE, 0),
-            ],
         );
         (tx, entries, 0)
     });

@@ -12,10 +12,13 @@
 //! | --- | --- | --- |
 //! | `require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));` | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` | A stranger with no key pays the coin at the account's address to themselves and installs a key of their own. |
 //! | `require(next.value == self.value);` | `without_the_value_rule_the_key_can_take_the_controllers_value` | A transaction the key signs that pays part of the controller's own value out. Nobody without the key can build it. |
-//! | `require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);` | `the_index_rule_fixes_one_layout_and_guards_nothing_else` | A transaction the key signs with the controller's successor at another output. Nobody without the key can build it, and nobody gains by it. |
 //!
 //! `every_require_of_the_source_is_in_the_table` counts the `require`s of
 //! the source against this table.
+//!
+//! Where the successor stands is no rule of the script: it is the one
+//! output bound to the controller's input, at any index, and the signature
+//! covers where it stands (`the_successor_stands_where_the_key_signed_it`).
 //!
 //! The value rule cannot simply be cut. The compiler refuses an entry
 //! that says nothing about the value of its successor, so the copy says
@@ -79,14 +82,8 @@ const VALUE: Cut = Cut {
     replacement: "unrestricted(next.value);",
     compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
 };
-const INDEX: Cut = Cut {
-    text: "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);",
-    replacement: "",
-    compiled: "require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);",
-};
-
 /// Every `require` of the source.
-const CUTS: [&Cut; 3] = [&INDEX, &SIGNATURE, &VALUE];
+const CUTS: [&Cut; 2] = [&SIGNATURE, &VALUE];
 
 impl Cut {
     /// Where in `source` the rule stands. It must stand there exactly
@@ -243,7 +240,7 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
 }
 
 // ---------------------------------------------------------------------------
-// The index rule
+// Where the successor stands
 // ---------------------------------------------------------------------------
 
 /// The scene's payment with the controller's successor and the payee in
@@ -262,25 +259,25 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
 }
 
 #[test]
-fn the_index_rule_fixes_one_layout_and_guards_nothing_else() {
-    // Shows: `require(OpAuthOutputIdx(this.activeInputIndex, 0) ==
-    // this.activeInputIndex);` puts the successor at the output with the
-    // index the controller is spent at. Without it the key signs a payment
-    // whose successor stands at output 2, and every input passes. That is
-    // all: the signature covers where every output stands, so somebody
-    // who swaps the two outputs of a payment the owner signed is refused
-    // by the copy as well. The rule is kept so that a transaction of this
-    // controller has one layout, the one kaa-account's guide gives a
-    // sigscheme, at whatever input it stands. The library reads the
-    // successor there.
-    let (tx, entries) = misplaced(&scene(0x53));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
-    let weak = scene_with(weakened(&INDEX), 0x53);
-    let (tx, entries) = misplaced(&weak);
+fn the_successor_stands_where_the_key_signed_it() {
+    // Shows: the script asks nothing about the index of its successor. The
+    // key signs a payment whose successor stands at output 2 and the payee
+    // at output 1, and every input passes. The library builds that order
+    // when the caller asks for it, and finds the successor there. The
+    // signature covers where every output stands, so somebody who swaps
+    // the two outputs of a payment the owner signed is refused.
+    let scene = scene(0x53);
+    let (tx, entries) = misplaced(&scene);
     assert_accepted(&tx, &entries);
-    assert!(weak.payment().successors(&tx).is_err());
+    let mut order: Vec<usize> = (0..tx.outputs.len()).collect();
+    order.swap(AT_CONTROLLER, AT_PAYEE);
+    let plan = scene.payment().output_order(order);
+    let (built, _) = scene.signed(&plan);
+    assert_eq!(built.outputs, tx.outputs);
+    let (_, controller) = plan.successors(&built).unwrap();
+    assert_eq!(controller.coin.outpoint.index as usize, AT_PAYEE);
 
-    let (mut tx, entries) = weak.signed(&weak.payment());
+    let (mut tx, entries) = scene.signed(&scene.payment());
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     tx.finalize();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
