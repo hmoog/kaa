@@ -203,7 +203,7 @@ for px, title, on, foot in [
 f.rect(30, 412, 18, 18, "person", rx=4, sw=1.2)
 f.text(58, 426, "an input of the transaction", 13, fill=MUTED)
 f.rect(300, 412, 18, 18, "closed", dashed=True, rx=4, sw=1.2)
-f.text(328, 426, "not in the transaction: its script is never revealed and costs nothing", 13, fill=MUTED, limit=600)
+f.text(328, 426, "not in the transaction: its script is not revealed and costs nothing", 13, fill=MUTED, limit=600)
 figs.append(f)
 
 
