@@ -86,7 +86,7 @@ impl Level {
 /// the last names a closed policy.
 struct Chained {
     kit: Kit<'static>,
-    placeholder: Closed,
+    closed_policy: Closed,
     first: Level,
     second: Level,
     third: Level,
@@ -96,13 +96,13 @@ struct Chained {
 
 fn chained() -> Chained {
     let kit = kit();
-    let placeholder = open_placeholder(&kit, 0x70);
-    let third = Level::open(&kit, 0x13, placeholder.id);
+    let closed_policy = open_closed(&kit, 0x70);
+    let third = Level::open(&kit, 0x13, closed_policy.id);
     let second = Level::open(&kit, 0x12, third.controller.id);
     let first = Level::open(&kit, 0x11, second.controller.id);
     let account = open_account_naming(&kit, 0x41, first.controller.id);
     let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
-    Chained { kit, placeholder, first, second, third, account, coin }
+    Chained { kit, closed_policy, first, second, third, account, coin }
 }
 
 /// `account` at input 0, coming back as it is.
@@ -167,7 +167,7 @@ fn the_second_level_repairs_the_first() {
     let (paid, entries) = payment(kit, &account, &first, Some(&fresh), &change).build();
     assert_accepted(&paid, &entries);
 
-    // The spend controller that was replaced opens nothing any more.
+    // The spend controller that was replaced opens nothing afterwards.
     let (stale, entries) = payment(kit, &account, &first, Some(&scene.first.spend_controller), &change).build();
     assert_refused_by(&stale, &entries, &[AT_CONTROLLER]);
 }
@@ -313,23 +313,23 @@ fn a_lower_level_is_repaired_without_the_account() {
 }
 
 #[test]
-fn the_last_level_names_the_placeholder_and_nothing_repairs_it() {
+fn the_last_level_names_the_closed_policy_and_nothing_repairs_it() {
     // Shows: the chain ends. The third level's recovery path asks for the
     // closed policy, and the closed policy refuses. Nothing else in the
     // chain opens that path.
     let scene = chained();
     let kit = &scene.kit;
-    assert_eq!(scene.third.controller.state.recovery, scene.placeholder.id);
-    scene.placeholder.check(kit).unwrap();
+    assert_eq!(scene.third.controller.state.recovery, scene.closed_policy.id);
+    scene.closed_policy.check(kit).unwrap();
     let fresh = Fixture::open(kit, 0x61);
-    let next = RecoverableState { spend: fresh.id, recovery: scene.placeholder.id };
+    let next = RecoverableState { spend: fresh.id, recovery: scene.closed_policy.id };
 
     // Beside the closed policy the third level's controller passes, and
     // the closed policy refuses.
     let layout = Layout::paired(vec![
         payer(),
         scene.third.repaired(kit, &next, 1),
-        (Extra::placeholder(kit, &scene.placeholder), placeholder_output(&scene.placeholder, 2)),
+        (Extra::closed(kit, &scene.closed_policy), closed_output(&scene.closed_policy, 2)),
     ]);
     let (tx, entries) = layout.build();
     assert_refused_by(&tx, &entries, &[2]);

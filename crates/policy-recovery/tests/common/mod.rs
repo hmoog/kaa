@@ -81,11 +81,11 @@ pub fn closed_scripts() -> &'static closed::Scripts {
 }
 
 /// The fixture that checks nothing, qualified by its app.
-pub const OPEN: &str = "kaa_open_type::Open";
+pub const OPEN: &str = "kaa_open_fixture::Open";
 const OPEN_CONTRACT: &str = "Open";
 
 /// The fixture, compiled as an app of its own.
-pub fn open_type() -> &'static Artifact {
+pub fn open_fixture() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
         let directory = tempfile::tempdir().unwrap();
@@ -103,7 +103,7 @@ pub fn kit() -> Kit<'static> {
 /// As [`kit`], over another script than the shipped one: a copy with a
 /// rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
-    scripts.kit(framework(), &[&closed_scripts().closed, open_type()]).unwrap()
+    scripts.kit(framework(), &[&closed_scripts().closed, open_fixture()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +219,7 @@ impl Fixture {
     /// As an input. The witness holds nothing: the fixture asks for
     /// nothing.
     pub fn input(&self) -> Extra {
-        let unlock = entry_witness(open_type(), OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[]).unwrap();
+        let unlock = entry_witness(open_fixture(), OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[]).unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 
@@ -261,7 +261,7 @@ pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableStat
 
 /// Fund a closed policy from the pretended transaction `tag` and return
 /// it verified.
-pub fn open_placeholder(kit: &Kit<'_>, tag: u8) -> Closed {
+pub fn open_closed(kit: &Kit<'_>, tag: u8) -> Closed {
     let state = ClosedState {};
     let tx = Closed::genesis(kit, &funding(tag, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     Closed::verify_genesis(&tx, kit, &state).unwrap()
@@ -332,8 +332,8 @@ impl Extra {
     }
 
     /// A closed policy with the only witness its script has.
-    pub fn placeholder(kit: &Kit<'_>, placeholder: &Closed) -> Self {
-        Self { unlock: Closed::unlock(kit, &placeholder.state).unwrap(), coin: placeholder.coin.clone() }
+    pub fn closed(kit: &Kit<'_>, closed_policy: &Closed) -> Self {
+        Self { unlock: Closed::unlock(kit, &closed_policy.state).unwrap(), coin: closed_policy.coin.clone() }
     }
 }
 
@@ -356,8 +356,8 @@ pub fn recoverable_output(kit: &Kit<'_>, controller: &Recoverable, state: &Recov
 
 /// What a successor of a closed policy would be, admitted by input
 /// `input`.
-pub fn placeholder_output(placeholder: &Closed, input: usize) -> TransactionOutput {
-    back(&placeholder.coin, placeholder.coin.utxo.script_public_key.clone(), placeholder.id, input)
+pub fn closed_output(closed_policy: &Closed, input: usize) -> TransactionOutput {
+    back(&closed_policy.coin, closed_policy.coin.utxo.script_public_key.clone(), closed_policy.id, input)
 }
 
 /// Build a transaction from inputs and their witnesses, with no help from

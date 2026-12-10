@@ -224,8 +224,8 @@ fn beside_its_recovery_controller_the_controller_comes_back_holding_two_new_name
     assert_ne!(renewed.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
     renewed.check_named_by(&scene.kit, &scene.account).unwrap();
 
-    // The spend controller that was replaced no longer opens the spend
-    // path, and the new one does. The account and its coin are the outputs
+    // The spend controller that was replaced does not open the spend
+    // path afterwards, and the new one does. The account and its coin are the outputs
     // they were before the recovery.
     let old_recoverer = scene.recoverer.successor(&recovery, AT_NAMED);
     let after = Scene { controller: renewed, recoverer: old_recoverer, ..scene };
@@ -289,7 +289,7 @@ fn a_recovery_that_installs_zero_closes_that_path_like_any_dead_name() {
     // recovery installs it in the spend slot, in the recovery slot or in
     // both. Zero is what an output of no covenant carries for an ID, and
     // no input counts as an input of covenant zero, so from then on a
-    // path that names it takes nothing: not the output it used to name,
+    // path that names it takes nothing: not the output it named before,
     // not another one, and not an ordinary coin, whose covenant ID reads
     // as zero. A name that no output carries does the same.
     //
@@ -425,7 +425,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     let (tx, entries) = layout.build();
     assert_accepted(&tx, &entries);
 
-    // The controller it left no longer speaks for it. The controller's
+    // The controller it left does not speak for it afterwards. The controller's
     // own script passes beside its spend controller. The account refuses:
     // what stands at input 1 is not what it names.
     let controller = scene.controller.successor(&names, &moving, AT_CONTROLLER).unwrap();
@@ -477,7 +477,7 @@ fn a_payment_and_a_recovery_spend_the_same_controller_output() {
 
     // What the recovery leaves is another output with another script. The
     // same payment built against it is refused by the controller: the
-    // spend controller of the payment is no longer named.
+    // spend controller of the payment is not named after the recovery.
     let renewed = scene.controller.successor(&next, &recovery, AT_CONTROLLER).unwrap();
     let after = Scene { controller: renewed, ..scene };
     let (tx, entries) = after.payment(Some(&after.spender)).build();
@@ -533,23 +533,23 @@ fn on_either_path_the_controller_comes_back_as_one_output_of_its_own_script() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path() {
+fn a_policy_that_names_the_closed_policy_for_recovery_cannot_take_its_recovery_path() {
     // Shows: with a closed policy in the recovery slot, the recovery path
     // is closed. Beside the closed policy the controller's own script
     // passes and the closed policy refuses. Without it the controller
     // refuses. The spend path is not affected.
     let kit = kit();
     let (spender, unnamed) = (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x23));
-    let placeholder = open_placeholder(&kit, 0x71);
-    let controller = open_recoverable(&kit, 0x31, spender.id, placeholder.id);
+    let closed_policy = open_closed(&kit, 0x71);
+    let controller = open_recoverable(&kit, 0x31, spender.id, closed_policy.id);
     let account = open_account_naming(&kit, 0x41, controller.id);
     let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
-    let next = RecoverableState { spend: unnamed.id, recovery: placeholder.id };
+    let next = RecoverableState { spend: unnamed.id, recovery: closed_policy.id };
 
     let recovering =
         || vec![payer(), (Extra::recovering(&kit, &controller, &next), recoverable_output(&kit, &controller, &next, AT_CONTROLLER))];
     let mut beside = recovering();
-    beside.push((Extra::placeholder(&kit, &placeholder), placeholder_output(&placeholder, AT_NAMED)));
+    beside.push((Extra::closed(&kit, &closed_policy), closed_output(&closed_policy, AT_NAMED)));
     let (tx, entries) = Layout::paired(beside).build();
     assert_refused_by(&tx, &entries, &[AT_NAMED]);
     let (tx, entries) = Layout::paired(recovering()).build();
@@ -562,7 +562,7 @@ fn a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery
 }
 
 #[test]
-fn a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path() {
+fn a_policy_that_names_the_closed_policy_for_spending_cannot_take_its_spend_path() {
     // Shows: with a closed policy in the spend slot, the spend path is
     // closed. Beside the closed policy the controller's own script passes
     // and the closed policy refuses. Without it the controller refuses.
@@ -570,8 +570,8 @@ fn a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_pa
     // that works.
     let kit = kit();
     let (recoverer, unnamed) = (Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
-    let placeholder = open_placeholder(&kit, 0x71);
-    let controller = open_recoverable(&kit, 0x31, placeholder.id, recoverer.id);
+    let closed_policy = open_closed(&kit, 0x71);
+    let controller = open_recoverable(&kit, 0x31, closed_policy.id, recoverer.id);
     let account = open_account_naming(&kit, 0x41, controller.id);
     let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
     // The scene's spender is never used below: the spend slot holds the
@@ -579,8 +579,8 @@ fn a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_pa
     let scene = Scene { kit, account, controller, spender: unnamed.clone(), recoverer, unnamed, coin };
 
     let mut beside = scene.payment(None);
-    beside.inputs.insert(AT_NAMED, Extra::placeholder(&scene.kit, &placeholder));
-    beside.outputs.insert(AT_NAMED, placeholder_output(&placeholder, AT_NAMED));
+    beside.inputs.insert(AT_NAMED, Extra::closed(&scene.kit, &closed_policy));
+    beside.outputs.insert(AT_NAMED, closed_output(&closed_policy, AT_NAMED));
     let (tx, entries) = beside.build();
     assert_refused_by(&tx, &entries, &[AT_NAMED]);
     let (tx, entries) = scene.payment(None).build();

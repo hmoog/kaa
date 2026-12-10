@@ -1,65 +1,12 @@
 # kaa-policy-closed
 
-A policy for [kaa-account](../account/README.md) that names nothing and
+The closed policy is an example
+[policy](../../README.md#two-kinds-of-controller) that names nothing and
 refuses every transaction. Its output never moves, so whatever names it
-is closed for good.
+is closed for good. In the root README it ends the
+[tree of controllers](../../README.md#policies-compose).
 
-> **Status: experimental research code.** It is not production
-> infrastructure and it is not audited. Do not use it with real funds
-> and do not deploy it to mainnet. Every result here is an execution in
-> Rusty Kaspa's script engine, run locally with covenant rules on. That
-> is not acceptance by a node. Nothing has been submitted to a node or
-> to any network. No security claim is made beyond what the tests show,
-> and no claim of post-quantum security is made.
-
-In kaa-account an **account** is a small output that names one other
-output, its **controller**, by covenant ID and is spent only beside it.
-A **policy** is a controller that names other controllers and checks no
-signature: it asks for the output it names among the inputs
-([kaa-account's guide for type authors](../account/docs/types.md#controllers-sigschemes-and-policies)).
-The **closed policy** of this package is a policy that names nothing.
-Its one entry refuses every witness, so an output of it is never spent.
-
-That makes it a building block for closing things for good. It closes
-whatever names it:
-
-- **A slot of a policy.** A path of a policy that names a closed policy
-  asks for an output that is never spent, so it never opens. The
-  [recovery policy](../policy-recovery/README.md) names one to close a
-  slot, and the last level of a chain of recoveries names one for
-  recovery. Its tests show both
-  (`a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path`,
-  `a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path`
-  and `the_last_level_names_the_placeholder_and_nothing_repairs_it` in
-  kaa-policy-recovery). A recovery policy whose two slots both name
-  closed policies never moves again, and neither does the account that
-  names it. That follows from those tests and the rule of the account,
-  and no test runs both slots closed.
-- **An account.** An account that names a closed policy as its
-  controller is spent only beside it, at the input right after the
-  account, and the closed policy refuses there. So the account never
-  moves again, and what it holds stays where it is: the coins at its
-  address and its tokens. That is a burn
-  (`an_account_that_names_the_closed_policy_never_moves_again` in
-  [`tests/refusals.rs`](tests/refusals.rs)).
-
-| Script | Size | Holds | Rule |
-| --- | ---: | --- | --- |
-| [`policy.ag`](contracts/policy.ag) | 30 bytes | nothing | The **closed policy**. It refuses every transaction. |
-
-The script never reaches the chain. A closed policy's output holds a
-pay-to-script-hash script, and the script bytes would stand only in the
-witness of a transaction that spends the output. No such transaction
-passes, so the size above is no cost on chain. What a closed policy
-costs on chain is its output and the value locked in it.
-
-## The script
-
-Source: [`contracts/policy.ag`](contracts/policy.ag), 30 bytes compiled
-(`the_script_size_is_the_recorded_one` in
-[`tests/generated.rs`](tests/generated.rs)). The Silverscript the
-compiler makes of it is checked in as
-[`contracts/generated/Policy.sil`](contracts/generated/Policy.sil).
+## How it works
 
 ```
 entry never() emits next: Policy {
@@ -69,121 +16,94 @@ entry never() emits next: Policy {
 }
 ```
 
-The first line of its one entry, `never()`, is `require(false)`, which
-fails for every witness. So no witness spends an output of this script.
-That is an argument from the source. A test can show refused
-transactions, not that every transaction is refused. The two lines after
-it are what Argent asks of an entry that emits a successor: a word on
-the successor's value, here that it is left free, which writes no rule,
-and the successor itself.
+`require(false)` fails for every witness, so no transaction spends an
+output of this script. The two lines after it are what Argent asks of
+an entry that emits a successor: a word on the successor's value, here
+that it is left free, which writes no rule, and the successor itself.
+That every transaction is refused is an argument from the source. The
+tests show refused transactions.
 
-The closed policy holds no state. So every closed policy is the same
-script, and one is told from another by its covenant ID alone
-(`the_closed_policy_is_one_output_and_refuses_to_be_spent`). Its state
-is stored as an empty object
-(`a_closed_policy_is_stored_and_read_back_as_it_was`).
+The state is empty. Every closed policy is the same script, 30 bytes,
+told apart from another by its covenant ID alone. The script never
+reaches the chain: an output of it is an ordinary P2SH output, and the
+script would stand only in the witness of a spend, which never passes.
+What a closed policy costs is its output and the value locked in it,
+which stays there for good.
 
-`the_closed_policy_is_one_output_and_refuses_to_be_spent` in
-[`tests/refusals.rs`](tests/refusals.rs) shows two refusals. In the
-first the closed policy comes back as it was and every rule the
-compiler writes for a successor is met. In the second it leaves alone
-to an ordinary output. The closed policy's own script refuses both.
+## What it is for
 
-[`contracts/`](contracts/README.md) goes through the script line by
-line.
+A path that asks for a closed policy asks for an output that is never
+spent. So:
 
-## Opening, and what a closed path means
+- **A slot of a policy is closed.** A path of the
+  [recovery policy](../policy-recovery/README.md) that names a closed
+  policy never opens, and the other path works as usual. The last
+  level of a chain of recovery names one for recovery, and nothing
+  repairs that level.
+- **A recovery policy with a closed policy in both slots never moves
+  again**, and neither does the account that names it.
+- **An account that names a closed policy is frozen.** The account is
+  spent only beside its controller, right after it, and the closed
+  policy refuses there. The account never moves again, and what it holds
+  stays where it is: its coins and its tokens. That is a burn.
 
-A closed policy is opened by one funding transaction that creates
-exactly one output: its script holding its state, bound to a new
-covenant ID. `Closed::genesis` builds that transaction, and
-`Closed::verify_genesis` checks an opening: the transaction binds
-exactly one output, that output holds the closed policy's script with
-the stated state, and its covenant ID is the one derived for a lineage
-that starts with it alone. The opening of another script is no opening
-of a closed policy
-(`the_closed_policy_is_one_output_and_refuses_to_be_spent`).
+A name that no output carries closes a path too. A closed policy is a
+live output whose opening can be checked, so "this path is closed" can
+be verified: the opening of the output named for it passes
+`Closed::verify_genesis`.
 
-A name that no output carries closes a path as well. Zero is such a
-name in a script that asks for its names at any input, as the recovery
-policy does (`a_path_that_names_zero_opens_for_nothing` in
-kaa-policy-recovery). The libraries refuse zero as a name all the same:
-kaa-account's `Account::next` makes no account that names zero
-(`the_key_points_the_account_at_another_controller` in
-kaa-sigscheme-ots), and kaa-policy-recovery's `RecoverableState::check`
-no recovery policy that names zero
-(`a_path_that_names_zero_opens_for_nothing`). A closed policy is a live
-output whose opening can be verified: "this path is closed" means that
-the opening of the output named for it passed `Closed::verify_genesis`.
+## Using it
 
-Nothing on chain checks what a named covenant ID is the ID of. So
-nothing tells an account or a policy that names a closed policy from
-one that names any other output. The libraries name controllers by
-covenant ID (`AccountState::naming`, `Account::next`,
-`Spend::next_controller` of kaa-account), and they cannot tell that an
-ID belongs to a closed policy either. Whoever writes the name of a
-closed policy into an account closes the account for good.
+| Item | What it is |
+| --- | --- |
+| `Scripts` | The compiled script. `Scripts::kit` makes a kaa-account `Kit` that also holds the apps of whatever names a closed policy. |
+| `ClosedState` | The empty state. |
+| `Closed` | The live output of a closed policy, a kaa-account `Controller`. `Closed::genesis` builds its opening, `Closed::verify_genesis` checks one: one output, holding this script, under the covenant ID derived for a lineage that starts with it alone. |
+| `Closed::unlock` | The only witness the script has, which it refuses. It exists so that tests can show the refusal. |
 
-What a closed policy holds stays in it for good. In the tests that is
-2 KAS for each.
+Open a closed policy, verify the opening, and write its covenant ID
+where a slot or an account is to be closed. The crate hands out no
+`Policy`: no transaction that spends a closed policy passes, so there is
+nothing to sign.
 
-## What the tests establish, and what they do not
+**The library cannot tell a closed policy from any other controller.**
+[kaa-account](../account/README.md) names controllers by covenant ID
+(`AccountState::naming`, `Account::next`, `Spend::next_controller`), and
+nothing on chain or in a library checks what a covenant ID is the ID of.
+Whoever writes a closed policy's ID into an account freezes the account
+for good, and no library refuses it.
 
-6 tests in two files. Every transaction in them runs in Rusty Kaspa's
-script engine with covenant rules on.
-[`tests/README.md`](tests/README.md) describes the files and how a
-refusal is checked.
+## What the tests show
 
-| File | Tests | What it establishes |
-| --- | ---: | --- |
-| [`refusals.rs`](tests/refusals.rs) | 3 | The opening of a closed policy, its refusal of the only witness it has, an account that names it, which never moves again, and how a closed policy is stored. |
-| [`generated.rs`](tests/generated.rs) | 3 | The checked-in Silverscript is current, the app holds one actor with one entry, and the script has the recorded size. |
+Every transaction runs in Rusty Kaspa's script engine with covenant
+rules on. That is local execution, not acceptance by a node.
 
-What they do not establish:
+| Property | Test |
+| --- | --- |
+| A closed policy is opened as one output, and the opening of another script is no opening of one. Two closed policies are one script under two covenant IDs. The script refuses its only witness, with its successor in place and without. | `the_closed_policy_is_one_output_and_refuses_to_be_spent` |
+| An account that names a closed policy is refused beside it, for a payment of its coin and for a move to another controller, and refuses without it. | `an_account_that_names_the_closed_policy_never_moves_again` |
+| The state is stored as an empty object, and a state with a field is refused. | `a_closed_policy_is_stored_and_read_back_as_it_was` |
+| The checked-in Silverscript is current. The app holds one actor with one entry, which takes no argument and refuses with `require(false)`, the state holds no field, and the source names no other output. The script is 30 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one` |
+| A recovery policy that names a closed policy has that path closed, and nothing repairs the last level of a chain (in kaa-policy-recovery). | `a_policy_that_names_the_closed_policy_for_recovery_cannot_take_its_recovery_path`, `a_policy_that_names_the_closed_policy_for_spending_cannot_take_its_spend_path`, `the_last_level_names_the_closed_policy_and_nothing_repairs_it` |
 
-- **Acceptance by a node.** No node, no mempool and no relay is
-  exercised. Every input runs with no limit on script units, and no
-  mass is computed.
-- **That no transaction spends a closed policy.** The tests are
-  concrete transactions. That every transaction is refused is the
-  argument from the source above.
-- **Tokens.** No test here holds a token. That an account which names a
-  closed policy keeps its tokens follows from what a token of an
-  account asks for: the account among the inputs, or a coin at its
-  address, which asks for the account in turn
-  ([kaa-account's `docs/tokens.md`](../account/docs/tokens.md)).
+Not shown by a test: that no transaction spends a closed policy, which
+is the argument from the source; a recovery policy with both slots
+closed, which follows from the two tests of a closed slot and the
+account's rule; and tokens of a frozen account, which follows from a
+token moving only beside its owner.
 
-## Try it
+## Layout
 
-This package is one of six in the kaa workspace. The
-[root README](../../README.md) says how to get the upstream submodules
-and lists the pinned versions. The contract is written in
-[Argent](https://github.com/argent-lang/argent), and the tests compile
-it through this crate when they run.
-
-From this folder:
+| Path | What it is |
+| --- | --- |
+| `contracts/policy.ag` | The script. |
+| `contracts/generated/Policy.sil` | The Silverscript the pinned Argent compiler writes for it, checked in. |
+| `src/lib.rs` | The library. |
+| `tests/refusals.rs` | The opening, the refusals, a frozen account and the stored state. |
+| `tests/generated.rs` | The checked-in Silverscript, the entry and the script size. |
+| `tests/common/` | Shared helpers that build transactions by hand. |
 
 ```sh
-cargo test                                           # everything, 6 tests
-cargo test --test generated -- --nocapture           # prints the script size
-KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/generated/
+cargo test -p kaa-policy-closed
+KAA_UPDATE_GENERATED=1 cargo test -p kaa-policy-closed --test generated   # rewrites contracts/generated/
 ```
-
-The first build takes several minutes: it compiles Rusty Kaspa's script
-engine. Every key and coin in the tests is a public test value, and
-nothing is submitted anywhere.
-
-## Package layout
-
-| Folder | What is in it |
-| --- | --- |
-| [`contracts/`](contracts/README.md) | The script, `policy.ag`, and its generated Silverscript. |
-| [`src/`](src/README.md) | The Rust crate: the script, its output, its opening, the check of an opening, and the one witness its script has. |
-| [`tests/`](tests/README.md) | The refusals, an account that names a closed policy, and the generated file. |
-
-## Related packages
-
-| Package | What it is |
-| --- | --- |
-| [`kaa-account`](../account/README.md) | The framework: the account and the address. Its [guide for type authors](../account/docs/types.md) says what a controller owes and what sigschemes and policies are. |
-| [`kaa-policy-recovery`](../policy-recovery/README.md) | The recovery policy: a policy that names a spend controller and a recovery controller. A slot of it that names a closed policy is closed. It takes this crate as a dev-dependency for its tests and its example. This crate does not depend on it. |

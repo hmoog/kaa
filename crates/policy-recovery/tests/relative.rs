@@ -1,31 +1,36 @@
-//! The rejected design: an account that asks for its controller anywhere.
+//! Why the spend path holds the input right before the recovery policy.
 //!
-//! Before the shipped design, the account was spent only as input 0, put
-//! its successor at output 0 and asked for its controller at input 1. The
-//! first design that dropped those places let the account stand at any
-//! input, put its successor at the output of its own index, and asked for
-//! its controller anywhere among the inputs (`cov_id(controller).co_spent()`).
-//! This file compiles a copy of the account in that design and runs
-//! transactions against it, beside a copy of the recovery policy whose
-//! spend path still requires that output 0 holds the script input 0 held,
-//! as it did then. In that design each successor stood at the output of
-//! its input's index. The copies, like the shipped scripts, ask nothing
-//! about where a successor stands, and the tests put each one there. The
-//! one-time-signature sigscheme and the address are the shipped scripts.
+//! Two rules keep the account beside its recovery policy: the account asks
+//! for the controller it names at the input right after it, and the spend
+//! path of the recovery policy requires that the input right before it
+//! comes back with the script it had (the pin). This file compiles copies
+//! with other rules in their place and runs the attack each one lets
+//! through:
 //!
-//! The finding that rejected the design: the rule about input 0 keeps the
-//! account naming the recovery policy only while the account stands at
-//! input 0. Whoever holds the key chain named for spending puts something
-//! else at input 0 and moves the account to a controller of their choosing.
-//! The recovery controller has no say over the account from then on. Taking
-//! the index of the account from the witness of the spend path does not
-//! close it: the key that spends chooses the witness. The shipped account
-//! asks for its controller at the input right after it, and the shipped
-//! spend path holds the input right before it, so the same moves are
-//! refused. The test below that runs them against the shipped scripts shows
-//! which input refuses each. Both changes are needed: the shipped account
-//! beside the old spend path is moved by the same key, behind a coin at
-//! input 0.
+//! - an account that asks for its controller anywhere among the inputs
+//!   (`cov_id(controller).co_spent()`), without the rule against naming
+//!   zero;
+//! - a recovery policy whose spend path pins input 0 instead: output 0
+//!   holds the script input 0 held;
+//! - a recovery policy whose spend path pins the input whose index its
+//!   witness gives.
+//!
+//! The copies, like the shipped scripts, ask nothing about where a
+//! successor stands, and the tests put each one at the output of its
+//! input's index. The one-time-signature sigscheme and the address are the
+//! shipped scripts.
+//!
+//! What the copies let through: a pin at input 0 keeps the account naming
+//! the recovery policy only while the account stands at input 0. Whoever
+//! holds the key chain named for spending puts something else at input 0
+//! and moves the account to a controller of their choosing, and the
+//! recovery controller has no say over the account from then on. A pin at
+//! an index the witness gives does not help: the key that spends writes
+//! the witness. The shipped scripts refuse every one of these moves, and
+//! both shipped rules are needed: the shipped account beside a pin at
+//! input 0 is moved by the same key, behind a coin at input 0. The last
+//! three tests show what an account that asks anywhere lets through by
+//! itself.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant
 //! rules on. It is not acceptance by a node. Every key is a public test
@@ -51,9 +56,9 @@ use keys::{Chain, Keys};
 // The copies
 // ---------------------------------------------------------------------------
 
-/// The account in the rejected design: it asks for its controller
-/// anywhere among the inputs, and lets its controller make it name zero.
-/// `id != zero` and the value rule are the shipped ones.
+/// The account that asks for its controller anywhere among the inputs,
+/// and lets its controller make it name zero. `id != zero` and the value
+/// rule are the shipped ones.
 const ACCOUNT_EDITS: [(&str, &str); 2] = [
     ("require(OpInputCovenantId(this.activeInputIndex + 1) == controller);", "require(cov_id(controller).co_spent());"),
     ("        require(next_controller != zero);\n", ""),
@@ -65,12 +70,12 @@ const SHIPPED_PIN: &str = "if (this.activeInputIndex > 0) {
             require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
         }";
 
-/// The recovery policy as it was before: its spend path holds input 0.
+/// The recovery policy with a pin at input 0: its spend path holds input
+/// 0 instead of the input right before it.
 const PINNED_AT_ZERO: [(&str, &str); 1] = [(SHIPPED_PIN, "require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);")];
 
 /// The recovery policy with the index of its account in the witness of
-/// its spend path, and the rule held there. Only for the test that asks
-/// whether this closes the finding.
+/// its spend path, and the pin held there.
 const INDEXED: [(&str, &str); 2] = [
     ("entry spend() emits next: Policy {", "entry spend(int account_input) emits next: Policy {"),
     (SHIPPED_PIN, "require(tx.outputs[account_input].scriptPubKey == tx.inputs[account_input].scriptPubKey);"),
@@ -105,8 +110,7 @@ fn copies() -> &'static Copies {
         };
         let pinned_at_zero = recoverable("pinned", &PINNED_AT_ZERO);
         let indexed = recoverable("indexed", &INDEXED);
-        // The copies hold the rules of the rejected design, as the
-        // compiler writes them.
+        // The copies hold the rules above, as the compiler writes them.
         let sil = |path: &str| std::fs::read_to_string(directory.path().join(path)).unwrap();
         let account = sil("framework/build/account/sil/Account.sil");
         for line in [
@@ -137,7 +141,9 @@ struct Kits {
     indexed: bool,
 }
 
-fn rejected_kits() -> Kits {
+/// The account that asks anywhere and the recovery policy with a pin at
+/// input 0.
+fn variant_kits() -> Kits {
     kits_with(&copies().pinned_at_zero, false)
 }
 
@@ -145,7 +151,7 @@ fn kits_with(recoverable: &'static Scripts, indexed: bool) -> Kits {
     let copies = copies();
     let ots = keys::ots_scripts();
     Kits {
-        rec: recoverable.kit(&copies.framework, &[ots.apps(), vec![open_type()]].concat()).unwrap(),
+        rec: recoverable.kit(&copies.framework, &[ots.apps(), vec![open_fixture()]].concat()).unwrap(),
         ots: ots.kit(&copies.framework, &recoverable.apps()).unwrap(),
         indexed,
     }
@@ -270,11 +276,11 @@ fn account_after(account: &Account, next: Hash, tx: &Transaction, index: usize) 
 }
 
 // ---------------------------------------------------------------------------
-// The finding: the spend path of a recovery policy
+// The pin of the spend path
 // ---------------------------------------------------------------------------
 
 /// An account behind a recovery policy that names one key chain for
-/// spending and another for recovery, all in the rejected design. The
+/// spending and another for recovery, all of the copies in `kits`. The
 /// account holds one coin of 10 KAS.
 struct Behind {
     kits: Kits,
@@ -314,8 +320,10 @@ impl Behind {
 }
 
 #[test]
-fn in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller() {
-    let scene = behind(rejected_kits(), 0x10);
+fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_its_recovery_controller() {
+    // The account that asks anywhere, behind the recovery policy with a
+    // pin at input 0.
+    let scene = behind(variant_kits(), 0x10);
     let kits = &scene.kits;
     let theirs = Signer::open(kits, 0x20);
 
@@ -409,10 +417,10 @@ fn in_the_rejected_design_the_key_chain_that_spends_moves_an_account_away_from_i
     theirs.sign(&mut tx, &entries, 1, 0);
     assert_accepted(&tx, &entries);
 
-    // The key chain named for recovery has no say over it any more. It
+    // The key chain named for recovery has no say over it afterwards. It
     // signs a repair that would move the account back: the recovery
     // policy on its recovery path passes beside it, and the account,
-    // which no longer names that controller, refuses.
+    // which names another controller now, refuses.
     let back_home = Signer::open(kits, 0x21);
     let next = kaa_policy_recovery::RecoverableState { spend: back_home.id(), ..scene.controller.state };
     let (mut tx, entries) = Layout::paired(vec![
@@ -480,8 +488,8 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
 #[test]
 fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behind_a_coin() {
     // The shipped account, which asks for its controller right after it,
-    // beside the recovery policy as it was before, whose spend path
-    // holds input 0. The account stands at input 1 behind a coin of whoever
+    // beside the copy of the recovery policy whose spend path holds input
+    // 0. The account stands at input 1 behind a coin of whoever
     // pays the fee, with the recovery policy right after it. The key
     // chain that spends signs a move to a controller of its choosing. Every
     // input passes. So the shipped account needs the shipped spend path,
@@ -489,7 +497,7 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
     let ots = keys::ots_scripts();
     let pinned = &copies().pinned_at_zero;
     let kits = Kits {
-        rec: pinned.kit(framework(), &[ots.apps(), vec![open_type()]].concat()).unwrap(),
+        rec: pinned.kit(framework(), &[ots.apps(), vec![open_fixture()]].concat()).unwrap(),
         ots: ots.kit(framework(), &pinned.apps()).unwrap(),
         indexed: false,
     };
@@ -571,12 +579,12 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
 }
 
 // ---------------------------------------------------------------------------
-// What the rejected design also changed
+// What an account that asks anywhere lets through
 // ---------------------------------------------------------------------------
 
 #[test]
-fn in_the_rejected_design_one_signature_moves_two_accounts_that_name_the_same_controller() {
-    let kits = rejected_kits();
+fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_the_same_controller() {
+    let kits = variant_kits();
     let keys = Signer::open(&kits, 0x90);
     let first = open_account_naming(&kits.rec, 0x90, keys.id());
     let second = open_account_naming(&kits.rec, 0x91, keys.id());
@@ -612,8 +620,8 @@ fn in_the_rejected_design_one_signature_moves_two_accounts_that_name_the_same_co
 }
 
 #[test]
-fn an_account_that_names_its_own_id_is_open_to_anybody_in_the_rejected_design() {
-    let kits = rejected_kits();
+fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_anybody() {
+    let kits = variant_kits();
     let keys = Signer::open(&kits, 0xa0);
     let account = open_account_naming(&kits.rec, 0xa0, keys.id());
     let coin = deposit(&kits.rec, account.id, 0xa0, 10 * KAS);
@@ -636,8 +644,8 @@ fn an_account_that_names_its_own_id_is_open_to_anybody_in_the_rejected_design() 
 }
 
 #[test]
-fn an_account_that_comes_to_name_zero_is_frozen_in_the_rejected_design() {
-    let kits = rejected_kits();
+fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen() {
+    let kits = variant_kits();
     let keys = Signer::open(&kits, 0xb0);
     let account = open_account_naming(&kits.rec, 0xb0, keys.id());
     let coin = deposit(&kits.rec, account.id, 0xb0, 10 * KAS);

@@ -1,28 +1,25 @@
 // The closed policy: a policy that names nothing and refuses every
 // transaction, so whatever names it is closed for good.
 //
-// The recovery policy of kaa-policy-recovery takes a path only beside
-// the output it names for it. A controller that names an output of
-// this script for its recovery path has that path closed: nothing
-// replaces its spend controller, and nothing moves the account. It is
-// also the end of a chain of recoveries: the last level names it. An
-// account that names it as its controller never moves again.
+// A recovery policy of kaa-policy-recovery takes a path only beside the
+// output it names for it. A recovery policy that names an output of this
+// script for one of its paths has that path closed for good, and the last
+// level of a chain of recovery names one for recovery. An account that
+// names it as its controller never moves again.
 //
-// The entry refuses with `require(false)`, which fails for every
-// witness. That is an argument from this source: a test can show
-// refused transactions, not that every transaction is refused. The two
-// lines after it are what Argent asks of an entry that emits a
-// successor: a word on the successor's value, here that it is left
-// free, which writes no rule, and the successor itself.
+// The entry refuses with `require(false)`, which fails for every witness.
+// That is an argument from this source: a test can show refused
+// transactions, not that every transaction is refused. The two lines
+// after it are what Argent asks of an entry that emits a successor: a
+// word on the successor's value, here that it is left free, which writes
+// no rule, and the successor itself.
 //
 // The state is empty, so every closed policy is the same script, told
-// from another by its covenant ID alone. The script never reaches the
-// chain: an output of it holds a pay-to-script-hash script, and the
-// script itself would stand only in the witness of a spend, which never
-// passes. What a closed policy costs on chain is its output and the
-// value locked in it.
-//
-// What this output holds stays there for good.
+// apart by its covenant ID alone. The script never reaches the chain: an
+// output of it holds a pay-to-script-hash script, and the script itself
+// would stand only in the witness of a spend, which never passes. What a
+// closed policy costs on chain is its output and the value locked in it,
+// which stays there for good.
 
 state PolicyState {}
 

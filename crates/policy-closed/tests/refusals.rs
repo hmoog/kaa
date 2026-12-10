@@ -84,8 +84,8 @@ fn an_account_that_names_the_closed_policy_never_moves_again() {
 fn a_closed_policy_is_stored_and_read_back_as_it_was() {
     // Shows: the empty state goes through serde like any other. A closed
     // policy is stored and read back as it was, its state is stored as an
-    // empty object, and a state with a field, such as the tag an earlier
-    // version of the closed policy held, is refused.
+    // empty object, and a state with a field, such as a 32-byte tag, is
+    // refused.
     let (_, closed) = open_closed(&kit(), 0x71);
     let stored = serde_json::to_string(&closed).unwrap();
     assert_eq!(serde_json::from_str::<Closed>(&stored).unwrap(), closed);

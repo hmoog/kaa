@@ -247,8 +247,8 @@ fn chained(tag: u8) -> Chained {
         let controller = keys::recoverable(&kits, tag, keys.id(), below);
         Level { keys, controller }
     };
-    let placeholder = open_placeholder(&kits.rec, tag);
-    let third = level(tag + 0x20, placeholder.id);
+    let closed_policy = open_closed(&kits.rec, tag);
+    let third = level(tag + 0x20, closed_policy.id);
     let second = level(tag + 0x10, third.controller.id);
     let first = level(tag, second.controller.id);
     let account = open_account_naming(&kits.rec, tag, first.controller.id);

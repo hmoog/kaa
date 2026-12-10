@@ -1,5 +1,5 @@
 //! A walkthrough of an account behind a chain of recovery policies, with
-//! a real signature scheme at every level.
+//! a key chain of the one-time-signature sigscheme at every level.
 //!
 //! The scheme is kaa-sigscheme-ots: a controller that holds a chain of
 //! one-time keys and is spent by a signature over the whole transaction.
@@ -48,7 +48,7 @@ const KAS: u64 = 100_000_000;
 const RESERVE: u64 = 20 * KAS;
 /// What the closed policy holds. No transaction recreates it, so nothing
 /// asks for more. It never moves, so this is gone for good.
-const PLACEHOLDER_SOMPI: u64 = KAS;
+const CLOSED_SOMPI: u64 = KAS;
 const FEE: u64 = 5_000_000;
 
 /// The x-only public key of the secp256k1 generator. Anyone can sign for
@@ -228,9 +228,9 @@ fn main() -> Result<()> {
     for (name, bytes) in framework.script_bytes() {
         println!("   {name}: {bytes} bytes (kaa-account)");
     }
-    println!("   Recoverable: {} bytes (this package)", scripts.script_bytes()?);
-    println!("   Closed: {} bytes (kaa-policy-closed, the closed policy)", closing.script_bytes()?);
-    println!("   Ots: {} bytes (kaa-sigscheme-ots, a sigscheme: it names nobody)", signing.script_bytes()?);
+    println!("   Recovery policy: {} bytes (kaa-policy-recovery)", scripts.script_bytes()?);
+    println!("   Closed policy: {} bytes (kaa-policy-closed)", closing.script_bytes()?);
+    println!("   One-time-signature sigscheme: {} bytes (kaa-sigscheme-ots)", signing.script_bytes()?);
     println!("   None of the three libraries depends on another. This example is where they meet.");
 
     step(2, "An account that names a key chain directly");
@@ -252,11 +252,10 @@ fn main() -> Result<()> {
 
     step(3, "Open three levels of recovery");
     let state = ClosedState {};
-    let opening =
-        Closed::genesis(&kits.rec, &funding(0x31, PLACEHOLDER_SOMPI + FEE), ordinary_unlock(), &state, PLACEHOLDER_SOMPI, &[])?;
-    let placeholder = Closed::verify_genesis(&opening, &kits.rec, &state)?;
+    let opening = Closed::genesis(&kits.rec, &funding(0x31, CLOSED_SOMPI + FEE), ordinary_unlock(), &state, CLOSED_SOMPI, &[])?;
+    let closed_policy = Closed::verify_genesis(&opening, &kits.rec, &state)?;
     let (mut second, mut third) = (Keys::open(&kits, work, 0x22)?, Keys::open(&kits, work, 0x33)?);
-    let level3 = open_recoverable(&kits, 0x53, third.id(), placeholder.id)?;
+    let level3 = open_recoverable(&kits, 0x53, third.id(), closed_policy.id)?;
     let level2 = open_recoverable(&kits, 0x52, second.id(), level3.id)?;
     let level1 = open_recoverable(&kits, 0x51, first.id(), level2.id)?;
     for (number, level, keys, below) in [
@@ -270,7 +269,7 @@ fn main() -> Result<()> {
             short(&keys.id().as_bytes())
         );
     }
-    println!("   A level holds no key. It is spent only beside one of the two it names.");
+    println!("   A level holds no key. It is spent only beside one of the two controllers it names.");
     println!("   Level 1 names the key chain the account already has. Nothing of the account has moved yet.");
 
     step(4, "Key chain 1 signs the account over to level 1");
@@ -355,12 +354,12 @@ fn main() -> Result<()> {
     // Built by hand: an ordinary coin pays the fee at input 0, level 3
     // takes its recovery path at input 1, and the closed policy it names
     // stands at input 2 with the only witness its script has.
-    let next = RecoverableState { spend: fresh.id(), recovery: placeholder.id };
+    let next = RecoverableState { spend: fresh.id(), recovery: closed_policy.id };
     let payer = funding(0xb2, KAS);
     let inputs = [
         (&payer, vec![]),
         (&level3.coin, Recoverable::unlock_recovery(&kits.rec, &level3.state, &next)?),
-        (&placeholder.coin, Closed::unlock(&kits.rec, &placeholder.state)?),
+        (&closed_policy.coin, Closed::unlock(&kits.rec, &closed_policy.state)?),
     ];
     let outputs = vec![
         TransactionOutput::new(payer.utxo.amount - FEE, ordinary_script()),
@@ -370,9 +369,9 @@ fn main() -> Result<()> {
             Some(CovenantBinding::new(1, level3.id)),
         ),
         TransactionOutput::with_covenant(
-            placeholder.coin.utxo.amount,
-            placeholder.coin.utxo.script_public_key.clone(),
-            Some(CovenantBinding::new(2, placeholder.id)),
+            closed_policy.coin.utxo.amount,
+            closed_policy.coin.utxo.script_public_key.clone(),
+            Some(CovenantBinding::new(2, closed_policy.id)),
         ),
     ];
     let entries: Vec<UtxoEntry> = inputs.iter().map(|(coin, _)| coin.utxo.clone()).collect();
@@ -391,6 +390,6 @@ fn main() -> Result<()> {
     println!("   The closed policy is refused by the script engine: {refusal}");
     println!("   One refused input makes the transaction invalid. If key chain 3 is lost, level 3 stays as it is.");
 
-    println!("\nShown here by local execution only. See docs/security.md for what is and is not established.");
+    println!("\nLocal execution in the script engine only. See docs/security.md for what is and is not established.");
     Ok(())
 }

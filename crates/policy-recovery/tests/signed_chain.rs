@@ -65,8 +65,8 @@ struct Chained {
 
 fn chained(tag: u8) -> Chained {
     let kits = kits();
-    let placeholder = open_placeholder(&kits.rec, tag);
-    let third = Level::open(&kits, tag + 0x20, placeholder.id);
+    let closed_policy = open_closed(&kits.rec, tag);
+    let third = Level::open(&kits, tag + 0x20, closed_policy.id);
     let second = Level::open(&kits, tag + 0x10, third.controller.id);
     let first = Level::open(&kits, tag, second.controller.id);
     let account = open_account_naming(&kits.rec, tag, first.controller.id);
@@ -90,7 +90,7 @@ impl Chained {
 }
 
 #[test]
-fn a_recovery_controller_that_is_itself_a_controller_repairs_the_level_above() {
+fn a_recovery_controller_that_is_itself_a_recovery_policy_repairs_the_level_above() {
     // The first level's chain has stopped. The second level speaks: the
     // second level's controller takes its spend path at input 0 and comes
     // back unchanged, the account stands at input 1, the first level's

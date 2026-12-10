@@ -12,7 +12,7 @@
 //! | --- | --- | --- | --- |
 //! | `require(spend.co_spent());` | `spend` | `without_the_spend_rule_the_spend_path_asks_for_nobody` | A payment with nothing beside the controller: no spend controller has seen it. |
 //! | `require(recovery.co_spent());` | `recover` | `without_the_recovery_rule_anybody_replaces_both_names` | A recovery with nothing beside the controller. A stranger installs two names of their own and then pays. |
-//! | `require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);` | `spend` | `without_the_pin_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say any more. The copy keeps the `if (this.activeInputIndex > 0)` around the rule, with nothing in it. |
+//! | `require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);` | `spend` | `without_the_pin_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say over it afterwards. The copy keeps the `if (this.activeInputIndex > 0)` around the rule, with nothing in it. |
 //! | `require(next.value == self.value);` | `spend` | `without_the_value_rules_the_controllers_value_leaves_on_either_path` | A spend that pays part of the controller's value to whoever builds it. |
 //! | `require(next.value == self.value);` | `recover` | the same test | A recovery that does the same. |
 //!
@@ -337,7 +337,7 @@ enum Fifth {
     /// A coin of whoever pays the fee, whose change comes back to its own
     /// script. It belongs to no covenant, so it authorizes no output.
     Coin,
-    /// The fixture of the open type: a covenant input that comes back as
+    /// The fixture that checks nothing: a covenant input that comes back as
     /// it was.
     Fixture,
 }
@@ -383,14 +383,14 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let ots = keys::ots_scripts();
         let closed = &closed_scripts().closed;
         let kits = keys::Kits {
-            rec: scripts.kit(framework(), &[closed, &ots.ots, open_type()]).unwrap(),
+            rec: scripts.kit(framework(), &[closed, &ots.ots, open_fixture()]).unwrap(),
             ots: ots.kit(framework(), &[&scripts.recoverable, closed]).unwrap(),
         };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
         let second_keys = keys::Keys::open(&kits, 0x92);
-        let placeholder = open_placeholder(kit, 0x94);
-        let second = open_recoverable(kit, 0x92, second_keys.id(), placeholder.id);
+        let closed_policy = open_closed(kit, 0x94);
+        let second = open_recoverable(kit, 0x92, second_keys.id(), closed_policy.id);
         let first_keys = keys::Keys::open(&kits, 0x91);
         let first = open_recoverable(kit, 0x91, first_keys.id(), second.id);
         let account = open_account_naming(kit, 0x91, first.id);

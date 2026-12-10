@@ -196,7 +196,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
     let kits = &scene.kits;
     let controller = &scene.controller;
     let other = Keys::open(kits, 0xb2);
-    let unnamed = open_placeholder(&kits.rec, 0xb4);
+    let unnamed = open_closed(&kits.rec, 0xb4);
     let honest = scene.payment();
     let (tx, entries) = scene.spending.signed(kits, &honest);
     assert_accepted(&tx, &entries);
@@ -371,7 +371,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     // The recovery policy's script does not change with what stands in
     // its slots: it is the same without the signing scheme in the kit, and
     // the same beside a signing script compiled from an edited copy, which
-    // is another script and so another type.
+    // is another script and so another sigscheme.
     let names = RecoverableState { spend: id, recovery: kaspa_consensus_core::Hash::from_bytes([0xa5; 32]) };
     let script = Recoverable::script(&kits.rec, &names).unwrap();
     assert_eq!(Recoverable::script(&kit(), &names).unwrap(), script);
@@ -414,8 +414,8 @@ fn a_second_key_chain_named_for_recovery_repairs_a_stopped_account() {
     let (paid, entries) = fresh.signed(kits, &payment);
     assert_accepted(&paid, &entries);
 
-    // The chain that was replaced opens nothing any more. Its own script
-    // still accepts its key. The controller no longer names it.
+    // The chain that was replaced opens nothing afterwards. Its own
+    // script still accepts its key. The recovery policy does not name it.
     let stale = scene.spending.plan(&account, vec![agreeing(kits, &controller)], vec![change], vec![paid_out(10 * KAS - 2 * FEE)]);
     let (tx, entries) = scene.spending.signed_unrun(kits, &stale);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -479,7 +479,7 @@ fn a_payment_signed_before_a_repair_is_void_after_it() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_controller() {
+fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
     // An account can name the controller of a key chain itself. Then two
     // scripts run beside a coin, the key chain decides everything, and a
     // stopped chain is the end of the account. Such an account gets a
@@ -504,7 +504,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_control
     controller.check_named_by(&kits.rec, &moved).unwrap();
     let daily = daily.after(&moving, &tx);
 
-    // The key chain no longer opens the account by itself.
+    // The key chain does not open the account by itself afterwards.
     let direct = daily.plan(&moved, vec![], vec![change.clone()], vec![paid_out(10 * KAS - 2 * FEE)]);
     assert_eq!(direct.message(&kits.ots).unwrap_err().to_string(), "the account does not name this controller");
 

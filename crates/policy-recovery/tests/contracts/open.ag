@@ -26,6 +26,6 @@ actor Open owns OpenState {
     }
 }
 
-app KaaOpenType {
+app KaaOpenFixture {
     actor Open;
 }
