@@ -2,7 +2,7 @@
 
 kaa is short for Kaspa account abstraction. It is a small framework on
 Kaspa's covenants that separates what an account is from who may spend
-it, with two example controllers.
+it, with five example controllers: three sigschemes and two policies.
 
 > **Status: experimental research code.** It is not audited and it is not
 > production-ready financial infrastructure. Do not use it with real funds
@@ -37,8 +37,11 @@ folder: `kaa-account` is `crates/account/`, and `kaa-sigscheme-ots` is
 | `upstream/` | none | Argent, the compiler and runtime, and the KCC-20 reference token, as git submodules at pinned commits. Nothing in them is changed. |
 | [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
-The two controllers are examples. Neither is part of the framework, and
-neither library depends on the other. Somebody else's controller is a
+The five controllers are examples. None is part of the framework, and
+each library depends on `kaa-account` alone. Packages take one another
+only in their tests and examples: the recovery policy's tests and example
+use the closed policy and the one-time-signature sigscheme, and the two Schnorr
+packages test behind a recovery policy. Somebody else's controller is a
 package of its own that depends on `kaa-account`.
 
 ## How the pieces compose
