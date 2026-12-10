@@ -1,4 +1,4 @@
-//! kaa-sigscheme-ots: the one-time-signature sigscheme of kaa.
+//! kaa-sigscheme-ots: the one-time-signature sigscheme of KAA.
 //!
 //! An [`Ots`] holds the guard of a chain of one-time keys, and one
 //! signature of the next key covers the exact transaction. The signature

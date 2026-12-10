@@ -3,7 +3,7 @@
 //
 // A copy of kaspa-ots-chain's contracts/ots.ag at commit 1ceab42
 // (github.com/michaelsutton/kaspa-ots-chain). That project carries no
-// license, so this file is not under kaa's. Its docs/cryptography.md
+// license, so this file is not under KAA's. Its docs/cryptography.md
 // describes the structure, and src/ots.rs of this crate is the signer.
 // What differs:
 //

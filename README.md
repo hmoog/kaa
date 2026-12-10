@@ -1,6 +1,6 @@
-# kaa: account abstraction for Kaspa
+# KAA: Kaspa Account Abstraction
 
-kaa is a framework for accounts on Kaspa whose identity outlives their
+KAA is a framework for accounts on Kaspa whose identity outlives their
 keys. How a spend is authorized becomes a module, the account's
 **controller**: a **sigscheme** that checks a signature, or a
 **policy** that names other controllers under a rule such as
@@ -8,7 +8,7 @@ recovery. Keys can be rotated, a scheme swapped for another and, behind
 a recovery policy, a lost key replaced, while the account keeps its
 address and everything it holds.
 
-kaa needs no protocol change of its own. It uses Kaspa's covenant rules
+KAA needs no protocol change of its own. It uses Kaspa's covenant rules
 ([KIP-20](https://github.com/kaspanet/kips/blob/master/kip-0020.md)) as
 they are: addresses are ordinary P2SH addresses, funds are ordinary
 UTXOs, and a payment is one ordinary transaction. What changes is how a
@@ -300,7 +300,7 @@ Silverscript, checked in beside each script. The libraries are in Rust.
 
 ## License
 
-kaa's own code and documents are under the [0BSD license](LICENSE):
+KAA's own code and documents are under the [0BSD license](LICENSE):
 anyone may use, copy, modify and distribute them for any purpose, with
 no conditions. Two parts are excepted:
 

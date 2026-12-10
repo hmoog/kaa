@@ -1,4 +1,4 @@
-# kaa: account abstraction for Kaspa covenants. Experimental research code.
+# KAA: Kaspa Account Abstraction, on Kaspa's covenants. Experimental research code.
 #
 # One workspace, six packages under crates/. A package is named after its
 # folder: kaa-account is crates/account/, kaa-sigscheme-ots is
