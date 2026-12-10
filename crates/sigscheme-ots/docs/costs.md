@@ -16,15 +16,9 @@ follow. The account and the sigscheme hold 20 KAS each.
 
 "Txs/block" is the smallest quotient of a block's compute, transient and
 storage mass limits by the transaction's own, for a block that holds
-nothing else. Throughput is not inferred from size alone.
+nothing else.
 
-## Scripts and openings
-
-| Script | Bytes |
-| --- | ---: |
-| Account (kaa-account) | 147 |
-| Address (kaa-account) | 59 |
-| One-time-signature sigscheme | 6,533 |
+## Openings and receiving
 
 | Transaction | Estimated tx bytes | Compute mass | Transient mass | Storage mass | Txs/block |
 | --- | ---: | ---: | ---: | ---: | ---: |

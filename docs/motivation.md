@@ -19,7 +19,7 @@ inputs the intent leaves open. If an input it names, such as the
 account's own output, is reorganized away, a new signature is needed
 either way, and the intent makes every transaction malleable. kaa signs
 exact transactions, and a [recovery policy](../crates/policy-recovery/README.md)
-covers the rare key chain that cannot go on.
+replaces the rare sigscheme that can sign no more.
 
 **Receiving works as it does today.** A payer sends an ordinary payment
 to an ordinary address. A payment does not spend or update any output

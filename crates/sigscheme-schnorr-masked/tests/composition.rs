@@ -238,17 +238,17 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
 #[test]
 fn a_repair_through_a_lower_level_passes() {
     // Shows: a second level repairs the first. The account names a first
-    // recovery policy, which names the scene's recovery policy
-    // for recovery. That one names the masked Schnorr sigscheme of the
-    // spend key for spending. The spend key signs a repair: the second
-    // level takes its spend path and comes back unchanged, the first takes
-    // its recovery path and comes back naming a fresh masked Schnorr
-    // sigscheme for spending. The library puts the second level in front of
-    // the account, at input 0: on its spend path it holds the input right
-    // before it, and in front of the account that is nothing. The account
-    // stands at input 1, the first level at input 2, the masked Schnorr
-    // sigscheme at input 3. Every input passes, and the fresh controller
-    // then pays from the same account.
+    // recovery policy, which names the scene's recovery policy for
+    // recovery. That one names the scene's spend controller, a masked
+    // Schnorr sigscheme, for spending. That sigscheme signs a repair: the
+    // second level takes its spend path and comes back unchanged, the
+    // first takes its recovery path and comes back naming a fresh masked
+    // Schnorr sigscheme for spending. The library puts the second level in
+    // front of the account, at input 0: on its spend path it holds the
+    // input right before it, and in front of the account that is nothing.
+    // The account stands at input 1, the first level at input 2, the
+    // masked Schnorr sigscheme at input 3. Every input passes, and the
+    // fresh controller then pays from the same account.
     let scene = scene();
     let kit = &scene.kits.masked;
     let names = RecoverableState { spend: scene.recoverer.id, recovery: scene.controller.id };

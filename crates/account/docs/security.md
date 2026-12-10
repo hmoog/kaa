@@ -1,5 +1,8 @@
 # kaa-account: security
 
+What the framework guarantees, the tests that show it, what it assumes,
+and what is not verified.
+
 ## What it guarantees
 
 That an asset moves only in a transaction that spends its account, and
@@ -10,9 +13,9 @@ it names ([the controller decides](../../../README.md#the-controller-decides)).
 
 The framework protects an account from everybody except its controller.
 With the controller, every coin and every token of the account may
-leave, and the account may come to name any controller. The tests show
-this on purpose: under an open controller, which checks nothing,
-anybody moves the account's coins and tokens anywhere.
+leave, and the account may come to name any controller. Under an open
+controller, which checks nothing, the tests show anybody moving the
+account's coins and tokens anywhere.
 
 ## Evidence
 

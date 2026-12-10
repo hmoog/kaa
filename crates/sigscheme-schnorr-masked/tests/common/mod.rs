@@ -395,7 +395,7 @@ pub fn put_controller_witness(
 
 /// The witness of a controller holding `state` with `signature` of any
 /// length in the place of the 64-byte signature. The library encodes 64
-/// bytes only, so this encodes a placeholder and replaces its push.
+/// bytes only, so this encodes a stand-in and replaces its push.
 pub fn witness_with_signature(
     kit: &Kit<'_>,
     state: &SchnorrMaskedState,
@@ -403,11 +403,11 @@ pub fn witness_with_signature(
     signature: &[u8],
     next: &SchnorrMaskedState,
 ) -> Vec<u8> {
-    const PLACEHOLDER: [u8; 64] = [0x5a; 64];
-    let encoded = SchnorrMasked::unlock(kit, state, &MaskedSignature { key: *key, signature: PLACEHOLDER }, next).unwrap();
-    let pushed = [&[64u8][..], &PLACEHOLDER].concat();
+    const STAND_IN: [u8; 64] = [0x5a; 64];
+    let encoded = SchnorrMasked::unlock(kit, state, &MaskedSignature { key: *key, signature: STAND_IN }, next).unwrap();
+    let pushed = [&[64u8][..], &STAND_IN].concat();
     let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
-    assert_eq!(at.len(), 1, "the placeholder is pushed once");
+    assert_eq!(at.len(), 1, "the stand-in is pushed once");
     // An empty push is OP_0, a push of 1 to 75 bytes is its length and the
     // bytes, and up to 255 bytes OP_PUSHDATA1, the length and the bytes.
     let push = match signature.len() {

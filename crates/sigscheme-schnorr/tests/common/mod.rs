@@ -311,17 +311,17 @@ pub fn sign_exactly(
 /// whatever it was made for and however long it is, and `next_key`.
 ///
 /// The library's witness takes 64 bytes and no other length. For another
-/// length this builds that witness with a placeholder and puts the
-/// engine's canonical push of `signature` where the placeholder's stands.
+/// length this builds that witness with a stand-in and puts the
+/// engine's canonical push of `signature` where the stand-in's stands.
 pub fn put_signature(kit: &Kit<'_>, tx: &mut Transaction, index: usize, controller: &Schnorr, signature: &[u8], next_key: Word) {
     tx.inputs[index].signature_script = match <&[u8; SIGNATURE_BYTES]>::try_from(signature) {
         Ok(signature) => Schnorr::unlock(kit, &controller.state, signature, next_key).unwrap(),
         Err(_) => {
-            const PLACEHOLDER: [u8; SIGNATURE_BYTES] = [0x5a; SIGNATURE_BYTES];
-            let encoded = Schnorr::unlock(kit, &controller.state, &PLACEHOLDER, next_key).unwrap();
-            let pushed = push(&PLACEHOLDER);
+            const STAND_IN: [u8; SIGNATURE_BYTES] = [0x5a; SIGNATURE_BYTES];
+            let encoded = Schnorr::unlock(kit, &controller.state, &STAND_IN, next_key).unwrap();
+            let pushed = push(&STAND_IN);
             let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
-            assert_eq!(at.len(), 1, "the placeholder is pushed once");
+            assert_eq!(at.len(), 1, "the stand-in is pushed once");
             [&encoded[..at[0]], &push(signature), &encoded[at[0] + pushed.len()..]].concat()
         }
     };

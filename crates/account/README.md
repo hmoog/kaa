@@ -14,11 +14,13 @@ what one owes the framework.
 ### The account
 
 [`contracts/account.ag`](contracts/account.ag), 147 bytes compiled. The
-account holds one value, the covenant ID of its controller. Its script
+account's state is one covenant ID, that of its controller. Its script
 has one entry point, `use`, whose witness (the arguments in the spending
 input's signature script) gives the controller the account names next.
 The outputs that carry one covenant ID, each the successor of the one
-before, are a **lineage**. The account's rules:
+before, are a **lineage**. An input **authorizes** the outputs bound to
+it under its own covenant ID: those are what `OpAuthOutputCount` counts
+and `OpAuthOutputIdx` indexes. The account's rules:
 
 | Rule | What it is for |
 | --- | --- |
@@ -216,7 +218,8 @@ on it. A token transfer costs what the token's program costs:
 
 - **No way out past the controller.** If a controller's keys or state are
   lost and no policy above it can replace it, the account is frozen. The
-  framework has no rule of its own for that, on purpose.
+  framework has no rule of its own for that
+  ([such a rule would be a second controller](docs/open-questions.md#1-no-way-out-past-the-controller)).
 - **Two accounts that name one controller never act in one
   transaction**, because each needs it at the input right after itself.
   Behind policies, one sigscheme can sign for several accounts in one
@@ -229,9 +232,8 @@ on it. A token transfer costs what the token's program costs:
   ID to a genuine account.
 - **A fixed reserve.** The account keeps the value it was opened with.
 
-[docs/security.md](docs/security.md) has what is established and what is
-not, and [docs/open-questions.md](docs/open-questions.md) what is
-undecided.
+[docs/security.md](docs/security.md) says what is established, what is
+assumed and what is not verified.
 
 ## Layout
 

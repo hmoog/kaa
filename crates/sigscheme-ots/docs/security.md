@@ -12,9 +12,9 @@ policy in front of the sigscheme adds is
 
 > The sigscheme accepts a spend only under one signature of the next key
 > of its chain, over the engine's signing hash of its input, which covers
-> every input and every output of the transaction. Its successor is the
-> one output bound to its input, where the key signed it, holding the
-> next guard. Each key opens it once.
+> every input by its outpoint and every output of the transaction. Its
+> successor is the one output bound to its input, where the key signed
+> it, holding the next guard. Each key opens it once.
 
 Where an account names the sigscheme directly, an asset of the account
 leaves only as that key signed, and the account comes back as the key
@@ -73,7 +73,7 @@ between, which names one output and has no rule about the account.
 | The last key, which may install any guard, can neither leave its guard in place nor install zero, and the library refuses both before a key is used. | `the_guard_must_move` |
 | The last key installs the head it signs and no other. Any other key installs only its chain's next guard. | `the_last_key_installs_the_head_it_signs_and_no_other`, `a_key_before_the_last_installs_only_its_chains_next_guard` |
 | A signature names the outputs it spends, not only the guard. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` |
-| The script accepts two transactions under one key, and their proofs reveal different chain values. The journal refuses the second message. | `the_script_accepts_two_transactions_under_one_key_and_only_the_journal_prevents_them`, `a_bound_key_refuses_every_other_message` |
+| The script accepts two transactions under one key, and their proofs reveal different chain values. The journal refuses the second message. | `the_script_accepts_two_transactions_under_one_key`, `a_bound_key_refuses_every_other_message` |
 
 ### One signature, one account
 
@@ -92,7 +92,7 @@ between, which names one output and has no rule about the account.
 | --- | --- |
 | An account opens, receives at its address, pays twice, and its last key installs the head of a fresh chain. | `an_account_receives_at_its_address_and_pays_by_one_signature` |
 | The key points the account at another controller, and the account ID stays. The old chain then signs for it no more. The library refuses zero and the account's own ID. | `the_key_points_the_account_at_another_controller`, `a_key_of_the_chain_can_move_the_account` |
-| A stopped chain freezes an account that names the sigscheme directly. The key after the stopped one is refused by the sigscheme, and a fresh sigscheme by the account; every other input passes. | `a_stuck_chain_stays_stuck` |
+| A stopped chain freezes an account that names the sigscheme directly. The key after the stopped one is refused by the sigscheme, and a fresh sigscheme by the account; every other input passes. | `a_stopped_chain_stays_stopped` |
 | The opening of a sigscheme is one output of this script, holding a nonzero guard. | `the_controller_genesis_is_one_output_of_this_script` |
 | The library pays no output that nobody can spend, and makes every successor itself. Its smallest spend is the account and the sigscheme. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself`, `the_smallest_spend_is_the_account_and_its_controller` |
 

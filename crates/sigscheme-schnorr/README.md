@@ -11,7 +11,7 @@ the account keeps its address.
 
 ## How it works
 
-The sigscheme holds one value: a 32-byte x-only public key. Its script
+The sigscheme's state is one 32-byte x-only public key. Its script
 has one entry, `authorize(signature, next_key)`, and accepts a spend
 only if:
 
@@ -26,13 +26,14 @@ signing hash an ordinary Kaspa signature uses. The script appends the
 hash type byte for "all" itself, so a witness cannot choose a weaker
 hash type that leaves inputs or outputs out.
 
-With hash type "all", the hash covers every input by its outpoint, the
-sigscheme's own amount and script, every output by its value, its
-script and its covenant binding, and the lock time, the subnetwork, the
-gas and the payload. So one signature authenticates everything the
-transaction does, as [a controller must](../../README.md#the-controller-decides):
-the payments, the fee, the controller the account names next and the
-key the sigscheme holds next.
+With hash type "all", the hash covers the version, every input by its
+outpoint and sequence, the sigscheme's own amount and script, every
+output by its value, its script and its covenant binding, and the lock
+time, the subnetwork, the gas and the payload. So one signature
+authenticates everything the transaction does, as
+[a controller must](../../README.md#the-controller-decides): the
+payments, the fee, the controller the account names next and the key
+the sigscheme holds next.
 
 The script never reads the account. The signature covers the account's
 input and the account's successor like any other input and output, so
@@ -43,8 +44,7 @@ input, wherever the key signed it.
 
 `next_key` may be the key the sigscheme holds: replacing the key is the
 choice of each spend, not a rule. The script does not judge `next_key`
-([Limits](#limits)). [docs/security.md](docs/security.md#evidence)
-lists the tests behind each of these statements.
+([Limits](#limits)).
 
 ## Using it
 
@@ -131,6 +131,9 @@ prints every number.
 - **The signing hash leaves out the amounts of the other inputs.** A
   wallet takes each amount from the transaction that created the
   outpoint, or it may pay another fee than it means to.
+
+[docs/security.md](docs/security.md) says what is established, what is
+assumed and what is not verified.
 
 ## Layout
 

@@ -11,28 +11,29 @@ change ([keys change, the account stays](../../README.md#keys-change-the-account
 
 ### The key chain
 
-The sigscheme holds one 32-byte value, the **guard**. A guard commits to
-one one-time key and to the guard that follows it. A wallet builds the
+The sigscheme's state is one 32-byte **guard**. A guard commits to one
+one-time key and to the guard that follows it. A wallet builds the
 chain once, from its last key backwards, and opens the sigscheme holding
 the first guard.
 
 ![The key chain: three guards, each committing to a one-time key and to the next guard, and what each spend does](docs/images/chain.svg)
 
 Each spend moves the sigscheme one guard on. The last key installs the
-head of a fresh chain, which renews the keys behind the same sigscheme.
+first guard of a fresh chain, its **head**, which renews the keys behind
+the same sigscheme.
 
 ### What a key signs
 
 A key signs a message of five 32-byte words: the sigscheme's covenant
 ID, the covenant ID of the account it signs for, the guard, the next
 guard, and `m`, the script engine's own signing hash of the sigscheme's
-input. That hash covers every input and every output of the transaction.
-No opcode returns it to a script, so the witness carries `m` with a
-helper signature: a BIP-340 signature by the public key whose secret is
-1, which anyone can make. The script checks that one signature against
-both the engine's hash and `m`. Short of a collision of the BIP-340
-challenge hash, it passes both only if they are equal
-([the argument](docs/protocol.md#the-argument)).
+input. That hash covers every input by its outpoint and every output of
+the transaction. No opcode returns it to a script, so the witness
+carries `m` with a helper signature: a BIP-340 signature by the public
+key whose secret is 1, which anyone can make. The script checks that
+one signature against both the engine's hash and `m`. Short of a
+collision of the BIP-340 challenge hash, it passes both only if they
+are equal ([the argument](docs/protocol.md#the-argument)).
 
 ![What one spend checks: m is the transaction, the five words of the message, the one-time signature over them, and the successor](docs/images/signature.svg)
 
@@ -115,10 +116,9 @@ prints it.
 | Relay fee floor | 1,908,800 sompi |
 | Transactions per block, by mass alone | 26 |
 
-Script units are what the script engine meters when it runs an input,
-under a budget the input commits to. [Costs](docs/costs.md) has more
-coins, more payees, tokens, other reserves, and kaspa-ots-chain's
-published numbers.
+[kaa-account](../account/README.md#what-it-costs) says what script
+units are. [Costs](docs/costs.md) has more coins, more payees, tokens,
+other reserves, and kaspa-ots-chain's published numbers.
 
 ## Limits
 
@@ -143,8 +143,8 @@ published numbers.
   may replace such an output before the transaction confirms, and a key
   signed for it would be used up.
 
-[Security](docs/security.md) says what is shown, what is assumed and
-what is not verified.
+[docs/security.md](docs/security.md) says what is established, what is
+assumed and what is not verified.
 
 ## Layout
 
@@ -159,7 +159,17 @@ what is not verified.
 | [`src/spend.rs`](src/spend.rs) | `Spend`, and what this sigscheme adds to kaa-account's spend builder. |
 | [`src/wallet.rs`](src/wallet.rs) | `Wallet`, the signing journal. |
 | [`src/bin/`](src/bin) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
-| [`tests/`](tests) | The tests. Every transaction runs in the script engine. |
+| [`tests/spend.rs`](tests/spend.rs) | The life of an account: open, receive, pay, renew the keys, change the controller. |
+| [`tests/adversarial.rs`](tests/adversarial.rs) | A signed spend, changed after signing, and signatures that do not take its place. |
+| [`tests/replay.rs`](tests/replay.rs) | One signature for one transaction, one account and one guard, and keys in chain order. |
+| [`tests/layouts.rs`](tests/layouts.rs) | Where the account stands, and which account a signature is for. |
+| [`tests/path.rs`](tests/path.rs) | The sigscheme behind policies it does not know. |
+| [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
+| [`tests/bounds.rs`](tests/bounds.rs) | Large spends, with no bound on inputs or outputs. |
+| [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
+| [`tests/tags.rs`](tests/tags.rs) | The tags in Rust, in `ots.ag` and in the script. |
+| [`tests/wallet_journal.rs`](tests/wallet_journal.rs) | The signing journal. |
+| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and the checks the compiler emits. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/`](tests/contracts) | The fixtures: `pass.ag`, a policy that names one output and has no rule about the account, and `hashes.ag`, which runs the functions of `ots.ag`. Never name `pass.ag`'s policy in a real account. |
 | [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the key chain, the witness, the signed bytes and the binding to the engine's signing hash. |
 | [`docs/wallet.md`](docs/wallet.md) | The signing journal. |

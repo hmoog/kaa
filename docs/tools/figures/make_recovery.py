@@ -30,21 +30,21 @@ def notes(f, y, lines, step=22):
         f.text(30, y + i * step, line, 13, fill=MUTED, limit=900)
 
 
-def labelled(f, pts, label, dx=0, dy=-9, dashed=False):
-    f.arrow(pts, dashed=dashed)
+def labelled(f, pts, label, dx=0, dy=-9):
+    f.arrow(pts)
     (x1, y1), (x2, y2) = pts[0], pts[-1]
     f.text((x1 + x2) / 2 + dx, (y1 + y2) / 2 + dy, label, 12, fill=MUTED)
 
 
 # ---------------------------------------------------------------- repair
 f = Fig("repair", 960, 682, "Repairs through a chain of recovery",
-        "Left: account A names level 1. Each level is a recovery policy. Level 1 names key chain 1 for spending and level 2 "
-        "for recovery, level 2 names key chain 2 and level 3, level 3 names key chain 3 and the closed policy. Each key chain is "
-        "a one-time-signature sigscheme. Right: the inputs of two repairs, in order. Level 2 repairs level 1: level 2 on its "
-        "spend path at input 0, the account, level 1 on its recovery path, key chain 2, which signs, and a coin of A. Level 3 "
-        "repairs levels 1 and 2: level 3 on its spend path at input 0, the account, level 1 and level 2 on their recovery "
-        "paths, key chain 3, which signs, and a coin of A. The account and the level on its spend path come back as they "
-        "were, and each level on its recovery path comes back naming a fresh key chain. The account is in these repairs "
+        "Left: account A names level 1. Each level is a recovery policy. Level 1 names sigscheme S1 for spending and level 2 "
+        "for recovery, level 2 names sigscheme S2 and level 3, level 3 names sigscheme S3 and the closed policy. Each of S1, "
+        "S2 and S3 is a one-time-signature sigscheme. Right: the inputs of two repairs, in order. Level 2 repairs level 1: "
+        "level 2 on its spend path at input 0, the account, level 1 on its recovery path, S2, which signs, and a coin of A. "
+        "Level 3 repairs levels 1 and 2: level 3 on its spend path at input 0, the account, level 1 and level 2 on their "
+        "recovery paths, S3, which signs, and a coin of A. The account and the level on its spend path come back as they "
+        "were, and each level on its recovery path comes back naming a fresh sigscheme. The account is in these repairs "
         "because a coin of A pays the fee: a repair needs no account.")
 header(f, 30, 34, "A chain of three levels")
 header(f, 490, 34, "Two repairs", "The inputs of each, in order.")
@@ -56,11 +56,11 @@ labelled(f, [(mid, 114), (mid, 142)], "names", dx=9, dy=4)
 for n in (1, 2, 3):
     y = 144 + (n - 1) * 110
     below = f"level {n + 1}" if n < 3 else "the closed policy"
-    f.box(CX, y, CW, 76, "policy", f"Level {n}", [f"spend: key chain {n}", f"recovery: {below}"])
-    f.box(KX, y + 12, KW, 52, "sigscheme", f"Key chain {n}", ["one-time signatures"])
+    f.box(CX, y, CW, 76, "policy", f"Level {n}", [f"spend: S{n}", f"recovery: {below}"])
+    f.box(KX, y + 12, KW, 52, "sigscheme", f"Sigscheme S{n}", ["one-time signatures"])
     labelled(f, [(CX + CW + 2, y + 38), (KX - 2, y + 38)], "spend", dx=-17)
-    labelled(f, [(mid, y + 78), (mid, y + 108)], "recovery", dx=9, dy=4, dashed=True)
-f.box(CX, 474, CW, 52, "closed", "Closed policy", ["refuses every transaction"], dashed=True)
+    labelled(f, [(mid, y + 78), (mid, y + 108)], "recovery", dx=9, dy=4)
+f.box(CX, 474, CW, 52, "closed", "Closed policy", ["refuses every transaction"])
 
 f.comment("the two repairs")
 FX, FW, SPLIT = 490, 440, 210
@@ -82,22 +82,22 @@ def repair(y, title, rows):
 end = repair(60, "Level 2 repairs level 1", [
     ("policy", "Level 2, spend path", "comes back as it was"),
     ("account", "Account A", "comes back as it was"),
-    ("policy", "Level 1, recovery path", "names a fresh key chain"),
-    ("sigscheme", "Key chain 2", "signs the whole transaction"),
+    ("policy", "Level 1, recovery path", "names a fresh sigscheme"),
+    ("sigscheme", "Sigscheme S2", "signs the whole transaction"),
     ("coin", "Coin of A", "pays the fee"),
 ])
 repair(end + 16, "Level 3 repairs levels 1 and 2", [
     ("policy", "Level 3, spend path", "comes back as it was"),
     ("account", "Account A", "comes back as it was"),
-    ("policy", "Level 1, recovery path", "names a fresh key chain"),
-    ("policy", "Level 2, recovery path", "names a fresh key chain"),
-    ("sigscheme", "Key chain 3", "signs the whole transaction"),
+    ("policy", "Level 1, recovery path", "names a fresh sigscheme"),
+    ("policy", "Level 2, recovery path", "names a fresh sigscheme"),
+    ("sigscheme", "Sigscheme S3", "signs the whole transaction"),
     ("coin", "Coin of A", "pays the fee"),
 ])
 
 notes(f, 566, [
     "A level's recovery path asks only that the level below it is among the inputs. So level 3 also repairs level 1.",
-    "The lower level whose key signs takes its spend path at input 0, where no input stands before it to hold.",
+    "The lower level whose sigscheme signs takes its spend path at input 0, where no input stands before it to hold.",
     "The account stands right before level 1, the level it names. One signature covers every input and every output.",
     "The closed policy refuses every transaction, so nothing repairs level 3.",
     "The account is in these repairs because a coin of A pays the fee. A repair needs no account.",

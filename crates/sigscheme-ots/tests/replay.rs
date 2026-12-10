@@ -352,7 +352,7 @@ fn keys_sign_in_chain_order() {
 }
 
 #[test]
-fn the_script_accepts_two_transactions_under_one_key_and_only_the_journal_prevents_them() {
+fn the_script_accepts_two_transactions_under_one_key() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());

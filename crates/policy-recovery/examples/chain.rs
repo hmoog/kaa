@@ -1,14 +1,14 @@
 //! A walkthrough of an account behind a chain of recovery policies.
 //!
 //! Every spend slot holds a one-time-signature sigscheme of
-//! kaa-sigscheme-ots, a dev-dependency, each with a key chain of its own.
+//! kaa-sigscheme-ots, a dev-dependency, each with a journal of its own.
 //! Neither library knows the other: this example composes them. Each
 //! recovery policy hands itself out as a policy, on its spend path or on
 //! its recovery path, and the signing library lays the policies between
 //! the account and the sigscheme that signs.
 //!
-//! The account starts out naming a key chain directly. That key chain
-//! signs it over to a recovery policy. Then key chains are lost and the
+//! The account starts out naming a sigscheme directly. That sigscheme
+//! signs it over to a recovery policy. Then journals are lost and the
 //! levels below repair the levels above.
 //!
 //! Everything runs offline in Rusty Kaspa's script engine. No transaction
@@ -230,13 +230,13 @@ fn main() -> Result<()> {
     println!("   One-time-signature sigscheme: {} bytes (kaa-sigscheme-ots)", signing.script_bytes()?);
     println!("   None of the three libraries depends on another. This example is where they meet.");
 
-    step(2, "An account that names a key chain directly");
+    step(2, "An account that names a sigscheme directly");
     let mut first = Keys::open(&kits, work, 0x11)?;
     let state = AccountState::naming(first.id());
     let opening = Account::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
     let account = Account::verify_genesis(&opening, &kits.rec, &AccountState::naming(first.id()))?;
     let address = kits.rec.receive_address(account.id, Prefix::Testnet)?;
-    println!("   key chain 1, sigscheme ID {}", short(&first.id().as_bytes()));
+    println!("   sigscheme S1, one-time signatures, ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     let coin = deposit(&kits, account.id, 0x71, 100 * KAS)?;
@@ -244,7 +244,7 @@ fn main() -> Result<()> {
     let paid = first.sign(&kits, &plan)?;
     let direct_bytes = show(&paid, &plan.entries())?;
     println!("   A payment of 10 KAS: the account, the controller that signs, and the coin at its address.");
-    println!("   Nothing stands between the account and its key chain. If that journal is lost, so is the account.");
+    println!("   Nothing stands between the account and S1. If the journal of S1 is lost, so is the account.");
     let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
 
     step(3, "Open three levels of recovery");
@@ -261,15 +261,15 @@ fn main() -> Result<()> {
         (3, &level3, &third, "a closed policy that refuses everything"),
     ] {
         println!(
-            "   level {number}, policy ID {}: key chain {number} ({}) to spend, {below} to recover",
+            "   level {number}, policy ID {}: S{number} ({}) to spend, {below} to recover",
             short(&level.id.as_bytes()),
             short(&keys.id().as_bytes())
         );
     }
     println!("   A level holds no key. It is spent only beside one of the two controllers it names.");
-    println!("   Level 1 names the key chain the account already has. Nothing of the account has moved yet.");
+    println!("   Level 1 names S1, the sigscheme the account names now. Nothing of the account has moved yet.");
 
-    step(4, "Key chain 1 signs the account over to level 1");
+    step(4, "S1 signs the account over to level 1");
     let plan = Spend { next_controller: Some(level1.id), ..first.plan(&kits, &account, vec![], &coin, 0)? };
     let moved = first.sign(&kits, &plan)?;
     show(&moved, &plan.entries())?;
@@ -290,10 +290,10 @@ fn main() -> Result<()> {
     let leaving =
         Spend { next_controller: Some(first.id()), ..first.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 0)? };
     let refused = first.journal.authorize(&kits.ots, &leaving).is_err();
-    println!("   Key chain 1 cannot take the account back out: its signing library refuses that transaction: {refused}");
+    println!("   S1 cannot take the account back out: its signing library refuses that transaction: {refused}");
     println!("   No key was used for it: {}", first.next_key_is_free()?);
 
-    step(6, "Key chain 1 is lost. Level 2 gives level 1 a fresh key chain");
+    step(6, "The journal of S1 is lost. Level 2 gives level 1 a fresh sigscheme");
     let mut fresh = Keys::open(&kits, work, 0x1a)?;
     let next = RecoverableState { spend: fresh.id(), recovery: level2.id };
     let path = vec![level1.recovery_policy(&kits.rec, &next)?, level2.spend_policy(&kits.rec)?];
@@ -302,14 +302,14 @@ fn main() -> Result<()> {
     println!("   The spend has to say that it is a repair. Asked for it as a payment, the journal refuses: {unsaid}");
     let repaired = second.sign(&kits, &plan)?;
     show(&repaired, &plan.entries())?;
-    println!("   Inputs: level 2 on its spend path, the account, level 1 on its recovery path, key chain 2, the coin at the address.");
+    println!("   Inputs: level 2 on its spend path, the account, level 1 on its recovery path, S2, the coin at the address.");
     println!("   Level 2 holds the input right before it. Level 1 comes back changed, so level 2 stands at input 0.");
-    println!("   Key chain 2 signed all of it. Its journal ran the repair in the script engine before it bound a key.");
+    println!("   S2 signed all of it. Its journal ran the repair in the script engine before it bound a key.");
     let (account, coin) = (plan.successors(&repaired)?.0, change(&repaired)?);
     let at = plan.policy_indexes();
     let level1 = level1.successor(&next, &repaired, at[0])?;
     let level2 = level2.successor(&level2.state, &repaired, at[1])?;
-    println!("   Level 1 names the fresh key chain now: {}", level1.state.spend == fresh.id());
+    println!("   Level 1 names the fresh sigscheme now: {}", level1.state.spend == fresh.id());
 
     let late = first.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 10 * KAS)?;
     let refused = first.journal.authorize(&kits.ots, &late).is_err();
@@ -317,11 +317,11 @@ fn main() -> Result<()> {
     let plan = fresh.plan(&kits, &account, vec![level1.spend_policy(&kits.rec)?], &coin, 10 * KAS)?;
     let paid = fresh.sign(&kits, &plan)?;
     show(&paid, &plan.entries())?;
-    println!("   The fresh key chain pays 10 KAS from the same account and the same address.");
+    println!("   The fresh sigscheme pays 10 KAS from the same account and the same address.");
     let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
     let level1 = level1.successor(&level1.state, &paid, 1)?;
 
-    step(7, "Key chains 1 and 2 are both lost. Level 3 repairs both levels in one transaction");
+    step(7, "The journals of levels 1 and 2 are both lost. Level 3 repairs both levels in one transaction");
     let (fresh_first, fresh_second) = (Keys::open(&kits, work, 0x1b)?, Keys::open(&kits, work, 0x2b)?);
     let first_next = RecoverableState { spend: fresh_first.id(), recovery: level2.id };
     let second_next = RecoverableState { spend: fresh_second.id(), recovery: level3.id };
@@ -334,7 +334,7 @@ fn main() -> Result<()> {
     let repaired = third.sign(&kits, &plan)?;
     show(&repaired, &plan.entries())?;
     println!(
-        "   Inputs: level 3 on its spend path, the account, levels 1 and 2 on their recovery paths, key chain 3, the coin at the address."
+        "   Inputs: level 3 on its spend path, the account, levels 1 and 2 on their recovery paths, S3, the coin at the address."
     );
     println!("   Level 2 among the inputs is all that level 1's recovery path asks for, so one signature repairs both.");
     let at = plan.policy_indexes();
@@ -342,7 +342,7 @@ fn main() -> Result<()> {
     let level2 = level2.successor(&second_next, &repaired, at[1])?;
     let level3 = level3.successor(&level3.state, &repaired, at[2])?;
     println!(
-        "   Level 1 names fresh key chain {}, level 2 names fresh key chain {}.",
+        "   Level 1 names fresh sigscheme {}, level 2 names fresh sigscheme {}.",
         short(&level1.state.spend.as_bytes()),
         short(&level2.state.spend.as_bytes())
     );
@@ -385,7 +385,7 @@ fn main() -> Result<()> {
         return Err("the closed policy passed in the script engine".into());
     };
     println!("   The closed policy is refused by the script engine: {refusal}");
-    println!("   One refused input makes the transaction invalid. If key chain 3 is lost, level 3 stays as it is.");
+    println!("   One refused input makes the transaction invalid. If the journal of S3 is lost, level 3 stays as it is.");
 
     println!("\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified.");
     Ok(())

@@ -255,8 +255,8 @@ pub struct Spend<S: SigScheme> {
 /// as well: one signature covers the whole transaction.
 ///
 /// Name one when one key signs for several accounts at once: two accounts
-/// whose controllers name one key chain, or an account whose controller
-/// names the key chain for recovery and is repaired in a spend of
+/// whose controllers name one sigscheme, or an account whose controller
+/// names the sigscheme for recovery and is repaired in a spend of
 /// another account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

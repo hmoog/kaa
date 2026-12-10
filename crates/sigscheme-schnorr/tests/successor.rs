@@ -174,6 +174,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
         sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
         assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
         assert_passes(&tx, &entries, AT_ACCOUNT);
+        assert_passes(&tx, &entries, AT_COIN);
     }
     // The library assembles nothing for it.
     assert!(second.assemble(kit, &second.sign(kit, &scene.owner).unwrap()).is_err());

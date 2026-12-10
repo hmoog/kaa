@@ -12,9 +12,9 @@ confirmed.
 
 ## How it works
 
-The sigscheme holds one value: the commitment `BLAKE3(0x01 || key)`,
-where `key` is a 32-byte x-only public key and the byte 0x01 is this
-crate's tag for the commitment. Its script has one entry,
+The sigscheme's state is one commitment, `BLAKE3(0x01 || key)`, where
+`key` is a 32-byte x-only public key and the byte 0x01 is this crate's
+tag for the commitment. Its script has one entry,
 `authorize(key, signature, next_commitment)`, and accepts a spend only
 if:
 
@@ -52,8 +52,7 @@ So the masking protects against one attacker only: one who can derive
 a secret key from a public key, but not before a spend confirms.
 Against a faster attacker it protects nothing. The signature is an
 elliptic-curve signature, and nothing here is a claim of post-quantum
-security. [docs/security.md](docs/security.md#evidence) lists the
-tests behind each of these statements.
+security.
 
 ## Using it
 
@@ -116,6 +115,9 @@ prints every number.
   same commitment. A signature for one does not spend the other, but a
   spend of either reveals the key of both.
 - **Every limit of the [Schnorr sigscheme](../sigscheme-schnorr/README.md#limits).**
+
+[docs/security.md](docs/security.md) says what is established, what is
+assumed and what is not verified.
 
 ## Layout
 

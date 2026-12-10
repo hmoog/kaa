@@ -202,8 +202,8 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     assert_accepted(&honest, &entries);
 
     // The policy comes back naming another spend controller, or another
-    // recovery controller. Whoever holds the spend key would be rid of
-    // the recovery.
+    // recovery controller. Whoever holds the spend controller would be rid
+    // of the recovery.
     for names in [Names { spend: scene.fresh.id, ..scene.policy.names }, Names { recovery: scene.fresh.id, ..scene.policy.names }] {
         let mut tx = honest.clone();
         tx.outputs[1] = scene.policy.output(&scene.kit, names);

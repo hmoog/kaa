@@ -1,7 +1,7 @@
 # kaa-policy-recovery: security
 
-What a recovery policy guarantees, what it leaves to whoever holds its
-slots, and what is not verified. That an asset moves only in a
+What the recovery policy guarantees, the tests that show it, what it
+assumes, and what is not verified. That an asset moves only in a
 transaction that spends its account, and the account only with the
 controller it names at the input right after it, is the framework's
 guarantee ([kaa-account](../../account/README.md)).
@@ -74,9 +74,9 @@ whoever writes the names of a repair, and on finality.
   passes the script engine. Two such transactions never stand in one
   block. In parallel blocks the one ordered first confirms and the
   other is void. If a one-time key signed the loser, that key is used
-  up and its key chain stops. In a spend slot, a stopped key chain is
-  what the recovery path repairs. In a recovery slot, it leaves that
-  path closed for good.
+  up and its sigscheme signs no more. In a spend slot, that is what the
+  recovery path repairs. In a recovery slot, it leaves that path closed
+  for good.
 - **A reorganization can restore a previous state.** If a repair is
   reorganized away, the policy holds its previous names again, and the
   spend controller it replaced speaks for the account again. Whoever
@@ -100,19 +100,6 @@ a way in for a stranger. The libraries refuse what they can see:
 | The account's ID, in the spend slot | opens the account to anybody: the account is an input of every payment | refuse it when the account is in the spend |
 | The account's ID, in the recovery slot | opens the recovery path beside the account, to anybody | refuse it when the account is in the spend |
 | Two recovery policies that name each other for recovery | each opens the other's recovery path with nothing else | let a repair install it |
-
-## Why the pin holds the input right before
-
-Two rules keep an account beside its recovery policy: the account asks
-for its controller at the input right after it, and the spend path holds
-the input right before the policy. Copies with other rules in place of
-the pin show that the pin is needed. With a pin at input 0, the key that
-spends puts something else at input 0 and moves the account away from
-its recovery controller: an account that asks for its controller
-anywhere, and the shipped account too, behind a coin at input 0. A pin
-at an index the witness gives does not help, because the key that
-spends writes the witness. The shipped scripts refuse each of these
-moves, and the libraries refuse each layout before anything is signed.
 
 ## Evidence
 
@@ -146,14 +133,14 @@ the one-time-signature sigscheme of
 | Names the script does not judge: zero and dead names, the policy's own ID, the account's ID, one output in both slots. The libraries refuse zero, the policy's own ID and one output in both slots. A dead name and the account's ID pass `Recoverable::recovery_policy`, and the spend builder refuses the account's ID. | `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`, `a_path_that_names_zero_opens_for_nothing`, `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`, `a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`, `one_output_in_both_slots_opens_both_paths` |
 | A payment and a repair against one state both pass and spend the same outputs. | `a_payment_and_a_recovery_spend_the_same_controller_output`, `a_payment_signed_before_a_repair_is_void_after_it` |
 | A level is repaired by the level below. The last level repairs every level above it in one transaction beside the account, a lower level is repaired without the account, and the last level's recovery path is refused beside the closed policy, its own spend controller and the level above. | `the_second_level_repairs_the_first`, `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`, `the_last_level_repairs_every_level_above_it_in_one_transaction`, `a_lower_level_is_repaired_without_the_account`, `the_last_level_names_the_closed_policy_and_nothing_repairs_it` |
-| The same chain with a key chain at every level, and what each level's key chain reaches. | `a_recovery_controller_that_is_itself_a_recovery_policy_repairs_the_level_above`, `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_own_key_chain`, `what_the_key_chain_of_each_level_does_in_one_transaction` |
+| The same chain with the one-time-signature sigscheme at every level, and what each level's sigscheme reaches. | `a_recovery_controller_that_is_itself_a_recovery_policy_repairs_the_level_above`, `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_own_key_chain`, `what_the_key_chain_of_each_level_does_in_one_transaction` |
 | The pin holds whatever stands right before the policy, refuses an ordinary coin there, finds the successor by its binding, and holds no account for a lower level. | `beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`, `with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor`, `a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction` |
 | In every order of the inputs of a payment and of two repairs, the inputs that refuse are exactly those the account's rule and the pin name, and a level on its spend path that comes back changed is refused at each of four inputs. | `wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_move_the_account`, `wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide`, `wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide`, `a_level_on_its_spend_path_keeps_itself_wherever_it_stands` |
-| A payment runs the account, the policy, the sigscheme and the coin. The policy's witness is the same bytes in every payment, and the sigscheme does over 50 times the policy's script units. Without the sigscheme, or with another key chain, the policy refuses. | `a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature`, `without_the_controller_that_signs_the_account_is_not_spent`, `another_key_chain_does_not_open_the_spend_path` |
-| The key chain that spends signs each forbidden transaction exactly, and the policy refuses it: a move, new names, a changed value, a second successor or none, the recovery path. Outputs stand in any of 120 orders. | `the_key_chain_that_spends_cannot_move_the_account`, `the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value`, `a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output`, `the_key_chain_that_spends_does_not_open_the_recovery_path` |
-| A signature for one account is not good for another behind the same key chain. | `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain` |
-| A second key chain repairs a stopped account with its own next key, and is a master key. | `a_second_key_chain_named_for_recovery_repairs_a_stopped_account`, `the_key_chain_named_for_recovery_is_a_master_key` |
-| An account that names a key chain directly moves behind a recovery policy and keeps its ID. | `an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy` |
+| A payment runs the account, the policy, the sigscheme and the coin. The policy's witness is the same bytes in every payment, and the sigscheme does over 50 times the policy's script units. Without the sigscheme, or with another sigscheme, the policy refuses. | `a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature`, `without_the_controller_that_signs_the_account_is_not_spent`, `another_key_chain_does_not_open_the_spend_path` |
+| The sigscheme that spends signs each forbidden transaction exactly, and the policy refuses it: a move, new names, a changed value, a second successor or none, the recovery path. Outputs stand in any of 120 orders. | `the_key_chain_that_spends_cannot_move_the_account`, `the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value`, `a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output`, `the_key_chain_that_spends_does_not_open_the_recovery_path` |
+| A signature for one account is not good for another behind the same sigscheme. | `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain` |
+| A second sigscheme, named for recovery, repairs an account whose spend sigscheme has stopped, with its own next key, and is a master key. | `a_second_key_chain_named_for_recovery_repairs_a_stopped_account`, `the_key_chain_named_for_recovery_is_a_master_key` |
+| An account that names a one-time-signature sigscheme directly moves behind a recovery policy and keeps its ID. | `an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy` |
 | The libraries refuse a policy that is not what it says, names that cannot be its two controllers, a policy that names an account of the spend, and two policies that ask for each other. | `a_policy_is_made_only_of_a_controller_that_is_what_it_says`, `a_repair_that_names_an_account_of_the_spend_is_refused`, `a_way_that_goes_round_in_a_circle_is_refused` |
 | The signing journal runs the whole transaction before it binds a key, signs a changed policy only in a spend marked as a repair, and a policy of another account only when the caller names that account. | `the_journal_runs_the_whole_path_before_it_binds_a_key`, `a_payment_repairs_nothing_on_the_side`, `the_journal_assembles_a_repair_like_a_payment` |
 | The signing library signs for several accounts only when the caller names each. Built by hand, one signature already spends from two accounts, and moves a second account in a payment of the first. | `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first`, `a_further_account_is_signed_for_only_as_the_spend_names_it` |
@@ -174,18 +161,18 @@ These tests compile copies of the scripts with one rule cut or replaced.
 
 ## Assumptions
 
-- The framework holds as kaa-account documents it.
-- Every opening is verified, down to the last controller of every
+- **The framework holds** as kaa-account documents it.
+- **Every opening is verified**, down to the last controller of every
   level, and each funding transaction was accepted on the intended
   network.
-- Whatever stands in a slot authenticates everything the transaction
-  does with what the account holds.
-- Whoever signs a repair knows what each new name is the ID of.
-- The keys of whatever signs are handled as their scheme requires. A
+- **Whatever stands in a slot authenticates** everything the
+  transaction does with what the account holds.
+- **Whoever signs a repair knows** what each new name is the ID of.
+- **The keys of whatever signs are handled** as their scheme requires. A
   signing journal is never restored from an old copy and never run
   twice.
-- The covenant rules of the pinned engine are what consensus enforces,
-  and the pinned Argent compiler translates the script as the
+- **The covenant rules of the pinned engine** are what consensus
+  enforces, and the pinned Argent compiler translates the script as the
   checked-in Silverscript shows.
 
 ## Not verified
@@ -199,7 +186,7 @@ These tests compile copies of the scripts with one rule cut or replaced.
 - Anything about a signature scheme. The tests take the
   one-time-signature sigscheme as it is.
 - A repair without the account signed through a signing journal. The
-  one such repair with a key chain is built by hand.
+  one such repair with a one-time-signature sigscheme is built by hand.
 - Chains of more than three levels, a recovery policy in a spend slot,
   both slots closed at once, tokens, and several accounts behind one
   recovery policy.

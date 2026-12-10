@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 682" width="960" height="682" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">Repairs through a chain of recovery</title>
-  <desc id="d">Left: account A names level 1. Each level is a recovery policy. Level 1 names key chain 1 for spending and level 2 for recovery, level 2 names key chain 2 and level 3, level 3 names key chain 3 and the closed policy. Each key chain is a one-time-signature sigscheme. Right: the inputs of two repairs, in order. Level 2 repairs level 1: level 2 on its spend path at input 0, the account, level 1 on its recovery path, key chain 2, which signs, and a coin of A. Level 3 repairs levels 1 and 2: level 3 on its spend path at input 0, the account, level 1 and level 2 on their recovery paths, key chain 3, which signs, and a coin of A. The account and the level on its spend path come back as they were, and each level on its recovery path comes back naming a fresh key chain. The account is in these repairs because a coin of A pays the fee: a repair needs no account.</desc>
+  <desc id="d">Left: account A names level 1. Each level is a recovery policy. Level 1 names sigscheme S1 for spending and level 2 for recovery, level 2 names sigscheme S2 and level 3, level 3 names sigscheme S3 and the closed policy. Each of S1, S2 and S3 is a one-time-signature sigscheme. Right: the inputs of two repairs, in order. Level 2 repairs level 1: level 2 on its spend path at input 0, the account, level 1 on its recovery path, S2, which signs, and a coin of A. Level 3 repairs levels 1 and 2: level 3 on its spend path at input 0, the account, level 1 and level 2 on their recovery paths, S3, which signs, and a coin of A. The account and the level on its spend path come back as they were, and each level on its recovery path comes back naming a fresh sigscheme. The account is in these repairs because a coin of A pays the fee: a repair needs no account.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -16,38 +16,38 @@
   <text x="146.0" y="132.0" font-size="12" fill="#52606d">names</text>
   <rect x="30" y="144" width="214" height="76" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
   <text x="44" y="169.5" font-size="15" font-weight="600">Level 1</text>
-  <text x="44" y="187.5" font-size="13">spend: key chain 1</text>
+  <text x="44" y="187.5" font-size="13">spend: S1</text>
   <text x="44" y="205.5" font-size="13">recovery: level 2</text>
   <rect x="300" y="156" width="168" height="52" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="314" y="178.5" font-size="15" font-weight="600">Key chain 1</text>
+  <text x="314" y="178.5" font-size="15" font-weight="600">Sigscheme S1</text>
   <text x="314" y="196.5" font-size="13">one-time signatures</text>
   <path d="M246,182 L298,182" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="255.0" y="173.0" font-size="12" fill="#52606d">spend</text>
-  <path d="M137.0,222 L137.0,252" fill="none" stroke="#52606d" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M137.0,222 L137.0,252" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="146.0" y="241.0" font-size="12" fill="#52606d">recovery</text>
   <rect x="30" y="254" width="214" height="76" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
   <text x="44" y="279.5" font-size="15" font-weight="600">Level 2</text>
-  <text x="44" y="297.5" font-size="13">spend: key chain 2</text>
+  <text x="44" y="297.5" font-size="13">spend: S2</text>
   <text x="44" y="315.5" font-size="13">recovery: level 3</text>
   <rect x="300" y="266" width="168" height="52" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="314" y="288.5" font-size="15" font-weight="600">Key chain 2</text>
+  <text x="314" y="288.5" font-size="15" font-weight="600">Sigscheme S2</text>
   <text x="314" y="306.5" font-size="13">one-time signatures</text>
   <path d="M246,292 L298,292" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="255.0" y="283.0" font-size="12" fill="#52606d">spend</text>
-  <path d="M137.0,332 L137.0,362" fill="none" stroke="#52606d" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M137.0,332 L137.0,362" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="146.0" y="351.0" font-size="12" fill="#52606d">recovery</text>
   <rect x="30" y="364" width="214" height="76" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
   <text x="44" y="389.5" font-size="15" font-weight="600">Level 3</text>
-  <text x="44" y="407.5" font-size="13">spend: key chain 3</text>
+  <text x="44" y="407.5" font-size="13">spend: S3</text>
   <text x="44" y="425.5" font-size="13">recovery: the closed policy</text>
   <rect x="300" y="376" width="168" height="52" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="314" y="398.5" font-size="15" font-weight="600">Key chain 3</text>
+  <text x="314" y="398.5" font-size="15" font-weight="600">Sigscheme S3</text>
   <text x="314" y="416.5" font-size="13">one-time signatures</text>
   <path d="M246,402 L298,402" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="255.0" y="393.0" font-size="12" fill="#52606d">spend</text>
-  <path d="M137.0,442 L137.0,472" fill="none" stroke="#52606d" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M137.0,442 L137.0,472" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="146.0" y="461.0" font-size="12" fill="#52606d">recovery</text>
-  <rect x="30" y="474" width="214" height="52" rx="8" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="30" y="474" width="214" height="52" rx="8" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
   <text x="44" y="496.5" font-size="15" font-weight="600">Closed policy</text>
   <text x="44" y="514.5" font-size="13">refuses every transaction</text>
 
@@ -63,9 +63,9 @@
   <text x="716" y="147.5" font-size="13">comes back as it was</text>
   <rect x="506" y="162" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
   <text x="518" y="179.5" font-size="13" font-weight="600">2  Level 1, recovery path</text>
-  <text x="716" y="179.5" font-size="13">names a fresh key chain</text>
+  <text x="716" y="179.5" font-size="13">names a fresh sigscheme</text>
   <rect x="506" y="194" width="408" height="26" rx="6" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.2"/>
-  <text x="518" y="211.5" font-size="13" font-weight="600">3  Key chain 2</text>
+  <text x="518" y="211.5" font-size="13" font-weight="600">3  Sigscheme S2</text>
   <text x="716" y="211.5" font-size="13">signs the whole transaction</text>
   <rect x="506" y="226" width="408" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
   <text x="518" y="243.5" font-size="13" font-weight="600">4  Coin of A</text>
@@ -81,12 +81,12 @@
   <text x="716" y="369.5" font-size="13">comes back as it was</text>
   <rect x="506" y="384" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
   <text x="518" y="401.5" font-size="13" font-weight="600">2  Level 1, recovery path</text>
-  <text x="716" y="401.5" font-size="13">names a fresh key chain</text>
+  <text x="716" y="401.5" font-size="13">names a fresh sigscheme</text>
   <rect x="506" y="416" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
   <text x="518" y="433.5" font-size="13" font-weight="600">3  Level 2, recovery path</text>
-  <text x="716" y="433.5" font-size="13">names a fresh key chain</text>
+  <text x="716" y="433.5" font-size="13">names a fresh sigscheme</text>
   <rect x="506" y="448" width="408" height="26" rx="6" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.2"/>
-  <text x="518" y="465.5" font-size="13" font-weight="600">4  Key chain 3</text>
+  <text x="518" y="465.5" font-size="13" font-weight="600">4  Sigscheme S3</text>
   <text x="716" y="465.5" font-size="13">signs the whole transaction</text>
   <rect x="506" y="480" width="408" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
   <text x="518" y="497.5" font-size="13" font-weight="600">5  Coin of A</text>
@@ -94,7 +94,7 @@
 
   <!-- notes -->
   <text x="30" y="566" font-size="13" fill="#52606d">A level's recovery path asks only that the level below it is among the inputs. So level 3 also repairs level 1.</text>
-  <text x="30" y="588" font-size="13" fill="#52606d">The lower level whose key signs takes its spend path at input 0, where no input stands before it to hold.</text>
+  <text x="30" y="588" font-size="13" fill="#52606d">The lower level whose sigscheme signs takes its spend path at input 0, where no input stands before it to hold.</text>
   <text x="30" y="610" font-size="13" fill="#52606d">The account stands right before level 1, the level it names. One signature covers every input and every output.</text>
   <text x="30" y="632" font-size="13" fill="#52606d">The closed policy refuses every transaction, so nothing repairs level 3.</text>
   <text x="30" y="654" font-size="13" fill="#52606d">The account is in these repairs because a coin of A pays the fee. A repair needs no account.</text>

@@ -19,18 +19,13 @@ each sign are built by hand: the library checks such a layout
 transaction, who pays its fee, and in which order the controllers sign
 are not settled.
 
-One account pays another by a payment to its address. A credit that
-both accounts verify in the same transaction, as kaspa-ots-chain's
-vaults do, has no counterpart here.
+## 3. One sigscheme behind several accounts
 
-## 3. Key chains shared by several accounts
-
-One key chain named by two policies moves both accounts under one
-signature, when the caller names both. Each policy
-still holds its own account. Whether one key chain for many addresses is
-a feature or a hazard is not settled. A wallet should at least know
-about it: anyone can open a genuine account that names somebody else's
-controller.
+One sigscheme named by two policies moves both accounts under one
+signature, when the caller names both. Each policy still holds its own
+account. Whether one sigscheme for many addresses is a feature or a
+hazard is not settled. A wallet should at least know about it: anyone
+can open a genuine account that names somebody else's controller.
 
 ## 4. Tokens
 
@@ -53,10 +48,9 @@ is open.
 
 ## 6. Static addresses
 
-Consensus support for static addresses, which stay fixed while the
-script behind them changes, would make the address script unnecessary.
-The framework reaches a fixed address with today's covenant rules.
-Nothing here assumes static addresses.
+If consensus gains static addresses, which stay fixed while the script
+behind them changes, whether the address script should give way to one
+is open.
 
 ## 7. The reserve
 

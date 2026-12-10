@@ -9,12 +9,11 @@ One file holds one key chain, and a key chain belongs to one sigscheme.
 The journal does not know which one: it signs for whichever spend
 presents its next guard. Give a chain's head to one sigscheme only.
 
-The design is kaspa-ots-chain's signing journal: one exclusively locked
-file, one preallocated record per key, a keyed tag over every record,
-and a synced reservation before a signature leaves the process. Here a
-record also holds the exact signed message and points at the stored
-spend, and `Wallet::authorize` runs the transaction before it binds the
-key.
+The journal is one exclusively locked file with one preallocated record
+per key and a keyed tag over every record. It writes and syncs a
+reservation before a signature leaves the process. A record holds the
+exact signed message and points at the stored spend, and
+`Wallet::authorize` runs the transaction before it binds the key.
 
 ## What it guarantees
 

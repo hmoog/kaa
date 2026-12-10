@@ -119,10 +119,9 @@ artifact a token publishes, as it is, and compiles nothing.
 `Token::rebuild` compiles the token's source and uses the result only if
 every script in it is the published one, byte for byte.
 
-The pinned Argent runtime refuses the reference token's published
-artifact because a fingerprint of its interface does not match, although
-its scripts are exactly what the pinned compiler produces. The scripts
-are what reaches the chain, so `rebuild` compares the scripts.
+`Token::rebuild` compares scripts, not the published artifact's
+interface fingerprint, which the pinned Argent runtime does not accept
+for the reference token. The scripts are what reaches the chain.
 
 A token's script runs only in the token's own inputs. Nothing the
 account holds asks a token for anything. So, by reasoning

@@ -35,11 +35,10 @@ lists the tests.
    transaction, is the input right before that policy. The input right
    before a policy is not always such an account. Other accounts may be
    in the transaction, each right before its own controller.
-3. **The one output the account's input authorizes is its next state.**
-   An input **authorizes** the outputs bound to it under the covenant ID
-   it carries: those are what `OpAuthOutputCount` and `OpAuthOutputIdx`
-   give. An output that starts a new lineage is bound to its input too,
-   but not counted. The account comes back as exactly one output, bound
+3. **The one output the account's input
+   [authorizes](../README.md#the-account) is its next state.** An output
+   that starts a new lineage is bound to its input too, but not
+   authorized by it. The account comes back as exactly one output, bound
    to its input under the account ID, with its script and its value, at
    any output. Only the controller ID inside it can differ. The
    compiler's rule for `emits next` makes it the only output the

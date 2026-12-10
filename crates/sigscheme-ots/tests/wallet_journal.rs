@@ -1075,7 +1075,7 @@ fn a_restored_snapshot_can_sign_twice_and_the_journal_cannot_know() {
 }
 
 #[test]
-fn a_stuck_chain_stays_stuck() {
+fn a_stopped_chain_stays_stopped() {
     // This test records a limit, not a guarantee. The record of the key
     // that signs next is damaged, as a crash while it is written can leave
     // it. The journal never signs with that key.
@@ -1101,8 +1101,8 @@ fn a_stuck_chain_stays_stuck() {
 
     // An account that names the controller directly has no second way.
     // Nothing but that controller spends the account, and only a signature
-    // of the stuck key changes the name the account holds. So the account
-    // is stuck with its chain, for good.
+    // of the key the chain stopped at changes the name the account holds.
+    // So the account stays with its stopped chain, for good.
     //
     // Here is the transaction that would repair it, built in full. A
     // controller opened with the head of a fresh journal stands at input 1,

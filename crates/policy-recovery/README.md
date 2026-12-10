@@ -3,9 +3,10 @@
 The recovery policy is an example
 [policy](../../README.md#two-kinds-of-controller). It names a spend
 controller and a recovery controller, holds no key and checks no
-signature. Payments go through the spend controller. When the spend key
-is lost, the recovery controller installs a new one, and the account
-keeps its ID, its address and everything it holds. The root README
+signature. Payments go through the spend controller. When the spend
+controller can sign no more, the recovery controller installs a new
+one, and the account keeps its ID, its address and everything it
+holds. The root README
 [introduces it](../../README.md#example-the-recovery-policy). This
 crate holds its script and the library that hands it to a signing
 library.
@@ -57,9 +58,9 @@ Whoever can open the recovery path holds the account.
 
 Whatever stands in a slot must itself authenticate everything the
 transaction does with what the account holds
-([what a controller owes](../account/docs/controllers.md#what-a-controller-owes)). An output among the
-inputs shows that it is there, not that its owner agreed to the
-transaction.
+([what a controller owes](../account/docs/controllers.md#what-a-controller-owes)).
+An output among the inputs shows that it is there, not that its owner
+agreed to the transaction.
 
 [docs/policy.md](docs/policy.md) goes through the script rule by rule.
 
@@ -68,11 +69,11 @@ transaction.
 A recovery policy in the recovery slot is a level below. A level's
 recovery path opens whenever the level below is among the inputs, and
 the level below is spent only beside a controller it names. So any
-level whose spend key works repairs every level above it, in one
-transaction. The closed policy in the last recovery slot ends the
-chain: nothing repairs the last level.
+level whose spend controller still signs repairs every level above it,
+in one transaction. The closed policy in the last recovery slot ends
+the chain: nothing repairs the last level.
 
-![A chain of three levels, each naming a key chain for spending and the level below for recovery, the last naming the closed policy. Beside it, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2.](docs/images/repair.svg)
+![A chain of three levels, each naming a one-time-signature sigscheme for spending and the level below for recovery, the last naming the closed policy. Beside it, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2.](docs/images/repair.svg)
 
 The spend controller of every lower level is a key to the account. The
 account stands right before the level it names, the one being repaired,
@@ -133,17 +134,15 @@ What the libraries refuse before anything is signed:
   controllers of the policy: zero, one output in both slots, and the
   policy's own ID. `Recoverable::genesis`, `Recoverable::verify_genesis`
   and `Recoverable::recovery_policy` run it.
-- The spend builder refuses a policy that comes back changed in a spend
-  not marked as a repair, a policy that asks for a controller the spend
-  does not hold, a policy on no way from a named account to the
-  controller that signs, and a policy that comes back naming an account
-  of the spend.
+- The spend builder refuses what
+  [kaa-account](../account/docs/security.md#what-the-library-refuses)
+  lists, among it a changed policy in a spend not marked as a repair.
 
 The walkthrough `cargo run -p kaa-policy-recovery --example chain`
-opens an account that names a key chain directly, moves it behind three
-levels, pays through them, and has level 2 and then level 3 repair the
-levels above. Every key is a public demo value, and nothing is
-submitted anywhere.
+opens an account that names a one-time-signature sigscheme directly,
+moves it behind three levels, pays through them, and has level 2 and
+then level 3 repair the levels above. Every key is a public demo value,
+and nothing is submitted anywhere.
 
 ## What it costs
 
@@ -160,8 +159,9 @@ walkthrough prints them:
 Bytes are the estimated serialized size. The recovery policy adds 385
 bytes to a payment, whatever stands in its recovery slot, and each
 further level adds 451 bytes to a repair. Its script is 237 bytes. It
-runs 718 script units on its spend path, 632 at input 0, and 2,006 on
-its recovery path. Nearly all the rest is the sigscheme that signs.
+runs 718 script units on its spend path right after the account, 632
+at input 0, and 2,006 on its recovery path. Nearly all the rest is the
+sigscheme that signs.
 
 ## Limits
 
@@ -175,6 +175,9 @@ its recovery path. Nearly all the rest is the sigscheme that signs.
 - **Nothing repairs the last level** of a chain.
 - **The policy's value is locked** for as long as it lives: both paths
   keep it.
+
+[docs/security.md](docs/security.md) says what is established, what is
+assumed and what is not verified.
 
 ## Layout
 
@@ -190,7 +193,7 @@ its recovery path. Nearly all the rest is the sigscheme that signs.
 | [`tests/pairing.rs`](tests/pairing.rs) | The inputs of a payment and of repairs in every order. |
 | [`tests/signed_paths.rs`](tests/signed_paths.rs), [`tests/signed_chain.rs`](tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
-| [`tests/common/`](tests/common/), [`tests/keys/`](tests/keys/), [`tests/contracts/open.ag`](tests/contracts/open.ag) | Shared helpers, the key chains of the signing tests, and the fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |
+| [`tests/common/`](tests/common/), [`tests/keys/`](tests/keys/), [`tests/contracts/open.ag`](tests/contracts/open.ag) | Shared helpers, the one-time-signature key chains of the signing tests, and the fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |
 | [`examples/chain.rs`](examples/chain.rs) | The walkthrough. |
 | [`docs/policy.md`](docs/policy.md) | The script rule by rule, where the policy stands, and how it is opened. |
-| [`docs/security.md`](docs/security.md) | What holds, what is left to the slots, the evidence, and what is not verified. |
+| [`docs/security.md`](docs/security.md) | What the policy guarantees, what it leaves to the slots, the evidence, the assumptions, and what is not verified. |
