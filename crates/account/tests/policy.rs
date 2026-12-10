@@ -435,6 +435,7 @@ fn what_the_policy_costs() {
     let (with, without) = (transaction_estimated_serialized_size(&through_policy), transaction_estimated_serialized_size(&direct));
     println!("policy script {script} bytes, its witness on the spend path {witness} bytes");
     println!("a payment through the policy: {with} bytes, directly: {without} bytes, difference {}", with - without);
+    assert!(with > without, "a payment through the policy is no larger than one without it");
     let recovery = scene.recovers_with(&scene.recoverer, Names { spend: scene.fresh.id, ..scene.policy.names }).0;
     println!("its witness on the recovery path {} bytes", recovery.inputs[AT_POLICY].signature_script.len());
 }

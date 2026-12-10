@@ -83,7 +83,7 @@ token's configuration names as its `transfer` and `delegator` entries:
   are conserved, every new state is well formed, the owner agrees. Its
   witness holds the new states and a path byte, and it admits every token
   output to the token's lineage.
-- The **other inputs** run the delegator entry, which checks only that
+- The **other inputs** run the `delegator` entry, which checks only that
   their own owner agrees.
 
 "The owner agrees" is nothing in the witness of a token held by account
@@ -114,12 +114,10 @@ that changes that order.
 A covenant ID does not say which program runs under it. A wallet takes
 the program for a token from a source it trusts, and
 `Transfer::check_all` compares each token input's script with the one
-that program gives for the stated state.
-
-| | What it does |
-| --- | --- |
-| `Token::load` | Reads the artifact a token publishes, as it is. Nothing is compiled. |
-| `Token::rebuild` | Compiles the token's source and uses the result only if every script in it is the published one, byte for byte. |
+that program gives for the stated state. `Token::load` reads the
+artifact a token publishes, as it is, and compiles nothing.
+`Token::rebuild` compiles the token's source and uses the result only if
+every script in it is the published one, byte for byte.
 
 The pinned Argent runtime refuses the reference token's published
 artifact because a fingerprint of its interface does not match, although
@@ -127,8 +125,9 @@ its scripts are exactly what the pinned compiler produces. The scripts
 are what reaches the chain, so `rebuild` compares the scripts.
 
 A token's script runs only in the token's own inputs. Nothing the
-account holds asks a token for anything, so a token program can make
-its own tokens unmovable, and nothing else.
+account holds asks a token for anything. So, by reasoning
+([security.md](security.md#not-verified)), a token program can make its
+own tokens unmovable, and nothing else.
 
 ## What it costs
 

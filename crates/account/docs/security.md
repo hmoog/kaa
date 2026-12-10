@@ -1,25 +1,28 @@
-# Security
+# kaa-account: security
 
-What the framework establishes, on what assumptions, and what is not
-verified.
+## What it guarantees
 
-Every test runs Rusty Kaspa's script engine locally with the covenant
-rules on (`kaspa-txscript` 2.2.0). That is not acceptance by a node.
-
-## The trust statement
-
-> An account is exactly as sound as the controller it names.
+That an asset moves only in a transaction that spends its account, and
+the account only with the controller it names at the input right after
+it, is the framework's guarantee ([kaa-account](../README.md)). So an
+account whose opening was checked is exactly as sound as the controller
+it names ([the controller decides](../../../README.md#the-controller-decides)).
 
 The framework protects an account from everybody except its controller.
-Beside the controller, every coin and every token of the account may
+With the controller, every coin and every token of the account may
 leave, and the account may come to name any controller. The tests show
 this on purpose: under an open controller, which checks nothing,
 anybody moves the account's coins and tokens anywhere.
 
 ## Evidence
 
-Every controller in these tests is an open controller, so each refusal
-is the account's, the address's or the token's own.
+Every transaction in these tests runs in Rusty Kaspa's script engine,
+locally, with covenant rules on. That is not acceptance by a node. A
+test that expects a refusal names the input that must refuse.
+
+Every controller in this crate's tests is an open controller, so each
+refusal there is the account's, the address's or the token's own. Rows
+that name another crate use that crate's controllers.
 
 ### What the scripts establish
 
@@ -27,14 +30,14 @@ is the account's, the address's or the token's own.
 | --- | --- |
 | An account opens as exactly one output of the account script, naming the expected controller, under the covenant ID consensus derives for it. Every other opening is refused by `Account::verify_genesis`. | `genesis_creates_one_verified_account`, `genesis_verification_rejects_wrong_state_and_ambiguous_lineages` |
 | The account is spent beside the controller it names and comes back with the same ID, state and value. | `the_account_is_spent_beside_the_controller_it_names_and_comes_back` |
-| The account is spent only with the output it names at the input right after it. Not beside an ordinary coin, not beside another controller with the same script, not with its controller at another input. | `the_account_is_not_spent_without_the_controller_it_names` |
+| The account is spent only with the output it names at the input right after it. Not beside an ordinary coin, not beside another controller, even one with the same script, not with its controller at another input. | `the_account_is_not_spent_without_the_controller_it_names`, `the_controller_id_alone_separates_otherwise_identical_transactions` (kaa-sigscheme-ots) |
 | The account stands at any input, with its controller right after it. | `the_account_stands_at_any_input_with_its_controller_right_after_it` |
 | Two accounts with controllers of their own act in one transaction, each right before its controller. Two accounts that name one controller never do. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` (kaa-sigscheme-ots) |
-| The account comes back as exactly one output of the account script, bound to its input, with its value, at any output. | `the_account_comes_back_as_one_output_bound_to_it_with_its_value`, `the_lineage_stays_one_output_of_the_account_script` |
-| A second output bound to the account's input or its controller's is refused wherever it stands. | `a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands` |
-| A script that reads the account's successor through its binding finds it in every order of the outputs, and never a decoy with the account's script, bound or not. | `a_reader_finds_the_accounts_successor_by_its_binding_in_every_order` |
+| The account comes back as exactly one output under its ID, holding the account script, bound to its input, with its value, at any output. | `the_account_comes_back_as_one_output_bound_to_it_with_its_value`, `the_lineage_stays_one_output_of_the_account_script` |
+| A second output under the account's ID bound to its input, or a second successor of its controller, is refused wherever it stands. An output that starts a new lineage from the account's input is no successor and is not refused. | `a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands` |
+| A script that reads the account's successor through its binding finds it in every order of the outputs, and never a decoy with the account's script, unbound or starting a lineage of its own. | `a_reader_finds_the_accounts_successor_by_its_binding_in_every_order` |
 | With a decoy at the account's index, the recovery policy holds the real successor. | `with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor` (kaa-policy-recovery) |
-| The account holds the controller ID its witness names, and never zero. | `the_account_holds_what_its_witness_names_and_never_zero` |
+| The account comes back naming the controller its witness gives, and no spend makes it name zero. An account opened naming zero is refused by `Account::verify_genesis` alone. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_never_comes_to_name_zero` |
 | An account that names itself is frozen, and its coins stay where they are. | `an_account_that_names_itself_is_frozen` |
 | A coin at the address is spent only in a transaction that spends its account. Not alone, not beside the controller without the account, not beside another account. | `a_coin_at_the_address_is_spent_only_beside_its_account` |
 | One account input releases any number of coins, at any other input. | `one_account_input_releases_many_coins_anywhere_behind_the_controller` |
@@ -50,14 +53,15 @@ The scripts rest on these.
 | Property | Test |
 | --- | --- |
 | The engine gives an input exactly the outputs bound to it under its own covenant ID, in the order they stand, and none to an input outside every covenant. | `the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_covenant_id` |
-| An output bound to an input under an ID that input does not carry, or under an ID the engine does not derive, makes the whole transaction invalid. | `an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transaction_is_invalid` |
+| An output bound to an input under an ID that input does not carry starts a new lineage. Under the ID the engine derives, it is valid and not counted as authorized by that input. Under any other ID the whole transaction is invalid. | `an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transaction_is_invalid` |
 | For `emits next`, the compiler requires that the input authorizes exactly one output and makes it the successor. | `the_compiler_requires_one_authorized_output_and_makes_it_the_successor` |
 
 ### Each rule is necessary
 
-Each test compiles a copy of the scripts with one rule removed, builds
-one transaction, and shows that the real scripts refuse it and the copy
-accepts every input of it.
+Each test compiles copies of the scripts, each with one rule removed,
+and builds the transactions that rule stops: the real scripts refuse
+them, and the copy accepts every input, except in the row on
+`id != zero`, where the copy refuses as well.
 
 | Property | Test |
 | --- | --- |
@@ -65,7 +69,7 @@ accepts every input of it.
 | Without `OpInputCovenantId(this.activeInputIndex + 1) == controller`, the account follows anything, and a coin leaves with no controller in the transaction. | `the_account_follows_only_the_controller_it_names` |
 | Without `next_controller != zero`, the account is made to name zero and then follows any ordinary coin right after it. | `an_account_never_comes_to_name_zero` |
 | Without `next.value == self.value`, the account's reserve is drained or changed. | `the_account_keeps_its_value` |
-| `id != zero` is redundant under the pinned compiler: the copy without it refuses the same coin, because an input outside every covenant authorizes no output. It is kept as defence in depth. | `a_copy_of_the_account_outside_every_covenant_is_never_spent` |
+| `id != zero` is redundant under the pinned compiler: the copy without it refuses the same coin, because the engine counts no output for an input outside every covenant. It is kept as defense in depth. | `a_copy_of_the_account_outside_every_covenant_is_never_spent` |
 | A token's safety rests on one rule of the address and one of the account: a copy without either accepts the theft whole. | `a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account` |
 
 ### What the library refuses
@@ -82,7 +86,7 @@ before a key is used. These are rules of the library, not of a script.
 | `Policy::check_laid_in` refuses a policy that holds the input before it behind an input that does not come back with its script, and a policy with no successor, two, or one bound to another input. | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
 | `Account::next` refuses zero and the account's own ID. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `Kit::address_script` and everything built on it refuse account ID zero. | `the_receive_address_depends_on_the_account_id_alone` |
-| `Kit::check_coins` counts only unbound outputs at the account's own address. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
+| `Kit::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 
 The spend builder has no sigscheme of its own, so its refusals are
 tested through the sigschemes, in the crates named. Each refusal comes
@@ -95,14 +99,9 @@ before a signing hash leaves the builder.
 | A policy that asks for a controller the spend does not hold is refused. | `another_key_chain_does_not_open_the_spend_path`, `the_journal_runs_the_whole_path_before_it_binds_a_key` (kaa-policy-recovery), `the_journal_runs_a_path_before_it_binds_a_key` (kaa-sigscheme-ots) |
 | Every account among the inputs is one the caller named. A further account is refused when named twice, when it is the spend's own account, when it names no policy of the path, or when it names the policy another account names. | `a_further_account_is_signed_for_only_as_the_spend_names_it`, `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first` (kaa-policy-recovery) |
 | A policy or an account that would come back naming an account of the spend is refused. | `a_repair_that_names_an_account_of_the_spend_is_refused`, `a_further_account_is_signed_for_only_as_the_spend_names_it` (kaa-policy-recovery) |
-| No output of the caller's continues the lineage of an input or pays to a script nobody can spend. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-sigscheme-ots) |
+| No output of the caller's continues the lineage of an input, or pays to a script the engine's `is_unspendable` names or to the address of account ID zero. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-sigscheme-ots) |
 | An order of the outputs must be an order of the spend's outputs, and must keep the order of a token transfer's outputs. | `the_library_checks_what_it_is_handed`, `token_outputs_stand_anywhere_in_the_order_of_their_transfer` (kaa-sigscheme-schnorr-masked) |
 | An output of the caller's that starts a covenant carries the ID for the place it stands. | `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` (kaa-sigscheme-schnorr-masked) |
-
-What a policy does not say of itself, the builder cannot read, and what
-a name leads to outside the spend no library knows. The policy's own
-script refuses a transaction without the output it asks for, and
-`Spend::assemble` runs every script before it hands out a transaction.
 
 ### A policy one level down
 
@@ -128,14 +127,14 @@ slots.
 | Tokens reach an account in an ordinary transfer or mint, without the account, its controller or a coin. | `tokens_reach_an_account_without_the_account_taking_part` |
 | Tokens held at the address move in a transaction of the account, pointed at any one of its coins, and not pointed at anything else. | `tokens_at_the_address_move_beside_a_coin_there` |
 | Tokens held by account ID move beside the account, with no coin. | `tokens_held_by_covenant_id_move_beside_the_account` |
-| Tokens move with the account at any input. | `tokens_move_with_the_account_away_from_input_0` |
+| Tokens move with the account away from input 0. | `tokens_move_with_the_account_away_from_input_0` |
 | Several token outputs, in both forms, merge in one transfer, and two tokens move in one transaction. | `several_token_outputs_merge_in_one_transaction`, `two_tokens_move_in_one_transaction` |
 | A token does not move without its account beside the controller it names. | `a_token_does_not_move_without_its_account` |
 | The token's own rules hold inside a transaction of the account, and `Transfer::check_all` gives the reason first. | `the_token_keeps_its_own_rules` |
 | A sender tops up an output open to borrowed receive without the account, and `Transfer::check_closed_to_borrowing` refuses such inputs. | `a_sender_tops_up_the_accounts_tokens_without_the_account` |
 | Under an open controller, anybody moves the account's tokens anywhere. | `under_an_open_controller_anybody_moves_the_tokens` |
-| To a token held by account ID, any input of the account's lineage is the owner. Only the account can be such an input, because the lineage stays one output. | `what_a_token_takes_for_its_account_is_any_input_of_that_lineage` |
-| A transfer kept in a plan is read back as it was, and a field the library does not know is refused. | `a_transfer_is_stored_and_read_back_as_it_was` |
+| To a token held by account ID, any input of the account's lineage is the owner. Only the account can be such an input, because the lineage stays one output. | `what_a_token_takes_for_its_account_is_any_input_of_that_lineage`, `the_lineage_stays_one_output_of_the_account_script` |
+| A transfer stored with a spend is read back as it was, and a field the library does not know is refused. | `a_transfer_is_stored_and_read_back_as_it_was` |
 
 ### Costs
 
@@ -143,7 +142,7 @@ slots.
 | --- | --- |
 | The account and each coin cost the same under every controller, as the README's table says. | `the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller` |
 | A token transfer costs what the token program costs, as [tokens.md](tokens.md#what-it-costs) says. | `a_token_transfer_costs_what_the_token_program_costs` |
-| A payment through the policy of these tests costs its input more than a payment without it. | `what_the_policy_costs` |
+| A payment through the policy of these tests is larger than the same payment by an account that names its controller directly. | `what_the_policy_costs` |
 
 ## Assumptions
 
@@ -154,7 +153,8 @@ slots.
   The account cannot see what an ID leads to.
 - **The controller keeps its side** of
   [controllers.md](controllers.md#what-a-controller-owes).
-- **The covenant rules of the pinned engine** are what consensus
+- **The covenant rules of the [pinned
+  engine](../../../docs/building.md#pinned-versions)** are what consensus
   enforces: one covenant ID per lineage, `OpAuthOutputCount` and
   `OpAuthOutputIdx` as the engine implements them, and a covenant ID
   derived from the opening outpoint and outputs.
@@ -183,18 +183,3 @@ slots.
 - How a token program that reads other inputs or outputs of the
   transaction meets a controller's layout.
 - Finding the token outputs that name an account. Callers supply them.
-
-## What the framework does not protect against
-
-- **A flawed or malicious controller.** By construction.
-- **A lost controller.** If its keys or state are lost and no policy
-  above it can replace it, the account is stuck. If its lineage ends, the
-  account names an ID no output carries, and is stuck. Stuck is not open:
-  nobody else gains anything.
-- **A wrong address.** A sender given an address derived from something
-  that is not a genuine account ID pays into nothing useful.
-- **A wrong owner in a token.** A sender who writes the account ID under
-  the address's scheme, or the reverse, creates tokens nobody can move.
-- **A token output replaced before a spend confirms**, if it was left
-  open to borrowed receive.
-- **Its own bugs.** This is research code.

@@ -7,14 +7,16 @@ which checks a signature, or a policy, which names other controllers.
 Anyone can write one, and the account and the address do not change for
 it. This document is the interface between the framework and a
 controller: what a controller may rely on, what it owes, what it
-decides, and how to build and test one with this crate.
+decides, the conventions between crates, and how to build and test one
+with this crate.
 
 The examples are [kaa-sigscheme-ots](../../sigscheme-ots/README.md),
 [kaa-sigscheme-schnorr](../../sigscheme-schnorr/README.md),
 [kaa-sigscheme-schnorr-masked](../../sigscheme-schnorr-masked/README.md),
 [kaa-policy-recovery](../../policy-recovery/README.md) and
 [kaa-policy-closed](../../policy-closed/README.md). No library among
-them depends on another: only their tests combine them.
+them depends on another: only their tests and the recovery policy's
+example combine them.
 
 ## What a controller may rely on
 
@@ -27,20 +29,24 @@ lists the tests.
    in a transaction that spends its account, and so is a token the
    account owns. The account is spent only with the output it names at
    the input right after it, wherever the account stands.
-2. **The account stands right before the controller it names.** A
+2. **An account stands right before the controller it names.** A
    controller the account names directly stands at the input right after
-   the account. A policy reads the input right before it as the account
-   it serves. Other accounts may be in the transaction, each right before
-   its own controller.
-3. **The one output bound to the account's input is its next state.**
-   The account comes back as exactly one output, bound to its input under
-   the account ID, with its script and its value, at any output. Only the
-   controller ID inside it can differ. A script finds it with
-   `OpAuthOutputIdx(input, 0)`: the engine gives an input only the
-   outputs bound to it under the covenant ID it carries, and the
-   compiler's rule for `emits next` makes the successor the only one. A
-   controller that authenticates the script of that output has
-   authenticated which controller the account names next.
+   the account. So an account that names a policy, if it is in the
+   transaction, is the input right before that policy. The input right
+   before a policy is not always such an account. Other accounts may be
+   in the transaction, each right before its own controller.
+3. **The one output the account's input authorizes is its next state.**
+   An input **authorizes** the outputs bound to it under the covenant ID
+   it carries: those are what `OpAuthOutputCount` and `OpAuthOutputIdx`
+   give. An output that starts a new lineage is bound to its input too,
+   but not counted. The account comes back as exactly one output, bound
+   to its input under the account ID, with its script and its value, at
+   any output. Only the controller ID inside it can differ. The
+   compiler's rule for `emits next` makes it the only output the
+   account's input authorizes, so a script finds it with
+   `OpAuthOutputIdx(input, 0)`. A controller that authenticates the
+   script of that output has authenticated which controller the account
+   names next.
 4. **The account's script is one for all.** Only the controller ID
    inside it varies, so anyone computes the script an account holds for
    any controller ID (`Account::script`).
@@ -54,16 +60,18 @@ account. Presence is not authorization. A controller that checks a
 signature over "pay 5 KAS to Bob" and nothing else lets anybody add
 another coin of the account as an input and an output to themselves.
 
-There are two sound ways:
+There are two ways:
 
 - **Sign the whole transaction:** every input and every output, the
   account's successor included. This is complete without knowing what a
   coin or a token is. Every sigscheme of this repository does it.
 - **Sign a part, and prove the rest harmless:** sign a leading part of
-  the inputs and outputs, and require that every input outside it is
-  locked by a plain key. A key-locked input has no script logic, so it
-  cannot be a coin or a token of the account. This lets a sponsor add a
-  fee without a new signature.
+  the inputs and outputs that holds every successor of the spend (the
+  account's, the controller's own and each policy's), and require that
+  every input outside it is locked by a plain key. A key-locked input
+  has no script logic, so it cannot be a coin or a token of the account.
+  This lets a sponsor add a fee without a new signature. No controller
+  of this repository does it, and no test runs it.
 
 Anything looser needs an argument that an input it did not look at
 cannot be the account's. "It is not a coin" is not enough: a token of
@@ -98,7 +106,7 @@ The account names a covenant ID, and that ID must keep meaning one
 output with the controller's script.
 
 - An entry that returns no successor ends the lineage. The account then
-  names an ID that no output carries, and is stuck for good.
+  names an ID that no output carries, and is frozen.
 - An entry that returns two makes two controllers under one ID.
 - An entry that returns a successor with another script hands the
   account to that script.
@@ -108,6 +116,11 @@ holds that one actor. The compiler then requires that the input
 authorizes exactly one output, and takes that output as `next`, wherever
 it stands. A controller adds no rule about its successor's place.
 
+An entry may also start new covenants. An output bound to its input
+under a new ID is not its lineage: the engine does not count it for that
+input, and it never takes the successor's place. A further output under
+the controller's own ID would make its lineage more than one output.
+
 ### 3. Its lineage starts as one output
 
 "This controller runs this script" is a statement about its whole
@@ -116,29 +129,6 @@ the script and every entry returns one successor of it. Nothing on chain
 checks the start. Whoever writes a controller's ID into an account or a
 policy verifies its opening first, with `Controller::verify_genesis`,
 which rests on `verify_singleton_genesis`.
-
-### 4. Its tags, signatures and keys are its own
-
-Controllers of several crates meet in one transaction, and their wallets
-sit side by side. Three rules keep what one crate hashes, signs or
-derives from serving another crate or another controller.
-
-- **Tags.** Each hash a crate tags has a tag of its own: one private
-  byte, distinct from every other tag of the crate. It has exactly one
-  function in the crate's Rust library and, if a script computes it, one
-  Argent function in an importable file. The crate's own script may write
-  the hash out with its tag. Another crate never spells the tag: it calls
-  the Rust function or imports the Argent one. A format that changes gets
-  a new byte, and a byte that is retired is never used again.
-- **Signatures.** Every signed message binds the controller that
-  verifies it, by holding that controller's covenant ID or by being the
-  engine's signing hash of that controller's own input. A signature for
-  one controller then opens no other, also not one with the same key. A
-  policy checks no signature, so this falls to the sigscheme it names.
-- **Keys.** A key derived from a wallet's secret is derived under a
-  readable domain that holds the crate's full name and the version of
-  its format, such as `kaa-sigscheme-ots/v1/wallet/slot`. Then no two
-  crates derive the same key from one secret.
 
 ## What a controller decides
 
@@ -153,6 +143,24 @@ say so.
 | Who pays the fee? | A controller that signs the whole transaction fixes the fee when it signs. One that admits key-locked inputs beyond its signed part lets a sponsor add one. |
 | May one controller serve several accounts? | It works if the signed message names the account. One key state then serves them all, and a spend of one advances it for all. A controller that the accounts name directly acts for one of them per transaction. |
 | How large may a transaction be? | Script loops are unrolled at compile time, so the bounds on inputs and outputs are part of the script and of its size. |
+
+## Conventions
+
+Controllers of several crates meet in one transaction, and their wallets
+sit side by side. Two conventions keep what one crate hashes or derives
+from serving another crate.
+
+- **Tags.** Each hash a crate tags has a tag of its own: one private
+  byte, distinct from every other tag of the crate. It has exactly one
+  function in the crate's Rust library and, if a script computes it, one
+  Argent function in an importable file. The crate's own script may write
+  the hash out with its tag. Another crate never spells the tag: it calls
+  the Rust function or imports the Argent one. A format that changes gets
+  a new byte, and a byte that is retired is never used again.
+- **Keys.** A key derived from a wallet's secret is derived under a
+  readable domain that holds the crate's full name and the version of
+  its format, such as `kaa-sigscheme-ots/v1/wallet/slot`. Then no two
+  crates derive the same key from one secret.
 
 ## Policies
 
@@ -179,9 +187,9 @@ What to get right:
 - **Fix no input index.** A sigscheme stands right after the account when
   the account names it, and behind the policies otherwise. A policy
   stands right after an account, behind another policy, or in a repair
-  in front of the account. A script that
-  finds its successor by its binding, and fixes no place of its own,
-  serves in every one of these places.
+  in front of the account. A script that finds its successor by its
+  binding, and fixes no place of its own, serves in every one of these
+  places.
 - **Verify every opening.** An account ID leads to a controller, and a
   policy to further IDs. Whoever relies on the account verifies each
   opening, down to the last.
@@ -222,43 +230,14 @@ counts as an input of covenant zero, and the path that names it never
 opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
-refuse, before anything is signed, every mistake they can detect from
-what they are handed: `Account::next` refuses zero and the account's own
-ID, `Kit::address_script` refuses account ID zero, and the spend builder
-refuses an account that comes back naming an account of the spend and a
-changed policy that names one. What a name leads to outside the spend no
-library knows. That includes the closed policy: whoever writes its ID
+refuse some mistakes before anything is signed: `Account::next` refuses
+zero and the account's own ID, `Kit::address_script` refuses account ID
+zero, and the spend builder refuses an account that comes back naming an
+account of the spend, a changed policy that names one, and an output to
+a script the engine's `is_unspendable` names or to the address of
+account ID zero. What a name leads to outside the spend no library
+knows. That includes the closed policy: whoever writes its ID
 into an account closes the account for good.
-
-## Emitting further outputs
-
-Every controller of this repository emits one output per entry. A
-controller may want an entry that emits further outputs from its input.
-
-- **The successor comes first.** A script that reads another input's
-  successor, as the recovery policy's spend path does, reads
-  `OpAuthOutputIdx(input, 0)`: the first output, in the order of the
-  outputs, bound to that input under its covenant ID. So the successor
-  stands before every further output of its own covenant that its input
-  authorizes.
-- **What Argent supports.** An entry may declare several outputs of its
-  own covenant in `emits`, singly or as one range such as
-  `KCC20[1..=3]`. The compiler lays them over the outputs the input
-  authorizes in the order of the outputs: those declared before the range
-  from the first on, the range next, those after it from the last back.
-  It asks for exactly as many outputs as are declared, or, with a range,
-  for a count within its bounds (`current_output_prelude` in
-  `upstream/argent/src/compiler/codegen/sil/body.rs`). The KCC-20
-  reference's `transfer` is such an entry. A controller that declares its
-  successor first gets it at authorized output 0.
-- **Further outputs under its own ID are its lineage.** Then "an input
-  with this ID" means one of several outputs, and an account that names
-  the ID follows any of them. The library refuses a lineage of more than
-  one output (`Coin::continued_at`), so such a controller needs its own
-  reading of its successors. Outputs that start a covenant of their own,
-  bound to the input under a new ID, are not its lineage: the engine does
-  not count them for that input, so they never take place 0. Neither does
-  an ordinary output.
 
 ## Building one with this crate
 

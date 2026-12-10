@@ -2,10 +2,10 @@
 //
 // It holds no key, verifies no signature and has no rule about what a
 // transaction may do. It names one other output by covenant ID, its
-// controller, and lets itself be spent only beside that output. Everything
-// else is the controller's to decide: which signature approves a spend,
-// what a signature covers, who may make the account name another
-// controller, and how a lost key is replaced.
+// controller, and lets itself be spent only with that output at the input
+// right after it. Everything else is the controller's to decide: which
+// signature approves a spend, what a signature covers, who may make the
+// account name another controller, and how a lost key is replaced.
 //
 // Coins at the account's address and tokens ask only for this account, so
 // two things here protect them. The lineage holds exactly one output, so
@@ -27,8 +27,8 @@
 // OpAuthOutputIdx(input, 0).
 //
 // What an ID leads to cannot be checked here. Whoever writes one into an
-// account vouches for it. An account is exactly as sound as the controller
-// it names.
+// account vouches for it. An account whose opening was checked is exactly
+// as sound as the controller it names.
 
 state AccountState {
     byte[32] controller;

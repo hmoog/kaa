@@ -171,8 +171,8 @@ pub trait Signer: SigScheme {
 /// every transaction with an account among its inputs that the caller
 /// did not name: the spend's own account, or one in [`Spend::beside`].
 ///
-/// The fields are public: a spend is a plan, which a journal stores and
-/// reads back. The methods named after them set them one by one.
+/// The fields are public, so that a journal can store a spend and read it
+/// back. The methods named after them set them one by one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound = "")]
 pub struct Spend<S: SigScheme> {

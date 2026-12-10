@@ -2,9 +2,10 @@
 //! can tell.
 //!
 //! Every case compiles a copy of the contracts with one `require` taken
-//! out, then builds one concrete transaction against both. The real
-//! contracts must refuse it, and the weakened copy must accept every input
-//! of it. The two differ in that one line, so that line is what refuses.
+//! out, then builds the transactions that `require` stops against both.
+//! The real contracts must refuse them, and the weakened copy must accept
+//! every input of them. The two differ in that one line, so that line is
+//! what refuses.
 //!
 //! Every controller here is an open controller, a test fixture that checks
 //! nothing. Nobody signs for an account below: whoever writes a transaction

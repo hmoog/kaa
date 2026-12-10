@@ -925,7 +925,7 @@ fn a_transfer_is_stored_and_read_back_as_it_was() {
     let mut scene = Scene::new(&kit);
     let held = scene.at_address(&kit, 0x74, 500);
     let tokens = transfer(vec![held], vec![key_held(&BOB, 500)]);
-    // A wallet that keeps a plan before it signs keeps the transfers in it.
+    // A wallet that stores a spend before it signs keeps the transfers in it.
     let stored = serde_json::to_string(&tokens).unwrap();
     assert_eq!(serde_json::from_str::<Transfer>(&stored).unwrap(), tokens);
     // A field it does not know is refused, not dropped.

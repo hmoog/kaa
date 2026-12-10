@@ -35,7 +35,8 @@
 //! - A script that reads another input's successor through
 //!   `OpAuthOutputIdx` finds the account's real successor in every order of
 //!   the outputs, and never a decoy with the account's script at another
-//!   output, bound or not. The library finds the same output
+//!   output, unbound or starting a lineage of its own. The library finds
+//!   the same output
 //!   (`a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`).
 //!
 //! This is execution in Rusty Kaspa's script engine with covenant rules on,
@@ -286,8 +287,8 @@ fn generated_scripts() -> Vec<(String, String)> {
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut found = Vec::new();
-    for package in fs::read_dir(crates).unwrap() {
-        let generated = package.unwrap().path().join("contracts/generated");
+    for member in fs::read_dir(crates).unwrap() {
+        let generated = member.unwrap().path().join("contracts/generated");
         if generated.is_dir() {
             walk(&generated, &mut found);
         }

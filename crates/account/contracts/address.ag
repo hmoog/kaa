@@ -8,8 +8,8 @@
 //
 // Spending requires an input that carries the account's covenant ID. The
 // account's lineage holds exactly one live output, the account itself, and
-// the account lets itself be spent only beside the controller it names.
-// That is what makes presence sufficient here.
+// the account lets itself be spent only with the controller it names at
+// the input right after it. That is what makes presence sufficient here.
 
 state AddressState {
     cov_id account_id;
