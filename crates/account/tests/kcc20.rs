@@ -38,6 +38,7 @@ use common::*;
 use kaa_account::{
     Account, Coin, Framework, Kit, Output, Prefix,
     kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    scripts::{AccountRule, AddressRule},
 };
 use kaspa_addresses::Version;
 use kaspa_consensus_core::{
@@ -448,6 +449,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
     let mut context = scene
         .account
         .enter(
+            &kit,
             TxContext::new().input(payer.outpoint, payer.utxo.clone(), ordinary_unlock(), 0).output(
                 ordinary_script(),
                 None,
@@ -708,19 +710,6 @@ fn a_token_does_not_move_without_its_account() {
     assert_accepted(&moved, &entries);
 }
 
-/// The framework with one rule of one contract taken out.
-fn framework_without(file: &str, rule: &str) -> Framework {
-    let directory = tempfile::tempdir().unwrap();
-    Framework::compile_edited(directory.path(), |name, source| {
-        if name != file {
-            return Ok(source);
-        }
-        assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once in {file}");
-        Ok(source.replace(rule, ""))
-    })
-    .unwrap()
-}
-
 #[test]
 fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     // Two of the attempts above, each against the framework and against a
@@ -746,7 +735,7 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     };
     let (tx, entries) = with_a_coin_alone(&token_kit());
     assert_rejected(&tx, &entries, ADDRESS);
-    let copy = framework_without("address.ag", "require(account_id.co_spent());");
+    let copy = Framework::weakened(None, Some(AddressRule::AccountIsSpent));
     let (tx, entries) = with_a_coin_alone(&copy.kit_holding(&[open_type()], &[token()]).unwrap());
     assert_accepted(&tx, &entries);
 
@@ -769,7 +758,7 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     };
     let (tx, entries) = beside_another_controller(&token_kit());
     assert_rejected(&tx, &entries, ACCOUNT);
-    let copy = framework_without("account.ag", "require(OpInputCovenantId(this.activeInputIndex + 1) == controller);");
+    let copy = Framework::weakened(Some(AccountRule::ControllerRightAfter), None);
     let (tx, entries) = beside_another_controller(&copy.kit_holding(&[open_type()], &[token()]).unwrap());
     assert_accepted(&tx, &entries);
 }

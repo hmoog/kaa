@@ -59,7 +59,7 @@ use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
 use kaa_account::{Account, AccountState, Controller, Result};
-use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, SOURCES, Scripts};
+use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -214,7 +214,7 @@ fn weakened(cut: &Cut) -> Kit<'static> {
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same names give another output script.
-    let names = RecoverableState { spend: Hash::from_bytes([1; 32]), recovery: Hash::from_bytes([2; 32]) };
+    let names = RecoverableState { spend: Hash::from_bytes([1; 32]), recovery: Recovery::Controller(Hash::from_bytes([2; 32])) };
     assert_ne!(Recoverable::script(&weak, &names).unwrap(), Recoverable::script(&kit(), &names).unwrap());
     weak
 }
@@ -274,7 +274,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     // path to the recovery controller. The transaction is a coin that
     // pays the fee and the controller on its recovery path, coming back
     // with two names a stranger picked.
-    let theirs = |scene: &Scene| RecoverableState { spend: scene.unnamed.id, recovery: scene.unnamed.id };
+    let theirs = |scene: &Scene| RecoverableState { spend: scene.unnamed.id, recovery: Recovery::Controller(scene.unnamed.id) };
     let takeover = |scene: &Scene| scene.recovery(&theirs(scene), None).build();
     let (shipped, weak) = shipped_and_without(&RECOVERY_RULE);
     let (tx, entries) = takeover(&shipped);
@@ -382,20 +382,18 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
 
     let accepted = |scripts: &'static Scripts, fifth: Fifth| {
         let ots = keys::ots_scripts();
-        let closed = &closed_scripts().closed;
         let kits = keys::Kits {
-            rec: scripts.kit(framework(), &[closed, &ots.ots, open_fixture()]).unwrap(),
-            ots: ots.kit(framework(), &[&scripts.recoverable, closed]).unwrap(),
+            rec: scripts.kit(framework(), &[&ots.ots, open_fixture()]).unwrap(),
+            ots: ots.kit(framework(), &[&scripts.recoverable]).unwrap(),
         };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
         let second_keys = keys::Keys::open(&kits, 0x92);
-        let closed_policy = open_closed(kit, 0x94);
-        let second = open_recoverable(kit, 0x92, second_keys.id(), closed_policy.id);
+        let second = open_recoverable(kit, 0x92, second_keys.id(), Recovery::Never);
         let first_keys = keys::Keys::open(&kits, 0x91);
-        let first = open_recoverable(kit, 0x91, first_keys.id(), second.id);
+        let first = open_recoverable(kit, 0x91, first_keys.id(), Recovery::Controller(second.id));
         let account = open_account_naming(kit, 0x91, first.id);
-        let next = RecoverableState { spend: fresh.id(), recovery: second.id };
+        let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(second.id) };
         let fixture = Fixture::open(kit, 0x95);
         let part = |which: usize, at: usize| match which {
             0 => (
@@ -578,7 +576,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
 
     // On the spend path.
     let mut renamed = misplaced_spend(&scene);
-    let other = RecoverableState { recovery: scene.unnamed.id, ..names };
+    let other = RecoverableState { recovery: Recovery::Controller(scene.unnamed.id), ..names };
     renamed.outputs[AT_NAMED] = recoverable_output(&scene.kit, &scene.controller, &other, AT_CONTROLLER);
     let mut lowered = misplaced_spend(&scene);
     lowered.outputs[AT_NAMED].value -= KAS;

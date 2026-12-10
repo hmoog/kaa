@@ -318,10 +318,10 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     // only one `OpAuthOutputIdx` gives, is `next`. Every rule about the
     // successor reads it there: its value, and its script, either the
     // input's own (`become next <- self`) or the script with the new state
-    // (`validateOutputState`). The closed policy alone has no rule about
-    // the value: it leaves it free (`unrestricted(next.value)`, which
-    // writes nothing) and refuses every witness with `require(false)`. For
-    // `emits none` the input authorizes no output. Upstream:
+    // (`validateOutputState`). For `emits none` the input authorizes no
+    // output. The account and its address are written by hand, not in
+    // Argent, and have no Silverscript: `tests/scripts.rs` holds what they
+    // are. Upstream:
     // `current_output_prelude` in
     // upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
@@ -329,9 +329,6 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     assert_eq!(
         names,
         [
-            "account/contracts/generated/Account.sil",
-            "account/contracts/generated/Address.sil",
-            "policy-closed/contracts/generated/Policy.sil",
             "policy-recovery/contracts/generated/Policy.sil",
             "sigscheme-ots/contracts/generated/SigScheme.sil",
             "sigscheme-schnorr-masked/contracts/generated/SigScheme.sil",
@@ -349,9 +346,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
                 assert_eq!(body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 1);", "{at}");
                 assert_eq!(body[1], "int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);", "{at}");
                 let value = "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);".to_string();
-                let closed = path.ends_with("policy-closed/contracts/generated/Policy.sil");
-                assert_eq!(body.contains(&value), !closed, "{at}");
-                assert_eq!(body.contains(&"require(false);".to_string()), closed, "{at}");
+                assert!(body.contains(&value), "{at}");
                 let same = "require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);";
                 let updated = body.iter().filter(|line| line.starts_with("validateOutputState(gen__next_output_idx, ")).count();
                 assert_eq!(body.iter().filter(|line| *line == same).count() + updated, 1, "{at}");
@@ -366,9 +361,8 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
             }
         }
     }
-    // The account, both entries of the recovery policy, the closed policy
-    // and the three sigschemes.
-    assert_eq!(successors, 7);
+    // Both entries of the recovery policy and the three sigschemes.
+    assert_eq!(successors, 5);
 }
 
 // ---------------------------------------------------------------------------

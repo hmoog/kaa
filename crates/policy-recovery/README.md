@@ -48,13 +48,25 @@ two names, move the account to another controller and pay out what the
 account holds. The account need not be in the transaction at all.
 Whoever can open the recovery path holds the account.
 
-**What a slot takes.** A slot can name any output. Three kinds are meant:
+**What a slot takes.** A slot can name any output. These are meant:
 
 | In the slot | The path that names it |
 | --- | --- |
 | A sigscheme | opens when the sigscheme accepts the transaction |
-| The [closed policy](../policy-closed/README.md) | is closed for good |
 | Another recovery policy | opens when that policy is spent, on either of its paths |
+| In the recovery slot, no recovery controller yet (`Recovery::NotYet`) | opens beside the spend controller |
+| In the recovery slot, no recovery controller ever (`Recovery::Never`) | never opens |
+
+**No recovery controller.** The two last rows need nothing of the
+script, only a choice of what the recovery slot holds. Not yet, the slot
+holds the spend controller's own ID, so the spend controller opens both
+paths. Through the recovery path it names a recovery controller when it
+has one, and until then it holds the account as fully as a recovery
+controller would. Never, the slot holds zero. No input carries covenant
+ID zero, not even an ordinary coin, so the recovery path never opens and
+the two names never change. The library names zero and the spend
+controller's ID in the recovery slot only through these two names, so
+that neither is written there by accident.
 
 An output among the inputs shows that it is there, not that its owner
 agreed to the transaction. So a sigscheme in a slot must authenticate
@@ -71,10 +83,11 @@ A recovery policy in the recovery slot is a level below. A level's
 recovery path opens whenever the level below is among the inputs, and
 the level below is spent only beside a controller it names. So any
 level whose spend controller still signs repairs every level above it,
-in one transaction. The closed policy in the last recovery slot ends
-the chain: nothing repairs the last level.
+in one transaction. A last level that names no recovery controller,
+ever, ends the chain: nothing repairs it. One that names none yet can
+name another level later.
 
-![A chain of three levels, each naming a one-time-signature sigscheme for spending and the level below for recovery, the last naming the closed policy. Beside it, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2.](docs/images/repair.svg)
+![A chain of three levels, each naming a one-time-signature sigscheme for spending and the level below for recovery, the last naming no recovery controller. Beside it, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2.](docs/images/repair.svg)
 
 The spend controller of every lower level is a key to the account. The
 account stands right before the level it names, the one being repaired,
@@ -91,7 +104,7 @@ policy to that builder as a kaa-account `Policy`.
 | Item | What it is |
 | --- | --- |
 | `Scripts` | The compiled script. `Scripts::kit` makes a kaa-account `Kit` that also holds the apps of the controllers in the slots. |
-| `RecoverableState` | The two names, `spend` and `recovery`. |
+| `RecoverableState`, `Recovery` | The two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. |
 | `Recoverable` | The live output of a recovery policy, a kaa-account `Controller`. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. |
 | `Recoverable::spend_policy` | The recovery policy on its spend path, for a payment. |
 | `Recoverable::recovery_policy` | The recovery policy on its recovery path, coming back holding new names, for a repair. |
@@ -113,10 +126,10 @@ policy to that builder as a kaa-account `Policy`.
    comes back changed only in a spend marked so.
 
 ```rust
-// scripts, closing, signing: the compiled scripts of this crate, kaa-policy-closed and kaa-sigscheme-ots
+// scripts, signing: the compiled scripts of this crate and of kaa-sigscheme-ots
 // level1, level2: two levels of a chain, each a Recoverable; the account names level 1
 // next: the RecoverableState level 1 holds after the repair
-let rec = scripts.kit(&framework, &[&closing.closed, &signing.ots])?;
+let rec = scripts.kit(&framework, &[&signing.ots])?;
 let payment = vec![level1.spend_policy(&rec)?];
 let repair = vec![level1.recovery_policy(&rec, &next)?, level2.spend_policy(&rec)?];
 
@@ -132,9 +145,12 @@ What the libraries refuse before anything is signed:
   another covenant ID than its output carries, or other names than its
   script holds.
 - `RecoverableState::check` refuses names that cannot be the two
-  controllers of the policy: zero, one output in both slots, and the
-  policy's own ID. `Recoverable::genesis`, `Recoverable::verify_genesis`
-  and `Recoverable::recovery_policy` run it.
+  controllers of the policy: zero for spending, zero or the spend
+  controller as a recovery controller, which have names of their own,
+  and the policy's own ID. `Recoverable::genesis`,
+  `Recoverable::verify_genesis` and `Recoverable::recovery_policy` run
+  it. `Recoverable::recovery_policy` refuses a policy whose recovery
+  path never opens.
 - The spend builder refuses what
   [kaa-account](../account/docs/security.md#what-the-library-refuses)
   lists, among it a changed policy in a spend not marked as a repair.
@@ -152,10 +168,10 @@ walkthrough prints them:
 
 | Transaction | Inputs | Bytes |
 | --- | ---: | ---: |
-| A payment by an account that names the sigscheme directly | 3 | 9,544 |
-| The same payment behind a recovery policy | 4 | 9,929 |
-| Level 2 repairs level 1 | 5 | 10,328 |
-| Level 3 repairs levels 1 and 2 | 6 | 10,779 |
+| A payment by an account that names the sigscheme directly | 3 | 9,456 |
+| The same payment behind a recovery policy | 4 | 9,841 |
+| Level 2 repairs level 1 | 5 | 10,240 |
+| Level 3 repairs levels 1 and 2 | 6 | 10,691 |
 
 Bytes are the estimated serialized size. The recovery policy adds 385
 bytes to a payment, whatever stands in its recovery slot, and each
@@ -173,7 +189,11 @@ sigscheme that signs.
   Whoever signs a repair has to know what each new name is the ID of.
 - **A repair without the account is built by hand** from the two
   witnesses, and no signing journal runs it before it binds a key.
-- **Nothing repairs the last level** of a chain.
+- **Nothing repairs the last level** of a chain that names no recovery
+  controller, ever.
+- **Only the recovery path closes the account.** The spend path keeps
+  the account as it was, so a spend controller closes the account only
+  while the policy names no recovery controller yet.
 - **The policy's value is locked** for as long as it lives: both paths
   keep it.
 

@@ -11,8 +11,11 @@
 //! - on its **recovery path** it is spent beside the recovery controller
 //!   and comes back holding two new names.
 //!
-//! Either slot takes a sigscheme, the closed policy of kaa-policy-closed,
-//! or another recovery policy, which gives chains of recovery.
+//! Either slot takes a sigscheme or another recovery policy, which gives
+//! chains of recovery. The recovery slot may also name no recovery
+//! controller ([`Recovery`]): not yet, and then it holds the spend
+//! controller's ID, which opens both paths, or never, and then it holds
+//! zero, which opens nothing.
 //! [`Recoverable::spend_policy`] and [`Recoverable::recovery_policy`] hand
 //! it out as a [`Policy`] for the spend builder of kaa-account, which the
 //! library of whatever signs uses.
@@ -108,38 +111,91 @@ impl Scripts {
 // The recovery policy
 // ---------------------------------------------------------------------------
 
+/// What a recovery policy names in its recovery slot. The script holds a
+/// covenant ID there and asks for an input that carries it, so the three
+/// names differ only in which ID the slot holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Recovery {
+    /// The recovery controller with this covenant ID: a sigscheme, or a
+    /// recovery policy one level down.
+    Controller(Hash),
+    /// No recovery controller yet. The slot holds the spend controller's
+    /// ID, so the spend controller opens the recovery path as well, and
+    /// may name a recovery controller later. Until then it holds the
+    /// account completely: through the recovery path it may also move the
+    /// account or close it.
+    NotYet,
+    /// No recovery controller, ever. The slot holds zero, and no input
+    /// carries covenant ID zero, an ordinary coin included, so the
+    /// recovery path never opens and the names never change.
+    Never,
+}
+
 /// What a recovery policy holds: the two controllers it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecoverableState {
     /// The covenant ID of the spend controller.
     pub spend: Hash,
-    /// The covenant ID of the recovery controller.
-    pub recovery: Hash,
+    /// The recovery controller, if any.
+    pub recovery: Recovery,
 }
 
 impl RecoverableState {
+    /// The covenant ID the recovery slot holds.
+    pub fn recovery_id(&self) -> Hash {
+        match self.recovery {
+            Recovery::Controller(id) => id,
+            Recovery::NotYet => self.spend,
+            Recovery::Never => Hash::default(),
+        }
+    }
+
+    /// The controller that opens the recovery path: the recovery
+    /// controller, or the spend controller while there is none yet. `None`
+    /// when the path never opens.
+    pub fn recoverer(&self) -> Option<Hash> {
+        match self.recovery {
+            Recovery::Never => None,
+            _ => Some(self.recovery_id()),
+        }
+    }
+
+    /// The controllers the policy names: the spend controller, and the
+    /// recovery controller if it is another output.
+    pub fn named(&self) -> Vec<Hash> {
+        match self.recovery {
+            Recovery::Controller(id) => vec![self.spend, id],
+            _ => vec![self.spend],
+        }
+    }
+
     /// The state as the Argent runtime takes it, for code that builds a
     /// transaction with this policy in it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
-        state! { spend: self.spend.as_bytes(), recovery: self.recovery.as_bytes() }
+        state! { spend: self.spend.as_bytes(), recovery: self.recovery_id().as_bytes() }
     }
 
     /// Whether the names can be the two controllers of the recovery policy
-    /// with covenant ID `id`. The script holds whatever 32 bytes it is given.
-    /// A path that names zero is never taken, because no input counts as
-    /// an input of covenant zero. One output in both slots opens both
-    /// paths with what was meant to open one. The policy's own ID opens
-    /// its path to anybody, because the policy is always among the inputs
-    /// when it is spent.
+    /// with covenant ID `id`. The script holds whatever 32 bytes it is
+    /// given. A spend slot that holds zero closes the spend path, which no
+    /// one wants. Zero and the spend controller's ID in the recovery slot
+    /// have their own names, so neither is named by accident. The policy's
+    /// own ID opens its path to anybody, because the policy is always among
+    /// the inputs when it is spent.
     pub fn check(&self, id: Hash) -> Result<()> {
-        if self.spend == Hash::default() || self.recovery == Hash::default() {
-            return Err("a recovery policy names two nonzero covenant IDs".into());
+        if self.spend == Hash::default() {
+            return Err("the spend controller of a recovery policy has a nonzero covenant ID".into());
         }
-        if self.spend == self.recovery {
-            return Err("the spend controller and the recovery controller are two outputs".into());
+        if let Recovery::Controller(recovery) = self.recovery {
+            if recovery == Hash::default() {
+                return Err("a recovery controller has a nonzero covenant ID: Recovery::Never names none".into());
+            }
+            if recovery == self.spend {
+                return Err("the spend controller and the recovery controller are two outputs: Recovery::NotYet leaves recovery to the spend controller".into());
+            }
         }
-        if self.spend == id || self.recovery == id {
+        if self.named().contains(&id) {
             return Err("a recovery policy does not name itself".into());
         }
         Ok(())
@@ -201,7 +257,8 @@ impl Recoverable {
     /// the path asks for the recovery controller among the inputs, and
     /// that controller decides.
     pub fn unlock_recovery(kit: &Kit<'_>, state: &RecoverableState, next: &RecoverableState) -> Result<Vec<u8>> {
-        let args = [ArtifactValue::Bytes(next.spend.as_bytes().to_vec()), ArtifactValue::Bytes(next.recovery.as_bytes().to_vec())];
+        let args =
+            [ArtifactValue::Bytes(next.spend.as_bytes().to_vec()), ArtifactValue::Bytes(next.recovery_id().as_bytes().to_vec())];
         kit.unlock(RECOVERABLE, state.artifact(), "recover", &args)
     }
 
@@ -219,24 +276,27 @@ impl Recoverable {
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: true,
             asks_for: Some(self.state.spend),
-            names: vec![self.state.spend, self.state.recovery],
+            names: self.state.named(),
         })
     }
 
     /// This recovery policy on its recovery path: spent beside its
-    /// recovery controller and returned naming `next`. Refused if
-    /// [`RecoverableState::check`] refuses `next`.
+    /// recovery controller, or beside its spend controller while it names
+    /// no recovery controller yet, and returned naming `next`. Refused if
+    /// [`RecoverableState::check`] refuses `next`, and for a policy whose
+    /// recovery path never opens.
     pub fn recovery_policy(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;
+        let recoverer = self.state.recoverer().ok_or("the recovery path of this recovery policy never opens")?;
         Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
             unlock: Self::unlock_recovery(kit, &self.state, next)?,
             script: Self::script(kit, next)?,
             holds_input_before: false,
-            asks_for: Some(self.state.recovery),
-            names: vec![next.spend, next.recovery],
+            asks_for: Some(recoverer),
+            names: next.named(),
         })
     }
 }

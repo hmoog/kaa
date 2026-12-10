@@ -44,7 +44,7 @@ mod keys;
 
 use common::*;
 use kaa_account::{Account, Coin, Controller, Policy};
-use kaa_policy_recovery::{Recoverable, RecoverableState};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::{Beside, OtsState, Spend, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
 use keys::*;
@@ -67,7 +67,7 @@ fn pair(tag: u8) -> Pair {
     let kits = kits();
     let spending = Keys::open(&kits, tag);
     let rescue = Keys::open(&kits, tag + 0x08);
-    let controller = recoverable(&kits, tag, spending.id(), rescue.id());
+    let controller = recoverable(&kits, tag, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, tag, controller.id);
     let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
     Pair { kits, spending, rescue, controller, account, coin }
@@ -180,7 +180,7 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
     // with its script. The recovery policy says nothing of the kind.
     let scene = pair(0x13);
     let kits = &scene.kits;
-    let elsewhere = recoverable(kits, 0xb1, scene.spending.id(), scene.rescue.id());
+    let elsewhere = recoverable(kits, 0xb1, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
     assert!(plan.path[0].holds_input_before);
     assert!(!repaired(kits, &scene.controller, &scene.controller.state).holds_input_before);
@@ -196,7 +196,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
     let kits = &scene.kits;
     let controller = &scene.controller;
     let other = Keys::open(kits, 0xb2);
-    let unnamed = open_closed(&kits.rec, 0xb4);
+    let unnamed = Keys::open(kits, 0xb4).id();
     let honest = scene.payment();
     let (tx, entries) = scene.spending.signed(kits, &honest);
     assert_accepted(&tx, &entries);
@@ -209,8 +209,8 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
     let renamed = |names: RecoverableState| Recoverable::script(&kits.rec, &names).unwrap();
     for script in [
         renamed(RecoverableState { spend: other.id(), ..controller.state }),
-        renamed(RecoverableState { recovery: unnamed.id, ..controller.state }),
-        renamed(RecoverableState { spend: other.id(), recovery: unnamed.id }),
+        renamed(RecoverableState { recovery: Recovery::Controller(unnamed), ..controller.state }),
+        renamed(RecoverableState { spend: other.id(), recovery: Recovery::Controller(unnamed) }),
         ordinary_script(),
         kits.rec.address_script(scene.account.id).unwrap(),
     ] {
@@ -307,7 +307,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     // forbids it: a controller names whatever its opener chose.
     let scene = pair(0x71);
     let kits = &scene.kits;
-    let second_controller = recoverable(kits, 0x72, scene.spending.id(), scene.rescue.id());
+    let second_controller = recoverable(kits, 0x72, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
     let second = open_account_naming(&kits.rec, 0x72, second_controller.id);
     assert_eq!(second_controller.state, scene.controller.state);
     assert_ne!(second_controller.id, scene.controller.id);
@@ -372,7 +372,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     // its slots: it is the same without the signing scheme in the kit, and
     // the same beside a signing script compiled from an edited copy, which
     // is another script and so another sigscheme.
-    let names = RecoverableState { spend: id, recovery: kaspa_consensus_core::Hash::from_bytes([0xa5; 32]) };
+    let names = RecoverableState { spend: id, recovery: Recovery::Controller(kaspa_consensus_core::Hash::from_bytes([0xa5; 32])) };
     let script = Recoverable::script(&kits.rec, &names).unwrap();
     assert_eq!(Recoverable::script(&kit(), &names).unwrap(), script);
     let wider = kaa_sigscheme_ots::Scripts::compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
@@ -400,7 +400,7 @@ fn a_second_key_chain_named_for_recovery_repairs_a_stopped_account() {
     let scene = pair(0x61);
     let kits = &scene.kits;
     let fresh = Keys::open(kits, 0x81);
-    let next = RecoverableState { spend: fresh.id(), recovery: scene.rescue.id() };
+    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(scene.rescue.id()) };
     let repair = scene.keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &next)]);
     let (tx, entries) = scene.rescue.signed(kits, &repair);
     assert_accepted(&tx, &entries);
@@ -463,7 +463,7 @@ fn a_payment_signed_before_a_repair_is_void_after_it() {
     assert_accepted(&paid, &entries);
 
     let fresh = Keys::open(kits, 0x87);
-    let next = RecoverableState { spend: fresh.id(), recovery: scene.rescue.id() };
+    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(scene.rescue.id()) };
     let repair = scene.keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &next)]);
     let (repaired, entries) = scene.rescue.signed(kits, &repair);
     assert_accepted(&repaired, &entries);
@@ -490,7 +490,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
     let (daily, rescue) = (Keys::open(&kits, 0x30), Keys::open(&kits, 0x38));
     let account = open_account_naming(&kits.rec, 0x30, daily.id());
     let coin = deposit(&kits.rec, account.id, 0x30, 10 * KAS);
-    let controller = recoverable(&kits, 0x30, daily.id(), rescue.id());
+    let controller = recoverable(&kits, 0x30, daily.id(), Recovery::Controller(rescue.id()));
 
     // No path: the account names the controller that signs.
     let back = vec![to_the_account(&kits, &account, 10 * KAS - FEE)];
@@ -521,7 +521,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
 
     // And the second chain repairs it from now on.
     let fresh = Keys::open(&kits, 0x3c);
-    let next = RecoverableState { spend: fresh.id(), recovery: rescue.id() };
+    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(rescue.id()) };
     let repair = rescue.plan(
         &moved,
         vec![repaired(&kits, &controller, &next)],
@@ -553,7 +553,7 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
     let kits = &scene.kits;
     let controller = &scene.controller;
     let other = Keys::open(kits, 0xb8);
-    let twin = recoverable(kits, 0xb9, scene.spending.id(), scene.rescue.id());
+    let twin = recoverable(kits, 0xb9, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
 
     // Another ID than its output carries, and other names than its
     // script holds.
@@ -571,21 +571,31 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
     // that path would then be open to anybody.
     for next in [
         RecoverableState { spend: controller.id, ..controller.state },
-        RecoverableState { recovery: controller.id, ..controller.state },
+        RecoverableState { recovery: Recovery::Controller(controller.id), ..controller.state },
     ] {
         assert_eq!(refusal(controller.recovery_policy(&kits.rec, &next)), "a recovery policy does not name itself");
     }
 
-    // Nor a repair whose names could not be two controllers: a zero
-    // name, which no output carries, or one output for both slots.
+    // Nor a repair whose names could not be two controllers: zero for
+    // spending, which no output carries, zero as a recovery controller,
+    // or one output as both. Zero and one output for both have names of
+    // their own in the recovery slot, `Recovery::Never` and
+    // `Recovery::NotYet`.
     let zero = kaspa_consensus_core::Hash::default();
-    for next in [RecoverableState { spend: zero, ..controller.state }, RecoverableState { recovery: zero, ..controller.state }] {
-        assert_eq!(refusal(controller.recovery_policy(&kits.rec, &next)), "a recovery policy names two nonzero covenant IDs");
-    }
-    let one_for_both = RecoverableState { spend: other.id(), recovery: other.id() };
+    let spend_zero = RecoverableState { spend: zero, ..controller.state };
+    assert_eq!(
+        refusal(controller.recovery_policy(&kits.rec, &spend_zero)),
+        "the spend controller of a recovery policy has a nonzero covenant ID"
+    );
+    let recovery_zero = RecoverableState { recovery: Recovery::Controller(zero), ..controller.state };
+    assert_eq!(
+        refusal(controller.recovery_policy(&kits.rec, &recovery_zero)),
+        "a recovery controller has a nonzero covenant ID: Recovery::Never names none"
+    );
+    let one_for_both = RecoverableState { spend: other.id(), recovery: Recovery::Controller(other.id()) };
     assert_eq!(
         refusal(controller.recovery_policy(&kits.rec, &one_for_both)),
-        "the spend controller and the recovery controller are two outputs"
+        "the spend controller and the recovery controller are two outputs: Recovery::NotYet leaves recovery to the spend controller"
     );
 
     // What it is, it hands out.
@@ -622,7 +632,7 @@ fn a_way_that_goes_round_in_a_circle_is_refused() {
     // does.
     let scene = pair(0x1b);
     let kits = &scene.kits;
-    let twin = recoverable(kits, 0xbb, scene.spending.id(), scene.rescue.id());
+    let twin = recoverable(kits, 0xbb, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
     let path = vec![
         Policy { asks_for: Some(twin.id), ..agreeing(kits, &scene.controller) },
         Policy { asks_for: Some(scene.controller.id), ..agreeing(kits, &twin) },
@@ -656,7 +666,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     let directory = tempfile::tempdir().unwrap();
     let (mut wallet, signer) = journal(&kits, directory.path(), 0x50);
     let rescue = Keys::open(&kits, 0x58);
-    let controller = recoverable(&kits, 0x50, signer.id, rescue.id());
+    let controller = recoverable(&kits, 0x50, signer.id, Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x50, controller.id);
     let coin = deposit(&kits.rec, account.id, 0x50, 10 * KAS);
     let previous = wallet.previous(wallet.head(), None).unwrap();
@@ -666,6 +676,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         repair: false,
         signer: signer.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: previous },
         coins: vec![coin.clone()],
         outputs: vec![paid_out(10 * KAS - FEE)],
@@ -684,7 +695,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // path that starts with a controller the account does not name, and a
     // spend path that would move the account. The policy says that it holds
     // the input before it, where the account stands.
-    let elsewhere = recoverable(&kits, 0x51, signer.id, rescue.id());
+    let elsewhere = recoverable(&kits, 0x51, signer.id, Recovery::Controller(rescue.id()));
     assert_eq!(refusal(&mut wallet, &plan(vec![])), "the account does not name this controller");
     assert_eq!(
         refusal(&mut wallet, &plan(vec![agreeing(&kits, &elsewhere)])),
@@ -700,7 +711,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // The recovery path, which is not this chain's to take: the policy says
     // that it asks for the rescue chain.
     let asks_elsewhere = "the policy at input 1 asks for a controller this spend does not hold";
-    let next = RecoverableState { spend: rescue.id(), recovery: signer.id };
+    let next = RecoverableState { spend: rescue.id(), recovery: Recovery::Controller(signer.id) };
     let not_its_own = Spend { repair: true, ..plan(vec![repaired(&kits, &controller, &next)]) };
     assert_eq!(refusal(&mut wallet, &not_its_own), asks_elsewhere);
     assert!(free(&mut wallet));
@@ -708,7 +719,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // A second account stands behind a controller that names another
     // chain for spending, and this journal is asked to sign for it. The
     // policy says what it asks for, and the library refuses.
-    let foreign = recoverable(&kits, 0x52, rescue.id(), signer.id);
+    let foreign = recoverable(&kits, 0x52, rescue.id(), Recovery::Controller(signer.id));
     let theirs = open_account_naming(&kits.rec, 0x52, foreign.id);
     let taking = Spend {
         account: theirs.clone(),
@@ -758,12 +769,12 @@ fn a_payment_repairs_nothing_on_the_side() {
     let directory = tempfile::tempdir().unwrap();
     let (mut wallet, daily) = journal(&kits, directory.path(), 0x54);
     let (rescue, other, stranger) = (Keys::open(&kits, 0x56), Keys::open(&kits, 0x5a), Keys::open(&kits, 0x5c));
-    let first = recoverable(&kits, 0x54, daily.id, rescue.id());
+    let first = recoverable(&kits, 0x54, daily.id, Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x54, first.id);
     let coin = deposit(&kits.rec, account.id, 0x54, 10 * KAS);
-    let second = recoverable(&kits, 0x55, other.id(), daily.id);
+    let second = recoverable(&kits, 0x55, other.id(), Recovery::Controller(daily.id));
     let theirs = open_account_naming(&kits.rec, 0x55, second.id);
-    let taken = RecoverableState { spend: stranger.id(), recovery: daily.id };
+    let taken = RecoverableState { spend: stranger.id(), recovery: Recovery::Controller(daily.id) };
 
     let plan = Spend {
         account: account.clone(),
@@ -771,6 +782,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         repair: false,
         signer: daily.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: wallet.previous(wallet.head(), None).unwrap() },
         coins: vec![coin],
         outputs: vec![paid_out(10 * KAS - FEE)],
@@ -821,17 +833,18 @@ fn the_journal_assembles_a_repair_like_a_payment() {
     let directory = tempfile::tempdir().unwrap();
     let (mut wallet, rescue) = journal(&kits, directory.path(), 0x70);
     let stopped = Keys::open(&kits, 0x78);
-    let controller = recoverable(&kits, 0x70, stopped.id(), rescue.id);
+    let controller = recoverable(&kits, 0x70, stopped.id(), Recovery::Controller(rescue.id));
     let account = open_account_naming(&kits.rec, 0x70, controller.id);
     let coin = deposit(&kits.rec, account.id, 0x70, 10 * KAS);
     let fresh = Keys::open(&kits, 0x7c);
-    let next = RecoverableState { spend: fresh.id(), recovery: rescue.id };
+    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(rescue.id) };
     let repair = Spend {
         account: account.clone(),
         path: vec![repaired(&kits, &controller, &next)],
         repair: true,
         signer: rescue.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: wallet.previous(wallet.head(), None).unwrap() },
         coins: vec![coin],
         outputs: vec![to_the_account(&kits, &account, 10 * KAS - FEE)],

@@ -32,7 +32,7 @@ mod keys;
 
 use common::*;
 use kaa_account::{Account, AccountState, Beside, Coin, Policy};
-use kaa_policy_recovery::{Kit, Recoverable, RecoverableState};
+use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
     Hash,
@@ -227,7 +227,7 @@ struct Level {
 }
 
 /// An account behind three levels with a key chain at each. The last
-/// level names a closed policy for recovery. The account holds one coin of
+/// level names no recovery controller, ever. The account holds one coin of
 /// 10 KAS. `theirs` is a key chain nobody names: where a thief would move
 /// the account.
 struct Chained {
@@ -242,15 +242,14 @@ struct Chained {
 
 fn chained(tag: u8) -> Chained {
     let kits = keys::kits();
-    let level = |tag: u8, below: Hash| {
+    let level = |tag: u8, below: Recovery| {
         let keys = Keys::open(&kits, tag);
         let controller = keys::recoverable(&kits, tag, keys.id(), below);
         Level { keys, controller }
     };
-    let closed_policy = open_closed(&kits.rec, tag);
-    let third = level(tag + 0x20, closed_policy.id);
-    let second = level(tag + 0x10, third.controller.id);
-    let first = level(tag, second.controller.id);
+    let third = level(tag + 0x20, Recovery::Never);
+    let second = level(tag + 0x10, Recovery::Controller(third.controller.id));
+    let first = level(tag, Recovery::Controller(second.controller.id));
     let account = open_account_naming(&kits.rec, tag, first.controller.id);
     let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
     let theirs = Keys::open(&kits, tag + 0x30);
@@ -461,8 +460,8 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     let kits = keys::kits();
     let spending = Keys::open(&kits, 0x50);
     let rescue = Keys::open(&kits, 0x58);
-    let first_controller = keys::recoverable(&kits, 0x50, spending.id(), rescue.id());
-    let second_controller = keys::recoverable(&kits, 0x51, spending.id(), rescue.id());
+    let first_controller = keys::recoverable(&kits, 0x50, spending.id(), Recovery::Controller(rescue.id()));
+    let second_controller = keys::recoverable(&kits, 0x51, spending.id(), Recovery::Controller(rescue.id()));
     let first = open_account_naming(&kits.rec, 0x50, first_controller.id);
     let second = open_account_naming(&kits.rec, 0x51, second_controller.id);
     let first_coin = deposit(&kits.rec, first.id, 0x50, 10 * KAS);
@@ -533,8 +532,8 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     let kit = &kits.rec;
     let shared = Keys::open(&kits, 0x60);
     let (rescue, other, theirs) = (Keys::open(&kits, 0x61), Keys::open(&kits, 0x62), Keys::open(&kits, 0x63));
-    let first_controller = keys::recoverable(&kits, 0x60, shared.id(), rescue.id());
-    let second_controller = keys::recoverable(&kits, 0x61, other.id(), shared.id());
+    let first_controller = keys::recoverable(&kits, 0x60, shared.id(), Recovery::Controller(rescue.id()));
+    let second_controller = keys::recoverable(&kits, 0x61, other.id(), Recovery::Controller(shared.id()));
     let first = open_account_naming(kit, 0x60, first_controller.id);
     let second = open_account_naming(kit, 0x61, second_controller.id);
     let coin = deposit(kit, first.id, 0x60, 10 * KAS);
@@ -593,8 +592,8 @@ fn a_further_account_is_signed_for_only_as_the_spend_names_it() {
     let kit = &kits.rec;
     let spending = Keys::open(&kits, 0x70);
     let rescue = Keys::open(&kits, 0x71);
-    let first_controller = keys::recoverable(&kits, 0x70, spending.id(), rescue.id());
-    let second_controller = keys::recoverable(&kits, 0x71, spending.id(), rescue.id());
+    let first_controller = keys::recoverable(&kits, 0x70, spending.id(), Recovery::Controller(rescue.id()));
+    let second_controller = keys::recoverable(&kits, 0x71, spending.id(), Recovery::Controller(rescue.id()));
     let first = open_account_naming(kit, 0x70, first_controller.id);
     let second = open_account_naming(kit, 0x71, second_controller.id);
     let coin = deposit(kit, first.id, 0x70, 10 * KAS);

@@ -24,8 +24,7 @@ use kaa_account::{
     Account, AccountState, Coin, Controller, Framework, Output, Policy, Prefix, Result, Word,
     vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
 };
-use kaa_policy_closed::{self as closed, Closed, ClosedState};
-use kaa_policy_recovery::{Recoverable, RecoverableState, Scripts};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaspa_consensus_core::{
     Hash,
@@ -43,9 +42,6 @@ const KAS: u64 = 100_000_000;
 /// What the account and each controller hold. Storage mass penalizes
 /// small outputs, and a transaction recreates every one it spends.
 const RESERVE: u64 = 20 * KAS;
-/// What the closed policy holds. No transaction recreates it, so nothing
-/// asks for more. It never moves, so this is gone for good.
-const CLOSED_SOMPI: u64 = KAS;
 const FEE: u64 = 5_000_000;
 
 /// The x-only public key of the secp256k1 generator. Anyone can sign for
@@ -141,6 +137,7 @@ impl Keys {
             repair: false,
             signer: self.signer.clone(),
             next_controller: None,
+            close: false,
             next: OtsState { guard: self.journal.previous(self.signer.state.guard, None)? },
             coins: vec![coin.clone()],
             outputs,
@@ -167,7 +164,7 @@ impl Keys {
 
 /// Fund a recovery policy that names `spend` and `recovery`, both
 /// already open, and return it verified.
-fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Hash) -> Result<Recoverable> {
+fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Recovery) -> Result<Recoverable> {
     let state = RecoverableState { spend, recovery };
     let tx = Recoverable::genesis(&kits.rec, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
     Recoverable::verify_genesis(&tx, &kits.rec, &state)
@@ -211,22 +208,15 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
     let work = work.path();
 
-    step(1, "Compile the framework, the recovery policy and a sigscheme that signs");
-    let framework = Framework::compile(&work.join("build"))?;
+    step(1, "Take the framework, and compile the recovery policy and a sigscheme that signs");
+    let framework = Framework::standard();
     let scripts = Scripts::compile(&work.join("build"))?;
     let signing = ots::Scripts::compile(&work.join("build"))?;
-    // The closed policy's source is `policy.ag` as well: it gets a build
-    // folder of its own.
-    let closing = closed::Scripts::compile(&work.join("closed"))?;
-    let kits = Kits {
-        rec: scripts.kit(&framework, &[&closing.closed, &signing.ots])?,
-        ots: signing.kit(&framework, &[&scripts.recoverable, &closing.closed])?,
-    };
+    let kits = Kits { rec: scripts.kit(&framework, &[&signing.ots])?, ots: signing.kit(&framework, &[&scripts.recoverable])? };
     for (name, bytes) in framework.script_bytes() {
         println!("   {name}: {bytes} bytes (kaa-account)");
     }
     println!("   Recovery policy: {} bytes (kaa-policy-recovery)", scripts.script_bytes()?);
-    println!("   Closed policy: {} bytes (kaa-policy-closed)", closing.script_bytes()?);
     println!("   One-time-signature sigscheme: {} bytes (kaa-sigscheme-ots)", signing.script_bytes()?);
     println!("   None of the three libraries depends on another. This example is where they meet.");
 
@@ -248,18 +238,13 @@ fn main() -> Result<()> {
     let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
 
     step(3, "Open three levels of recovery");
-    let state = ClosedState {};
-    let opening = Closed::genesis(&kits.rec, &funding(0x31, CLOSED_SOMPI + FEE), ordinary_unlock(), &state, CLOSED_SOMPI, &[])?;
-    let closed_policy = Closed::verify_genesis(&opening, &kits.rec, &state)?;
     let (mut second, mut third) = (Keys::open(&kits, work, 0x22)?, Keys::open(&kits, work, 0x33)?);
-    let level3 = open_recoverable(&kits, 0x53, third.id(), closed_policy.id)?;
-    let level2 = open_recoverable(&kits, 0x52, second.id(), level3.id)?;
-    let level1 = open_recoverable(&kits, 0x51, first.id(), level2.id)?;
-    for (number, level, keys, below) in [
-        (1, &level1, &first, "level 2"),
-        (2, &level2, &second, "level 3"),
-        (3, &level3, &third, "a closed policy that refuses everything"),
-    ] {
+    let level3 = open_recoverable(&kits, 0x53, third.id(), Recovery::Never)?;
+    let level2 = open_recoverable(&kits, 0x52, second.id(), Recovery::Controller(level3.id))?;
+    let level1 = open_recoverable(&kits, 0x51, first.id(), Recovery::Controller(level2.id))?;
+    for (number, level, keys, below) in
+        [(1, &level1, &first, "level 2"), (2, &level2, &second, "level 3"), (3, &level3, &third, "nothing, ever")]
+    {
         println!(
             "   level {number}, policy ID {}: S{number} ({}) to spend, {below} to recover",
             short(&level.id.as_bytes()),
@@ -295,7 +280,7 @@ fn main() -> Result<()> {
 
     step(6, "The journal of S1 is lost. Level 2 gives level 1 a fresh sigscheme");
     let mut fresh = Keys::open(&kits, work, 0x1a)?;
-    let next = RecoverableState { spend: fresh.id(), recovery: level2.id };
+    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(level2.id) };
     let path = vec![level1.recovery_policy(&kits.rec, &next)?, level2.spend_policy(&kits.rec)?];
     let plan = Spend { repair: true, ..second.plan(&kits, &account, path, &coin, 0)? };
     let unsaid = second.journal.authorize(&kits.ots, &Spend { repair: false, ..plan.clone() }).is_err();
@@ -323,8 +308,8 @@ fn main() -> Result<()> {
 
     step(7, "The journals of the fresh sigscheme and of S2 are lost. Level 3 repairs levels 1 and 2 in one transaction");
     let (fresh_first, fresh_second) = (Keys::open(&kits, work, 0x1b)?, Keys::open(&kits, work, 0x2b)?);
-    let first_next = RecoverableState { spend: fresh_first.id(), recovery: level2.id };
-    let second_next = RecoverableState { spend: fresh_second.id(), recovery: level3.id };
+    let first_next = RecoverableState { spend: fresh_first.id(), recovery: Recovery::Controller(level2.id) };
+    let second_next = RecoverableState { spend: fresh_second.id(), recovery: Recovery::Controller(level3.id) };
     let path = vec![
         level1.recovery_policy(&kits.rec, &first_next)?,
         level2.recovery_policy(&kits.rec, &second_next)?,
@@ -348,27 +333,23 @@ fn main() -> Result<()> {
     );
 
     step(8, "Nothing repairs the last level");
-    // Built by hand: an ordinary coin pays the fee at input 0, level 3
-    // takes its recovery path at input 1, and the closed policy it names
-    // stands at input 2 with the only witness its script has.
-    let next = RecoverableState { spend: fresh.id(), recovery: closed_policy.id };
+    // Level 3 names no recovery controller, ever: its recovery slot holds
+    // zero, and no input carries covenant ID zero. The library refuses the
+    // path. Built by hand past the library: an ordinary coin pays the fee
+    // at input 0, and level 3 takes its recovery path at input 1.
+    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Never };
+    let Err(refusal) = level3.recovery_policy(&kits.rec, &next) else {
+        return Err("the library handed out the recovery path of level 3".into());
+    };
+    println!("   The library refuses: {refusal}.");
     let payer = funding(0xb2, KAS);
-    let inputs = [
-        (&payer, vec![]),
-        (&level3.coin, Recoverable::unlock_recovery(&kits.rec, &level3.state, &next)?),
-        (&closed_policy.coin, Closed::unlock(&kits.rec, &closed_policy.state)?),
-    ];
+    let inputs = [(&payer, vec![]), (&level3.coin, Recoverable::unlock_recovery(&kits.rec, &level3.state, &next)?)];
     let outputs = vec![
         TransactionOutput::new(payer.utxo.amount - FEE, ordinary_script()),
         TransactionOutput::with_covenant(
             level3.coin.utxo.amount,
             Recoverable::script(&kits.rec, &next)?,
             Some(CovenantBinding::new(1, level3.id)),
-        ),
-        TransactionOutput::with_covenant(
-            closed_policy.coin.utxo.amount,
-            closed_policy.coin.utxo.script_public_key.clone(),
-            Some(CovenantBinding::new(2, closed_policy.id)),
         ),
     ];
     let entries: Vec<UtxoEntry> = inputs.iter().map(|(coin, _)| coin.utxo.clone()).collect();
@@ -379,12 +360,10 @@ fn main() -> Result<()> {
     tx.finalize();
     let run = |index: usize| execute_input(&tx, &entries, index, Budget::Unlimited);
     run(0).map_err(|error| format!("the ordinary coin did not pass: {error}"))?;
-    run(1).map_err(|error| format!("level 3 did not pass: {error}"))?;
-    println!("   Level 3 takes its recovery path beside the closed policy it names. Its own script passes.");
-    let Err(refusal) = run(2) else {
-        return Err("the closed policy passed in the script engine".into());
+    let Err(refusal) = run(1) else {
+        return Err("level 3 took its recovery path in the script engine".into());
     };
-    println!("   The closed policy is refused by the script engine: {refusal}");
+    println!("   Past the library, the script engine refuses level 3, beside an ordinary coin: {refusal}");
     println!("   One refused input makes the transaction invalid. If the journal of S3 is lost, level 3 stays as it is.");
 
     println!("\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified.");

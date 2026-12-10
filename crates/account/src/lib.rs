@@ -20,6 +20,7 @@ pub mod controller;
 pub mod framework;
 pub mod genesis;
 pub mod kcc20;
+pub mod scripts;
 pub mod spend;
 pub mod vm;
 

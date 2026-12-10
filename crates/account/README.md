@@ -1,7 +1,7 @@
 # kaa-account
 
-The framework itself: the two scripts every account runs, and the Rust
-library a wallet builds transactions with. The [root
+The framework itself: the two scripts every account runs, written by
+hand, and the Rust library a wallet builds transactions with. The [root
 README](../../README.md#how-it-works) tells the story: an asset requires
 its account, the account requires its controller, and the controller
 decides. This crate holds the account and the address, fixed for the
@@ -13,44 +13,59 @@ what one owes the framework.
 
 ### The account
 
-[`contracts/account.ag`](contracts/account.ag), 147 bytes compiled. The
-account's state is one covenant ID, that of its controller. Its script
-has one entry point, `use`, whose witness (the arguments in the spending
-input's signature script) gives the controller the account names next.
-The outputs that carry one covenant ID, each the successor of the one
-before, are a **lineage**. An input **authorizes** the outputs bound to
-it under its own covenant ID: those are what `OpAuthOutputCount` counts
-and `OpAuthOutputIdx` indexes. The account's rules:
+[`src/scripts.rs`](src/scripts.rs), 90 bytes. The account's state is one
+covenant ID, that of its controller, held in its script. Its witness (the
+data in the spending input's signature script, before the script itself)
+gives the controller the account names next. The outputs that carry one
+covenant ID, each the successor of the one before, are a **lineage**. An
+input **authorizes** the outputs bound to it under its own covenant ID:
+those are what `OpAuthOutputCount` counts and `OpAuthOutputIdx` indexes.
+The account's rules:
 
 | Rule | What it is for |
 | --- | --- |
 | The input right after the account carries the covenant ID it names. | The account follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
-| The account comes back as exactly one output, bound to its input under the account ID, holding the account script with the controller its witness gives. | The lineage stays one output, so "an input with the account ID" always means the account. The compiler writes this rule for every entry that emits a successor. |
+| A next controller of zero closes the account, and a closed account authorizes no output. | Zero is the covenant ID every ordinary coin reads as, and an ordinary coin can stand right after the account: an account naming zero would follow any coin. So zero closes it, and it never comes to name zero. |
+| Otherwise, the next controller is 32 bytes. | The successor's script is that name followed by the account's own code. A longer name would run into the code, and could make the successor a script anybody spends. |
+| The account comes back as exactly one output, bound to its input under the account ID. | The lineage stays one output, so "an input with the account ID" always means the account. |
 | That successor keeps the account's value. | Nobody drains the account's reserve or pads it. |
-| The account never comes to name zero. | Zero is the covenant ID every ordinary coin reads as, and an ordinary coin can stand right after the account. An account naming zero would follow any coin. |
-| The account is an output of a covenant. | Defense in depth: the compiler's rule above already refuses a copy of the script outside every covenant. |
+| That successor holds the account script with the next controller. | The lineage stays an account. |
 
 The account checks no signature and reads no other input or output. It
 does not decide whether the controller it names may change: the
 controller right after it decides, and the successor is authenticated
-by that controller or, if it is a policy, by what it names. The successor may stand at any output. A script finds it as
-the first output the account's input authorizes,
-`OpAuthOutputIdx(input, 0)`, and the library with `Coin::continued`.
+by that controller or, if it is a policy, by what it names. The
+successor may stand at any output. A script finds it as the first output
+the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and the
+library with `Coin::continued`. The account checks its successor's
+script by building it: the push of the next controller, then the rest of
+its own script, which it reads back from the end of its own signature
+script, hashed into a P2SH script.
+
+**Closing.** Beside its controller the account can close: its witness
+names zero, and it has no successor. Its reserve goes wherever the
+controller approves, with whatever else the transaction takes. Nothing is
+released at the address afterwards: a coin paid there later, and a token
+that still names the account ID, stay where they are for good. So a
+wallet takes the coins and moves the tokens in the closing transaction
+itself, and tells its senders. Behind a recovery policy only the recovery
+path closes the account, because the spend path keeps it as it was.
 
 Each rule is tested by removing it from a copy of the script:
 [docs/security.md](docs/security.md#each-rule-is-necessary).
 
 ### The address
 
-[`contracts/address.ag`](contracts/address.ag), 59 bytes compiled. The
-address script holds the account ID and has one rule: the transaction
-has an input that carries that covenant ID. The address is the ordinary
-P2SH address of that script, and a coin is an ordinary output there with
-no covenant binding, the only kind the library counts as a coin
-(`Kit::check_coins`). Any wallet pays the address, and a payment touches
-nothing of the account.
+[`src/scripts.rs`](src/scripts.rs), 38 bytes. The address script holds
+the account ID and has one rule: the transaction has an input that
+carries that covenant ID. It also authorizes no output, so a coin there
+ends whatever lineage it might carry. The address is the ordinary P2SH
+address of that script: the hash of a fixed script with the account ID
+in it. A coin is an ordinary output there with no covenant binding, the
+only kind the library counts as a coin (`Kit::check_coins`). Any wallet
+pays the address, and a payment touches nothing of the account.
 
-One rule is enough. Once the opening is checked, the account's lineage
+The guarantee rests on the first rule alone. Once the opening is checked, the account's lineage
 is one output, so the input with the account ID is the account, and the
 account is spent only with the controller it names right after it. So
 an asset moves only where that controller decides: the framework's
@@ -63,6 +78,31 @@ hash. A sender of KAS needs the address, or the account ID if its wallet
 derives the address. A sender of tokens names the account ID as the
 owner, or the script hash in the address if that is all it has:
 [docs/tokens.md](docs/tokens.md).
+
+### Written by hand
+
+The account and the address are written opcode by opcode. That is a
+deliberate exception: every other script here is written in Argent, and
+the pinned compiler is the source of truth for it. A payment reveals
+both scripts, so every payment pays for their size. Compiled from
+Argent, the account was 147 bytes with a witness of 187, and the address
+59 bytes with a coin's witness of 65. Written by hand, they are 90 and
+38 bytes, with witnesses of 125 and 39: a payment of one coin is 88
+bytes smaller.
+
+Writing by hand gives up the compiler's checks, among them its rule
+that an entry which emits a successor authorizes exactly one output.
+What stands in for them:
+
+- each rule is one segment of the script, and a test takes exactly that
+  segment out and shows what then gets through
+  ([docs/security.md](docs/security.md#each-rule-is-necessary));
+- [`tests/scripts.rs`](tests/scripts.rs) lists both scripts opcode by
+  opcode, so a change to either shows up as a change to the listing;
+- every test of every crate runs the two scripts in Rusty Kaspa's
+  script engine.
+
+No independent review of the listings has been done.
 
 ### Opening an account
 
@@ -95,7 +135,7 @@ output is spent, not when it is created, and the funding transaction may
 spend any output. A bad opening is not caught later:
 
 - An account opened naming zero follows any ordinary coin from its first
-  spend on. The rule against zero guards only what a spend installs.
+  spend on. The rule that zero closes guards only what a spend installs.
 - The address script cannot tell a genuine account ID from any other 32
   bytes. Under a lineage that started with two outputs, or with another
   script, the coins at its address leave beside any output of that
@@ -121,7 +161,7 @@ payment. In general:
 | Any input | The account | no rule |
 | The input right after the account | The controller it names | the account |
 | Any other input | The account's coins and tokens, and whatever else the controller allows | the controller |
-| Any output | The account's successor, bound to the account's input | the account |
+| Any output | The account's successor, bound to the account's input, or none when it closes | the account |
 | Any other output | Whatever the controller allows | the controller |
 
 - **Several accounts** act in one transaction, each right before its own
@@ -140,9 +180,9 @@ spent.
 
 | Item | What it is |
 | --- | --- |
-| `Framework` | The two compiled scripts. `Framework::compile` builds them, `kit` and `kit_holding` make a kit. |
-| `Kit` | A transaction builder over the framework, the apps of the controllers in use (their compiled Argent programs), and token programs. It derives the address (`address_script`, `receive_address`), checks coins (`check_coins`) and opens new lineages (`launch`). |
-| `Account`, `AccountState` | An account's live output and what it holds. `genesis` and `verify_genesis` open it and check the opening. `next` gives its state after a spend and refuses zero and the account's own ID. `spend` starts a spend. |
+| `Framework` | The two scripts, as templates with one 32-byte slot each ([`scripts`](src/scripts.rs)). `Framework::standard` gives them, `kit` and `kit_holding` make a kit. |
+| `Kit` | A transaction builder over the framework, the apps of the controllers in use (their compiled Argent programs), and token programs. It derives the address (`address_script`, `receive_address`), checks coins (`check_coins`) and opens new lineages (`launch`, `launch_script`). |
+| `Account`, `AccountState` | An account's live output and what it holds. `genesis` and `verify_genesis` open it and check the opening. `next` gives its state after a spend and refuses zero and the account's own ID. `spend` starts a spend. `check_closed` checks a transaction that closes it. |
 | `Coin`, `Output` | An outpoint with its UTXO entry, and an output to create. `Coin::continued` finds a successor by its binding. |
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
@@ -170,9 +210,12 @@ A wallet follows this flow:
 4. **Change the controller.** `Spend::next_controller` makes the account
    come back naming another controller. The current controller approves
    that like any other part of the spend.
+5. **Close.** `Spend::close` closes the account. Its controller approves
+   that too, and the spend takes the account's reserve and coins
+   wherever its outputs say.
 
 ```rust
-let framework = Framework::compile(build_dir)?;
+let framework = Framework::standard();
 let kit = framework.kit(&[&sigscheme_app])?;      // the compiled apps of the controllers in use
 let naming = AccountState::naming(controller.id());
 // `funding` is any output the wallet can unlock, and `unlock` unlocks it.
@@ -204,14 +247,14 @@ lists each refusal.
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, at input 0 | 187 | 1,545 |
-| Each coin | 65 | 192 |
+| The account, at input 0 | 125 | 794 |
+| Each coin | 39 | 112 |
 
 Script units are what Rusty Kaspa's script engine meters when it runs an
 input, and each input commits a budget of them. Each further coin adds
-119 bytes to the transaction. These numbers are the same under every
+93 bytes to the transaction. These numbers are the same under every
 controller, and `tests/costs.rs` pins them. At input 1, where a repair
-puts it, the account runs 1,557 units. What the controller adds depends
+puts it, the account runs 802 units. What the controller adds depends
 on it. A token transfer costs what the token's program costs:
 [docs/tokens.md](docs/tokens.md#what-it-costs).
 
@@ -231,7 +274,10 @@ on it. A token transfer costs what the token's program costs:
   built by hand.
 - **The opening is checked off chain.** Nothing on chain ties an account
   ID to a genuine account.
-- **A fixed reserve.** The account keeps the value it was opened with.
+- **A fixed reserve.** The account keeps the value it was opened with
+  until it closes.
+- **Closing is for good.** Coins paid to the address afterwards, and
+  tokens that still name the account ID, are released by nothing.
 
 [docs/security.md](docs/security.md) says what is established, what is
 assumed and what is not verified.
@@ -240,7 +286,7 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`contracts/`](contracts) | `account.ag` and `address.ag` in Argent. `generated/` holds the Silverscript the pinned compiler makes of them, checked in so that it can be read. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-account --test generated` rewrites it. |
+| [`src/scripts.rs`](src/scripts.rs) | The account script and the address script, opcode by opcode, each rule a segment of its own. |
 | [`src/framework.rs`](src/framework.rs) | `Framework`, `Kit`, `Account`, `AccountState`, `Coin`, `Output`, `Policy`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
 | [`src/spend.rs`](src/spend.rs) | The `Spend` builder, `SigScheme`, `Signer`, `Beside`, and the engine's signing hash and fee of a transaction. |
@@ -251,11 +297,11 @@ assumed and what is not verified.
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |
 | [`tests/checks.rs`](tests/checks.rs) | What the library refuses before anything is signed. |
-| [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed from a copy of the scripts, and what then gets through. |
+| [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed from a copy of the scripts, and what then gets through. Closing, and a copy of the account outside every covenant. |
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
-| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript is current, each app holds one actor with one entry, and the two scripts are 147 and 59 bytes. |
+| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 38 bytes, and the address as the hash of the template with the account ID in it. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures. Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

@@ -60,9 +60,7 @@ pub const AT_CHANGE: usize = 3;
 
 pub fn framework() -> &'static Framework {
     static BUILT: OnceLock<Framework> = OnceLock::new();
-    // The artifacts are held in memory: the build directory goes when the
-    // compiler is done.
-    BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
+    BUILT.get_or_init(Framework::standard)
 }
 
 /// The script of this crate, as shipped.
@@ -235,6 +233,7 @@ impl Scene {
             repair: false,
             signer: self.controller.clone(),
             next_controller: None,
+            close: false,
             next: SchnorrState { key: next_key },
             coins: vec![self.coin.clone()],
             outputs,

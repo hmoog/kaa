@@ -8,9 +8,8 @@
 
 mod common;
 
-use argent_runtime::state;
 use common::*;
-use kaa_account::{Account, AccountState, Coin, Output, framework::ADDRESS};
+use kaa_account::{Account, AccountState, Coin, Output};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -77,7 +76,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     // The script itself can be built for zero, past the library. A coin
     // paid there is not released by an ordinary coin, whose covenant ID
     // reads as zero, and not by an account.
-    let nowhere = kit.actor_script(ADDRESS, state! { account_id: [0u8; 32] }).unwrap();
+    let nowhere = kit.framework().address.script(&[0u8; 32]);
     let nobody = Coin { outpoint: ordinary_coin(0x16, 0).outpoint, utxo: UtxoEntry::new(5 * KAS, nowhere, 0, false, None) };
     let stuck = Extra::address(&kit, Hash::default(), nobody);
     let (tx, entries) = raw(&[Extra::ordinary(ordinary_coin(0x17, KAS)), stuck.clone()], &[taken(6 * KAS - FEE)]);
@@ -278,14 +277,7 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     // fund one: here the address script is the first output of a lineage of
     // its own.
     let funded = kit
-        .launch(
-            &funding(0x66, 1, 5 * KAS + FEE),
-            ordinary_unlock(),
-            ADDRESS,
-            state! { account_id: account.id.as_bytes() },
-            5 * KAS,
-            &[],
-        )
+        .launch_script(&funding(0x66, 1, 5 * KAS + FEE), ordinary_unlock(), kit.address_script(account.id).unwrap(), 5 * KAS, &[])
         .unwrap();
     let bound = Coin::from_output(&funded, 0).unwrap();
     assert_eq!(bound.utxo.script_public_key, coin.utxo.script_public_key);

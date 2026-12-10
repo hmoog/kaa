@@ -1,8 +1,8 @@
 //! The checked-in Silverscript is what the pinned compiler produces, and
 //! the script is built from the parts its documents say it is.
 //!
-//! The recovery policy and the closed policy have the same checks in their
-//! own crates, `kaa-policy-recovery` and `kaa-policy-closed`.
+//! The recovery policy has the same checks in its own crate,
+//! `kaa-policy-recovery`.
 
 mod common;
 

@@ -75,7 +75,8 @@ and nothing has to be collected later. Details:
 The account holds no key and checks no signature. Its state is a single
 covenant ID: that of its controller, another output. The account is
 spent only with its controller at the input right after it, and comes
-back as it was, except that it may come to name another controller.
+back as it was, except that it may come to name another controller. Or
+it closes: its controller names zero for it, and it does not come back.
 
 ![An asset requires the account, and the account requires its controller](docs/images/controller.svg)
 
@@ -115,7 +116,7 @@ binding, not by its place. Details:
 
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
 
-This repository has three example sigschemes and two example policies:
+This repository has three example sigschemes and an example policy:
 
 | Controller | Kind | What it does |
 | --- | --- | --- |
@@ -123,7 +124,6 @@ This repository has three example sigschemes and two example policies:
 | [Schnorr](crates/sigscheme-schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
 | [Masked Schnorr](crates/sigscheme-schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
 | [Recovery](crates/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
-| [Closed](crates/policy-closed/README.md) | policy | Names nothing and refuses everything: ends a chain of recovery, or closes an account for good. |
 
 Anyone can write and deploy another one
 ([writing a controller](crates/account/docs/controllers.md)). The
@@ -166,21 +166,24 @@ and has one path for each:
 ![The spend path and the recovery path of the recovery policy](docs/images/recovery.svg)
 
 A spend controller that can sign no more is replaced through the
-recovery path, and the account and its assets stay where they are.
+recovery path, and the account and its assets stay where they are. The
+recovery slot may also name no recovery controller: not yet, and then
+the spend controller takes the recovery path as well until it names one,
+or never, and then the recovery path never opens.
 Details: [kaa-policy-recovery](crates/policy-recovery/README.md).
 
 ### Policies compose
 
 A policy names controllers, and a policy is a controller, so policies
 nest. An account names the controller at the top of a tree, and each
-policy names the controllers below it. Every branch ends in a sigscheme
-or in a policy that names nothing. A recovery controller that is itself
+policy names the controllers below it. Every branch ends in a sigscheme,
+or in a recovery slot that names nothing. A recovery controller that is itself
 a recovery policy gives a chain of recovery, each policy in it a
 **level**, so that a backup has a backup of its own. The spend controller of every lower level can repair the
-levels above it, so it holds the account as well. The closed policy
-ends a chain.
+levels above it, so it holds the account as well. A level that names no
+recovery controller, ever, ends a chain.
 
-![A tree of controllers: an account, two recovery policies, two sigschemes and the closed policy](docs/images/composition.svg)
+![A tree of controllers: an account, two recovery policies and two sigschemes. The lower recovery policy names no recovery controller, ever.](docs/images/composition.svg)
 
 A transaction spends the outputs along one path through the tree, and
 only those. Each controller is an output of its own, and like every
@@ -217,12 +220,12 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 1,029 | 349,900 |
-| the masked Schnorr sigscheme | 3 | 1,088 | 355,800 |
-| the one-time-signature sigscheme | 3 | 9,544 | 1,908,800 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,929 | 1,985,800 |
+| the Schnorr sigscheme | 3 | 941 | 341,100 |
+| the masked Schnorr sigscheme | 3 | 1,000 | 347,000 |
+| the one-time-signature sigscheme | 3 | 9,456 | 1,891,200 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,841 | 1,968,200 |
 
-Every row carries the account's witness, 187 bytes, each coin's, 65,
+Every row carries the account's witness, 125 bytes, each coin's, 39,
 and 535 bytes of outpoints, outputs and framing. The rest is the
 controller's: a witness of 242 bytes for the Schnorr sigscheme, 301 for
 the masked one and 8,757 for the one-time-signature sigscheme, and 385
@@ -245,8 +248,9 @@ bytes more for a recovery policy in front of it. Beyond bytes:
 - **The opening is checked off chain**, because the account's script
   does not run when the account is created.
 - **A reserve** stays in the account and in each controller for as long
-  as it lives: every spend returns it, and no script here releases it,
-  so a controller that is replaced keeps its reserve locked. The
+  as it lives: every spend returns it. The account's is released when it
+  closes. No controller's script here releases its own, so a controller
+  that is replaced keeps its reserve locked. The
   smaller the reserve, the larger the storage mass, Kaspa's charge on
   small outputs ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
   Once it outweighs a payment's other masses it sets the fee: for the
@@ -259,7 +263,7 @@ bytes more for a recovery policy in front of it. Beyond bytes:
 The account and the address check no signature: every assumption about
 signatures lives in a controller. Each crate states what it guarantees,
 the tests that show it, what it assumes and what is not verified, in
-its `docs/security.md` (kaa-policy-closed in its README), starting with
+its `docs/security.md`, starting with
 [kaa-account's](crates/account/docs/security.md). The points to weigh
 first:
 
@@ -290,13 +294,16 @@ script the transaction's hash.
 | [`crates/sigscheme-schnorr`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | Example sigscheme: a Schnorr key. |
 | [`crates/sigscheme-schnorr-masked`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | Example sigscheme: a Schnorr key behind a hash. |
 | [`crates/policy-recovery`](crates/policy-recovery/README.md) | `kaa-policy-recovery` | Example policy: recovery. |
-| [`crates/policy-closed`](crates/policy-closed/README.md) | `kaa-policy-closed` | Example policy: closed for good. |
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
-Every library depends on `kaa-account` alone. The scripts are written in
-[Argent](https://github.com/argent-lang/argent), which compiles them to
-Silverscript, checked in beside each script. The libraries are in Rust.
+Every library depends on `kaa-account` alone. The account and the
+address are written by hand, opcode by opcode, because every payment
+reveals both and pays for their size
+([kaa-account](crates/account/README.md#written-by-hand)). The
+controllers are written in [Argent](https://github.com/argent-lang/argent),
+which compiles them to Silverscript, checked in beside each script. The
+libraries are in Rust.
 
 ## License
 

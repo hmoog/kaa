@@ -20,9 +20,10 @@
 // only the script of the path it takes. A payment never reveals the
 // recovery controller.
 //
-// Either slot takes a sigscheme, the closed policy of kaa-policy-closed,
-// which closes the slot for good, or another recovery policy. In the
-// recovery slot that is a level below this one, and that case is why this
+// Either slot takes a sigscheme or another recovery policy. The recovery
+// slot may also hold the spend controller's own ID, which opens both paths
+// to it, or zero, which no input carries, so the recovery path never
+// opens. A recovery policy in the recovery slot is a level below this one, and that case is why this
 // script fixes no input index: two recovery policies stand in one
 // transaction when the lower one repairs the upper one. Nor does it fix an
 // output index: its successor is the one output bound to its input,

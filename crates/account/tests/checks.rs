@@ -137,11 +137,11 @@ fn the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand(
 
     // At input 1 of a transaction that holds one input, with or without
     // outputs before the successor's: the successor may stand anywhere.
-    assert!(account.enter(paid().output(ordinary_script(), None, KAS - FEE), &account.state, 1).is_ok());
-    assert!(account.enter(paid(), &account.state, 1).is_ok());
+    assert!(account.enter(&kit, paid().output(ordinary_script(), None, KAS - FEE), &account.state, 1).is_ok());
+    assert!(account.enter(&kit, paid(), &account.state, 1).is_ok());
     // At input 1 of an empty transaction, and at input 0 behind the coin.
     for (context, index) in [(TxContext::new(), 1), (paid().output(ordinary_script(), None, KAS - FEE), 0)] {
-        let error = account.enter(context, &account.state, index).unwrap_err().to_string();
+        let error = account.enter(&kit, context, &account.state, index).unwrap_err().to_string();
         assert!(error.contains(&format!("the account enters at input {index}")), "{error}");
     }
 }

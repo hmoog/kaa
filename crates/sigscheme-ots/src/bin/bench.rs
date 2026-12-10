@@ -176,6 +176,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
         repair: false,
         signer: opened.signer.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: opened.guards[1] },
         coins,
         outputs,
@@ -364,6 +365,7 @@ fn token_spend(
         repair: false,
         signer: opened.signer.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: opened.guards[1] },
         coins,
         outputs: change,
@@ -402,7 +404,7 @@ const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Tra
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
-    let framework = Framework::compile(build.path())?;
+    let framework = Framework::standard();
     let ots = Scripts::compile(build.path())?;
     let kit = ots.kit(&framework, &[])?;
 

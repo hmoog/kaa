@@ -27,8 +27,9 @@ controllers it names in turn, down to the last level.
 
 | Whoever holds | Can | Cannot |
 | --- | --- | --- |
-| The spend controller | pay out everything the account holds | move the account, change either name, change the policy's value, open the recovery path |
-| The recovery controller | replace both names, with or without the account in the transaction; with it, also move the account and pay out what it holds | change the policy's value |
+| The spend controller | pay out everything the account holds | move the account, close it, change either name, change the policy's value, open the recovery path |
+| The spend controller, while the policy names no recovery controller yet | all that a recovery controller can: it opens both paths | change the policy's value |
+| The recovery controller | replace both names, with or without the account in the transaction; with it, also move the account, close it and pay out what it holds | change the policy's value |
 | The spend controller of a lower level | repair every level above its own, move the account and pay out what it holds, in one transaction | change its own level |
 
 A repair needs only the recovery controller, so a spend controller that
@@ -76,7 +77,7 @@ whoever writes the names of a repair, and on finality.
   block. In parallel blocks the one ordered first confirms and the
   other is void. If a one-time key signed the loser, that key is used
   up and its sigscheme signs no more. In a spend slot, that is what the
-  recovery path repairs. In a recovery slot, it leaves that path closed
+  recovery path repairs. In a recovery slot, it leaves that path shut
   for good.
 - **A reorganization can restore a previous state.** If a repair is
   reorganized away, the policy holds its previous names again, and the
@@ -94,10 +95,11 @@ a way in for a stranger. The libraries refuse what they can see:
 
 | A slot that names | What the script does | What the libraries do |
 | --- | --- | --- |
-| Zero | closes the path that names it: no input counts as an input of covenant zero | refuse it |
-| An output that does not exist | closes the path that names it | let it pass |
+| Zero, in the spend slot | shuts the spend path: no input counts as an input of covenant zero | refuse it |
+| Zero, in the recovery slot | shuts the recovery path for good | write it only as `Recovery::Never`, and refuse it as a recovery controller |
+| The spend controller, in the recovery slot | that output opens both paths | write it only as `Recovery::NotYet`, and refuse it as a recovery controller |
+| An output that does not exist | shuts the path that names it | let it pass |
 | The policy's own ID | opens that path to anybody: the policy is an input of its own covenant | refuse it |
-| One output in both slots | that output opens both paths | refuse it |
 | The account's ID, in the spend slot | opens the account to anybody: the account is an input of every payment | refuse it when the account is in the spend |
 | The account's ID, in the recovery slot | opens the recovery path beside the account, to anybody | refuse it when the account is in the spend |
 | Two recovery policies that name each other for recovery | each opens the other's recovery path with nothing else | let a repair install it |
@@ -124,16 +126,17 @@ the one-time-signature sigscheme of
 
 | Property | Test |
 | --- | --- |
-| An opening is one output that holds the policy's script with the two names stated. It is no opening of a policy with other names, nor of a closed policy. | `a_controller_is_opened_as_one_output_that_holds_the_two_names` |
+| An opening is one output that holds the policy's script with the two names stated. It is no opening of a policy with other names, nor of one that names no recovery controller, yet or ever. | `a_controller_is_opened_as_one_output_that_holds_the_two_names` |
 | The spend path opens beside the spend controller, also when it stands behind the coin, and beside no other output, not even one of the same script in another lineage. | `beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_were`, `only_the_output_it_names_for_spending_opens_the_spend_path`, `the_spend_path_does_not_say_where_the_spend_controller_stands` |
 | On the spend path the account does not move, neither name changes, and the value stays. | `the_spend_path_does_not_move_the_account`, `the_spend_path_changes_neither_name`, `the_spend_path_keeps_the_controllers_value` |
 | The recovery path opens beside the recovery controller and no other, needs neither the account nor the spend controller, and installs exactly the names of its witness. A spend controller that a repair replaced opens nothing, and a later repair installs it again. | `beside_its_recovery_controller_the_controller_comes_back_holding_two_new_names`, `only_the_output_it_names_for_recovery_opens_the_recovery_path`, `a_recovery_installs_the_names_its_witness_gives` |
 | On the recovery path the value stays, and the account may move and its coins leave. | `a_recovery_keeps_the_controllers_value`, `a_recovery_may_also_move_the_account_to_another_controller`, `the_recovery_path_also_spends_what_the_account_holds` |
 | On either path the policy comes back as one output of its own script, at any output. | `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`, `the_controller_stands_at_any_input_and_its_successor_at_any_output`, `the_successor_stands_at_any_output_and_every_rule_follows_it` |
-| A slot that names the closed policy is closed, and the other path works. | `a_policy_that_names_the_closed_policy_for_recovery_cannot_take_its_recovery_path`, `a_policy_that_names_the_closed_policy_for_spending_cannot_take_its_spend_path` |
-| Names the script does not judge: zero and dead names, the policy's own ID, the account's ID, one output in both slots. The libraries refuse zero, the policy's own ID and one output in both slots. A dead name and the account's ID pass `Recoverable::recovery_policy`, and the spend builder refuses the account's ID. | `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`, `a_path_that_names_zero_opens_for_nothing`, `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`, `a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`, `one_output_in_both_slots_opens_both_paths` |
+| A policy that names no recovery controller yet recovers beside its spend controller, which names a recovery controller through that path. One that names none ever never takes its recovery path, and its spend path works. The library writes zero and the spend controller's ID in the recovery slot only through these two names, and `Recoverable::recovery_policy` refuses a path that never opens. | `a_policy_that_names_no_recovery_controller_yet_recovers_beside_its_spend_controller`, `a_policy_that_names_no_recovery_controller_ever_cannot_take_its_recovery_path`, `the_library_names_zero_and_the_spend_controller_only_by_their_names` |
+| The spend path does not let the account close, because the pin wants the account back. The recovery path does. | `the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does` |
+| Names the script does not judge: zero and dead names, the policy's own ID, the account's ID, one output in both slots. The libraries refuse zero for spending and the policy's own ID, and write zero and the spend controller in the recovery slot only by their names. A dead name and the account's ID pass `Recoverable::recovery_policy`, and the spend builder refuses the account's ID. | `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`, `a_spend_path_that_names_zero_opens_for_nothing`, `a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody`, `a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`, `one_output_in_both_slots_opens_both_paths` |
 | A payment and a repair against one state both pass and spend the same outputs. | `a_payment_and_a_recovery_spend_the_same_controller_output`, `a_payment_signed_before_a_repair_is_void_after_it` |
-| A level is repaired by the level below. The last level repairs every level above it in one transaction beside the account, a lower level is repaired without the account, and the last level's recovery path is refused beside the closed policy, its own spend controller and the level above. | `the_second_level_repairs_the_first`, `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`, `the_last_level_repairs_every_level_above_it_in_one_transaction`, `a_lower_level_is_repaired_without_the_account`, `the_last_level_names_the_closed_policy_and_nothing_repairs_it` |
+| A level is repaired by the level below. The last level repairs every level above it in one transaction beside the account, a lower level is repaired without the account, and the last level, which names no recovery controller, ever, has its recovery path refused beside its own spend controller and the level above. | `the_second_level_repairs_the_first`, `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`, `the_last_level_repairs_every_level_above_it_in_one_transaction`, `a_lower_level_is_repaired_without_the_account`, `the_last_level_names_no_recovery_controller_and_nothing_repairs_it` |
 | The same chain with the one-time-signature sigscheme at every level, and what each level's sigscheme reaches. | `a_recovery_controller_that_is_itself_a_recovery_policy_repairs_the_level_above`, `a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_own_key_chain`, `what_the_key_chain_of_each_level_does_in_one_transaction` |
 | The pin holds whatever stands right before the policy, refuses an ordinary coin there, finds the successor by its binding, and holds no account for a lower level. | `beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`, `with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor`, `a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction` |
 | In every order of the inputs of a payment and of two repairs, the inputs that refuse are exactly those the account's rule and the pin name, and a level on its spend path that comes back changed is refused at each of four inputs. | `wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_move_the_account`, `wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide`, `wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide`, `a_level_on_its_spend_path_keeps_itself_wherever_it_stands` |
@@ -189,7 +192,7 @@ These tests compile copies of the scripts with one rule cut or replaced.
 - A repair without the account signed through a signing journal. The
   one such repair with a one-time-signature sigscheme is built by hand.
 - Chains of more than three levels, a recovery policy in a spend slot,
-  both slots closed at once, tokens, and several accounts behind one
+  both paths shut at once, tokens, and several accounts behind one
   recovery policy.
 - A ring of names, and the account's ID in the recovery slot.
 - Any independent review.

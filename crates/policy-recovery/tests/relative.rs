@@ -43,26 +43,24 @@ use std::sync::OnceLock;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::{Account, AccountState, Coin, Controller, Framework, Word, framework::entry_witness, spend::signing_hash};
-use kaa_policy_recovery::{Recoverable, Scripts};
+use kaa_account::{
+    Account, AccountState, Coin, Controller, Framework, Word,
+    framework::entry_witness,
+    scripts::{self, AccountRule},
+    spend::signing_hash,
+};
+use kaa_policy_recovery::{Recoverable, Recovery, Scripts};
 use kaa_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
+use kaspa_txscript::opcodes::codes::{Op1, OpCovInputCount, OpIf, OpVerify};
 use keys::{Chain, Keys};
 
 // ---------------------------------------------------------------------------
 // The copies
 // ---------------------------------------------------------------------------
-
-/// The account that asks for its controller anywhere among the inputs,
-/// and lets its controller make it name zero. `id != zero` and the value
-/// rule are the shipped ones.
-const ACCOUNT_EDITS: [(&str, &str); 2] = [
-    ("require(OpInputCovenantId(this.activeInputIndex + 1) == controller);", "require(cov_id(controller).co_spent());"),
-    ("        require(next_controller != zero);\n", ""),
-];
 
 /// The rule of the shipped spend path that holds the input before the
 /// controller.
@@ -98,10 +96,16 @@ fn copies() -> &'static Copies {
     static BUILT: OnceLock<Copies> = OnceLock::new();
     BUILT.get_or_init(|| {
         let directory = tempfile::tempdir().unwrap();
-        let framework = Framework::compile_edited(&directory.path().join("framework"), |name, source| {
-            Ok(if name == "account.ag" { edited(source, &ACCOUNT_EDITS) } else { source })
-        })
-        .unwrap();
+        // The account that asks for its controller anywhere among the
+        // inputs, and may come to name zero.
+        let framework = Framework {
+            account: scripts::account_edited(|rule, segment| match rule {
+                AccountRule::ControllerRightAfter => vec![OpCovInputCount, OpVerify],
+                AccountRule::ZeroCloses => vec![Op1, OpIf],
+                _ => segment,
+            }),
+            address: scripts::address(),
+        };
         let recoverable = |folder: &str, edits: &'static [(&str, &str)]| {
             Scripts::compile_edited(&directory.path().join(folder), |name, source| {
                 Ok(if name == "policy.ag" { edited(source, edits) } else { source })
@@ -112,17 +116,6 @@ fn copies() -> &'static Copies {
         let indexed = recoverable("indexed", &INDEXED);
         // The copies hold the rules above, as the compiler writes them.
         let sil = |path: &str| std::fs::read_to_string(directory.path().join(path)).unwrap();
-        let account = sil("framework/build/account/sil/Account.sil");
-        for line in [
-            "require(OpCovInputCount(controller) > 0);",
-            "require(id != zero);",
-            "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
-        ] {
-            assert!(account.contains(line), "{line} in {account}");
-        }
-        for gone in ["OpInputCovenantId(this.activeInputIndex + 1)", "next_controller != zero"] {
-            assert!(!account.contains(gone), "{gone} in {account}");
-        }
         let pinned = sil("pinned/build/policy/sil/Policy.sil");
         assert!(pinned.contains("require(tx.outputs[0].scriptPubKey == tx.inputs[0].scriptPubKey);"), "{pinned}");
         assert!(!pinned.contains("this.activeInputIndex - 1"), "{pinned}");
@@ -294,7 +287,7 @@ struct Behind {
 fn behind(kits: Kits, tag: u8) -> Behind {
     let spending = Signer::open(&kits, tag);
     let rescue = Signer::open(&kits, tag + 0x08);
-    let controller = open_recoverable(&kits.rec, tag, spending.id(), rescue.id());
+    let controller = open_recoverable(&kits.rec, tag, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, tag, controller.id);
     let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
     Behind { kits, spending, rescue, controller, account, coin }
@@ -534,7 +527,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let spending = Keys::open(&kits, 0x30);
     let rescue = Keys::open(&kits, 0x38);
     let theirs = Keys::open(&kits, 0x40);
-    let controller = keys::recoverable(&kits, 0x30, spending.id(), rescue.id());
+    let controller = keys::recoverable(&kits, 0x30, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x30, controller.id);
     let coin = deposit(&kits.rec, account.id, 0x30, 10 * KAS);
     let kit = &kits.rec;

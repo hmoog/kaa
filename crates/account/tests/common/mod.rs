@@ -42,9 +42,7 @@ const OPEN_CONTRACT: &str = "Open";
 
 pub fn framework() -> &'static Framework {
     static BUILT: OnceLock<Framework> = OnceLock::new();
-    // The artifacts are held in memory: the build directory goes when the
-    // compiler is done.
-    BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
+    BUILT.get_or_init(Framework::standard)
 }
 
 /// The open controller's script, compiled as an app of its own.
@@ -196,7 +194,8 @@ pub fn spend(
 ) -> (Transaction, Vec<UtxoEntry>) {
     let next = account.next(next_controller).unwrap();
     let mut context = account
-        .begin(&next)
+        .begin(kit, &next)
+        .unwrap()
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(1, controller.id), controller.coin.utxo.amount);
     for coin in coins {
@@ -545,7 +544,8 @@ pub fn try_token_spend(
 ) -> Result<(Transaction, Vec<UtxoEntry>), BuilderError> {
     let next = account.next(None).unwrap();
     let mut context = account
-        .begin(&next)
+        .begin(kit, &next)
+        .unwrap()
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(1, controller.id), controller.coin.utxo.amount);
     for coin in coins {

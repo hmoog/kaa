@@ -48,14 +48,14 @@ struct Recorded {
 const RECORDED: Recorded = Recorded {
     script_bytes: 137,
     opening: (301, 1_671, 1_204, 1_502),
-    witness_bytes: [187, 242, 65],
-    script_units: [1_545, 101_399, 192],
-    tx_bytes: 1_029,
-    compute_mass: 3_499,
-    transient_mass: 4_116,
+    witness_bytes: [125, 242, 39],
+    script_units: [794, 101_399, 112],
+    tx_bytes: 941,
+    compute_mass: 3_411,
+    transient_mass: 3_764,
     storage_mass: 2_631,
-    relay_fee_floor: 349_900,
-    per_block: 142,
+    relay_fee_floor: 341_100,
+    per_block: 146,
 };
 
 fn thousands(number: u64) -> String {
@@ -93,6 +93,7 @@ fn what_the_reference_payment_costs() {
         repair: false,
         signer: controller.clone(),
         next_controller: None,
+        close: false,
         next: SchnorrState { key: state.key },
         coins: vec![coin],
         outputs: vec![

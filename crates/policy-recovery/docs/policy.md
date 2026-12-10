@@ -97,6 +97,23 @@ and not what the names are.
 [security.md](security.md#names-the-script-does-not-judge) lists what
 each kind of name does.
 
+### No recovery controller
+
+The recovery slot may name no recovery controller, and the script needs
+no rule for it. The library writes two IDs there for it (`Recovery`):
+
+- **Not yet**: the spend controller's own ID. The first rule then opens
+  the recovery path beside the spend controller, which names a recovery
+  controller through it when it has one. Until then the spend controller
+  holds the account as fully as a recovery controller would, and only it
+  can close the account.
+- **Never**: zero. No input carries covenant ID zero, not even an
+  ordinary coin, so the recovery path never opens, and the two names
+  never change. This ends a chain of recovery.
+
+A rule in the script that tested the slot for zero would cost 20 bytes
+in every payment, because a payment reveals the whole script.
+
 ## What the compiler writes
 
 Both entries are declared `emits next: Policy`. For that the compiler
@@ -160,11 +177,11 @@ A recovery policy holds the IDs of the outputs it names, so it is opened
 after them, and the account that names it after it. A chain of three
 levels is opened in this order:
 
-1. the closed policy;
-2. the spend controller of level 3, then level 3;
-3. the spend controller of level 2, then level 2;
-4. the spend controller of level 1, then level 1;
-5. the account, or an account that exists moves behind level 1.
+1. the spend controller of level 3, then level 3, which names no
+   recovery controller, ever;
+2. the spend controller of level 2, then level 2;
+3. the spend controller of level 1, then level 1;
+4. the account, or an account that exists moves behind level 1.
 
 `Recoverable::verify_genesis` accepts an opening only if:
 
@@ -172,14 +189,14 @@ levels is opened in this order:
 2. that output holds the policy's script with the two names stated;
 3. its covenant ID is the one derived for a lineage that starts with
    this output alone;
-4. the names can be the two controllers of the policy: neither is zero,
-   they differ, and neither is the policy's own ID
-   (`RecoverableState::check`).
+4. the names can be the two controllers of the policy: the spend
+   controller is not zero, a recovery controller is neither zero nor the
+   spend controller, since no recovery controller has names of its own,
+   and neither is the policy's own ID (`RecoverableState::check`).
 
 An opening says what a lineage started as. Every later output of the
 lineage holds the same script, and the names move on with every repair.
 What a name leads to is answered by the opening of the output it names,
-checked by that output's own crate: `Closed::verify_genesis` for a
-closed policy, and `Recoverable::verify_genesis` again for a level
-below. Nothing on chain checks it. The caller also establishes that each
+checked by that output's own crate: a sigscheme's `verify_genesis`, and
+`Recoverable::verify_genesis` again for a level below. Nothing on chain checks it. The caller also establishes that each
 funding transaction was accepted on the intended network.

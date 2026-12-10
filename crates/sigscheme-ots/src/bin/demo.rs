@@ -216,8 +216,8 @@ fn main() -> Result<()> {
     println!("kaa-sigscheme-ots walkthrough. Offline, public demo keys, nothing is submitted.");
     let work = tempfile::tempdir()?;
 
-    step(1, "Compile the framework and the one-time-signature sigscheme");
-    let framework = Framework::compile(&work.path().join("build"))?;
+    step(1, "Take the framework, and compile the one-time-signature sigscheme");
+    let framework = Framework::standard();
     let ots = Scripts::compile(&work.path().join("build"))?;
     // The token program is somebody else's. Its source is compiled here and
     // taken only if the result is the program its checkout publishes.
@@ -267,6 +267,7 @@ fn main() -> Result<()> {
         repair: false,
         signer: signer.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![first, second],
         outputs: vec![Output::unbound(120 * KAS, ordinary_script()), Output::unbound(30 * KAS - FEE, kit.address_script(account.id)?)],
@@ -328,6 +329,7 @@ fn main() -> Result<()> {
         repair: false,
         signer: signer.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change],
         outputs: vec![Output::unbound(5 * KAS, ordinary_script()), Output::unbound(back, kit.address_script(account.id)?)],
@@ -366,6 +368,7 @@ fn main() -> Result<()> {
         repair: false,
         signer: signer.clone(),
         next_controller: Some(second_signer.id),
+        close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change.clone()],
         outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.address_script(account.id)?)],
@@ -389,6 +392,7 @@ fn main() -> Result<()> {
             repair: false,
             signer: signer.clone(),
             next_controller: None,
+            close: false,
             next: OtsState { guard: previous },
             coins: vec![change.clone()],
             outputs: vec![

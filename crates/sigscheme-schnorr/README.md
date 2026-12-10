@@ -72,7 +72,8 @@ A wallet follows this flow:
    gives the account and the sigscheme afterwards.
 3. **Change the controller.** `next_controller` points the account at
    another controller. The key approves that like any other part of the
-   spend.
+   spend. `close` ends the account for good instead, and pays out its
+   reserve.
 
 Behind policies, `path` puts them between the account and this
 sigscheme, and `repair` marks a spend that changes one of them
@@ -100,14 +101,14 @@ this sigscheme in its place:
 | Script of the sigscheme | 137 bytes |
 | Witness of the sigscheme's input | 242 bytes |
 | Script units of the sigscheme | 101,399 |
-| Transaction | 1,029 bytes |
-| Compute / transient / storage mass | 3,499 / 4,116 / 2,631 |
-| Relay fee floor | 349,900 sompi |
-| Transactions per block, by mass alone | 142 |
+| Transaction | 941 bytes |
+| Compute / transient / storage mass | 3,411 / 3,764 / 2,631 |
+| Relay fee floor | 341,100 sompi |
+| Transactions per block, by mass alone | 146 |
 
 The witness is the signature, the next key, the entry's dispatch tag
 and the script, each with its push, so replacing the key costs nothing
-extra. The same payment with the one-time-signature sigscheme is 9,544
+extra. The same payment with the one-time-signature sigscheme is 9,456
 bytes. The masses use the pinned mainnet parameters, and nothing was
 submitted to a node.
 `cargo test -p kaa-sigscheme-schnorr --test costs -- --nocapture`
@@ -116,8 +117,8 @@ prints every number.
 ## Limits
 
 - **The key holds the account.** An account that names the sigscheme
-  directly does whatever the key signs, naming another controller
-  included, and a lost key is its end. Behind a
+  directly does whatever the key signs, naming another controller and
+  closing the account included, and a lost key is its end. Behind a
   [recovery policy](../policy-recovery/README.md), a recovery
   controller can replace the sigscheme.
 - **Every spend shows the public key.** The script that holds it stands

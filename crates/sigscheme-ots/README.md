@@ -94,6 +94,9 @@ A wallet follows this flow:
    at another controller, such as a
    [recovery policy](../policy-recovery/README.md). The account ID, the
    address and every asset stay.
+5. **Close the account.** `Spend::close` ends the account for good and
+   pays out its reserve with its coins. Nothing paid to the address
+   afterwards can leave.
 
 `cargo run -p kaa-sigscheme-ots --bin demo` walks through all of this
 offline: the two openings, two payments received, a payment, tokens
@@ -110,10 +113,10 @@ prints it.
 | --- | ---: |
 | Script of the sigscheme | 6,533 bytes |
 | Witness of the sigscheme's input | 8,757 bytes |
-| Script units of the sigscheme | 376,605 |
-| Transaction | 9,544 bytes |
-| Compute / transient / storage mass | 14,714 / 38,176 / 2,631 |
-| Relay fee floor | 1,908,800 sompi |
+| Script units of the sigscheme | 376,629 |
+| Transaction | 9,456 bytes |
+| Compute / transient / storage mass | 14,626 / 37,824 / 2,631 |
+| Relay fee floor | 1,891,200 sompi |
 | Transactions per block, by mass alone | 26 |
 
 [kaa-account](../account/README.md#what-it-costs) says what script
@@ -129,8 +132,8 @@ other reserves, and kaspa-ots-chain's published numbers.
   directly.** Nothing else can spend that account. A recovery path exists
   only behind a [recovery policy](../policy-recovery/README.md).
 - **The key chain owns such an account.** Its next key can pay out
-  everything the account holds, or point the account at another
-  controller.
+  everything the account holds, point the account at another
+  controller, or close it.
 - **The journal is the key chain, and it has no backup.** A lost journal
   stops the chain, and a restored older copy, or a second writable copy,
   can sign twice with one key. An account is protected against a lost

@@ -4,8 +4,7 @@
 //! `contracts/generated/` holds the Silverscript the compiler makes of
 //! `contracts/policy.ag`, so that a reader can see what is deployed
 //! without a build. These tests keep it current, count what is in the app
-//! and pin the size of the compiled script. The closed policy has the same
-//! checks in its own crate, `kaa-policy-closed`.
+//! and pin the size of the compiled script.
 //!
 //! No transaction runs in this file and it needs no fixture. It compares
 //! files, sizes and sources. The other test files run transactions in

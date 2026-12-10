@@ -16,7 +16,7 @@
 //! its own sigscheme and account for it.
 //!
 //! "Every input" includes the account at input 0, which stands there as it
-//! is shipped. The account has rules of its own (`contracts/account.ag` in
+//! is shipped. The account has rules of its own (`src/scripts.rs` in
 //! kaa-account): its successor keeps its value, and the controller it
 //! names stands right after it. A transaction that broke
 //! one of them would show nothing about the sigscheme, so no transaction
@@ -112,9 +112,9 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The account's source, in the framework's crate. One case cuts a
-/// rule there and says so.
-const ACCOUNT: &str = "account.ag";
+/// The account's script, in the framework's crate. One case takes a rule
+/// out of it and says so: the cut's `from` names the rule.
+const ACCOUNT: &str = "the account's script";
 
 /// One rule to take out: in `file`, the text `from` becomes `to`. The text
 /// must occur exactly once, so that a stale cut cannot silently do nothing.
@@ -169,8 +169,11 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
     let ots = Scripts::compile_edited(&directory.path().join("ots"), edit)
         .unwrap_or_else(|error| panic!("the weakened script does not compile: {error}"));
     let framework = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
-        Framework::compile_edited(&directory.path().join("framework"), edit)
-            .unwrap_or_else(|error| panic!("the weakened account does not compile: {error}"))
+        for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {
+            assert_eq!(cut.from, "ControllerRightAfter", "the one rule of the account a case takes out");
+            applied.set(applied.get() + 1);
+        }
+        Framework::weakened(Some(kaa_account::scripts::AccountRule::ControllerRightAfter), None)
     });
     assert_eq!(applied.get(), cuts.len(), "a cut names a file that is no contract source");
     let weak: &'static Weak = Box::leak(Box::new(Weak { ots, framework, removed: cuts.iter().map(|cut| cut.from).collect() }));
@@ -860,9 +863,8 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     build.refuses(|kit| shown_to_a_twin(kit, fields, [1, 1]));
     // The second controller in the place of the first, behind the first
     // account. Two inputs refuse. The account does: it names one
-    // controller and asks for that ID at the input right after it
-    // (`require(OpInputCovenantId(this.activeInputIndex + 1) == controller);`
-    // in account.ag). The
+    // controller and asks for that ID at the input right after it (the
+    // rule `ControllerRightAfter` of kaa-account's scripts). The
     // controller does: the signing hash covers the first controller's
     // outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
@@ -891,7 +893,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // payment is the one the owner signed. What moves is the wrong
     // controller: the second gives up a key nobody used for it, and the
     // first still waits for a key that has signed.
-    let naming = cut(ACCOUNT, "require(OpInputCovenantId(this.activeInputIndex + 1) == controller);");
+    let naming = cut(ACCOUNT, "ControllerRightAfter");
     necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| shown_to_a_twin(kit, fields, [0, 1]));
 }
 

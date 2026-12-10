@@ -42,8 +42,8 @@ TY = 214
 header(f, 30, TY, "Key K1 over time")
 BY, BH = TY + 18, 74
 EDGES = [30, 320, 640, 930]
-# Grey is kept for the closed policy and for what is not in a transaction,
-# so only the last phase, in which K1 opens nothing, is grey.
+# Grey is kept for what is not in a transaction, so only the last phase,
+# in which K1 opens nothing, is grey.
 SEGMENTS = [("sigscheme", INK, "Hidden", ["only its commitment is on chain"]),
             ("public", "#ffffff", "Public and still in force", ["whoever derives its secret key", "can sign a competing spend"]),
             ("plain", INK, "Public and opens nothing", ["K2 is hidden, as K1 was"])]

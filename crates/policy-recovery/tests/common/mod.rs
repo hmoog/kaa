@@ -24,8 +24,7 @@ use kaa_account::{
     genesis::verify_singleton_genesis,
     vm::{Budget, commit_storage_mass, execute_input},
 };
-use kaa_policy_closed::{self as closed, Closed, ClosedState};
-use kaa_policy_recovery::{BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Scripts};
+use kaa_policy_recovery::{BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -41,8 +40,7 @@ use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, sc
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
 pub const KAS: u64 = 100_000_000;
-/// What the account, a recovery policy, a closed policy and a fixture
-/// output each hold. Storage mass penalizes small outputs.
+/// What the account, a recovery policy and a fixture output each hold. Storage mass penalizes small outputs.
 pub const RESERVE: u64 = 2 * KAS;
 pub const FEE: u64 = 5_000_000;
 
@@ -62,22 +60,13 @@ pub const AT_NAMED: usize = 2;
 
 pub fn framework() -> &'static Framework {
     static BUILT: OnceLock<Framework> = OnceLock::new();
-    // The artifacts are held in memory: the build directory goes when the
-    // compiler is done.
-    BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
+    BUILT.get_or_init(Framework::standard)
 }
 
 /// The script of this crate, as shipped.
 pub fn scripts() -> &'static Scripts {
     static BUILT: OnceLock<Scripts> = OnceLock::new();
     BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
-}
-
-/// The closed policy of kaa-policy-closed, a dev-dependency: what the
-/// tests name to close a slot.
-pub fn closed_scripts() -> &'static closed::Scripts {
-    static BUILT: OnceLock<closed::Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| closed::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// The fixture that checks nothing, qualified by its app.
@@ -94,8 +83,7 @@ pub fn open_fixture() -> &'static Artifact {
     })
 }
 
-/// The shipped script in a kit that also knows the closed policy and the
-/// fixture.
+/// The shipped script in a kit that also knows the fixture.
 pub fn kit() -> Kit<'static> {
     kit_of(scripts())
 }
@@ -103,7 +91,7 @@ pub fn kit() -> Kit<'static> {
 /// As [`kit`], over another script than the shipped one: a copy with a
 /// rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
-    scripts.kit(framework(), &[&closed_scripts().closed, open_fixture()]).unwrap()
+    scripts.kit(framework(), &[open_fixture()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +230,7 @@ impl Fixture {
 
 /// Fund a recovery policy that names `spend` and `recovery`, and return
 /// it verified.
-pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Hash) -> Recoverable {
+pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Recovery) -> Recoverable {
     let state = RecoverableState { spend, recovery };
     let tx = Recoverable::genesis(kit, &funding(tag, 2, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     Recoverable::verify_genesis(&tx, kit, &state).unwrap()
@@ -257,14 +245,6 @@ pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableStat
     let opening = kit.launch(&funding(tag, 2, RESERVE + FEE), ordinary_unlock(), RECOVERABLE, state.artifact(), RESERVE, &[]).unwrap();
     let (id, coin) = verify_singleton_genesis(&opening, &Recoverable::script(kit, &state).unwrap(), "controller").unwrap();
     (opening, Recoverable::new(id, coin, state))
-}
-
-/// Fund a closed policy from the pretended transaction `tag` and return
-/// it verified.
-pub fn open_closed(kit: &Kit<'_>, tag: u8) -> Closed {
-    let state = ClosedState {};
-    let tx = Closed::genesis(kit, &funding(tag, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    Closed::verify_genesis(&tx, kit, &state).unwrap()
 }
 
 /// Fund an account that names `controller`, already open, and return it
@@ -311,6 +291,11 @@ impl Extra {
         Self { unlock: Account::unlock(kit, &account.state, next_controller).unwrap(), coin: account.coin.clone() }
     }
 
+    /// The account spent for the last time: it names zero next.
+    pub fn closing(kit: &Kit<'_>, account: &Account) -> Self {
+        Self { unlock: Account::unlock_closing(kit, &account.state).unwrap(), coin: account.coin.clone() }
+    }
+
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
         Self { unlock: kit.address_unlock(account_id).unwrap(), coin }
     }
@@ -330,11 +315,6 @@ impl Extra {
     pub fn recovering(kit: &Kit<'_>, controller: &Recoverable, next: &RecoverableState) -> Self {
         Self { unlock: Recoverable::unlock_recovery(kit, &controller.state, next).unwrap(), coin: controller.coin.clone() }
     }
-
-    /// A closed policy with the only witness its script has.
-    pub fn closed(kit: &Kit<'_>, closed_policy: &Closed) -> Self {
-        Self { unlock: Closed::unlock(kit, &closed_policy.state).unwrap(), coin: closed_policy.coin.clone() }
-    }
 }
 
 /// What comes back for `coin`: the same value under `script`, in the
@@ -352,12 +332,6 @@ pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) ->
 /// `input`.
 pub fn recoverable_output(kit: &Kit<'_>, controller: &Recoverable, state: &RecoverableState, input: usize) -> TransactionOutput {
     back(&controller.coin, Recoverable::script(kit, state).unwrap(), controller.id, input)
-}
-
-/// What a successor of a closed policy would be, admitted by input
-/// `input`.
-pub fn closed_output(closed_policy: &Closed, input: usize) -> TransactionOutput {
-    back(&closed_policy.coin, closed_policy.coin.utxo.script_public_key.clone(), closed_policy.id, input)
 }
 
 /// Build a transaction from inputs and their witnesses, with no help from
@@ -552,7 +526,7 @@ pub fn scene() -> Scene {
 /// script, so a scene of a copy shares no output with any other.
 pub fn scene_with(kit: Kit<'static>) -> Scene {
     let (spender, recoverer, unnamed) = (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
-    let controller = open_recoverable(&kit, 0x31, spender.id, recoverer.id);
+    let controller = open_recoverable(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));
     let account = open_account_naming(&kit, 0x41, controller.id);
     let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
     Scene { kit, account, controller, spender, recoverer, unnamed, coin }

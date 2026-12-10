@@ -20,7 +20,7 @@
 
 use std::fmt::Debug;
 
-use argent_runtime::{ArgValue, EntryCall, TxContext, state};
+use argent_runtime::{ArgValue, EntryCall, TxContext};
 use kaspa_consensus_core::{
     Hash,
     constants::{MAX_SOMPI, TX_VERSION_TOCCATA},
@@ -36,7 +36,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     Account, AccountState, Coin, Controller, Kit, Output, Policy, Result, Word,
-    framework::ADDRESS,
     kcc20::{self, Transfer},
     vm::{Measurement, commit_storage_mass},
 };
@@ -218,6 +217,14 @@ pub struct Spend<S: SigScheme> {
     /// the signature covers the account's successor either way.
     #[serde(default)]
     pub next_controller: Option<Hash>,
+    /// Whether the spend closes the account: it names zero next, is spent
+    /// for the last time and does not come back. Its value goes wherever
+    /// the signature sends it, like everything else the spend takes. The
+    /// account then has no successor, and every output after it in the
+    /// builder's order stands one place earlier. Coins paid to its address
+    /// afterwards, and tokens it still holds, are released by nothing.
+    #[serde(default)]
+    pub close: bool,
     /// The inputs after the signing controller, in order. The account's
     /// coins at the address, each with sequence zero.
     #[serde(default)]
@@ -316,6 +323,7 @@ impl<S: SigScheme> Spend<S> {
             signer,
             next,
             next_controller: None,
+            close: false,
             coins: vec![],
             outputs: vec![],
             transfers: vec![],
@@ -340,6 +348,12 @@ impl<S: SigScheme> Spend<S> {
     /// The controller the account names afterwards, if it changes.
     pub fn next_controller(mut self, next_controller: Option<Hash>) -> Self {
         self.next_controller = next_controller;
+        self
+    }
+
+    /// Whether the spend closes the account.
+    pub fn close(mut self, close: bool) -> Self {
+        self.close = close;
         self
     }
 
@@ -462,9 +476,17 @@ impl<S: SigScheme> Spend<S> {
 
     /// The first input after the accounts, the path and the signing
     /// controller, and the first output after their successors in the
-    /// builder's order of outputs.
+    /// builder's order of outputs, unless the spend closes the account: see
+    /// [`Spend::first_output`].
     pub fn first_free(&self) -> usize {
         self.signer_index() + 1
+    }
+
+    /// The first output after the successors in the builder's order of
+    /// outputs: [`Spend::first_free`], or one less when the spend closes
+    /// the account, which has no successor.
+    pub fn first_output(&self) -> usize {
+        self.first_free() - usize::from(self.close)
     }
 
     /// Where the token inputs sit, and the coin that stands for the
@@ -475,13 +497,18 @@ impl<S: SigScheme> Spend<S> {
         kcc20::Layout { first_input: first + coins, coin: (!self.coins.is_empty()).then_some(first) }
     }
 
-    /// What the account holds after this spend.
+    /// What the account holds after this spend. Refused for a spend that
+    /// closes it: it holds nothing afterwards.
     pub fn account_next(&self) -> Result<AccountState> {
+        if self.close {
+            return Err("the spend closes the account: it holds nothing afterwards".into());
+        }
         self.account.next(self.next_controller)
     }
 
     /// The account and the signing controller after this spend confirms in
     /// `tx`, each found by its binding to its input, wherever it stands.
+    /// Refused for a spend that closes the account.
     /// The successor of policy `i` of the path is bound to input
     /// `policy_indexes()[i]`: [`Policy::successor`] finds it.
     pub fn successors(&self, tx: &Transaction) -> Result<(Account, S)> {
@@ -535,7 +562,7 @@ impl<S: SigScheme> Spend<S> {
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
         self.check_output_order()?;
         self.account.check(kit)?;
-        self.account_next()?;
+        self.check_close()?;
         self.signer.check(kit)?;
         let mut seen = vec![self.account.id, self.signer.id()];
         for policy in &self.path {
@@ -568,6 +595,23 @@ impl<S: SigScheme> Spend<S> {
         }
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
         S::check_spend(self, kit)
+    }
+
+    /// A spend that closes the account names no controller for it, and
+    /// takes no path whose first policy keeps the account: that policy's
+    /// script asks that the account come back as it was. Without a close,
+    /// the account comes back naming a controller it may name.
+    fn check_close(&self) -> Result<()> {
+        if !self.close {
+            return self.account_next().map(|_| ());
+        }
+        if self.next_controller.is_some() {
+            return Err("a spend that closes the account names no controller for it".into());
+        }
+        if self.path.first().is_some_and(|policy| policy.holds_input_before) {
+            return Err("the policy the account names keeps the account as it was, and this path cannot close it".into());
+        }
+        Ok(())
     }
 
     /// Each further account is the live account it claims to be, stands in
@@ -656,7 +700,8 @@ impl<S: SigScheme> Spend<S> {
     /// controller can stand.
     fn check_names(&self) -> Result<()> {
         let accounts: Vec<Hash> = std::iter::once(self.account.id).chain(self.beside.iter().map(|beside| beside.account.id)).collect();
-        let next = std::iter::once(self.account_next()?).chain(self.beside.iter().map(Beside::next).collect::<Result<Vec<_>>>()?);
+        let own = if self.close { None } else { Some(self.account_next()?) };
+        let next = own.into_iter().chain(self.beside.iter().map(Beside::next).collect::<Result<Vec<_>>>()?);
         for state in next {
             if accounts.iter().any(|id| id.as_bytes() == state.controller) {
                 return Err("an account comes back naming an account of the spend".into());
@@ -678,7 +723,7 @@ impl<S: SigScheme> Spend<S> {
     /// receive script of account ID zero, which no account has.
     fn check_outputs(&self, kit: &Kit<'_>) -> Result<()> {
         let lineages: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
-        let nobody = kit.actor_script(ADDRESS, state! { account_id: [0u8; 32] })?;
+        let nobody = kit.framework().address.script(&[0u8; 32]);
         for output in &self.outputs {
             if output.covenant.is_some_and(|binding| lineages.contains(&binding.covenant_id)) {
                 return Err("an output continues the lineage of an input: the builder makes every successor itself".into());
@@ -709,9 +754,13 @@ impl<S: SigScheme> Spend<S> {
     fn check_layout(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
         CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
             .map_err(|error| format!("the engine refuses the covenant bindings of the outputs: {error}"))?;
-        let accounts: Vec<&Account> = std::iter::once(&self.account).chain(self.beside.iter().map(|beside| &beside.account)).collect();
+        let own = (!self.close).then_some(&self.account);
+        let accounts: Vec<&Account> = own.into_iter().chain(self.beside.iter().map(|beside| &beside.account)).collect();
         Account::check_paired(tx, entries, &accounts)?;
-        self.account.check_input(tx, self.account_index())?;
+        match self.close {
+            true => self.account.check_closed(tx, entries, self.account_index())?,
+            false => self.account.check_input(tx, self.account_index())?,
+        }
         for (beside, index) in self.beside.iter().zip(self.beside_indexes()) {
             beside.account.check_input(tx, index)?;
         }
@@ -760,9 +809,10 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// How many outputs the spend makes: a successor for each input before
-    /// the coins, `outputs` and the token outputs.
+    /// the coins but an account that closes, `outputs` and the token
+    /// outputs.
     pub fn output_count(&self) -> usize {
-        self.first_free() + self.outputs.len() + self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
+        self.first_output() + self.outputs.len() + self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
     }
 
     /// Where output `at` of the builder's order stands in the transaction:
@@ -833,11 +883,11 @@ impl<S: SigScheme> Spend<S> {
     /// then `outputs`, then the token outputs, and then put in
     /// [`Spend::output_order`].
     fn created(&self, kit: &Kit<'_>) -> Result<Vec<Output>> {
-        let next = self.account_next()?;
         let mut outputs = Vec::new();
         for (index, part) in self.parts().into_iter().enumerate() {
             outputs.push(match part {
-                Part::Account => self.account.created(kit, &next, index)?,
+                Part::Account if self.close => continue,
+                Part::Account => self.account.created(kit, &self.account_next()?, index)?,
                 Part::Beside(other) => self.beside[other].account.created(kit, &self.beside[other].next()?, index)?,
                 Part::Policy(at) => self.path[at].created(index),
             });
@@ -896,12 +946,12 @@ impl<S: SigScheme> Spend<S> {
             }
             Ok(arguments.clone())
         });
-        let next = self.account_next()?;
         let mut context = TxContext::new().lock_time(self.lock_time);
         for (index, part) in self.parts().into_iter().enumerate() {
             context = match part {
-                Part::Account => self.account.enter(context, &next, index)?,
-                Part::Beside(other) => self.beside[other].account.enter(context, &self.beside[other].next()?, index)?,
+                Part::Account if self.close => self.account.enter_closing(kit, context, index)?,
+                Part::Account => self.account.enter(kit, context, &self.account_next()?, index)?,
+                Part::Beside(other) => self.beside[other].account.enter(kit, context, &self.beside[other].next()?, index)?,
                 Part::Policy(at) => {
                     let policy = &self.path[at];
                     let created = policy.created(index);

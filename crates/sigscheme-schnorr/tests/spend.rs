@@ -103,6 +103,33 @@ fn an_account_pays_by_one_schnorr_signature() {
 }
 
 #[test]
+fn a_spend_may_close_the_account_for_good() {
+    // Shows: a spend that closes the account names zero for it. The
+    // account has no successor, so in the builder's order every output
+    // after the controller's stands one place earlier, and the account's
+    // reserve leaves with the coin at its address, wherever the signature
+    // sends them. The controller comes back as ever. The library refuses
+    // a close that also names a next controller, and has no successor of
+    // the account to give.
+    let scene = scene(0x19);
+    let kit = &scene.kit;
+    let plan = scene.plan(scene.controller.state.key, vec![paid_out(RESERVE + DEPOSIT - FEE)]).close(true);
+    assert_eq!((plan.signer_index(), plan.first_free(), plan.first_output(), plan.output_count()), (AT_CONTROLLER, AT_COIN, 1, 2));
+    let (tx, entries) = scene.signed(&plan);
+    assert_accepted(&tx, &entries);
+    assert_eq!(tx.outputs.len(), 2);
+    scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
+    assert_eq!(tx.outputs[plan.output_index(plan.first_output()).unwrap()].value, RESERVE + DEPOSIT - FEE);
+    let controller = plan.signer.successor(&plan.next, &tx, AT_CONTROLLER).unwrap();
+    assert_eq!(controller.state, scene.controller.state);
+    assert_eq!(plan.account_next().unwrap_err().to_string(), "the spend closes the account: it holds nothing afterwards");
+    assert!(plan.successors(&tx).is_err());
+
+    let named = plan.clone().next_controller(Some(scene.controller.id));
+    assert_eq!(named.check(kit).unwrap_err().to_string(), "a spend that closes the account names no controller for it");
+}
+
+#[test]
 fn signing_is_deterministic_and_the_hash_survives_assembly() {
     // Shows: the same key over the same plan gives the same 64 bytes, and
     // the signing hash of the assembled transaction is the one that was

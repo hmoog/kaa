@@ -44,9 +44,7 @@ pub const FEE: u64 = 5_000_000;
 
 pub fn framework() -> &'static Framework {
     static BUILT: OnceLock<Framework> = OnceLock::new();
-    // The artifacts are held in memory: the build directory goes when the
-    // compiler is done.
-    BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
+    BUILT.get_or_init(Framework::standard)
 }
 
 pub fn scripts() -> &'static Scripts {
@@ -188,6 +186,7 @@ pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, 
         repair: false,
         signer: signer.clone(),
         next_controller: None,
+        close: false,
         next: OtsState { guard: previous },
         coins,
         outputs,

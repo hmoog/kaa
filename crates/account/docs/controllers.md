@@ -13,8 +13,7 @@ with this crate.
 The examples are [kaa-sigscheme-ots](../../sigscheme-ots/README.md),
 [kaa-sigscheme-schnorr](../../sigscheme-schnorr/README.md),
 [kaa-sigscheme-schnorr-masked](../../sigscheme-schnorr-masked/README.md),
-[kaa-policy-recovery](../../policy-recovery/README.md) and
-[kaa-policy-closed](../../policy-closed/README.md). No library among
+and [kaa-policy-recovery](../../policy-recovery/README.md). No library among
 them depends on another: only their tests and the recovery policy's
 example combine them.
 
@@ -40,10 +39,10 @@ lists the tests.
    that starts a new lineage is bound to its input too, but not
    authorized by it. The account comes back as exactly one output, bound
    to its input under the account ID, with its script and its value, at
-   any output. Only the controller ID inside it can differ. The
-   compiler's rule for `emits next` makes it the only output the
-   account's input authorizes, so a script finds it with
-   `OpAuthOutputIdx(input, 0)`. A controller that authenticates the
+   any output. Only the controller ID inside it can differ. It is the
+   only output the account's input authorizes, so a script finds it with
+   `OpAuthOutputIdx(input, 0)`. Or the account closes, and its input
+   authorizes no output at all. A controller that authenticates the
    script of that output has authenticated which controller the account
    names next.
 4. **The account's script is one for all.** Only the controller ID
@@ -227,7 +226,7 @@ verifying the opening behind it.
 Zero is the one value a script handles, and only where it reads the
 covenant ID of one input it picks: an input outside every covenant reads
 as zero there, so a held zero would be met by any ordinary coin. So the
-account never comes to name zero. Where a script asks for a name at any
+account never comes to name zero: naming zero next closes it. Where a script asks for a name at any
 input, with `co_spent()`, zero is a dead name like any other: no input
 counts as an input of covenant zero, and the path that names it never
 opens.
@@ -239,15 +238,17 @@ zero, and the spend builder refuses an account that comes back naming an
 account of the spend, a changed policy that names one, and an output to
 a script the engine's `is_unspendable` names or to the address of
 account ID zero. What a name leads to outside the spend no library
-knows. That includes the closed policy: whoever writes its ID
-into an account closes the account for good.
+knows: whoever writes an ID that no output carries into an account
+freezes the account for good. A controller that can approve a close
+(`Spend::close`) can end the account the same way, and that is the
+point of closing.
 
 ## Building one with this crate
 
 A controller's crate depends on `kaa-account` and compiles its own app.
 
 ```rust
-let framework = Framework::compile(build_dir)?;                // the account and the address
+let framework = Framework::standard();                         // the account and the address
 let mine = argent::build_file("contracts/mine.ag", build_dir)?; // the controller's own app
 let kit = framework.kit(&[&mine])?;                            // one builder over all three
 ```

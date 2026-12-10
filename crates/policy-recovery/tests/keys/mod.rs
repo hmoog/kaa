@@ -13,7 +13,7 @@
 use std::sync::OnceLock;
 
 use kaa_account::{Account, Coin, Controller, Output, Policy, Word, spend::signing_hash};
-use kaa_policy_recovery::{Recoverable, RecoverableState};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
 use kaspa_consensus_core::{
     Hash,
@@ -28,8 +28,7 @@ pub fn ots_scripts() -> &'static ots::Scripts {
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recovery policy, the closed policy and the one-time-signature
-/// sigscheme. Each library takes its own kit. A script is the same bytes
+/// recovery policy and the one-time-signature sigscheme. Each library takes its own kit. A script is the same bytes
 /// through either.
 pub struct Kits {
     pub rec: Kit<'static>,
@@ -37,10 +36,9 @@ pub struct Kits {
 }
 
 pub fn kits() -> Kits {
-    let closed = &closed_scripts().closed;
     Kits {
-        rec: scripts().kit(framework(), &[closed, &ots_scripts().ots]).unwrap(),
-        ots: ots_scripts().kit(framework(), &[&scripts().recoverable, closed]).unwrap(),
+        rec: scripts().kit(framework(), &[&ots_scripts().ots]).unwrap(),
+        ots: ots_scripts().kit(framework(), &[&scripts().recoverable]).unwrap(),
     }
 }
 
@@ -131,6 +129,7 @@ impl Keys {
             path,
             signer: self.signer.clone(),
             next_controller: None,
+            close: false,
             next: OtsState { guard: self.chain.after(self.used) },
             coins,
             outputs,
@@ -242,7 +241,7 @@ pub fn paid_out(value: u64) -> Output {
 
 /// A recovery policy that names `spend` and `recovery`, opened and
 /// verified.
-pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Hash) -> Recoverable {
+pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Recovery) -> Recoverable {
     open_recoverable(&kits.rec, tag, spend, recovery)
 }
 
