@@ -17,11 +17,11 @@ svg.KINDS["rosewhite"] = ("#ffffff", "#c2385a")
 svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
 
 out = pathlib.Path(sys.argv[1])
-RECOVERABLE_BYTES = "247"
-SECOND_REPAIRS_FIRST = "1673"
-THIRD_REPAIRS_BOTH = "2134"
-SIGNED_REPAIR_ONE = "10,388"  # example, step 6: 5 inputs, 5 outputs, 10388 bytes
-SIGNED_REPAIR_TWO = "10,849"  # example, step 7: 6 inputs, 6 outputs, 10849 bytes
+RECOVERABLE_BYTES = "237"
+SECOND_REPAIRS_FIRST = "1647"
+THIRD_REPAIRS_BOTH = "2098"
+SIGNED_REPAIR_ONE = "10,328"  # example, step 6: 5 inputs, 5 outputs, 10328 bytes
+SIGNED_REPAIR_TWO = "10,779"  # example, step 7: 6 inputs, 6 outputs, 10779 bytes
 figs = []
 
 
@@ -193,7 +193,7 @@ repair(end + 16, "The third level repairs both above it", f"6 inputs, {THIRD_REP
 
 notes(f, 572, [
     "C1's recovery path opens when C2 is among the inputs, on either of C2's paths. So the third level repairs the first too.",
-    "Each controller comes back at the output with the index of its input. Its script fixes no input index.",
+    "Each controller comes back as the one output bound to its input. Its script fixes no input and no output index.",
     "A controller on its spend path returns the input right before it as it was: here its spend controller.",
     "The account stands right before C1, not before a lower level, so a repair may also move the account.",
     "P refuses every transaction, so nothing repairs the third level.",

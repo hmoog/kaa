@@ -53,14 +53,14 @@ in this order:
 
 ```
 push(signature) || push(next_key) || push(dispatch tag) || push(script)
-       64               32                  4                 143
+       64               32                  4                 137
 ```
 
 `push(x)` is the script engine's canonical data push of `x`. The
 dispatch tag is four bytes by which a compiled script finds its entry.
 The compiler assigns it. The script is the compiled script with the key
-in it, 143 bytes, and its P2SH is the controller's output script. The
-witness is 248 bytes, and it holds no hash type byte, no covenant ID and
+in it, 137 bytes, and its P2SH is the controller's output script. The
+witness is 242 bytes, and it holds no hash type byte, no covenant ID and
 no index (`the_witness_holds_the_signature_the_next_key_and_the_script`
 in `spend.rs`). `Schnorr::unlock` builds it.
 
@@ -154,7 +154,7 @@ whatever else the same key locks.
 | Rule | Value |
 | --- | --- |
 | The controller | any input |
-| Its successor | exactly one, at the output with the index of the controller's input |
+| Its successor | exactly one output bound to the controller's input, at any output |
 | The successor's value | the controller's own |
 | The successor's script | this script with `next_key` |
 | `signature` | 64 bytes, BIP-340 by `key`, checked against the engine's signing hash of this input under hash type "all" |
@@ -173,10 +173,11 @@ every spend at version 1 on the native subnetwork, with no gas and no
 payload, and with the lock time the spend gives
 (`a_lock_time_is_signed_and_carried` in `spend.rs`).
 
-The one rule about position is relative: the successor stands at the
-output with the index the controller is spent at. The script has no rule
-about the input it stands at. It passes at input 1 beside an account that
-names it, at input 2 behind a recovery policy
+There is no rule about position. The successor is the one output bound
+to the controller's input, wherever the key signed it
+(`the_successor_stands_where_the_key_signed_it` in `necessity.rs`). The
+script has no rule about the input it stands at either. It passes at
+input 1 beside an account that names it, at input 2 behind a recovery policy
 (`a_payment_passes_with_the_controller_as_the_spend_controller` in
 `composition.rs`), and at input 0 or 1 with no account in the
 transaction (`the_script_reads_no_account` in `binding.rs`).
@@ -195,7 +196,12 @@ controller.
 | 1 + n | the Schnorr sigscheme that signs (`Spend::signer_index`) |
 | 2 + n and on | the coins at the account's address (`Spend::first_free`) |
 
-| Outputs | |
+In the builder's own order of outputs each successor stands at the
+output with the index of its input. `Spend::output_order` puts the
+outputs in any other order the caller gives, and each successor is
+still bound to its input (`Spend::output_index` says where it stands).
+
+| Outputs, in the builder's own order | |
 | --- | --- |
 | 0 | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
 | 1 to n | each policy's successor at the index of its input, with the value it had and the script the policy gives |

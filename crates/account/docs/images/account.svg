@@ -9,7 +9,7 @@
   <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">ACCOUNT TYPE</text>
   <text x="30" y="52" font-size="13" fill="#52606d">somebody's script, not part of this framework</text>
   <text x="350" y="34" font-size="12" font-weight="600" fill="#52606d">ACCOUNT</text>
-  <text x="350" y="52" font-size="13" fill="#52606d">this framework: one output, 153 bytes of script</text>
+  <text x="350" y="52" font-size="13" fill="#52606d">this framework: one output, 147 bytes of script</text>
   <text x="690" y="34" font-size="12" font-weight="600" fill="#52606d">HOLDINGS</text>
   <text x="690" y="52" font-size="13" fill="#52606d">the address: this framework, 59 bytes</text>
 

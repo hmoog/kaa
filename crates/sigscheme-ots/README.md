@@ -39,8 +39,8 @@ dev-dependency, for its tests and its example.
 | Output | The rule of its script | Script |
 | --- | --- | --- |
 | Coin at the address, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
-| Account | spent only beside the controller it names, right after it | 153 bytes, kaa-account's |
-| One-time-signature sigscheme | spent by one signature of the next one-time key over the whole transaction | 6,567 bytes, this package's |
+| Account | spent only beside the controller it names, right after it | 147 bytes, kaa-account's |
+| One-time-signature sigscheme | spent by one signature of the next one-time key over the whole transaction | 6,533 bytes, this package's |
 
 ## How it composes
 
@@ -75,11 +75,10 @@ defines the words sigscheme, policy and path.
 
 Two things follow from this.
 
-**The script does not fix the input the controller stands at.** It has
-one rule about position: its successor stands at the output with the
-index the controller is spent at
-(`the_controllers_successor_stands_at_its_own_index` in
-[`tests/necessity.rs`](tests/necessity.rs) and in
+**The script does not fix the input the controller stands at, nor the
+output its successor stands at.** Its successor is the one output bound
+to its input, and the key signs where it stands
+(`the_controllers_successor_stands_where_the_key_signed_it` in
 [`tests/adversarial.rs`](tests/adversarial.rs)). So the controller can
 stand at any input, and two one-time-signature sigschemes can stand in
 one transaction, each signing the whole of it under its own ID
@@ -142,8 +141,8 @@ the owner signs. Nobody can pay it or raise it afterwards
 [`tests/wallet_journal.rs`](tests/wallet_journal.rs)).
 
 With one coin, one payee and change, a payment has 3 inputs and 4
-outputs and is 9,584 bytes. The one-time-signature sigscheme's
-witness is 8,791 of them: its script, the 2,048-byte proof, the salt
+outputs and is 9,544 bytes. The one-time-signature sigscheme's
+witness is 8,757 of them: its script, the 2,048-byte proof, the salt
 and the arguments, the account's input, `m` and the helper signature
 among them. [docs/measurements.md](docs/measurements.md) has
 every number and how to reproduce it.
@@ -171,7 +170,7 @@ and is repaired.
 | --- | --- | --- |
 | Signature scheme, verifier, key chain, link rule | its own | a copy, with tags of this package's own |
 | Receive | a donor spends the vault, or an inbox address swept by a second transaction | an ordinary 267-byte payment to a fixed address |
-| Pay an ordinary address | 9,530 bytes (published there) | 9,584 bytes |
+| Pay an ordinary address | 9,530 bytes (published there) | 9,544 bytes |
 | Somebody else pays the fee | yes | no |
 | Several payers share a transaction | yes | yes, each account right before a controller of its own; built by hand in a test, not by the library |
 | Tokens | none | KCC-20 tokens under the same account ID, moved by the same signature |
@@ -179,9 +178,9 @@ and is repaired.
 
 The vault signs a payment intent and computes its own debit. Here the
 balance sits in outputs of its own, and one signature covers every
-input and every output. A payment is 54 bytes larger than
-kaspa-ots-chain's (+0.6%). Behind one recovery policy the same
-payment is 9,979 bytes, 449 more than kaspa-ots-chain's (+4.7%): that
+input and every output. A payment is 14 bytes larger than
+kaspa-ots-chain's (+0.1%). Behind one recovery policy the same
+payment is 9,929 bytes, 399 more than kaspa-ots-chain's (+4.2%): that
 is measured in
 [kaa-policy-recovery](../policy-recovery/README.md).
 [docs/type.md](docs/type.md#compared-with-kaspa-ots-chain) has the full
@@ -247,7 +246,7 @@ or contract reads a file of it.
 From this folder:
 
 ```sh
-cargo test                       # 124 tests
+cargo test                       # 123 tests
 cargo run --bin demo             # the walkthrough below
 cargo run --bin bench            # the tables of docs/measurements.md
 ```
@@ -268,13 +267,13 @@ controller directly, and prints what each one shows.
 5. Two ordinary wallets pay the address: 100 KAS and 50 KAS, two
    coins.
 6. Pay 120 KAS out of both coins with one signature: 4 inputs, 4
-   outputs, 9,703 bytes. The journal returns the same signature for
+   outputs, 9,663 bytes. The journal returns the same signature for
    the same spend and refuses a different spend under the same key.
 7. A token holder pays 500 KCC-20 tokens to the account ID.
 8. Pay 300 tokens and 5 KAS with one signature: 4 inputs, 6 outputs,
-   14,071 bytes.
+   14,031 bytes.
 9. Hand the account to a second key chain with one signature: 3 inputs,
-   3 outputs, 9,532 bytes. The account's ID and address stay. The
+   3 outputs, 9,492 bytes. The account's ID and address stay. The
    first chain has keys left, and its journal refuses to pay from the
    account without using one. The second chain pays.
 

@@ -21,7 +21,7 @@ names nobody and decides by one signature check.
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The masked Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 174 bytes with one entry. It holds a BLAKE3 commitment to a BIP-340 x-only public key, under a one-byte tag of this package's own that [contracts/commitment.ag](../contracts/commitment.ag) spells. It is spent by a witness that gives the key, a signature by it over the engine's signing hash of its input with hash type "all", and the commitment its successor holds, which must differ from the current one. Its successor stands at the output of its own index with its value. |
+| The masked Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 163 bytes with one entry. It holds a BLAKE3 commitment to a BIP-340 x-only public key, under a one-byte tag of this package's own that [contracts/commitment.ag](../contracts/commitment.ag) spells. It is spent by a witness that gives the key, a signature by it over the engine's signing hash of its input with hash type "all", and the commitment its successor holds, which must differ from the current one. Its successor is the one output bound to its input, at any output, with its value. |
 | The signed bytes | [src/signing.rs](../src/signing.rs) | The commitment of a key, a public key from a secret key, and a deterministic BIP-340 signature over the engine's signing hash, which kaa-account computes with the engine's own function. |
 | The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder, which takes a plan to an assembled and executed transaction: the account, a path of policies (empty when the account names the controller), the controller, the coins and token transfers. |
 | Tests | [tests/](../tests/README.md) | 45 tests in seven files, and the numbers of [measurements.md](measurements.md). |
@@ -38,8 +38,9 @@ limit on what the key may sign.
 > the engine's signing hash of its input under hash type "all": every
 > input by its outpoint and sequence, its own amount, every output by
 > its value, script and covenant binding, and the transaction's other
-> fields. Its successor stands at the output of its own index, keeps its
-> value and holds a commitment that differs from the one it held.
+> fields. Its successor is the one output bound to its input, where the
+> key signed it, keeps its value and holds a commitment that differs
+> from the one it held.
 >
 > While it sits unspent, the key is on no output and in no witness. The
 > spend that uses the key reveals it in a witness. Once that spend
@@ -158,8 +159,8 @@ What the hash leaves out:
 
 ### Where the controller stands
 
-The script fixes no input. Its one rule about position puts its
-successor at the output of the index it is spent at. It passes at input
+The script fixes no input and no output: its successor is the one
+output bound to its input, wherever the key signed it. It passes at input
 0 with no account in the transaction: an ordinary coin pays the fee,
 the key is revealed and the controller holds the next commitment.
 Nothing of an account moves that way, because a coin at the account's address
@@ -219,35 +220,31 @@ compiles to. `every_require_of_the_source_is_in_the_table` counts the
 | 1 | The key is the one the commitment was made of. | `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key, with a good signature of its own, pays the coin at the account's address to the stranger and installs the stranger's commitment. |
 | 2 | The signature is by that key over the signing hash under "all". | `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in the witness of a spend sends the coin at the account's address elsewhere with 64 zero bytes for a signature. |
 | 3 | The next commitment differs from the current one. | `without_the_rotation_rule_a_revealed_key_keeps_the_controller` | A spend leaves its commitment in place, and the key, now in a witness, opens the controller again in a second payment. Whoever derives its secret key at any later time could sign that. |
-| 4 | The successor stands at the output of the controller's own index. | `without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains` | A payment the key signs with the successor behind the payee. Nothing else: no transaction was found in which anybody but the key holder gains. |
-| 5 | The successor keeps the controller's value. | `without_the_value_rule_the_key_pays_out_the_controllers_value` | A payment the key signs that pays part of the controller's own value out. Only the key holder can make it. |
+| 4 | The successor keeps the controller's value. | `without_the_value_rule_the_key_pays_out_the_controllers_value` | A payment the key signs that pays part of the controller's own value out. Only the key holder can make it. |
 
-Rules 1, 2 and 3 have an attack that the tests show. Rules 4 and 5 do
-not, and they are kept for these reasons, which are arguments:
+Rules 1, 2 and 3 have an attack that the tests show. Rule 4 does not.
+It is kept for this reason, which is an argument: the controller's
+value is its reserve against storage mass, not money the account
+spends. Without the rule the key can take from it at each spend. What
+a smaller reserve costs in storage mass is measured for the
+one-time-signature sigscheme in
+[its measurements](../../sigscheme-ots/docs/measurements.md#the-reserve-what-small-outputs-cost),
+not here. The compiler does not let the rule simply go: an entry must
+say something about the value of what it emits, so the copy says
+`unrestricted(next.value);` in its place. The bare removal is refused
+by the compiler with the message "must reference output value
+`next.value`", which the test checks.
 
-- **The index rule.** A sigscheme's script must not fix the input it
-  stands at, and
-  [kaa-account's guide for type authors](../../account/docs/types.md#controllers-sigschemes-and-policies)
-  names a rule that puts the successor at the output with the index of
-  the controller's own input as one that holds in every place. With it
-  a transaction of this controller has one layout, which the library
-  and whoever reads a transaction rely on:
-  `SchnorrMasked::successor` looks for the successor at the
-  index the controller was spent at, and without the rule it finds the
-  payee there, as the test shows. The test records what was tried
-  against the copy: the payee redirected, and the successor holding a
-  stranger's commitment with the witness changed to match. Each is
-  refused by the signature. That is a list of attempts, not a proof.
-- **The value rule.** The controller's value is its reserve against
-  storage mass, not money the account spends. Without the rule the key
-  can take from it at each spend. What a smaller reserve costs in
-  storage mass is measured for the one-time-signature sigscheme in
-  [its measurements](../../sigscheme-ots/docs/measurements.md#the-reserve-what-small-outputs-cost),
-  not here. The compiler does not let the rule simply go: an entry must
-  say something about the value of what it emits, so the copy says
-  `unrestricted(next.value);` in its place. The bare removal is refused
-  by the compiler with the message "must reference output value
-  `next.value`", which the test checks.
+An earlier version had a further rule: the successor stands at the
+output with the index of the controller's input. It is removed. The
+successor is the one output bound to the controller's input, and
+`SchnorrMasked::successor` finds it there. A payment the key signs
+with the successor behind the payee passes, and the library finds the
+successor there. What was tried against it: the payee redirected, and
+the successor holding a stranger's commitment with the witness changed
+to match. Each is refused by the signature
+(`the_successor_stands_where_the_key_signed_it`). That is a list of
+attempts, not a proof.
 
 What the compiler adds for `emits next: SigScheme` is no
 `require` of the source and cannot be taken out here: the controller
@@ -370,9 +367,9 @@ Offline measurements with the pinned mainnet mass parameters, from
 
 | What | Observed |
 | --- | --- |
-| Script | 174 bytes. It travels in the witness of every spend: 312 bytes with the key, the signature, the next commitment and the dispatch tag. |
-| The benchmark's reference payment: one coin, a payee and change | 1,105 bytes, compute mass 3,575, transient mass 4,420, storage mass 2,631. 139 fit in an otherwise empty block, by mass alone. |
-| The controller's script units in that payment | 101,953 |
+| Script | 163 bytes. It travels in the witness of every spend: 301 bytes with the key, the signature, the next commitment and the dispatch tag. |
+| The benchmark's reference payment: one coin, a payee and change | 1,088 bytes, compute mass 3,558, transient mass 4,352, storage mass 2,631. 140 fit in an otherwise empty block, by mass alone. |
+| The controller's script units in that payment | 101,819 |
 
 ## What this controller does not protect against
 

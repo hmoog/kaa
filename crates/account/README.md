@@ -34,7 +34,7 @@ with the first in its slots.
 - **An address that never changes.** New keys, another signature scheme or
   a whole other type leave the address, and everything held at it, where
   it is.
-- **Any type.** The account's script is the same 153 bytes under every
+- **Any type.** The account's script is the same 147 bytes under every
   type. A new type needs no change here and nobody's permission.
 - **Ordinary deposits.** A sender pays an address. The sender's wallet
   needs to know nothing about covenants, accounts or types.
@@ -48,7 +48,7 @@ There are two scripts. Both are fixed for the life of an account.
 
 | Script | Size | Holds | Rule |
 | --- | ---: | --- | --- |
-| [`account.ag`](contracts/account.ag) | 153 bytes | the controller's covenant ID | Spent only beside the output it names, at the input right after it. Comes back at the output with the index of its own input, with the same value, naming the ID its witness gives. |
+| [`account.ag`](contracts/account.ag) | 147 bytes | the controller's covenant ID | Spent only beside the output it names, at the input right after it. Comes back as the one output bound to its input, at any output, with the same value, naming the ID its witness gives. |
 | [`address.ag`](contracts/address.ag) | 59 bytes | the account ID | Spent only in a transaction that also spends the account. |
 
 ![One transaction of an account and which script checks what](docs/images/transaction.svg)
@@ -94,7 +94,7 @@ and what a type must add.
 | --- | --- |
 | A coin leaves only in a transaction that spends its account. A token the account holds does too. | Who may spend, and how that is proven. |
 | The account is spent only beside the one output it names. | What a signature covers. It must cover everything the transaction does with what the account holds. |
-| The account's controller stands at the input right after it, and its successor at the output with the account's own index. | Whether, and by whom, the account may be moved to another controller. |
+| The account's controller stands at the input right after it, and its successor is the one output bound to the account's input, wherever it stands. | Whether, and by whom, the account may be moved to another controller. |
 | The account comes back as one output with its script and its value. Only the controller ID can change. | Fees, sponsors, limits, recovery. |
 | The account never comes to name zero, the covenant ID of every ordinary coin. | What happens when its own keys or state are lost. |
 
@@ -112,7 +112,7 @@ crate when the tests run.
 From this folder:
 
 ```sh
-cargo test    # 60 tests
+cargo test    # 59 tests
 ```
 
 The first build takes several minutes: it compiles Rusty Kaspa's script

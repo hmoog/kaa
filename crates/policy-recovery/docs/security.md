@@ -70,14 +70,15 @@ another reason, or at another input, fails the test
 > spends one of the two outputs it names.
 >
 > Beside the output it names for spending, it comes back as it was, and
-> the input right before it, if there is one, comes back with the script
-> it had.
+> the input right before it, if there is one, authorizes an output, and
+> the first it authorizes holds the script that input had.
 >
 > Beside the output it names for recovery, it comes back holding the two
 > names its witness gives.
 >
 > On either path it comes back as exactly one output of its own script,
-> with the value it had, at the output with the index it was spent at.
+> with the value it had, bound to the input it was spent at, at any
+> output.
 
 Three things limit the claim.
 
@@ -195,13 +196,15 @@ placeholder. The spend controller of each level is the fixture.
 - The last level names the placeholder, and nothing else in the chain
   opens its recovery path. Shown by
   `the_last_level_names_the_placeholder_and_nothing_repairs_it`.
-- A controller stands at any input, and its successor at the output of
-  the same index. A successor at another output is refused by its
-  controller. Shown by
-  `the_controller_stands_at_any_input_and_its_successor_at_the_output_of_the_same_index`.
+- A controller stands at any input, and its successor at any output: in
+  four orders of the inputs of a repair, every order of its outputs
+  passes. Shown by
+  `the_controller_stands_at_any_input_and_its_successor_at_any_output`.
 - Beside a controller on its spend path, the input right before it comes
-  back with the script it had, whatever stands there. At input 0 the
-  controller asks for nothing of the kind. Shown by
+  back with the script it had, whatever stands there: its first
+  authorized output holds that script. An ordinary coin there authorizes
+  no output and is refused, even with its change paid to the script it
+  had. At input 0 the controller asks for nothing of the kind. Shown by
   `beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`.
 - A repair through a lower level of this script moves the account and
   pays out the coin at the account's address in the same transaction. The level below
@@ -263,15 +266,15 @@ recovery:
   controller's value, and one that puts 1 KAS in. The recovery
   policy refuses each, and every other input passes. Shown by
   `the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value`.
-- The key chain that spends signs five payments in which a successor
-  stands elsewhere: the account's and the recovery policy's
-  change places, the two controllers' change places, the recovery
-  policy's stands behind the payee, the payee's output is a second
-  output of the recovery policy's lineage, and the recovery
-  policy's successor leaves its lineage. The recovery policy
-  refuses each. In the first the account refuses too, and in the second
-  the controller that signs. Shown by
-  `the_key_chain_that_spends_cannot_put_the_controllers_successor_elsewhere`.
+- A payment of five outputs passes in each of their 120 orders: the
+  signing library builds each order, the key chain signs it, every input
+  passes, and the library finds each successor where it stands. The key
+  chain that spends signs two payments in which the recovery policy
+  does not come back as one output: the payee's output is a second
+  output of the recovery policy's lineage, or the recovery policy's
+  successor leaves its lineage. The recovery policy refuses each. Shown
+  by
+  `a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output`.
 - The key chain that spends signs a complete transaction in which the
   recovery policy takes its recovery path and comes back with
   another spend name. The recovery policy refuses: that path
@@ -367,23 +370,30 @@ The sixth test of that file, `what_a_repair_costs`, prints sizes. See
 
 All in `pairing.rs`, except where named. The account stands at any
 input and asks for its controller at the input right after it. These
-tests lay the inputs out in every order and run every input. In each
-order the inputs that refuse are exactly the ones the two rules name:
-the account refuses unless the controller it names stands right after
-it, and a controller on its spend path refuses unless it stands at
-input 0 or the input right before it comes back with the script it had.
+tests lay the inputs out in every order, each with its outputs in each
+rotation forwards and backwards (twice as many orders as outputs), and
+run every input but, where the outputs are not in the order the key
+chain signed, the key chain. In each layout the inputs that refuse are
+exactly the ones the two rules name: the account refuses unless the
+controller it names stands right after it, and a controller on its
+spend path refuses unless it stands at input 0 or right after a
+covenant input whose first authorized output holds the script it had.
 
-- A payment behind one recovery policy, with a key chain, a
-  coin and a coin of whoever pays the fee: 120 orders. 24 pass with
-  the account as it was, and none with the account moved by the key
-  chain that spends. Shown by
+- A payment behind one recovery policy, with a key chain, a coin at the
+  account's address and a coin of whoever pays the fee: 120 orders of
+  the inputs, each in 10 orders of the outputs. 24 orders of the inputs
+  pass in all 10 with the account as it was, and no layout with the
+  account moved by the key chain that spends. Shown by
   `wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_move_the_account`.
-- A repair of the first level by the second, with the fixture in the
-  spend slots: 120 orders, 12 pass, the same 12 with the account kept
-  and with the account moved. Shown by
+- A repair of the first level by the second, with the key chain of the
+  second level: 120 orders of the inputs, each in 10 orders of the
+  outputs. 6 orders of the inputs pass, in all 10, the same with the
+  account kept and with the account moved. The second level passes only
+  at input 0. Shown by
   `wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide`.
-- A repair of both levels above by the third: 720 orders, 48 pass, the
-  same with the account kept and moved. Shown by
+- A repair of both levels above by the third: 720 orders of the inputs,
+  each in 12 orders of the outputs. 24 pass, in all 12, the same with
+  the account kept and moved. Shown by
   `wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide`.
 - A level on its spend path keeps itself, its names and its value at
   whatever input it stands. Shown by
@@ -413,6 +423,12 @@ input 0 or the input right before it comes back with the script it had.
   path, no other account of the plan names that policy, no account of the
   plan comes back naming another, and its coins are its own. Shown by
   `a_further_account_is_signed_for_only_as_the_spend_names_it`.
+
+An earlier version of the spend path compared the output with the index
+of the input right before the controller. There a coin whose change
+came back at that output passed, and twice as many orders passed in the
+two repairs: 12 and 48. The spend path now reads the first output that
+input authorizes, and a coin authorizes none.
 
 The design that this one replaced, and what was wrong with it, is in
 `relative.rs`. Its copies let the account ask for its controller
@@ -602,9 +618,10 @@ names the rule that is removed and what then gets through.
 - **`recovery.co_spent()` in `recover`.** A repair with nothing beside
   the controller. A stranger installs two names and then pays. Shown by
   `without_the_recovery_rule_anybody_replaces_both_names`.
-- **`tx.outputs[this.activeInputIndex - 1].scriptPubKey ==
-  tx.inputs[this.activeInputIndex - 1].scriptPubKey` in `spend`.** A
-  payment in which the account comes back naming another controller.
+- **`tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1,
+  0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey`
+  in `spend`.** A payment in which the account comes back naming another
+  controller.
   The recovery controller has no say any more. The copy keeps the
   condition around the rule, with nothing in it. Shown by
   `without_the_pin_the_spend_path_moves_the_account`.
@@ -614,17 +631,9 @@ names the rule that is removed and what then gets through.
 - **`next.value == self.value` in `recover`.** A repair that does the
   same. Shown by
   `without_the_value_rules_the_controllers_value_leaves_on_either_path`.
-- **`OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex`
-  in `spend`.** A payment whose successor stands at another output.
-  Nothing else was found. Shown by
-  `the_index_rules_fix_one_layout_and_guard_nothing_else`.
-- **`OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex`
-  in `recover`.** A repair whose successor stands at another output.
-  Nothing else was found. Shown by
-  `the_index_rules_fix_one_layout_and_guard_nothing_else`.
 
 `every_require_of_the_source_is_in_the_table` counts the `require`s of
-the source against these seven cases. A rule added to the source fails
+the source against these five cases. A rule added to the source fails
 there until it has a case.
 
 Two more tests of `necessity.rs` say what the rule about the input
@@ -632,18 +641,28 @@ before the controller rests on:
 
 - **The condition around it.** At input 0 the rule asks for nothing. A
   copy that refuses input 0 instead (`require(this.activeInputIndex >
-  0);`) is 246 bytes, one less, and moves no account. But no order of
+  0);`) is 236 bytes, one less, and moves no account. But no order of
   the four inputs of a repair of the first level by the second passes
   it, where the shipped script passes two, both with the second level at
-  input 0. The copy needs one more input, a coin of whoever pays the
-  fee, right before the second level. Shown by
+  input 0. The copy needs one more input right before the second level:
+  a covenant input whose first authorized output holds the script it
+  had, such as the fixture. A coin of whoever pays the fee does not
+  serve, since it authorizes no output. Shown by
   `with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input`.
-- **The account's rule about its successor.** With a copy of the
-  account that does not put its successor at the output of its own
-  index, a decoy at that output holds the account's script as it was,
-  the rule is met, and the account leaves to another controller. The
-  shipped account refuses the same transaction. Shown by
-  `without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy`.
+- **Where the account's successor stands.** The rule reads the
+  account's successor by its binding. An output outside every covenant
+  that holds the account's script as it was, at output 0 and four other
+  places, does not meet it while the account leaves to another
+  controller further back: the controller refuses wherever the two
+  stand. With the account kept, the transaction passes and the library
+  finds the real successor. Shown by
+  `with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor`.
+- **Where its own successor stands.** No rule of the source says it.
+  With the successors of the controller and of an input beside it in
+  each other's places, a spend and a recovery pass, and every other rule
+  follows the successor there: another name, a lower value, an account
+  that moves and a missing named controller are refused. Shown by
+  `the_successor_stands_at_any_output_and_every_rule_follows_it`.
 
 The rules the compiler writes for `emits next` are not in the source and
 cannot be removed this way. They are shown by
@@ -661,7 +680,7 @@ All in `generated.rs`. These tests run no transaction.
   each path, the spend entry takes no argument, and the placeholder has
   one entry. Neither source imports anything. Shown by
   `each_app_holds_one_actor_with_the_expected_entries`.
-- The scripts are 247 and 109 bytes. Shown by
+- The scripts are 237 and 109 bytes. Shown by
   `the_script_sizes_are_the_recorded_ones`.
 
 ## What the script leaves open
@@ -669,8 +688,8 @@ All in `generated.rs`. These tests run no transaction.
 ### Whoever can open the recovery path holds the account
 
 The recovery path checks that the recovery controller is among the
-inputs, and its own successor: one output, at its own index, with its
-value. It does not look at the rest of the transaction. So a repair may
+inputs, and its own successor: one output, bound to its input, with
+its value. It does not look at the rest of the transaction. So a repair may
 also do the following.
 
 - **Pay out what the account holds.** Beside the recovery controller,
@@ -967,15 +986,19 @@ and `Recoverable::recovery_policy` each refuse one output in both slots
 `signed_paths.rs`). The test builds the opening and the repair past
 the library.
 
-### The index rule
+### Where the successor stands
 
-`the_index_rules_fix_one_layout_and_guard_nothing_else` in
-`necessity.rs` removes the index rule from each entry in turn. Without
-it the successor stands at another output, and the library no longer
-finds it at the controller's index. No transaction was found in which
-anybody gains by that.
+An earlier version required on each path that the successor stand at the
+output with the index the controller is spent at. That rule is removed:
+the successor is the one output bound to the controller's input, and the
+library and a reader find it by that binding.
+`the_successor_stands_at_any_output_and_every_rule_follows_it` in
+`necessity.rs` puts the successor at another output than the
+controller's index. A spend and a recovery pass there, and the library
+finds the successor where it stands. No transaction was found in which
+anybody gains by the place.
 
-What was tried against the copies:
+What was tried with the successor at another output:
 
 | Path of the copy | Attempt | Result |
 | --- | --- | --- |
@@ -987,8 +1010,7 @@ What was tried against the copies:
 | Recovery | The misplaced successor holds less value. | refused by the controller |
 | Recovery | An output the controller does not name stands in for the recovery controller. | refused by the controller |
 
-That is a list of attempts, not a proof. The rule is kept so that a
-transaction of this controller has one layout.
+That is a list of attempts, not a proof.
 
 ### In a chain, every level is a key to the levels above it
 
@@ -1027,7 +1049,7 @@ the controllers that name it, and it changes none at its own level or
 below. That last point is reasoned from the rules of the script.
 
 Where a lower level may stand in a repair is run in every order of the
-inputs, with the fixture in the spend slots
+inputs, each with the outputs in each rotation forwards and backwards
 (`wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide`
 and
 `wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide`
@@ -1181,7 +1203,8 @@ good, whether an account still leads to it or not.
   delay, no veto and no limit, and none is designed here.
 - **That no other transaction gets through.** The tests are concrete
   transactions.
-- **That the index rule guards nothing but the layout.** See above.
+- **That the place of the successor guards nothing.** See
+  [Where the successor stands](#where-the-successor-stands).
 - **That only one of a payment and a repair confirms.** See above.
 - **A repair without the account, run before a key is bound.** The
   signing library starts a transaction at an account. The one such

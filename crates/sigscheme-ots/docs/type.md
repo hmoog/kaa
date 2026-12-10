@@ -30,8 +30,8 @@ stands between the two.
 | --- | --- |
 | Source | [`contracts/sigscheme.ag`](../contracts/sigscheme.ag), which imports [`contracts/ots.ag`](../contracts/ots.ag) |
 | Actor, state, entry | `SigScheme`, `SigSchemeState`, `authorize` |
-| Compiled script | 6,567 bytes |
-| Place in a transaction | any input, with its successor at the output of the same index. Right after the account when the account names it, input 1 in the library's layout. Behind policies the library puts it at input 1 plus the number of policies. |
+| Compiled script | 6,533 bytes |
+| Place in a transaction | any input, with its successor bound to that input at any output. Right after the account when the account names it, input 1 in the library's layout. Behind policies the library puts it at input 1 plus the number of policies. |
 | Rule | spent by one signature of the next one-time key over the whole transaction |
 
 ## Where it stands
@@ -142,8 +142,8 @@ the witness saying so
 in [tests/layouts.rs](../tests/layouts.rs)).
 
 In a payment with one coin the one-time-signature sigscheme's witness
-is 8,791 bytes and its script runs about 379,000 units. The transaction
-has 3 inputs and 4 outputs and is 9,584 bytes
+is 8,757 bytes and its script runs about 377,000 units. The transaction
+has 3 inputs and 4 outputs and is 9,544 bytes
 ([measurements.md](measurements.md)).
 
 `an_account_receives_at_its_address_and_pays_by_one_signature` in
@@ -163,21 +163,20 @@ actor, `SigScheme`, with one entry,
    current guard;
 3. reads the covenant ID of input `account_input` and requires it
    nonzero. Whatever stands there is the account the signature is for;
-4. requires its successor at the output with the index it is spent at;
-5. checks the helper signature twice with the helper key, whose secret
+4. checks the helper signature twice with the helper key, whose secret
    is public: with `OpCheckSig` against the engine's own signing hash
    of this input, hash type "all", and with `OpCheckSigFromStack`
    against `m`. One signature passes both only if `m` is the engine's
    hash. That step is an argument, not reviewed
    ([security.md](security.md#the-binding-step));
-6. forms the 160-byte message, which ends in `m`, and the digest the
+5. forms the 160-byte message, which ends in `m`, and the digest the
    key signs, as `spend_digest` does;
-7. recovers the one-time public key from the proof, as `recover_key`
+6. recovers the one-time public key from the proof, as `recover_key`
    does;
-8. checks the key against the guard with the link rule, as `link`
+7. checks the key against the guard with the link rule, as `link`
    does;
-9. returns exactly one successor with the same value, holding
-   `previous`.
+8. returns exactly one successor with the same value, holding
+   `previous`: the one output bound to its input, wherever it stands.
 
 `spend_digest`, `recover_key` and `link` are functions of
 [`contracts/ots.ag`](../contracts/ots.ag), this package's copy of
@@ -302,28 +301,25 @@ allowance. It can, because the vault holds its whole balance in the
 output that runs the script. Here the balance sits in other outputs, so
 the script must fix which of them are spent.
 
-### One rule about position
+### No rule about position
 
-The script has one rule about where things stand: the controller's one
-successor stands at the output with the index the controller is spent
-at. No rule says at which input the controller stands, and the input of
-the account is whatever the witness says. An earlier version of the
-script fixed input 2 and output 2, and the one before this read the
-account at input 0.
+The script has no rule about where things stand. The controller's one
+successor is the output bound to its input under its covenant ID,
+wherever it stands. No rule says at which input the controller stands,
+and the input of the account is whatever the witness says. Earlier
+versions of the script fixed input 2 and output 2, or read the account
+at input 0, and the version before this one required the successor at
+the output with the index the controller is spent at.
 
-The rule is relative so that one script serves in every place: right
-after the account when the account names it, and behind the policies
-otherwise.
-
-`the_controllers_successor_stands_at_its_own_index` in
-[tests/necessity.rs](../tests/necessity.rs) removes the rule. Without
-it the owner's key signs a layout with the successor behind the payee,
-and it passes. Nobody is robbed: every output is signed wherever it
-sits. The rule is what lets a wallet read the controller's next state
-at the output with the index the controller was spent at. The test of
-the same name in [tests/adversarial.rs](../tests/adversarial.rs) shows
-the shipped script refusing that layout, also when the owner's key
-signs it.
+So one script serves in every place: right after the account when the
+account names it, and behind the policies otherwise. A wallet finds the
+controller's next state by its binding (`Controller::successor` of
+kaa-account). The signature covers where every output stands: with the
+successor moved behind the payee after signing, the controller refuses,
+and with the owner's key signing that order, every input passes and the
+library finds the successor there
+(`the_controllers_successor_stands_where_the_key_signed_it` in
+[tests/adversarial.rs](../tests/adversarial.rs)).
 
 Three things follow from there being no rule about the input.
 
@@ -373,11 +369,12 @@ this controller as the sigscheme.
 [tests/path.rs](../tests/path.rs) shows the following with a test
 fixture, [tests/contracts/pass.ag](../tests/contracts/pass.ag): a
 controller that names one output, asks for it among the inputs and
-comes back as it is at the output with the index it is spent at.
+comes back as it is, as the one output bound to its input.
 
 - **The controller signs at whatever input the path leaves it.** Behind
   one policy it is input 2 and the first coin is input 3. Each comes
-  back at the output with the index of its input. The policy's witness
+  back as the output bound to its input, in the builder's order at the
+  output with the index of its input. The policy's witness
   holds no signature. The next key then signs from there
   (`the_controller_signs_from_behind_a_policy_it_does_not_know`). Behind
   two policies the controller is input 3
@@ -533,9 +530,9 @@ differs, and the two do not offer the same.
 | Change the signature scheme | open another vault and move the funds | one signature of the key chain points the account at another controller, and the account and its address stay. Run here only with controllers of this script. |
 | Tokens | none: the vault holds KAS | KCC-20 tokens under the same account ID, moved by the same signature |
 
-A one-coin payment to an ordinary script is 9,584 bytes here and
-9,530 bytes there, as that project publishes it: 54 bytes more
-(+0.6%). [measurements.md](measurements.md) has the table.
+A one-coin payment to an ordinary script is 9,544 bytes here and
+9,530 bytes there, as that project publishes it: 14 bytes more
+(+0.1%). [measurements.md](measurements.md) has the table.
 
 A form in which somebody else pays the fee answers a real problem: a
 one-time key cannot sign twice, so a transaction that does not confirm

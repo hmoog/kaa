@@ -42,7 +42,7 @@ package holds two scripts.
 
 | Script | Size | Holds | Rule |
 | --- | ---: | --- | --- |
-| [`policy.ag`](contracts/policy.ag) | 247 bytes | two covenant IDs: its spend controller and its recovery controller | The recovery policy. Spent only beside one of the two outputs it names. Comes back as one output of its own script, with its value, at the output with the index it is spent at. |
+| [`policy.ag`](contracts/policy.ag) | 237 bytes | two covenant IDs: its spend controller and its recovery controller | The recovery policy. Spent only beside one of the two outputs it names. Comes back as one output of its own script, with its value, bound to the input it is spent at, at any output. |
 | [`closed.ag`](contracts/closed.ag) | 109 bytes | a tag | The **placeholder**. It refuses every transaction. |
 
 A test is named below with its file under [`tests/`](tests/README.md).
@@ -63,7 +63,7 @@ beside the output named for it, and that output decides.
 | Opens beside | the spend controller | the recovery controller |
 | The entry takes | no argument | the two names the controller holds afterwards |
 | The controller comes back | as it was: both names and its value | holding the two names of the witness, with its value |
-| The input right before the controller | comes back at the output of its index with the script it had. An account that names this controller stands there, so it still names this controller. At input 0 nothing stands there, and nothing is asked. | is not looked at |
+| The input right before the controller | comes back with the script it had: the first output it authorizes, wherever that stands, holds it. An input that authorizes no output, such as an ordinary coin, is refused there. An account that names this controller stands there, so it still names this controller. At input 0 nothing stands there, and nothing is asked. | is not looked at |
 | The rest of the transaction | is not looked at | is not looked at |
 
 What the tests show for the spend path, all in `paths.rs`:
@@ -180,9 +180,9 @@ last names the placeholder.
 A level's recovery path asks for the controller of the level below among
 the inputs. That controller is spent only beside one of the two outputs
 it names. So a repair holds two or three controllers of the same script,
-and the script fixes no input index. It puts its successor at the output
-with the index it is spent at
-(`the_controller_stands_at_any_input_and_its_successor_at_the_output_of_the_same_index`
+and the script fixes no input index. Nor does it fix an output index:
+its successor is the one output bound to its input, wherever it stands
+(`the_controller_stands_at_any_input_and_its_successor_at_any_output`
 in `chain.rs`).
 
 The repairs the tests run, as they lay them out. C1, C2 and C3 are the
@@ -197,13 +197,14 @@ the second and the third level.
 | 3 | C2 on its spend path | S3 | a coin that pays the fee |
 | 4 | a coin at the account's address, which pays the fee | C3 on its spend path | |
 | 5 | | a coin at the account's address, which pays the fee | |
-| Size | 5 inputs, 1673 bytes | 6 inputs, 2134 bytes | 4 inputs, 1339 bytes |
+| Size | 5 inputs, 1647 bytes | 6 inputs, 2098 bytes | 4 inputs, 1319 bytes |
 
 The account stands right before the controller it names. A controller
-on its spend path stands at input 0 or right after an input that comes
-back as it was: here its spend controller. Every order of the inputs of
-the first two repairs is run in `pairing.rs`, and the orders that pass
-are exactly those.
+on its spend path stands at input 0 or right after a covenant input
+whose first authorized output holds the script it had: here its spend
+controller. Every order of the inputs of the first two repairs is run
+in `pairing.rs`, each with its outputs in several orders, and the
+orders that pass are exactly those.
 
 The tests, all in `chain.rs`:
 
@@ -212,7 +213,8 @@ The tests, all in `chain.rs`:
   `the_last_level_repairs_every_level_above_it_in_one_transaction`.
 - Repair 3 is `a_lower_level_is_repaired_without_the_account`.
 
-What comes back for an input stands at the output of the same index.
+What comes back for an input is the output bound to it; these tests
+put it at the output of the same index, and any other order passes too.
 The account and a controller on its spend path come back as they were. A
 controller on its recovery path comes back naming a fresh spend
 controller.
@@ -225,7 +227,9 @@ What else `chain.rs` shows:
 - Nothing repairs the last level, which names the placeholder
   (`the_last_level_names_the_placeholder_and_nothing_repairs_it`).
 - Beside a controller on its spend path, the input right before it
-  comes back with the script it had, whatever stands there
+  comes back with the script it had, whatever stands there: the first
+  output it authorizes holds that script. An ordinary coin there
+  authorizes no output, and the controller refuses
   (`beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had`).
   The account stands right before the level it names, not right before
   a lower level. So a repair through a lower level of this script moves
@@ -258,9 +262,9 @@ of its own over the same apps, and a script is the same bytes through
 either
 (`the_two_libraries_meet_over_the_same_scripts` in `signed_paths.rs`).
 
-The one-time-signature sigscheme's script fixes no input index. Like
-the recovery policy, it puts its successor at the output with
-the index it is spent at. So it stands wherever the policies leave it:
+The one-time-signature sigscheme's script fixes no input index and, like
+the recovery policy, no output index. So it stands wherever the
+policies leave it:
 right after the account when the account names it directly, at input 2
 behind one level, and at inputs 3 and 4 in the two repairs of a chain
 below. Two of them can stand in one transaction. That last point is shown in
@@ -295,12 +299,16 @@ for spending and a second one for recovery.
   (`the_key_chain_that_spends_cannot_move_the_account`), cannot change
   either name, take the controller's value or add to it
   (`the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value`),
-  cannot put the controller's successor elsewhere
-  (`the_key_chain_that_spends_cannot_put_the_controllers_successor_elsewhere`)
+  cannot give the controller a second successor or none
+  (`a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output`)
   and does not open the recovery path
   (`the_key_chain_that_spends_does_not_open_the_recovery_path`). Its
   key signs each of those transactions exactly as it stands. The
   recovery policy refuses each.
+- A payment passes in each of the 120 orders of its five outputs, signed
+  by the key chain in that order, and the library finds every successor
+  where it stands
+  (`a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output`).
 - Two accounts, each behind a recovery policy of its own, name
   one key chain for spending. A signature for a payment of the first
   does not spend the second: the signed message names the account, and
@@ -507,21 +515,21 @@ bytes are the estimated serialized size. The fee is 0.05 KAS each time.
 
 | Transaction | Inputs | Outputs | Bytes | Relay fee floor (sompi) | Script units of each input, in order |
 | --- | ---: | ---: | ---: | ---: | --- |
-| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,584 | 1,916,800 | `[1582, 379210, 192]` |
-| The same payment behind one level | 4 | 5 | 9,979 | 1,995,800 | `[1582, 742, 379560, 192]` |
-| Level 2 repairs level 1 | 5 | 5 | 10,388 | 2,077,600 | `[653, 1597, 2070, 379217, 192]` |
-| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,849 | 2,169,800 | `[653, 1597, 2070, 2070, 379219, 192]` |
+| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,544 | 1,908,800 | `[1545, 376436, 192]` |
+| The same payment behind one level | 4 | 5 | 9,929 | 1,985,800 | `[1545, 718, 376384, 192]` |
+| Level 2 repairs level 1 | 5 | 5 | 10,328 | 2,065,600 | `[632, 1557, 2006, 376648, 192]` |
+| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,779 | 2,155,800 | `[632, 1557, 2006, 2006, 376598, 192]` |
 
-One level adds 395 bytes to a payment: one input and one output, and a
+One level adds 385 bytes to a payment: one input and one output, and a
 script that checks no signature. That is the number
 `what_the_controller_costs` in `chain.rs` measures with the fixture.
-A level runs 742 script units on its spend path at input 1, 653 at
-input 0, where it reads no input before it, and 2070 on its recovery
-path. In the repairs the account stands at input 1 and runs 1597 units,
-against 1582 at input 0. Nearly everything else is the controller that
-signs. Its script is 6,567 bytes, and its script units differ from one
-signature to the next: the test prints 379315 for the payment behind
-one level, and the walkthrough 379560.
+A level runs 718 script units on its spend path at input 1, 632 at
+input 0, where it reads no input before it, and 2006 on its recovery
+path. In the repairs the account stands at input 1 and runs 1557 units,
+against 1545 at input 0. Nearly everything else is the controller that
+signs. Its script is 6,533 bytes, and its script units differ from one
+signature to the next: the test prints 376483 for the payment behind
+one level, and the walkthrough 376384.
 
 The test asserts the four byte counts. The relay fee floors are those
 of the walkthrough, where the account and every controller hold 20 KAS.
@@ -535,12 +543,12 @@ journal for every key chain and prints what each one shows
 value, and nothing is submitted anywhere.
 
 1. **Compile the framework, the recovery policy and a sigscheme
-   that signs.** The account is 153 bytes and the address 59
-   (kaa-account), the recovery policy 247 and the placeholder
-   109 (this package), the one-time-signature sigscheme 6,567
+   that signs.** The account is 147 bytes and the address 59
+   (kaa-account), the recovery policy 237 and the placeholder
+   109 (this package), the one-time-signature sigscheme 6,533
    (kaa-sigscheme-ots). Neither library depends on the other.
 2. **An account that names a key chain directly.** A payment of 10 KAS
-   has 3 inputs and 4 outputs and is 9,584 bytes: the account, the
+   has 3 inputs and 4 outputs and is 9,544 bytes: the account, the
    controller that signs, and the coin. Nothing stands between the
    account and its key chain. If that journal is lost, so is the
    account.
@@ -550,17 +558,17 @@ value, and nothing is submitted anywhere.
    Level 1 names the key chain the account already has. Nothing of the
    account has moved yet.
 4. **Key chain 1 signs the account over to level 1.** 3 inputs, 3
-   outputs, 9,532 bytes. The account names level 1 now. Its ID stayed,
+   outputs, 9,492 bytes. The account names level 1 now. Its ID stayed,
    and so did its address.
-5. **Pay through level 1.** 4 inputs, 5 outputs, 9,979 bytes: the same
+5. **Pay through level 1.** 4 inputs, 5 outputs, 9,929 bytes: the same
    payment with one more input and output, level 1 on its spend path,
-   which checks no signature. That level adds 395 bytes to the payment.
+   which checks no signature. That level adds 385 bytes to the payment.
    Key chain 1 cannot take the account back out: its signing library
    refuses that transaction, because level 1 holds the account. No key
    was used for it.
 6. **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.**
    The spend has to say that it is a repair. Asked for it as a payment,
-   the journal refuses. 5 inputs, 5 outputs, 10,388 bytes: level 2 on
+   the journal refuses. 5 inputs, 5 outputs, 10,328 bytes: level 2 on
    its spend path, the account, level 1 on its recovery path, key chain
    2, the coin. Level 2 holds the input right before it. Level 1 comes
    back changed, so level 2 stands at input 0. Key chain 2 signed all
@@ -568,9 +576,9 @@ value, and nothing is submitted anywhere.
    repair in the script engine before it bound a key. If the lost
    journal turns up and is asked to pay, it runs the payment and
    refuses. The fresh key chain pays 10 KAS from the same account and
-   the same address: 4 inputs, 5 outputs, 9,979 bytes.
+   the same address: 4 inputs, 5 outputs, 9,929 bytes.
 7. **Key chains 1 and 2 are both lost. Level 3 repairs both levels in
-   one transaction.** 6 inputs, 6 outputs, 10,849 bytes: level 3 on its
+   one transaction.** 6 inputs, 6 outputs, 10,779 bytes: level 3 on its
    spend path, the account, levels 1 and 2 on their recovery paths, key
    chain 3, the coin. Level 2 among the inputs is all that level
    1's recovery path asks for, so one signature repairs both.
@@ -632,9 +640,10 @@ What they do not establish:
   `paths.rs`, `a_payment_signed_before_a_repair_is_void_after_it` in
   `signed_paths.rs`). That an output is spent once is the rule of the
   UTXO set.
-- **That the index rule guards nothing but the layout.** No transaction
-  was found in which anybody gains without it
-  (`the_index_rules_fix_one_layout_and_guard_nothing_else` in
+- **That the place of a successor guards nothing.** No script fixes it,
+  and no transaction was found in which anybody gains by putting the
+  controller's successor at another output
+  (`the_successor_stands_at_any_output_and_every_rule_follows_it` in
   `necessity.rs`). That is a list of attempts.
 - **A repair without the account, signed through a journal.** The one
   such repair with a real key chain is built by hand
@@ -683,18 +692,18 @@ transactions with a key chain in the slots are in
 
 | What | Bytes |
 | --- | ---: |
-| Script of the recovery policy | 247 |
+| Script of the recovery policy | 237 |
 | Script of the placeholder | 109 |
-| Witness of the recovery policy on its spend path | 254 |
-| Witness of the recovery policy on its recovery path | 320 |
-| A payment of one coin through the controller, 4 inputs | 1211 |
-| The same payment by an account that names the fixture directly, 3 inputs | 816 |
-| A repair beside the fixture, without the account, 3 inputs | 944 |
-| The second level repairs the first, beside the account, 5 inputs | 1673 |
-| The third level repairs the second and the first, beside the account, 6 inputs | 2134 |
-| The third level repairs the second, without the account, 4 inputs | 1339 |
+| Witness of the recovery policy on its spend path | 244 |
+| Witness of the recovery policy on its recovery path | 310 |
+| A payment of one coin through the controller, 4 inputs | 1195 |
+| The same payment by an account that names the fixture directly, 3 inputs | 810 |
+| A repair beside the fixture, without the account, 3 inputs | 934 |
+| The second level repairs the first, beside the account, 5 inputs | 1647 |
+| The third level repairs the second and the first, beside the account, 6 inputs | 2098 |
+| The third level repairs the second, without the account, 4 inputs | 1319 |
 
-The controller adds 395 bytes to a payment, and one more level adds 461
+The controller adds 385 bytes to a payment, and one more level adds 451
 bytes to a repair.
 
 ## Try it

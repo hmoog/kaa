@@ -38,12 +38,12 @@ KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/genera
 | File | Tests | What it shows |
 | --- | ---: | --- |
 | [`paths.rs`](paths.rs) | 23 | The two paths of one recovery policy, and the placeholder. A controller is opened as one output that holds two names. The spend path opens only beside the output named for spending, wherever that output stands, and returns the account and the controller as they were: the account does not move, neither name changes, and the controller's value stays. The recovery path opens only beside the output named for recovery and replaces both names with the two in its witness. Zero, or a name that no output carries, closes the path that names it: a path that names zero opens for nothing. It needs neither the account nor the spend controller in the transaction. It may also move the account to another controller, and it also spends what the account holds. A payment and a recovery spend the same controller output. On either path the controller comes back as one output of its own script. The placeholder refuses to be spent, so a path that names it is closed. Last, what the script does not refuse: a recovery that installs the controller's own ID in a slot, which opens that path to anybody, a recovery that installs the account's ID as the spend name, which opens the account to anybody, and one output in both slots. Where the library refuses such names (zero, the controller's own ID, one output in both slots), the test asserts the refusal first and builds the transaction past the library, with `open_recoverable_unchecked` of `common/mod.rs` for an opening. |
-| [`chain.rs`](chain.rs) | 9 | A recovery controller that is itself a recovery policy. Three levels, the last naming the placeholder. The second level repairs the first, with two controllers of this script in one transaction. A level is opened only by the controller below it, and that one only beside the output it names. The last level repairs every level above it in one transaction. A lower level is repaired without the account. Nothing repairs the last level. A controller stands at any input and its successor at the output of the same index. Beside a controller on its spend path, the input right before it comes back with the script it had, whatever stands there. The account stands right before the level that is repaired, not before the lower level, so a repair through a lower level of this script moves the account in the same transaction. The last test prints what the controller costs. |
-| [`necessity.rs`](necessity.rs) | 8 | Each of the seven `require`s of `contracts/policy.ag`, removed in a compiled copy: the transaction the shipped script refuses and the copy accepts. The table at the top of the file lists rule, test and what gets through. For the index rule no transaction was found in which anybody gains, and the file records what was tried. One test counts the `require`s of the source against the cuts. Two more say what the rule about the input before the controller rests on: without the condition around it, a copy that refuses input 0 needs one more input in a repair through a lower level, and without the account's rule about its successor, a decoy meets it. |
+| [`chain.rs`](chain.rs) | 9 | A recovery controller that is itself a recovery policy. Three levels, the last naming the placeholder. The second level repairs the first, with two controllers of this script in one transaction. A level is opened only by the controller below it, and that one only beside the output it names. The last level repairs every level above it in one transaction. A lower level is repaired without the account. Nothing repairs the last level. A controller stands at any input and its successor at any output: every order of the outputs of a repair passes. Beside a controller on its spend path, the input right before it comes back with the script it had, whatever stands there, and an ordinary coin there authorizes no output and is refused. The account stands right before the level that is repaired, not before the lower level, so a repair through a lower level of this script moves the account in the same transaction. The last test prints what the controller costs. |
+| [`necessity.rs`](necessity.rs) | 8 | Each of the five `require`s of `contracts/policy.ag`, removed in a compiled copy: the transaction the shipped script refuses and the copy accepts. The table at the top of the file lists rule, test and what gets through. One test counts the `require`s of the source against the cuts. Two more say what the rule about the input before the controller rests on: without the condition around it, a copy that refuses input 0 needs one more covenant input in a repair through a lower level, and a decoy with the account's script at the account's index does not meet it, because it reads the account's successor by its binding. One more puts the controller's successor at another output: a spend and a recovery pass, every other rule follows the successor there, and no transaction was found in which anybody gains; the file records what was tried. |
 | [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript of the two scripts is current, each app holds one actor with the expected entries, and the scripts have the recorded sizes. |
-| [`signed_paths.rs`](signed_paths.rs) | 19 | The two paths with a key chain in each slot. A payment runs three scripts beside the coin, and one of them checks a signature. Without the controller that signs the account is not spent, and another key chain does not open the spend path. The key chain that spends cannot move the account (the signing library refuses to sign that move as well), cannot change the two names or take the controller's value, cannot put the controller's successor elsewhere and does not open the recovery path, although its key signs each of those transactions exactly. A signature for one account is not good for another behind the same key chain. The two libraries meet over the same scripts. A second key chain named for recovery repairs a stopped account, and it is a master key. A payment signed before a repair spends the same outputs as the repair. An account that names a key chain directly moves behind a recovery policy. Last, what the two libraries check: a policy is made only of a controller that is what it says, and of no repair that installs zero, one output in both slots or the controller's own ID; a policy that comes back naming an account of the spend is refused; two policies that ask for each other are refused; the signing journal runs the whole path before it binds a key, after the library has refused the policies that ask for a key chain the spend does not hold; a payment repairs nothing on the side, because the journal signs for a policy that comes back changed only when the spend says that it is a repair, and for a controller of another account only when the caller names that account as well; and the journal assembles a repair like a payment. |
+| [`signed_paths.rs`](signed_paths.rs) | 19 | The two paths with a key chain in each slot. A payment runs three scripts beside the coin, and one of them checks a signature. Without the controller that signs the account is not spent, and another key chain does not open the spend path. The key chain that spends cannot move the account (the signing library refuses to sign that move as well), cannot change the two names or take the controller's value, cannot give the controller a second successor or none, and does not open the recovery path, although its key signs each of those transactions exactly. A payment passes in each of the 120 orders of its five outputs, and the library finds every successor where it stands. A signature for one account is not good for another behind the same key chain. The two libraries meet over the same scripts. A second key chain named for recovery repairs a stopped account, and it is a master key. A payment signed before a repair spends the same outputs as the repair. An account that names a key chain directly moves behind a recovery policy. Last, what the two libraries check: a policy is made only of a controller that is what it says, and of no repair that installs zero, one output in both slots or the controller's own ID; a policy that comes back naming an account of the spend is refused; two policies that ask for each other are refused; the signing journal runs the whole path before it binds a key, after the library has refused the policies that ask for a key chain the spend does not hold; a payment repairs nothing on the side, because the journal signs for a policy that comes back changed only when the spend says that it is a repair, and for a controller of another account only when the caller names that account as well; and the journal assembles a repair like a payment. |
 | [`signed_chain.rs`](signed_chain.rs) | 6 | Three levels with a key chain at every level, the last naming the placeholder. The second level repairs the first under one signature. A level is opened only by the controller below it, and that one only by its own key chain. The last level repairs every level above it in one transaction. A lower level is repaired without the account, in a transaction built by hand. What the key chain of each level does in one transaction: it repairs every level above its own and moves the account, and reaches no level of its own or below. The last test prints what a repair costs. |
-| [`pairing.rs`](pairing.rs) | 7 | The account and the controller it names stand together. The inputs of a payment, of a repair by the second level and of a repair by the third, in every order: the inputs that refuse are exactly those the account's rule and the spend path's rule name. In a payment the key chain that spends never moves the account. In a repair through a lower level the account moves in the same orders in which it stays. A level on its spend path keeps itself wherever it stands. One key chain named for spending by two controllers spends from both accounts in one transaction, and one named for recovery by a second controller moves the second account in a payment of the first. The signing library builds either only when the caller names both accounts. Last, what the signing library asks of a further account named beside the spend's own. |
+| [`pairing.rs`](pairing.rs) | 7 | The account and the controller it names stand together. The inputs of a payment, of a repair by the second level and of a repair by the third, in every order, each with the outputs in each rotation forwards and backwards: the inputs that refuse are exactly those the account's rule and the spend path's rule name. In a payment the key chain that spends never moves the account. In a repair through a lower level the account moves in the same orders in which it stays. A level on its spend path keeps itself wherever it stands. One key chain named for spending by two controllers spends from both accounts in one transaction, and one named for recovery by a second controller moves the second account in a payment of the first. The signing library builds either only when the caller names both accounts. Last, what the signing library asks of a further account named beside the spend's own. |
 | [`relative.rs`](relative.rs) | 7 | The design this one replaced, in compiled copies: the account asks for its controller anywhere and the spend path holds input 0. The key chain that spends moves the account away from its recovery controller, and an index of the account in the spend path's witness does not close it. The shipped scripts refuse the same moves, the libraries refuse each layout before anything is signed, and the shipped account beside the old spend path does not. Also for the rejected design: one signature moves two accounts that name the same controller, an account that names its own ID is open to anybody, and one that comes to name zero is frozen. |
 
 `generated.rs` runs no transaction. It compares files, sizes and
@@ -67,18 +67,18 @@ given: a transaction built by hand commits no compute budget.
 
 | What | Bytes |
 | --- | ---: |
-| Script of the recovery policy | 247 |
+| Script of the recovery policy | 237 |
 | Script of the placeholder | 109 |
-| Witness of the recovery policy on its spend path | 254 |
-| Witness of the recovery policy on its recovery path | 320 |
-| A payment of one coin through the controller, 4 inputs | 1211 |
-| The same payment by an account that names the fixture directly, 3 inputs | 816 |
-| A recovery beside the fixture, without the account, 3 inputs | 944 |
-| The second level repairs the first, beside the account, 5 inputs | 1673 |
-| The third level repairs the second and the first, beside the account, 6 inputs | 2134 |
-| The third level repairs the second, without the account, 4 inputs | 1339 |
+| Witness of the recovery policy on its spend path | 244 |
+| Witness of the recovery policy on its recovery path | 310 |
+| A payment of one coin through the controller, 4 inputs | 1195 |
+| The same payment by an account that names the fixture directly, 3 inputs | 810 |
+| A recovery beside the fixture, without the account, 3 inputs | 934 |
+| The second level repairs the first, beside the account, 5 inputs | 1647 |
+| The third level repairs the second and the first, beside the account, 6 inputs | 2098 |
+| The third level repairs the second, without the account, 4 inputs | 1319 |
 
-The controller adds 395 bytes to a payment, and one more level adds 461
+The controller adds 385 bytes to a payment, and one more level adds 451
 bytes to a repair.
 
 ### With a key chain in the slots
@@ -91,17 +91,17 @@ assembles each of the four transactions.
 
 | Transaction | Inputs | Outputs | Bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
-| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,584 | `[1582, 379101, 192]` |
-| The same payment behind a recovery policy | 4 | 5 | 9,979 | `[1582, 742, 379315, 192]` |
-| The second level repairs the first | 5 | 5 | 10,388 | `[653, 1597, 2070, 379253, 192]` |
-| The third level repairs both above it | 6 | 6 | 10,849 | `[653, 1597, 2070, 2070, 379250, 192]` |
+| A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,544 | `[1545, 376462, 192]` |
+| The same payment behind a recovery policy | 4 | 5 | 9,929 | `[1545, 718, 376483, 192]` |
+| The second level repairs the first | 5 | 5 | 10,328 | `[632, 1557, 2006, 376670, 192]` |
+| The third level repairs both above it | 6 | 6 | 10,779 | `[632, 1557, 2006, 2006, 376553, 192]` |
 
-One level adds 395 bytes to a payment, as with the fixture. In the two
+One level adds 385 bytes to a payment, as with the fixture. In the two
 repairs the level that agrees stands at input 0 and the account at
-input 1. The test also prints the three script sizes: 247 bytes for the
-recovery policy, 109 for the placeholder and 6,567 for the
-one-time-signature sigscheme. The units of the controller that signs change with the
-signature. `cargo run --example chain` prints the same byte counts with
+input 1. The test also prints the three script sizes: 237 bytes for the
+recovery policy, 109 for the placeholder and 6,533 for the
+one-time-signature sigscheme. The units of the controller that signs
+change with the signature. `cargo run --example chain` prints the same byte counts with
 other units, and with the fee and the relay fee floor of each
 transaction: see [`examples/`](../examples/README.md).
 
@@ -227,8 +227,9 @@ each case opens its own outputs.
 - That only one of a payment and a recovery confirms. Each passes the
   script engine, and both spend the controller's one output. That an
   output is spent once is the rule of the UTXO set.
-- That the index rule guards nothing but the layout. `necessity.rs`
-  lists the transactions that were tried. That is not a proof.
+- That the place of a successor guards nothing. `necessity.rs` lists
+  the transactions that were tried with the controller's successor at
+  another output. That is not a proof.
 - A repair without the account that a journal runs before it binds a
   key. `a_lower_level_is_repaired_without_the_account` in
   `signed_chain.rs` builds that repair by hand and signs it with a key

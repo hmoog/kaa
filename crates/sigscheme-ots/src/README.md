@@ -76,7 +76,8 @@ gives a signer a reason instead of a failed execution
 
 `Spend::message` then checks the transaction it lays out, before
 anything is signed. The account is followed by the controller it names
-and comes back at its own index (`Account::check_paired`). The
+and comes back as the one output bound to its input
+(`Account::check_paired`). The
 index the witness will carry points at the account
 (`Account::check_input`,
 `the_library_refuses_a_witness_index_that_does_not_point_at_the_account`

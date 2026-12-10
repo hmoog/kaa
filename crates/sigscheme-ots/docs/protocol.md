@@ -60,8 +60,8 @@ in the compiled script).
 The witness holds no count of inputs or outputs. It holds one index:
 where the account stands. The signing hash covers as many inputs and
 outputs as the transaction has, and the script reads its own place from
-the input it runs at. With the 6,567-byte script and the account at
-input 0 the witness is 8,791 bytes.
+the input it runs at. With the 6,533-byte script and the account at
+input 0 the witness is 8,757 bytes.
 
 ## The message
 
@@ -236,7 +236,7 @@ and it is part of the signed message
 | Rule | Value |
 | --- | --- |
 | The controller | any input. Its covenant ID is nonzero. |
-| Its successor | exactly one, at the output with the index of the controller's input |
+| Its successor | exactly one output bound to the controller's input, at any output |
 | The successor's value | the controller's own |
 | The successor's script | this script with the guard `previous` |
 | `previous` | nonzero, and not the current guard |
@@ -252,12 +252,11 @@ the signer signed (`transaction_metadata_cannot_be_changed` in
 every spend at version 1 on the native subnetwork, with no gas and no
 payload.
 
-There is one rule about position, and it is relative: the successor
-stands at the output with the index the controller is spent at
-(`the_controllers_successor_stands_at_its_own_index` in
-[`tests/necessity.rs`](../tests/necessity.rs) and in
+There is no rule about position. The successor is the one output bound
+to the controller's input, at whatever index the key signed it
+(`the_controllers_successor_stands_where_the_key_signed_it` in
 [`tests/adversarial.rs`](../tests/adversarial.rs)). The script has no
-rule about the input it stands at. So it passes right after an account
+rule about the input it stands at either. So it passes right after an account
 that names it, further back behind policies, at input 2 beside another
 one-time-signature sigscheme at input 1
 (`a_second_controller_may_sign_along`), and at input 0 with no account
@@ -268,16 +267,16 @@ hash covers every input and every output in the order they have. What stands whe
 fixed by the scripts that stand there:
 
 - The account's script, which is the framework's, puts the controller
-  it names at the input right after the account and the account's
-  successor at the output with the account's index, with the same value
+  it names at the input right after the account, and its successor is
+  the one output bound to the account's input, with the same value
   (`the_account_and_its_controller_stand_together`,
   `outputs_cannot_be_added_removed_or_reordered` and
   `amounts_cannot_be_changed` in
   [`tests/adversarial.rs`](../tests/adversarial.rs)).
 - A policy's script says what it asks for and where its successor
   stands. The fixture of [`tests/path.rs`](../tests/path.rs) asks for
-  the output it names among the inputs and puts its successor at the
-  output with the index it is spent at, with the same value. For the
+  the output it names among the inputs, and its successor is the one
+  output bound to its input, with the same value. For the
   recovery policy see
   [its `docs/controller.md`](../../policy-recovery/docs/controller.md).
 
@@ -302,7 +301,14 @@ back as they were: those stand in front of the account.
 | 2 + n and on | the coins at the account's address (`Spend::first_free`) |
 | then | KCC-20 token outputs the account holds: one transfer after another, the input that leads each transfer first |
 
-| Outputs | |
+In the builder's own order of outputs each successor stands at the
+output with the index of its input. `Spend::output_order` puts the
+outputs in any other order the caller gives, and each successor is
+still bound to its input (`Spend::output_index` says where it stands).
+The builder refuses an order that is no order of its outputs, and one
+that changes the order of a token transfer's outputs.
+
+| Outputs, in the builder's own order | |
 | --- | --- |
 | k | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
 | each policy's input | that policy's successor, with the value it had and the script the policy gives |
@@ -312,12 +318,13 @@ back as they were: those stand in front of the account.
 
 The policies in front of the account are for the recovery policy:
 on its spend path it holds the input right before it, so it stands at
-input 0 or right after an input that comes back as it was. In a repair
+input 0 or right after a covenant input whose first authorized output
+holds the script it had. In a repair
 the policy right after the account comes back changed.
 
 A spend can name further accounts that the same signature covers
 (`Spend::beside`). Each stands right before the policy it names, with its
-successor at the output of its own index, and the signing controller
+successor bound to its input, and the signing controller
 then stands one input further back for each. Their coins follow the
 account's. No test of this package names one. The other package does
 (`one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`
@@ -353,8 +360,9 @@ holds no secret.
 ## Behind policies
 
 [`tests/path.rs`](../tests/path.rs) runs these layouts with a test
-fixture as the policy. The controller that signs comes back at the output
-with the index of its input, and so does every policy.
+fixture as the policy. The controller that signs comes back as the
+output bound to its input, in the builder's order at the output with
+the index of its input, and so does every policy.
 
 | Test | Inputs, in order |
 | --- | --- |

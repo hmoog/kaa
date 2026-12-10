@@ -36,20 +36,20 @@ fails if one of the numbers changes.
 
 | What | Measured |
 | --- | ---: |
-| Script of the masked Schnorr sigscheme | 174 bytes |
-| Witness of the controller's input | 312 bytes |
-| Estimated transaction bytes | 1,105 |
-| The controller's script units | 101,953 |
-| Compute mass | 3,575 |
-| Transient mass | 4,420 |
+| Script of the masked Schnorr sigscheme | 163 bytes |
+| Witness of the controller's input | 301 bytes |
+| Estimated transaction bytes | 1,088 |
+| The controller's script units | 101,819 |
+| Compute mass | 3,558 |
+| Transient mass | 4,352 |
 | Storage mass | 2,631 |
-| Relay fee floor | 357,500 sompi |
+| Relay fee floor | 355,800 sompi |
 | Fee paid | 5,000,000 sompi |
-| Txs/block | 139 |
+| Txs/block | 140 |
 
 The witness of the controller's input is the key, the signature, the
 next commitment, the dispatch tag and the script, each with its push
-opcode: 33 + 65 + 33 + 5 + 176 = 312 bytes
+opcode: 33 + 65 + 33 + 5 + 165 = 301 bytes
 (`the_witness_is_the_layout_the_protocol_document_gives` in
 [`tests/spend.rs`](../tests/spend.rs) checks that sum).
 
@@ -57,8 +57,8 @@ Each input, in order:
 
 | Input | Witness bytes | Script units |
 | --- | ---: | ---: |
-| 0, the account | 193 | 1,582 |
-| 1, the masked Schnorr sigscheme | 312 | 101,953 |
+| 0, the account | 187 | 1,545 |
+| 1, the masked Schnorr sigscheme | 301 | 101,819 |
 | 2, the coin | 65 | 192 |
 
 The storage mass is set by the outputs and their amounts, not by the
@@ -91,8 +91,8 @@ fee of 0.05 KAS. So only bytes and script units are given here.
 
 | Transaction | Inputs | Outputs | Estimated tx bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
-| A payment through the recovery policy's spend path, `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | 4 | 5 | 1,500 | 1,582, 742, 101,953, 192 |
-| A repair through its recovery path, `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | 4 | 4 | 1,514 | 1,582, 2,070, 101,953, 192 |
+| A payment through the recovery policy's spend path, `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | 4 | 5 | 1,473 | 1,545, 718, 101,819, 192 |
+| A repair through its recovery path, `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | 4 | 4 | 1,487 | 1,545, 2,006, 101,819, 192 |
 
 The recovery policy's spend path holds the input right before
 it, where the account stands. These numbers are what the script at
@@ -107,8 +107,8 @@ same workspace for this comparison. Its numbers are in
 
 | The reference payment, named by the account | Estimated tx bytes | Controller witness bytes | Controller script units | Compute mass | Transient mass | Storage mass | Txs/block |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| kaa-sigscheme-ots | 9,584 | 8,791 | 379,168 | 14,754 | 38,336 | 2,631 | 26 |
-| kaa-sigscheme-schnorr-masked | 1,105 | 312 | 101,953 | 3,575 | 4,420 | 2,631 | 139 |
+| kaa-sigscheme-ots | 9,544 | 8,757 | 376,605 | 14,714 | 38,176 | 2,631 | 26 |
+| kaa-sigscheme-schnorr-masked | 1,088 | 301 | 101,819 | 3,558 | 4,352 | 2,631 | 140 |
 
 The two controllers do different things. The one-time-signature
 sigscheme verifies a hash-based one-time signature in script. This

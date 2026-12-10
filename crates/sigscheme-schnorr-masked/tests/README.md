@@ -1,6 +1,6 @@
 # Tests
 
-45 tests in seven files. Every transaction in them runs in Rusty Kaspa's
+49 tests in seven files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key is a public test value derived from a
 fixed byte, every signature is deterministic, and every coin is
@@ -24,13 +24,13 @@ and the assertions that say which inputs refuse.
 
 | File | Tests | What it shows |
 | --- | ---: | --- |
-| [`spend.rs`](spend.rs) | 16 | Opening, paying, and what a spend reveals and installs. |
+| [`spend.rs`](spend.rs) | 18 | Opening, paying, and what a spend reveals and installs. |
 | [`adversarial.rs`](adversarial.rs) | 12 | A payment the owner's key signed, bent or with its signature used elsewhere. |
 | [`necessity.rs`](necessity.rs) | 6 | Each `require` of the contract removed in a compiled copy. |
 | [`generated.rs`](generated.rs) | 6 | The checked-in Silverscript, the size, the opcodes, the sources and the tag. Runs no transaction. |
 | [`measure.rs`](measure.rs) | 1 | The benchmark's reference payment. |
-| [`composition.rs`](composition.rs) | 3 | The controller behind a recovery policy of kaa-policy-recovery, a dev-dependency, and a repair through a lower level. |
-| [`tokens.rs`](tokens.rs) | 1 | KCC-20 tokens of the account moved under one signature. |
+| [`composition.rs`](composition.rs) | 4 | The controller behind a recovery policy of kaa-policy-recovery, a dev-dependency, and a repair through a lower level. A payment and a repair in every order of their outputs. |
+| [`tokens.rs`](tokens.rs) | 2 | KCC-20 tokens of the account moved under one signature. Token outputs anywhere, in the order of their transfer. |
 
 ## `spend.rs`
 
@@ -51,7 +51,9 @@ and the assertions that say which inputs refuse.
 | `the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier` | Key 1 installs key 2, key 2 installs key 1 again, and key 1, revealed in the first spend, opens the controller once more. Every input passes. |
 | `the_controller_reads_no_account_and_signs_with_none_in_the_transaction` | The controller passes at input 0 with no account and an ordinary coin for the fee. A coin at the account's address beside it is refused by the coin. |
 | `the_key_points_the_account_at_another_controller` | An account that names this controller comes back naming whatever the key signs, here another masked Schnorr sigscheme, which then pays. |
-| `the_library_checks_what_it_is_handed` | The library refuses an account that does not name the controller, a controller that is not the live output it claims, a coin of another account, and a commitment of zero, as the next commitment and in an opening. An older commitment is no error to it. |
+| `two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs` | Two accounts, each right before a controller of its own, pay in one transaction, the two pairs in either order. In each of the 120 orders of the five outputs both keys sign, every input passes, and the library finds every successor where it stands. Two successors exchanged after signing are refused by both controllers. |
+| `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` | An output of the caller's that starts a covenant carries an ID the engine derives from where it stands. Moved by the order of the outputs under the ID made for another place, the library refuses the spend before anything is signed. With the ID for its place, every input passes. |
+| `the_library_checks_what_it_is_handed` | The library refuses an account that does not name the controller, a controller that is not the live output it claims, a coin of another account, and a commitment of zero, as the next commitment and in an opening. An older commitment is no error to it. It refuses an order of the outputs that is no order of the spend's outputs: too short, too long, one output twice, an index past the last. |
 
 ## `adversarial.rs`
 
@@ -90,7 +92,7 @@ lists rule, test and what gets through.
 | `without_the_commitment_check_a_strangers_key_pays_itself` | A stranger's key with its own signature pays the coin to the stranger. |
 | `without_the_signature_check_whoever_sees_the_key_pays_itself` | Whoever reads the key in a witness pays the coin elsewhere with 64 zero bytes for a signature. |
 | `without_the_rotation_rule_a_revealed_key_keeps_the_controller` | A spend keeps its commitment, and the revealed key opens the controller again. |
-| `without_the_index_rule_the_successor_stands_elsewhere_and_nobody_gains` | A payment the key signs with the successor behind the payee passes, and no attempt by anybody else gets through. A list of attempts, not a proof. |
+| `the_successor_stands_where_the_key_signed_it` | Nothing is cut: the script has no rule about where its successor stands. A payment the key signs with the successor behind the payee passes, the library finds the successor there, and no attempt by anybody else gets through. A list of attempts, not a proof. |
 | `without_the_value_rule_the_key_pays_out_the_controllers_value` | A payment the key signs pays part of the controller's value out. The compiler refuses the bare removal, so the copy says the value is unrestricted. |
 
 ## `generated.rs`
@@ -98,7 +100,7 @@ lists rule, test and what gets through.
 | Test | Shows |
 | --- | --- |
 | `checked_in_silverscript_is_current` | `contracts/generated/` holds exactly what the compiler writes for the contract. |
-| `the_script_size_is_the_recorded_one` | The compiled script is 174 bytes. |
+| `the_script_size_is_the_recorded_one` | The compiled script is 163 bytes. |
 | `the_app_holds_one_actor_with_one_entry` | One actor, one entry taking the key, the signature and the next commitment, and every source compiled. `sigscheme.ag` imports nothing, and `commitment.ag` holds one function. |
 | `the_script_reads_no_account_and_no_other_input` | No opcode in the script reads another input, a covenant ID or another output than its successor, and no source has a loop. |
 | `the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all` | The lengths 32, 64 and 32 are checked on entry. One `OpCheckSig`, handed the signature with 0x01 appended and the key, followed by `OpVerify`. One BLAKE3, over the one-byte tag and the key. |
@@ -125,12 +127,14 @@ their own.
 | `as_the_spend_controller_of_a_recoverable_controller_a_payment_passes` | A payment passes, the account and the recovery policy come back as they were, and this controller holds the next commitment. A payment in which the account names another controller is refused by the library with a reason, and, signed by the key all the same, by the recovery policy alone. |
 | `as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes` | A repair passes that installs a fresh spend controller, another masked Schnorr sigscheme, which then pays. The library signs the repair only in a spend that says it is one. It refuses to sign the same payment for the spend controller that was replaced, because the policy asks for the fresh one, and built by hand the recovery policy alone refuses it. |
 | `a_repair_through_a_lower_level_passes` | A second recovery policy, on its spend path in front of the account at input 0, repairs the first, which comes back naming a fresh spend controller. This controller's key signs at input 3, and every input passes. The fresh controller then pays. |
+| `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` | Three spends, each in every order of its outputs, signed by the key in that order: a payment of an account that names this controller directly (24 orders), a payment behind a recovery policy (120) and a repair through a lower level (120). Every input passes, and the library finds each successor where it stands. |
 
 ## `tokens.rs`
 
 | Test | Shows |
 | --- | --- |
 | `one_signature_moves_kas_and_tokens` | Tokens of the KCC-20 reference program, at the account's address and held by its covenant ID, move beside a payment in KAS in one spend this controller signs. Every input passes, the token's own included. What the account kept moves again under the next key. |
+| `token_outputs_stand_anywhere_in_the_order_of_their_transfer` | The token's leader checks the k-th output under the token's ID, in the order of the outputs, against the k-th next state of its transfer. Of the 120 orders of five outputs, the 60 that keep the two token outputs in the order of the transfer are signed and pass. The library refuses the other 60 before anything is signed, and signed by hand, the token's leader refuses each. |
 
 ## What the tests do not show
 

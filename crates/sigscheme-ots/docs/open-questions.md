@@ -63,7 +63,7 @@ Open for this package:
 - Whether the recovery rule should be a second entry in the script that
   signs, in place of a controller of its own between the account and
   that script. A payment would then have one input less. What that
-  saves was not measured here. A recovery policy adds 395 bytes
+  saves was not measured here. A recovery policy adds 385 bytes
   to a payment today ([measurements.md](measurements.md)). Two things
   speak against the second entry. A repair would spend the stopped
   controller and reveal its whole script. And every script that signs
@@ -94,7 +94,7 @@ into indices, the address of each layer and the compression of the FORS
 roots. Extrapolated from the slices, not measured: about 98,400 bytes of
 script (96,800 to 101,500), about 107,600 bytes a transaction, and a
 transient mass of about 430,400, so that two such transactions fit in a
-block. A payment of the one-time-signature sigscheme is 9,584 bytes.
+block. A payment of the one-time-signature sigscheme is 9,544 bytes.
 About 63% of the script would be the chain steps of the WOTS+ layers:
 Kaspa Script has no loop, so every step is spelled out.
 
@@ -246,7 +246,7 @@ chosen once, at the opening. It is not topped up and not drawn on.
 Storage mass penalizes small outputs, and two come back in every
 payment. With small reserves, storage mass and not size sets the relay
 fee floor. For a payment of one coin to one payee with change, the
-floor is 7,796,600 sompi with 1 KAS in each of the two and 1,916,800
+floor is 7,796,600 sompi with 1 KAS in each of the two and 1,908,800
 sompi from 5 KAS up ([measurements.md](measurements.md), "The
 reserve"). Other amounts in the other inputs and outputs change the
 figures.
@@ -431,8 +431,8 @@ account and this controller with whatever that policy names.
 
 Decided: no.
 
-The script fixes no input. It asks for its successor at the output
-with the index it is spent at, and it takes the covenant ID of
+The script fixes no input and no output. Its successor is the one
+output bound to its input, and it takes the covenant ID of
 whatever input its witness names for the account it signs for. At
 input 0, with its witness pointing there, that is its own ID. A key that signs such a message passes the script
 (`the_account_cannot_be_left_out` in

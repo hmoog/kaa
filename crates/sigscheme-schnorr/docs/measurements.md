@@ -30,19 +30,19 @@ controller input 1 and the coin input 2. The key stays the same.
 
 | What | Measured |
 | --- | ---: |
-| Script of the Schnorr sigscheme | 143 bytes |
+| Script of the Schnorr sigscheme | 137 bytes |
 | Opening of the controller: transaction bytes | 301 |
 | Opening of the controller: compute, transient, storage mass | 1,671 / 1,204 / 1,502 |
 | Payment: inputs, outputs | 3, 4 |
-| Payment: transaction bytes (estimated serialized size) | 1,041 |
-| Payment: input 0, the account: witness bytes, script units | 193, 1,582 |
-| Payment: input 1, the Schnorr sigscheme: witness bytes, script units | 248, 101,439 |
+| Payment: transaction bytes (estimated serialized size) | 1,029 |
+| Payment: input 0, the account: witness bytes, script units | 187, 1,545 |
+| Payment: input 1, the Schnorr sigscheme: witness bytes, script units | 242, 101,399 |
 | Payment: input 2, the address: witness bytes, script units | 65, 192 |
-| Payment: compute mass | 3,511 |
-| Payment: transient mass | 4,164 |
+| Payment: compute mass | 3,499 |
+| Payment: transient mass | 4,116 |
 | Payment: storage mass | 2,631 |
 | Payment: fee | 5,000,000 sompi |
-| Payment: relay fee floor | 351,100 sompi |
+| Payment: relay fee floor | 349,900 sompi |
 | Payment: transactions per block, by mass alone | 142 |
 
 "Transaction bytes" is the engine's estimated serialized size. "Script
@@ -56,12 +56,12 @@ than mass, and none of it was measured.
 The controller's script runs one signature check, and the engine
 charges a signature operation a fixed number of script units, whatever
 the transaction. The account's and the address's scripts check no
-signature and use 1,582 and 192 units. How the controller's 101,439
+signature and use 1,545 and 192 units. How the controller's 101,399
 units split between the signature check and the rest of its script was
 not measured.
 
 The controller's witness is the 64-byte signature, the 32-byte next key,
-the 4-byte dispatch tag and the 143-byte script, each with its push
+the 4-byte dispatch tag and the 137-byte script, each with its push
 ([protocol.md](protocol.md#the-witness)). Replacing the key costs the
 same bytes as keeping it.
 
@@ -74,17 +74,17 @@ The payment is the same in kind and amount.
 
 | | Schnorr sigscheme | One-time-signature sigscheme |
 | --- | ---: | ---: |
-| Script bytes | 143 | 6,567 |
-| Controller witness bytes | 248 | 8,791 |
-| Controller script units | 101,439 | 379,168 |
-| Transaction bytes | 1,041 | 9,584 |
-| Compute mass | 3,511 | 14,754 |
-| Transient mass | 4,164 | 38,336 |
+| Script bytes | 137 | 6,533 |
+| Controller witness bytes | 242 | 8,757 |
+| Controller script units | 101,399 | 376,605 |
+| Transaction bytes | 1,029 | 9,544 |
+| Compute mass | 3,499 | 14,714 |
+| Transient mass | 4,116 | 38,176 |
 | Storage mass | 2,631 | 2,631 |
-| Relay fee floor (sompi) | 351,100 | 1,916,800 |
+| Relay fee floor (sompi) | 349,900 | 1,908,800 |
 | Transactions per block, by mass alone | 142 | 26 |
 
-The payment is 8,543 bytes smaller. The storage mass is the same,
+The payment is 8,515 bytes smaller. The storage mass is the same,
 because it depends on the amounts of the inputs and outputs, and they
 are the same.
 

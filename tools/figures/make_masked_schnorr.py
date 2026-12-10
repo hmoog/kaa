@@ -14,8 +14,8 @@ svg.KINDS["maskedwhite"] = ("#ffffff", "#1d7f86")
 svg.KINDS["window"] = ("#fff4d9", "#b97f00")
 
 out = pathlib.Path(sys.argv[1])
-SCRIPT = "174"        # tests/measure.rs, script_bytes
-PAYMENT = "1,105"     # tests/measure.rs, tx_bytes: the benchmark's reference payment
+SCRIPT = "163"        # tests/measure.rs, script_bytes
+PAYMENT = "1,088"     # tests/measure.rs, tx_bytes: the benchmark's reference payment
 AMBER = "#8a5d00"
 figs = []
 
@@ -35,7 +35,7 @@ def top_box(f, x, y, w, h, kind, title, lines):
         f.text(x + 14, y + 50 + i * 19, line, 13, limit=w - 28)
 
 
-f = Fig("lifecycle", 960, 712, "A masked Schnorr sigscheme over one spend",
+f = Fig("lifecycle", 960, 686, "A masked Schnorr sigscheme over one spend",
         "Top: three boxes. The controller's output holds the commitment to key 1, and key 1 stands on no output. The "
         "witness of spend 1 reveals key 1, carries a signature by key 1 over the whole transaction, and names key 2 only "
         "by its commitment. The controller's successor holds the commitment to key 2, and key 1 opens it no more. Middle: "
@@ -43,10 +43,10 @@ f = Fig("lifecycle", 960, 712, "A masked Schnorr sigscheme over one spend",
         "broadcast until spend 1 confirms, key 1 stands in a witness and the controller still holds its commitment: "
         "whoever derives the secret key from key 1 in that window can sign a competing spend that pays itself and installs "
         "a commitment of its own. If spend 1 never confirms, "
-        "the window does not close. After spend 1 confirms, key 1 opens nothing. Bottom: the five rules of the script in "
+        "the window does not close. After spend 1 confirms, key 1 opens nothing. Bottom: the four rules of the script in "
         "words. The key given is the one the commitment was made of. A signature by that key covers the whole "
-        "transaction, hash type all. The next commitment differs from the one held. The successor stands at the output "
-        "with the controller's own index. The successor keeps the controller's value. The script holds no history, so a "
+        "transaction, hash type all. The next commitment differs from the one held. The successor keeps the controller's "
+        "value. The script holds no history, so a "
         "wallet must not install a key that has signed before. The script is " + SCRIPT + " bytes and the benchmark's "
         "reference payment with this controller is " + PAYMENT + " bytes, measured offline.")
 header(f, 30, 34, "One spend of a masked Schnorr sigscheme",
@@ -89,14 +89,13 @@ header(f, 30, RY, "The script's rules, in words")
 rules = ["The key given is the one the commitment was made of.",
          "A signature by that key covers the whole transaction: hash type all, fixed by the script.",
          "The next commitment differs from the one the controller holds.",
-         "The successor stands at the output with the index the controller is spent at.",
          "The successor keeps the controller's value."]
 for i, line in enumerate(rules):
     f.badge(41, RY + 26 + i * 26, i + 1)
     f.text(62, RY + 30.5 + i * 26, line, 13, limit=870)
 
 f.comment("notes")
-NY = RY + 26 + 5 * 26 + 18
+NY = RY + 26 + len(rules) * 26 + 18
 for i, line in enumerate([
         "The script holds no history. It refuses only the commitment it holds now: a wallet must not install a key that has signed before.",
         "The script reads no account. Its signature covers the account, the coins and every output, as it covers everything else.",

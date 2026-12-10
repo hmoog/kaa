@@ -6,23 +6,23 @@ and one entry.
 
 | File | What it is |
 | --- | --- |
-| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` and its one entry `authorize`: the guard, the successor at the output with the index the controller is spent at, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It writes the tagged hashes and the verifier out itself and imports `ots.ag` for two helpers. |
+| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` and its one entry `authorize`: the guard, the two checks of the helper signature that tie `m` to the engine's signing hash, the signed message, the signature check and the successor's value. It writes the tagged hashes and the verifier out itself and imports `ots.ag` for two helpers. |
 | [`ots.ag`](ots.ag) | Functions only: the verifier of the one-time signature, `recover_key`, and every tagged hash the script computes, `spend_digest` and `link`, for other packages to import, and the two helpers `chain_end` and `nibble_sum`. A copy of kaspa-ots-chain's `contracts/ots.ag` at commit `1ceab42`, with this package's tags. |
 | [`generated/`](generated/) | `SigScheme.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
-Compiled, the script is 6,567 bytes.
+Compiled, the script is 6,533 bytes.
 `the_script_size_is_the_recorded_one` in
 [`tests/generated.rs`](../tests/generated.rs) records the size.
 kaspa-ots-chain's vault, which holds the verifier this one is copied
 from, is 7,073 bytes (published there).
 
 The script is a sigscheme. It names no other controller, and it has no
-rule about who names it or at which input it stands. Its one rule about
-position is relative: the successor stands at the output with the index
-the controller is spent at
-(`the_controllers_successor_stands_at_its_own_index` in
-[`tests/necessity.rs`](../tests/necessity.rs)). So an account can name
-it directly, and a policy can stand in front of it.
+rule about who names it, at which input it stands, or at which output
+its successor stands: the successor is the one output bound to its
+input, wherever the key signed it
+(`the_controllers_successor_stands_where_the_key_signed_it` in
+[`tests/adversarial.rs`](../tests/adversarial.rs)). So an account can
+name it directly, and a policy can stand in front of it.
 
 No policy is here. The recovery policy and the placeholder,
 `policy.ag` and `closed.ag`, are in

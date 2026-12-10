@@ -29,8 +29,8 @@ package ships no policy, and its crate knows none.
 | Output | The rule of its script | Script |
 | --- | --- | --- |
 | Coin at the address, one per payment received | spent only beside its account | 59 bytes, kaa-account's |
-| Account | spent only with the controller it names right after it | 153 bytes, kaa-account's |
-| Masked Schnorr sigscheme | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 174 bytes, this package's |
+| Account | spent only with the controller it names right after it | 147 bytes, kaa-account's |
+| Masked Schnorr sigscheme | spent by the key its commitment was made of and a signature by that key over the whole transaction, and comes back holding another commitment | 163 bytes, this package's |
 
 ## What the masking protects, and what it does not
 
@@ -100,11 +100,11 @@ controller ([`tests/adversarial.rs`](tests/adversarial.rs),
 [docs/security.md](docs/security.md#what-the-signing-hash-binds)).
 
 The benchmark's reference payment, with reserves of 20 KAS, one coin
-of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,105
-bytes. The controller's witness is 312 of them, and its script runs
-101,953 script units. Compute mass is 3,575, and 139 such payments fit
+of 100 KAS, a payee and change, has 3 inputs and 4 outputs and is 1,088
+bytes. The controller's witness is 301 of them, and its script runs
+101,819 script units. Compute mass is 3,558, and 140 such payments fit
 in an otherwise empty block by mass alone. The same payment with
-kaa-sigscheme-ots's one-time-signature sigscheme is 9,584 bytes.
+kaa-sigscheme-ots's one-time-signature sigscheme is 9,544 bytes.
 [docs/measurements.md](docs/measurements.md) has every number and the
 command that prints it.
 
@@ -133,9 +133,14 @@ command that prints it.
   beside a payment in KAS (`one_signature_moves_kas_and_tokens` in
   [`tests/tokens.rs`](tests/tokens.rs)).
 
-The script does not fix the input the controller stands at. Its one
-rule about position puts its successor at the output with the index of
-its own input, which holds in every place.
+The script does not fix the input the controller stands at, nor the
+output of its successor: that is the one output bound to its input,
+wherever the key signed it, in every place
+(`the_successor_stands_where_the_key_signed_it` in
+[`tests/necessity.rs`](tests/necessity.rs)). Every order of the outputs
+of a payment and of a repair passes
+(`every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` in
+[`tests/composition.rs`](tests/composition.rs)).
 
 ## How it works
 
@@ -148,17 +153,15 @@ this order:
 2. the signature is by that key over the engine's signing hash of this
    input under hash type "all";
 3. the next commitment differs from the current one;
-4. the successor stands at the output with the index this controller is
-   spent at;
-5. the successor keeps this controller's value.
+4. the successor keeps this controller's value.
 
 The compiler adds that the controller comes back as exactly one output
 holding this script with the next commitment, and checks the length of
 each argument. [docs/protocol.md](docs/protocol.md) gives every byte.
 Each rule is removed in a compiled copy in
 [`tests/necessity.rs`](tests/necessity.rs): without rules 1, 2 or 3
-somebody other than the owner gains. For rules 4 and 5 no such
-transaction was found, and
+somebody other than the owner gains. For rule 4 no such transaction
+was found, and
 [docs/security.md](docs/security.md#each-rule-and-what-it-stops) says
 why they are kept.
 
@@ -173,7 +176,7 @@ and lists the pinned versions.
 From this folder:
 
 ```sh
-cargo test                                  # 45 tests
+cargo test                                  # 49 tests
 cargo test --test measure -- --nocapture    # the numbers of docs/measurements.md
 ```
 

@@ -22,7 +22,7 @@ IDs, and an account that names one does not follow the other.
 
 ## The account
 
-Source: [`contracts/account.ag`](../contracts/account.ag), 153 bytes
+Source: [`contracts/account.ag`](../contracts/account.ag), 147 bytes
 compiled.
 
 The account has one entry, `use(next_controller)`. Its rules:
@@ -30,11 +30,21 @@ The account has one entry, `use(next_controller)`. Its rules:
 | Rule | What it means | What it is for |
 | --- | --- | --- |
 | `id != zero` | The output belongs to a covenant. | A coin outside every covenant that happens to hold this script is not an account. Under the pinned compiler a rule the compiler writes already refuses it, so this is defence in depth. |
-| `OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex` | The account's successor is the output with the index of the account's input. | A type authenticates that output as the account's next state. That is only sound if the account's successor cannot be anywhere else. |
 | `OpInputCovenantId(this.activeInputIndex + 1) == controller` | The input right after the account carries the covenant ID the account names. | This is the whole authorization: the account follows that output and nothing else. It also pairs the two: a policy reads the input right before its own as the account it serves. And the account never stands right after itself, so an account that names itself is frozen, not open. |
 | `next_controller != zero` | The account does not come to name zero. | Zero is the covenant ID of every ordinary coin, and an ordinary coin can stand right after the account. An account naming zero would follow any coin at all. |
 | `next.value == self.value` | The account keeps its value. | Nobody drains the account's own reserve or pads it. |
-| `emits next: Account` (compiler) | Exactly one successor, holding the account script with the controller ID the witness gave. | The lineage stays one output of this script. "An input with the account's ID" keeps meaning the account. |
+| `emits next: Account` (compiler) | Exactly one successor, holding the account script with the controller ID the witness gave. It is the one output bound to the account's input under the account's ID, at whatever index it stands. | The lineage stays one output of this script. "An input with the account's ID" keeps meaning the account. A type finds the successor by its binding, with `OpAuthOutputIdx(input, 0)`, and authenticates it as the account's next state. |
+
+There is no rule about where the successor stands. An earlier version
+required it at the output with the index of the account's input, so
+that a type could authenticate "the output with the account's index".
+That rule is gone. In its place a type reads the successor through its
+binding: the engine gives an input only the outputs bound to it under
+its own covenant ID, and the compiler's rule makes the account's
+successor the only one
+(`a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`
+in `tests/authorized.rs`). The successor passes at every output
+(`the_account_comes_back_as_one_output_bound_to_it_with_its_value`).
 
 The account does not check a signature and does not look at any other
 input or output. It does not decide whether its controller ID may change:
@@ -50,7 +60,7 @@ contract refuses. See [security.md](security.md).
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, in every transaction | 193 | 1,582 |
+| The account, in every transaction | 187 | 1,545 |
 | Each coin | 65 | 192 |
 
 Each further coin adds 119 bytes to the transaction. These numbers are

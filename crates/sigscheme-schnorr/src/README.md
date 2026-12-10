@@ -16,7 +16,7 @@ it implements kaa-account's `Controller` for its live output and
 | --- | --- |
 | `Scripts` | The compiled script. `compile` builds `contracts/`. `kit` puts it into a kaa-account `Kit` together with the apps of whatever else a transaction holds, such as a policy. `kit_holding` does the same for a wallet that also moves tokens of the given KCC-20 programs. `apps` hands the app to a kit that another library assembles. `script_bytes` gives the compiled size. `compile_edited` builds a copy of the source after an edit: the tests use it to remove one rule, and a copy is another script. |
 | `SchnorrState` | The key. `of_key` gives the state that holds the x-only public key of a key pair. `check` refuses 32 bytes that are no x-only public key of secp256k1. |
-| `Schnorr` | The live output of one controller, and kaa-account's `Controller` for it: `script` derives the output script, `genesis` the opening transaction, `verify_genesis` checks an opening (the funding transaction binds exactly one output, that output holds this script with the stated key, and its covenant ID is the one derived for a lineage that starts with it alone), `check` and `check_named_by` say whether an output is the controller it claims to be and whether an account names it, and `successor` reads the controller out of a transaction that spent it, at the output with the index it was spent at. `unlock` builds the witness directly. |
+| `Schnorr` | The live output of one controller, and kaa-account's `Controller` for it: `script` derives the output script, `genesis` the opening transaction, `verify_genesis` checks an opening (the funding transaction binds exactly one output, that output holds this script with the stated key, and its covenant ID is the one derived for a lineage that starts with it alone), `check` and `check_named_by` say whether an output is the controller it claims to be and whether an account names it, and `successor` reads the controller out of a transaction that spent it: the one output bound to the input it was spent at, wherever it stands. `unlock` builds the witness directly. |
 | `Spend` | `kaa_account::Spend<Schnorr>`: kaa-account's spend builder with this controller as the sigscheme. See below. |
 | `SCHNORR`, `SOURCES`, `SIGNATURE_BYTES` | The actor as a kit names it, the contract source, and the length of a signature in the witness. |
 
@@ -46,8 +46,9 @@ same in every signing library.
 | `sign` | `message`, then a BIP-340 signature by the caller's key pair. |
 | `assemble` | Every witness, the committed compute budgets and the storage mass. It runs every input in the script engine and refuses with `TransactionChanged` if the signing hash changed. |
 | `prove` | `assemble`, then the relay fee floor of kaa-account's `Measurement`. |
-| `successors` | The account and the controller after the spend, read from the transaction. |
-| `account_index`, `policy_indexes`, `signer_index`, `first_free`, `entries` | Where the account, each policy and the controller stand, the first input and output after them, and the spent UTXO entries in input order. |
+| `successors` | The account and the controller after the spend, read from the transaction: each the one output bound to its input, wherever it stands. |
+| `account_index`, `policy_indexes`, `signer_index`, `first_free`, `entries` | Where the account, each policy and the controller stand, the first input and output after them in the builder's order, and the spent UTXO entries in input order. |
+| `output_order`, `output_count`, `output_index` | The outputs in another order than the builder's own, how many there are, and where an output of the builder's order stands. The builder refuses an order that is no order of its outputs, and one that changes the order of a token transfer's outputs. |
 
 The order of inputs and outputs is in
 [docs/protocol.md](../docs/protocol.md#the-order-the-library-uses).

@@ -6,10 +6,10 @@ and one entry.
 
 | File | What it is |
 | --- | --- |
-| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` (one 32-byte x-only public key) and its one entry `authorize(signature, next_key)`: the successor at the output with the index the controller is spent at, the signature check with the hash type byte for "all" appended by the script, and the successor's value. |
+| [`sigscheme.ag`](sigscheme.ag) | The actor `SigScheme`, its state `SigSchemeState` (one 32-byte x-only public key) and its one entry `authorize(signature, next_key)`: the signature check with the hash type byte for "all" appended by the script, and the successor's value. |
 | [`generated/`](generated/) | `SigScheme.sil`: the Silverscript the pinned Argent compiler produces for the actor. |
 
-Compiled, the script is 143 bytes
+Compiled, the script is 137 bytes
 (`the_script_size_is_the_recorded_one` in
 [`tests/generated.rs`](../tests/generated.rs)).
 
@@ -17,33 +17,32 @@ Compiled, the script is 143 bytes
 
 ```
 entry authorize(byte[64] signature, byte[32] next_key) emits next: SigScheme {
-    require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);         // 1
-    require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));    // 2
-    require(next.value == self.value);                                                   // 3
+    require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));    // 1
+    require(next.value == self.value);                                                   // 2
     SigSchemeState updated = { key: next_key };
-    become next <- SigScheme(updated);                                                   // 4
+    become next <- SigScheme(updated);                                                   // 3
 }
 ```
 
 | Line | What it does |
 | --- | --- |
 | The entry | The one entry. It takes a 64-byte signature and the next key, and returns exactly one successor of this actor. The compiled script checks on entry that the signature is 64 bytes (`signatures_of_the_wrong_length_are_refused`). |
-| 1 | The successor stands at the output with the index the controller is spent at. |
-| 2 | The signature, with the byte 0x01 for hash type "all" appended, is a BIP-340 signature by `key` over the engine's signing hash of this input. |
-| 3 | The successor keeps the controller's value. |
-| 4 | The successor holds `next_key`. |
+| 1 | The signature, with the byte 0x01 for hash type "all" appended, is a BIP-340 signature by `key` over the engine's signing hash of this input. |
+| 2 | The successor keeps the controller's value. |
+| 3 | The successor holds `next_key`. |
 
 The compiler writes two more rules for `emits next`, which stand in the
 generated Silverscript and not in the source: the controller authorizes
 exactly one output, and that output holds this script with the new
-state.
+state. That output may stand at any index: the script has no rule about
+where it stands.
 
 The script is a sigscheme. It names no other controller and has no rule
 about who names it or at which input it stands. It reads no input or
 output but its own successor, and it names no covenant ID
 (`the_script_reads_no_account_and_no_other_input_or_output` in
 [`tests/generated.rs`](../tests/generated.rs)). The engine's signing
-hash covers the rest, the account included. Which of the three
+hash covers the rest, the account included. Which of the two
 `require`s is needed against whom is in
 [docs/security.md](../docs/security.md#each-rule-is-necessary).
 

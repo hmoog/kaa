@@ -75,7 +75,7 @@
   <text x="770" y="234" font-size="12" fill="#52606d">it stands further back</text>
 
   <!-- notes -->
-  <text x="30" y="622" font-size="13">The controller's script fixes no input. Its successor stands at the output with the index of the controller's own input.</text>
+  <text x="30" y="622" font-size="13">The controller's script fixes no input and no output. Its successor is the one output bound to the controller's input.</text>
   <text x="30" y="646" font-size="13">In either place one signature covers every input and every output. Nobody can add to the transaction or change it.</text>
   <text x="30" y="670" font-size="13">The recovery policy and its recovery path are the subject of kaa-policy-recovery. Neither library depends on the other.</text>
   <text x="30" y="694" font-size="13">The account ID is the identity. Whoever pays the account sees none of the controllers.</text>

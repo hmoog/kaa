@@ -33,21 +33,20 @@ The figure is written by
 | --- | --- | --- |
 | Coin at the address, one per payment received | spent only beside its account | kaa-account's |
 | Account | spent only beside the controller it names | kaa-account's |
-| Schnorr sigscheme | spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all"; comes back at the output of its own index, with its value, holding the next key | 143 bytes, this package's |
+| Schnorr sigscheme | spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all"; comes back as the one output bound to its input, at any output, with its value, holding the next key | 137 bytes, this package's |
 
 The script is [`contracts/sigscheme.ag`](contracts/sigscheme.ag):
-one entry, `authorize(signature, next_key)`, with three `require`s.
+one entry, `authorize(signature, next_key)`, with two `require`s.
 
-1. The successor stands at the output with the index the controller is
-   spent at.
-2. The 64-byte signature, with the byte 0x01 for "all" appended by the
+1. The 64-byte signature, with the byte 0x01 for "all" appended by the
    script, is a signature by `key` over the engine's signing hash of
    this input.
-3. The successor keeps the controller's value.
+2. The successor keeps the controller's value.
 
 The compiler adds that there is exactly one successor and that it holds
-this script with `next_key`. The script does not read the account. The
-signing hash covers the account's input and its successor, so a
+this script with `next_key`. The successor is the one output bound to
+the controller's input, wherever it stands. The script does not read
+the account. The signing hash covers the account's input and its successor, so a
 signature binds them all the same.
 
 ## What the tests show
@@ -74,10 +73,11 @@ other input passes.
   (`successor.rs`).
 - Without the signature check anybody pays from the account. Without
   the hash type the script fixes, one signature by the key under a
-  weaker type lets anybody redirect the payment. The index rule and the
-  value rule guard against the key holder only, and
-  [security.md](docs/security.md#each-rule-is-necessary) says why they
-  are kept (`necessity.rs`).
+  weaker type lets anybody redirect the payment. The value rule guards
+  against the key holder only, and
+  [security.md](docs/security.md#each-rule-is-necessary) says why it is
+  kept. The script has no rule about where the successor stands: the key
+  signs where it stands (`necessity.rs`).
 - The controller signs a payment as the spend controller behind a
   recovery policy, a repair as its recovery controller, and a
   repair through a lower level as the spend controller of the second
@@ -100,10 +100,10 @@ the account naming the controller directly
 
 | | Measured |
 | --- | ---: |
-| Transaction bytes | 1,041 |
-| Controller witness bytes | 248 |
-| Compute, transient, storage mass | 3,511 / 4,164 / 2,631 |
-| Relay fee floor | 351,100 sompi |
+| Transaction bytes | 1,029 |
+| Controller witness bytes | 242 |
+| Compute, transient, storage mass | 3,499 / 4,116 / 2,631 |
+| Relay fee floor | 349,900 sompi |
 | Transactions per block, by mass alone | 142 |
 
 [docs/measurements.md](docs/measurements.md) has the whole run, the

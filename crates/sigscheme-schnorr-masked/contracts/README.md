@@ -6,7 +6,7 @@ own with one actor.
 
 | File | Actor | Entry | Compiled | What it is |
 | --- | --- | --- | ---: | --- |
-| [`sigscheme.ag`](sigscheme.ag) | `SigScheme` | `authorize(key, signature, next_commitment)` | 174 bytes | The masked Schnorr sigscheme. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
+| [`sigscheme.ag`](sigscheme.ag) | `SigScheme` | `authorize(key, signature, next_commitment)` | 163 bytes | The masked Schnorr sigscheme. It holds a BLAKE3 commitment to a BIP-340 x-only public key and is spent by that key and a signature by it over the engine's signing hash of its input, with hash type "all". Its successor holds a new commitment. |
 | [`commitment.ag`](commitment.ag) | none | none | none | One function, `key_commitment`: the commitment to a key under this package's one-byte tag, for other packages to import. `sigscheme.ag` writes its body out instead of importing it. |
 
 The app is `KaaSigschemeSchnorrMasked`. The file imports nothing. Its
@@ -25,13 +25,12 @@ order:
    input. The script appends the hash type byte 0x01, "all", to the 64
    bytes of the witness and hands the result to `OpCheckSig`.
 3. The next commitment is not the current one.
-4. The successor stands at the output with the index this controller is
-   spent at.
-5. The successor keeps this controller's value.
+4. The successor keeps this controller's value.
 
 Then the successor holds `next_commitment`. For `emits next` the
 compiler adds that this input admits exactly one output and that the
-output holds this script with the new state. It also checks the length
+output holds this script with the new state. That output may stand at
+any index. It also checks the length
 of each argument on entry: 32, 64 and 32 bytes.
 
 [docs/protocol.md](../docs/protocol.md) gives every byte, and

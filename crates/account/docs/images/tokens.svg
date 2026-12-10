@@ -49,7 +49,7 @@
   <text x="214" y="448" font-size="13">the account is an input of this transaction.</text>
   <rect x="30" y="464" width="18" height="18" rx="4" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="58" y="478" font-size="13" font-weight="600">The account checks</text>
-  <text x="214" y="478" font-size="13">its controller stands right after it, and it returns at its own index.</text>
+  <text x="214" y="478" font-size="13">its controller stands right after it, and it returns bound to its input.</text>
   <rect x="30" y="494" width="18" height="18" rx="4" fill="#fdecef" stroke="#c2385a" stroke-width="1.2"/>
   <text x="58" y="508" font-size="13" font-weight="600">The controller checks</text>
   <text x="214" y="508" font-size="13">everything else. Its type must authenticate every output, token outputs included.</text>

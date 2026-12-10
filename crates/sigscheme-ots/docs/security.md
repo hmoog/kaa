@@ -33,7 +33,7 @@ and
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The one-time-signature sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 6,567 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor stands at the output with the same index. |
+| The one-time-signature sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 6,533 bytes with one entry. Spent only under one signature of the next key of its chain over a message that holds `m`, the engine's signing hash of its input, which a helper signature ties to the transaction, and the ID of the account at the input its witness names. It may stand at any input. Its successor is the one output bound to its input, at any output. |
 | The one-time signature | [src/ots.rs](../src/ots.rs), [contracts/ots.ag](../contracts/ots.ag) | A copy of kaspa-ots-chain's signature at commit `1ceab42`: the signer and its key chain in Rust, the verifier and the tagged hashes the script computes in Argent. The structure is kaspa-ots-chain's, the tags are one byte each of this package's own. See [The one-time signature](#the-one-time-signature). |
 | The signed bytes | [src/message.rs](../src/message.rs) | The message and the helper signature, off chain. `m` is computed with the engine's own function by kaa-account's `spend::signing_hash`. |
 | The assembly of a spend | [src/spend.rs](../src/spend.rs) | What this controller adds to kaa-account's spend builder ([`crates/account/src/spend.rs`](../../account/src/spend.rs)): the message its key signs, the arguments of its witness, and its own refusals. The builder goes from a plan to an assembled and executed transaction: the account, a path of policies (empty when the account names the controller), further accounts the caller names, the controller that signs, coins and tokens. |
@@ -54,8 +54,8 @@ assembles no transaction without an account. See
 > signature of the next key of its chain, over the engine's signing
 > hash of its input: every input by its outpoint and sequence, every
 > output, the lock time and the transaction's other fields. Its
-> successor stands at the output of its own index. Each key opens it
-> once.
+> successor is the one output bound to its input, where the key signed
+> it. Each key opens it once.
 >
 > Where an account names it directly, a coin or a token of the
 > account leaves only as that key signed. The account comes back as
@@ -195,7 +195,7 @@ signs the changed layout itself, the test says what still refuses then.
 | The payee, the change and every amount are fixed, the values of the two successors included. The account and the controller each refuse to hold more or less, also when the owner's key signs the shifted values. | `the_payee_cannot_be_changed`, `the_change_cannot_be_sent_elsewhere`, `amounts_cannot_be_changed` |
 | No output is added, removed or reordered. No coin is swapped, added or removed. | `outputs_cannot_be_added_removed_or_reordered`, `coins_cannot_be_swapped_added_or_removed` |
 | Nobody who holds a signed spend changes the account's successor, and with it the controller the account names. Another account witness beside the signed spend is refused by the account. With the successor changed to match, the controller refuses. Only a signature of the key changes it: see [The key chain decides everything the account does](#the-key-chain-decides-everything-the-account-does). | `only_the_key_changes_the_accounts_successor` |
-| The controller's successor and its next guard are fixed. | `the_controllers_successor_cannot_be_changed`, `the_controllers_successor_stands_at_its_own_index` |
+| The controller's successor and its next guard are fixed, and so is where it stands. | `the_controllers_successor_cannot_be_changed`, `the_controllers_successor_stands_where_the_key_signed_it` |
 | Lock time, sequences, payload, gas, subnetwork and version are fixed. A payment signed with a lock time carries it. | `transaction_metadata_cannot_be_changed`, `a_lock_time_is_signed_and_carried` in [tests/spend.rs](../tests/spend.rs) |
 | A changed transaction is refused however its witness is rewritten. With the owner's witness, the check against the engine's hash refuses. With a fresh helper signature beside the signed `m`, the check against `m` refuses. With the new hash as `m` and a helper signature over it, both helper checks pass and the one-time signature refuses. | `a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_the_engine`, `a_fresh_helper_signature_with_the_signed_m_is_refused`, `a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_signature` |
 | A helper signature by another key is refused. So is one of 63 or 65 bytes, or none: the compiled script checks the length of the argument before either check. A helper signature over the hash under hash type "none", which leaves the outputs out, is refused, with or without a type byte of the witness's own. | `a_helper_signature_by_another_key_is_refused`, `a_helper_signature_of_another_length_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type` |
@@ -296,8 +296,8 @@ account holds (`the_key_chain_named_for_recovery_is_a_master_key`).
 
 ### Where the controller stands
 
-The script fixes no input index. It requires its successor at the
-output with the index the controller is spent at
+The script fixes no input index and no output index. Its successor is
+the one output bound to its input, wherever the key signed it
 ([contracts/sigscheme.ag](../contracts/sigscheme.ag)). Its
 witness says where the account stands, and it signs the account ID it
 reads there. What a reader finds at an input is therefore not by
@@ -312,7 +312,7 @@ one at the input right after its own.
 | Two accounts, each right before a controller of its own, pay in one transaction. Each signature is needed. A witness of either controller that points at the other account fails the signature, unless that key signed for the other account. | Nobody gains: each key chain signs the whole transaction, and each account moves only beside its own controller. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
 | Two accounts that name one controller never act in one transaction. In every one of 120 orders of their inputs, at least one of the two accounts refuses, and kaa-account's `Account::check_paired` refuses the two accounts before it looks at the order. | Nobody gains. One signature acts for one account. | `two_accounts_that_name_one_controller_never_act_in_one_transaction` in [tests/layouts.rs](../tests/layouts.rs) |
 | The library refuses a witness index that does not point at the account it acts for, before anything is signed (`Account::check_input`): the coin in front of the account, the controller itself, the coin and past the last input. With two accounts, each index points at its own account. `Spend::message` runs the check on every spend, beside `Account::check_paired`. | Nobody gains: the script refuses each of these too, so the check gives a reason before a key is used. | `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` in [tests/layouts.rs](../tests/layouts.rs) |
-| The successor stands at the output with the controller's own index. Behind the payee or the change it is refused, also when the owner's key signs that order. Without the rule the successor sits behind the payee. | Nobody is robbed without the rule. Wallets read the successor at that output. | `the_controllers_successor_stands_at_its_own_index` in [tests/adversarial.rs](../tests/adversarial.rs) and in [tests/necessity.rs](../tests/necessity.rs) |
+| The successor stands where the key signed it. Moved behind the payee or the change after signing, it is refused. When the owner's key signs it behind the payee, every input passes and the library finds it there. An earlier version required it at the output with the controller's index. | Nobody gains: the signature covers where every output stands. Wallets find the successor by its binding to the controller's input. | `the_controllers_successor_stands_where_the_key_signed_it` in [tests/adversarial.rs](../tests/adversarial.rs) |
 | Two one-time-signature sigschemes can stand in one transaction: the one the account names right after it and a second one behind that. Each signs the signing hash of its own input under its own ID, and every input passes the shipped script. With the two exchanged the account refuses. | Nobody gains. Each signature covers the whole transaction, so the second adds nothing and takes nothing, and it decides nothing for the account. The owner of the second chain loses one key. | `a_second_controller_may_sign_along` in [tests/necessity.rs](../tests/necessity.rs) |
 | The controller can stand at input 0 with no account in the transaction. With its witness pointing at input 0, its key then signs with the controller's own ID where the account ID stands, because the message names the covenant ID of whatever that input carries. The controller's script passes. The coins in the same transaction refuse: no input carries their account's ID. | Nobody gains: nothing of an account moves that way. The owner of the chain loses one key. The library's `Spend` does not build such a transaction. | `the_account_cannot_be_left_out` in [tests/adversarial.rs](../tests/adversarial.rs) |
 | A controller that the account does not name is refused by the account, not by this script. Its own signature is good and its own script passes. | Nobody gains: a key chain the account does not name moves nothing of the account. The protection is the framework's rule that the account is spent only beside the controller it names. | `the_controller_id_alone_separates_otherwise_identical_transactions` in [tests/replay.rs](../tests/replay.rs), `a_signature_is_for_one_controller_by_more_than_the_field` in [tests/necessity.rs](../tests/necessity.rs), `tokens_follow_the_account_wherever_the_key_moves_it` in [tests/tokens.rs](../tests/tokens.rs), `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) |
@@ -326,11 +326,14 @@ uses up a key and moves nothing of any account.
 
 The same holds for two outputs opened under one covenant ID. The engine
 accepts such an opening. The script fixes no input, so both can stand
-in one transaction, each at its own index, and both come back there.
+in one transaction, and each comes back as the output bound to its input.
 One signature does not spend both: `m` is the signing hash of one
 input, and the other input has another. A second message under the
 same key spends the other as well. With the two successors admitted
-crosswise both refuse. Nothing is gained by it, and the library opens
+crosswise, and each input signed for that, both pass: each successor is
+the output bound to its input, wherever it stands. With both bound to
+the first input, both refuse: that input authorizes two outputs and
+the other none. Nothing is gained by it, and the library opens
 and accepts one output only: `Ots::verify_genesis` refuses
 the opening (`the_controller_genesis_is_one_output_of_this_script` in
 [tests/spend.rs](../tests/spend.rs)).
@@ -355,7 +358,7 @@ says so. It has no rule about the account. It is not a shipped type.
 
 | Property | Tests |
 | --- | --- |
-| The controller signs from behind one policy and from behind two. Each of the account, the policies and the controller comes back at the output with the index of its input. The policy's witness holds no signature. The next key signs from behind the same policy. | `the_controller_signs_from_behind_a_policy_it_does_not_know`, `the_controller_signs_from_behind_two_policies` |
+| The controller signs from behind one policy and from behind two. Each of the account, the policies and the controller comes back as the output bound to its input, in the builder's order at the output with the index of its input. The policy's witness holds no signature. The next key signs from behind the same policy. | `the_controller_signs_from_behind_a_policy_it_does_not_know`, `the_controller_signs_from_behind_two_policies` |
 | The signature covers every policy. A policy's successor with another script or another value, or another output of the policy's script in the policy's place, is refused by the controller that signs. It does not rely on the policy's own rules for that. | `the_signature_covers_every_policy` |
 | A token of the account moves from behind a policy. | `a_token_moves_from_behind_a_policy` |
 
@@ -527,7 +530,7 @@ transaction bound it.
 | The verifier is a file of this package, `ots.ag`, which `sigscheme.ag` imports. `sigscheme.ag` defines no function, and `ots.ag` holds nothing but functions. | `the_verifier_is_imported_from_its_own_file` |
 | Every tag of the package is a private one-byte constant of `src/ots.rs`, no two alike, spelled once, in the Rust function that makes its hash. The three hashes the script computes have the same byte, spelled once, in the function of `ots.ag` for that hash. `sigscheme.ag` writes each out as the body of that function with its own arguments, and hashes nothing else. | `every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script` in [tests/tags.rs](../tests/tags.rs) |
 | The Argent function of each of those three hashes, and the script's own expression of each, give the bytes of its Rust function: the digest a key signs, a guard over a successor and over zero, and the public key recovered from a signature. Each refuses other bytes. | `each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script` in [tests/tags.rs](../tests/tags.rs) |
-| The script has the recorded size: 6,567 bytes. | `the_script_size_is_the_recorded_one` |
+| The script has the recorded size: 6,533 bytes. | `the_script_size_is_the_recorded_one` |
 
 ## Each rule is necessary
 
@@ -558,7 +561,6 @@ package: see
 | The input the witness names for the account carries a covenant ID | A key signs with an ordinary coin at input 0, where its witness points. The key is used up, and nothing of an account moves. | `a_controller_acts_for_an_account_in_front_of_it` |
 | The link rule: the key that signs is the one the guard commits to | A stranger's key signs, pays itself and installs its own chain. | `the_one_time_key_must_open_the_guard`, `each_branch_of_the_link_rule_admits_one_kind_of_key` |
 | The successor holds the value the controller held | The fee is taken out of the controller's own value. | `the_controller_keeps_its_reserve` |
-| The successor stands at the output with the index the controller is spent at | The controller's successor sits behind the payee. Nobody is robbed. Wallets read the successor at the output with the controller's index. | `the_controllers_successor_stands_at_its_own_index` |
 | The check of the helper signature against the engine's signing hash | Somebody with no key sends the payee's output elsewhere and keeps the owner's witness. `m` is then whatever the witness says. | `without_the_check_against_the_engine_a_redirected_payee_passes` |
 | The check of the helper signature against `m` | The same, with a helper signature made afresh over the changed transaction beside the `m` the owner signed. | `without_the_check_against_m_a_fresh_helper_signature_with_the_signed_m_passes` |
 | `m` in the message | The one-time signature says nothing about the transaction. Whoever holds it builds another transaction, puts its hash and a helper signature in the witness, and pays itself. | `the_signing_hash_in_the_message_ties_the_signature_to_the_transaction` |
@@ -797,11 +799,11 @@ that print sizes. [measurements.md](measurements.md) has the tables.
 
 | What | Observed | Source |
 | --- | --- | --- |
-| Script | 6,567 bytes. It travels in the witness of every transaction it signs: 8,791 bytes with the proof, the salt, the account's input, `m` and the helper signature. | bench |
-| A payment of one coin to one payee with change | 9,584 bytes, compute mass 14,754, transient mass 38,336. 26 fit in an otherwise empty block, by mass alone. | bench |
-| The one-time-signature sigscheme's script units | 379,168 in that payment, of which the two checks of the helper signature are about 200,000. Between 378,963 and 379,253 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
+| Script | 6,533 bytes. It travels in the witness of every transaction it signs: 8,757 bytes with the proof, the salt, the account's input, `m` and the helper signature. | bench |
+| A payment of one coin to one payee with change | 9,544 bytes, compute mass 14,714, transient mass 38,176. 26 fit in an otherwise empty block, by mass alone. | bench |
+| The one-time-signature sigscheme's script units | 376,605 in that payment, of which the two checks of the helper signature are about 200,000. Between 376,330 and 376,626 in every payment the benchmark measures, from 3 to 32 inputs and from 4 to 32 outputs. The count depends on the signature. | bench, `the_controller_runs_about_the_same_units_however_large_the_spend` |
 | Inputs and outputs per signature | No bound in the script. A spend of 32 inputs and one of 14 outputs pass. The mass limits bound a transaction. | `a_spend_of_more_than_sixteen_inputs_passes`, `a_spend_of_more_than_eight_outputs_passes` |
-| The same payment behind one recovery policy | 9,979 bytes with 4 inputs and 5 outputs: 395 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs) |
+| The same payment behind one recovery policy | 9,929 bytes with 4 inputs and 5 outputs: 385 bytes more. | `what_a_repair_costs` in the other package's [`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs) |
 | Small reserves | With 1 KAS in each of the two outputs a payment recreates, storage mass sets a relay fee floor of 7,796,600 sompi, and 6 such payments fill a block. | bench |
 | One transaction at a time | A signature names the outpoints of the account and of the one-time-signature sigscheme. The next payment spends the two outputs this one creates. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` in [tests/replay.rs](../tests/replay.rs) |
 | One key per transaction | A transaction that never confirms has used up its key, and the chain stops. For an account that names this controller directly that is the end of the account. | reasoned, not tested on a node. `a_stuck_chain_stays_stuck` in [tests/wallet_journal.rs](../tests/wallet_journal.rs) shows what a stopped chain means |

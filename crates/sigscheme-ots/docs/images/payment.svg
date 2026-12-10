@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 438" width="960" height="438" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">One payment of an account that names the one-time-signature sigscheme</title>
-  <desc id="d">One transaction. Inputs: the account at input 0, the one-time-signature sigscheme that the account names at input 1, with a one-time signature in its witness, and a coin of 100 KAS at input 2. Outputs: the account as it was at output 0, the one-time-signature sigscheme holding the guard of the next key at output 1, a payment of 60 KAS to the payee at output 2, and change of 39.95 KAS at the account's own address at output 3. One signature covers every input and every output. The transaction holds nothing else. It is 9,584 bytes.</desc>
+  <desc id="d">One transaction. Inputs: the account at input 0, the one-time-signature sigscheme that the account names at input 1, with a one-time signature in its witness, and a coin of 100 KAS at input 2. Outputs: the account as it was at output 0, the one-time-signature sigscheme holding the guard of the next key at output 1, a payment of 60 KAS to the payee at output 2, and change of 39.95 KAS at the account's own address at output 3. One signature covers every input and every output. The transaction holds nothing else. It is 9,544 bytes.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -37,5 +37,5 @@
   <!-- notes -->
   <text x="30" y="360" font-size="13">Nobody can add to the transaction or change it after the signature, so nobody else can pay or raise its fee.</text>
   <text x="30" y="382" font-size="13">The signature is a copy of kaspa-ots-chain's with one-byte tags of this package's own: 2,048 bytes of proof and a 32-byte salt.</text>
-  <text x="30" y="404" font-size="13">This payment is 9,584 bytes, measured offline. The account asks for its controller right after it. The controller's script fixes no input.</text>
+  <text x="30" y="404" font-size="13">This payment is 9,544 bytes, measured offline. The account asks for its controller right after it. The controller's script fixes no input.</text>
 </svg>

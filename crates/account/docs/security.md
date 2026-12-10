@@ -29,7 +29,8 @@ account's or the coin's own.
 | A coin is spent only in a transaction that spends its account. Not alone, not beside the controller without the account, not beside another account. | `a_coin_at_the_address_is_spent_only_beside_its_account` |
 | The account is spent only beside the output it names, at the input right after it. Not beside an ordinary coin, not beside another controller of the same type, not with its controller at another input, before it or further back. | `the_account_is_not_spent_without_the_controller_it_names` |
 | The account stands at any input, with its controller right after it. | `the_account_stands_at_any_input_with_its_controller_right_after_it` |
-| The account comes back at the output with the index of its own input, with its value, as exactly one output holding the account script. | `the_account_comes_back_at_the_output_of_its_own_index_with_its_value`, `the_lineage_stays_one_output_of_the_account_script` |
+| The account comes back as exactly one output holding the account script, with its value, bound to its input, at any output. | `the_account_comes_back_as_one_output_bound_to_it_with_its_value`, `the_lineage_stays_one_output_of_the_account_script` |
+| A script that reads the account's successor through its binding finds it in every order of the outputs, and never a decoy with the account's script, bound or not. A second output bound to the account's input under its ID is refused wherever it stands. | `a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`, `a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands` |
 | The account holds the controller ID its witness names. Witness and output must agree. It never comes to name zero. | `the_account_holds_what_its_witness_names_and_never_zero` |
 | An account that names itself is frozen, not open, at input 0 or behind a coin. Its coins stay where they are. | `an_account_that_names_itself_is_frozen` |
 | The receive address depends on the account ID alone and survives a move to another controller. | `the_receive_address_depends_on_the_account_id_alone` |
@@ -44,10 +45,10 @@ before a key is used. These are checks of the library, not of a script:
 
 | The library refuses | Tests |
 | --- | --- |
-| An account not followed by the controller it names, the account as the last input, and an account whose successor is not at the output of its own index (`Account::check_paired`). The script refuses each of these transactions too. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
+| An account not followed by the controller it names, the account as the last input, and an account with no successor, two, or one bound to another input (`Account::check_paired`). It finds the successor at any output. The script refuses each of these transactions too. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
 | Two accounts that name one controller, before it looks at the order (`Account::check_paired`). The scripts refuse each order run here. | `the_library_refuses_two_accounts_that_name_one_controller` |
 | An account entered at an index the transaction does not stand at (`Account::enter`). | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
-| A policy that holds the input before it behind an input that does not come back with its script, a policy at another input than the library says, and a policy whose successor stands elsewhere (`Policy::check_laid_in`). | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
+| A policy that holds the input before it behind an input that does not come back with its script, behind an input outside every covenant, or behind an input that authorizes no output; a policy at another input than the library says; and a policy with no successor, two, or one bound to another input (`Policy::check_laid_in`). | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
 | An account that would come back naming itself (`Account::next`), as it refuses zero. The script takes the account's own ID, and the account is frozen; that transaction is built past the library. | `an_account_that_names_itself_is_frozen` |
 | An address script, a receive address, an address commitment or a list of coins for account ID zero (`Kit::address_script` and what goes through it). The address script for zero, built past the library, holds a coin paid there. | `the_receive_address_depends_on_the_account_id_alone` |
 
@@ -72,6 +73,9 @@ leaves the builder, so before any key signs.
 | Policies that ask for each other, so that the way goes round in a circle. | `a_way_that_goes_round_in_a_circle_is_refused` (kaa-policy-recovery) |
 | A policy that comes back changed naming an account of the spend (`Policy::names`), and an account that comes back naming an account of the spend. | `a_repair_that_names_an_account_of_the_spend_is_refused`, `a_further_account_is_signed_for_only_as_the_spend_names_it` (kaa-policy-recovery) |
 | An output of the caller's that continues the lineage of an input, and one that pays to a script no transaction can spend: one the script engine's `is_unspendable` names (OP_RETURN first, or a script that does not parse), or the receive script of account ID zero. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-sigscheme-ots) |
+| An order of the outputs (`Spend::output_order`) that is no order of the spend's outputs: too short, too long, one output twice, an index past the last. | `the_library_checks_what_it_is_handed` (kaa-sigscheme-schnorr-masked) |
+| An order of the outputs that changes the order of a token transfer's outputs, which the token's leader checks in order. | `token_outputs_stand_anywhere_in_the_order_of_their_transfer` (kaa-sigscheme-schnorr-masked) |
+| Covenant bindings the engine refuses, such as an output of the caller's that starts a covenant under an ID made for another place than the one it stands at. | `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` (kaa-sigscheme-schnorr-masked) |
 
 What a policy does not say of itself, the builder cannot read, and what a
 name leads to outside the spend no library can. The policy's own script
@@ -123,9 +127,19 @@ accepts every input of it.
 | --- | --- | --- |
 | `account_id.co_spent()` in the address script | A coin at the address leaves alone. | `a_coin_at_the_address_leaves_only_beside_its_account` |
 | `OpInputCovenantId(this.activeInputIndex + 1) == controller` | The account follows anything. A coin leaves with no controller in the transaction. | `the_account_follows_only_the_controller_it_names` |
-| `OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex` | The successor sits at another output while the output with the account's index is somebody's coin. A type that authenticates that output would be shown a decoy, and a recovery policy that holds the input before it is. | `the_account_comes_back_at_the_output_of_its_own_index`, `without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy` in kaa-policy-recovery |
 | `next_controller != zero` | In two steps: the account is made to name zero, then follows any ordinary coin right after it, at input 0 or further back. | `an_account_never_comes_to_name_zero` |
 | `next.value == self.value` | The account's reserve is drained or changed. | `the_account_keeps_its_value` |
+
+An earlier version also required the successor at the output with the
+index of the account's input, so that a type could authenticate "the
+output with the account's index" as the account's next state. It is
+removed. Without it that output can be a decoy that holds the account's
+script while the real successor stands elsewhere, so no type of this
+workspace reads a place: each reads the successor through its binding,
+`OpAuthOutputIdx(input, 0)`. With a decoy at the account's index, the
+recovery policy holds the real successor
+(`with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor`
+in kaa-policy-recovery).
 
 One rule has no attack:
 

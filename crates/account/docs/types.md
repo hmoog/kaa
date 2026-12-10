@@ -43,13 +43,23 @@ by the account or the address script and shown by a test in
    their coins is released by its own account
    (`two_accounts_with_controllers_of_their_own_pay_in_one_transaction`
    in kaa-sigscheme-ots).
-3. **The output with the account's index is its next state.** The
-   account comes back as exactly one output, at the output with the index
-   of its own input, with its script and its value. The only thing that
-   can differ is the controller ID it holds. So a controller that
-   authenticates the script of that output has authenticated which
-   controller the account names next.
-4. **The account's script is constant.** It is the same 153 bytes under
+3. **The one output bound to the account's input is its next state.**
+   The account comes back as exactly one output, bound to its input under
+   the account ID, with its script and its value, at any output. The only
+   thing that can differ is the controller ID it holds. A script finds it
+   with `OpAuthOutputIdx(input, 0)`: the engine gives an input only the
+   outputs bound to it under the covenant ID that input carries
+   (`the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_covenant_id`),
+   and the compiler's rule for `emits next` makes the successor the only
+   one (`the_compiler_requires_one_authorized_output_and_makes_it_the_successor`).
+   An output that holds the account's script at another place, bound or
+   not, is never it
+   (`a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`).
+   So a controller that authenticates the script of that output has
+   authenticated which controller the account names next. The account's
+   successor may stand at any output, and so may the controller's
+   (`the_account_comes_back_as_one_output_bound_to_it_with_its_value`).
+4. **The account's script is constant.** It is the same 147 bytes under
    every type. Only the controller ID inside it varies, so anyone can
    compute, off chain, the script the account holds for any controller ID
    ([`Kit::account_script`](../src/framework.rs)).
@@ -137,7 +147,59 @@ that runs this type's script".
   account to that script.
 
 In Argent this is `emits next: YourActor` on every entry, in an app that
-holds that one actor.
+holds that one actor. The compiler then writes that the input authorizes
+exactly one output, and takes that output as `next`: the value rule and
+the successor's script and state are checked on it, wherever it stands
+(`the_compiler_requires_one_authorized_output_and_makes_it_the_successor`).
+The successor is the one output bound to the controller's input under
+the controller's covenant ID. A type adds no rule about its place, and a
+reader, a policy or a library finds it by that binding.
+
+#### A type that emits more than its successor
+
+Every entry of this workspace emits one output. A later type may want an
+entry that emits further outputs from its input as well. What it must do:
+
+- **The successor is the first output its input authorizes, and the
+  others follow.** A reader of another input's successor, such as the
+  spend path of kaa-policy-recovery, reads `OpAuthOutputIdx(input, 0)`:
+  the first output, in the order of the outputs, that is bound to that
+  input under the covenant ID it carries. So the successor stands before
+  every further output the input authorizes.
+- **What Argent supports today**, read from the pinned compiler's
+  source (`current_output_prelude` in
+  `upstream/argent/src/compiler/codegen/sil/body.rs`, and Argent's own
+  test of the plan in `upstream/argent/src/compiler/model/entry/tests.rs`).
+  An entry may declare several outputs of its own covenant in `emits`,
+  singly or as one range such as `KCC20[1..=3]`. The compiler lays them
+  over the outputs the input authorizes in the order of the outputs:
+  those declared before the range from the first on, the range next,
+  those after it from the last back. It asks for exactly as many
+  authorized outputs as it declares, or, with a range, for a count that
+  keeps the range within its bounds: `emits next` asks for exactly one.
+  The KCC-20 reference's `transfer` is such an entry. A leader over the
+  other inputs of its token, it also
+  asks that every output under the token's ID is one it authorizes, and
+  checks its k-th next state at `OpAuthOutputIdx(leader, k)`
+  (`token_outputs_stand_anywhere_in_the_order_of_their_transfer` in
+  kaa-sigscheme-schnorr-masked). So a type that declares its successor
+  first gets it at authorized output 0.
+- **Further outputs under its own covenant ID are further outputs of its
+  lineage.** Then "an input with this covenant ID" no longer means one
+  controller, and an account that names the ID follows any of them. The
+  library of this crate refuses a lineage of more than one output
+  (`Coin::continued_at`), so such a type needs its own reading of its
+  successors as well. Outputs that start a covenant of their own, bound to
+  the input under a new ID, are no outputs of its lineage: the engine
+  does not count them for that input, so they never take place 0
+  (`the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_covenant_id`),
+  and neither does an ordinary output.
+
+What a reader may rely on, for the account and for every controller of
+this workspace: authorized output 0 of an input is the one successor of
+that input, wherever it stands. For a type that emits more, it is the
+first of that input's outputs in the order of the outputs, and the
+successor only if the type declares the successor first.
 
 ### 3. The lineage starts as one output of this type
 
@@ -256,10 +318,10 @@ stand behind it. The same sigscheme serves an account that names it
 directly, with two scripts beside a coin, and an account that names a
 policy in front of it. For that, a sigscheme's script must not fix the
 input it stands at. It stands right after the account when the account
-names it, and behind the policies otherwise. A rule that puts its successor
-at the output with the index of its own input holds in every place, and
-so does a witness that says where the account stands, when the account
-ID read there is signed.
+names it, and behind the policies otherwise. It finds its successor by
+its binding in every place, and a witness that says where the account
+stands holds in every place too, when the account ID read there is
+signed.
 
 In the library the two meet in [`Policy`](../src/framework.rs) and in
 the spend builder, [`Spend`](../src/spend.rs), which every signing
@@ -313,8 +375,8 @@ kaa-policy-recovery).
 The library checks a layout before anything is signed, and gives a
 reason where a script would only fail. `Account::check_paired` takes a finished
 transaction and the accounts in it. It refuses an account that is not
-followed by the controller it names, and one whose successor is not at
-the output of its own index
+followed by the controller it names, and one with no successor, with two,
+or with one bound to another input. It finds the successor at any output
 (`the_library_refuses_an_account_not_followed_by_the_controller_it_names`).
 It refuses two accounts that name one controller, which the scripts
 refuse in every order
@@ -323,7 +385,9 @@ refuse in every order
 (`the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand`).
 A policy says with `Policy::holds_input_before` that its script asks the
 input right before it to come back as it was, and `Policy::check_laid_in`
-refuses a layout that breaks it
+refuses a layout that breaks it: behind an input whose first authorized
+output holds another script, behind one that authorizes no output, and
+behind one outside every covenant, which authorizes none
 (`a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes`).
 Each of these layouts is run in the same tests, and a script refuses it
 too, except where the open test type asks nothing.
@@ -353,7 +417,7 @@ the parts are separate types. The policy knows nothing about
 signatures, and what it names can be replaced without touching the
 account or its address.
 
-It costs one input and one output per level: 398 bytes of every
+It costs one input and one output per level: 388 bytes of every
 transaction for the fixture in
 [`tests/contracts/router.ag`](../tests/contracts/router.ag), measured in
 [`tests/router.rs`](../tests/router.rs).
@@ -470,23 +534,31 @@ Each is a mistake a type can make, not one the framework can prevent.
   ordinary coin. A check like "input 2 carries the ID I hold" passes for
   any coin if the held ID is zero. Refuse zero wherever a held ID is
   compared with the covenant ID of one input.
-- **Reading a place without pinning it.** The output with the account's
-  index is the account's successor only because the account puts it
-  there. A type's own successor needs the same care: pin its place or
-  sign it.
-- **The covenant ID of an output is signed, the binding is not.** A
-  script can read which covenant an output belongs to. It cannot read
-  which input of that covenant admits it. Sign the ID, and leave the
-  rest to that covenant's own rules.
+- **Reading a place.** The output at some index is whatever the
+  transaction puts there. No script of this workspace says where a
+  successor stands, so a type that reads "the output with the account's
+  index" reads whatever stands there. Read a successor through its
+  binding instead: `OpAuthOutputIdx(input, 0)` gives the output bound to
+  that input under the covenant ID it carries, and nothing else
+  (`the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_covenant_id`).
+  The signing hash covers each output's binding as well as its place:
+  for a transaction of version 1, which the library builds, the
+  engine's signing hash writes every output, in the order of the
+  outputs, with its authorizing input and its covenant ID (`hash_output`
+  in kaspa-consensus-core 2.1.0). A one-time-signature sigscheme refuses
+  a binding added or taken away after signing, and two successors
+  exchanged
+  (`covenant_bindings_cannot_be_added_or_removed` and
+  `outputs_cannot_be_added_removed_or_reordered` in kaa-sigscheme-ots).
 - **Appended inputs.** If anything may follow the signed inputs, then
   what may follow must be closed: key-locked coins only. A check that
   stops after a fixed number of appended inputs is a hole one input wide.
 - **A decoy successor.** A type that authenticates "some output holds
   the account script naming C" without fixing which output can be shown
-  a decoy while the real successor names something else. The output with
-  the account's index is the real one. A copy of the account without that
-  rule lets a policy that holds the input before it be shown such a decoy
-  (`without_the_accounts_rule_about_its_successor_the_pin_holds_a_decoy`
+  a decoy while the real successor names something else. The output bound
+  to the account's input is the real one. A decoy at the account's index
+  does not fool a policy that reads the successor by its binding
+  (`with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor`
   in kaa-policy-recovery).
 
 ## Building a type with this crate
@@ -507,12 +579,13 @@ let kit = framework.kit(&[&my_type])?;                    // one builder over al
 | Open the account that names it | `Account::genesis`, then `Account::verify_genesis` |
 | Sign for the account, if your type is a sigscheme | Implement [`SigScheme`](../src/spend.rs): the message made from the signing hash, the witness arguments, and the type's own checks. `Account::spend` then starts a [`Spend`](../src/spend.rs): set the path, the repair switch, further accounts, coins, outputs, transfers and lock time, and finish into `unsigned`, `signing_hash`, `message`, `assemble` or `prove`. Every check runs before a signing hash leaves it. `Signer` adds `Spend::sign` for a type whose key the library holds |
 | Stand on the way to a sigscheme, if your type is a policy | Hand out a [`Policy`](../src/framework.rs): its witness, the script of its successor, and what it asks for and names (`Policy::asks_for`, `Policy::names`) |
-| Build a transaction by hand | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts them at another index. `TxContext::actor_input` and `actor_output` add the controller, `TxContext::input` with a policy's witness and `Policy::created` add a policy |
+| Build a transaction by hand | `Account::begin`: the account as input 0 and its successor as output 0. `Account::enter` puts the account at another input, and its successor, bound to that input, as the next output. `TxContext::actor_input` and `actor_output` add the controller, `TxContext::input` with a policy's witness and `Policy::created` add a policy. The outputs may stand in any order |
+| Find a successor | `Coin::continued` and `Coin::continued_at`: the one output bound to an input under its covenant ID, at any index. `Account::successor`, `Controller::successor` and `Policy::successor` use it |
 | Check your own output | `Coin::check_live`, `Coin::continued` |
 | Check the layout before signing | `Account::check_paired` for the accounts, `Account::check_input` for one, `Policy::check_laid_in` for each policy |
 | Add coins | `Kit::check_coins`, `Kit::address_input` |
 | Add token transfers | `Framework::kit_holding` for the kit, then `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs` |
-| Commit to the account's successor | `Account::created`: the successor at an index, as an output description |
+| Commit to the account's successor | `Account::created`: the successor bound to the account's input, as an output description |
 | Commit to token inputs and outputs | `Transfer::coins`, `Transfer::created` |
 | Run and measure | `vm::execute`, `vm::Measurement` |
 | Build what the runtime refuses | `framework::entry_witness`, for tests of refusals |

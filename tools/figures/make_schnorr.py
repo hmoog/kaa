@@ -12,9 +12,9 @@ svg.KINDS["account"] = ("#eaf2ff", "#2b6cd4")
 svg.KINDS["rosewhite"] = ("#ffffff", "#c2385a")
 
 out = pathlib.Path(sys.argv[1])
-SCRIPT = "143"               # measurements test: script of the Schnorr sigscheme
-WITNESS = "248"              # measurements test: input 1, witness bytes
-PAYMENT = "1,041"            # measurements test: transaction bytes
+SCRIPT = "137"               # measurements test: script of the Schnorr sigscheme
+WITNESS = "242"              # measurements test: input 1, witness bytes
+PAYMENT = "1,029"            # measurements test: transaction bytes
 # The amounts of the payment the test measures. It does not print them:
 # tests/measurements.rs, COIN_100, 60 KAS to the payee, FEE 0.05 KAS.
 DEPOSITED = "100"
@@ -44,7 +44,7 @@ f = Fig("payment", 960, 520, "One payment of an account that names the Schnorr s
         "One transaction. Inputs: the account at input 0, which names the controller and is spent only with it right "
         "after it; the Schnorr sigscheme at input 1, which holds one public key and is spent only under a signature by that key over this transaction, "
         f"hash type all; and a coin of {DEPOSITED} KAS at input 2, spent only beside the account. Outputs: the account "
-        "as it was at output 0; the Schnorr sigscheme at output 1, the index of its own input, with its value, holding "
+        "as it was at output 0; the Schnorr sigscheme at output 1, bound to its input, with its value, holding "
         f"the key the witness names, which may be the same key; a payment of {PAID} KAS to the payee at output 2; and "
         f"change of {CHANGE} KAS at the account's own address at output 3. The signature is checked against the engine's "
         "signing hash of input 1, which covers every input by its outpoint and every output. The controller's script "
@@ -59,7 +59,7 @@ ins = [("account", "0  Account", ["names the controller at input 1", "rule: spen
        ("rosewhite", "1  Schnorr sigscheme", ["holds one public key", "rule: spent only under a signature by it"]),
        ("coin", f"2  Coin, {DEPOSITED} KAS", ["received at the account's address", "rule: spent only beside the account"])]
 outs = [("account", "0  Account successor", ["the account as it was"]),
-        ("rosewhite", "1  Schnorr sigscheme successor", ["at its own input's index, with its value,", "holding the next key: the same or another"]),
+        ("rosewhite", "1  Schnorr sigscheme successor", ["bound to its input, with its value,", "holding the next key: the same or another"]),
         ("plain", f"2  Payment, {PAID} KAS", ["to the payee: any address"]),
         ("coin", f"3  Change, {CHANGE} KAS", ["to the account's address: a new coin"])]
 for i, (kind, title, lines) in enumerate(ins):

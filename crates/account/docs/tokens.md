@@ -119,6 +119,19 @@ same way (`tokens_move_with_the_account_away_from_input_0`):
 | Next outputs | Whatever else the transaction pays |
 | Last outputs | Token outputs, transfer by transfer |
 
+No script asks for these output places. Every successor is the one
+output bound to its input, wherever it stands, and the outputs may come
+in any order (`Spend::output_order` of the spend builder). The token
+asks one thing of them: its leader admits every output under the
+token's ID, at most three, and checks the k-th of them, in the order of
+the outputs, against the k-th new state of its transfer. So the token
+outputs may stand anywhere among the others, in the order of their
+transfer. The spend builder refuses an order of the outputs that
+changes that order, before anything is signed, and the token's leader
+refuses such a transaction signed by hand
+(`token_outputs_stand_anywhere_in_the_order_of_their_transfer` in
+kaa-sigscheme-schnorr-masked).
+
 A `Transfer` is the token outputs of one token that go in and the ones
 that replace them. The inputs have two roles, which a token's
 configuration file names as its `transfer` and `delegator` entrypoints:
@@ -232,9 +245,9 @@ token costs what its own program costs.
 | Each further token input | 4,094 |
 
 Every token input carries the whole program in its witness. A
-transaction of the account with one coin is 819 bytes without tokens and
-5,114 with one token output moved (compute mass 1,929 and 6,794,
-transient mass 20,456 with the token). With the fixture's amounts, 2 KAS
+transaction of the account with one coin is 811 bytes without tokens and
+5,106 with one token output moved (compute mass 1,921 and 6,786,
+transient mass 20,424 with the token). With the fixture's amounts, 2 KAS
 in the account and in the controller and 1 KAS in each token output,
 storage mass is 48,353 and sets the default relay fee floor at 4,835,300
 sompi. Storage mass depends on how much each output holds, so that last

@@ -51,7 +51,7 @@ push(key) || push(signature) || push(next_commitment) || push(dispatch tag) || p
 
 The dispatch tag is four bytes by which a compiled script tells its
 entries apart. The compiler assigns it. The script is the compiled
-script with the commitment in it, 174 bytes. The library builds the
+script with the commitment in it, 163 bytes. The library builds the
 witness with `SchnorrMasked::unlock`, and `Spend::assemble`
 builds it through the Argent runtime.
 `the_witness_is_the_layout_the_protocol_document_gives` in
@@ -163,8 +163,7 @@ in [`tests/generated.rs`](../tests/generated.rs)).
 | 1 | The key is the one the commitment was made of. |
 | 2 | The signature is by that key over the engine's signing hash of this input, hash type "all". |
 | 3 | The next commitment is not the current one. |
-| 4 | The successor stands at the output with the index this controller is spent at. |
-| 5 | The successor keeps the controller's value. |
+| 4 | The successor keeps the controller's value. |
 
 As the source spells them, in the same order:
 
@@ -172,14 +171,17 @@ As the source spells them, in the same order:
 require(blake3(byte[](byte[1](0x01) + key)) == commitment);
 require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
 require(next_commitment != commitment);
-require(OpAuthOutputIdx(this.activeInputIndex, 0) == this.activeInputIndex);
 require(next.value == self.value);
 ```
 
 The compiler adds, for `emits next: SigScheme`, that this
 input admits exactly one output and that the output holds this script
-with `next_commitment` as its state. Before the rules it checks the
-length of each argument. Each of the five rules is removed in a copy in
+with `next_commitment` as its state. That output is the one bound to
+this input, at any index: the script has no rule about where it stands
+(`the_successor_stands_where_the_key_signed_it` in
+[`tests/necessity.rs`](../tests/necessity.rs)). Before the rules it
+checks the length of each argument. Each of the four rules is removed in
+a copy in
 [`tests/necessity.rs`](../tests/necessity.rs), and
 [security.md](security.md#each-rule-and-what-it-stops) says what then
 gets through.
@@ -189,7 +191,7 @@ gets through.
 | What | Value |
 | --- | --- |
 | The controller | any input |
-| Its successor | exactly one, at the output with the index of the controller's input |
+| Its successor | exactly one output bound to the controller's input, at any output |
 | The successor's value | the controller's own |
 | The successor's script | this script with the commitment `next_commitment` |
 | `next_commitment` | not the current commitment, and nothing else |
@@ -237,7 +239,12 @@ controller.
 | 1 + n | the masked Schnorr sigscheme (`Spend::signer_index`) |
 | 2 + n and on | the coins at the account's address (`Spend::first_free`) |
 
-| Outputs | |
+In the builder's own order of outputs each successor stands at the
+output with the index of its input. `Spend::output_order` puts the
+outputs in any other order the caller gives, and each successor is
+still bound to its input (`Spend::output_index` says where it stands).
+
+| Outputs, in the builder's own order | |
 | --- | --- |
 | 0 | the account's successor, with the value it had. Its script names the controller the account named, or `next_controller` where the spend gives one. |
 | 1 to n | each policy's successor at the index of its input, with the value it had and the script the policy gives |

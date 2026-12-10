@@ -21,7 +21,7 @@ nobody and decides by one signature check.
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| The Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 143 bytes with one entry and three `require`s. Spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all". Its successor stands at the output with the same index, keeps its value and holds the key the witness names. |
+| The Schnorr sigscheme | [contracts/sigscheme.ag](../contracts/sigscheme.ag) | One script of 137 bytes with one entry and two `require`s. Spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all". Its successor is the one output bound to its input, at any output, keeps its value and holds the key the witness names. |
 | The library | [src/lib.rs](../src/lib.rs), [src/spend.rs](../src/spend.rs) | The compiled script, its output and opening, a deterministic signature by a key the caller holds, and what this controller adds to kaa-account's spend builder, which assembles a spend with a path of policies and token transfers. |
 | Tests | [tests/](../tests/README.md) | 42 tests in nine files. |
 
@@ -36,9 +36,9 @@ and any record of which keys a controller held before.
 > signature by the key it holds over the engine's signing hash of its
 > own input with hash type "all": every input by its outpoint, every
 > output by its value, its script and its covenant binding, and the
-> transaction's lock time and other fields. Its successor stands at the
-> output of its own index, keeps its value and holds the key that
-> signature fixed.
+> transaction's lock time and other fields. Its successor is the one
+> output bound to its input, where the key signed it, keeps its value
+> and holds the key that signature fixed.
 >
 > Where an account names it directly, a coin at the account's address leaves
 > only as that key signed, and the account comes back as that key
@@ -131,8 +131,9 @@ the signature covers that script like every output.
 
 The controller comes back as exactly one output of its own script with
 the value it had
-(`an_account_pays_by_one_schnorr_signature` in `spend.rs`), at the
-output of its own index.
+(`an_account_pays_by_one_schnorr_signature` in `spend.rs`), bound to
+its input. It stands where the key signed it
+(`the_successor_stands_where_the_key_signed_it` in `necessity.rs`).
 
 ### Composition
 
@@ -160,7 +161,7 @@ the one kaa-account's spend builder gives every signing library.
 | The library refuses to sign for a controller the account does not name, a coin that is not at the account's address and a controller that is not the output it claims to be. It refuses to assemble with a signature by another key or over another plan. | `the_library_signs_and_assembles_only_what_it_can_see_is_right` |
 | A signature is the same bytes for the same key and plan, and the assembled transaction has the hash that was signed. | `signing_is_deterministic_and_the_hash_survives_assembly` |
 | Change goes back to the account's address as a new coin, and the next payment spends it under the same key. | `a_payment_may_keep_part_of_the_coin_at_the_address` |
-| The witness is the signature, the next key, the dispatch tag and the script, 248 bytes, with no hash type byte, no ID and no index. | `the_witness_holds_the_signature_the_next_key_and_the_script` |
+| The witness is the signature, the next key, the dispatch tag and the script, 242 bytes, with no hash type byte, no ID and no index. | `the_witness_holds_the_signature_the_next_key_and_the_script` |
 
 The library refuses before anything is signed: a next key or an opening
 key that is no x-only public key
@@ -193,7 +194,7 @@ output that continues a lineage or that nobody can spend.
 | One actor with one entry, `authorize(signature, next_key)`, in an app of its own. | `the_app_holds_one_actor_with_one_entry` |
 | The source reads nothing of the transaction but its own successor, names no covenant ID and spells the hash type byte once. | `the_script_reads_no_account_and_no_other_input_or_output` |
 | One `OpCheckSig`, handed the signature with 0x01 appended and followed by `OpVerify`, no other signature opcode, and the length check of the signature before it. | `the_compiler_emits_one_signature_check_with_the_type_byte_appended` |
-| The script is 143 bytes. | `the_script_size_is_the_recorded_one` |
+| The script is 137 bytes. | `the_script_size_is_the_recorded_one` |
 
 ## Each rule is necessary
 
@@ -207,17 +208,16 @@ shipped one without the one line the rule compiles to.
 | --- | --- | --- |
 | The signature check | A stranger with no key pays the coin at the account's address to themselves and leaves the controller holding a key of their own. | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` |
 | The successor keeps the controller's value | The key signs a payment that takes 1 KAS out of the controller. | `without_the_value_rule_the_key_can_take_the_controllers_value` |
-| The successor stands at the output of the controller's index | The key signs a payment whose successor stands at output 2. | `the_index_rule_fixes_one_layout_and_guards_nothing_else` |
 
-`every_require_of_the_source_is_in_the_table` counts the three
+`every_require_of_the_source_is_in_the_table` counts the two
 `require`s of the source against the cuts.
 
-**Two of the three guard against the key, not against a third party.**
-Without the value rule or the index rule, only a transaction the key
-signs gets through: the signature covers every output's value and place,
-so the same change made to a payment the owner signed is refused by the
-copy as well (both tests show that). Nobody without the key gains. They
-are kept for these reasons:
+**The value rule guards against the key, not against a third party.**
+Without it, only a transaction the key signs gets through: the
+signature covers every output's value and place, so the same change
+made to a payment the owner signed is refused by the copy as well (the
+test shows that). Nobody without the key gains. It is kept for this
+reason:
 
 - The value rule fixes the controller's reserve against its own key.
   The compiler refuses an entry that says nothing about its successor's
@@ -228,13 +228,15 @@ are kept for these reasons:
   account holds anyway, so the rule protects no funds of the account.
   It keeps the controller's output as it was opened, as the other two
   controllers of this repository do.
-- The index rule gives a transaction of this controller one layout,
-  which kaa-account's
-  [guide](../../account/docs/types.md#controllers-sigschemes-and-policies) gives a
-  sigscheme so that it holds at whatever input the sigscheme stands. The
-  library reads the successor there, and with the copy it does not find
-  it (`the_index_rule_fixes_one_layout_and_guards_nothing_else`). That
-  nobody gains by another layout is what was tried, not a proof.
+
+An earlier version had a further rule: the successor stands at the
+output with the index of the controller's input. It is removed. The key
+signs a payment whose successor stands at output 2 and the payee at
+output 1, every input passes, and the library finds the successor
+there. The signature covers where every output stands, so somebody who
+swaps the two outputs of a payment the owner signed is refused
+(`the_successor_stands_where_the_key_signed_it`). That nobody gains by
+another layout is what was tried, not a proof.
 
 **The hash type the script fixes.** Appending 0x01 is no `require`, so
 no cut removes it. One further case changes the signature check to take

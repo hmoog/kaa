@@ -20,8 +20,9 @@ become that. None is known.
 
 Closed in part. The account no longer stands at input 0. It stands at
 any input, the controller it names stands at the input right after it,
-and its successor at the output with the index of its own input
-(`the_account_stands_at_any_input_with_its_controller_right_after_it`).
+and its successor is the one output bound to its input, at any output
+(`the_account_stands_at_any_input_with_its_controller_right_after_it`,
+`the_account_comes_back_as_one_output_bound_to_it_with_its_value`).
 The one-time-signature sigscheme reads the index of its account from
 its witness and signs the account ID it finds there, so a witness that
 points at another input fails the signature

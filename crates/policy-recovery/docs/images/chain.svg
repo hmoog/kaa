@@ -52,7 +52,7 @@
   <!-- the two repairs -->
   <rect x="470" y="76" width="460" height="206" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
   <text x="486" y="102" font-size="14" font-weight="600">The second level repairs the first</text>
-  <text x="914" y="102" font-size="13" text-anchor="end" fill="#52606d">5 inputs, 1673 bytes</text>
+  <text x="914" y="102" font-size="13" text-anchor="end" fill="#52606d">5 inputs, 1647 bytes</text>
   <rect x="486" y="114" width="428" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="498" y="131.5" font-size="13" font-weight="600">0  Account A</text>
   <text x="674" y="131.5" font-size="13">comes back as it was</text>
@@ -70,7 +70,7 @@
   <text x="674" y="259.5" font-size="13">pays the fee</text>
   <rect x="470" y="298" width="460" height="238" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
   <text x="486" y="324" font-size="14" font-weight="600">The third level repairs both above it</text>
-  <text x="914" y="324" font-size="13" text-anchor="end" fill="#52606d">6 inputs, 2134 bytes</text>
+  <text x="914" y="324" font-size="13" text-anchor="end" fill="#52606d">6 inputs, 2098 bytes</text>
   <rect x="486" y="336" width="428" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="498" y="353.5" font-size="13" font-weight="600">0  Account A</text>
   <text x="674" y="353.5" font-size="13">comes back as it was</text>
@@ -92,7 +92,7 @@
 
   <!-- notes -->
   <text x="30" y="572" font-size="13">C1's recovery path opens when C2 is among the inputs, on either of C2's paths. So the third level repairs the first too.</text>
-  <text x="30" y="596" font-size="13">Each controller comes back at the output with the index of its input. Its script fixes no input index.</text>
+  <text x="30" y="596" font-size="13">Each controller comes back as the one output bound to its input. Its script fixes no input and no output index.</text>
   <text x="30" y="620" font-size="13">A controller on its spend path returns the input right before it as it was: here its spend controller.</text>
   <text x="30" y="644" font-size="13">The account stands right before C1, not before a lower level, so a repair may also move the account.</text>
   <text x="30" y="668" font-size="13">P refuses every transaction, so nothing repairs the third level.</text>

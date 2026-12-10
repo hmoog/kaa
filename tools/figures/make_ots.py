@@ -16,14 +16,14 @@ svg.KINDS["rosewhite"] = ("#ffffff", "#c2385a")
 svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
 
 out = pathlib.Path(sys.argv[1])
-ACCOUNT = "153"              # bench, "Scripts"
+ACCOUNT = "147"              # bench, "Scripts"
 ADDRESS = "59"               # bench, "Scripts"
-OTS = "6,567"                # bench, "Scripts"
-PAYMENT = "9,584"           # bench, one coin, one payee and change
+OTS = "6,533"                # bench, "Scripts"
+PAYMENT = "9,544"           # bench, one coin, one payee and change
 UP_SCRIPT = "7,073"          # bench, "Scripts": kaspa-ots-chain, measured there
 UP_PAYMENT = "9,530"         # bench, "Compared with kaspa-ots-chain's vault payment"
-DIFFERENCE = "54"           # bench, the sentence under that table
-PERCENT = "+0.6%"           # bench, the same sentence
+DIFFERENCE = "14"           # bench, the sentence under that table
+PERCENT = "+0.1%"           # bench, the same sentence
 # The amounts of the payment the bench measures. It does not print them:
 # src/bin/bench.rs, DEPOSIT, FEE and payment(), 100 - 60 - 0.05 KAS.
 DEPOSITED = "100"
@@ -136,7 +136,7 @@ f.text(CTRL + 210, 219, "a policy names it:", 12, fill=MUTED)
 f.text(CTRL + 210, 234, "it stands further back", 12, fill=MUTED)
 
 notes(f, PY + PH + 32, [
-    "The controller's script fixes no input. Its successor stands at the output with the index of the controller's own input.",
+    "The controller's script fixes no input and no output. Its successor is the one output bound to the controller's input.",
     "In either place one signature covers every input and every output. Nobody can add to the transaction or change it.",
     "The recovery policy and its recovery path are the subject of kaa-policy-recovery. Neither library depends on the other.",
     "The account ID is the identity. Whoever pays the account sees none of the controllers.",

@@ -6,7 +6,7 @@ own with one actor.
 
 | File | Actor | Entries | Compiled | What it is |
 | --- | --- | --- | ---: | --- |
-| [`policy.ag`](policy.ag) | `Policy` | `spend()`, `recover(next_spend, next_recovery)` | 247 bytes | The recovery policy. It holds the covenant IDs of its spend controller and of its recovery controller and is spent only beside one of them. |
+| [`policy.ag`](policy.ag) | `Policy` | `spend()`, `recover(next_spend, next_recovery)` | 237 bytes | The recovery policy. It holds the covenant IDs of its spend controller and of its recovery controller and is spent only beside one of them. |
 | [`closed.ag`](closed.ag) | `Policy` | `never()` | 109 bytes | The placeholder. It refuses every transaction, so a path that names an output of it is closed. |
 
 Neither file imports anything, and neither verifies a signature. The
