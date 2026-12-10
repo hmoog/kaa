@@ -148,7 +148,7 @@ fn shipped_silverscript() -> &'static str {
 }
 
 /// The script with one rule removed, in a kit. Whatever is opened with it
-/// is not a controller of this package.
+/// is not a controller of this crate.
 fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();

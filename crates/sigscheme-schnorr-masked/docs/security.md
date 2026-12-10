@@ -1,29 +1,41 @@
 # kaa-sigscheme-schnorr-masked: security
 
-What the tests of this crate establish, what that rests on, and what
-they leave open. The framework's own properties, that a coin is spent
-only beside its account and the account only beside the controller it
-names, are [kaa-account](../../account/README.md)'s.
+What the masked Schnorr sigscheme guarantees, the tests that show it,
+what it assumes, and what is not verified. That an asset moves only in
+a transaction that spends its account, and the account only with the
+controller it names at the input right after it, is the framework's
+guarantee ([kaa-account](../../account/README.md)).
 
-## What the tests show
+## What it guarantees
 
-Every transaction runs in Rusty Kaspa's script engine with covenant
-rules on, locally. Unless a row says otherwise, the account names the
-sigscheme directly: the account is input 0, the sigscheme input 1 and
-a coin input 2. A test that changes a signed transaction names the
-inputs that refuse it, and every other input must pass. Rules 1 to 4
-are those of the [README](../README.md#how-it-works).
+> The sigscheme accepts a spend only with the key its commitment was
+> made of and a BIP-340 signature by that key, over the engine's signing
+> hash of its input with hash type "all", which covers every input by
+> its outpoint and every output. Its successor is the one output bound
+> to its input, with its value and another commitment. Where the
+> successor stands and which commitment it holds are what the key
+> signed. The key is on no output before the spend that uses it.
+
+## Evidence
+
+Every transaction in these tests runs in Rusty Kaspa's script engine,
+locally, with covenant rules on. That is not acceptance by a node. A
+test that expects a refusal names the inputs that must refuse, and
+every other input must pass. Unless a row says otherwise, the account
+names the sigscheme directly: the account is input 0, the sigscheme
+input 1 and a coin input 2. Rules 1 to 4 are those of the
+[README](../README.md#how-it-works).
 
 | Property | Test |
 | --- | --- |
 | The key is in no byte of the sigscheme's opening, of the opening of an account that names it, or of a payment to the account. | `the_opening_holds_the_commitment_and_not_the_key` |
 | A spend's witness holds the key it uses and only the commitment to the key it installs. The next spend reveals that key. | `the_installing_witness_carries_the_commitment_and_the_spending_witness_the_key` |
 | The witness is the key, the signature, the next commitment, the dispatch tag and the script, 301 bytes, and the script holds the commitment, not the key. | `the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script` |
-| Once a spend is accepted, the key it revealed opens the sigscheme no more, and the next key does. | `the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds` |
+| Once a spend is accepted, the key it revealed does not open the successor it installed, and the next key does. | `the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds` |
 | A spend that leaves the commitment in place is refused by the script, also when the key signs exactly that, and by the library. | `the_same_commitment_again_is_refused` |
 | The script holds no history: key 1 installs key 2, key 2 installs key 1 again, and key 1, revealed in the first spend, opens the sigscheme once more. | `the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier` |
 | With the secret of the key a payment revealed, a competing spend of the same outputs pays itself, installs a commitment of its own, and every input passes. The test holds the owner's secret key in place of a derived one. | `whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_spend_in_its_place` |
-| The script, `key_commitment` and the library's `commitment` give the same bytes, and the tag is spelled once in each. | `the_script_and_key_commitment_make_the_commitment_the_library_makes`, `the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script` |
+| The script, `key_commitment` and the library's `commitment` give the same bytes, and the tag is spelled once in each. | `the_script_and_key_commitment_make_the_commitment_the_library_makes`, `the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script` |
 | An opening is one output of this script with the commitment it claims, and an account is opened on it. | `the_controller_genesis_is_one_output_of_this_script`, `an_account_that_names_the_controller_is_opened_and_verified` |
 | An account receives at its address and pays by one signature, and both successors are what they should be. | `an_account_receives_at_its_address_and_pays_by_one_signature` |
 | The signing hash is taken before the witnesses, the compute budgets and the storage mass are in the transaction, and it is the same after. | `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
@@ -39,8 +51,8 @@ are those of the [README](../README.md#how-it-works).
 | Without rule 1, a stranger's key with its own signature pays the account's coin to the stranger. | `without_the_commitment_check_a_strangers_key_pays_itself` |
 | Without rule 2, whoever reads the key in a witness pays the coin elsewhere with 64 zero bytes for a signature. | `without_the_signature_check_whoever_sees_the_key_pays_itself` |
 | Without rule 3, a spend keeps its commitment, and the revealed key opens the sigscheme again. | `without_the_rotation_rule_a_revealed_key_keeps_the_controller` |
-| Without rule 4, the key can take the sigscheme's own value. Nobody without the key gains: the rule keeps the reserve the sigscheme was opened with. | `without_the_value_rule_the_key_pays_out_the_controllers_value` |
-| The successor stands wherever the key signed it, and nobody else moves it. | `the_successor_stands_where_the_key_signed_it` |
+| Without the value part of rule 4, the key can take the sigscheme's own value. | `without_the_value_rule_the_key_pays_out_the_controllers_value` |
+| The successor may stand at another output than its input's index, where the key signed it, and nobody else changes it. | `the_successor_stands_where_the_key_signed_it` |
 | The cases above cover every `require` of the script. | `every_require_of_the_source_is_in_the_table` |
 | Behind a recovery policy the sigscheme signs a payment as the spend controller, a repair as the recovery controller, and a repair through a lower level as the spend controller of the second level. A payment, a payment behind a recovery policy and a repair through a lower level each pass in every order of their outputs. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `a_repair_through_a_lower_level_passes`, `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` |
 | One signature moves KCC-20 tokens of the account beside a payment in KAS, and token outputs stand anywhere that keeps the order of their transfer. | `one_signature_moves_kas_and_tokens`, `token_outputs_stand_anywhere_in_the_order_of_their_transfer` |
@@ -50,8 +62,8 @@ are those of the [README](../README.md#how-it-works).
 ## Assumptions
 
 - **No attacker derives a secret key from a revealed public key before
-  the spend that revealed it confirms.** The masking rests on this and
-  on nothing else.
+  the spend that revealed it confirms.** With the preimage resistance of
+  BLAKE3 below, the masking rests on this alone.
 - **BIP-340 signatures cannot be forged** without the secret key, and
   the pinned script engine checks them as BIP-340 says.
 - **BLAKE3 is preimage and second-preimage resistant**: the commitment

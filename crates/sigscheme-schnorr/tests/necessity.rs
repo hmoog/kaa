@@ -120,7 +120,7 @@ fn shipped_silverscript() -> &'static [String] {
 
 /// A copy of the scripts after `edit`, in a kit, leaked so that the kit
 /// can outlive this function. Tests only. Whatever is opened with it is
-/// not a controller of this package.
+/// not a controller of this crate.
 fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>) {
     assert_eq!(SOURCES, [SOURCE]);
     let work = tempfile::tempdir().unwrap();

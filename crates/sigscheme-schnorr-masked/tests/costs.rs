@@ -6,8 +6,8 @@
 //! KAS go back to the account's address as change. The fee is 0.05 KAS. The
 //! account names the controller directly.
 //!
-//! The test prints the numbers with `--nocapture` and fails if one of
-//! them changes. Every key is a public test value, every signature is
+//! `cargo test -p kaa-sigscheme-schnorr-masked --test costs -- --nocapture`
+//! prints the numbers. The test fails if one of them changes. Every key is a public test value, every signature is
 //! deterministic, and the transaction is run in Rusty Kaspa's script
 //! engine under the budgets the library commits and measured with the
 //! pinned mainnet mass parameters. That is offline arithmetic, not a

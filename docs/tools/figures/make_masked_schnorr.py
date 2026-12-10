@@ -31,7 +31,7 @@ header(f, 30, 34, "One spend")
 
 XS, W, Y, H = [30, 350, 670], 260, 54, 112
 f.box(XS[0], Y, W, H, "sigscheme", "Masked Schnorr sigscheme", ["holds the commitment to K1", "K1 is on no output"])
-f.box(XS[1], Y, W, H, "plain", "Spend 1", ["its witness reveals K1", "a signature by K1 covers the", "whole transaction", "K2 is named by its commitment"])
+f.box(XS[1], Y, W, H, "frame", "Spend 1",["its witness reveals K1", "a signature by K1 covers the", "whole transaction", "K2 is named by its commitment"])
 f.box(XS[2], Y, W, H, "sigscheme", "Masked Schnorr sigscheme", ["holds the commitment to K2", "the same covenant ID", "K1 opens it no more"])
 for a, b, label in zip(XS, XS[1:], ["spent by", "installs"]):
     f.arrow([(a + W + 2, Y + H / 2), (b - 2, Y + H / 2)])
@@ -42,7 +42,9 @@ TY = 214
 header(f, 30, TY, "Key K1 over time")
 BY, BH = TY + 18, 74
 EDGES = [30, 320, 640, 930]
-SEGMENTS = [("plain", INK, "Hidden", ["only its commitment is on chain"]),
+# Grey is kept for the closed policy and for what is not in a transaction,
+# so only the last phase, in which K1 opens nothing, is grey.
+SEGMENTS = [("sigscheme", INK, "Hidden", ["only its commitment is on chain"]),
             ("public", "#ffffff", "Public and still in force", ["whoever derives its secret key", "can sign a competing spend"]),
             ("plain", INK, "Public and opens nothing", ["K2 is hidden, as K1 was"])]
 for (x0, x1), (kind, ink, title, lines) in zip(zip(EDGES, EDGES[1:]), SEGMENTS):

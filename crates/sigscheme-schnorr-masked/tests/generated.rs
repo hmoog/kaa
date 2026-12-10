@@ -124,7 +124,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     sources.sort();
     assert_eq!(on_disk, sources);
     // `sigscheme.ag` imports nothing. `commitment.ag` holds one function,
-    // for other packages to import, and nothing an app holds.
+    // for other crates to import, and nothing an app holds.
     assert_eq!(source.matches("import ").count(), 0);
     let commitment = read("commitment.ag");
     assert_eq!(commitment.matches("\nfn ").count(), 1);
@@ -209,18 +209,18 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
 }
 
 #[test]
-fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_packages_script() {
-    // Shows: the package's one tag, the key tag of the commitment, is a
+fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script() {
+    // Shows: the crate's one tag, the key tag of the commitment, is a
     // private one-byte constant of `src/signing.rs`, spelled once, in
     // `commitment`. In Argent the same byte is spelled once, in
-    // `key_commitment` of `contracts/commitment.ag`, for other packages to
-    // import. The package's own script, `sigscheme.ag`, writes the
+    // `key_commitment` of `contracts/commitment.ag`, for other crates to
+    // import. The crate's own script, `sigscheme.ag`, writes the
     // commitment out: its expression is the body of `key_commitment` with
     // the witness's key as the argument, and apart from it the script
     // hashes nothing and spells the byte once more, as the hash type it
-    // appends to the signature. Packages number their tags each for
+    // appends to the signature. Crates number their tags each for
     // themselves, so the byte says nothing about the tags of another
-    // package.
+    // crate.
     // `the_script_and_key_commitment_make_the_commitment_the_library_makes`
     // in tests/spend.rs runs the script's expression and the Argent
     // function against the bytes of the Rust function.

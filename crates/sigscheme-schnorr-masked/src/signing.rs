@@ -6,7 +6,7 @@
 
 use kaa_account::{SigningHash, Word};
 
-/// The tag of the commitment, the one tag of this package: one byte,
+/// The tag of the commitment, the one tag of this crate: one byte,
 /// spelled here and in [`commitment`] only. In script, `key_commitment` of
 /// `contracts/commitment.ag` spells the same byte, and so does
 /// `contracts/sigscheme.ag`, which writes the commitment out. A format
@@ -31,7 +31,7 @@ impl std::fmt::Display for SigningError {
 
 impl std::error::Error for SigningError {}
 
-/// `BLAKE3(KEY || key)`, all 32 bytes, with this package's one-byte key
+/// `BLAKE3(KEY || key)`, all 32 bytes, with this crate's one-byte key
 /// tag: what a controller holds for the x-only public key `key`. The
 /// script computes the same bytes, and so does `key_commitment` of
 /// `contracts/commitment.ag`.

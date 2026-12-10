@@ -1,4 +1,4 @@
-//! The script of this package, compiled, its output, its witness and how
+//! The script of this crate, compiled, its output, its witness and how
 //! it is opened: [`SchnorrMasked`] implements kaa-account's `Controller`.
 
 use std::{collections::BTreeMap, path::Path};
@@ -14,8 +14,8 @@ use crate::signing::MaskedSignature;
 pub const SCHNORR_MASKED: &str = "kaa_sigscheme_schnorr_masked::SigScheme";
 const CONTRACT: &str = "SigScheme";
 
-/// Every contract source of this package, relative to `contracts/`.
-/// `commitment.ag` holds the commitment as a function for other packages
+/// Every contract source of this crate, relative to `contracts/`.
+/// `commitment.ag` holds the commitment as a function for other crates
 /// to import. `sigscheme.ag` writes it out and imports nothing.
 pub const SOURCES: [&str; 2] = ["sigscheme.ag", "commitment.ag"];
 
@@ -23,7 +23,7 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The compiled script of this package: one app with one actor.
+/// The compiled script of this crate: one app with one actor.
 pub struct Scripts {
     /// The masked Schnorr sigscheme.
     pub masked: Artifact,
@@ -45,7 +45,7 @@ impl Scripts {
     /// Copy the contract sources into `work` after passing each through
     /// `edit`, and compile the copy. Tests use this to remove one rule and
     /// show what it stops. A copy is another script: whatever is opened
-    /// with it is not a controller of this package.
+    /// with it is not a controller of this crate.
     pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
         let contracts = work.join("contracts");
         std::fs::create_dir_all(&contracts)?;
@@ -56,7 +56,7 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The apps of this package, for a kit that somebody else assembles.
+    /// The apps of this crate, for a kit that somebody else assembles.
     pub fn apps(&self) -> Vec<&Artifact> {
         vec![&self.masked]
     }

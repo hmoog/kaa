@@ -11,7 +11,7 @@
   <text x="44" y="97.5" font-size="15" font-weight="600">Masked Schnorr sigscheme</text>
   <text x="44" y="115.5" font-size="13">holds the commitment to K1</text>
   <text x="44" y="133.5" font-size="13">K1 is on no output</text>
-  <rect x="350" y="54" width="260" height="112" rx="8" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
+  <rect x="350" y="54" width="260" height="112" rx="8" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
   <text x="364" y="79.5" font-size="15" font-weight="600">Spend 1</text>
   <text x="364" y="97.5" font-size="13">its witness reveals K1</text>
   <text x="364" y="115.5" font-size="13">a signature by K1 covers the</text>
@@ -29,7 +29,7 @@
 
   <!-- key K1 over time -->
   <text x="30" y="214" font-size="12" font-weight="600" fill="#52606d">KEY K1 OVER TIME</text>
-  <rect x="30" y="232" width="290" height="74" rx="0" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
+  <rect x="30" y="232" width="290" height="74" rx="0" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="44" y="258" font-size="14" font-weight="600">Hidden</text>
   <text x="44" y="278" font-size="13">only its commitment is on chain</text>
   <rect x="320" y="232" width="320" height="74" rx="0" fill="#1f2933" stroke="#1f2933" stroke-width="1.5"/>

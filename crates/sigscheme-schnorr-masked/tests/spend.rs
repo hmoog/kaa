@@ -82,7 +82,7 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
 #[test]
 fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
     // Shows: the script's own expression for the commitment, and
-    // `key_commitment` of contracts/commitment.ag, which other packages
+    // `key_commitment` of contracts/commitment.ag, which other crates
     // import, give the bytes of the library's `commitment`. Each controller
     // here holds the library's commitment of its key, and the script's
     // first rule compares its own commitment of the revealed key with it.

@@ -13,9 +13,9 @@
 //! parameters. These are offline measurements: nothing is submitted
 //! anywhere.
 //!
-//! Run with `cargo test --test measurements -- --nocapture` to see the
-//! table. The test fails if a number changes: read the change, then record
-//! the new number here and in `README.md`.
+//! Run with `cargo test -p kaa-sigscheme-schnorr --test costs -- --nocapture`
+//! to see the table. The test fails if a number changes: read the change,
+//! then record the new number here and in `README.md`.
 
 mod common;
 

@@ -13,19 +13,17 @@
 // README.md says what the masking protects and what it does not.
 //
 // It is a sigscheme: it names no other controller and does not know who
-// names it, an account or a policy. Like every controller, it
-//   1. authenticates everything the transaction does with what the
-//      account holds, the account's own successor included;
-//   2. comes back as exactly one successor of the same lineage;
-//   3. starts its lineage as one output that holds this script.
-// Rule 1 is the signature check. OpCheckSig checks the signature against
-// the engine's signing hash of this input, which with hash type "all"
-// covers every input by its outpoint and every output by its value, its
-// script and its covenant binding. So rule 1 holds without reading the
-// account, its address or a token, and without knowing where this output
+// names it, an account or a policy. It owes what kaa-account's
+// docs/controllers.md asks of every controller. The signature check
+// authenticates everything the transaction does: OpCheckSig checks the
+// signature against the engine's signing hash of this input, which with
+// hash type "all" covers every input by its outpoint and every output by
+// its value, its script and its covenant binding. So the check needs
+// neither the account, its address nor a token, nor where this output
 // stands. The script appends the hash type byte itself, so a witness
-// cannot choose a weaker hash type. Rule 2 is `emits next` in an app with
-// one actor. Rule 3 is checked off chain when the sigscheme is opened.
+// cannot choose a weaker hash type. `emits next` in an app with one actor
+// returns exactly one successor, and the start of the lineage is checked
+// off chain when the sigscheme is opened.
 
 state SigSchemeState {
     // key_commitment(x-only public key), of commitment.ag

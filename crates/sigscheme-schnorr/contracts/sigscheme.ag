@@ -6,22 +6,17 @@
 // key, or the same one.
 //
 // It is a sigscheme: it names no other controller and does not know who
-// names it, an account or a policy. Like every controller, it
-//   1. authenticates everything the transaction does with what the
-//      account holds, the account's own successor included;
-//   2. comes back as exactly one successor of the same lineage;
-//   3. starts its lineage as one output that holds this script.
-//
-// Rule 1 is the signature check. OpCheckSig checks the signature against
-// the engine's signing hash of this input. With hash type "all" that hash
-// covers every input by its outpoint and every output by its value, its
-// script and its covenant binding, the account's input and successor
-// among them, so this script never reads the account. The script appends
-// the hash type byte itself, so a witness cannot choose a weaker hash
-// type.
-//
-// Rule 2 is `emits next` in an app with one actor. Rule 3 is checked off
-// chain when the sigscheme is opened.
+// names it, an account or a policy. It owes what kaa-account's
+// docs/controllers.md asks of every controller. The signature check
+// authenticates everything the transaction does: OpCheckSig checks the
+// signature against the engine's signing hash of this input, which with
+// hash type "all" covers every input by its outpoint and every output by
+// its value, its script and its covenant binding, the account's input and
+// successor among them, so this script never reads the account. The
+// script appends the hash type byte itself, so a witness cannot choose a
+// weaker hash type. `emits next` in an app with one actor returns exactly
+// one successor, and the start of the lineage is checked off chain when
+// the sigscheme is opened.
 //
 // The successor keeps the value and may stand at any output: it is the
 // one output bound to this input, and the signature covers where every

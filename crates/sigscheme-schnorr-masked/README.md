@@ -1,6 +1,6 @@
 # kaa-sigscheme-schnorr-masked
 
-The masked Schnorr sigscheme is a
+The masked Schnorr sigscheme is an example
 [sigscheme](../../README.md#two-kinds-of-controller): the
 [Schnorr sigscheme](../sigscheme-schnorr/README.md) with its key kept
 behind a hash. It holds a BLAKE3 commitment to a Schnorr public key
@@ -52,8 +52,8 @@ So the masking protects against one attacker only: one who can derive
 a secret key from a public key, but not before a spend confirms.
 Against a faster attacker it protects nothing. The signature is an
 elliptic-curve signature, and nothing here is a claim of post-quantum
-security. [docs/security.md](docs/security.md#what-the-tests-show)
-lists the tests behind each of these statements.
+security. [docs/security.md](docs/security.md#evidence) lists the
+tests behind each of these statements.
 
 ## Using it
 
@@ -84,16 +84,16 @@ as an Argent function, `key_commitment`, for other scripts to import.
 
 ## What it costs
 
-The reference payment of the
-[Schnorr sigscheme's table](../sigscheme-schnorr/README.md#what-it-costs),
-with the masked Schnorr sigscheme in its place.
+The [reference payment](../sigscheme-ots/README.md#what-it-costs), with
+this sigscheme in its place:
 
 | The reference payment | Measured |
 | --- | ---: |
 | Script of the sigscheme | 163 bytes |
 | Witness of the sigscheme's input | 301 bytes |
+| Script units of the sigscheme | 101,819 |
 | Transaction | 1,088 bytes |
-| Compute, transient, storage mass | 3,558 / 4,352 / 2,631 |
+| Compute / transient / storage mass | 3,558 / 4,352 / 2,631 |
 | Relay fee floor | 355,800 sompi |
 | Transactions per block, by mass alone | 140 |
 
@@ -101,7 +101,7 @@ The witness is the key, the signature, the next commitment, the entry's
 dispatch tag and the script, each with its push. The payment is 59
 bytes larger than with the Schnorr sigscheme: the revealed key with its
 push, 33 bytes, and the longer script, 26.
-`cargo test --offline -p kaa-sigscheme-schnorr-masked --test measure -- --nocapture`
+`cargo test -p kaa-sigscheme-schnorr-masked --test costs -- --nocapture`
 prints every number.
 
 ## Limits
@@ -115,11 +115,7 @@ prints every number.
   alone, so two sigschemes that hold the commitment to one key hold the
   same commitment. A signature for one does not spend the other, but a
   spend of either reveals the key of both.
-- **The limits of the [Schnorr sigscheme](../sigscheme-schnorr/README.md#limits)**:
-  the key holds an account that names the sigscheme directly, a next
-  key nobody can sign for freezes it, the signing hash leaves out the
-  amounts of the other inputs, and the key can sign two spends of the
-  same outputs.
+- **Every limit of the [Schnorr sigscheme](../sigscheme-schnorr/README.md#limits).**
 
 ## Layout
 
@@ -127,7 +123,7 @@ prints every number.
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. It writes the commitment out and imports nothing. |
 | [`contracts/commitment.ag`](contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
-| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test --test generated` rewrites it. |
+| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-schnorr-masked --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`, `SchnorrMaskedState` and `SchnorrMasked`. |
 | [`src/signing.rs`](src/signing.rs) | `commitment`, `public_key` and `MaskedSignature`, the only place in Rust that spells the tag. |
@@ -138,8 +134,7 @@ prints every number.
 | [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-policy-recovery as a dev-dependency. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size, its opcodes and the tag. |
-| [`tests/measure.rs`](tests/measure.rs) | The cost table above. |
+| [`tests/costs.rs`](tests/costs.rs) | The cost table above. |
 | [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: public test keys, openings, and the check of which inputs refuse a transaction. |
 | [`tests/contracts/key_commitment.ag`](tests/contracts/key_commitment.ag) | A fixture that runs `key_commitment` against the library's bytes. |
-| [`docs/security.md`](docs/security.md) | What the tests show, the assumptions, and what is not verified. |
-| [`docs/images/lifecycle.svg`](docs/images/lifecycle.svg) | The figure above, written by `docs/tools/figures/make_masked_schnorr.py`. |
+| [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |

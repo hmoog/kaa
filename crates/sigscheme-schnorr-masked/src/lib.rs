@@ -3,7 +3,7 @@
 //! Schnorr key.
 //!
 //! A [`SchnorrMasked`] holds a BLAKE3 commitment, under a one-byte tag of
-//! this package's own ([`commitment`]), to a BIP-340 x-only public key,
+//! this crate's own ([`commitment`]), to a BIP-340 x-only public key,
 //! not the key. It is spent by a
 //! witness that reveals the key, a signature by it over the engine's
 //! signing hash of the controller's input with hash type "all", and the

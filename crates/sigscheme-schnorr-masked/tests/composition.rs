@@ -6,8 +6,8 @@
 //! Schnorr sigscheme stands in a slot: the account at input 0, the
 //! recovery policy at input 1 on the path, the masked Schnorr sigscheme
 //! at input 2, and the coin at input 3. Each library takes a kit of its own
-//! over the same apps. The recovery package is a dev-dependency of this
-//! one, and its library knows nothing of this package.
+//! over the same apps. The recovery crate is a dev-dependency of this
+//! one, and its library knows nothing of this crate.
 //!
 //! These tests sit in a file of their own because they depend on the
 //! recovery policy's script, whose spend path holds the input right
@@ -34,7 +34,7 @@ fn recovery_scripts() -> &'static recovery::Scripts {
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recovery package's one and this package's one.
+/// recovery crate's one and this crate's one.
 struct Kits {
     masked: Kit<'static>,
     rec: Kit<'static>,
