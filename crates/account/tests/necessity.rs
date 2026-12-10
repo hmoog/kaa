@@ -2,11 +2,11 @@
 //! tell.
 //!
 //! The scripts are written opcode by opcode in `src/scripts.rs`, and each
-//! rule is one segment of them. Every case takes one segment out
+//! rule is one block of them. Every case takes one block out
 //! ([`Framework::weakened`]), then builds the transactions that rule stops
 //! against both. The real scripts must refuse them, and the weakened copy
-//! must accept every input of them. The two differ in that one segment, so
-//! that segment is what refuses.
+//! must accept every input of them. The two differ in that one block, so
+//! that block is what refuses.
 //!
 //! Every controller here is an open controller, a test fixture that checks
 //! nothing. Nobody signs for an account below: whoever writes a transaction
@@ -496,9 +496,9 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
 }
 
 #[test]
-fn every_rule_is_a_segment_of_its_own() {
+fn every_rule_is_a_block_of_its_own() {
     // Each rule taken out leaves another script: no rule is empty, and no
-    // two are the same segment.
+    // two are the same block.
     use AccountRule::*;
     let account = [ControllerRightAfter, ZeroCloses, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorScript];
     let address = [AddressRule::AccountIsSpent];

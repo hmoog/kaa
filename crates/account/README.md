@@ -93,8 +93,9 @@ Writing by hand gives up the compiler's checks, among them its rule
 that an entry which emits a successor authorizes exactly one output.
 What stands in for them:
 
-- each rule is one segment of the script, and a test takes exactly that
-  segment out and shows what then gets through
+- each rule is one block of the script, with a comment that says what
+  it checks and what it does to the stack, and a test takes exactly that
+  block out and shows what then gets through
   ([docs/security.md](docs/security.md#each-rule-is-necessary));
 - [`tests/scripts.rs`](tests/scripts.rs) lists both scripts opcode by
   opcode, so a change to either shows up as a change to the listing;
@@ -285,7 +286,7 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/scripts.rs`](src/scripts.rs) | The account script and the address script, opcode by opcode, each rule a segment of its own. |
+| [`src/scripts.rs`](src/scripts.rs) | The account script and the address script, opcode by opcode, in blocks with a map of each script at the top, each rule a block of its own. |
 | [`src/framework.rs`](src/framework.rs) | `Framework`, `Kit`, `Account`, `AccountState`, `Coin`, `Output`, `Policy`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
 | [`src/spend.rs`](src/spend.rs) | The `Spend` builder, `SigScheme`, `Signer`, `Beside`, and the engine's signing hash and fee of a transaction. |

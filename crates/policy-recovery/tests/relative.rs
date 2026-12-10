@@ -99,10 +99,10 @@ fn copies() -> &'static Copies {
         // The account that asks for its controller anywhere among the
         // inputs, and may come to name zero.
         let framework = Framework {
-            account: scripts::account_edited(|rule, segment| match rule {
+            account: scripts::account_edited(|rule, block| match rule {
                 AccountRule::ControllerRightAfter => vec![OpCovInputCount, OpVerify],
                 AccountRule::ZeroCloses => vec![Op1, OpIf],
-                _ => segment,
+                _ => block,
             }),
             address: scripts::address(),
         };

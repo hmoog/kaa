@@ -81,7 +81,7 @@ the account ID that anybody can spend releases every coin at the address.
 | Without the rule on the successor's value, the account's reserve is drained or changed. | `the_account_keeps_its_value` |
 | Without the rule on the successor's script, the one output under the account ID is a script anybody spends, and the coins at the address go with it. | `the_account_comes_back_as_an_account` |
 | Without the rule that a closed account authorizes no output, a close leaves an output under the account ID that anybody spends. | `a_closed_account_does_not_come_back` |
-| Each rule is a segment of its own. | `every_rule_is_a_segment_of_its_own` |
+| Each rule is a block of its own. | `every_rule_is_a_block_of_its_own` |
 | A token's safety rests on one rule of the address and one of the account: a copy without either accepts the theft whole. | `a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account` |
 
 ### What the library refuses
