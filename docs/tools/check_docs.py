@@ -102,7 +102,7 @@ for rel in files:
                 continue
             (cited if token in tests else others).setdefault(token, []).append(f"{rel}:{number}")
 
-print(f"{len(files)} Markdown files, {links} relative links, {test_count} tests under {len(tests)} distinct names in the packages")
+print(f"{len(files)} Markdown files, {links} relative links, {test_count} tests under {len(tests)} distinct names in the crates")
 print(f"broken links: {len(bad_links)}")
 for item in bad_links:
     print("  " + item)

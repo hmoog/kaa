@@ -1,6 +1,6 @@
 # docs/tools: what writes the figures and checks the documents
 
-Scripts that are no part of any package. They need Python 3 and no
+Scripts that belong to no crate. They need Python 3 and no
 library beyond its own. The document checker also calls git.
 
 ## Figures
@@ -17,17 +17,19 @@ Every figure under a `docs/images/` folder is written by a generator in
 | `figures/make_masked_schnorr.py` | [`crates/sigscheme-schnorr-masked/docs/images/`](../../crates/sigscheme-schnorr-masked/docs/images) |
 
 `figures/svg.py` is their helper. A generator takes the folder to write
-into and writes every figure of its package:
+into and writes every figure of its crate:
 
 ```sh
 python3 docs/tools/figures/make_ots.py /tmp/figures
 ```
 
-The numbers in a figure are written in its generator. They are the ones
-the benchmark and the tests print, and no generator reads them from a
-run. To change a figure, change the generator, write into a scratch
-folder, and copy the figures that changed into the package. The other
-figures come out byte for byte as they are committed.
+The numbers in a figure are written in its generator, and no generator
+reads them from a run. A measured number is one the benchmark or the
+tests print. Amounts in an example transaction are illustrative.
+
+To change a figure, change the generator, write into a scratch folder,
+and copy the figures that changed into the crate. The other figures
+come out byte for byte as they are committed.
 
 ## Documents
 
