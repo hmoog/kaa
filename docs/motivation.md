@@ -1,43 +1,40 @@
 # Motivation
 
-## An address is a key
+## The problem
 
-A Kaspa address names a lock: a public key, or the hash of a script. To
-use another key is to use another address. Senders have to learn it,
-and funds at the old address have to be moved.
+A Kaspa address names a lock: a public key, or the hash of a script. A
+new key means a new address: every sender has to learn it, and the
+funds at the old address have to be moved. That is rare while a key can
+sign forever. With stateful signature schemes it becomes the normal
+case, and many candidates for a post-quantum transition are stateful: a
+hash-based one-time key signs once, a few-time key a bounded number of
+times, and their state advances with every spend.
 
-That is rare while a key can sign forever. It becomes the normal case
-with stateful signature schemes, and many candidates for a post-quantum
-transition are stateful: a hash-based one-time key signs once, a
-few-time key a bounded number of times, and some state has to advance
-with every spend. If the address is the key, every payment ends at a new
-address.
-
-So an account needs an identity on chain that does not depend on its
-key. kaa provides one, and keeps the signature scheme out of it: the
-account is the identity, and what authorizes a spend is a separate,
-replaceable module.
+An account therefore needs an identity on chain that does not depend on
+its key, and the signature scheme should be a replaceable module of the
+account rather than the account itself.
 
 ## Requirements
 
 **Transactions work as they do today.** A payment is one transaction,
-and the owner signs exactly that transaction. Signing an intent instead,
-which others complete later, makes transactions malleable, and it does
-not remove the need to sign again: if an input a transaction names is
-reorganized away, a new signature is needed either way. kaa signs exact
-transactions and leaves the rare case where a signature can no longer
-be used to a recovery rule.
+and the owner signs exactly that transaction, so nobody can change it
+afterwards. If a signed transaction can never confirm, for example
+because one of its inputs was reorganized away, its signature is
+wasted; for a one-time key that means the key is used up. Signing an
+intent that others complete later would not avoid a new signature in
+that case, and it would make transactions malleable. kaa signs exact
+transactions, and a [recovery policy](../crates/policy-recovery/README.md)
+covers the rare key chain that cannot go on.
 
 **Receiving works as it does today.** A payer sends an ordinary payment
 to an ordinary address. A payment does not spend or update any output
 of the account, so payers never contend with each other or with the
 owner, and nothing has to be swept in later.
 
-**Accounts compose.** Several accounts can act in one transaction.
-Outputs can stand in any order, so a future controller can create
-outputs of its own, such as an output others co-sign. No script loops
-over inputs or outputs, so nothing limits their number but the
-transaction's mass.
+**Accounts compose.** Several accounts can act in one transaction, and
+outputs can stand in any order, so a controller can create outputs of
+its own beside the account's. No script loops over inputs or outputs,
+so nothing limits their number but the transaction's mass.
 
 **Signature schemes and spending rules are modules.** Anyone can deploy
 a new one without changing the account, and an account can move from
@@ -57,8 +54,12 @@ interface.
   65. What the controller adds depends on its scheme.
 - **The controller is trusted completely.** The account checks no
   signature. It is exactly as sound as the controller it names.
-- **An account's opening is checked off chain.** Whoever relies on an
-  account ID verifies the transaction that opened it.
+- **An account's opening is checked off chain.** No script runs when an
+  output is created, so nothing on chain shows that an account ID
+  belongs to a well-formed account. The owner's wallet verifies the
+  opening before it hands out the address, and so does anyone who takes
+  an account ID from somebody else
+  ([opening an account](../crates/account/README.md#opening-an-account)).
 
 ## Out of scope
 

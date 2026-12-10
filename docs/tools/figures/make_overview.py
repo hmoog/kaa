@@ -211,11 +211,11 @@ figs.append(f)
 f = Fig("recovery", 960, 380, "The two paths of the recovery policy",
         "Left, the spend path: the recovery policy P is spent beside its spend controller S and comes back as it was, and so "
         "does the account right before it. Right, the recovery path: P is spent beside its recovery controller R and comes back "
-        "holding two new names.")
+        "holding two new names. Each controller approves the whole transaction it is in.")
 for px, title, beside, beside_lines, after_lines, foot in [
     (30, "Spend path", "Spend controller S", ["approves the transaction"], ["spend: S", "recovery: R"],
      "P and the account before it come back as they were."),
-    (495, "Recovery path", "Recovery controller R", ["approves the new names"], ["spend: S2", "recovery: R2"],
+    (495, "Recovery path", "Recovery controller R", ["approves the transaction,", "the new names included"], ["spend: S2", "recovery: R2"],
      "P comes back holding the two names R approved."),
 ]:
     f.rect(px, 22, 435, 330, "frame", rx=10)

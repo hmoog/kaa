@@ -31,6 +31,15 @@ requirements and the trade-offs.
 
 ## How it works
 
+kaa builds on Kaspa's covenant rules
+([KIP-20](https://github.com/kaspanet/kips/blob/master/kip-0020.md)). An
+output can carry a **covenant ID**, which consensus derives when the
+covenant starts. When such an output is spent, the output that continues
+it is bound to that input and carries the same ID: it is the input's
+**successor**. A script can read the covenant ID of every input of its
+transaction. The account, its controller and every policy below are
+covenants of this kind, and each comes back as exactly one successor.
+
 ### An account owns assets
 
 An account is a small output on chain. Its covenant ID is the **account
@@ -56,8 +65,8 @@ and nothing has to be collected later. Details:
 The account holds no key and checks no signature. It holds a single
 value: the covenant ID of its **controller**, another output. The
 account is spent only with its controller at the input right after it,
-and it comes back with the same script and value. The one thing that may
-change is the controller it names.
+and it comes back as it was, except that it may come to name another
+controller.
 
 ![An asset requires the account, and the account requires its controller](docs/images/controller.svg)
 
@@ -76,9 +85,8 @@ sound as the controller it names.**
 
 ![A payment, and which script checks what](docs/images/transaction.svg)
 
-Outputs can stand in any order. Kaspa binds every continuing output to
-the input it continues, and each script finds its successor by that
-binding. Details:
+Outputs can stand in any order: each script finds its successor by its
+binding, not by its place. Details:
 [what a controller owes the framework](crates/account/docs/controllers.md#what-a-controller-owes).
 
 ### Two kinds of controller
@@ -86,7 +94,8 @@ binding. Details:
 - A **sigscheme** checks a signature. It names no other controller and
   decides by itself.
 - A **policy** names other controllers and checks no signature. It is
-  spent only beside a controller it names and adds a rule of its own.
+  spent only in a transaction that also spends a controller it names,
+  and adds a rule of its own.
 
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
 
@@ -98,7 +107,7 @@ This repository has three example sigschemes and two example policies:
 | [Schnorr](crates/sigscheme-schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
 | [Masked Schnorr](crates/sigscheme-schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
 | [Recovery](crates/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
-| [Closed](crates/policy-closed/README.md) | policy | Names nothing and refuses everything: closes a slot or an account for good. |
+| [Closed](crates/policy-closed/README.md) | policy | Names nothing and refuses everything: ends a chain of recovery, or closes an account for good. |
 
 Anyone can write and deploy another one. The account and the address do
 not change for it.
@@ -110,6 +119,11 @@ nest. An account names the controller at the top of a tree, and each
 policy names the controllers below it. Every branch ends in a sigscheme,
 or in a policy that names nothing. A transaction spends the outputs
 along one path through the tree.
+
+The tree below is built from recovery policies, the example of the next
+section. Each names a spend controller for payments and a recovery
+controller, which can replace the spend controller in a transaction
+called a **repair**.
 
 ![A tree of controllers: an account, two recovery policies, two sigschemes and the closed policy](docs/images/composition.svg)
 
@@ -127,10 +141,12 @@ and has one path for each:
 
 - On its **spend path** it is spent beside the spend controller. It
   comes back as it was, and so does the account right before it. Whoever
-  holds the spend key cannot change either.
-- On its **recovery path** it is spent beside the recovery controller
-  and comes back holding two new names. The account need not be in the
-  transaction.
+  holds the spend key pays, but cannot change either.
+- On its **recovery path**, in a repair, it is spent beside the recovery
+  controller and comes back naming a new spend controller and a new
+  recovery controller. The recovery path checks nothing else: whoever
+  holds the recovery controller holds the account. The account need not
+  be in the transaction.
 
 ![The spend path and the recovery path of the recovery policy](docs/images/recovery.svg)
 
@@ -141,8 +157,9 @@ policy ends a chain.
 
 Payments never carry the recovery side. A recovery mechanism can
 therefore be as large as it needs to be without making everyday spends
-more expensive. With the one-time-signature sigscheme, a payment behind
-the recovery policy is 9,929 bytes, against 9,544 when the account names
+more expensive. With the one-time-signature sigscheme, whose signature
+makes up most of a payment, a payment behind the recovery policy is
+9,929 bytes, against 9,544 when the account names
 the sigscheme directly. The difference of 385 bytes is the recovery
 policy itself, whatever its recovery controller is. Details:
 [kaa-policy-recovery](crates/policy-recovery/README.md).
@@ -175,8 +192,9 @@ transaction.
 ## Goals
 
 - **Ordinary transactions.** A payment is one transaction, signed over
-  exactly what it does. No intents, no malleability, no inbox to sweep.
-- **Parallel receives.** Paying an account never touches the account.
+  exactly what it does. Nobody completes or changes it afterwards.
+- **Parallel receives.** Paying an account never touches the account,
+  so payments never contend and nothing has to be swept in later.
 - **Composable transactions.** Several accounts in one transaction,
   outputs in any order, and no limit on inputs or outputs from script
   loops.
@@ -185,9 +203,10 @@ transaction.
 - **Wallet neutrality.** Senders need nothing new. Owners drive every
   sigscheme and policy through one library interface.
 
-The price: an account spends one transaction at a time, and the account
-and its controller are inputs of every spend.
-[Motivation](docs/motivation.md) explains both.
+The price: an account spends one transaction at a time, the account and
+its controller are inputs of every spend, and an account's opening is
+verified off chain, because no script runs when an output is created.
+[Motivation](docs/motivation.md) explains each.
 
 ## This repository
 
