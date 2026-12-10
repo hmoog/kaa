@@ -251,7 +251,7 @@ fn main() -> Result<()> {
     let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
 
     step(3, "Open three levels of recovery");
-    let state = ClosedState { tag: [0x33; 32] };
+    let state = ClosedState {};
     let opening =
         Closed::genesis(&kits.rec, &funding(0x31, PLACEHOLDER_SOMPI + FEE), ordinary_unlock(), &state, PLACEHOLDER_SOMPI, &[])?;
     let placeholder = Closed::verify_genesis(&opening, &kits.rec, &state)?;

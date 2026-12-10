@@ -54,12 +54,12 @@ fn a_controller_is_opened_as_one_output_that_holds_the_two_names() {
 
     let swapped = RecoverableState { spend: recoverer.id, recovery: spender.id };
     assert!(Recoverable::verify_genesis(&opening, &kit, &swapped).is_err());
-    assert!(Closed::verify_genesis(&opening, &kit, &ClosedState { tag: [0x31; 32] }).is_err());
+    assert!(Closed::verify_genesis(&opening, &kit, &ClosedState {}).is_err());
     // Nor is the output live under names it does not hold.
     let misread = Recoverable { state: swapped, ..controller.clone() };
     assert!(misread.check(&kit).is_err());
 
-    let state = ClosedState { tag: [0x71; 32] };
+    let state = ClosedState {};
     let closed = Closed::genesis(&kit, &funding(0x71, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     Closed::verify_genesis(&closed, &kit, &state).unwrap();
     assert!(Recoverable::verify_genesis(&closed, &kit, &names).is_err());

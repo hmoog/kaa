@@ -93,14 +93,14 @@ assembles each of the four transactions.
 | Transaction | Inputs | Outputs | Bytes | Script units of each input, in order |
 | --- | ---: | ---: | ---: | --- |
 | A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,544 | `[1545, 376462, 192]` |
-| The same payment behind a recovery policy | 4 | 5 | 9,929 | `[1545, 718, 376483, 192]` |
-| The second level repairs the first | 5 | 5 | 10,328 | `[632, 1557, 2006, 376670, 192]` |
-| The third level repairs both above it | 6 | 6 | 10,779 | `[632, 1557, 2006, 2006, 376553, 192]` |
+| The same payment behind a recovery policy | 4 | 5 | 9,929 | `[1545, 718, 376412, 192]` |
+| The second level repairs the first | 5 | 5 | 10,328 | `[632, 1557, 2006, 376488, 192]` |
+| The third level repairs both above it | 6 | 6 | 10,779 | `[632, 1557, 2006, 2006, 376452, 192]` |
 
 One level adds 385 bytes to a payment, as with the fixture. In the two
 repairs the level that agrees stands at input 0 and the account at
 input 1. The test also prints the three script sizes: 237 bytes for the
-recovery policy, 109 for the closed policy and 6,533 for the
+recovery policy, 30 for the closed policy and 6,533 for the
 one-time-signature sigscheme. The units of the controller that signs
 change with the signature. `cargo run --example chain` prints the same byte counts with
 other units, and with the fee and the relay fee floor of each

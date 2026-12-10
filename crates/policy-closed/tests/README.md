@@ -1,6 +1,6 @@
 # Tests
 
-5 tests in two files. Every transaction in them runs in Rusty Kaspa's
+6 tests in two files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. That is local execution, not
 acceptance by a node. Every key and coin is a public test value.
 
@@ -12,8 +12,8 @@ KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/genera
 
 | File | Tests | What it shows |
 | --- | ---: | --- |
-| [`refusals.rs`](refusals.rs) | 2 | A closed policy is opened as one output, and the opening of another script is no opening of one. Its script refuses the only witness it has, with its successor in place and without. An account that names a closed policy is refused beside it, for a payment of its coin and for a move to another controller, and without it the account refuses. |
-| [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript is current. The app holds one actor with one entry, which takes no argument, and the source names no other output. The script has the recorded size. |
+| [`refusals.rs`](refusals.rs) | 3 | A closed policy is opened as one output, and the opening of another script is no opening of one. Two closed policies are one script under two covenant IDs. Its script refuses the only witness it has, with its successor in place and without. An account that names a closed policy is refused beside it, for a payment of its coin and for a move to another controller, and without it the account refuses. A closed policy is stored and read back as it was, and a stored state with a field is refused. |
+| [`generated.rs`](generated.rs) | 3 | The checked-in Silverscript is current. The app holds one actor with one entry, which takes no argument and refuses with `require(false)`, the state holds no field, and the source names no other output. The script has the recorded size. |
 
 `generated.rs` runs no transaction. It compares files, sizes and
 sources.

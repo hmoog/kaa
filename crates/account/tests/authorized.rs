@@ -317,8 +317,11 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     // only one `OpAuthOutputIdx` gives, is `next`. Every rule about the
     // successor reads it there: its value, and its script, either the
     // input's own (`become next <- self`) or the script with the new state
-    // (`validateOutputState`). For `emits none` the input authorizes no
-    // output. Upstream: `current_output_prelude` in
+    // (`validateOutputState`). The closed policy alone has no rule about
+    // the value: it leaves it free (`unrestricted(next.value)`, which
+    // writes nothing) and refuses every witness with `require(false)`. For
+    // `emits none` the input authorizes no output. Upstream:
+    // `current_output_prelude` in
     // upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
     let names: Vec<&str> = scripts.iter().map(|(path, _)| path.rsplit("crates/").next().unwrap()).collect();
@@ -344,12 +347,10 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
                 successors += 1;
                 assert_eq!(body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 1);", "{at}");
                 assert_eq!(body[1], "int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);", "{at}");
-                assert!(
-                    body.contains(
-                        &"require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);".to_string()
-                    ),
-                    "{at}"
-                );
+                let value = "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);".to_string();
+                let closed = path.ends_with("policy-closed/contracts/generated/Policy.sil");
+                assert_eq!(body.contains(&value), !closed, "{at}");
+                assert_eq!(body.contains(&"require(false);".to_string()), closed, "{at}");
                 let same = "require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);";
                 let updated = body.iter().filter(|line| line.starts_with("validateOutputState(gen__next_output_idx, ")).count();
                 assert_eq!(body.iter().filter(|line| *line == same).count() + updated, 1, "{at}");

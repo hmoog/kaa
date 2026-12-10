@@ -1,13 +1,10 @@
 pragma silverscript ^0.1.0;
 
-contract Policy(byte[32] init_tag) {
-    byte[32] tag = init_tag;
-
+contract Policy() {
     entry never() {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
-        require(tag == byte[32](tag ^ byte[32](0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)));
-        require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
+        require(false);
         require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);
     }
 }

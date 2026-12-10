@@ -11,8 +11,8 @@ use std::{fs, path::Path};
 use common::*;
 use kaa_policy_closed::{CLOSED, SOURCES, Scripts};
 
-/// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 109;
+/// The compiled script in bytes. It holds no state.
+const SCRIPT_BYTES: usize = 30;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -58,7 +58,8 @@ fn checked_in_silverscript_is_current() {
 fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a
     // closed policy. One entry, which takes no argument: its witness can
-    // carry nothing.
+    // carry nothing. The entry refuses with `require(false)`, and the
+    // state holds no field.
     let contracts = &scripts().closed.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["Policy"]);
     let entries = &contracts["Policy"].entries;
@@ -70,7 +71,10 @@ fn the_app_holds_one_actor_with_one_entry() {
     // The same in the source.
     let source = read("policy.ag");
     assert_eq!(source.matches("\n    entry ").count(), 1);
-    assert_eq!(source.matches("\n    entry never() emits next: Policy {").count(), 1);
+    assert_eq!(source.matches("\n    entry never() emits next: Policy {\n        require(false);\n").count(), 1);
+    assert_eq!(source.matches("\nstate PolicyState {}\n").count(), 1);
+    // The generated contract takes no state either.
+    assert_eq!(read("generated/Policy.sil").matches("\ncontract Policy() {\n").count(), 1);
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(source.matches("\napp KaaPolicyClosed {\n    actor Policy;\n}").count(), 1);

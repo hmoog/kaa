@@ -47,7 +47,9 @@ package holds one script.
 
 The closed policy, which refuses every transaction and so closes a
 slot that names it, is the script of
-[kaa-policy-closed](../policy-closed/README.md), 109 bytes.
+[kaa-policy-closed](../policy-closed/README.md), 30 bytes. Those bytes
+never reach the chain: no transaction that spends a closed policy
+passes, so its script is never revealed.
 
 A test is named below with its file under [`tests/`](tests/README.md).
 `paths.rs`, `chain.rs`, `necessity.rs` and `generated.rs` put a fixture
@@ -525,9 +527,9 @@ bytes are the estimated serialized size. The fee is 0.05 KAS each time.
 | Transaction | Inputs | Outputs | Bytes | Relay fee floor (sompi) | Script units of each input, in order |
 | --- | ---: | ---: | ---: | ---: | --- |
 | A payment of one coin by an account that names the key chain directly | 3 | 4 | 9,544 | 1,908,800 | `[1545, 376436, 192]` |
-| The same payment behind one level | 4 | 5 | 9,929 | 1,985,800 | `[1545, 718, 376384, 192]` |
-| Level 2 repairs level 1 | 5 | 5 | 10,328 | 2,065,600 | `[632, 1557, 2006, 376648, 192]` |
-| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,779 | 2,155,800 | `[632, 1557, 2006, 2006, 376598, 192]` |
+| The same payment behind one level | 4 | 5 | 9,929 | 1,985,800 | `[1545, 718, 376696, 192]` |
+| Level 2 repairs level 1 | 5 | 5 | 10,328 | 2,065,600 | `[632, 1557, 2006, 376428, 192]` |
+| Level 3 repairs levels 1 and 2 | 6 | 6 | 10,779 | 2,155,800 | `[632, 1557, 2006, 2006, 376555, 192]` |
 
 One level adds 385 bytes to a payment: one input and one output, and a
 script that checks no signature. That is the number
@@ -537,8 +539,8 @@ input 0, where it reads no input before it, and 2006 on its recovery
 path. In the repairs the account stands at input 1 and runs 1557 units,
 against 1545 at input 0. Nearly everything else is the controller that
 signs. Its script is 6,533 bytes, and its script units differ from one
-signature to the next: the test prints 376483 for the payment behind
-one level, and the walkthrough 376384.
+signature to the next: the test prints 376412 for the payment behind
+one level, and the walkthrough 376696.
 
 The test asserts the four byte counts. The relay fee floors are those
 of the walkthrough, where the account and every controller hold 20 KAS.
@@ -554,7 +556,7 @@ value, and nothing is submitted anywhere.
 1. **Compile the framework, the recovery policy and a sigscheme
    that signs.** The account is 147 bytes and the address 59
    (kaa-account), the recovery policy 237 (this package), the closed
-   policy 109 (kaa-policy-closed), the one-time-signature sigscheme
+   policy 30 (kaa-policy-closed), the one-time-signature sigscheme
    6,533 (kaa-sigscheme-ots). None of the three libraries depends on
    another.
 2. **An account that names a key chain directly.** A payment of 10 KAS

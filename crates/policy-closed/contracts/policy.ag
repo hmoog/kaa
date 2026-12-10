@@ -8,18 +8,28 @@
 // also the end of a chain of recoveries: the last level names it. An
 // account that names it as its controller never moves again.
 //
+// The entry refuses with `require(false)`, which fails for every
+// witness. That is an argument from this source: a test can show
+// refused transactions, not that every transaction is refused. The two
+// lines after it are what Argent asks of an entry that emits a
+// successor: a word on the successor's value, here that it is left
+// free, which writes no rule, and the successor itself.
+//
+// The state is empty, so every closed policy is the same script, told
+// from another by its covenant ID alone. The script never reaches the
+// chain: an output of it holds a pay-to-script-hash script, and the
+// script itself would stand only in the witness of a spend, which never
+// passes. What a closed policy costs on chain is its output and the
+// value locked in it.
+//
 // What this output holds stays there for good.
 
-state PolicyState {
-    // Tells one closed policy from another. Nothing reads it.
-    byte[32] tag;
-}
+state PolicyState {}
 
 actor Policy owns PolicyState {
     entry never() emits next: Policy {
-        // Never true: a tag is not its own complement.
-        require(tag == byte[32](tag ^ byte[32](0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)));
-        require(next.value == self.value);
+        require(false);
+        unrestricted(next.value);
         become next <- self;
     }
 }

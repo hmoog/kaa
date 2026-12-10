@@ -45,7 +45,7 @@ whatever names it:
 
 | Script | Size | Holds | Rule |
 | --- | ---: | --- | --- |
-| [`policy.ag`](contracts/policy.ag) | 109 bytes | a tag that nothing reads | The **closed policy**. It refuses every transaction. |
+| [`policy.ag`](contracts/policy.ag) | 30 bytes | nothing | The **closed policy**. It refuses every transaction. |
 
 The script never reaches the chain. A closed policy's output holds a
 pay-to-script-hash script, and the script bytes would stand only in the
@@ -55,17 +55,33 @@ costs on chain is its output and the value locked in it.
 
 ## The script
 
-Source: [`contracts/policy.ag`](contracts/policy.ag), 109 bytes compiled
+Source: [`contracts/policy.ag`](contracts/policy.ag), 30 bytes compiled
 (`the_script_size_is_the_recorded_one` in
 [`tests/generated.rs`](tests/generated.rs)). The Silverscript the
 compiler makes of it is checked in as
 [`contracts/generated/Policy.sil`](contracts/generated/Policy.sil).
 
-The closed policy holds a 32-byte tag that tells one closed policy from
-another. Its one entry, `never()`, requires that the tag equals its own
-bitwise complement. No 32 bytes do. So no witness spends an output of
-this script. That is an argument from the source. A test can show
-refused transactions, not that every transaction is refused.
+```
+entry never() emits next: Policy {
+    require(false);
+    unrestricted(next.value);
+    become next <- self;
+}
+```
+
+The first line of its one entry, `never()`, is `require(false)`, which
+fails for every witness. So no witness spends an output of this script.
+That is an argument from the source. A test can show refused
+transactions, not that every transaction is refused. The two lines after
+it are what Argent asks of an entry that emits a successor: a word on
+the successor's value, here that it is left free, which writes no rule,
+and the successor itself.
+
+The closed policy holds no state. So every closed policy is the same
+script, and one is told from another by its covenant ID alone
+(`the_closed_policy_is_one_output_and_refuses_to_be_spent`). Its state
+is stored as an empty object
+(`a_closed_policy_is_stored_and_read_back_as_it_was`).
 
 `the_closed_policy_is_one_output_and_refuses_to_be_spent` in
 [`tests/refusals.rs`](tests/refusals.rs) shows two refusals. In the
@@ -113,14 +129,14 @@ What a closed policy holds stays in it for good. In the tests that is
 
 ## What the tests establish, and what they do not
 
-5 tests in two files. Every transaction in them runs in Rusty Kaspa's
+6 tests in two files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on.
 [`tests/README.md`](tests/README.md) describes the files and how a
 refusal is checked.
 
 | File | Tests | What it establishes |
 | --- | ---: | --- |
-| [`refusals.rs`](tests/refusals.rs) | 2 | The opening of a closed policy, its refusal of the only witness it has, and an account that names it, which never moves again. |
+| [`refusals.rs`](tests/refusals.rs) | 3 | The opening of a closed policy, its refusal of the only witness it has, an account that names it, which never moves again, and how a closed policy is stored. |
 | [`generated.rs`](tests/generated.rs) | 3 | The checked-in Silverscript is current, the app holds one actor with one entry, and the script has the recorded size. |
 
 What they do not establish:
@@ -148,7 +164,7 @@ it through this crate when they run.
 From this folder:
 
 ```sh
-cargo test                                           # everything, 5 tests
+cargo test                                           # everything, 6 tests
 cargo test --test generated -- --nocapture           # prints the script size
 KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/generated/
 ```

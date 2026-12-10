@@ -21,7 +21,7 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use argent_runtime::{Artifact, ArtifactValue, state};
+use argent_runtime::{Artifact, ArtifactValue};
 pub use kaa_account::{Account, AccountState, Coin, Controller, Kit, Output, Result, Word};
 use kaa_account::{Framework, kcc20::Token};
 use kaspa_consensus_core::Hash;
@@ -76,7 +76,7 @@ impl Scripts {
         framework.kit_holding(&apps, tokens)
     }
 
-    /// Compiled size of the script, with its state left blank.
+    /// Compiled size of the script. It holds no state.
     pub fn script_bytes(&self) -> Result<usize> {
         Ok(self.closed.sil_abi.contracts.get(CLOSED_CONTRACT).ok_or("missing Policy contract")?.compiled.bytecode.len())
     }
@@ -86,17 +86,16 @@ impl Scripts {
 // The closed policy
 // ---------------------------------------------------------------------------
 
-/// What a closed policy holds: a tag that nothing reads.
+/// What a closed policy holds: nothing. Every closed policy is the same
+/// script, and one is told from another by its covenant ID alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ClosedState {
-    pub tag: Word,
-}
+pub struct ClosedState {}
 
 impl ClosedState {
-    /// The state as the Argent runtime takes it.
+    /// The state as the Argent runtime takes it: no field.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
-        state! { tag: self.tag }
+        BTreeMap::new()
     }
 }
 

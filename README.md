@@ -84,7 +84,7 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 359 tests
+cargo test --workspace                                # 360 tests
 cargo run -p kaa-sigscheme-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-sigscheme-ots --bin bench           # the tables of crates/sigscheme-ots/docs/measurements.md
 cargo run -p kaa-policy-recovery --example chain   # three levels, two repairs
@@ -92,7 +92,7 @@ cargo run -p kaa-policy-recovery --example chain   # three levels, two repairs
 
 Inside a package folder, `cargo test` runs that package alone: 59 tests
 in `crates/account/`, 123 in `crates/sigscheme-ots/`, 81 in
-`crates/policy-recovery/`, 5 in `crates/policy-closed/`, 42 in
+`crates/policy-recovery/`, 6 in `crates/policy-closed/`, 42 in
 `crates/sigscheme-schnorr/` and 49 in
 `crates/sigscheme-schnorr-masked/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in

@@ -126,9 +126,10 @@ pub fn payer() -> (Extra, TransactionOutput) {
 // Openings
 // ---------------------------------------------------------------------------
 
-/// Fund a closed policy and return its opening and the policy, verified.
+/// Fund a closed policy from the pretended transaction `tag` and return
+/// its opening and the policy, verified.
 pub fn open_closed(kit: &Kit<'_>, tag: u8) -> (Transaction, Closed) {
-    let state = ClosedState { tag: [tag; 32] };
+    let state = ClosedState {};
     let opening = Closed::genesis(kit, &funding(tag, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     let closed = Closed::verify_genesis(&opening, kit, &state).unwrap();
     (opening, closed)

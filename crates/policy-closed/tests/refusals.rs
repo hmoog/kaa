@@ -22,17 +22,20 @@ use kaspa_consensus_core::Hash;
 fn the_closed_policy_is_one_output_and_refuses_to_be_spent() {
     // Shows: the closed policy's opening is checked like every other, and
     // its script refuses the only witness it has, with its successor in
-    // place and without.
+    // place and without. It holds no state, so two closed policies are
+    // one script under two covenant IDs.
     let kit = kit();
-    let state = ClosedState { tag: [0x71; 32] };
+    let state = ClosedState {};
     let opening = Closed::genesis(&kit, &funding(0x71, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     let closed = Closed::verify_genesis(&opening, &kit, &state).unwrap();
     closed.check(&kit).unwrap();
-    // Another tag is another script, and an opening of another script is
-    // no opening of a closed policy.
-    assert!(Closed::verify_genesis(&opening, &kit, &ClosedState { tag: [0x72; 32] }).is_err());
+    // An opening of another script is no opening of a closed policy.
     let (account_opening, _) = open_account_naming(&kit, 0x41, closed.id);
     assert!(Closed::verify_genesis(&account_opening, &kit, &state).is_err());
+    // Another closed policy is the same script under another covenant ID.
+    let (_, other) = open_closed(&kit, 0x72);
+    assert_eq!(other.coin.utxo.script_public_key, closed.coin.utxo.script_public_key);
+    assert_ne!(other.id, closed.id);
 
     // It comes back as it was, and a coin of whoever builds this pays the
     // fee. Every rule the compiler writes for a successor is met. The
@@ -75,4 +78,19 @@ fn an_account_that_names_the_closed_policy_never_moves_again() {
         (Extra::address(&kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ]);
     assert_refused_by(&tx, &entries, &[0]);
+}
+
+#[test]
+fn a_closed_policy_is_stored_and_read_back_as_it_was() {
+    // Shows: the empty state goes through serde like any other. A closed
+    // policy is stored and read back as it was, its state is stored as an
+    // empty object, and a state with a field, such as the tag an earlier
+    // version of the closed policy held, is refused.
+    let (_, closed) = open_closed(&kit(), 0x71);
+    let stored = serde_json::to_string(&closed).unwrap();
+    assert_eq!(serde_json::from_str::<Closed>(&stored).unwrap(), closed);
+    assert_eq!(serde_json::to_string(&closed.state).unwrap(), "{}");
+    assert_eq!(serde_json::from_str::<ClosedState>("{}").unwrap(), ClosedState {});
+    let tagged = format!("{{\"tag\":{:?}}}", [0x71u8; 32]);
+    assert!(serde_json::from_str::<ClosedState>(&tagged).is_err());
 }

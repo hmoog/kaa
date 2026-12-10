@@ -932,9 +932,9 @@ not asserted.
 | Transaction | With the fixture | With a key chain | Script units of each input with a key chain, in order |
 | --- | --- | --- | --- |
 | A payment of one coin by an account that names its controller directly | 3 inputs, 3 outputs, 810 bytes | 3 inputs, 4 outputs, 9,544 bytes | `[1545, 376462, 192]` |
-| The same payment behind one recovery policy | 4 inputs, 4 outputs, 1195 bytes | 4 inputs, 5 outputs, 9,929 bytes | `[1545, 718, 376483, 192]` |
-| The second level repairs the first, beside the account | 5 inputs, 5 outputs, 1647 bytes | 5 inputs, 5 outputs, 10,328 bytes | `[632, 1557, 2006, 376670, 192]` |
-| The third level repairs the second and the first, beside the account | 6 inputs, 6 outputs, 2098 bytes | 6 inputs, 6 outputs, 10,779 bytes | `[632, 1557, 2006, 2006, 376553, 192]` |
+| The same payment behind one recovery policy | 4 inputs, 4 outputs, 1195 bytes | 4 inputs, 5 outputs, 9,929 bytes | `[1545, 718, 376412, 192]` |
+| The second level repairs the first, beside the account | 5 inputs, 5 outputs, 1647 bytes | 5 inputs, 5 outputs, 10,328 bytes | `[632, 1557, 2006, 376488, 192]` |
+| The third level repairs the second and the first, beside the account | 6 inputs, 6 outputs, 2098 bytes | 6 inputs, 6 outputs, 10,779 bytes | `[632, 1557, 2006, 2006, 376452, 192]` |
 
 The payments with a key chain have a payee and change. The fixture's
 pay the whole coin out and have one output fewer.
@@ -946,7 +946,7 @@ at input 0, and 2006 on its recovery path. In the repairs the signing
 library puts the account at input 1, where it runs 1557 units, against
 1545 at input 0. Nearly all the rest of a transaction is the
 controller that signs: its script is 6,533 bytes, and it runs between
-376462 and 376670 units in these four transactions. That number changes
+376412 and 376488 units in these four transactions. That number changes
 with the signature. The walkthrough prints other units for the same
 layouts, and the same byte counts.
 

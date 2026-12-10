@@ -259,9 +259,10 @@ pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableStat
     (opening, Recoverable::new(id, coin, state))
 }
 
-/// Fund a closed policy and return it verified.
+/// Fund a closed policy from the pretended transaction `tag` and return
+/// it verified.
 pub fn open_placeholder(kit: &Kit<'_>, tag: u8) -> Closed {
-    let state = ClosedState { tag: [tag; 32] };
+    let state = ClosedState {};
     let tx = Closed::genesis(kit, &funding(tag, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
     Closed::verify_genesis(&tx, kit, &state).unwrap()
 }
