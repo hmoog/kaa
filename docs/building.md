@@ -1,0 +1,42 @@
+# Building
+
+```sh
+git clone --recurse-submodules https://github.com/hmoog/kaa
+cd kaa
+cargo test --workspace
+```
+
+In a clone made without submodules, `git submodule update --init`
+fetches them. Inside a crate's folder, `cargo test` runs that crate
+alone.
+
+Walkthroughs:
+
+```sh
+cargo run -p kaa-sigscheme-ots --bin demo            # open, receive, pay KAS and tokens, change controller
+cargo run -p kaa-sigscheme-ots --bin bench           # transaction sizes and mass
+cargo run -p kaa-policy-recovery --example chain     # three levels of recovery, two repairs
+```
+
+Every key and coin in the tests and walkthroughs is a public test value.
+Nothing is submitted to a network.
+
+`cargo fmt` formats the workspace. Do not run it with `--all`: that also
+rewrites the path dependencies under `upstream/`.
+
+## Pinned versions
+
+| Dependency | Version |
+| --- | --- |
+| Argent, compiler and runtime | submodule `upstream/argent`, commit `427df7f` of `github.com/argent-lang/argent` |
+| KCC-20 reference token, tests and walkthroughs only | submodule `upstream/kcc20-reference`, commit `27f8403` of `github.com/argent-lang/kcc20-reference` |
+| `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-txscript-errors` | `=2.1.0` |
+| `kaspa-txscript` | `=2.2.0` |
+| `silverscript-abi` | `=1.0.2` |
+| `blake3` | `1.8.5` |
+| `secp256k1` | `0.29` |
+| Rust | 1.94.0 or later, edition 2024 |
+
+Versions are set once in the [workspace manifest](../Cargo.toml), and
+`Cargo.lock` is checked in. A test in each crate fails if a checked-in
+generated script is not what the pinned compiler produces.

@@ -748,7 +748,7 @@ files that sign take longer, and `pairing.rs` the longest: it runs
 every order of the inputs of four transactions. Every key and coin in the tests and in the
 example is a public test value, and nothing is submitted anywhere.
 
-The [root README](../../README.md#pinned-versions) has the pinned
+The [root README](../../docs/building.md#pinned-versions) has the pinned
 versions for the whole workspace. The generated Silverscript of the
 script is checked in under [`contracts/generated/`](contracts/README.md),
 and a test fails if it is not what the pinned compiler produces.

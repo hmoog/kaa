@@ -410,7 +410,7 @@ matter first:
 
 ## Pinned versions
 
-The [root README](../../README.md#pinned-versions) has the table for
+The [root README](../../docs/building.md#pinned-versions) has the table for
 the whole workspace. This package adds no pin of its own: the signature
 is a copy in this package, not a dependency.
 
