@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# No license field: src/ots.rs, contracts/ots.ag and the verifier that
+# contracts/sigscheme.ag writes out are copies of kaspa-ots-chain, which
+# carries no license. The rest of the crate is under the workspace's 0BSD.
 description = "Experimental one-time-signature sigscheme for kaa-account: it signs the whole transaction"
 
 # Versions and paths are the workspace's: see the manifest at the root.

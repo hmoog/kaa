@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Experimental sigscheme for kaa-account: it holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
 
 # Versions and paths are the workspace's: see the manifest at the root.

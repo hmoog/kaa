@@ -298,6 +298,21 @@ Every library depends on `kaa-account` alone. The scripts are written in
 [Argent](https://github.com/argent-lang/argent), which compiles them to
 Silverscript, checked in beside each script. The libraries are in Rust.
 
+## License
+
+kaa's own code and documents are under the [0BSD license](LICENSE):
+anyone may use, copy, modify and distribute them for any purpose, with
+no conditions. Two parts are excepted:
+
+- `upstream/` holds other projects as submodules, under their own
+  licenses.
+- The one-time signature and its verifier, `crates/sigscheme-ots/src/ots.rs`,
+  `crates/sigscheme-ots/contracts/ots.ag` and the verifier that
+  `contracts/sigscheme.ag` and its generated script write out, are
+  copies of [kaspa-ots-chain](https://github.com/michaelsutton/kaspa-ots-chain),
+  which carries no license. They are not covered until its author
+  licenses them.
+
 ## Build
 
 ```sh

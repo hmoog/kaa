@@ -2,12 +2,12 @@
 //!
 //! This is a copy of the signature of kaspa-ots-chain
 //! (`github.com/michaelsutton/kaspa-ots-chain`), its `src/ots.rs` at commit
-//! `1ceab42`. That project's `docs/cryptography.md` describes the
-//! structure: BLAKE3 with 32-byte outputs, 64 chains that end after 15
-//! steps, a digit sum of 480, a 32-byte salt, a proof of 2,048 bytes, the
-//! keyed derivation of the chain starts, the nonce and the salt, the
-//! commitment to the chain ends, and the link that chains guards. All of
-//! that is kept here.
+//! `1ceab42`. That project carries no license, so this file is not under
+//! kaa's. Its `docs/cryptography.md` describes the structure: BLAKE3 with
+//! 32-byte outputs, 64 chains that end after 15 steps, a digit sum of 480,
+//! a 32-byte salt, a proof of 2,048 bytes, the keyed derivation of the
+//! chain starts, the nonce and the salt, the commitment to the chain ends,
+//! and the link that chains guards. All of that is kept here.
 //!
 //! What differs:
 //!

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Experimental policy for kaa-account: it names a spend controller and a recovery controller and is spent only beside one of them"
 
 # Versions and paths are the workspace's: see the manifest at the root.

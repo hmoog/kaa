@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Experimental account abstraction framework for Kaspa covenants: an account that names its controller"
 
 # Versions and paths are the workspace's: see the manifest at the root.

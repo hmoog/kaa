@@ -16,6 +16,9 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94.0"
 publish = false
+# kaa-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
+# which carries no license (see the README).
+license = "0BSD"
 
 [workspace.dependencies]
 kaa-account = { path = "crates/account" }
