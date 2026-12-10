@@ -158,8 +158,9 @@ and has one path for each:
 
 A lost spend key is replaced through the recovery path, and the account
 and its assets stay where they are. The recovery controller can itself
-be a recovery policy, which gives chains of recovery, and the closed
-policy ends a chain.
+be a recovery policy, which gives chains of recovery: the spend
+controller of every lower level then holds the account as well. The
+closed policy ends a chain.
 
 Payments never carry the recovery side. A recovery mechanism can
 therefore be as large as it needs to be without making everyday spends
@@ -179,9 +180,10 @@ The sigscheme keeps its covenant ID, so the account sees no change.
 ![Rotating a key](docs/images/rotation.svg)
 
 An account can also come to name another controller, for example a new
-sigscheme or a policy. The current controller approves that like any
-other part of a transaction. The account ID, the address and every
-asset stay.
+sigscheme or a policy. The new controller is opened first, and the
+wallet verifies its opening, because the account trusts whatever it
+names. The current controller approves the change like any other part
+of a transaction. The account ID, the address and every asset stay.
 
 ![Changing the controller](docs/images/move.svg)
 
