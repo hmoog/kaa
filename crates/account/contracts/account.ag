@@ -20,11 +20,11 @@
 //
 // A spend may write another controller's ID into the account. The account
 // does not decide whether it may: the controller right after it does, and
-// it must authenticate the account's successor. The successor may stand at
-// any output. It is the one output bound to the account's input under the
-// account's ID, which the compiler's rules for `emits next` make the only
-// output this input authorizes, so a script finds it with
-// OpAuthOutputIdx(input, 0).
+// it, or for a policy what it names, must authenticate the account's
+// successor. The successor may stand at any output. It is the one output
+// bound to the account's input under the account's ID, which the
+// compiler's rules for `emits next` make the only output this input
+// authorizes, so a script finds it with OpAuthOutputIdx(input, 0).
 //
 // What an ID leads to cannot be checked here. Whoever writes one into an
 // account vouches for it. An account whose opening was checked is exactly

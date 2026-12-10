@@ -24,7 +24,7 @@ and `OpAuthOutputIdx` indexes. The account's rules:
 
 | Rule | What it is for |
 | --- | --- |
-| The input right after the account carries the covenant ID it names. | The whole authorization: the account follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
+| The input right after the account carries the covenant ID it names. | The account's only check: it follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
 | The account comes back as exactly one output, bound to its input under the account ID, holding the account script with the controller its witness gives. | The lineage stays one output, so "an input with the account ID" always means the account. The compiler writes this rule for every entry that emits a successor. |
 | That successor keeps the account's value. | Nobody drains the account's reserve or pads it. |
 | The account never comes to name zero. | Zero is the covenant ID every ordinary coin reads as, and an ordinary coin can stand right after the account. An account naming zero would follow any coin. |
@@ -32,8 +32,8 @@ and `OpAuthOutputIdx` indexes. The account's rules:
 
 The account checks no signature and reads no other input or output. It
 does not decide whether the controller it names may change: the
-controller right after it decides, and authenticates the account's
-successor. The successor may stand at any output. A script finds it as
+controller right after it decides, and the successor is authenticated
+by that controller or, if it is a policy, by what it names. The successor may stand at any output. A script finds it as
 the first output the account's input authorizes,
 `OpAuthOutputIdx(input, 0)`, and the library with `Coin::continued`.
 
@@ -50,10 +50,10 @@ no covenant binding, the only kind the library counts as a coin
 (`Kit::check_coins`). Any wallet pays the address, and a payment touches
 nothing of the account.
 
-One rule is enough. The account's lineage is one output, so the input
-with the account ID is the account. That an asset moves only in a
-transaction that spends its account, and the account only with the
-controller it names at the input right after it, is the framework's
+One rule is enough. Once the opening is checked, the account's lineage
+is one output, so the input with the account ID is the account, and the
+account is spent only with the controller it names right after it. So
+an asset moves only where that controller decides: the framework's
 guarantee.
 
 The address depends on the account ID alone. It stays when the account

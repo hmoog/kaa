@@ -13,7 +13,7 @@ pub const MESSAGE_BYTES: usize = 5 * 32;
 pub type MessageBytes = [u8; MESSAGE_BYTES];
 
 /// The private key of the helper key: 1. It is public by design and
-/// authorizes nothing. Anyone can sign with it. A helper signature only
+/// approves nothing. Anyone can sign with it. A helper signature only
 /// shows the script that the `m` of a witness is the engine's signing hash
 /// of the transaction (docs/protocol.md).
 pub const HELPER_SECRET: Word = {
@@ -51,7 +51,7 @@ impl std::error::Error for MessageError {}
 /// The helper signature over `m`: BIP-340 by [`HELPER_SECRET`], without
 /// auxiliary randomness, so the same `m` always gives the same 64 bytes.
 /// The script appends the hash type byte itself. It stays a function: the
-/// helper key is public and authorizes nothing, so this is a function of
+/// helper key is public and approves nothing, so this is a function of
 /// `m` alone.
 pub fn helper_signature(m: &Word) -> [u8; 64] {
     let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &HELPER_SECRET).expect("1 is a valid secret key");

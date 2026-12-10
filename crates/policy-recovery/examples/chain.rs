@@ -321,7 +321,7 @@ fn main() -> Result<()> {
     let (account, coin) = (plan.successors(&paid)?.0, change(&paid)?);
     let level1 = level1.successor(&level1.state, &paid, 1)?;
 
-    step(7, "The journals of levels 1 and 2 are both lost. Level 3 repairs both levels in one transaction");
+    step(7, "The journals of the fresh sigscheme and of S2 are lost. Level 3 repairs levels 1 and 2 in one transaction");
     let (fresh_first, fresh_second) = (Keys::open(&kits, work, 0x1b)?, Keys::open(&kits, work, 0x2b)?);
     let first_next = RecoverableState { spend: fresh_first.id(), recovery: level2.id };
     let second_next = RecoverableState { spend: fresh_second.id(), recovery: level3.id };

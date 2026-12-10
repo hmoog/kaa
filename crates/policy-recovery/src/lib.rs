@@ -17,7 +17,7 @@
 //! it out as a [`Policy`] for the spend builder of kaa-account, which the
 //! library of whatever signs uses.
 //!
-//! This crate authorizes nothing, signs nothing and knows no sigscheme.
+//! This crate approves nothing, signs nothing and knows no sigscheme.
 //! Experimental research code: see `README.md`.
 
 use std::{collections::BTreeMap, path::Path};

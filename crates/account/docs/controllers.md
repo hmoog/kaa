@@ -55,7 +55,7 @@ lists the tests.
 ### 1. It authenticates everything the transaction does with what the account holds
 
 The controller's presence releases every coin and every token of the
-account. Presence is not authorization. A controller that checks a
+account. Presence is not approval. A controller that checks a
 signature over "pay 5 KAS to Bob" and nothing else lets anybody add
 another coin of the account as an input and an output to themselves.
 
@@ -66,13 +66,13 @@ There are two ways:
   coin or a token is. Every sigscheme of this repository does it.
 - **Sign a part, and prove the rest harmless:** sign a leading part of
   the inputs and outputs that holds every successor of the spend (the
-  account's, the controller's own and each policy's) and whose outputs
-  take all the value of its inputs, and require that every input outside
-  it is locked by a plain key. A key-locked input has no script logic,
-  so it cannot be a coin or a token of the account, and an output
-  outside the part can take only what those inputs bring. This lets a
-  sponsor add a fee without a new signature. No controller
-  of this repository does it, and no test runs it.
+  account's, the controller's own, each policy's and each token output)
+  and whose outputs take all the value of its inputs, and require that
+  every input outside it is locked by a plain key. A key-locked input
+  has no script logic, so it cannot be a coin or a token of the account,
+  and an output outside the part can take only what those inputs bring.
+  This lets a sponsor add a fee without a new signature. No controller of
+  this repository does it, and no test runs it.
 
 Anything looser needs an argument that an input it did not look at
 cannot be the account's. "It is not a coin" is not enough: a token of
@@ -174,9 +174,11 @@ README](../../../README.md#policies-compose)).
 
 What to get right:
 
-- **Presence is still not authorization.** A policy authorizes nothing
-  by itself. Rule 1 falls to what it names, which must authenticate
-  everything the transaction does with what the account holds, the policy's own successor included.
+- **Presence is still not approval.** A policy approves nothing by
+  itself, and rule 1 falls to what it names. A sigscheme it names
+  authenticates everything the transaction does with what the account
+  holds, the policy's own successor included. A policy it names leaves
+  that to what it names in turn, down to the last.
 - **Say what each path may change.** A path that leaves the account's
   successor free lets whoever opens it make the account name another
   controller. The recovery policy holds the account on its spend path
@@ -285,8 +287,9 @@ the controller's, and needs tests of its own:
 
 ## Checklist
 
-- [ ] Every entry authenticates every input and output it does not prove
-      harmless, the account's successor and every token output included.
+- [ ] Every entry of a sigscheme authenticates every input and output it
+      does not prove harmless, the account's successor and every token
+      output included.
 - [ ] The signed message fixes the account and the controller.
 - [ ] Every entry returns exactly one successor of the same actor, in an
       app with that one actor.
@@ -298,6 +301,7 @@ the controller's, and needs tests of its own:
 - [ ] The controller says who may make the account name another
       controller, and what happens when its keys are lost.
 - [ ] Its opening is verified before its ID is written anywhere. For a
-      policy, so is the opening of every controller it names, and each of
-      those authenticates everything the transaction does with what the account holds.
+      policy, so is the opening of every controller it names, down to the
+      last, and every sigscheme among them authenticates everything the
+      transaction does with what the account holds.
 - [ ] Tamper, replay and necessity tests exist and pass.

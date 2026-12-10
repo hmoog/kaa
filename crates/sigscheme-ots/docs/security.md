@@ -27,7 +27,7 @@ chain can, and the [signing journal](wallet.md) does it off chain. It
 gives no recovery path and sets no limit on what the key chain does.
 
 No claim of post-quantum security is made. The helper checks are
-elliptic-curve signatures by a public key and authorize nothing: the
+elliptic-curve signatures by a public key and approve nothing: the
 argument that `m` is the transaction rests on a hash, not on a secret.
 
 ## Evidence

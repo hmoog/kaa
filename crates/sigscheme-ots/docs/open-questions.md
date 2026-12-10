@@ -14,7 +14,7 @@ replace a stopped one. Other answers exist, and none is built:
 | Option | What it would give | What it would cost |
 | --- | --- | --- |
 | A fee another party pays or raises, as kaspa-ots-chain's vault allows | A signed payment that a third party can get confirmed | The script would have to prove that whatever is added takes nothing of the account, which needs a closed rule for what may be added. |
-| A signed debit, as the vault signs: a destination, an amount and an allowance, and no outpoint | A signature that survives the loss of an input it leaves open. If an input it names, such as the account's own output, is reorganized away, a new signature is needed all the same. | The account's balance sits in coins the sigscheme does not hold. A script that signs less than the transaction has to prove the rest harmless, and every transaction becomes malleable. |
+| A signed debit, as the vault signs: a destination, an amount and an allowance, and no outpoint | A signature that survives the loss of an input it leaves open | The account's balance sits in coins the sigscheme does not hold. A script that signs less than the transaction has to prove the rest harmless, and every transaction becomes malleable. |
 | A skip branch: the next key signs again for a position whose transaction never confirmed | A stopped position costs one key, not the chain | A second way to open a guard, and the first transaction stays valid until one of the two confirms. kaspa-ots-chain has none either. |
 
 ## 2. Several payers in one transaction

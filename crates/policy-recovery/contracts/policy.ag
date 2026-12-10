@@ -9,10 +9,12 @@
 //              back holding the two names its witness gives.
 //
 // The witness picks the path, so anybody can pick either. That gives
-// nothing away: this script authorizes nothing, and the controller it is
-// spent beside decides. Whatever a slot names must itself authenticate
-// everything the transaction does. Being among the inputs shows that an
-// output is there, not that its owner agreed to this transaction.
+// nothing away: this script approves nothing, and the controller it is
+// spent beside decides. Being among the inputs shows that an output is
+// there, not that its owner agreed to this transaction. So a sigscheme in
+// a slot must authenticate everything the transaction does, and a
+// recovery policy in a slot leaves that to the controllers it names in
+// turn, down to the last level.
 //
 // The two controllers are outputs of their own, so a transaction carries
 // only the script of the path it takes. A payment never reveals the

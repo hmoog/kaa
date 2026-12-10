@@ -28,7 +28,7 @@ names, and it has one path for each:
 | The rest of the transaction | is not looked at | is not looked at |
 
 The witness picks the path, so anybody can pick either. That gives
-nothing away: the policy authorizes nothing, and the controller it is
+nothing away: the policy approves nothing, and the controller it is
 spent beside decides. A name is a covenant ID, so an output of the same
 script in another lineage opens nothing.
 
@@ -56,11 +56,12 @@ Whoever can open the recovery path holds the account.
 | The [closed policy](../policy-closed/README.md) | is closed for good |
 | Another recovery policy | opens when that policy is spent, on either of its paths |
 
-Whatever stands in a slot must itself authenticate everything the
-transaction does with what the account holds
-([what a controller owes](../account/docs/controllers.md#what-a-controller-owes)).
 An output among the inputs shows that it is there, not that its owner
-agreed to the transaction.
+agreed to the transaction. So a sigscheme in a slot must authenticate
+everything the transaction does with what the account holds
+([what a controller owes](../account/docs/controllers.md#what-a-controller-owes)).
+A recovery policy in a slot leaves that to the controllers it names in
+turn, down to the last level.
 
 [docs/policy.md](docs/policy.md) goes through the script rule by rule.
 
@@ -140,7 +141,7 @@ What the libraries refuse before anything is signed:
 
 The walkthrough `cargo run -p kaa-policy-recovery --example chain`
 opens an account that names a one-time-signature sigscheme directly,
-moves it behind three levels, pays through them, and has level 2 and
+moves it behind three levels, pays through level 1, and has level 2 and
 then level 3 repair the levels above. Every key is a public demo value,
 and nothing is submitted anywhere.
 

@@ -14,7 +14,7 @@
 //! it.
 //!
 //! This crate holds the script, its output, its opening and the check of
-//! an opening, and the one witness its script has. It authorizes nothing
+//! an opening, and the one witness its script has. It approves nothing
 //! and signs nothing.
 //!
 //! Experimental research code. See `README.md`.

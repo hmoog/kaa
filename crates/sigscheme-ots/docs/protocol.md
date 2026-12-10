@@ -170,7 +170,7 @@ check 1:  OpCheckSig(helper || 0x01, helper key)           verifies helper over 
 check 2:  OpCheckSigFromStack(helper, m, helper key)       verifies helper over m
 ```
 
-The helper key is public by design and authorizes nothing: anyone can
+The helper key is public by design and approves nothing: anyone can
 sign with it, and `message::helper_signature` gives the same 64 bytes
 for the same `m` every time. The script appends the hash type byte 0x01
 itself, so a witness cannot choose a hash type that leaves part of the
@@ -209,11 +209,11 @@ with the helper key does not weaken it.
 
 From there the chain is direct. The one-time key signs a message that
 ends in `m`, `m` is the engine's signing hash of the sigscheme's input,
-and that hash covers every input and every output of the transaction. So
-a signature fixes the whole transaction, as far as BLAKE2b-256 keyed with
-`TransactionSigningHash` is collision resistant. The fields the script
-does not read itself (the version, the subnetwork, the gas, the payload
-and the lock time) are fixed the same way.
+and that hash covers every input by its outpoint and every output of the
+transaction. So a signature fixes the whole transaction, as far as
+BLAKE2b-256 keyed with `TransactionSigningHash` is collision resistant.
+The fields the script does not read itself (the version, the subnetwork,
+the gas, the payload and the lock time) are fixed the same way.
 
 ### In the library
 

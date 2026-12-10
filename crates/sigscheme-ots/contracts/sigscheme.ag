@@ -37,7 +37,7 @@
 // the one-time key signs `m`. docs/protocol.md gives the exact bytes and
 // the argument that ties `m` to the transaction.
 //
-// The helper key is public by design and authorizes nothing: it is the
+// The helper key is public by design and approves nothing: it is the
 // key of the private key 1, whose x-only public key is the x coordinate
 // of the secp256k1 generator. Anyone can make a helper signature. The
 // script appends the hash type byte itself, so a witness cannot choose a

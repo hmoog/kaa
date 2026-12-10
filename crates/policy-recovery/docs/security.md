@@ -18,16 +18,17 @@ guarantee ([kaa-account](../../account/README.md)).
 An account behind a recovery policy is exactly as sound as what stands
 in its slots, and in the slots of every level below. A path asks only
 that the output it names is among the inputs. That shows the output is
-there, not that its owner agreed to the transaction, so whatever stands
-in a slot must itself authenticate everything the transaction does
-with what the account holds.
+there, not that its owner agreed to the transaction. So a sigscheme in a
+slot must authenticate everything the transaction does with what the
+account holds. A recovery policy in a slot leaves that to the
+controllers it names in turn, down to the last level.
 
 ## Who holds what
 
 | Whoever holds | Can | Cannot |
 | --- | --- | --- |
 | The spend controller | pay out everything the account holds | move the account, change either name, change the policy's value, open the recovery path |
-| The recovery controller | replace both names, move the account and pay out what it holds, with or without the account in the transaction | change the policy's value |
+| The recovery controller | replace both names, with or without the account in the transaction; with it, also move the account and pay out what it holds | change the policy's value |
 | The spend controller of a lower level | repair every level above its own, move the account and pay out what it holds, in one transaction | change its own level |
 
 A repair needs only the recovery controller, so a spend controller that
@@ -139,7 +140,7 @@ the one-time-signature sigscheme of
 | A payment runs the account, the policy, the sigscheme and the coin. The policy's witness is the same bytes in every payment, and the sigscheme does over 50 times the policy's script units. Without the sigscheme, or with another sigscheme, the policy refuses. | `a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature`, `without_the_controller_that_signs_the_account_is_not_spent`, `another_key_chain_does_not_open_the_spend_path` |
 | The sigscheme that spends signs each forbidden transaction exactly, and the policy refuses it: a move, new names, a changed value, a second successor or none, the recovery path. Outputs stand in any of 120 orders. | `the_key_chain_that_spends_cannot_move_the_account`, `the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value`, `a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_output`, `the_key_chain_that_spends_does_not_open_the_recovery_path` |
 | A signature for one account is not good for another behind the same sigscheme. | `a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain` |
-| A second sigscheme, named for recovery, repairs an account whose spend sigscheme has stopped, with its own next key, and is a master key. | `a_second_key_chain_named_for_recovery_repairs_a_stopped_account`, `the_key_chain_named_for_recovery_is_a_master_key` |
+| A second sigscheme, named for recovery, repairs an account whose spend controller has stopped, with its own next key, and is a master key. | `a_second_key_chain_named_for_recovery_repairs_a_stopped_account`, `the_key_chain_named_for_recovery_is_a_master_key` |
 | An account that names a one-time-signature sigscheme directly moves behind a recovery policy and keeps its ID. | `an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy` |
 | The libraries refuse a policy that is not what it says, names that cannot be its two controllers, a policy that names an account of the spend, and two policies that ask for each other. | `a_policy_is_made_only_of_a_controller_that_is_what_it_says`, `a_repair_that_names_an_account_of_the_spend_is_refused`, `a_way_that_goes_round_in_a_circle_is_refused` |
 | The signing journal runs the whole transaction before it binds a key, signs a changed policy only in a spend marked as a repair, and a policy of another account only when the caller names that account. | `the_journal_runs_the_whole_path_before_it_binds_a_key`, `a_payment_repairs_nothing_on_the_side`, `the_journal_assembles_a_repair_like_a_payment` |
@@ -165,8 +166,8 @@ These tests compile copies of the scripts with one rule cut or replaced.
 - **Every opening is verified**, down to the last controller of every
   level, and each funding transaction was accepted on the intended
   network.
-- **Whatever stands in a slot authenticates** everything the
-  transaction does with what the account holds.
+- **Every sigscheme in a slot authenticates** everything the
+  transaction does with what the account holds, at every level.
 - **Whoever signs a repair knows** what each new name is the ID of.
 - **The keys of whatever signs are handled** as their scheme requires. A
   signing journal is never restored from an old copy and never run

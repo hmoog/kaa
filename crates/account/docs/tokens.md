@@ -117,11 +117,10 @@ the program for a token from a source it trusts, and
 that program gives for the stated state. `Token::load` reads the
 artifact a token publishes, as it is, and compiles nothing.
 `Token::rebuild` compiles the token's source and uses the result only if
-every script in it is the published one, byte for byte.
-
-`Token::rebuild` compares scripts, not the published artifact's
-interface fingerprint, which the pinned Argent runtime does not accept
-for the reference token. The scripts are what reaches the chain.
+every script in it is the published one, byte for byte. It compares
+scripts, which reach the chain, not the artifact's interface
+fingerprint, which the pinned Argent runtime does not accept for the
+reference token.
 
 A token's script runs only in the token's own inputs. Nothing the
 account holds asks a token for anything. So, by reasoning
