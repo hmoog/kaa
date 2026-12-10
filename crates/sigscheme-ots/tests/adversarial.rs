@@ -9,12 +9,11 @@
 //! the owner's key signs the altered layout itself, the test says so, and
 //! says what still refuses then and what does not.
 //!
-//! The account names the controller directly: the account is input 0, the
-//! controller stands right after it at input 1, and nothing stands between
+//! The account names the sigscheme directly: the account is input 0, the
+//! sigscheme stands right after it at input 1, and nothing stands between
 //! them. So the key decides everything the account does, its successor
-//! included. What a
-//! controller between the two adds is tested where such a controller
-//! lives, for example in `kaa-policy-recovery`.
+//! included. What a policy between the two adds is tested in the crate of
+//! that policy, such as `kaa-policy-recovery`.
 //!
 //! Inputs are run in Rusty Kaspa's script engine. Nothing is submitted
 //! anywhere, and every key here is a public test value. One-time keys sign
@@ -792,15 +791,15 @@ fn redirected(scene: &Scene) -> Transaction {
 /// witness.
 ///
 /// The entry's encoder takes 64 bytes for `helper` and nothing else. So
-/// the witness is encoded with a placeholder of 64 bytes, and the push of
-/// the placeholder is then replaced with a push of `helper`, of whatever
+/// the witness is encoded with a stand-in of 64 bytes, and the push of
+/// the stand-in is then replaced with a push of `helper`, of whatever
 /// length. A witness is only pushes, and the engine reads it as written.
 fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Transaction {
-    const PLACEHOLDER: [u8; 64] = [0x5a; 64];
+    const STAND_IN: [u8; 64] = [0x5a; 64];
     let encoded =
-        Ots::unlock_with_helper(&scene.kit, &scene.signer.state, AT_ACCOUNT, scene.raw.previous, &scene.signature, m, &PLACEHOLDER)
+        Ots::unlock_with_helper(&scene.kit, &scene.signer.state, AT_ACCOUNT, scene.raw.previous, &scene.signature, m, &STAND_IN)
             .unwrap();
-    let pushed = [&[64u8][..], &PLACEHOLDER].concat();
+    let pushed = [&[64u8][..], &STAND_IN].concat();
     let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
     assert_eq!(at.len(), 1, "the placeholder is pushed once");
     // A push of 1 to 75 bytes is its length and the bytes. An empty push

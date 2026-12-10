@@ -1,55 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="960" height="430" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">The chain of one-time keys behind a one-time-signature sigscheme</title>
-  <desc id="d">Three guards in a row. Guard 1 commits to key 1 and to guard 2. Guard 2 commits to key 2 and to guard 3. Guard 3 commits to key 3 and to no successor: it is the last. The one-time-signature sigscheme holds guard 1 first. Each signature reveals the next guard and installs it. The last key's signature installs the head of a fresh chain, which it signs.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">The key chain of a one-time-signature sigscheme</title>
+  <desc id="d">Three guards in a row. Guard 1 commits to one-time key 1 and to guard 2. Guard 2 commits to key 2 and to guard 3. Guard 3 commits to key 3 and to no further guard: it is the last. The sigscheme holds guard 1 first. Each spend is signed by the key its guard commits to, and the sigscheme comes back holding the next guard. The last key's spend installs the head of a fresh chain, which it signs.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
   </defs>
-  <rect x="0.5" y="0.5" width="959" height="429" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
-  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">BUILT ONCE, FROM THE LAST KEY BACKWARDS</text>
-  <rect x="30" y="60" width="250" height="96" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="44" y="95.5" font-size="15" font-weight="600">Guard 1</text>
-  <text x="44" y="113.5" font-size="13">commits to key 1 and to guard 2</text>
-  <text x="44" y="131.5" font-size="13">the controller holds it first</text>
-  <rect x="355" y="60" width="250" height="96" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="369" y="95.5" font-size="15" font-weight="600">Guard 2</text>
-  <text x="369" y="113.5" font-size="13">commits to key 2 and to guard 3</text>
-  <text x="369" y="131.5" font-size="13">installed by the first signature</text>
-  <rect x="680" y="60" width="250" height="96" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="694" y="95.5" font-size="15" font-weight="600">Guard 3</text>
-  <text x="694" y="113.5" font-size="13">commits to key 3 only</text>
-  <text x="694" y="131.5" font-size="13">the last guard of the chain</text>
-  <path d="M282,108.0 L353,108.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="317.5" y="99.0" font-size="12" text-anchor="middle" fill="#52606d">commits to</text>
-  <path d="M607,108.0 L678,108.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="642.5" y="99.0" font-size="12" text-anchor="middle" fill="#52606d">commits to</text>
+  <rect x="0.5" y="0.5" width="959" height="419" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">THE KEY CHAIN</text>
+  <text x="30" y="52" font-size="13" fill="#52606d">built once, from its last key backwards</text>
+  <rect x="30" y="70" width="250" height="84" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="44" y="99.5" font-size="15" font-weight="600">Guard 1</text>
+  <text x="44" y="117.5" font-size="13">commits to key 1 and to guard 2</text>
+  <text x="44" y="135.5" font-size="13">the sigscheme holds it first</text>
+  <rect x="355" y="70" width="250" height="84" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="369" y="99.5" font-size="15" font-weight="600">Guard 2</text>
+  <text x="369" y="117.5" font-size="13">commits to key 2 and to guard 3</text>
+  <text x="369" y="135.5" font-size="13">installed by the spend of key 1</text>
+  <rect x="680" y="70" width="250" height="84" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="694" y="99.5" font-size="15" font-weight="600">Guard 3</text>
+  <text x="694" y="117.5" font-size="13">commits to key 3 only</text>
+  <text x="694" y="135.5" font-size="13">the last guard of the chain</text>
+  <path d="M282,112.0 L353,112.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="317.5" y="103.0" font-size="12" text-anchor="middle" fill="#52606d">commits to</text>
+  <path d="M607,112.0 L678,112.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="642.5" y="103.0" font-size="12" text-anchor="middle" fill="#52606d">commits to</text>
 
   <!-- the keys -->
-  <rect x="50" y="196" width="210" height="52" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="64" y="218.5" font-size="15" font-weight="600">One-time key 1</text>
-  <text x="64" y="236.5" font-size="13">signs exactly one transaction</text>
-  <path d="M155.0,194 L155.0,158" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <rect x="375" y="196" width="210" height="52" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="389" y="218.5" font-size="15" font-weight="600">One-time key 2</text>
-  <text x="389" y="236.5" font-size="13">signs exactly one transaction</text>
-  <path d="M480.0,194 L480.0,158" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <rect x="700" y="196" width="210" height="52" rx="8" fill="#ffffff" stroke="#c2385a" stroke-width="1.5"/>
-  <text x="714" y="218.5" font-size="15" font-weight="600">One-time key 3</text>
-  <text x="714" y="236.5" font-size="13">signs exactly one transaction</text>
-  <path d="M805.0,194 L805.0,158" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="55" y="190" width="200" height="52" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="69" y="212.5" font-size="15" font-weight="600">One-time key 1</text>
+  <text x="69" y="230.5" font-size="13">signs one spend</text>
+  <path d="M155.0,188 L155.0,156" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="380" y="190" width="200" height="52" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="394" y="212.5" font-size="15" font-weight="600">One-time key 2</text>
+  <text x="394" y="230.5" font-size="13">signs one spend</text>
+  <path d="M480.0,188 L480.0,156" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="705" y="190" width="200" height="52" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="719" y="212.5" font-size="15" font-weight="600">One-time key 3</text>
+  <text x="719" y="230.5" font-size="13">signs one spend</text>
+  <path d="M805.0,188 L805.0,156" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <!-- what a signature does -->
-  <text x="30" y="290" font-size="12" font-weight="600" fill="#52606d">WHAT EACH SIGNATURE DOES</text>
-  <circle cx="41" cy="316" r="11" fill="#1f2933"/>
-  <text x="41" y="320.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">1</text>
-  <text x="62" y="320.5" font-size="13">The witness gives the next guard. The script recovers the public key from the signature, as kaspa-ots-chain does.</text>
-  <circle cx="41" cy="342" r="11" fill="#1f2933"/>
-  <text x="41" y="346.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="62" y="346.5" font-size="13">It checks that this key and the next guard give the guard it holds, and that the signature covers this exact transaction.</text>
-  <circle cx="41" cy="368" r="11" fill="#1f2933"/>
-  <text x="41" y="372.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
-  <text x="62" y="372.5" font-size="13">Its successor holds the next guard. The key that just signed opens nothing any more.</text>
-  <circle cx="41" cy="394" r="11" fill="#1f2933"/>
-  <text x="41" y="398.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">4</text>
-  <text x="62" y="398.5" font-size="13">The last key commits to no successor. Its signature installs the head of a fresh chain, which is part of what it signs.</text>
+  <!-- what a spend does -->
+  <text x="30" y="280" font-size="12" font-weight="600" fill="#52606d">WHAT EACH SPEND DOES</text>
+  <circle cx="41" cy="307.5" r="11" fill="#1f2933"/>
+  <text x="41" y="312.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">1</text>
+  <text x="62" y="312" font-size="13">The spend is signed by the key the guard commits to, and its witness gives the next guard.</text>
+  <circle cx="41" cy="333.5" r="11" fill="#1f2933"/>
+  <text x="41" y="338.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
+  <text x="62" y="338" font-size="13">The script recovers the key from the signature and checks that the key and the next guard give the guard.</text>
+  <circle cx="41" cy="359.5" r="11" fill="#1f2933"/>
+  <text x="41" y="364.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
+  <text x="62" y="364" font-size="13">The sigscheme comes back holding the next guard. The key that signed opens nothing any more.</text>
+  <circle cx="41" cy="385.5" r="11" fill="#1f2933"/>
+  <text x="41" y="390.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">4</text>
+  <text x="62" y="390" font-size="13">The last key commits to no further guard. Its spend installs the head of a fresh chain, which it signs.</text>
 </svg>

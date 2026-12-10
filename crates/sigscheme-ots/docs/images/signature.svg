@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">What one spend of the one-time-signature sigscheme checks</title>
+  <desc id="d">Four checks in order. First, m is this transaction: the witness carries m and a helper signature by a key whose secret is 1. The same helper signature is checked against the engine's signing hash of this input and against m, and passes both only if the two are equal. Second, the message: five 32-byte words, the sigscheme's covenant ID, the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard, with its value.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="519" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+
+  <!-- 1. m is this transaction -->
+  <rect x="30" y="22" width="900" height="140" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <circle cx="57" cy="47.5" r="11" fill="#1f2933"/>
+  <text x="57" y="52.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">1</text>
+  <text x="78" y="52" font-size="13" font-weight="600">m is this transaction</text>
+  <rect x="50" y="72" width="240" height="60" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="64" y="98.5" font-size="15" font-weight="600">Engine's signing hash</text>
+  <text x="64" y="116.5" font-size="13">of this input: the transaction</text>
+  <rect x="360" y="72" width="240" height="60" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="374" y="98.5" font-size="15" font-weight="600">Helper signature</text>
+  <text x="374" y="116.5" font-size="13">by a key whose secret is 1</text>
+  <rect x="670" y="72" width="240" height="60" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="684" y="98.5" font-size="15" font-weight="600">m</text>
+  <text x="684" y="116.5" font-size="13">from the witness</text>
+  <path d="M358,102 L292,102" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="325.0" y="93.0" font-size="12" text-anchor="middle" fill="#52606d">checked</text>
+  <path d="M602,102 L668,102" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="635.0" y="93.0" font-size="12" text-anchor="middle" fill="#52606d">checked</text>
+  <text x="50" y="152" font-size="13" fill="#52606d">One signature passes both checks only if m is the engine's signing hash.</text>
+
+  <!-- 2. the message -->
+  <rect x="30" y="178" width="900" height="124" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <circle cx="57" cy="203.5" r="11" fill="#1f2933"/>
+  <text x="57" y="208.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
+  <text x="78" y="208" font-size="13" font-weight="600">The message: five words of 32 bytes</text>
+  <rect x="50" y="222" width="164" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="64" y="243.5" font-size="15" font-weight="600">Sigscheme ID</text>
+  <text x="64" y="261.5" font-size="13">covenant ID of</text>
+  <text x="64" y="279.5" font-size="13">this input</text>
+  <rect x="224" y="222" width="164" height="68" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
+  <text x="238" y="243.5" font-size="15" font-weight="600">Account ID</text>
+  <text x="238" y="261.5" font-size="13">covenant ID where</text>
+  <text x="238" y="279.5" font-size="13">the witness points</text>
+  <rect x="398" y="222" width="164" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="412" y="243.5" font-size="15" font-weight="600">Guard</text>
+  <text x="412" y="261.5" font-size="13">what the sigscheme</text>
+  <text x="412" y="279.5" font-size="13">holds now</text>
+  <rect x="572" y="222" width="164" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="586" y="243.5" font-size="15" font-weight="600">Next guard</text>
+  <text x="586" y="261.5" font-size="13">what it holds</text>
+  <text x="586" y="279.5" font-size="13">afterwards</text>
+  <rect x="746" y="222" width="164" height="68" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="760" y="243.5" font-size="15" font-weight="600">m</text>
+  <text x="760" y="261.5" font-size="13">the transaction,</text>
+  <text x="760" y="279.5" font-size="13">checked in 1</text>
+
+  <!-- 3. the key the guard commits to signed it -->
+  <rect x="30" y="318" width="900" height="124" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <circle cx="57" cy="343.5" r="11" fill="#1f2933"/>
+  <text x="57" y="348.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
+  <text x="78" y="348" font-size="13" font-weight="600">The key the guard commits to signed the message</text>
+  <rect x="50" y="362" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="64" y="383.5" font-size="15" font-weight="600">Digest</text>
+  <text x="64" y="401.5" font-size="13">of the spend tag, the salt</text>
+  <text x="64" y="419.5" font-size="13">and the message</text>
+  <rect x="355" y="362" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="369" y="383.5" font-size="15" font-weight="600">One-time public key</text>
+  <text x="369" y="401.5" font-size="13">the proof's 64 chain values,</text>
+  <text x="369" y="419.5" font-size="13">hashed as far as the digest says</text>
+  <rect x="660" y="362" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="674" y="383.5" font-size="15" font-weight="600">Guard</text>
+  <text x="674" y="401.5" font-size="13">the public key and the next</text>
+  <text x="674" y="419.5" font-size="13">guard must give the guard</text>
+  <path d="M302,396 L353,396" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M607,396 L658,396" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- 4. the successor -->
+  <rect x="30" y="458" width="900" height="44" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <circle cx="57" cy="480.5" r="11" fill="#1f2933"/>
+  <text x="57" y="485.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">4</text>
+  <text x="78" y="485" font-size="13" font-weight="600">The sigscheme comes back holding the next guard, with its value: the one output bound to its input.</text>
+</svg>

@@ -1,4 +1,4 @@
-//! The exact bytes a one-time key signs for this controller, and the
+//! The exact bytes a one-time key signs for this sigscheme, and the
 //! helper signature that ties them to the transaction.
 //!
 //! `contracts/sigscheme.ag` rebuilds the message from its witness and from
@@ -15,7 +15,7 @@ pub type MessageBytes = [u8; MESSAGE_BYTES];
 /// The private key of the helper key: 1. It is public by design and
 /// authorizes nothing. Anyone can sign with it. A helper signature only
 /// shows the script that the `m` of a witness is the engine's signing hash
-/// of the transaction (docs/security.md).
+/// of the transaction (docs/protocol.md).
 pub const HELPER_SECRET: Word = {
     let mut secret = [0; 32];
     secret[31] = 1;
@@ -60,22 +60,22 @@ pub fn helper_signature(m: &Word) -> [u8; 64] {
 
 /// The message one signature covers. Fixed length, so it needs no framing.
 ///
-/// It names the controller that signs, the account it acts for, the guard
-/// the key opens, the guard the controller holds afterwards and the
-/// engine's signing hash of the controller's input. That hash covers the
-/// account and every controller between the account and this one too:
+/// It names the sigscheme that signs, the account it acts for, the guard
+/// the key opens, the guard the sigscheme holds afterwards and the
+/// engine's signing hash of the sigscheme's input. That hash covers the
+/// account and every policy between the account and this sigscheme too:
 /// their outpoints as inputs and their successors, scripts included, as
 /// outputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpendMessage {
-    /// The covenant ID of the controller that signs.
+    /// The covenant ID of the sigscheme that signs.
     pub controller_id: Word,
     /// The account's covenant ID.
     pub account_id: Word,
     pub guard: Word,
-    /// The guard the controller's successor will hold.
+    /// The guard the sigscheme's successor will hold.
     pub previous: Word,
-    /// The engine's signing hash of the controller's input, hash type
+    /// The engine's signing hash of the sigscheme's input, hash type
     /// "all": the `m` of the witness (kaa-account's `spend::signing_hash`).
     pub sighash: Word,
 }
@@ -85,7 +85,7 @@ impl SpendMessage {
     ///
     /// The message holds no tag. The key signs
     /// `BLAKE3(SPEND || salt || these bytes)`, [`crate::ots::spend_digest`],
-    /// with this package's one-byte spend tag, and
+    /// with this crate's one-byte spend tag, and
     /// [`crate::ots::SigningKey::sign`] computes it.
     pub fn bytes(&self) -> Result<[u8; MESSAGE_BYTES], MessageError> {
         for (word, name) in [

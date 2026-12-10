@@ -1,10 +1,10 @@
-//! The tags of this package.
+//! The tags of this crate.
 //!
-//! Each hash this package tags carries one byte of its own: a private
+//! Each hash this crate tags carries one byte of its own: a private
 //! constant of `src/ots.rs`, spelled in the one Rust function that makes
 //! that hash and nowhere else in Rust. No two are the same. The three that
 //! a script computes have a function in `contracts/ots.ag` with the same
-//! byte, for other packages to import. This package's own script,
+//! byte, for other crates to import. This crate's own script,
 //! `contracts/sigscheme.ag`, writes the three out itself: each expression
 //! is the body of the Argent function with the script's arguments in
 //! place of its parameters. The first test reads that from the sources.
@@ -155,7 +155,7 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_package
             None => assert!(spelled.is_empty(), "{name}"),
         }
     }
-    // No two tags of the package are the same.
+    // No two tags of the crate are the same.
     let mut distinct = bytes.clone();
     distinct.sort();
     distinct.dedup();
@@ -166,7 +166,7 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_package
         assert_eq!(read(file).matches(": u8 = ").count(), 0, "{file}");
     }
 
-    // The package's own script writes the three hashes out instead of
+    // The crate's own script writes the three hashes out instead of
     // calling the functions. Each is the body of the function with the
     // script's arguments in place of the parameters: the digest a key
     // signs, the public key recovered from a proof, and a guard over the

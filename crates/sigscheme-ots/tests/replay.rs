@@ -1,5 +1,5 @@
 //! A signature is for one transaction of one account under one
-//! controller at one guard, and a chain's keys sign in order, once each.
+//! sigscheme at one guard, and a chain's keys sign in order, once each.
 //! The account names the one-time-signature sigscheme directly here.
 //!
 //! What the chain cannot prevent, and the wallet's signing journal must:

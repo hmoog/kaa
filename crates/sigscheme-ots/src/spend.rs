@@ -1,9 +1,9 @@
 //! One transaction of an account, signed by a one-time-signature
-//! sigscheme: a payment, or whatever else the controllers between the
-//! account and this one let its key do.
+//! sigscheme: a payment, or whatever else the policies between the account
+//! and this sigscheme let its key do.
 //!
 //! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
-//! is this controller's own: the message its key signs, the arguments of
+//! is this sigscheme's own: the message its key signs, the arguments of
 //! its witness, and what it refuses beyond the builder's checks.
 
 use argent_runtime::{ArgValue, args};
@@ -16,8 +16,8 @@ use crate::{
 };
 
 /// One spend of an account that a one-time-signature sigscheme signs:
-/// kaa-account's builder with this controller as the sigscheme. `next` is
-/// the guard the controller holds afterwards: the commitment to the key
+/// kaa-account's builder with this sigscheme as the signer. `next` is
+/// the guard the sigscheme holds afterwards: the commitment to the key
 /// that signs next, or the head of a fresh chain when this signature uses
 /// a chain's last key. The wallet chooses it.
 pub type Spend = kaa_account::Spend<Ots>;
@@ -38,8 +38,8 @@ impl SigScheme for Ots {
         Transfer::check_closed_to_borrowing(kit, spend.account.id, &spend.transfers)
     }
 
-    /// The controller, the account, the guard the key opens, the guard the
-    /// controller holds afterwards and `m`.
+    /// The sigscheme, the account, the guard the key opens, the guard the
+    /// sigscheme holds afterwards and `m`.
     fn message(spend: &Spend, m: SigningHash) -> Result<SpendMessage> {
         Ok(SpendMessage {
             controller_id: spend.signer.id.as_bytes(),

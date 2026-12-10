@@ -1,5 +1,5 @@
 //! A walkthrough of an account that names a one-time-signature
-//! sigscheme directly: open the controller and the account, receive,
+//! sigscheme directly: open the sigscheme and the account, receive,
 //! pay, receive and pay KCC-20 tokens, and hand the account to another
 //! key chain.
 //!
@@ -10,9 +10,8 @@
 //! The token is the KCC-20 reference implementation's public-mint program,
 //! read from the `kcc20-reference` checkout under `upstream/`.
 //!
-//! The same controller behind a controller with a recovery path, and a
-//! chain of such controllers, is walked through in
-//! `crates/policy-recovery/examples/chain.rs`.
+//! The same sigscheme behind a recovery policy, and a chain of such
+//! policies, is walked through in kaa-policy-recovery's example `chain`.
 
 use std::path::Path;
 
@@ -33,8 +32,8 @@ use kaspa_consensus_core::{
 };
 
 const KAS: u64 = 100_000_000;
-/// What the account and its controller each hold. See
-/// docs/measurements.md for why this is not smaller.
+/// What the account and its sigscheme each hold. Storage mass penalizes
+/// smaller outputs: docs/costs.md.
 const RESERVE: u64 = 20 * KAS;
 const FEE: u64 = 5_000_000;
 /// Public demo masters. Never use a master anyone else knows.
@@ -113,8 +112,8 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     Coin::from_output(&tx, 0)
 }
 
-/// What a token output carries in KAS. See docs/measurements.md for why
-/// this is not smaller.
+/// What a token output carries in KAS. Storage mass penalizes smaller
+/// outputs: docs/costs.md.
 const TOKEN_SOMPI: u64 = 20 * KAS;
 
 /// `amount` tokens owned by the ordinary key, closed to borrowed receive.
@@ -233,7 +232,7 @@ fn main() -> Result<()> {
     for (name, bytes) in framework.script_bytes() {
         println!("   {name}: {bytes} bytes (kaa-account)");
     }
-    println!("   Ots: {} bytes (this package)", ots.script_bytes()?);
+    println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
 
     step(2, "Create a signing journal with six one-time keys");
     let mut wallet = Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
@@ -242,10 +241,10 @@ fn main() -> Result<()> {
 
     step(3, "Open a one-time-signature sigscheme that holds the head guard, and verify it");
     let signer = open_ots(&kit, 0x41, wallet.head())?;
-    println!("   controller ID {}", short(&signer.id.as_bytes()));
+    println!("   sigscheme ID {}", short(&signer.id.as_bytes()));
     println!("   It verifies the one-time signatures. It names nobody: it is a sigscheme.");
 
-    step(4, "Open the account that names the controller, and verify it");
+    step(4, "Open the account that names the sigscheme, and verify it");
     let state = AccountState::naming(signer.id);
     let opening = Account::genesis(&kit, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
     let account: Account = Account::verify_genesis(&opening, &kit, &AccountState::naming(signer.id))?;
@@ -253,13 +252,13 @@ fn main() -> Result<()> {
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
-    println!("   It names the controller itself, so the key chain decides everything the account does.");
+    println!("   It names the sigscheme directly, so the key chain decides everything the account does.");
 
     step(5, "Two ordinary wallets pay the address");
     let first = deposit(&kit, account.id, 0x71, 100 * KAS)?;
     let second = deposit(&kit, account.id, 0x72, 50 * KAS)?;
     println!("   {} and {} arrive as two coins.", kas(first.utxo.amount), kas(second.utxo.amount));
-    println!("   Neither payment touched the account or its controller.");
+    println!("   Neither payment touched the account or its sigscheme.");
 
     step(6, "Pay 120 KAS out of both coins with one signature");
     let plan = Spend {
@@ -291,7 +290,7 @@ fn main() -> Result<()> {
     tampered.outputs[plan.first_free()].value -= 1;
     tampered.finalize();
     let refused = execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
-    println!("   One sompi taken from the payee in the signed transaction: the controller refuses: {refused}");
+    println!("   One sompi taken from the payee in the signed transaction: the sigscheme refuses: {refused}");
 
     let (next_account, next_signer) = plan.successors(&payment)?;
     // Each check compares the output in the transaction with the script
@@ -300,7 +299,7 @@ fn main() -> Result<()> {
     next_signer.check_named_by(&kit, &next_account)?;
     println!("   Two outputs come back. Output 0 is the account as it was: {}", as_it_was(&account.coin, &next_account.coin));
     println!(
-        "   Output 1 is the controller, one key on: its guard {} became {}",
+        "   Output 1 is the sigscheme, one key on: its guard {} became {}",
         short(&signer.state.guard),
         short(&next_signer.state.guard)
     );
@@ -314,7 +313,7 @@ fn main() -> Result<()> {
     show(&sent, &entries)?;
     println!("   The token output's owner is the account ID itself: {}", by_id.owner == account.id.as_bytes());
     println!("   The address above is that ID in the form a KAS output can carry. A token output carries the ID.");
-    println!("   An ordinary KCC-20 transfer. It touched neither the account nor its controller.");
+    println!("   An ordinary KCC-20 transfer. It touched neither the account nor its sigscheme.");
     let tokens = TokenCoin { coin: Coin::from_output(&sent, 0)?, state: by_id };
 
     step(8, "Pay 300 tokens and 5 KAS with one signature");
@@ -353,14 +352,14 @@ fn main() -> Result<()> {
     tampered.outputs[to_payee].script_public_key = token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
     tampered.finalize();
     let refused = execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
-    println!("   The 300 tokens sent to another key in the signed transaction: the controller refuses: {refused}");
+    println!("   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}");
     let (account, signer) = plan.successors(&paid)?;
     let change = Coin::from_output(&paid, plan.first_free() as u32 + 1)?;
 
     step(9, "Hand the account to a second key chain with one signature");
     let mut second_wallet = Wallet::create_with_master(&work.path().join("second.wallet"), 4, SECOND_MASTER)?;
     let second_signer = open_ots(&kit, 0xb1, second_wallet.head())?;
-    println!("   second controller ID {}", short(&second_signer.id.as_bytes()));
+    println!("   second sigscheme ID {}", short(&second_signer.id.as_bytes()));
     let plan = Spend {
         account: account.clone(),
         path: vec![],
@@ -379,9 +378,9 @@ fn main() -> Result<()> {
     show(&handed, &plan.entries())?;
     let (moved, left_behind) = plan.successors(&handed)?;
     second_signer.check_named_by(&kit, &moved)?;
-    println!("   The account names the second controller now. Its ID stayed: {}", moved.id == account.id);
+    println!("   The account names the second sigscheme now. Its ID stayed: {}", moved.id == account.id);
     println!("   Its address stayed: {}", kit.receive_address(moved.id, Prefix::Testnet)? == address);
-    println!("   Nothing but the first key chain had a say: an account that names this controller belongs to its keys.");
+    println!("   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys.");
     let change = Coin::from_output(&handed, plan.first_free() as u32)?;
     let pay = |signer: &Ots, previous: Word| -> Result<Spend> {
         Ok(Spend {
@@ -413,9 +412,9 @@ fn main() -> Result<()> {
     show(&paid, &plan.entries())?;
     println!("   The second chain pays 1 KAS from the same account.");
 
-    println!("\nA stopped key chain is the end of an account that names its controller directly: nothing else can spend it.");
-    println!("kaa-policy-recovery puts a controller with a recovery path between the account and this one.");
-    println!("Its examples/chain.rs walks through that, with this controller at every level.");
+    println!("\nA stopped key chain is the end of an account that names its sigscheme directly: nothing else can spend it.");
+    println!("kaa-policy-recovery puts the recovery policy between the account and this sigscheme.");
+    println!("Its example `chain` walks through that, with this sigscheme at every level.");
     println!("\nShown here by local execution only. See docs/security.md for what is and is not established.");
     Ok(())
 }

@@ -1,11 +1,9 @@
 //! A signature has no bound on the inputs and outputs it covers.
 //!
-//! The controller's script signs the engine's signing hash of the
+//! The sigscheme's script signs the engine's signing hash of the
 //! transaction, and it reads no input and no output by index but its own
 //! successor's. So nothing in it counts the inputs or the outputs of a
 //! spend: the mass limits of a transaction bound them, and nothing else.
-//! The loop-built commitment the script signed before had bounds of 16
-//! inputs and 8 outputs, written into the script.
 //!
 //! Inputs are run in Rusty Kaspa's script engine, here under the compute
 //! budgets the transaction commits to. Nothing is submitted anywhere, and
@@ -15,12 +13,13 @@
 //! Observed with the pinned compiler, as the first two tests print them
 //! under `--nocapture`:
 //!
-//!   30 coins, 1 payee    32 inputs, 3 outputs    12,982 tx bytes
-//!       controller 379,226 script units, compute mass 17,782
-//!   1 coin, 12 payees    3 inputs, 14 outputs    10,103 tx bytes
-//!       controller 379,154 script units, compute mass 18,863
+//!   30 coins, 1 payee    32 inputs, 3 outputs    12,942 tx bytes
+//!       compute mass 17,742
+//!   1 coin, 12 payees    3 inputs, 14 outputs    10,063 tx bytes
+//!       compute mass 18,823
 //!
-//! The numbers are measurements, not limits the tests assert.
+//! The sigscheme's script units vary a little with the signature. The
+//! numbers are measurements, not limits the tests assert.
 
 mod common;
 
@@ -68,13 +67,13 @@ fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement
 }
 
 #[test]
-fn a_spend_of_more_than_sixteen_inputs_passes() {
+fn a_spend_of_thirty_two_inputs_passes() {
     let measured = proven(&kit(), 30, 1, 70 * KAS);
     assert_eq!((measured.inputs, measured.outputs), (32, 3));
 }
 
 #[test]
-fn a_spend_of_more_than_eight_outputs_passes() {
+fn a_spend_of_fourteen_outputs_passes() {
     // Larger payees than elsewhere, so that small outputs do not raise the
     // relay floor above the fixtures' fee.
     let measured = proven(&kit(), 1, 12, 700 * KAS);

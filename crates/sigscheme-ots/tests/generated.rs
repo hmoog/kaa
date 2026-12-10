@@ -2,7 +2,7 @@
 //! the script is built from the parts its documents say it is.
 //!
 //! The recovery policy and the closed policy have the same checks in their
-//! own packages, `kaa-policy-recovery` and `kaa-policy-closed`.
+//! own crates, `kaa-policy-recovery` and `kaa-policy-closed`.
 
 mod common;
 

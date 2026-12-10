@@ -1,7 +1,7 @@
 //! The signing journal: one message per key, durably, or no signature at all.
 //!
 //! One file is one chain of one-time keys behind one one-time-signature
-//! sigscheme. The account names that controller directly in every test
+//! sigscheme. The account names that sigscheme directly in every test
 //! here. Every master and seed here is a disposable public test value, and
 //! every wallet file lives in a temporary directory.
 
@@ -594,7 +594,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     //
     // Behind a recovery policy (kaa-policy-recovery) that is not so:
     // its spend path returns the account as it was, and no key of the chain
-    // moves the account. That package tests it.
+    // moves the account. That crate tests it.
     let (fixture, kit, account, signer, stays, _) = funded(3);
     let mut wallet = Wallet::open(&fixture.path).unwrap();
     let guard = signer.state.guard;
@@ -1113,8 +1113,8 @@ fn a_stuck_chain_stays_stuck() {
     // the input right after it.
     //
     // An account that names a recovery policy (kaa-policy-recovery)
-    // with this controller for its spend path has a second way. That
-    // package tests it.
+    // with this sigscheme for its spend path has a second way. That
+    // crate tests it.
     const FRESH: Word = [0xa8; 32];
     let other = Fixture::new();
     let mut fresh = Wallet::create_with_master(&other.path, 3, FRESH).unwrap();

@@ -1,11 +1,11 @@
 // The one-time-signature sigscheme.
 //
-// It holds the head of a chain of one-time keys and is spent by one
+// It holds the guard of a chain of one-time keys and is spent by one
 // signature of the next key of that chain, over the exact transaction.
 // The proof format, the key chain and its link rule are those of
-// kaspa-ots-chain's receive vault, with tags of this package's own. ots.ag
-// holds this package's copy of that project's verifier and one function
-// for every tagged hash the script computes, for other packages to
+// kaspa-ots-chain's receive vault, with tags of this crate's own. ots.ag
+// holds this crate's copy of that project's verifier and one function
+// for every tagged hash the script computes, for other crates to
 // import. This script writes those hashes and the body of the verifier
 // out itself, with the same tags, which saves the cost of the function
 // calls. It takes the two helpers of the verifier, chain_end and
@@ -18,8 +18,8 @@
 // (kaa-policy-recovery) for its spend path or its recovery path, and
 // then it stands behind that one. Whoever names it checks no
 // signature. It asks for this output among the inputs and leaves the rest
-// to this script. So this script owes what kaa-account's docs/types.md
-// asks of a type:
+// to this script. So this script owes what kaa-account asks of a
+// controller:
 //   1. every entry authenticates everything the transaction does with what
 //      the account holds, the account's own successor included;
 //   2. every entry returns exactly one successor of the same lineage;
@@ -41,8 +41,8 @@
 // twice with the same fixed key: with OpCheckSig against the engine's
 // hash, hash type "all", and with OpCheckSigFromStack against `m`. Then
 // the one-time key signs `m`. docs/protocol.md gives the exact bytes and
-// docs/security.md the argument that ties `m` to the transaction, which
-// has not been reviewed.
+// the argument that ties `m` to the transaction, which has not been
+// independently reviewed.
 //
 // The helper key is public by design and authorizes nothing: it is the
 // key of the private key 1, whose x-only public key is the x coordinate
@@ -58,7 +58,7 @@ state SigSchemeState {
 }
 
 actor SigScheme owns SigSchemeState {
-    // `previous` is the guard the chain falls back to: the commitment to
+    // `previous` is the guard this sigscheme holds next: the commitment to
     // the key that signs after this one. The last key of a chain commits to
     // zero instead, and then `previous` is the head of a fresh chain, which
     // the signature installs. `m` is the engine's signing hash of this

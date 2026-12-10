@@ -1,5 +1,5 @@
 //! Measure payments of an account that names the one-time-signature
-//! sigscheme directly, and print the tables of `docs/measurements.md`.
+//! sigscheme directly, and print the tables `docs/costs.md` reports.
 //!
 //! Every transaction is built from synthetic funding, run input by input in
 //! Rusty Kaspa's script engine under its committed budget, and measured with
@@ -27,7 +27,7 @@ use kaspa_consensus_core::{
 };
 
 const KAS: u64 = 100_000_000;
-/// Where the controller stands when the account names it directly, and
+/// Where the sigscheme stands when the account names it directly, and
 /// the first input and output behind it. Every payment measured here has
 /// that layout.
 const OTS_INPUT: usize = CONTROLLER_INPUT;
@@ -411,7 +411,7 @@ fn main() -> Result<()> {
     for (name, bytes) in framework.script_bytes() {
         println!("| {name} (kaa-account) | {} |", thousands(bytes as u64));
     }
-    println!("| Ots (kaa-sigscheme-ots) | {} |", thousands(ots.script_bytes()? as u64));
+    println!("| One-time-signature sigscheme (kaa-sigscheme-ots) | {} |", thousands(ots.script_bytes()? as u64));
     println!("| Vault (kaspa-ots-chain, measured there) | {} |", thousands(UPSTREAM_VAULT_SCRIPT as u64));
 
     println!("\n## Opening and receiving\n");
@@ -425,7 +425,7 @@ fn main() -> Result<()> {
     // What an opening above put into its one new output.
     let holds = |opening: usize| opened.openings[opening].1.outputs[0].value / KAS;
     println!(
-        "\nThe controller and the account hold {} KAS each. Storage mass penalizes small outputs, and every payment recreates both.",
+        "\nThe sigscheme and the account hold {} KAS each. Storage mass penalizes small outputs, and every payment recreates both.",
         holds(1)
     );
 
@@ -436,7 +436,7 @@ fn main() -> Result<()> {
     println!("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
     let mut one_coin = None;
     let mut sizes = Vec::new();
-    // The account and its controller are inputs of every spend. The
+    // The account and its sigscheme are inputs of every spend. The
     // script has no bound on inputs or outputs.
     for (index, count) in [1, 2, 4, 8, 14, 30].into_iter().enumerate() {
         let opened = open(&kit, 0x20 + 8 * index as u8, RESERVE)?;
@@ -481,7 +481,7 @@ fn main() -> Result<()> {
         100.0 * (ours as f64 / theirs as f64 - 1.0),
     );
     println!(
-        "\nThis compares one kind of payment, not what the two projects can do. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This controller has none: a signature here covers every input and every output."
+        "\nThis compares one kind of payment, not what the two projects can do. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This sigscheme has none: a signature here covers every input and every output."
     );
     println!("\nWhere the bytes of that payment go:\n");
     println!("| Part | Bytes |\n| --- | ---: |");
@@ -606,7 +606,7 @@ fn main() -> Result<()> {
         );
     }
 
-    println!("\n## The two signature checks: inputs and outputs\n");
+    println!("\n## Inputs and outputs\n");
     println!(
         "Payments from one or more coins of 100 KAS each, 60 KAS of each paid out in equal parts. The rows vary the inputs with one payee, then the outputs with one coin. Outputs are the two successors, the payees and the change. The relay fee is not checked here: small payees raise the storage mass.\n"
     );

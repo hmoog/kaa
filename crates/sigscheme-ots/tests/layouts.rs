@@ -7,9 +7,9 @@
 //! signature is for, and the signature holds the witness to it.
 //!
 //! The tests here put the account behind other inputs, point the witness
-//! at every other input, put two accounts with a controller each into one
+//! at every other input, put two accounts with a sigscheme each into one
 //! transaction, present a signature in another layout, and lay out two
-//! accounts that name one controller in every order.
+//! accounts that name one sigscheme in every order.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant
 //! rules on. It is not acceptance by a node. Every key is a public test

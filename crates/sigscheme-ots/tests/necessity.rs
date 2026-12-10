@@ -2,11 +2,10 @@
 //! reason, and the tests can tell.
 //!
 //! The subject is the script that signs: `contracts/sigscheme.ag`. In every
-//! case here the account names the controller directly: the account is
-//! input 0 and the controller stands right after it at input 1. A
-//! controller that holds no key can stand between the two. The rules of
-//! such a one are removed one by one in its own package
-//! (`crates/policy-recovery/tests/necessity.rs`).
+//! case here the account names the sigscheme directly: the account is
+//! input 0 and the sigscheme stands right after it at input 1. A policy
+//! can stand between the two. The rules of the recovery policy are removed
+//! one by one in its own crate, `kaa-policy-recovery`.
 //!
 //! Every case compiles a copy of the script with one rule removed, then runs
 //! one concrete transaction against both. The shipped script must refuse it
@@ -14,13 +13,13 @@
 //! it. If a weakened copy still refused, either the rule would be redundant
 //! or the transaction would be failing for some unrelated reason and
 //! proving nothing. A weakened copy is another script, so each case opens
-//! its own controller and account for it.
+//! its own sigscheme and account for it.
 //!
 //! "Every input" includes the account at input 0, which stands there as it
 //! is shipped. The account has rules of its own (`contracts/account.ag` in
 //! kaa-account): its successor keeps its value, and the controller it
 //! names stands right after it. A transaction that broke
-//! one of them would show nothing about the controller, so no transaction
+//! one of them would show nothing about the sigscheme, so no transaction
 //! that a weakened copy must accept does. Two cases differ and say so. One
 //! has no account in its transaction: it is about the rule that asks for
 //! one. The other cuts a rule of the account as well. It shows what a field
@@ -32,7 +31,7 @@
 //! Who attacks differs, and each case says who:
 //!
 //! - somebody with no key at all, or with nothing but a signature they saw;
-//! - a careless holder of the right key, who signs a state the controller
+//! - a careless holder of the right key, who signs a state the sigscheme
 //!   could not get out of, or uses a key where no account is;
 //! - the holder of the right key signing an odd layout. Nobody is robbed in
 //!   these. The rule is what makes a position mean what the documents say.
@@ -47,7 +46,7 @@
 //!   should be.
 //! - the link rule: a stranger's key signs, pays itself and installs its
 //!   own chain.
-//! - `next.value == self.value`: the fee is taken out of the controller.
+//! - `next.value == self.value`: the fee is taken out of the sigscheme.
 //! - the check of the helper signature against the engine's signing hash
 //!   (`checkSig`): a payee is redirected under the owner's witness.
 //! - the check of the helper signature against `m` (`checkMsgSig`): the
@@ -58,7 +57,7 @@
 //! that a fresh helper signature with the new hash as `m` passes both
 //! helper checks and is refused by that check alone.
 //!
-//! No rule says at which input the controller stands. So a second
+//! No rule says at which input the sigscheme stands. So a second
 //! one-time-signature sigscheme can sign along in the same transaction,
 //! each under its own ID. One case builds that transaction against the
 //! shipped script, with nothing cut, and every input passes. Nobody gains
@@ -70,22 +69,22 @@
 //! - `id != zero`: the entry returns a successor, and an input outside
 //!   every covenant has none. The engine counts only outputs that continue
 //!   the input's own covenant.
-//! - the controller ID in the message: the signing hash covers the
-//!   controller's outpoint and its successor's covenant ID. And the account
+//! - the sigscheme ID in the message: the signing hash covers the
+//!   sigscheme's outpoint and its successor's covenant ID. And the account
 //!   names one controller:
 //!   `require(OpInputCovenantId(this.activeInputIndex + 1) == controller)`
 //!   in its script refuses any other right after it. The field, the hash
-//!   or that rule would each do alone. With all three gone a signature passes with
-//!   another controller that holds the same guard.
+//!   or that rule would each do alone. With all three gone a signature
+//!   passes with another sigscheme that holds the same guard.
 //! - the account ID in the message: the signing hash covers the account's
 //!   outpoint and its successor's covenant ID. Either would do alone.
-//! - the guard in the message: the signing hash covers the controller's
+//! - the guard in the message: the signing hash covers the sigscheme's
 //!   outpoint and the script it spends, which holds the guard.
 //! - `previous` in the message: the successor's script holds it, and the
 //!   signing hash covers the successor like every output.
 //! - the spend tag in the digest a key signs, which
 //!   `contracts/sigscheme.ag` writes out: it keeps that digest apart from
-//!   the other hashes of this package. Nothing here hashes the same bytes
+//!   the other hashes of this crate. Nothing here hashes the same bytes
 //!   otherwise.
 
 mod common;
@@ -113,7 +112,7 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The account's source, in the framework's package. One case cuts a
+/// The account's source, in the framework's crate. One case cuts a
 /// rule there and says so.
 const ACCOUNT: &str = "account.ag";
 
@@ -973,7 +972,7 @@ fn the_tag_separates_domains_and_nothing_else() {
     // The spend tag is the first byte of what the digest a key signs
     // hashes. Removing it lets nothing through that could be built here.
     // What it does is keep that digest apart from the other hashes of this
-    // package: a guard, the commitment to the chain ends, a chain step.
+    // crate: a guard, the commitment to the chain ends, a chain step.
     // In this script their inputs also differ from the digest's in length.
     let untagged = Fields { tag: false, ..ALL };
     let build = weakened(&[NO_TAG]);

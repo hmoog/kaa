@@ -3,7 +3,7 @@
 // its controller. It comes back as it is, at any output.
 //
 // It stands for any policy on the path between an account and the
-// one-time-signature sigscheme: this package ships none and knows none.
+// one-time-signature sigscheme: this crate ships none and knows none.
 // The tests put it there to show that the sigscheme works behind a
 // policy whose script it has never seen.
 //
@@ -12,7 +12,7 @@
 // policy says what each of its paths may change, as kaa-policy-recovery
 // does.
 //
-// This is a test fixture, not a shipped type.
+// This is a test fixture, not a shipped policy.
 
 state PassState {
     cov_id named;

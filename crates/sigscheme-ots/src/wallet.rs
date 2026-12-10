@@ -14,9 +14,9 @@
 //! And [`Wallet::authorize`] runs the transaction in the script engine
 //! before it binds the key.
 //!
-//! One file is one chain, and a chain stands behind one controller. The
+//! One file is one chain, and a chain belongs to one sigscheme. The
 //! journal does not know which one that is. It signs for whichever spend
-//! presents its next guard, so give a chain's head to one controller
+//! presents its next guard, so give a chain's head to one sigscheme
 //! only.
 //!
 //! # What is guaranteed
@@ -39,7 +39,7 @@
 //! * Chain order. A key signs only after the key before it has signed. The
 //!   guard a key opens comes to exist on chain through its predecessor's
 //!   signature alone, so a request that skips ahead describes a
-//!   controller that cannot be live.
+//!   sigscheme that cannot be live.
 //! * Fail closed. A record that does not verify under the file's keyed tag
 //!   never signs again, whatever it held. A damaged header or guard table
 //!   refuses to open.
@@ -64,20 +64,20 @@
 //!   not by signing again, and not by anybody else, because the signature
 //!   covers the whole transaction.
 //! * Only the last key of a chain can install the head of another chain:
-//!   the controller's script takes a foreign guard from no other key. The
+//!   the sigscheme's script takes a foreign guard from no other key. The
 //!   journal checks that the replacement is nonzero and not a guard of its
 //!   own. It cannot check that a fresh journal for it exists, is unused and
-//!   is yours. A wrong replacement locks the controller for good.
+//!   is yours. A wrong replacement locks the sigscheme for good.
 //! * A crash while a record is being written can leave that slot damaged.
 //!   No signature was released for it, and none ever will be. If it was
-//!   the next key, the controller's guard waits for a key that never
+//!   the next key, the sigscheme's guard waits for a key that never
 //!   signs, and no later key fits that guard: the chain is stuck.
 //! * A stuck chain is stuck for good when the account names this
-//!   controller directly: nothing else can spend the account. An account
+//!   sigscheme directly: nothing else can spend the account. An account
 //!   that names a recovery policy (kaa-policy-recovery) with this
-//!   controller for its spend path has a second way: whatever that
-//!   controller names for its recovery path replaces this one, and the
-//!   account and its address stay.
+//!   sigscheme for its spend path has a second way: whatever that policy
+//!   names for its recovery path replaces this one, and the account and
+//!   its address stay.
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
@@ -95,13 +95,12 @@ use crate::{
 };
 
 /// The file starts with the crate's name and the version of its format.
-/// A journal of the earlier format, which started with `KOAWLT01`, is not
-/// read.
+/// A file of any other format is not read.
 const MAGIC: &[u8] = b"kaa-sigscheme-ots/v1/wallet";
 // Every derivation is keyed BLAKE3 under the file's master, with a domain
 // that carries the crate's full name and the version of the format. The
 // slot domain also takes the slot number, so no two keys of a chain, no
-// two versions and no two packages share a seed.
+// two versions and no two crates share a seed.
 const SLOT_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/slot";
 const TABLE_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/table";
 const RECORD_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/record";
@@ -291,7 +290,7 @@ impl Wallet {
         Ok(Self { file, master, guards })
     }
 
-    /// The guard to open a controller with, or to install at another
+    /// The guard to open a sigscheme with, or to install at another
     /// chain's last key.
     pub fn head(&self) -> Word {
         *self.guards.last().expect("a wallet has at least one slot")
@@ -378,12 +377,12 @@ impl Wallet {
     }
 
     /// The `previous` word of a spend by the key that opens `guard`: the
-    /// guard the controller holds afterwards.
+    /// guard the sigscheme holds afterwards.
     ///
     /// With no `replacement` that is the commitment to the next key of this
     /// chain. The last key has no next key and needs a replacement: the
     /// head of a fresh wallet for another chain. No other key can install
-    /// one, because the controller's script accepts a guard from
+    /// one, because the sigscheme's script accepts a guard from
     /// outside the chain from the last key only.
     pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
         match (self.slot(guard)?, replacement) {
@@ -410,7 +409,7 @@ impl Wallet {
     }
 
     /// Whether the key before `slot` has signed. Until it has, no
-    /// controller can hold the guard that `slot` opens.
+    /// sigscheme can hold the guard that `slot` opens.
     fn check_order(&mut self, slot: u32) -> Result<()> {
         if slot < self.slots() && self.binding(slot + 1)?.is_none() {
             return Err("an earlier key of this chain has not signed yet".into());

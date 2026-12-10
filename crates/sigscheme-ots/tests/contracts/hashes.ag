@@ -1,4 +1,4 @@
-// A test fixture: the tagged hashes of this package that a script
+// A test fixture: the tagged hashes of this crate that a script
 // computes, each through its own function in contracts/ots.ag, compared
 // with bytes handed in. Each entry passes only if the function gives
 // exactly those bytes. tests/tags.rs hands in what the library, src/ots.rs,
@@ -6,7 +6,7 @@
 // and the Argent function of one tagged hash give the same bytes.
 //
 // It comes back as it is.
-// This is a test fixture, not a shipped type.
+// This is a test fixture, not a shipped script.
 
 import "../../contracts/ots.ag";
 

@@ -13,14 +13,13 @@
 //!
 //! - **The tags.** kaspa-ots-chain tags each of its hashes with a string,
 //!   such as `"KOC1/link"`. Here each is tagged with one byte of this
-//!   package's own: a private constant below, spelled in one function and
+//!   crate's own: a private constant below, spelled in one function and
 //!   nowhere else in Rust. The three a script computes have a function of
 //!   the same name in `contracts/ots.ag`, with the same byte, and this
-//!   package's script, `contracts/sigscheme.ag`, writes the three out with
+//!   crate's script, `contracts/sigscheme.ag`, writes the three out with
 //!   the same bytes.
 //! - **One tag for what a key signs.** In kaspa-ots-chain the digest is
-//!   `BLAKE3("KOC2/msg" || salt || message)`, and this crate's message
-//!   began with a tag of its own. Here the digest is
+//!   `BLAKE3("KOC2/msg" || salt || message)`. Here it is
 //!   `BLAKE3(SPEND || salt || message)` ([`spend_digest`]), and the message
 //!   holds no tag.
 //! - **One profile.** Only the profile this crate signs in is copied, the
@@ -40,14 +39,14 @@ pub const TARGET_SUM: u16 = 480;
 pub const PROOF_BYTES: usize = CHAINS * 32;
 const CHAIN_END: u8 = 15;
 
-// The tags of this package. Each is one byte, no two are the same, and
+// The tags of this crate. Each is one byte, no two are the same, and
 // each is spelled in one function only. A format that changes gets a new
 // byte, and a byte that is retired is never used again.
 //
 // A script computes these three too, with the same bytes: in the function
 // of the same name in contracts/ots.ag (the key commitment in
-// `recover_key`), for other packages, and written out in
-// contracts/sigscheme.ag, this package's own script.
+// `recover_key`), for other crates, and written out in
+// contracts/sigscheme.ag, this crate's own script.
 /// The digest a one-time key signs: [`spend_digest`].
 const SPEND: u8 = 0x01;
 /// A guard: [`link`].

@@ -1,22 +1,22 @@
-//! The controller behind controllers it does not know.
+//! The sigscheme behind policies it does not know.
 //!
 //! The one-time-signature sigscheme names nobody. An account names it
-//! directly in the other tests of this package. Here other controllers
-//! stand between the account and it. The account names the first of them,
-//! each names the next, and the last names the controller that signs. None
-//! of them checks a signature.
+//! directly in the other tests of this crate. Here policies stand between
+//! the account and it. The account names the first of them, each names the
+//! next, and the last names the sigscheme. None of them checks a
+//! signature.
 //!
-//! This package ships no such controller and its library knows none.
+//! This crate ships no policy and its library knows none.
 //! A [`Spend`] takes them as a path of [`Policy`]s: for each one its
 //! output, the script that spends it and the script of its successor,
 //! made by whoever wrote it. The tests use the fixture in
 //! `tests/contracts/pass.ag`, which names one output and asks for it
 //! among the inputs. A real one is kaa-policy-recovery, and the
-//! tests of the two together are in that package.
+//! tests of the two together are in that crate.
 //!
 //! What is shown:
 //!
-//! - the controller signs at whatever input the path leaves it, and in the
+//! - the sigscheme signs at whatever input the path leaves it, and in the
 //!   builder's order its successor stands at the output of the same index;
 //! - the signature covers every policy, input and output, like everything
 //!   else in the transaction;
@@ -47,7 +47,7 @@ use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 const PASS: &str = "kaa_pass_fixture::Pass";
 const PASS_CONTRACT: &str = "Pass";
 
-fn pass_type() -> &'static Artifact {
+fn pass_policy() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
         let directory = tempfile::tempdir().unwrap();
@@ -59,7 +59,7 @@ fn pass_type() -> &'static Artifact {
 /// A kit that also holds the fixture, as the wallet of an account behind
 /// such a controller would build it.
 fn path_kit() -> Kit<'static> {
-    scripts().kit(framework(), &[pass_type()]).unwrap()
+    scripts().kit(framework(), &[pass_policy()]).unwrap()
 }
 
 /// The live output of the fixture, which names `named`.
@@ -89,7 +89,7 @@ impl Pass {
         Policy {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: entry_witness(pass_type(), PASS_CONTRACT, Self::state(self.named), "pass", &[]).unwrap(),
+            unlock: entry_witness(pass_policy(), PASS_CONTRACT, Self::state(self.named), "pass", &[]).unwrap(),
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: false,
             asks_for: Some(self.named),
@@ -285,7 +285,7 @@ fn a_token_moves_from_behind_a_policy() {
     // The token inputs follow the coins, which follow the controller that
     // signs, wherever the path leaves it. The token's own script asks for
     // the account among the inputs and for nothing else.
-    let kit = scripts().kit_holding(framework(), &[pass_type()], &[token()]).unwrap();
+    let kit = scripts().kit_holding(framework(), &[pass_policy()], &[token()]).unwrap();
     let chain = Chain::new(0x40, 2);
     let scene = behind(&kit, 0x41, 1, &chain);
     let mut minter = Minter::launch(&kit, 0x48);

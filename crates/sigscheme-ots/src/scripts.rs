@@ -1,7 +1,7 @@
-//! The script of this package, compiled, its output and how it is
+//! The script of this crate, compiled, its output and how it is
 //! opened.
 //!
-//! An [`Ots`] holds the head of a chain of one-time keys and is spent by
+//! An [`Ots`] holds the guard of a chain of one-time keys and is spent by
 //! one signature of the next key over the whole transaction. It is a
 //! sigscheme: it names no other controller. An account names it directly,
 //! or a policy does.
@@ -19,7 +19,7 @@ use crate::{message::helper_signature, ots::Signature};
 pub const OTS: &str = "kaa_sigscheme_ots::SigScheme";
 const OTS_CONTRACT: &str = "SigScheme";
 
-/// Every contract source of this package, relative to `contracts/`.
+/// Every contract source of this crate, relative to `contracts/`.
 /// `sigscheme.ag` imports `ots.ag`, the verifier, for its two helpers, and
 /// writes the tagged hashes and the body of the verifier out itself.
 pub const SOURCES: [&str; 2] = ["sigscheme.ag", "ots.ag"];
@@ -28,7 +28,7 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The compiled script of this package: one app with one actor.
+/// The compiled script of this crate: one app with one actor.
 pub struct Scripts {
     /// The one-time-signature sigscheme.
     pub ots: Artifact,
@@ -60,13 +60,13 @@ impl Scripts {
         Self::compile_from(&contracts, &work.join("build"))
     }
 
-    /// The apps of this package, for a kit that somebody else assembles.
+    /// The apps of this crate, for a kit that somebody else assembles.
     pub fn apps(&self) -> Vec<&Artifact> {
         vec![&self.ots]
     }
 
     /// A kit over the framework, this script and the given apps: the
-    /// controllers that stand between an account and this one, and
+    /// policies that stand between an account and this sigscheme, and
     /// whatever else a transaction of the account may contain.
     pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(framework, others, &[])
@@ -90,7 +90,7 @@ impl Scripts {
 // The one-time-signature sigscheme
 // ---------------------------------------------------------------------------
 
-/// What a one-time-signature sigscheme holds: the head of its key chain.
+/// What a one-time-signature sigscheme holds: the guard of its key chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OtsState {
@@ -102,7 +102,7 @@ pub struct OtsState {
 
 impl OtsState {
     /// The state as the Argent runtime takes it, for code that builds a
-    /// transaction with this controller in it.
+    /// transaction with this sigscheme in it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { guard: self.guard }
     }
@@ -121,8 +121,7 @@ impl OtsState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ots {
-    /// Its covenant ID: what an account names, or a controller that
-    /// holds no key.
+    /// Its covenant ID: what an account names, or a policy.
     pub id: Hash,
     pub coin: Coin,
     pub state: OtsState,
@@ -160,7 +159,7 @@ impl Controller for Ots {
 }
 
 impl Ots {
-    /// The signature script that spends a controller holding `state` with
+    /// The signature script that spends a sigscheme holding `state` with
     /// `signature` over a message with `m`, for the account at input
     /// `account_input`, and leaves it holding the guard `previous`. It
     /// carries the helper signature over `m`. This is the direct form of
