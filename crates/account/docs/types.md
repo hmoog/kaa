@@ -306,10 +306,30 @@ path. A controller is of one of two kinds:
   signature names a sigscheme.
 
 Every path of names ends in a controller that names nothing: a
-sigscheme, or a policy that names nothing, such as the placeholder of
-kaa-policy-recovery, which refuses every transaction
-(`the_placeholder_is_one_output_and_refuses_to_be_spent` in
-kaa-policy-recovery).
+sigscheme, or a policy that names nothing. The closed policy of
+[kaa-policy-closed](../../policy-closed/README.md) is such a policy. It
+refuses every transaction, so its output never moves
+(`the_closed_policy_is_one_output_and_refuses_to_be_spent` in
+kaa-policy-closed). It is the building block that closes something
+for good:
+
+- A slot of a policy that names a closed policy is closed. The
+  recovery policy closes a slot that way
+  (`a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path`
+  in kaa-policy-recovery).
+- An account that names a closed policy can never move again
+  (`an_account_that_names_the_closed_policy_never_moves_again` in
+  kaa-policy-closed). Neither can an account that names a recovery
+  policy whose two slots both name closed policies. That follows from
+  the tests of the two paths, and no test runs both slots closed.
+- What such an account holds stays where it is: the coins at its
+  address, and its tokens, because a token of an account moves only
+  beside the account ([tokens.md](tokens.md)). No test holds a token
+  there.
+
+That is a burn. Nothing on chain tells a closed policy from any other
+controller, and neither do the libraries: see
+[A wrong name is not caught](#a-wrong-name-is-not-caught).
 
 Write the two as separate types and neither needs to know the other.
 The sigscheme signs the whole transaction, so it covers every policy
@@ -524,6 +544,13 @@ What a name leads to outside the spend is not known to a library. A
 name that is the ID of some other output, or of nothing, passes all of
 them, and verifying the opening behind it stays the job of whoever
 writes it.
+
+That includes the ID of a closed policy. The libraries name a
+controller by its covenant ID (`AccountState::naming`, `Account::next`,
+`Spend::next_controller`), so they cannot tell that an ID belongs to a
+closed policy. `Account::next` refuses only the account's own ID and
+zero (the tests above), and no library guards against a closed policy.
+Whoever writes that name closes the account for good.
 
 ## Things that go wrong
 

@@ -103,7 +103,7 @@ then gets through: [tests/necessity.rs](tests/necessity.rs).
 
 ## Build and test
 
-This package is one of five in the kaa workspace. The
+This package is one of six in the kaa workspace. The
 [root README](../../README.md) says how to get the upstream submodules and
 lists the pinned versions. The contracts are written in
 [Argent](https://github.com/argent-lang/argent) and compiled by this

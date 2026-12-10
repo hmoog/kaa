@@ -41,7 +41,7 @@ for one recovery policy with key chains in its two slots, and
 [`tests/signed_chain.rs`](../../policy-recovery/tests/signed_chain.rs)
 for a chain of levels and its repairs. That package takes this crate
 as a dev-dependency. This crate does not depend on it, and no test here
-runs a recovery policy or a placeholder.
+runs a recovery policy or a closed policy.
 
 ## Fixtures
 

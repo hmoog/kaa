@@ -382,7 +382,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_ne!(wider.script_bytes().unwrap(), ots_scripts().script_bytes().unwrap());
     assert_eq!(Recoverable::script(&scripts().kit(framework(), &wider.apps()).unwrap(), &names).unwrap(), script);
 
-    // The signing scheme's app is another app than this package's two.
+    // The signing scheme's app is another app than this package's.
     let own: Vec<String> = scripts().apps().iter().map(|artifact| artifact.app.clone()).collect();
     assert!(!own.contains(&ots_scripts().apps()[0].app), "{own:?}");
 }

@@ -1919,12 +1919,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaa-policy-closed"
+version = "0.1.0"
+dependencies = [
+ "argent",
+ "argent-runtime",
+ "kaa-account",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "kaspa-txscript-errors",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
 name = "kaa-policy-recovery"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
  "kaa-account",
+ "kaa-policy-closed",
  "kaa-sigscheme-ots",
  "kaspa-consensus-core",
  "kaspa-txscript",

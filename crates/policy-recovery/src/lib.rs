@@ -13,10 +13,11 @@
 //!
 //! "Spend controller" and "recovery controller" name the two slots, not a
 //! script. Anything that authenticates a whole transaction can stand in
-//! either: a sigscheme, the [`Closed`] placeholder (a policy that names
-//! nothing and refuses every transaction), or another controller of this
-//! script. The script fixes no input index, so controllers of this script
-//! nest: a recovery controller can have a recovery controller of its own.
+//! either: a sigscheme, the closed policy of kaa-policy-closed (a policy
+//! that names nothing and refuses every transaction, so the slot that
+//! names it is closed), or another controller of this script. The script
+//! fixes no input index, so controllers of this script nest: a recovery
+//! controller can have a recovery controller of its own.
 //!
 //! In kaa-account's words the controller is a *policy*: it names other
 //! controllers and checks no signature. It stands between the account and
@@ -27,8 +28,8 @@
 //! knowing this crate.
 //!
 //! This crate authorizes nothing and signs nothing, and it knows no
-//! sigscheme. It holds the two scripts, their outputs and how each is
-//! opened.
+//! sigscheme and no other policy. It holds the script, its output and how
+//! it is opened.
 //!
 //! Experimental research code. See `README.md`.
 
@@ -40,11 +41,9 @@ use kaa_account::{Framework, kcc20::Token};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-/// The two actors, each qualified by its app.
+/// The actor, qualified by its app.
 pub const RECOVERABLE: &str = "kaa_policy_recovery::Policy";
-pub const CLOSED: &str = "kaa_policy_closed::Policy";
 const RECOVERABLE_CONTRACT: &str = "Policy";
-const CLOSED_CONTRACT: &str = "Policy";
 
 /// Where a controller stands beside its account: the account's own script
 /// asks for its controller at this input. The controller's script fixes no
@@ -53,29 +52,20 @@ const CLOSED_CONTRACT: &str = "Policy";
 pub const BESIDE_ACCOUNT: usize = 1;
 
 /// Every contract source of this package, relative to `contracts/`.
-pub const SOURCES: [&str; 2] = ["policy.ag", "closed.ag"];
+pub const SOURCES: [&str; 1] = ["policy.ag"];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The compiled scripts of this package: two apps with one actor each.
+/// The compiled script of this package: one app with one actor.
 pub struct Scripts {
     /// The recovery policy.
     pub recoverable: Artifact,
-    /// The placeholder that refuses everything.
-    pub closed: Artifact,
-}
-
-/// Compiled size of each script, with its state left blank.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ScriptBytes {
-    pub recoverable: usize,
-    pub closed: usize,
 }
 
 impl Scripts {
-    /// Compile `contracts/`. The compiler writes the artifacts and their
+    /// Compile `contracts/`. The compiler writes the artifact and its
     /// generated Silverscript under `out`.
     pub fn compile(out: &Path) -> Result<Self> {
         Self::compile_from(&root().join("contracts"), out)
@@ -84,10 +74,7 @@ impl Scripts {
     /// Compile the contracts in the directory `sources`, laid out as
     /// `contracts/` is.
     pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
-        Ok(Self {
-            recoverable: argent::build_file(sources.join("policy.ag"), out.join("policy"))?,
-            closed: argent::build_file(sources.join("closed.ag"), out.join("closed"))?,
-        })
+        Ok(Self { recoverable: argent::build_file(sources.join("policy.ag"), out.join("policy"))? })
     }
 
     /// Copy the contract sources into `work` after passing each through
@@ -106,10 +93,10 @@ impl Scripts {
 
     /// The apps of this package, for a kit that somebody else assembles.
     pub fn apps(&self) -> Vec<&Artifact> {
-        vec![&self.recoverable, &self.closed]
+        vec![&self.recoverable]
     }
 
-    /// A kit over the framework, these scripts and the given apps: the
+    /// A kit over the framework, this script and the given apps: the
     /// controllers that stand in the two slots, and whatever else a
     /// transaction may contain.
     pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
@@ -124,12 +111,9 @@ impl Scripts {
         framework.kit_holding(&apps, tokens)
     }
 
-    /// Compiled size of each script, with its state left blank.
-    pub fn script_bytes(&self) -> Result<ScriptBytes> {
-        let size = |artifact: &Artifact, contract: &str| -> Result<usize> {
-            Ok(artifact.sil_abi.contracts.get(contract).ok_or_else(|| format!("missing {contract} contract"))?.compiled.bytecode.len())
-        };
-        Ok(ScriptBytes { recoverable: size(&self.recoverable, RECOVERABLE_CONTRACT)?, closed: size(&self.closed, CLOSED_CONTRACT)? })
+    /// Compiled size of the script, with its state left blank.
+    pub fn script_bytes(&self) -> Result<usize> {
+        Ok(self.recoverable.sil_abi.contracts.get(RECOVERABLE_CONTRACT).ok_or("missing Policy contract")?.compiled.bytecode.len())
     }
 }
 
@@ -267,68 +251,5 @@ impl Recoverable {
             asks_for: Some(self.state.recovery),
             names: vec![next.spend, next.recovery],
         })
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The placeholder
-// ---------------------------------------------------------------------------
-
-/// What a placeholder holds: a tag that nothing reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ClosedState {
-    pub tag: Word,
-}
-
-impl ClosedState {
-    /// The state as the Argent runtime takes it.
-    pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
-        state! { tag: self.tag }
-    }
-}
-
-/// The live output of one placeholder. Its script refuses every
-/// transaction, so the output never moves and holds its value for good.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Closed {
-    /// Its covenant ID: what a controller names for the path it closes.
-    pub id: Hash,
-    pub coin: Coin,
-    pub state: ClosedState,
-}
-
-impl Controller for Closed {
-    type State = ClosedState;
-    const ACTOR: &'static str = CLOSED;
-    const WHAT: &'static str = "placeholder";
-
-    fn new(id: Hash, coin: Coin, state: ClosedState) -> Self {
-        Self { id, coin, state }
-    }
-
-    fn id(&self) -> Hash {
-        self.id
-    }
-
-    fn coin(&self) -> &Coin {
-        &self.coin
-    }
-
-    fn state(&self) -> &ClosedState {
-        &self.state
-    }
-
-    fn artifact(state: &ClosedState) -> BTreeMap<String, ArtifactValue> {
-        state.artifact()
-    }
-}
-
-impl Closed {
-    /// The only signature script a placeholder has. Its script refuses
-    /// it: this exists so that a test can show that.
-    pub fn unlock(kit: &Kit<'_>, state: &ClosedState) -> Result<Vec<u8>> {
-        kit.unlock(CLOSED, state.artifact(), "never", &[])
     }
 }

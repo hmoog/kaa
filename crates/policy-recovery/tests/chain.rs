@@ -5,7 +5,7 @@
 //! asks for nothing more than an input of that covenant. Another controller
 //! of the same script can stand there. It names a spend controller and a
 //! recovery controller of its own. Three levels are chained here, and the
-//! last one names the placeholder.
+//! last one names a closed policy of kaa-policy-closed for recovery.
 //!
 //! When a lower level repairs the level above it, two controllers of this
 //! script stand in one transaction: the upper one on its recovery path,
@@ -35,7 +35,8 @@ mod common;
 
 use common::*;
 use kaa_account::{Account, AccountState, Coin, Controller};
-use kaa_policy_recovery::{Closed, Kit, Recoverable, RecoverableState};
+use kaa_policy_closed::Closed;
+use kaa_policy_recovery::{Kit, Recoverable, RecoverableState};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -82,7 +83,7 @@ impl Level {
 
 /// An account behind three levels. The account names the first level's
 /// controller. Each level names the next as its recovery controller, and
-/// the last names the placeholder.
+/// the last names a closed policy.
 struct Chained {
     kit: Kit<'static>,
     placeholder: Closed,
@@ -314,8 +315,8 @@ fn a_lower_level_is_repaired_without_the_account() {
 #[test]
 fn the_last_level_names_the_placeholder_and_nothing_repairs_it() {
     // Shows: the chain ends. The third level's recovery path asks for the
-    // placeholder, and the placeholder refuses. Nothing else in the chain
-    // opens that path.
+    // closed policy, and the closed policy refuses. Nothing else in the
+    // chain opens that path.
     let scene = chained();
     let kit = &scene.kit;
     assert_eq!(scene.third.controller.state.recovery, scene.placeholder.id);
@@ -323,8 +324,8 @@ fn the_last_level_names_the_placeholder_and_nothing_repairs_it() {
     let fresh = Fixture::open(kit, 0x61);
     let next = RecoverableState { spend: fresh.id, recovery: scene.placeholder.id };
 
-    // Beside the placeholder the third level's controller passes, and the
-    // placeholder refuses.
+    // Beside the closed policy the third level's controller passes, and
+    // the closed policy refuses.
     let layout = Layout::paired(vec![
         payer(),
         scene.third.repaired(kit, &next, 1),
@@ -564,7 +565,7 @@ fn what_the_controller_costs() {
     // verifies a signature. The controller's own share does: its script,
     // its witness on each path, and what one more level adds.
     let bytes = scripts().script_bytes().unwrap();
-    println!("scripts: recovery policy {} bytes, placeholder {} bytes", bytes.recoverable, bytes.closed);
+    println!("script: recovery policy {bytes} bytes");
 
     // A payment of one coin through the controller, with the fixture in the
     // spend slot.
@@ -608,7 +609,7 @@ fn what_the_controller_costs() {
     // The numbers as measured. If one of these fails, a script or a
     // layout changed: read the change, then record the new number here
     // and wherever a document quotes it.
-    assert_eq!((bytes.recoverable, bytes.closed), (237, 109));
+    assert_eq!(bytes, 237);
     assert_eq!((through.bytes, direct.bytes), (1195, 810));
     assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (244, 310));
     assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (934, 1647, 2098, 1319));

@@ -22,7 +22,7 @@ new one.
 
 ## What is in this repository
 
-One Cargo workspace with five packages. A package is named after its
+One Cargo workspace with six packages. A package is named after its
 folder: `kaa-account` is `crates/account/`, and `kaa-sigscheme-ots` is
 `crates/sigscheme-ots/`.
 
@@ -33,6 +33,7 @@ folder: `kaa-account` is `crates/account/`, and `kaa-sigscheme-ots` is
 | [`crates/sigscheme-schnorr/`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | A sigscheme that holds one x-only public key and is spent only under a BIP-340 signature by it over the engine's signing hash of its input, hash type "all", which the script fixes. The witness names the next key, which may be the same. One signature covers the whole transaction, the account included, without the script reading the account. |
 | [`crates/sigscheme-schnorr-masked/`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | A sigscheme that holds a BLAKE3 commitment to a Schnorr key instead of the key. A spend reveals the key, carries one BIP-340 signature by it over the whole transaction, and installs the commitment to another key. The key is not on chain until the spend that uses it. |
 | [`crates/policy-recovery/`](crates/policy-recovery/README.md) | `kaa-policy-recovery` | A policy. It names a spend controller and a recovery controller and is spent only beside one of them. Such controllers nest, which gives chains of recoveries. |
+| [`crates/policy-closed/`](crates/policy-closed/README.md) | `kaa-policy-closed` | The closed policy: a policy that names nothing and refuses every transaction. Whatever names it is closed for good: a slot of a policy, or an account, which then never moves again. The recovery policy's tests close slots with it. |
 | `upstream/` | none | Argent, the compiler and runtime, and the KCC-20 reference token, as git submodules at pinned commits. Nothing in them is changed. |
 | [`tools/`](tools/README.md) | none | The scripts that write the figures, and the script that checks the links and the cited test names of the documents. |
 
@@ -51,7 +52,9 @@ A controller is of one of two kinds
   workspace.
 - A **policy** names other controllers and checks no signature. It asks
   for the output it names among the inputs. The recovery policy is
-  one. A policy that wants a signature names a sigscheme.
+  one. A policy that wants a signature names a sigscheme. The closed
+  policy names nothing and refuses every transaction, so whatever
+  names it is closed for good.
 
 An account names a sigscheme directly, or it names a policy that leads to
 one.
@@ -81,21 +84,22 @@ them.
 From the root:
 
 ```sh
-cargo test --workspace                                # 355 tests
+cargo test --workspace                                # 359 tests
 cargo run -p kaa-sigscheme-ots --bin demo            # a walkthrough of nine steps
 cargo run -p kaa-sigscheme-ots --bin bench           # the tables of crates/sigscheme-ots/docs/measurements.md
 cargo run -p kaa-policy-recovery --example chain   # three levels, two repairs
 ```
 
 Inside a package folder, `cargo test` runs that package alone: 59 tests
-in `crates/account/`, 123 in `crates/sigscheme-ots/`, 82 in
-`crates/policy-recovery/`, 42 in `crates/sigscheme-schnorr/` and 49 in
+in `crates/account/`, 123 in `crates/sigscheme-ots/`, 81 in
+`crates/policy-recovery/`, 5 in `crates/policy-closed/`, 42 in
+`crates/sigscheme-schnorr/` and 49 in
 `crates/sigscheme-schnorr-masked/`. The first build takes several minutes,
 because it compiles Rusty Kaspa's script engine. Every key and coin in
 the tests, the demo and the example is a public test value, and nothing
 is submitted anywhere.
 
-`cargo fmt` formats the five packages. Do not run it with `--all`:
+`cargo fmt` formats the six packages. Do not run it with `--all`:
 that also rewrites the path dependencies under `upstream/`.
 
 ## Pinned versions
@@ -192,4 +196,5 @@ Each package states its own in full. The ones that matter first:
 | see a key that signs many times as a sigscheme | [crates/sigscheme-schnorr/README.md](crates/sigscheme-schnorr/README.md) |
 | see a Schnorr key behind a commitment as a sigscheme | [crates/sigscheme-schnorr-masked/README.md](crates/sigscheme-schnorr-masked/README.md) |
 | see recovery as a policy, and chains of it | [crates/policy-recovery/README.md](crates/policy-recovery/README.md) |
+| close a slot or an account for good | [crates/policy-closed/README.md](crates/policy-closed/README.md) |
 | know what a SPHINCS+ verifier would cost in script | [crates/sigscheme-ots/docs/open-questions.md](crates/sigscheme-ots/docs/open-questions.md#2-a-sphincs-verifier-in-script) |

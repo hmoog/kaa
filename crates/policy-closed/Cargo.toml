@@ -1,0 +1,20 @@
+[package]
+name = "kaa-policy-closed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Experimental policy for kaa-account: it names nothing and refuses every transaction, so whatever names it is closed for good"
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace = true
+argent-runtime.workspace = true
+kaa-account.workspace = true
+kaspa-consensus-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+kaspa-txscript.workspace = true
+kaspa-txscript-errors.workspace = true
+tempfile.workspace = true

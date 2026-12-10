@@ -11,8 +11,7 @@
 //! as it did then. In that design each successor stood at the output of
 //! its input's index. The copies, like the shipped scripts, ask nothing
 //! about where a successor stands, and the tests put each one there. The
-//! one-time-signature sigscheme, the placeholder and the address are the
-//! shipped scripts.
+//! one-time-signature sigscheme and the address are the shipped scripts.
 //!
 //! The finding that rejected the design: the rule about input 0 keeps the
 //! account naming the recovery policy only while the account stands at

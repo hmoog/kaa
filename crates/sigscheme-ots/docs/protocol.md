@@ -12,8 +12,10 @@ field by field.
 
 A policy in front of this controller verifies no signature and hashes
 nothing. This package ships no policy. The witnesses and rules of the
-recovery policy and of the placeholder are in
-[kaa-policy-recovery's `docs/controller.md`](../../policy-recovery/docs/controller.md).
+recovery policy are in
+[kaa-policy-recovery's `docs/controller.md`](../../policy-recovery/docs/controller.md),
+and those of the closed policy in
+[kaa-policy-closed's `contracts/README.md`](../../policy-closed/contracts/README.md).
 
 `||` is concatenation. A tag of this package is one byte, written as
 its name in capitals: `SPEND` is the byte 0x01. [Tags](#tags) lists

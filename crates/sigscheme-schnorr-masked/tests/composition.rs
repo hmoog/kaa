@@ -34,7 +34,7 @@ fn recovery_scripts() -> &'static recovery::Scripts {
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recovery package's two and this package's one.
+/// recovery package's one and this package's one.
 struct Kits {
     masked: Kit<'static>,
     rec: Kit<'static>,

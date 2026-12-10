@@ -203,9 +203,10 @@ nothing reclaims the value: not the key chain if it still exists, and
 nobody if it is lost. In the demo the controller left behind in step 9
 holds 20 KAS.
 
-What a recovery policy and a placeholder hold is locked in the
+What a recovery policy and a closed policy hold is locked in the
 same way. That is stated in
-[kaa-policy-recovery's `docs/security.md`](../../policy-recovery/docs/security.md).
+[kaa-policy-recovery's `docs/security.md`](../../policy-recovery/docs/security.md)
+and in [kaa-policy-closed's README](../../policy-closed/README.md).
 
 Open: whether a controller should have an entry that closes it and
 releases its value, and who may take that entry. Such an entry is a

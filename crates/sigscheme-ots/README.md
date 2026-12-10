@@ -28,11 +28,11 @@ such a policy. This package ships no policy, and its crate knows none.
 > construction it reuses has had an independent cryptographic review,
 > and no claim of post-quantum security is made.
 
-This package holds one script. The recovery policy and the
-placeholder are a package of their own,
-[kaa-policy-recovery](../policy-recovery/README.md).
-This crate does not build on that one. That one takes this crate as a
-dev-dependency, for its tests and its example.
+This package holds one script. The recovery policy is a package of its
+own, [kaa-policy-recovery](../policy-recovery/README.md), and so is the
+closed policy, [kaa-policy-closed](../policy-closed/README.md).
+This crate does not build on either. kaa-policy-recovery takes this
+crate as a dev-dependency, for its tests and its example.
 
 ![Where the one-time-signature sigscheme stands: named by the account, right after it, or behind a policy that holds no key.](docs/images/composition.svg)
 
@@ -233,7 +233,7 @@ real: never restore an old copy of a journal, never run two.
 
 ## Try it
 
-This package is one of five in the kaa workspace. The
+This package is one of six in the kaa workspace. The
 [root README](../../README.md) says how to get the upstream submodules
 and lists the pinned versions. This package needs both of them: Argent,
 and the KCC-20 reference token for its token tests, the demo and the
@@ -434,5 +434,5 @@ file of this package that `sigscheme.ag` imports
 | Package | What it is |
 | --- | --- |
 | [kaa-account](../account) | The framework: the account and the address. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what a sigscheme and a policy are. |
-| [kaa-policy-recovery](../policy-recovery/README.md) | The recovery policy and the placeholder: a policy with a recovery path. This crate does not depend on it. Its tests and its example take this crate as a dev-dependency and put this controller in its slots. Its [`docs/controller.md`](../policy-recovery/docs/controller.md) gives its rules, and its [`docs/security.md`](../policy-recovery/docs/security.md) says what whoever opens the recovery path can do. |
+| [kaa-policy-recovery](../policy-recovery/README.md) | The recovery policy: a policy with a recovery path. This crate does not depend on it. Its tests and its example take this crate as a dev-dependency and put this controller in its slots. Its [`docs/controller.md`](../policy-recovery/docs/controller.md) gives its rules, and its [`docs/security.md`](../policy-recovery/docs/security.md) says what whoever opens the recovery path can do. |
 | kaspa-ots-chain | The project this controller's signature is copied from, at commit `1ceab42` of `github.com/michaelsutton/kaspa-ots-chain`. Not a dependency and not a submodule. |

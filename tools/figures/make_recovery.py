@@ -95,7 +95,7 @@ figs.append(f)
 f = Fig("slots", 960, 470, "What may stand in a slot of a recovery policy",
         "A recovery policy has two slots: a spend slot and a recovery slot. Each names one output by covenant ID. "
         "Either slot takes any of three kinds of output. A sigscheme, which verifies a signature: the path opens when its "
-        "script accepts the transaction. The placeholder, a policy that names nothing: it refuses every transaction, so the "
+        "script accepts the transaction. The closed policy, a policy that names nothing: it refuses every transaction, so the "
         "path that names it is closed. Another recovery policy: the path opens when that controller is spent, on either "
         "of its own paths.")
 header(f, 30, 34, "What may stand in a slot", "A slot names one output by covenant ID. Either slot takes any of the three kinds on the right.")
@@ -110,7 +110,7 @@ BX, BW, BH = 420, 510, 78
 kinds = [
     (76, "rosewhite", False, "A sigscheme, which verifies a signature",
      ["The path opens when its script accepts the transaction.", "Example: the one-time-signature sigscheme of kaa-sigscheme-ots."]),
-    (167, "closed", True, "The placeholder: a policy that names nothing",
+    (167, "closed", True, "The closed policy: a policy that names nothing",
      ["It refuses every transaction, so the path that names it is closed.", "The last level of a chain of recoveries names it."]),
     (258, "controller", False, "Another recovery policy",
      ["The path opens when that controller is spent, on either of its paths.", "It names a spend controller and a recovery controller of its own."]),
@@ -135,7 +135,7 @@ figs.append(f)
 # ---------------------------------------------------------------- 3. chain
 f = Fig("chain", 960, 714, "A chain of recoveries: three levels and two repairs",
         "Left: an account A names the controller C1 of the first level. Each level is a recovery policy. C1 names "
-        "the spend controller S1 and, for recovery, C2. C2 names S2 and C3. C3 names S3 and the placeholder P, which "
+        "the spend controller S1 and, for recovery, C2. C2 names S2 and C3. C3 names S3 and a closed policy P, which "
         "refuses every transaction. Right: the inputs of two repairs. When the second level repairs the first, the inputs "
         "are the account, C1 on its recovery path, S2, C2 on its spend path and a coin that pays the fee. When the third "
         "level repairs the second and the first, the inputs are the account, C1 on its recovery path, C2 on its "
@@ -156,7 +156,7 @@ for y, n, spend, recovery in levels:
     f.arrow([(CX + CW + 2, y + 38), (SX - 2, y + 38)])
     f.arrow([(mid, y + 78), (mid, y + 106)], dashed=True)
     f.text(mid + 9, y + 97, "recovery", 12, fill=MUTED)
-f.box(CX, 484, CW, 52, "closed", "Placeholder P", ["refuses every transaction"], dashed=True)
+f.box(CX, 484, CW, 52, "closed", "Closed policy P", ["refuses every transaction"], dashed=True)
 
 f.comment("the two repairs")
 FX, FW = 470, 460
@@ -206,7 +206,7 @@ figs.append(f)
 f = Fig("repair", 960, 700, "A repair with a key chain at every level",
         "Left: an account A names level 1. Each of three levels is a recovery policy, which holds no key. Level 1 "
         "names the controller of key chain 1 for spending and level 2 for recovery. Level 2 names the controller of key "
-        "chain 2 and level 3. Level 3 names the controller of key chain 3 and a placeholder, which refuses every "
+        "chain 2 and level 3. Level 3 names the controller of key chain 3 and a closed policy, which refuses every "
         "transaction. The controller of each key chain is a one-time-signature sigscheme. Right: the inputs of the two "
         "repairs that examples/chain.rs runs. When level 2 repairs level 1, the inputs are level 2 on its spend path at "
         "input 0, the account at input 1, level 1 on its recovery path at input 2, the controller of key chain 2 at input 3, "
@@ -221,7 +221,7 @@ header(f, 508, 34, "Two repairs", "The inputs of each, as examples/chain.rs buil
 
 CX, CW, SX, SW = 30, 204, 256, 236
 f.box(CX, 76, CW, 52, "account", "Account A", ["names level 1"])
-levels = [(160, 1, "level 2"), (268, 2, "level 3"), (376, 3, "placeholder")]
+levels = [(160, 1, "level 2"), (268, 2, "level 3"), (376, 3, "closed policy")]
 mid = CX + CW / 2
 f.arrow([(mid, 130), (mid, 158)])
 f.text(mid + 9, 149, "names", 12, fill=MUTED)
@@ -231,7 +231,7 @@ for y, n, below in levels:
     f.arrow([(CX + CW + 2, y + 38), (SX - 2, y + 38)])
     f.arrow([(mid, y + 78), (mid, y + 106)], dashed=True)
     f.text(mid + 9, y + 97, "recovery", 12, fill=MUTED)
-f.box(CX, 484, CW, 52, "closed", "Placeholder", ["refuses every transaction"], dashed=True)
+f.box(CX, 484, CW, 52, "closed", "Closed policy", ["refuses every transaction"], dashed=True)
 
 f.comment("the two repairs")
 FX, FW, SPLIT = 508, 422, 216
@@ -269,7 +269,7 @@ signed_repair(end + 16, "Level 3 repairs levels 1 and 2", f"6 inputs, {SIGNED_RE
 notes(f, 572, [
     "One signature covers each whole transaction. Only the last input but one checks a signature: a level holds no key.",
     "Key chain 2 signs nothing in the second repair. A level is repaired by the level below it, whatever became of its own key chain.",
-    "The placeholder refuses every transaction, so nothing repairs level 3.",
+    "The closed policy refuses every transaction, so nothing repairs level 3.",
     "Whoever holds key chain 2 or 3 holds the account: a repair may also pay out what it holds and move it.",
     "The sizes are those of steps 6 and 7 of the example: local execution in the script engine, not acceptance by a node.",
 ])

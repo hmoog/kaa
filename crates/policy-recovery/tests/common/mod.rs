@@ -24,7 +24,8 @@ use kaa_account::{
     genesis::verify_singleton_genesis,
     vm::{Budget, commit_storage_mass, execute_input},
 };
-use kaa_policy_recovery::{BESIDE_ACCOUNT, Closed, ClosedState, Kit, RECOVERABLE, Recoverable, RecoverableState, Scripts};
+use kaa_policy_closed::{self as closed, Closed, ClosedState};
+use kaa_policy_recovery::{BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Scripts};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -40,7 +41,7 @@ use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, sc
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
 pub const KAS: u64 = 100_000_000;
-/// What the account, a recovery policy, a placeholder and a fixture
+/// What the account, a recovery policy, a closed policy and a fixture
 /// output each hold. Storage mass penalizes small outputs.
 pub const RESERVE: u64 = 2 * KAS;
 pub const FEE: u64 = 5_000_000;
@@ -66,10 +67,17 @@ pub fn framework() -> &'static Framework {
     BUILT.get_or_init(|| Framework::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// The two scripts of this package, as shipped.
+/// The script of this package, as shipped.
 pub fn scripts() -> &'static Scripts {
     static BUILT: OnceLock<Scripts> = OnceLock::new();
     BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+}
+
+/// The closed policy of kaa-policy-closed, a dev-dependency: what the
+/// tests name to close a slot.
+pub fn closed_scripts() -> &'static closed::Scripts {
+    static BUILT: OnceLock<closed::Scripts> = OnceLock::new();
+    BUILT.get_or_init(|| closed::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// The fixture that checks nothing, qualified by its app.
@@ -86,15 +94,16 @@ pub fn open_type() -> &'static Artifact {
     })
 }
 
-/// The shipped scripts in a kit that also knows the fixture.
+/// The shipped script in a kit that also knows the closed policy and the
+/// fixture.
 pub fn kit() -> Kit<'static> {
     kit_of(scripts())
 }
 
-/// As [`kit`], over other scripts than the shipped ones: a copy with a
+/// As [`kit`], over another script than the shipped one: a copy with a
 /// rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
-    scripts.kit(framework(), &[open_type()]).unwrap()
+    scripts.kit(framework(), &[&closed_scripts().closed, open_type()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -250,7 +259,7 @@ pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableStat
     (opening, Recoverable::new(id, coin, state))
 }
 
-/// Fund a placeholder and return it verified.
+/// Fund a closed policy and return it verified.
 pub fn open_placeholder(kit: &Kit<'_>, tag: u8) -> Closed {
     let state = ClosedState { tag: [tag; 32] };
     let tx = Closed::genesis(kit, &funding(tag, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
@@ -321,7 +330,7 @@ impl Extra {
         Self { unlock: Recoverable::unlock_recovery(kit, &controller.state, next).unwrap(), coin: controller.coin.clone() }
     }
 
-    /// A placeholder with the only witness its script has.
+    /// A closed policy with the only witness its script has.
     pub fn placeholder(kit: &Kit<'_>, placeholder: &Closed) -> Self {
         Self { unlock: Closed::unlock(kit, &placeholder.state).unwrap(), coin: placeholder.coin.clone() }
     }
@@ -344,7 +353,8 @@ pub fn recoverable_output(kit: &Kit<'_>, controller: &Recoverable, state: &Recov
     back(&controller.coin, Recoverable::script(kit, state).unwrap(), controller.id, input)
 }
 
-/// What a successor of a placeholder would be, admitted by input `input`.
+/// What a successor of a closed policy would be, admitted by input
+/// `input`.
 pub fn placeholder_output(placeholder: &Closed, input: usize) -> TransactionOutput {
     back(&placeholder.coin, placeholder.coin.utxo.script_public_key.clone(), placeholder.id, input)
 }

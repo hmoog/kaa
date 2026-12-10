@@ -52,8 +52,8 @@ impl Level {
 }
 
 /// An account behind three levels. The first level's key chain spends.
-/// Each level names the next for recovery, and the last names the
-/// placeholder.
+/// Each level names the next for recovery, and the last names a closed
+/// policy.
 struct Chained {
     kits: Kits,
     first: Level,
@@ -242,7 +242,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     // the second level, whose recovery path asks for the third. The third
     // level's chain repairs both above it and moves the account, in one
     // transaction, and does not reach the third level, whose recovery
-    // controller is the placeholder. Each chain signs exactly what is
+    // controller is a closed policy. Each chain signs exactly what is
     // run. A second transaction adds nothing: what a chain reaches
     // depends on the controllers that name it, and it changes none of
     // those below its own level.
@@ -303,8 +303,9 @@ fn what_a_repair_costs() {
     let scene = chained(0x49);
     let kits = &scene.kits;
     println!(
-        "scripts: {:?}, one-time-signature sigscheme {}",
+        "scripts: recovery policy {} bytes, closed policy {} bytes, one-time-signature sigscheme {} bytes",
         scripts().script_bytes().unwrap(),
+        closed_scripts().script_bytes().unwrap(),
         ots_scripts().script_bytes().unwrap()
     );
 

@@ -27,18 +27,20 @@ pub fn ots_scripts() -> &'static ots::Scripts {
     BUILT.get_or_init(|| ots::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// One kit of each library over the same apps: the framework's two, this
-/// package's two and the one-time-signature sigscheme. Each library takes
-/// its own kit. A script is the same bytes through either.
+/// One kit of each library over the same apps: the framework's two, the
+/// recovery policy, the closed policy and the one-time-signature
+/// sigscheme. Each library takes its own kit. A script is the same bytes
+/// through either.
 pub struct Kits {
     pub rec: Kit<'static>,
     pub ots: Kit<'static>,
 }
 
 pub fn kits() -> Kits {
+    let closed = &closed_scripts().closed;
     Kits {
-        rec: scripts().kit(framework(), &ots_scripts().apps()).unwrap(),
-        ots: ots_scripts().kit(framework(), &scripts().apps()).unwrap(),
+        rec: scripts().kit(framework(), &[closed, &ots_scripts().ots]).unwrap(),
+        ots: ots_scripts().kit(framework(), &[&scripts().recoverable, closed]).unwrap(),
     }
 }
 

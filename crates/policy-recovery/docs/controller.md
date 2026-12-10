@@ -1,6 +1,6 @@
-# The recovery policy and the placeholder
+# The recovery policy
 
-This document describes the two scripts of this package rule by rule:
+This document describes the script of this package rule by rule:
 what each rule means, what it is for and which test shows it. It also
 says what the compiler adds, where a recovery policy stands in a
 transaction, in which order outputs are opened, how recovery
@@ -36,7 +36,7 @@ the same in all six.
 | **Sigscheme** | A controller that checks a signature and names no other controller. It decides by itself. See [kaa-account's guide](../../account/docs/types.md#controllers-sigschemes-and-policies). |
 | **Policy** | A controller that names other controllers and checks no signature. It holds no key and asks for the output it names among the inputs. A policy that wants a signature names a sigscheme. A recovery policy is one on its spend path and on its recovery path. |
 | **Path** | What stands between the account and the sigscheme that signs, in the order of the inputs. Not to be confused with the spend path and the recovery path, which are the two entries of this script. |
-| **Placeholder** | The script of [`contracts/closed.ag`](../contracts/closed.ag), and an output of it. It refuses every transaction. A policy that names nothing. |
+| **Closed policy** | The script of [kaa-policy-closed](../../policy-closed/README.md), and an output of it. It refuses every transaction. A policy that names nothing. A slot that names one is closed. |
 | **Level** | One recovery policy in a chain of recoveries. |
 | **Repair** | A transaction that takes a recovery path. |
 | **Fixture** | [`tests/contracts/open.ag`](../tests/contracts/open.ag), a controller that checks nothing. It stands in the slots in `paths.rs` and `chain.rs`, in all tests of `necessity.rs` but one, and in some of `pairing.rs` and `relative.rs`, and nowhere else. |
@@ -332,27 +332,16 @@ in `necessity.rs`).
 checked-in Silverscript is not byte for byte what the pinned compiler
 writes.
 
-## The placeholder
+## A slot closed by the closed policy
 
-Source: [`contracts/closed.ag`](../contracts/closed.ag), 109 bytes
-compiled. Generated:
-[`contracts/generated/closed/Policy.sil`](../contracts/generated/closed/Policy.sil).
+The closed policy is the script of
+[kaa-policy-closed](../../policy-closed/README.md): a policy that names
+nothing and refuses every transaction. Its script, its opening and its
+tests are documented there.
 
-The placeholder holds a 32-byte tag that tells one placeholder from
-another. Its one entry, `never()`, requires that the tag equals its own
-bitwise complement. No 32 bytes do. So no witness spends an output of
-this script. That is an argument from the source. A test can show a
-refused transaction, not that every transaction is refused.
-
-`the_placeholder_is_one_output_and_refuses_to_be_spent` in `paths.rs`
-shows two refusals. In the first the placeholder comes back as it was
-and every rule the compiler writes for a successor is met. In the second
-it leaves alone to an ordinary output. The placeholder's own script
-refuses both.
-
-A recovery policy that names a placeholder has that path closed.
-Beside the placeholder the controller's own script passes and the
-placeholder refuses. Without it the controller refuses.
+A recovery policy that names a closed policy has that path closed.
+Beside the closed policy the controller's own script passes and the
+closed policy refuses. Without it the controller refuses.
 
 - **In the recovery slot.** No repair. Nothing replaces the two names,
   and no repair moves the account. The spend path works as before
@@ -366,14 +355,6 @@ placeholder refuses. Without it the controller refuses.
   ends there
   (`the_last_level_names_the_placeholder_and_nothing_repairs_it` in
   `chain.rs`).
-
-A name that no output carries closes a path as well. The placeholder is
-there so that a closed path can be verified: "this path is closed" means
-that the opening of the output named for it passed
-`Closed::verify_genesis` in [`src/lib.rs`](../src/lib.rs).
-
-What a placeholder holds stays in it for good. In the tests that is 2
-KAS for each.
 
 ## Where a controller stands
 
@@ -483,7 +464,8 @@ account is kept by the account's own script.
 A controller is opened by one funding transaction that creates exactly
 one output: its script holding its state, bound to a new covenant ID.
 The ID is derived from the funding outpoint and that output. The library
-builds the transaction with `Recoverable::genesis` and `Closed::genesis`.
+builds the transaction with `Recoverable::genesis`, and kaa-policy-closed
+that of a closed policy with `Closed::genesis`.
 
 A recovery policy holds the covenant IDs of the two outputs it
 names. So **a controller is opened after the outputs it names**: their
@@ -491,9 +473,9 @@ IDs do not exist before. An account holds the ID of its controller and
 is opened after it. For the chain of three levels in `chain.rs` the
 order is:
 
-1. The placeholder.
+1. The closed policy.
 2. The third level's spend controller, then the third level's
-   controller, which names that spend controller and the placeholder.
+   controller, which names that spend controller and the closed policy.
 3. The second level's spend controller, then the second level's
    controller, which names that spend controller and the third level's
    controller.
@@ -530,9 +512,11 @@ covenant ID derives from the opening's outputs, which hold the names,
 so no test can write it among them.
 `a_controller_is_opened_as_one_output_that_holds_the_two_names` in
 `paths.rs` runs the check. The same transaction is no opening of a
-controller with the two names swapped, and no opening of a placeholder.
-`Closed::verify_genesis` checks the first three points for a placeholder
-(`the_placeholder_is_one_output_and_refuses_to_be_spent` in `paths.rs`).
+controller with the two names swapped, and no opening of a closed
+policy, and an opening of a closed policy is no opening of a
+controller. `Closed::verify_genesis` of kaa-policy-closed checks the
+first three points for a closed policy
+(`the_closed_policy_is_one_output_and_refuses_to_be_spent` there).
 
 The check says what a lineage started as. Every later output of the
 lineage holds the same script, because each entry returns one successor
@@ -547,14 +531,15 @@ network. Nothing here does that.
 
 A slot takes any output. Three kinds are meant.
 
-![A recovery policy has a spend slot and a recovery slot. Either slot takes a sigscheme, which verifies a signature, the placeholder, a policy that names nothing, or another recovery policy.](images/slots.svg)
+![A recovery policy has a spend slot and a recovery slot. Either slot takes a sigscheme, which verifies a signature, the closed policy, a policy that names nothing, or another recovery policy.](images/slots.svg)
 
 When the output in a recovery slot is another recovery policy,
 that controller has a spend controller and a recovery controller of its
 own. Each such controller is a level, and the levels form a chain of
-recoveries. The tests chain three and let the last name the placeholder.
+recoveries. The tests chain three and let the last name a closed policy
+for recovery.
 
-![An account names the controller of the first level. Each level names a spend controller and, for recovery, the controller of the level below. The last level names the placeholder. Beside it, the inputs of the two repairs: the second level repairs the first, and the third level repairs the second and the first.](images/chain.svg)
+![An account names the controller of the first level. Each level names a spend controller and, for recovery, the controller of the level below. The last level names a closed policy. Beside it, the inputs of the two repairs: the second level repairs the first, and the third level repairs the second and the first.](images/chain.svg)
 
 What makes this work is in the rules above:
 
@@ -615,9 +600,9 @@ Further results in `chain.rs`:
   not name refuses, while the first level's controller passes in that
   transaction, because the second is among the inputs
   (`a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`).
-- The last level names the placeholder. Beside the placeholder the last
-  level's controller passes and the placeholder refuses. Beside its own
-  spend controller and the whole second level, the last level's
+- The last level names a closed policy. Beside the closed policy the
+  last level's controller passes and the closed policy refuses. Beside
+  its own spend controller and the whole second level, the last level's
   controller refuses
   (`the_last_level_names_the_placeholder_and_nothing_repairs_it`).
 - A lower level agrees through its spend path, and that path holds only
@@ -917,7 +902,6 @@ such a repair before it binds a key.
 | What | Bytes |
 | --- | ---: |
 | Script of the recovery policy | 237 |
-| Script of the placeholder | 109 |
 | Witness of the recovery policy on its spend path | 244 |
 | Witness of the recovery policy on its recovery path | 310 |
 | A payment of one coin through the controller, 4 inputs | 1195 |

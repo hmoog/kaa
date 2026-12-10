@@ -39,7 +39,7 @@ fn recovery_scripts() -> &'static recovery::Scripts {
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recovery policy and its placeholder, and the Schnorr sigscheme.
+/// recovery policy, and the Schnorr sigscheme.
 struct Kits {
     rec: Kit<'static>,
     schnorr: Kit<'static>,

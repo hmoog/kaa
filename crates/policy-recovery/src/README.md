@@ -1,18 +1,21 @@
 # The crate
 
 `kaa-policy-recovery` as a Rust library. It is one file,
-[`lib.rs`](lib.rs). It knows the two scripts of this package and no
-other controller. It knows no sigscheme, and it
+[`lib.rs`](lib.rs). It knows the script of this package and no
+other controller. It knows no sigscheme and no other policy, and it
 depends on none. It authorizes nothing and signs nothing. Nothing in it
 talks to a node: callers supply outpoints and UTXO entries they have
 verified on their intended network.
 
 | Item | What it holds |
 | --- | --- |
-| `Scripts` | The two compiled scripts. `compile` builds `contracts/`. `kit` and `kit_holding` put them into a kaa-account kit together with the apps of whatever stands in the slots. `apps` hands the two apps to a kit that another library assembles. `script_bytes` gives the two compiled sizes. `compile_edited` builds a copy of the sources after an edit: the tests use it to remove one rule, and a copy is another script. |
+| `Scripts` | The compiled script. `compile` builds `contracts/`. `kit` and `kit_holding` put it into a kaa-account kit together with the apps of whatever stands in the slots. `apps` hands the app to a kit that another library assembles. `script_bytes` gives the compiled size. `compile_edited` builds a copy of the sources after an edit: the tests use it to remove one rule, and a copy is another script. |
 | `RecoverableState`, `Recoverable` | The two names, and the live output of one recovery policy. `RecoverableState::check` refuses names that cannot be two controllers of it: see below. `Recoverable` implements kaa-account's `Controller`: `Recoverable::script`, `Recoverable::genesis` and `Recoverable::verify_genesis` give its output script, its opening transaction and the check of an opening, `check` and `check_named_by` say whether an output is the controller it claims to be and whether an account names it, and `successor` reads the controller out of a transaction that spent it: the one output bound to the input it was spent at, wherever it stands. `Recoverable::unlock_spend` and `Recoverable::unlock_recovery` are its two witnesses. `spend_policy` and `recovery_policy` hand the controller out as a `Policy`: see below. |
-| `ClosedState`, `Closed` | The tag, and the live output of one placeholder. `Closed` implements `Controller` as well (`Closed::script`, `Closed::genesis`, `Closed::verify_genesis`), and `Closed::unlock` is the one witness its script refuses. |
-| `RECOVERABLE`, `CLOSED`, `SOURCES`, `BESIDE_ACCOUNT` | The two actors as a kit names them, the contract sources, and the index of a controller beside its account. |
+| `RECOVERABLE`, `SOURCES`, `BESIDE_ACCOUNT` | The actor as a kit names it, the contract source, and the index of a controller beside its account. |
+
+The closed policy, which a slot names to be closed, is not here. It is
+the crate [kaa-policy-closed](../../policy-closed/src/README.md), with
+its own `Closed`, `ClosedState` and `Closed::verify_genesis`.
 
 There is no kit of this package's own. `Scripts::kit` gives kaa-account's
 `Kit` with these scripts in it, and every function here takes that kit.
@@ -145,7 +148,7 @@ kit of its own over the same apps. This is what
 
 ```rust
 let framework = Framework::compile(build_dir)?;               // kaa-account: the account and the address
-let scripts = Scripts::compile(build_dir)?;                   // the recovery policy and the placeholder
+let scripts = Scripts::compile(build_dir)?;                   // the recovery policy
 let signing = kaa_sigscheme_ots::Scripts::compile(build_dir)?;   // a sigscheme that signs
 
 let rec = scripts.kit(&framework, &signing.apps())?;          // this library's kit
@@ -162,7 +165,9 @@ and its own controller. A script is the same bytes through either kit
 
 A kit without a sigscheme that signs is built the same way.
 [`tests/common/mod.rs`](../tests/common/mod.rs) does it with the
-fixture as the only other app.
+closed policy of kaa-policy-closed and the fixture as the other apps,
+and [`tests/keys/mod.rs`](../tests/keys/mod.rs) and the example put the
+closed policy into both kits as well.
 
 Both kits are kaa-account's `Kit`, so everything
 [kaa-account's guide for type authors](../../account/docs/types.md)

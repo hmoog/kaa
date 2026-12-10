@@ -13,7 +13,10 @@ library lays the policies between the account and the controller that
 signs. Every key chain has a signing journal of that library, and the
 journal runs each transaction in the script engine before it binds a
 key. It signs for a policy that comes back changed only when the spend
-is marked as a repair, and the example marks its two repairs.
+is marked as a repair, and the example marks its two repairs. The
+closed policy that the last level names is the script of
+[`kaa-policy-closed`](../../policy-closed/README.md), a dev-dependency
+as well.
 
 ```sh
 cargo run --example chain
@@ -28,14 +31,14 @@ The step titles are the ones the example prints.
 
 | Step | What it shows |
 | ---: | --- |
-| 1 | **Compile the framework, the recovery policy and a sigscheme that signs.** The five script sizes. Neither library depends on the other. |
+| 1 | **Compile the framework, the recovery policy and a sigscheme that signs.** The five script sizes. None of the three libraries depends on another. |
 | 2 | **An account that names a key chain directly.** It pays 10 KAS with three inputs: the account, the controller that signs, and the coin. Nothing stands between the account and its key chain. |
-| 3 | **Open three levels of recovery.** Each level names a key chain to spend and the level below to recover. Level 3 names a placeholder that refuses everything. Level 1 names the key chain the account already has. |
+| 3 | **Open three levels of recovery.** Each level names a key chain to spend and the level below to recover. Level 3 names a closed policy that refuses everything. Level 1 names the key chain the account already has. |
 | 4 | **Key chain 1 signs the account over to level 1.** The account's ID and its address stay. |
 | 5 | **Pay through level 1.** The same payment with one more input and output. Key chain 1 cannot take the account back out: its journal runs that transaction and refuses, and no key is used. |
 | 6 | **Key chain 1 is lost. Level 2 gives level 1 a fresh key chain.** The spend has to say that it is a repair: asked for it as a payment, the journal refuses. One signature of key chain 2 over five inputs. The fresh key chain then pays from the same account and the same address. |
 | 7 | **Key chains 1 and 2 are both lost. Level 3 repairs both levels in one transaction.** One signature of key chain 3 over six inputs. |
-| 8 | **Nothing repairs the last level.** Level 3 takes its recovery path beside the placeholder it names. Its own script passes, and the placeholder is refused by the script engine. |
+| 8 | **Nothing repairs the last level.** Level 3 takes its recovery path beside the closed policy it names. Its own script passes, and the closed policy is refused by the script engine. |
 
 For each transaction it signs, the example prints the inputs, the
 outputs, the bytes, the fee, the relay fee floor and the script units

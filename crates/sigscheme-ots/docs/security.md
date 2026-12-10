@@ -699,7 +699,8 @@ No claim of post-quantum security is made.
 - **The framework holds** as documented in kaa-account.
 - **Every policy on a path holds** as its own documents say. An account
   that names this controller directly has none. For a recovery
-  policy and its placeholder, see kaa-policy-recovery.
+  policy, see kaa-policy-recovery, and for the closed policy,
+  kaa-policy-closed.
 - **Every opening was verified**: the account's and the
   one-time-signature sigscheme's (`Account::verify_genesis` in
   kaa-account, `Ots::verify_genesis` here), and that of every
@@ -757,7 +758,7 @@ No claim of post-quantum security is made.
   [its `docs/security.md`](../../policy-recovery/docs/security.md).
   A controller that limits what a key chain may do does not exist
   there either, and none was reviewed. What was run for recovery
-  there is a placeholder, a key chain, and a chain of levels. Each of
+  there is a closed policy, a key chain, and a chain of levels. Each of
   the last two is a master key. Its tests with real keys run no repair
   without the account by a key chain that is itself named for recovery
   (the one that was run is that of a lower level, built by hand and

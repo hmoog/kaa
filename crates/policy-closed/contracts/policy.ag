@@ -1,16 +1,17 @@
-// A placeholder for a slot of the recovery policy: a policy that
-// names nothing and refuses every transaction.
+// The closed policy: a policy that names nothing and refuses every
+// transaction, so whatever names it is closed for good.
 //
-// The recovery policy (contracts/policy.ag) takes a path only beside
+// The recovery policy of kaa-policy-recovery takes a path only beside
 // the output it names for it. A controller that names an output of
 // this script for its recovery path has that path closed: nothing
 // replaces its spend controller, and nothing moves the account. It is
-// also the end of a chain of recoveries: the last level names it.
+// also the end of a chain of recoveries: the last level names it. An
+// account that names it as its controller never moves again.
 //
 // What this output holds stays there for good.
 
 state PolicyState {
-    // Tells one placeholder from another. Nothing reads it.
+    // Tells one closed policy from another. Nothing reads it.
     byte[32] tag;
 }
 

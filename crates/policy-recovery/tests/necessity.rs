@@ -376,14 +376,16 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     .unwrap();
     let copy: &'static Scripts = Box::leak(Box::new(refusing_input_0));
     let (shipped_bytes, copy_bytes) = (scripts().script_bytes().unwrap(), copy.script_bytes().unwrap());
-    println!("recovery policy: shipped {} bytes, refusing input 0 {} bytes", shipped_bytes.recoverable, copy_bytes.recoverable);
-    assert!(copy_bytes.recoverable < shipped_bytes.recoverable);
+    println!("recovery policy: shipped {shipped_bytes} bytes, refusing input 0 {copy_bytes} bytes");
+    assert!(copy_bytes < shipped_bytes);
 
     let accepted = |scripts: &'static Scripts, fifth: Fifth| {
         let ots = keys::ots_scripts();
-        let mut others = ots.apps();
-        others.push(open_type());
-        let kits = keys::Kits { rec: scripts.kit(framework(), &others).unwrap(), ots: ots.kit(framework(), &scripts.apps()).unwrap() };
+        let closed = &closed_scripts().closed;
+        let kits = keys::Kits {
+            rec: scripts.kit(framework(), &[closed, &ots.ots, open_type()]).unwrap(),
+            ots: ots.kit(framework(), &[&scripts.recoverable, closed]).unwrap(),
+        };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
         let second_keys = keys::Keys::open(&kits, 0x92);

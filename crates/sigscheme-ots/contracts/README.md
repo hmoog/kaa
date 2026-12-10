@@ -24,9 +24,9 @@ input, wherever the key signed it
 [`tests/adversarial.rs`](../tests/adversarial.rs)). So an account can
 name it directly, and a policy can stand in front of it.
 
-No policy is here. The recovery policy and the placeholder,
-`policy.ag` and `closed.ag`, are in
-[kaa-policy-recovery](../../policy-recovery/README.md).
+No policy is here. The recovery policy is in
+[kaa-policy-recovery](../../policy-recovery/README.md), and the closed
+policy in [kaa-policy-closed](../../policy-closed/README.md).
 The other Argent sources of this package are test fixtures:
 [`tests/contracts/pass.ag`](../tests/contracts/pass.ag), the policy of
 [`tests/path.rs`](../tests/path.rs), and

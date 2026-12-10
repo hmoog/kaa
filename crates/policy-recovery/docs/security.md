@@ -36,7 +36,9 @@ In `paths.rs`, `chain.rs` and `generated.rs`, and in every test of
 `necessity.rs` but one, wherever a slot names a live output, that
 output is one of three things: the fixture of
 [`tests/contracts/open.ag`](../tests/contracts/open.ag), which checks
-nothing, the placeholder, or a recovery policy. Anybody can build
+nothing, a closed policy of
+[kaa-policy-closed](../../policy-closed/README.md), or a recovery
+policy. Anybody can build
 every transaction in them. So what those tests establish is what the
 recovery policy's script enforces by itself. They establish
 nothing about who may spend an account. That is decided by whatever
@@ -106,7 +108,8 @@ All in `paths.rs`.
 - An opening is accepted only as exactly one output that holds the
   controller's script with the two names stated. The same transaction is
   no opening of a controller with other names, and no opening of a
-  placeholder. Shown by
+  closed policy. An opening of a closed policy is no opening of a
+  controller. Shown by
   `a_controller_is_opened_as_one_output_that_holds_the_two_names`.
 - The spend path opens beside the output named for spending. The account
   and the controller come back with the script, the value and the
@@ -156,16 +159,19 @@ All in `paths.rs`.
 - On either path the controller cannot be burned, split or turned into
   another script. Shown by
   `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`.
-- The placeholder's opening is checked like any other. Its script
-  refuses the only witness it has, with its successor in place and
-  without. Shown by
-  `the_placeholder_is_one_output_and_refuses_to_be_spent`.
-- With the placeholder in the recovery slot the recovery path is closed,
-  and the spend path works. Shown by
+- With a closed policy in the recovery slot the recovery path is
+  closed, and the spend path works. Shown by
   `a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path`.
-- With the placeholder in the spend slot the spend path is closed, and
+- With a closed policy in the spend slot the spend path is closed, and
   the recovery path installs a spend controller that works. Shown by
   `a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path`.
+
+The closed policy itself is established in its own package: its opening
+is checked like any other, and its script refuses the only witness it
+has, with its successor in place and without
+(`the_closed_policy_is_one_output_and_refuses_to_be_spent` in
+kaa-policy-closed). That it refuses every witness is an argument from
+its source, made there.
 
 Five more tests of `paths.rs` show what the script does not refuse. They
 are in [What the script leaves open](#what-the-script-leaves-open) and
@@ -173,8 +179,9 @@ in [Races and history](#races-and-history).
 
 ### Chains of recoveries
 
-All in `chain.rs`. Three levels are chained, and the last names the
-placeholder. The spend controller of each level is the fixture.
+All in `chain.rs`. Three levels are chained, and the last names a
+closed policy for recovery. The spend controller of each level is the
+fixture.
 
 - The second level repairs the first. Two controllers of this script
   stand in one transaction: the first on its recovery path, the second
@@ -193,7 +200,7 @@ placeholder. The spend controller of each level is the fixture.
   account nor the first level's controller. The repaired level serves
   the level above it as before. Shown by
   `a_lower_level_is_repaired_without_the_account`.
-- The last level names the placeholder, and nothing else in the chain
+- The last level names a closed policy, and nothing else in the chain
   opens its recovery path. Shown by
   `the_last_level_names_the_placeholder_and_nothing_repairs_it`.
 - A controller stands at any input, and its successor at any output: in
@@ -215,8 +222,8 @@ placeholder. The spend controller of each level is the fixture.
 ### With a real signature scheme in the slots
 
 All in `signed_paths.rs`, except the chain, which is in
-`signed_chain.rs`. Every slot that is not a recovery policy or
-the placeholder holds a key chain. The recovery policy hands
+`signed_chain.rs`. Every slot that is not a recovery policy or a
+closed policy holds a key chain. The recovery policy hands
 itself out as a `Policy`, and the signing library assembles the
 transaction: see
 [controller.md](controller.md#used-from-a-signing-library). A
@@ -323,7 +330,7 @@ An account that names a key chain directly:
   `an_account_that_names_a_key_chain_directly_moves_behind_a_recoverable_controller`.
 
 A chain of three levels with a key chain in every spend slot, all in
-`signed_chain.rs`. The last level names the placeholder.
+`signed_chain.rs`. The last level names a closed policy for recovery.
 
 - The second level repairs the first. Five inputs: the second level's
   controller on its spend path at input 0, the account, the first
@@ -673,14 +680,13 @@ and `a_recovery_installs_the_names_its_witness_gives` in `paths.rs`.
 
 All in `generated.rs`. These tests run no transaction.
 
-- The checked-in Silverscript of both scripts is byte for byte what the
+- The checked-in Silverscript of the script is byte for byte what the
   pinned compiler writes, and nothing else lives beside it. Shown by
   `checked_in_silverscript_is_current`.
-- Each app holds one actor. The recovery policy has one entry for
-  each path, the spend entry takes no argument, and the placeholder has
-  one entry. Neither source imports anything. Shown by
+- The app holds one actor. It has one entry for each path, the spend
+  entry takes no argument, and the source imports nothing. Shown by
   `each_app_holds_one_actor_with_the_expected_entries`.
-- The scripts are 237 and 109 bytes. Shown by
+- The script is 237 bytes. Shown by
   `the_script_sizes_are_the_recorded_ones`.
 
 ## What the script leaves open
@@ -960,7 +966,7 @@ only the recovery path replaces names:
 - In the spend slot it closes the spend path until a repair installs
   another name
   (`a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path`
-  in `paths.rs` repairs a spend path that the placeholder closed).
+  in `paths.rs` repairs a spend path that a closed policy closed).
 - In the recovery slot it closes the recovery path for good. The two
   names stay what they are.
 - In both slots it leaves a controller that nothing spends again. An
@@ -1134,16 +1140,17 @@ It is not gone either. A later repair can name it again, because the
 recovery path installs whatever names its witness gives. The same test
 ends with a repair that installs the first spend controller once more.
 
-The outputs of this package's own two scripts keep what they hold.
-Neither script has an entry that lets its value leave. A recovery
-policy keeps its value on both paths and cannot be burned
+The outputs of this package's script keep what they hold. The script
+has no entry that lets its value leave. A recovery policy keeps its
+value on both paths and cannot be burned
 (`the_spend_path_keeps_the_controllers_value`,
 `a_recovery_keeps_the_controllers_value` and
 `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`
-in `paths.rs`). A placeholder never moves
-(`the_placeholder_is_one_output_and_refuses_to_be_spent` in `paths.rs`).
-So what such an output holds, 2 KAS each in the tests, stays in it for
-good, whether an account still leads to it or not.
+in `paths.rs`). A closed policy never moves
+(`the_closed_policy_is_one_output_and_refuses_to_be_spent` in
+kaa-policy-closed). So what such an output holds, 2 KAS each in the
+tests, stays in it for good, whether an account still leads to it or
+not.
 
 ## Assumptions
 
@@ -1152,9 +1159,9 @@ good, whether an account still leads to it or not.
 - **Every opening was verified, down to the last.** The account's, the
   recovery policy's, and the opening of each output it names:
   `Recoverable::verify_genesis` for a recovery policy,
-  `Closed::verify_genesis` for a placeholder, and the check of its own
-  type for anything else. For a key chain of the tests that is
-  `Ots::verify_genesis` of kaa-sigscheme-ots. For a chain
+  `Closed::verify_genesis` of kaa-policy-closed for a closed policy, and
+  the check of its own type for anything else. For a key chain of the
+  tests that is `Ots::verify_genesis` of kaa-sigscheme-ots. For a chain
   that is every level. Each check also needs the funding transaction to
   have been accepted on the intended network, which the caller
   establishes. An opening shows the first state of a lineage. The two
@@ -1247,13 +1254,13 @@ good, whether an account still leads to it or not.
 No claim of post-quantum security is made here, and none follows from
 anything here.
 
-The two scripts of this package verify no signature, as the
-checked-in Silverscript shows. That is not a security property of an
-account. An account behind a recovery policy is spent by whatever
-stands in its slots, and by every level below. A statement about any
-signature scheme would be a statement about those controllers, about the
-framework's two scripts and about every other way the account's holdings
-can move. None of that was reviewed here.
+The script of this package verifies no signature, and neither does the
+closed policy, as the checked-in Silverscript of each shows. That is not
+a security property of an account. An account behind a recovery policy
+is spent by whatever stands in its slots, and by every level below. A
+statement about any signature scheme would be a statement about those
+controllers, about the framework's two scripts and about every other way
+the account's holdings can move. None of that was reviewed here.
 
 The last two test files and the example put one-time signatures in the
 slots. That changes nothing in this section. No claim of post-quantum

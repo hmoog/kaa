@@ -1,4 +1,5 @@
-//! The two paths of the recovery policy, and the placeholder.
+//! The two paths of the recovery policy, and slots closed by the closed
+//! policy.
 //!
 //! A recovery policy names two outputs by covenant ID: its spend
 //! controller and its recovery controller. Each of its two paths asks for
@@ -13,7 +14,8 @@
 //! controller that stands in the slot.
 //!
 //! The file has five parts: the opening, the spend path, the recovery
-//! path, the placeholder, and what the script does not refuse.
+//! path, slots closed by the closed policy of kaa-policy-closed, and what
+//! the script does not refuse.
 //!
 //! Every result is an execution in Rusty Kaspa's script engine with
 //! covenant rules on. That is not acceptance by a node. Nothing is
@@ -23,7 +25,8 @@ mod common;
 
 use common::*;
 use kaa_account::{AccountState, Coin, Controller};
-use kaa_policy_recovery::{Closed, ClosedState, Recoverable, RecoverableState};
+use kaa_policy_closed::{Closed, ClosedState};
+use kaa_policy_recovery::{Recoverable, RecoverableState};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 
 // ---------------------------------------------------------------------------
@@ -36,7 +39,8 @@ fn a_controller_is_opened_as_one_output_that_holds_the_two_names() {
     // rests. The funding transaction binds one output, and that output
     // holds the controller's script with the two names stated. The same
     // transaction is no opening of a controller with other names, and no
-    // opening of a placeholder.
+    // opening of a closed policy. An opening of a closed policy is no
+    // opening of a controller.
     let kit = kit();
     let (spender, recoverer) = (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22));
     let names = RecoverableState { spend: spender.id, recovery: recoverer.id };
@@ -54,6 +58,11 @@ fn a_controller_is_opened_as_one_output_that_holds_the_two_names() {
     // Nor is the output live under names it does not hold.
     let misread = Recoverable { state: swapped, ..controller.clone() };
     assert!(misread.check(&kit).is_err());
+
+    let state = ClosedState { tag: [0x71; 32] };
+    let closed = Closed::genesis(&kit, &funding(0x71, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    Closed::verify_genesis(&closed, &kit, &state).unwrap();
+    assert!(Recoverable::verify_genesis(&closed, &kit, &names).is_err());
 }
 
 // ---------------------------------------------------------------------------
@@ -520,42 +529,14 @@ fn on_either_path_the_controller_comes_back_as_one_output_of_its_own_script() {
 }
 
 // ---------------------------------------------------------------------------
-// The placeholder
+// Slots closed by the closed policy
 // ---------------------------------------------------------------------------
 
 #[test]
-fn the_placeholder_is_one_output_and_refuses_to_be_spent() {
-    // Shows: the placeholder's opening is checked like every other, and
-    // its script refuses the only witness it has, with its successor in
-    // place and without.
-    let kit = kit();
-    let state = ClosedState { tag: [0x71; 32] };
-    let opening = Closed::genesis(&kit, &funding(0x71, 4, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    let placeholder = Closed::verify_genesis(&opening, &kit, &state).unwrap();
-    placeholder.check(&kit).unwrap();
-    // Another tag is another script, and a placeholder is no recovery
-    // policy.
-    assert!(Closed::verify_genesis(&opening, &kit, &ClosedState { tag: [0x72; 32] }).is_err());
-    let names = RecoverableState { spend: Hash::from_bytes([1; 32]), recovery: Hash::from_bytes([2; 32]) };
-    assert!(Recoverable::verify_genesis(&opening, &kit, &names).is_err());
-
-    // It comes back as it was, and a coin of whoever builds this pays the
-    // fee. Every rule the compiler writes for a successor is met. The
-    // placeholder refuses.
-    let layout = Layout::paired(vec![payer(), (Extra::placeholder(&kit, &placeholder), placeholder_output(&placeholder, 1))]);
-    let (tx, entries) = layout.build();
-    assert_refused_by(&tx, &entries, &[1]);
-
-    // It is no better at leaving: alone, to an ordinary output.
-    let (tx, entries) = raw(&[Extra::placeholder(&kit, &placeholder)], &[pay(RESERVE - FEE)]);
-    assert_rejected(&tx, &entries, 0);
-}
-
-#[test]
 fn a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path() {
-    // Shows: with the placeholder in the recovery slot, the recovery path
-    // is closed. Beside the placeholder the controller's own script
-    // passes and the placeholder refuses. Without it the controller
+    // Shows: with a closed policy in the recovery slot, the recovery path
+    // is closed. Beside the closed policy the controller's own script
+    // passes and the closed policy refuses. Without it the controller
     // refuses. The spend path is not affected.
     let kit = kit();
     let (spender, unnamed) = (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x23));
@@ -582,9 +563,9 @@ fn a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery
 
 #[test]
 fn a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path() {
-    // Shows: with the placeholder in the spend slot, the spend path is
-    // closed. Beside the placeholder the controller's own script passes
-    // and the placeholder refuses. Without it the controller refuses.
+    // Shows: with a closed policy in the spend slot, the spend path is
+    // closed. Beside the closed policy the controller's own script passes
+    // and the closed policy refuses. Without it the controller refuses.
     // The recovery path is not affected: it installs a spend controller
     // that works.
     let kit = kit();
@@ -594,7 +575,7 @@ fn a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_pa
     let account = open_account_naming(&kit, 0x41, controller.id);
     let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
     // The scene's spender is never used below: the spend slot holds the
-    // placeholder.
+    // closed policy.
     let scene = Scene { kit, account, controller, spender: unnamed.clone(), recoverer, unnamed, coin };
 
     let mut beside = scene.payment(None);

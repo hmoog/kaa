@@ -227,7 +227,7 @@ struct Level {
 }
 
 /// An account behind three levels with a key chain at each. The last
-/// level names the placeholder for recovery. The account holds one coin of
+/// level names a closed policy for recovery. The account holds one coin of
 /// 10 KAS. `theirs` is a key chain nobody names: where a thief would move
 /// the account.
 struct Chained {

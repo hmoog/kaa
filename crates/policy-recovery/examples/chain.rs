@@ -27,7 +27,8 @@ use kaa_account::{
     Account, AccountState, Coin, Controller, Framework, Output, Policy, Prefix, Result, Word,
     vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
 };
-use kaa_policy_recovery::{Closed, ClosedState, Recoverable, RecoverableState, Scripts};
+use kaa_policy_closed::{self as closed, Closed, ClosedState};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Scripts};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaspa_consensus_core::{
     Hash,
@@ -45,7 +46,7 @@ const KAS: u64 = 100_000_000;
 /// What the account and each controller hold. Storage mass penalizes
 /// small outputs, and a transaction recreates every one it spends.
 const RESERVE: u64 = 20 * KAS;
-/// What the placeholder holds. No transaction recreates it, so nothing
+/// What the closed policy holds. No transaction recreates it, so nothing
 /// asks for more. It never moves, so this is gone for good.
 const PLACEHOLDER_SOMPI: u64 = KAS;
 const FEE: u64 = 5_000_000;
@@ -217,15 +218,20 @@ fn main() -> Result<()> {
     let framework = Framework::compile(&work.join("build"))?;
     let scripts = Scripts::compile(&work.join("build"))?;
     let signing = ots::Scripts::compile(&work.join("build"))?;
-    let kits = Kits { rec: scripts.kit(&framework, &signing.apps())?, ots: signing.kit(&framework, &scripts.apps())? };
+    // The closed policy's source is `policy.ag` as well: it gets a build
+    // folder of its own.
+    let closing = closed::Scripts::compile(&work.join("closed"))?;
+    let kits = Kits {
+        rec: scripts.kit(&framework, &[&closing.closed, &signing.ots])?,
+        ots: signing.kit(&framework, &[&scripts.recoverable, &closing.closed])?,
+    };
     for (name, bytes) in framework.script_bytes() {
         println!("   {name}: {bytes} bytes (kaa-account)");
     }
-    let sizes = scripts.script_bytes()?;
-    println!("   Recoverable: {} bytes (this package)", sizes.recoverable);
-    println!("   Closed: {} bytes (this package, a placeholder)", sizes.closed);
+    println!("   Recoverable: {} bytes (this package)", scripts.script_bytes()?);
+    println!("   Closed: {} bytes (kaa-policy-closed, the closed policy)", closing.script_bytes()?);
     println!("   Ots: {} bytes (kaa-sigscheme-ots, a sigscheme: it names nobody)", signing.script_bytes()?);
-    println!("   Neither library depends on the other. This example is where they meet.");
+    println!("   None of the three libraries depends on another. This example is where they meet.");
 
     step(2, "An account that names a key chain directly");
     let mut first = Keys::open(&kits, work, 0x11)?;
@@ -256,7 +262,7 @@ fn main() -> Result<()> {
     for (number, level, keys, below) in [
         (1, &level1, &first, "level 2"),
         (2, &level2, &second, "level 3"),
-        (3, &level3, &third, "a placeholder that refuses everything"),
+        (3, &level3, &third, "a closed policy that refuses everything"),
     ] {
         println!(
             "   level {number}, controller ID {}: key chain {number} ({}) to spend, {below} to recover",
@@ -347,7 +353,7 @@ fn main() -> Result<()> {
 
     step(8, "Nothing repairs the last level");
     // Built by hand: an ordinary coin pays the fee at input 0, level 3
-    // takes its recovery path at input 1, and the placeholder it names
+    // takes its recovery path at input 1, and the closed policy it names
     // stands at input 2 with the only witness its script has.
     let next = RecoverableState { spend: fresh.id(), recovery: placeholder.id };
     let payer = funding(0xb2, KAS);
@@ -378,11 +384,11 @@ fn main() -> Result<()> {
     let run = |index: usize| execute_input(&tx, &entries, index, Budget::Unlimited);
     run(0).map_err(|error| format!("the ordinary coin did not pass: {error}"))?;
     run(1).map_err(|error| format!("level 3 did not pass: {error}"))?;
-    println!("   Level 3 takes its recovery path beside the placeholder it names. Its own script passes.");
+    println!("   Level 3 takes its recovery path beside the closed policy it names. Its own script passes.");
     let Err(refusal) = run(2) else {
-        return Err("the placeholder passed in the script engine".into());
+        return Err("the closed policy passed in the script engine".into());
     };
-    println!("   The placeholder is refused by the script engine: {refusal}");
+    println!("   The closed policy is refused by the script engine: {refusal}");
     println!("   One refused input makes the transaction invalid. If key chain 3 is lost, level 3 stays as it is.");
 
     println!("\nShown here by local execution only. See docs/security.md for what is and is not established.");

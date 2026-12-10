@@ -21,9 +21,10 @@
 // script and never the recovery controller's.
 //
 // Either slot takes anything that authenticates a transaction: a
-// sigscheme, the placeholder that refuses (contracts/closed.ag), or
-// another controller of this script, which names the key that speaks for
-// it and a recovery controller of its own.
+// sigscheme, the closed policy of kaa-policy-closed, which refuses every
+// transaction and so closes the slot that names it, or another
+// controller of this script, which names the key that speaks for it and
+// a recovery controller of its own.
 // That last case is why this script fixes no input index: two controllers
 // of this script stand in one transaction when the lower one repairs the
 // upper one.

@@ -27,9 +27,10 @@ controllers and is spent only beside one of them. A **sigscheme** is a
 controller that checks a signature and names no other controller.
 Whatever a recovery policy names has to end in a sigscheme that
 authenticates the whole transaction, or in a policy that names nothing
-and refuses everything. This package ships one such policy, the
-placeholder. A sigscheme is a script of another package, and the
-library here knows none. Its tests and its example take one as a
+and refuses everything: the **closed policy** of
+[kaa-policy-closed](../policy-closed/README.md), a package of its own.
+A sigscheme is a script of another package as well, and the library
+here knows neither. Its tests and its example take one of each as a
 dev-dependency:
 [With a real signature scheme in the slots](#with-a-real-signature-scheme-in-the-slots).
 
@@ -38,12 +39,15 @@ dev-dependency:
 "Spend controller" and "recovery controller" are the two **slots** of a
 recovery policy: whatever output it names for its spend path and
 for its recovery path. They are not scripts of this package. This
-package holds two scripts.
+package holds one script.
 
 | Script | Size | Holds | Rule |
 | --- | ---: | --- | --- |
 | [`policy.ag`](contracts/policy.ag) | 237 bytes | two covenant IDs: its spend controller and its recovery controller | The recovery policy. Spent only beside one of the two outputs it names. Comes back as one output of its own script, with its value, bound to the input it is spent at, at any output. |
-| [`closed.ag`](contracts/closed.ag) | 109 bytes | a tag | The **placeholder**. It refuses every transaction. |
+
+The closed policy, which refuses every transaction and so closes a
+slot that names it, is the script of
+[kaa-policy-closed](../policy-closed/README.md), 109 bytes.
 
 A test is named below with its file under [`tests/`](tests/README.md).
 `paths.rs`, `chain.rs`, `necessity.rs` and `generated.rs` put a fixture
@@ -119,12 +123,12 @@ and the same value in another lineage does not open a path
 (`only_the_output_it_names_for_spending_opens_the_spend_path` in
 `paths.rs`). So a slot takes any output. Three kinds are meant.
 
-![A recovery policy has a spend slot and a recovery slot. Either slot takes a sigscheme, which verifies a signature, the placeholder, a policy that names nothing, or another recovery policy.](docs/images/slots.svg)
+![A recovery policy has a spend slot and a recovery slot. Either slot takes a sigscheme, which verifies a signature, the closed policy, a policy that names nothing, or another recovery policy.](docs/images/slots.svg)
 
 | In the slot | The path that names it |
 | --- | --- |
 | A sigscheme, which verifies a signature | opens when that controller's script accepts the transaction |
-| The placeholder, a policy that names nothing | is closed |
+| The closed policy, a policy that names nothing | is closed |
 | Another recovery policy | opens when that controller is spent, on either of its own paths |
 
 - **A sigscheme, which verifies a signature.** None is in this package,
@@ -132,12 +136,16 @@ and the same value in another lineage does not open a path
   [`kaa-sigscheme-ots`](../sigscheme-ots/README.md) is one.
   It does not build on this package. The tests of the two together
   are here, in `signed_paths.rs` and `signed_chain.rs`.
-- **The placeholder.** In the recovery slot it closes the recovery path,
-  and in the spend slot the spend path
+- **The closed policy** of
+  [kaa-policy-closed](../policy-closed/README.md). In the recovery slot
+  it closes the recovery path, and in the spend slot the spend path
   (`a_controller_that_names_the_placeholder_for_recovery_cannot_take_its_recovery_path`
   and
   `a_controller_that_names_the_placeholder_for_spending_cannot_take_its_spend_path`
-  in `paths.rs`).
+  in `paths.rs`). With a closed policy in both slots the recovery
+  policy is never spent again, and neither is the account that names
+  it. That follows from the two tests and from the account's rule, and
+  no test runs both slots closed.
 - **Another recovery policy.** The tests put one into a recovery
   slot (`the_second_level_repairs_the_first` and
   `the_last_level_repairs_every_level_above_it_in_one_transaction` in
@@ -164,8 +172,9 @@ in `paths.rs`).
 A controller in a slot is opened and verified like any other. Nothing on
 chain checks what a named ID is the ID of, so whoever relies on an
 account verifies each opening down to the last
-(`a_controller_is_opened_as_one_output_that_holds_the_two_names` and
-`the_placeholder_is_one_output_and_refuses_to_be_spent` in `paths.rs`).
+(`a_controller_is_opened_as_one_output_that_holds_the_two_names` in
+`paths.rs`, and `the_closed_policy_is_one_output_and_refuses_to_be_spent`
+in kaa-policy-closed).
 
 ## Chains of recoveries
 
@@ -173,9 +182,9 @@ A recovery controller that is itself a recovery policy has a
 spend controller and a recovery controller of its own. Each recovery
 policy in such a chain is a **level**, and a transaction that takes
 a recovery path is a **repair**. The tests chain three levels, and the
-last names the placeholder.
+last names a closed policy for recovery.
 
-![An account names the controller of the first level. Each level names a spend controller and, for recovery, the controller of the level below. The last level names the placeholder. Beside it, the inputs of the two repairs: the second level repairs the first, and the third level repairs the second and the first.](docs/images/chain.svg)
+![An account names the controller of the first level. Each level names a spend controller and, for recovery, the controller of the level below. The last level names a closed policy. Beside it, the inputs of the two repairs: the second level repairs the first, and the third level repairs the second and the first.](docs/images/chain.svg)
 
 A level's recovery path asks for the controller of the level below among
 the inputs. That controller is spent only beside one of the two outputs
@@ -224,7 +233,7 @@ What else `chain.rs` shows:
 - A level is opened only by the controller below it, and that one only
   beside an output it names
   (`a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names`).
-- Nothing repairs the last level, which names the placeholder
+- Nothing repairs the last level, which names a closed policy
   (`the_last_level_names_the_placeholder_and_nothing_repairs_it`).
 - Beside a controller on its spend path, the input right before it
   comes back with the script it had, whatever stands there: the first
@@ -466,11 +475,11 @@ rule of the UTXO set and is not run here. See
 
 ### A key chain at every level
 
-![Three levels, each a recovery policy that names the controller of a key chain to spend and the level below to recover. The last level names a placeholder. Beside them, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2. One signature covers each whole transaction, and only the controller of the key chain checks a signature.](docs/images/repair.svg)
+![Three levels, each a recovery policy that names the controller of a key chain to spend and the level below to recover. The last level names a closed policy. Beside them, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2. One signature covers each whole transaction, and only the controller of the key chain checks a signature.](docs/images/repair.svg)
 
 All in `signed_chain.rs`. Three levels are chained. Level 1 is the one
 the account names. Each level names a key chain of its own for spending
-and the level below for recovery, and level 3 names the placeholder.
+and the level below for recovery, and level 3 names a closed policy.
 
 - **Level 2 repairs level 1.** Five inputs: level 2 on its spend path,
   the account, level 1 on its recovery path, the controller of key chain
@@ -544,9 +553,10 @@ value, and nothing is submitted anywhere.
 
 1. **Compile the framework, the recovery policy and a sigscheme
    that signs.** The account is 147 bytes and the address 59
-   (kaa-account), the recovery policy 237 and the placeholder
-   109 (this package), the one-time-signature sigscheme 6,533
-   (kaa-sigscheme-ots). Neither library depends on the other.
+   (kaa-account), the recovery policy 237 (this package), the closed
+   policy 109 (kaa-policy-closed), the one-time-signature sigscheme
+   6,533 (kaa-sigscheme-ots). None of the three libraries depends on
+   another.
 2. **An account that names a key chain directly.** A payment of 10 KAS
    has 3 inputs and 4 outputs and is 9,544 bytes: the account, the
    controller that signs, and the coin. Nothing stands between the
@@ -554,7 +564,7 @@ value, and nothing is submitted anywhere.
    account.
 3. **Open three levels of recovery.** Level 1 names key chain 1 to
    spend and level 2 to recover. Level 2 names key chain 2 and level 3.
-   Level 3 names key chain 3 and a placeholder that refuses everything.
+   Level 3 names key chain 3 and a closed policy that refuses everything.
    Level 1 names the key chain the account already has. Nothing of the
    account has moved yet.
 4. **Key chain 1 signs the account over to level 1.** 3 inputs, 3
@@ -583,9 +593,9 @@ value, and nothing is submitted anywhere.
    chain 3, the coin. Level 2 among the inputs is all that level
    1's recovery path asks for, so one signature repairs both.
 8. **Nothing repairs the last level.** Level 3 takes its recovery path
-   beside the placeholder it names. Its own script passes. The
-   placeholder is refused by the script engine. One refused input makes
-   the transaction invalid. If key chain 3 is lost, level 3 stays as it
+   beside the closed policy it names. Its own script passes. The closed
+   policy is refused by the script engine. One refused input makes the
+   transaction invalid. If key chain 3 is lost, level 3 stays as it
    is.
 
 Every transaction the example signs passes in the script engine under
@@ -596,16 +606,16 @@ established.
 
 ## What the tests establish, and what they do not
 
-82 tests in eight files. Every transaction in them runs in Rusty Kaspa's
+81 tests in eight files. Every transaction in them runs in Rusty Kaspa's
 script engine with covenant rules on. [`tests/README.md`](tests/README.md)
 describes the files and how a refusal is checked.
 
 | File | Tests | What it establishes |
 | --- | ---: | --- |
-| [`paths.rs`](tests/paths.rs) | 23 | The two paths of one recovery policy, the placeholder, and what the script does not refuse. |
+| [`paths.rs`](tests/paths.rs) | 22 | The two paths of one recovery policy, slots closed by the closed policy, and what the script does not refuse. |
 | [`chain.rs`](tests/chain.rs) | 9 | Three levels, the repairs above, where a controller stands, and what the controller costs. |
 | [`necessity.rs`](tests/necessity.rs) | 8 | Each of the seven `require`s of the script removed in a compiled copy, with the transaction the shipped script refuses and the copy accepts. |
-| [`generated.rs`](tests/generated.rs) | 3 | The checked-in Silverscript is current, each app holds one actor with the expected entries, and the scripts have the recorded sizes. |
+| [`generated.rs`](tests/generated.rs) | 3 | The checked-in Silverscript is current, the app holds one actor with the expected entries, and the script has the recorded size. |
 | [`signed_paths.rs`](tests/signed_paths.rs) | 19 | The two paths with a key chain in each slot: what the two scripts enforce together, an account that moves behind a recovery policy, and what the two libraries check. |
 | [`signed_chain.rs`](tests/signed_chain.rs) | 6 | Three levels with a key chain at every level, the repairs, and what a repair costs. |
 | [`pairing.rs`](tests/pairing.rs) | 7 | The inputs of a payment and of two repairs in every order, two accounts behind one key chain, and what the signing library asks of a further account. |
@@ -613,7 +623,7 @@ describes the files and how a refusal is checked.
 
 The first four establish what the recovery policy's script
 enforces by itself. Wherever a slot names a live output in them, that
-output is the fixture, the placeholder or a recovery policy. So
+output is the fixture, a closed policy or a recovery policy. So
 anybody can build every transaction. The next two establish what that
 script and one signature scheme enforce together, for the transactions
 they run. `pairing.rs` and `relative.rs` use the fixture or a key chain
@@ -693,7 +703,6 @@ transactions with a key chain in the slots are in
 | What | Bytes |
 | --- | ---: |
 | Script of the recovery policy | 237 |
-| Script of the placeholder | 109 |
 | Witness of the recovery policy on its spend path | 244 |
 | Witness of the recovery policy on its recovery path | 310 |
 | A payment of one coin through the controller, 4 inputs | 1195 |
@@ -708,24 +717,25 @@ bytes to a repair.
 
 ## Try it
 
-This package is one of five in the kaa workspace. The
+This package is one of six in the kaa workspace. The
 [root README](../../README.md) says how to get the upstream submodules
-and lists the pinned versions. The contracts are written in
+and lists the pinned versions. The contract is written in
 [Argent](https://github.com/argent-lang/argent), and the tests compile
-them through this crate when they run.
+it through this crate when they run.
 
-The library depends on Argent and on kaa-account. kaa-sigscheme-ots is
-a dev-dependency: only the tests and the example use it, and the
-library knows no sigscheme that signs.
+The library depends on Argent and on kaa-account. kaa-policy-closed and
+kaa-sigscheme-ots are dev-dependencies: only the tests and the example
+use them, and the library knows no other policy and no sigscheme that
+signs.
 
 From this folder:
 
 ```sh
-cargo test                                           # everything, 82 tests
+cargo test                                           # everything, 81 tests
 cargo test --test necessity                          # one file
 cargo test --test chain -- --nocapture               # prints the sizes it measures, with the fixture
 cargo test --test signed_chain -- --nocapture        # prints the sizes with a key chain at every level
-cargo test --test generated -- --nocapture           # prints the two script sizes
+cargo test --test generated -- --nocapture           # prints the script size
 KAA_UPDATE_GENERATED=1 cargo test --test generated   # rewrites contracts/generated/
 cargo run --example chain                            # the walkthrough above
 ```
@@ -737,16 +747,16 @@ every order of the inputs of four transactions. Every key and coin in the tests 
 example is a public test value, and nothing is submitted anywhere.
 
 The [root README](../../README.md#pinned-versions) has the pinned
-versions for the whole workspace. The generated Silverscript of both
-scripts is checked in under [`contracts/generated/`](contracts/README.md),
+versions for the whole workspace. The generated Silverscript of the
+script is checked in under [`contracts/generated/`](contracts/README.md),
 and a test fails if it is not what the pinned compiler produces.
 
 ## Package layout
 
 | Folder | What is in it |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The two scripts, `policy.ag` and `closed.ag`, and their generated Silverscript. |
-| [`src/`](src/README.md) | The Rust crate: the two scripts' outputs, their witnesses, their openings, the check of an opening, and the controller as a policy for the library of whatever signs. |
+| [`contracts/`](contracts/README.md) | The script, `policy.ag`, and its generated Silverscript. |
+| [`src/`](src/README.md) | The Rust crate: the script's output, its witnesses, its opening, the check of an opening, and the controller as a policy for the library of whatever signs. |
 | [`tests/`](tests/README.md) | The two paths, chains of recoveries, each rule removed, and the generated files, with a fixture in the slots. The two paths and a chain again with a real signature scheme in the slots. `tests/contracts/open.ag` is a test fixture: a controller that checks nothing. |
 | [`examples/`](examples/README.md) | `chain.rs`, the walkthrough: an account that names a key chain directly moves behind three levels and is repaired by them. |
 | [`docs/`](docs/README.md) | The script rule by rule, the security properties, and the figures. |
@@ -756,4 +766,5 @@ and a test fails if it is not what the pinned compiler produces.
 | Package | What it is |
 | --- | --- |
 | [`kaa-account`](../account/README.md) | The framework: the account and the address. Its [guide for type authors](../account/docs/types.md) says what a controller owes and what sigschemes and policies are. It holds `Policy`, the one type the two controller libraries share. |
+| [`kaa-policy-closed`](../policy-closed/README.md) | The closed policy: a policy that names nothing and refuses every transaction. A slot that names it is closed, and the last level of the tests' chains names it for recovery. It does not build on this package. This package takes it as a dev-dependency for its tests and its example. |
 | [`kaa-sigscheme-ots`](../sigscheme-ots/README.md) | The one-time-signature sigscheme. It signs the whole transaction. An account names it directly, or it stands behind a recovery policy. It does not build on this package. This package takes it as a dev-dependency for its tests and its example. |
