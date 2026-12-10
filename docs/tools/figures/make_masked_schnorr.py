@@ -1,22 +1,15 @@
-"""The figure of kaa-sigscheme-schnorr-masked: what the chain and the
-witnesses hold over one spend, how long a key is exposed, and the rules.
-Usage: make_masked_schnorr.py <out dir>
-
-The numbers are the ones `cargo test --test measure -- --nocapture`
-prints in crates/sigscheme-schnorr-masked. A label states a script's rule
-in words, never the script's contents."""
+"""The figure of kaa-sigscheme-schnorr-masked: the commitment, the spend
+that reveals the key, and how long the revealed key stays in force.
+Usage: make_masked_schnorr.py <out dir> (crates/sigscheme-schnorr-masked/docs/images).
+A label states a rule in words, never a script's contents."""
 import pathlib, sys
 import svg
-from svg import Fig, MUTED
+from svg import Fig, INK, MUTED
 
-svg.KINDS["masked"] = ("#e6f4f5", "#1d7f86")
-svg.KINDS["maskedwhite"] = ("#ffffff", "#1d7f86")
-svg.KINDS["window"] = ("#fff4d9", "#b97f00")
+svg.KINDS["sigscheme"] = ("#e6f4f5", "#1d7f86")
+svg.KINDS["public"] = (INK, INK)
 
 out = pathlib.Path(sys.argv[1])
-SCRIPT = "163"        # tests/measure.rs, script_bytes
-PAYMENT = "1,088"     # tests/measure.rs, tx_bytes: the benchmark's reference payment
-AMBER = "#8a5d00"
 figs = []
 
 
@@ -26,81 +19,44 @@ def header(f, x, y, label, sub=None):
         f.text(x, y + 18, sub, 13, fill=MUTED)
 
 
-def top_box(f, x, y, w, h, kind, title, lines):
-    """A box whose title sits at the top, so that boxes of one row with
-    different numbers of lines start level."""
-    f.rect(x, y, w, h, kind)
-    f.text(x + 14, y + 29, title, 15, bold=True, limit=w - 28)
+# ---------------------------------------------------------------- lifecycle
+f = Fig("lifecycle", 960, 394, "A masked Schnorr sigscheme over one spend",
+        "Top: three boxes. The masked Schnorr sigscheme holds the commitment to key K1, and K1 is on no output. Spend 1 "
+        "reveals K1 in its witness with a signature by K1 over the whole transaction, and names the next key K2 only by its "
+        "commitment. After spend 1 the sigscheme, with the same covenant ID, holds the commitment to K2, and K1 opens it no "
+        "more. Below: K1 over time. Until spend 1 is broadcast, K1 is hidden. From broadcast until spend 1 confirms, K1 is "
+        "public and still in force: whoever derives its secret key in that window can sign a competing spend of the same "
+        "outputs. After spend 1 confirms, K1 is public and opens nothing, and K2 is hidden as K1 was.")
+header(f, 30, 34, "One spend")
+
+XS, W, Y, H = [30, 350, 670], 260, 54, 112
+f.box(XS[0], Y, W, H, "sigscheme", "Masked Schnorr sigscheme", ["holds the commitment to K1", "K1 is on no output"])
+f.box(XS[1], Y, W, H, "plain", "Spend 1", ["its witness reveals K1", "a signature by K1 covers the", "whole transaction", "K2 is named by its commitment"])
+f.box(XS[2], Y, W, H, "sigscheme", "Masked Schnorr sigscheme", ["holds the commitment to K2", "the same covenant ID", "K1 opens it no more"])
+for a, b, label in zip(XS, XS[1:], ["spent by", "installs"]):
+    f.arrow([(a + W + 2, Y + H / 2), (b - 2, Y + H / 2)])
+    f.text((a + W + b) / 2, Y + H / 2 - 9, label, 12, anchor="middle", fill=MUTED)
+
+f.comment("key K1 over time")
+TY = 214
+header(f, 30, TY, "Key K1 over time")
+BY, BH = TY + 18, 74
+EDGES = [30, 320, 640, 930]
+SEGMENTS = [("plain", INK, "Hidden", ["only its commitment is on chain"]),
+            ("public", "#ffffff", "Public and still in force", ["whoever derives its secret key", "can sign a competing spend"]),
+            ("plain", INK, "Public and opens nothing", ["K2 is hidden, as K1 was"])]
+for (x0, x1), (kind, ink, title, lines) in zip(zip(EDGES, EDGES[1:]), SEGMENTS):
+    f.rect(x0, BY, x1 - x0, BH, kind, rx=0)
+    f.text(x0 + 14, BY + 26, title, 14, bold=True, fill=ink, limit=x1 - x0 - 28)
     for i, line in enumerate(lines):
-        f.text(x + 14, y + 50 + i * 19, line, 13, limit=w - 28)
-
-
-f = Fig("lifecycle", 960, 686, "A masked Schnorr sigscheme over one spend",
-        "Top: three boxes. The controller's output holds the commitment to key 1, and key 1 stands on no output. The "
-        "witness of spend 1 reveals key 1, carries a signature by key 1 over the whole transaction, and names key 2 only "
-        "by its commitment. The controller's successor holds the commitment to key 2, and key 1 opens it no more. Middle: "
-        "a timeline of key 1. From the opening until spend 1 is broadcast, the chain holds only its commitment. From "
-        "broadcast until spend 1 confirms, key 1 stands in a witness and the controller still holds its commitment: "
-        "whoever derives the secret key from key 1 in that window can sign a competing spend that pays itself and installs "
-        "a commitment of its own. If spend 1 never confirms, "
-        "the window does not close. After spend 1 confirms, key 1 opens nothing. Bottom: the four rules of the script in "
-        "words. The key given is the one the commitment was made of. A signature by that key covers the whole "
-        "transaction, hash type all. The next commitment differs from the one held. The successor keeps the controller's "
-        "value. The script holds no history, so a "
-        "wallet must not install a key that has signed before. The script is " + SCRIPT + " bytes and the benchmark's "
-        "reference payment with this controller is " + PAYMENT + " bytes, measured offline.")
-header(f, 30, 34, "One spend of a masked Schnorr sigscheme",
-       "Each box is what an output holds or what a witness shows.")
-
-Y1, H, W = 76, 128, 266
-xs = [30, 347, 664]
-top = [("masked", "Controller output", ["holds the commitment to key 1", "key 1 stands on no output", "rule: opened only by key 1 and", "a signature by it"]),
-       ("window", "Witness of spend 1", ["reveals key 1", "a signature by key 1 over the", "whole transaction", "names key 2 only by its commitment"]),
-       ("masked", "Controller successor", ["holds the commitment to key 2", "key 2 stands on no output", "key 1 opens it no more"])]
-for x, (kind, title, lines) in zip(xs, top):
-    top_box(f, x, Y1, W, H, kind, title, lines)
-for a, b, label in zip(xs, xs[1:], ["spent by", "installs"]):
-    f.arrow([(a + W + 2, Y1 + H / 2), (b - 2, Y1 + H / 2)])
-    f.text((a + W + b) / 2, Y1 + H / 2 - 9, label, 12, anchor="middle", fill=MUTED)
-
-f.comment("the timeline of key 1")
-TY = 250
-header(f, 30, TY, "How long key 1 is exposed")
-SY, SH = TY + 20, 84
-segments = [(30, 300, "plain", "Opening to broadcast", ["the chain holds only the", "commitment to key 1"]),
-            (330, 300, "window", "Broadcast to confirmation", ["key 1 stands in a witness, and the", "controller still holds its commitment"]),
-            (630, 300, "masked", "After confirmation", ["key 1 opens nothing", "key 2 is masked as key 1 was"])]
-for x, w, kind, title, lines in segments:
-    f.rect(x, SY, w, SH, kind, rx=0)
-    f.text(x + 14, SY + 27, title, 14, bold=True, limit=w - 28)
-    for i, line in enumerate(lines):
-        f.text(x + 14, SY + 48 + i * 18, line, 13, limit=w - 28)
-for x, label in [(30, "opened"), (330, "spend 1 broadcast"), (630, "spend 1 confirms")]:
-    f.line([(x, SY + SH), (x, SY + SH + 12)], color=MUTED)
-    f.text(x + 4, SY + SH + 26, label, 12, fill=MUTED)
-f.text(30, SY + SH + 56, "In the middle window, whoever derives the secret key from key 1 can sign a competing spend that pays itself", 13,
-       bold=True, fill=AMBER, limit=900)
-f.text(30, SY + SH + 76, "and installs a commitment of its own. If spend 1 never confirms, the window does not close.", 13,
-       bold=True, fill=AMBER, limit=900)
-
-f.comment("the rules")
-RY = SY + SH + 118
-header(f, 30, RY, "The script's rules, in words")
-rules = ["The key given is the one the commitment was made of.",
-         "A signature by that key covers the whole transaction: hash type all, fixed by the script.",
-         "The next commitment differs from the one the controller holds.",
-         "The successor keeps the controller's value."]
-for i, line in enumerate(rules):
-    f.badge(41, RY + 26 + i * 26, i + 1)
-    f.text(62, RY + 30.5 + i * 26, line, 13, limit=870)
+        f.text(x0 + 14, BY + 46 + i * 18, line, 13, fill=ink, limit=x1 - x0 - 28)
+for x, label in [(30, "opened"), (320, "spend 1 broadcast"), (640, "spend 1 confirms")]:
+    f.line([(x, BY + BH), (x, BY + BH + 12)], color=MUTED)
+    f.text(x + 4, BY + BH + 26, label, 12, fill=MUTED)
 
 f.comment("notes")
-NY = RY + 26 + len(rules) * 26 + 18
-for i, line in enumerate([
-        "The script holds no history. It refuses only the commitment it holds now: a wallet must not install a key that has signed before.",
-        "The script reads no account. Its signature covers the account, the coins and every output, as it covers everything else.",
-        f"The script is {SCRIPT} bytes. The benchmark's reference payment with this controller is {PAYMENT} bytes, measured offline."]):
-    f.text(30, NY + i * 22, line, 13, limit=900)
+f.text(30, BY + BH + 64, "The window lasts from broadcast to confirmation. If spend 1 never confirms, it does not close.", 13,
+       fill=MUTED, limit=900)
 figs.append(f)
 
 

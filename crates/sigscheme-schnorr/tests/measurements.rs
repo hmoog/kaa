@@ -15,7 +15,7 @@
 //!
 //! Run with `cargo test --test measurements -- --nocapture` to see the
 //! table. The test fails if a number changes: read the change, then record
-//! the new number here and in `docs/measurements.md`.
+//! the new number here and in `README.md`.
 
 mod common;
 

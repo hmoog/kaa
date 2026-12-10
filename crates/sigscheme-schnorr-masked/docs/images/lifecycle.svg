@@ -1,75 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 686" width="960" height="686" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 394" width="960" height="394" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">A masked Schnorr sigscheme over one spend</title>
-  <desc id="d">Top: three boxes. The controller's output holds the commitment to key 1, and key 1 stands on no output. The witness of spend 1 reveals key 1, carries a signature by key 1 over the whole transaction, and names key 2 only by its commitment. The controller's successor holds the commitment to key 2, and key 1 opens it no more. Middle: a timeline of key 1. From the opening until spend 1 is broadcast, the chain holds only its commitment. From broadcast until spend 1 confirms, key 1 stands in a witness and the controller still holds its commitment: whoever derives the secret key from key 1 in that window can sign a competing spend that pays itself and installs a commitment of its own. If spend 1 never confirms, the window does not close. After spend 1 confirms, key 1 opens nothing. Bottom: the four rules of the script in words. The key given is the one the commitment was made of. A signature by that key covers the whole transaction, hash type all. The next commitment differs from the one held. The successor keeps the controller's value. The script holds no history, so a wallet must not install a key that has signed before. The script is 163 bytes and the benchmark's reference payment with this controller is 1,088 bytes, measured offline.</desc>
+  <desc id="d">Top: three boxes. The masked Schnorr sigscheme holds the commitment to key K1, and K1 is on no output. Spend 1 reveals K1 in its witness with a signature by K1 over the whole transaction, and names the next key K2 only by its commitment. After spend 1 the sigscheme, with the same covenant ID, holds the commitment to K2, and K1 opens it no more. Below: K1 over time. Until spend 1 is broadcast, K1 is hidden. From broadcast until spend 1 confirms, K1 is public and still in force: whoever derives its secret key in that window can sign a competing spend of the same outputs. After spend 1 confirms, K1 is public and opens nothing, and K2 is hidden as K1 was.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
   </defs>
-  <rect x="0.5" y="0.5" width="959" height="685" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
-  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">ONE SPEND OF A MASKED SCHNORR SIGSCHEME</text>
-  <text x="30" y="52" font-size="13" fill="#52606d">Each box is what an output holds or what a witness shows.</text>
-  <rect x="30" y="76" width="266" height="128" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="44" y="105" font-size="15" font-weight="600">Controller output</text>
-  <text x="44" y="126" font-size="13">holds the commitment to key 1</text>
-  <text x="44" y="145" font-size="13">key 1 stands on no output</text>
-  <text x="44" y="164" font-size="13">rule: opened only by key 1 and</text>
-  <text x="44" y="183" font-size="13">a signature by it</text>
-  <rect x="347" y="76" width="266" height="128" rx="8" fill="#fff4d9" stroke="#b97f00" stroke-width="1.5"/>
-  <text x="361" y="105" font-size="15" font-weight="600">Witness of spend 1</text>
-  <text x="361" y="126" font-size="13">reveals key 1</text>
-  <text x="361" y="145" font-size="13">a signature by key 1 over the</text>
-  <text x="361" y="164" font-size="13">whole transaction</text>
-  <text x="361" y="183" font-size="13">names key 2 only by its commitment</text>
-  <rect x="664" y="76" width="266" height="128" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="678" y="105" font-size="15" font-weight="600">Controller successor</text>
-  <text x="678" y="126" font-size="13">holds the commitment to key 2</text>
-  <text x="678" y="145" font-size="13">key 2 stands on no output</text>
-  <text x="678" y="164" font-size="13">key 1 opens it no more</text>
-  <path d="M298,140.0 L345,140.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="321.5" y="131.0" font-size="12" text-anchor="middle" fill="#52606d">spent by</text>
-  <path d="M615,140.0 L662,140.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="638.5" y="131.0" font-size="12" text-anchor="middle" fill="#52606d">installs</text>
+  <rect x="0.5" y="0.5" width="959" height="393" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">ONE SPEND</text>
+  <rect x="30" y="54" width="260" height="112" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="44" y="97.5" font-size="15" font-weight="600">Masked Schnorr sigscheme</text>
+  <text x="44" y="115.5" font-size="13">holds the commitment to K1</text>
+  <text x="44" y="133.5" font-size="13">K1 is on no output</text>
+  <rect x="350" y="54" width="260" height="112" rx="8" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
+  <text x="364" y="79.5" font-size="15" font-weight="600">Spend 1</text>
+  <text x="364" y="97.5" font-size="13">its witness reveals K1</text>
+  <text x="364" y="115.5" font-size="13">a signature by K1 covers the</text>
+  <text x="364" y="133.5" font-size="13">whole transaction</text>
+  <text x="364" y="151.5" font-size="13">K2 is named by its commitment</text>
+  <rect x="670" y="54" width="260" height="112" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="684" y="88.5" font-size="15" font-weight="600">Masked Schnorr sigscheme</text>
+  <text x="684" y="106.5" font-size="13">holds the commitment to K2</text>
+  <text x="684" y="124.5" font-size="13">the same covenant ID</text>
+  <text x="684" y="142.5" font-size="13">K1 opens it no more</text>
+  <path d="M292,110.0 L348,110.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="320.0" y="101.0" font-size="12" text-anchor="middle" fill="#52606d">spent by</text>
+  <path d="M612,110.0 L668,110.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="640.0" y="101.0" font-size="12" text-anchor="middle" fill="#52606d">installs</text>
 
-  <!-- the timeline of key 1 -->
-  <text x="30" y="250" font-size="12" font-weight="600" fill="#52606d">HOW LONG KEY 1 IS EXPOSED</text>
-  <rect x="30" y="270" width="300" height="84" rx="0" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
-  <text x="44" y="297" font-size="14" font-weight="600">Opening to broadcast</text>
-  <text x="44" y="318" font-size="13">the chain holds only the</text>
-  <text x="44" y="336" font-size="13">commitment to key 1</text>
-  <rect x="330" y="270" width="300" height="84" rx="0" fill="#fff4d9" stroke="#b97f00" stroke-width="1.5"/>
-  <text x="344" y="297" font-size="14" font-weight="600">Broadcast to confirmation</text>
-  <text x="344" y="318" font-size="13">key 1 stands in a witness, and the</text>
-  <text x="344" y="336" font-size="13">controller still holds its commitment</text>
-  <rect x="630" y="270" width="300" height="84" rx="0" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="644" y="297" font-size="14" font-weight="600">After confirmation</text>
-  <text x="644" y="318" font-size="13">key 1 opens nothing</text>
-  <text x="644" y="336" font-size="13">key 2 is masked as key 1 was</text>
-  <path d="M30,354 L30,366" fill="none" stroke="#52606d" stroke-width="1.5"/>
-  <text x="34" y="380" font-size="12" fill="#52606d">opened</text>
-  <path d="M330,354 L330,366" fill="none" stroke="#52606d" stroke-width="1.5"/>
-  <text x="334" y="380" font-size="12" fill="#52606d">spend 1 broadcast</text>
-  <path d="M630,354 L630,366" fill="none" stroke="#52606d" stroke-width="1.5"/>
-  <text x="634" y="380" font-size="12" fill="#52606d">spend 1 confirms</text>
-  <text x="30" y="410" font-size="13" font-weight="600" fill="#8a5d00">In the middle window, whoever derives the secret key from key 1 can sign a competing spend that pays itself</text>
-  <text x="30" y="430" font-size="13" font-weight="600" fill="#8a5d00">and installs a commitment of its own. If spend 1 never confirms, the window does not close.</text>
-
-  <!-- the rules -->
-  <text x="30" y="472" font-size="12" font-weight="600" fill="#52606d">THE SCRIPT'S RULES, IN WORDS</text>
-  <circle cx="41" cy="498" r="11" fill="#1f2933"/>
-  <text x="41" y="502.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">1</text>
-  <text x="62" y="502.5" font-size="13">The key given is the one the commitment was made of.</text>
-  <circle cx="41" cy="524" r="11" fill="#1f2933"/>
-  <text x="41" y="528.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="62" y="528.5" font-size="13">A signature by that key covers the whole transaction: hash type all, fixed by the script.</text>
-  <circle cx="41" cy="550" r="11" fill="#1f2933"/>
-  <text x="41" y="554.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
-  <text x="62" y="554.5" font-size="13">The next commitment differs from the one the controller holds.</text>
-  <circle cx="41" cy="576" r="11" fill="#1f2933"/>
-  <text x="41" y="580.5" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">4</text>
-  <text x="62" y="580.5" font-size="13">The successor keeps the controller's value.</text>
+  <!-- key K1 over time -->
+  <text x="30" y="214" font-size="12" font-weight="600" fill="#52606d">KEY K1 OVER TIME</text>
+  <rect x="30" y="232" width="290" height="74" rx="0" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
+  <text x="44" y="258" font-size="14" font-weight="600">Hidden</text>
+  <text x="44" y="278" font-size="13">only its commitment is on chain</text>
+  <rect x="320" y="232" width="320" height="74" rx="0" fill="#1f2933" stroke="#1f2933" stroke-width="1.5"/>
+  <text x="334" y="258" font-size="14" font-weight="600" fill="#ffffff">Public and still in force</text>
+  <text x="334" y="278" font-size="13" fill="#ffffff">whoever derives its secret key</text>
+  <text x="334" y="296" font-size="13" fill="#ffffff">can sign a competing spend</text>
+  <rect x="640" y="232" width="290" height="74" rx="0" fill="#f4f5f7" stroke="#7b8794" stroke-width="1.5"/>
+  <text x="654" y="258" font-size="14" font-weight="600">Public and opens nothing</text>
+  <text x="654" y="278" font-size="13">K2 is hidden, as K1 was</text>
+  <path d="M30,306 L30,318" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <text x="34" y="332" font-size="12" fill="#52606d">opened</text>
+  <path d="M320,306 L320,318" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <text x="324" y="332" font-size="12" fill="#52606d">spend 1 broadcast</text>
+  <path d="M640,306 L640,318" fill="none" stroke="#52606d" stroke-width="1.5"/>
+  <text x="644" y="332" font-size="12" fill="#52606d">spend 1 confirms</text>
 
   <!-- notes -->
-  <text x="30" y="620" font-size="13">The script holds no history. It refuses only the commitment it holds now: a wallet must not install a key that has signed before.</text>
-  <text x="30" y="642" font-size="13">The script reads no account. Its signature covers the account, the coins and every output, as it covers everything else.</text>
-  <text x="30" y="664" font-size="13">The script is 163 bytes. The benchmark's reference payment with this controller is 1,088 bytes, measured offline.</text>
+  <text x="30" y="370" font-size="13" fill="#52606d">The window lasts from broadcast to confirmation. If spend 1 never confirms, it does not close.</text>
 </svg>

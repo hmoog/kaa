@@ -122,8 +122,7 @@ impl SchnorrMaskedState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchnorrMasked {
-    /// Its covenant ID: what an account names, or a controller that holds
-    /// no key.
+    /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
     pub coin: Coin,
     pub state: SchnorrMaskedState,

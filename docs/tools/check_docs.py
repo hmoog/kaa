@@ -14,6 +14,8 @@ import sys
 
 root = os.path.abspath(sys.argv[1])
 files = subprocess.run(["git", "-C", root, "ls-files", "-co", "--exclude-standard", "*.md"], capture_output=True, text=True, check=True).stdout.split()
+# A file deleted from the working tree but not yet from the index is skipped.
+files = sorted({f for f in files if os.path.exists(os.path.join(root, f))})
 
 LINK = re.compile(r"!?\[(?:[^\]\[]|\[[^\]]*\])*\]\(([^)\s]+)\)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")

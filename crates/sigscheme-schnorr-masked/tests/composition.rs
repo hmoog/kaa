@@ -99,7 +99,7 @@ fn payment_outputs(kit: &Kit<'_>, account: &Account, coin: &Coin) -> Vec<Output>
 }
 
 #[test]
-fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
+fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // Shows: the account names a recovery policy, which names this
     // controller for spending. The key signs a payment with four inputs:
     // the account, the recovery policy on its spend path, this
@@ -172,7 +172,7 @@ fn as_the_spend_controller_of_a_recoverable_controller_a_payment_passes() {
 }
 
 #[test]
-fn as_the_recovery_controller_of_a_recoverable_controller_a_repair_passes() {
+fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     // Shows: the recovery policy names this controller for recovery. Its
     // key signs a repair: the account, the recovery policy on its
     // recovery path coming back naming a fresh spend controller, this

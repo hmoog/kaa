@@ -1,8 +1,8 @@
 //! The commitment to a key, and the signature a spend carries.
 //!
 //! `contracts/sigscheme.ag` computes the same commitment from its witness
-//! and checks the same signature with `OpCheckSig`. `docs/protocol.md`
-//! gives the bytes.
+//! and checks the same signature with `OpCheckSig`. `README.md` gives
+//! the bytes.
 
 use kaa_account::{SigningHash, Word};
 

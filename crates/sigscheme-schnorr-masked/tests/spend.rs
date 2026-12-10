@@ -235,7 +235,7 @@ fn plan_after(scene: &Scene, account: &Account, signer: &SchnorrMasked, next: Ke
 }
 
 #[test]
-fn the_witness_is_the_layout_the_protocol_document_gives() {
+fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() {
     // Shows: the controller's witness is five pushes: the key, the
     // signature, the next commitment, the four-byte dispatch tag and the
     // script with its state. The script hashes to the controller's output

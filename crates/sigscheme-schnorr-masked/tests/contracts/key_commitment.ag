@@ -5,7 +5,8 @@
 // computes for the same key. So an entry that passes shows that the Rust
 // and the Argent function give the same bytes.
 //
-// It comes back as it is. This is a test fixture, not a shipped type.
+// It comes back as it is. This is a test fixture, not a script of the
+// crate.
 
 import "../../contracts/commitment.ag";
 

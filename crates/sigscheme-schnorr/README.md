@@ -1,155 +1,156 @@
 # kaa-sigscheme-schnorr
 
-A Schnorr sigscheme for [kaa-account](../account). It holds one
-x-only public key and is spent only under a BIP-340 signature by that
-key over the whole transaction. The signature is checked by the script
-engine's own `OpCheckSig` against the engine's signing hash, with the
-hash type "all" fixed by the script. The witness names the key the
-controller holds afterwards: the same key or another.
+The Schnorr sigscheme is a
+[sigscheme](../../README.md#two-kinds-of-controller) that holds one
+Schnorr public key and is spent only under a BIP-340 signature by that
+key over the whole transaction. It is the closest thing to an ordinary
+Kaspa key, as a module of the framework: an account that names it pays
+with one signature, as an ordinary Schnorr address does, and its key
+can be [replaced](../../README.md#keys-change-the-account-stays) while
+the account keeps its address.
 
-It is a sigscheme: it names no other controller and decides by itself,
-by checking a signature. An account names it directly, and then its key
-decides everything the account does. Or a policy stands in front of it,
-such as a [recovery policy](../policy-recovery/README.md). This crate
-knows no policy.
+## How it works
 
-> **Status: experimental research code.** It is not audited and it is
-> not production-ready financial infrastructure. Do not use it with real
-> funds and do not deploy it to mainnet. Everything here is shown by
-> running Rusty Kaspa's script engine locally with covenant rules on.
-> That is not acceptance by a node, and nothing has been submitted to a
-> node or to any network. The controller has had no independent review.
-> Every spend shows its public key, and no claim of post-quantum
-> security is made.
+The sigscheme holds one value: a 32-byte x-only public key. Its script
+has one entry, `authorize(signature, next_key)`, and accepts a spend
+only if:
 
-![One payment of an account that names the Schnorr sigscheme: the account at input 0, the controller at input 1 and a coin at input 2; the account as it was, the controller holding the next key, a payment and change as outputs; one signature covers every input and output.](docs/images/payment.svg)
+1. `signature`, 64 bytes, is a BIP-340 signature by the key over the
+   engine's signing hash of the sigscheme's own input, with hash type
+   "all";
+2. the sigscheme comes back as exactly one output bound to its input,
+   with its value, holding `next_key`.
 
-The figure is written by
-[`docs/tools/figures/make_schnorr.py`](../../docs/tools/figures/make_schnorr.py).
+The engine's own `OpCheckSig` checks the signature, against the
+signing hash an ordinary Kaspa signature uses. The script appends the
+hash type byte for "all" itself, so a witness cannot choose a weaker
+hash type that leaves inputs or outputs out.
 
-## The outputs of an account that names it
+With hash type "all", the hash covers every input by its outpoint, the
+sigscheme's own amount and script, every output by its value, its
+script and its covenant binding, and the lock time, the subnetwork, the
+gas and the payload. So one signature authenticates everything the
+transaction does, as [a controller must](../../README.md#the-controller-decides):
+the payments, the fee, the controller the account names next and the
+key the sigscheme holds next. In the root README's payment, the Schnorr
+sigscheme is controller C:
 
-| Output | The rule of its script | Script |
-| --- | --- | --- |
-| Coin at the address, one per payment received | spent only beside its account | kaa-account's |
-| Account | spent only beside the controller it names | kaa-account's |
-| Schnorr sigscheme | spent only under a BIP-340 signature by the key it holds over the engine's signing hash of its input, hash type "all"; comes back as the one output bound to its input, at any output, with its value, holding the next key | 137 bytes, this package's |
+![A payment, and which script checks what](../../docs/images/transaction.svg)
 
-The script is [`contracts/sigscheme.ag`](contracts/sigscheme.ag):
-one entry, `authorize(signature, next_key)`, with two `require`s.
+The script never reads the account. The signature covers the account's
+input and the account's successor like any other input and output, so
+a signature made for one account is good for no other. The script
+fixes no place either: where the sigscheme stands is the rule of
+whatever names it, and its successor is the one output bound to its
+input, wherever the key signed it.
 
-1. The 64-byte signature, with the byte 0x01 for "all" appended by the
-   script, is a signature by `key` over the engine's signing hash of
-   this input.
-2. The successor keeps the controller's value.
+`next_key` may be the key the sigscheme holds: replacing the key is the
+choice of each spend, not a rule. The script does not judge `next_key`.
+32 bytes that are no key on the curve are installed like a key, and
+then nothing signs again; the library refuses them before anything is
+signed. [docs/security.md](docs/security.md#what-the-tests-show) lists
+the tests behind each of these statements.
 
-The compiler adds that there is exactly one successor and that it holds
-this script with `next_key`. The successor is the one output bound to
-the controller's input, wherever it stands. The script does not read
-the account. The signing hash covers the account's input and its successor, so a
-signature binds them all the same.
+## Using it
 
-## What the tests show
+The crate builds on kaa-account's spend builder and adds the script,
+the key and the signature.
 
-A test is named with its file under [`tests/`](tests/README.md). Every
-transaction runs in Rusty Kaspa's script engine, and in every test that
-changes a transaction, the inputs that refuse it are named and every
-other input passes.
+| Item | What it is |
+| --- | --- |
+| `Scripts` | The compiled script. `Scripts::compile` builds it, and `kit` puts it into a kaa-account `Kit` beside the framework and the scripts of any policy the account goes through. `kit_holding` adds KCC-20 token programs. |
+| `SchnorrState` | What the sigscheme holds: the key. `SchnorrState::of_key` takes it from a `secp256k1::Keypair`. |
+| `Schnorr` | One live Schnorr sigscheme, as kaa-account's `Controller`: `genesis` opens one, `verify_genesis` checks an opening, `successor` reads it after a spend. |
+| `Spend` | `kaa_account::Spend<Schnorr>`: one spend of an account that this sigscheme signs. |
 
-- An account pays by one signature, and the controller comes back with
-  its key and its value (`an_account_pays_by_one_schnorr_signature` in
-  `spend.rs`).
-- A signed transaction cannot be changed: not an output, not an amount
-  or the fee, not the lock time, and nothing can be added or left out
-  (`refusals.rs`, `a_lock_time_is_signed_and_carried` in `spend.rs`).
-- No other signature takes its place: not one by another key, not one
-  for another transaction, not one under a weaker hash type, not one of
-  another length (`refusals.rs`).
-- The same signature does not serve another account that names the same
-  controller, nor another controller with the same key
-  (`binding.rs`).
-- The next key is fixed by the signature, nobody else changes it, and
-  after it is replaced the old key spends nothing
-  (`successor.rs`).
-- Without the signature check anybody pays from the account. Without
-  the hash type the script fixes, one signature by the key under a
-  weaker type lets anybody redirect the payment. The value rule guards
-  against the key holder only, and
-  [security.md](docs/security.md#each-rule-is-necessary) says why it is
-  kept. The script has no rule about where the successor stands: the key
-  signs where it stands (`necessity.rs`).
-- The controller signs a payment as the spend controller behind a
-  recovery policy, a repair as its recovery controller, and a
-  repair through a lower level as the spend controller of the second
-  level (`composition.rs`).
-- One signature moves KCC-20 tokens of the account beside a payment in
-  KAS (`one_signature_moves_kas_and_tokens` in `tokens.rs`).
-- The library refuses a next key or an opening key that is no x-only
-  public key, which the script would install
-  (`a_next_key_that_is_no_key_is_installed_and_then_nothing_signs` and
-  `a_controller_is_opened_only_for_an_x_only_key` in `successor.rs`).
+A wallet opens the sigscheme first, then an account that names its
+covenant ID (kaa-account's `Account::genesis` with
+`AccountState::naming`), and verifies both openings. A payment is one
+spend; `next` is the state the sigscheme holds afterwards, with the
+same key or a new one:
 
-[docs/security.md](docs/security.md) gives every property with its
-test, the assumptions and what is not verified.
+```rust
+let kit = scripts.kit(&framework, &[])?;
+let state = SchnorrState::of_key(&keypair);
+let opening = Schnorr::genesis(&kit, &funding, unlock, &state, reserve, &[])?;
+let controller = Schnorr::verify_genesis(&opening, &kit, &state)?;
+
+let spend = account.spend(controller, next).coins(coins).outputs(outputs);
+let signature = spend.sign(&kit, &keypair)?; // 64 bytes, the same for the same spend
+let tx = spend.prove(&kit, &signature)?;     // runs every input, checks the relay fee floor
+let (account, controller) = spend.successors(&tx)?;
+```
+
+The same builder changes the account: `next_controller` points it at
+another controller, `path` puts the policies between the account and
+this sigscheme (with `repair` for a spend that changes one of them),
+and `transfers` moves tokens. Before anything is signed it refuses
+every mistake it can see: kaa-account's checks, and here a key that is
+no x-only public key, as `next` or in an opening. The crate holds no
+key: the caller passes its `Keypair` to `sign`.
 
 ## What it costs
 
-The reference payment, one coin of 100 KAS, a payee and change, with
-the account naming the controller directly
-(`what_the_reference_payment_costs` in `measurements.rs`):
+The reference payment of the
+[one-time-signature sigscheme](../sigscheme-ots/README.md)'s benchmark,
+with this sigscheme in its place: the account names the sigscheme
+directly, one coin of 100 KAS pays 60 KAS to a payee and the rest less
+the fee comes back to the address as change.
 
-| | Measured |
+| The reference payment | Measured |
 | --- | ---: |
-| Transaction bytes | 1,029 |
-| Controller witness bytes | 242 |
+| Script of the sigscheme | 137 bytes |
+| Witness of the sigscheme's input | 242 bytes |
+| Transaction | 1,029 bytes |
 | Compute, transient, storage mass | 3,499 / 4,116 / 2,631 |
 | Relay fee floor | 349,900 sompi |
 | Transactions per block, by mass alone | 142 |
 
-[docs/measurements.md](docs/measurements.md) has the whole run, the
-command and the comparison with the one-time-signature sigscheme.
+The witness is the signature, the next key, the entry's dispatch tag
+and the script, each with its push, so replacing the key costs nothing
+extra. The same payment with the one-time-signature sigscheme is 9,544
+bytes. The masses use the pinned mainnet parameters, and nothing was
+submitted to a node.
+`cargo test --offline -p kaa-sigscheme-schnorr --test measurements -- --nocapture`
+prints every number.
 
-## What it does not protect against
+## Limits
 
-Whoever holds the key holds the account: it can pay out everything and
-point the account at another controller. A lost key, or a next key that
-nobody can sign for, is the end of an account that names this
-controller directly. The public key stands in the controller's script,
-so every spend shows it. A recovery path exists only
-behind a policy such as a recovery policy.
-[security.md](docs/security.md#what-this-controller-does-not-protect-against)
-has the list.
+- **The key holds the account.** An account that names the sigscheme
+  directly does whatever the key signs, naming another controller
+  included, and a lost key is its end. Behind a
+  [recovery policy](../policy-recovery/README.md), a recovery
+  controller can replace the sigscheme.
+- **Every spend shows the public key.** The script that holds it stands
+  in the witness, and a spend that installs a key shows it as
+  `next_key`. Whoever derives the secret key holds the sigscheme. The
+  [masked Schnorr sigscheme](../sigscheme-schnorr-masked/README.md)
+  keeps the key behind a hash until it is used.
+- **The next key is the wallet's to get right.** A key nobody can sign
+  for freezes the sigscheme and the account. The library refuses bytes
+  that are no x-only public key, but it cannot see a lost secret.
+- **The signing hash leaves out the amounts of the other inputs.** A
+  wallet takes each amount from the transaction that created the
+  outpoint, or it may pay another fee than it means to.
+- **The key can sign two spends of the same outputs.** Only one of them
+  confirms.
 
-## Try it
+## Layout
 
-The [root README](../../README.md) says how to get the upstream
-submodules and lists the pinned versions. This package needs Argent.
-
-From this folder:
-
-```sh
-cargo test                                         # 42 tests
-cargo test --test measurements -- --nocapture      # the table of docs/measurements.md
-KAA_UPDATE_GENERATED=1 cargo test --test generated # rewrites contracts/generated/
-```
-
-The first build takes several minutes: it compiles Rusty Kaspa's script
-engine. The tests use public test keys from fixed seeds and synthetic
-funding. Nothing is submitted anywhere.
-
-## Package layout
-
-| Folder | What is in it |
+| Path | What it holds |
 | --- | --- |
-| [`contracts/`](contracts/README.md) | The script: `sigscheme.ag`. Its generated Silverscript is `generated/SigScheme.sil`. |
-| [`src/`](src/README.md) | The Rust crate: the script, its output and its opening, a deterministic signature, and what the controller adds to kaa-account's spend builder. |
-| [`tests/`](tests/README.md) | A payment, every refusal, the binding to the account, the successor and its key, what each rule stops, the measurement, the controller in the slots of a recovery policy, and tokens. |
-| [`docs/`](docs/README.md) | The exact protocol, the security properties and the measurements. |
-
-## Related packages
-
-| Package | What it is |
-| --- | --- |
-| [kaa-account](../account) | The framework: the account and the address. Its [`docs/types.md`](../account/docs/types.md) says what a controller owes it, and what a sigscheme and a policy are. |
-| [kaa-sigscheme-ots](../sigscheme-ots/README.md) | The one-time-signature sigscheme, whose key signs once. Its tests check the same signing hash in more ways. |
-| [kaa-policy-recovery](../policy-recovery/README.md) | The recovery policy: a policy with a recovery path. This crate does not depend on it. The composition tests here take it as a dev-dependency. |
+| [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. |
+| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test --test generated` rewrites it. |
+| [`src/lib.rs`](src/lib.rs) | `Scripts`, `SchnorrState` and `Schnorr`. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`, and what the sigscheme adds to kaa-account's builder: its signature, its witness and its check of the next key. |
+| [`tests/spend.rs`](tests/spend.rs) | Opening, a payment, the witness and the library's checks. |
+| [`tests/refusals.rs`](tests/refusals.rs) | A signed payment cannot be changed, and no other signature takes its place. |
+| [`tests/binding.rs`](tests/binding.rs) | The signature binds the account without the script reading it. |
+| [`tests/successor.rs`](tests/successor.rs) | The next key. |
+| [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
+| [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-policy-recovery as a dev-dependency. |
+| [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
+| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and its opcodes. |
+| [`tests/measurements.rs`](tests/measurements.rs) | The cost table above. |
+| [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: public test keys, openings, and the check of which inputs refuse a transaction. |
+| [`docs/security.md`](docs/security.md) | What the tests show, the assumptions, and what is not verified. |

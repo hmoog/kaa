@@ -11,22 +11,20 @@
 //! one. So the key is not on chain while the controller sits unspent, and
 //! the key a spend reveals does not control the successor. The script
 //! holds no history: a wallet that installs the commitment of a key
-//! revealed earlier is not stopped. `docs/security.md` says what that
-//! protects and what it does not. No claim of post-quantum security is
-//! made.
+//! revealed earlier is not stopped. `README.md` says what that protects
+//! and what it does not. No claim of post-quantum security is made.
 //!
 //! It is a sigscheme: it names no other controller and does not know who
-//! names it. An account names it directly, or a controller that holds no
-//! key does. A [`Spend`] takes the controllers that stand between the
-//! account and this one as a path of [`Policy`](kaa_account::Policy)s,
-//! which the crate of each makes.
+//! names it. An account names it directly, or a policy does. A [`Spend`]
+//! takes the policies between the account and this sigscheme as a path of
+//! [`Policy`](kaa_account::Policy)s, which the crate of each makes.
 //!
 //! This crate holds the script, the commitment and the signature, and what
 //! this controller adds to kaa-account's spend builder
 //! ([`kaa_account::SigScheme`] and [`kaa_account::Signer`]). Keys come from
 //! the caller. It fetches nothing and stores nothing.
 //!
-//! Experimental research code. See `README.md` and `docs/protocol.md`.
+//! Experimental research code. See `README.md`.
 
 pub mod scripts;
 pub mod signing;

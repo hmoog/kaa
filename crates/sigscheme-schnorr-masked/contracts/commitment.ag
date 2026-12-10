@@ -1,11 +1,11 @@
-// The commitment to a key, the one tagged hash of this package.
+// The commitment to a key, the one tagged hash of this crate.
 //
-// BLAKE3 over this package's key tag, one byte, and the 32-byte x-only
+// BLAKE3 over this crate's key tag, one byte, and the 32-byte x-only
 // public key. The tag is spelled here, in `commitment` of src/signing.rs,
-// which computes the same bytes, and in this package's own script,
+// which computes the same bytes, and in this crate's own script,
 // sigscheme.ag, which writes the hash out. Nowhere else.
 //
-// It holds this one function, for other packages to import. sigscheme.ag
+// It holds this one function, for other scripts to import. sigscheme.ag
 // writes the hash out instead of calling it.
 
 fn key_commitment(byte[32] key) -> byte[32] {

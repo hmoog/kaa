@@ -1,16 +1,16 @@
-//! kaa-sigscheme-schnorr: a Schnorr sigscheme for
+//! kaa-sigscheme-schnorr: the Schnorr sigscheme for
 //! [kaa-account](../kaa_account/index.html).
 //!
-//! A [`Schnorr`] holds one x-only public key. It is spent by one BIP-340
-//! signature by that key over the engine's signing hash of its own input,
-//! with hash type "all", and its successor holds the key the witness names:
-//! another key, or the same one.
+//! A [`Schnorr`] holds one x-only public key. It is spent only under a
+//! BIP-340 signature by that key over the engine's signing hash of its own
+//! input, with hash type "all", and its successor holds the key the witness
+//! names: another key, or the same one.
 //!
 //! It is a sigscheme: it names no other controller and does not know who
-//! names it. An account names it directly, or a controller that holds no
-//! key names it. A [`Spend`] takes the controllers that stand between the
-//! account and this one as a path of [`Policy`](kaa_account::Policy)s,
-//! which the crate of each makes. This crate knows no policy.
+//! names it. An account names it directly, or a policy does. A [`Spend`]
+//! takes the policies between the account and this sigscheme as a path of
+//! [`Policy`](kaa_account::Policy)s, which the crate of each makes. This
+//! crate knows no policy.
 //!
 //! This crate holds the script, its output and opening, the signature, and
 //! what this controller adds to kaa-account's spend builder
@@ -147,8 +147,7 @@ impl SchnorrState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Schnorr {
-    /// Its covenant ID: what an account names, or a controller that holds
-    /// no key.
+    /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
     pub coin: Coin,
     pub state: SchnorrState,
