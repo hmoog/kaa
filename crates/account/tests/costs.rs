@@ -75,8 +75,10 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
                 (spent + transfer.inputs.len(), created + transfer.outputs.len())
             });
         let back = 10 * KAS - fee + spent as u64 * TOKEN_SOMPI - created as u64 * TOKEN_SOMPI;
-        let change =
-            TransactionOutput::new(back, kit.address(account.id).unwrap().script_public_key());
+        let change = TransactionOutput::new(
+            back,
+            kit.framework.address(account.id).unwrap().script_public_key(),
+        );
         let (tx, entries) = token_spend(
             &kit,
             &account,

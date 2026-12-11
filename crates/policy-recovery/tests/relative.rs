@@ -422,7 +422,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     let (tx, entries) = scene.signed(moved, 2, 1);
     assert_accepted(&tx, &entries);
     let account = account_after(&scene.account, theirs.id(), &tx, 1);
-    let named = kits.rec.account(theirs.id()).unwrap().script_public_key();
+    let named = kits.rec.framework.account(theirs.id()).unwrap().script_public_key();
     assert_eq!(
         Coin::continued(&tx, 1, scene.account.id, "account").unwrap().utxo.script_public_key,
         named
@@ -583,7 +583,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
             Extra::account(&account, theirs.id()),
             back(
                 &account.coin,
-                kit.account(theirs.id()).unwrap().script_public_key(),
+                kit.framework.account(theirs.id()).unwrap().script_public_key(),
                 account.id,
                 at,
             ),
@@ -675,7 +675,7 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     // moved to another controller, and the controller refuses.
     let mut paid_elsewhere = tx.clone();
     paid_elsewhere.outputs[4].script_public_key =
-        kits.rec.address(second.id).unwrap().script_public_key();
+        kits.rec.framework.address(second.id).unwrap().script_public_key();
     paid_elsewhere.finalize();
     assert_refused_by(&paid_elsewhere, &entries, &[2]);
     let mut moved = layout.clone();

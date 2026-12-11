@@ -219,7 +219,7 @@ pub fn open_recoverable_unchecked(
 
 /// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
-    let state = kit.account(controller).unwrap();
+    let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
         &funding(tag, 3, RESERVE + FEE),
@@ -229,7 +229,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
         &[],
     )
     .unwrap();
-    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
+    AccountCoin::verify_genesis(&tx, &kit.framework.account(controller).unwrap()).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -256,7 +256,7 @@ impl Extra {
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address(account_id).unwrap().signature_script(), coin }
+        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.

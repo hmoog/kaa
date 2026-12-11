@@ -91,7 +91,7 @@ pub fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Ots {
 
 /// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
-    let state = kit.account(controller).unwrap();
+    let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
         &funding(tag, 3, RESERVE + FEE),
@@ -101,7 +101,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
         &[],
     )
     .unwrap();
-    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
+    AccountCoin::verify_genesis(&tx, &kit.framework.account(controller).unwrap()).unwrap()
 }
 
 /// Open an account that names a one-time-signature sigscheme holding `guard`, and return both
@@ -117,7 +117,7 @@ pub fn pay(value: u64) -> TransactionOutput {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.address(account_id).unwrap().script_public_key())
+    TransactionOutput::new(value, kit.framework.address(account_id).unwrap().script_public_key())
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as it is.
@@ -164,7 +164,7 @@ pub struct Extra {
 
 impl Extra {
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address(account_id).unwrap().signature_script(), coin }
+        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.

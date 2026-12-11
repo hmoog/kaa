@@ -150,7 +150,7 @@ fn the_successors_cannot_be_changed() {
     let paid = paid();
     let scene = &paid.scene;
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
-    let moved = scene.kit.account(elsewhere.id).unwrap();
+    let moved = scene.kit.framework.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         let mut updated = scene.account.account;
         tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(moved.controller);
@@ -241,7 +241,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
-        scene.kit.address(second.id).unwrap().signature_script();
+        scene.kit.framework.address(second.id).unwrap().signature_script();
     tx.finalize();
     let entries = plan.entries();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -274,7 +274,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
-        scene.kit.address(account.id).unwrap().signature_script();
+        scene.kit.framework.address(account.id).unwrap().signature_script();
     tx.finalize();
     assert_refused_by(&tx, &plan.entries(), &[AT_CONTROLLER]);
 }

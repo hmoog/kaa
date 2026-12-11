@@ -161,7 +161,7 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that knows the address and nothing else pays to it. The script hash in it is the
     // token output's owner, under the KCC-2 scheme `p2sh/v1`. The account holds and moves such
     // tokens as well.
-    let address = kit.address(account).unwrap().p2sh(Prefix::Testnet);
+    let address = kit.framework.address(account).unwrap().p2sh(Prefix::Testnet);
     let at_address = scene.address(&kit, 300);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(
@@ -169,7 +169,7 @@ fn tokens_reach_an_account_without_its_keys() {
         (kcc20::OWNER_P2SH, address.payload.as_slice())
     );
     assert_eq!(
-        &kit.address(account).unwrap().script_public_key().script()[2..34],
+        &kit.framework.address(account).unwrap().script_public_key().script()[2..34],
         &at_address.owner
     );
 

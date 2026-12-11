@@ -29,7 +29,7 @@ use crate::AddressRule::{self, *};
 /// [`Address::default`] the standard one of zero, the address of no account: zero is the covenant
 /// ID every ordinary coin reads as, so a coin paid there is released by no spend. The bytes are
 /// open: a test puts other code in place of the rule ([`AddressRule::block`]) to show what it
-/// stops. The crate guards nothing: `Kit::address` of kaa-devkit-argent refuses zero.
+/// stops. The crate guards nothing: `Framework::address` of kaa-devkit-wallet refuses zero.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]

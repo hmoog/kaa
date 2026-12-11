@@ -137,7 +137,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     assert!(policy.changed());
     let back = TransactionOutput::new(
         DEPOSIT - FEE,
-        kits.schnorr.address(scene.account.id).unwrap().script_public_key(),
+        kits.schnorr.framework.address(scene.account.id).unwrap().script_public_key(),
     );
     let repair = Spend {
         account: scene.account.clone(),
@@ -215,7 +215,7 @@ fn a_repair_through_a_lower_level_passes() {
     ];
     let back = TransactionOutput::new(
         DEPOSIT - FEE,
-        kits.schnorr.address(account.id).unwrap().script_public_key(),
+        kits.schnorr.framework.address(account.id).unwrap().script_public_key(),
     );
     let repair = account
         .spend(scene.spender.clone(), scene.spender.state)

@@ -126,7 +126,7 @@ fn the_spend_path_does_not_move_the_account() {
     // Shows: on the spend path the account cannot come back naming another controller. The
     // account's own script allows that, because its controller decides. The controller refuses.
     let scene = scene();
-    let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
+    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
     layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
     layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
@@ -448,7 +448,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     // controls the account outright: it installs a spend controller, or it takes the account
     // elsewhere. That is also how an account leaves this controller for another one.
     let scene = scene();
-    let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
+    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
         (

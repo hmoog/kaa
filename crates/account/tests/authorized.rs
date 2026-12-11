@@ -446,7 +446,7 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         // another script under the ID.
         for extra in [
             honest_outputs[0].clone(),
-            account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0),
+            account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0),
             TransactionOutput::with_covenant(
                 KAS,
                 other_script(),

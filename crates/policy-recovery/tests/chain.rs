@@ -112,7 +112,7 @@ fn staying(account: &AccountCoin) -> (Extra, TransactionOutput) {
 fn paying_the_fee(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
     let change = TransactionOutput::new(
         coin.utxo.amount - FEE,
-        kit.address(account.id).unwrap().script_public_key(),
+        kit.framework.address(account.id).unwrap().script_public_key(),
     );
     (Extra::address(kit, account.id, coin.clone()), change)
 }
@@ -526,7 +526,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     let scene = chained();
     let kit = &scene.kit;
     let away = Fixture::open(kit, 0x61);
-    let elsewhere = kit.account(away.id).unwrap();
+    let elsewhere = kit.framework.account(away.id).unwrap();
     let names = scene.first.controller.state;
     let moved = |at: usize| {
         (

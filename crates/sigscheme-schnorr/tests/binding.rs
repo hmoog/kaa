@@ -120,7 +120,7 @@ fn only_the_key_changes_the_accounts_successor() {
     let scene = scene(0x35);
     let kit = &scene.kit;
     let elsewhere = open_controller(kit, 0x36, public(0x36));
-    let moved = kit.account(elsewhere.id).unwrap();
+    let moved = kit.framework.account(elsewhere.id).unwrap();
     let (tx, entries) = scene.signed(&scene.payment());
     let mut renamed = tx.clone();
     renamed.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);

@@ -137,7 +137,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
 
 /// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
-    let state = kit.account(controller).unwrap();
+    let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
         &funding(tag, 3, RESERVE + FEE),
@@ -147,7 +147,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
         &[],
     )
     .unwrap();
-    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
+    AccountCoin::verify_genesis(&tx, &kit.framework.account(controller).unwrap()).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ impl Scene {
     pub fn payment(&self) -> Spend {
         let change = TransactionOutput::new(
             DEPOSIT - 6 * KAS - FEE,
-            self.kit.address(self.account.id).unwrap().script_public_key(),
+            self.kit.framework.address(self.account.id).unwrap().script_public_key(),
         );
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
@@ -332,7 +332,8 @@ pub fn put_framework_witnesses(
         tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(next_controller);
     }
     for (index, account_id) in coins {
-        tx.inputs[*index].signature_script = kit.address(*account_id).unwrap().signature_script();
+        tx.inputs[*index].signature_script =
+            kit.framework.address(*account_id).unwrap().signature_script();
     }
     tx.finalize();
     for index in ordinary {

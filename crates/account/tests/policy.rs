@@ -246,7 +246,7 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
 
     // The account comes back naming another controller. The account itself allows that: its
     // controller decides. This policy refuses it on the spend path.
-    let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
+    let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
         &[
             Extra::account(&scene.account, scene.fresh.id),
@@ -296,7 +296,7 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
     // is a master key twice over: it installs a spend controller, and it can take the account
     // elsewhere. That is also how an account moves to another policy.
     let scene = scene();
-    let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
+    let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
         &[
             Extra::account(&scene.account, scene.fresh.id),

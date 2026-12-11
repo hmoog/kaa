@@ -657,7 +657,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     let mut layout = honest.clone();
     layout.next_controller = target.id;
     layout.outputs[AT_ACCOUNT].script_public_key =
-        kit.account(target.id).unwrap().script_public_key();
+        kit.framework.account(target.id).unwrap().script_public_key();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 
@@ -666,7 +666,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     execute(&released.transaction, &moving.entries()).unwrap();
     assert_accepted(&layout.build(&kit, &released.signature), &layout.entries());
     let (moved, left_behind) = moving.successors(&released.transaction).unwrap();
-    assert_eq!((moved.id, moved.account), (account.id, kit.account(target.id).unwrap()));
+    assert_eq!((moved.id, moved.account), (account.id, kit.framework.account(target.id).unwrap()));
     // With the account's successor put back as it was, the controller refuses: the key signed the
     // other transaction.
     refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_OTS);

@@ -133,11 +133,11 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
         kit,
         &account_coin,
         ordinary_unlock(),
-        &kit.account(signer.id).unwrap(),
+        &kit.framework.account(signer.id).unwrap(),
         reserve,
         &[],
     )?;
-    let account = AccountCoin::verify_genesis(&account_tx, &kit.account(signer.id)?)?;
+    let account = AccountCoin::verify_genesis(&account_tx, &kit.framework.account(signer.id)?)?;
 
     Ok(Opened {
         account,
@@ -162,7 +162,7 @@ fn deposit(
     let coin = funding(tag, index, value + FEE);
     let context = TxContext::new()
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
-        .output(kit.address(account)?.script_public_key(), None, value);
+        .output(kit.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
     commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
     Ok((tx, coin.utxo))
@@ -184,7 +184,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
     let mut outputs = vec![TransactionOutput::new(share, ordinary_script()); payees];
     outputs.push(TransactionOutput::new(
         kept - FEE,
-        kit.address(opened.account.id)?.script_public_key(),
+        kit.framework.address(opened.account.id)?.script_public_key(),
     ));
     Ok(Spend {
         account: opened.account.clone(),
@@ -404,7 +404,13 @@ fn token_spend(
         let coin = Coin::from_output(&deposit(kit, account, tag + 2, 0, DEPOSIT)?.0, 0)?;
         // The coin pays for a token output more than came in and takes back the sompi of one less.
         let value = DEPOSIT + sompi * inputs.len() as u64 - sompi * outputs.len() as u64 - FEE;
-        (vec![coin], vec![TransactionOutput::new(value, kit.address(account)?.script_public_key())])
+        (
+            vec![coin],
+            vec![TransactionOutput::new(
+                value,
+                kit.framework.address(account)?.script_public_key(),
+            )],
+        )
     } else {
         outputs[0].value -= FEE;
         (vec![], vec![])

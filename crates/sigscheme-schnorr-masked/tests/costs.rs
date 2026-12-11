@@ -70,20 +70,21 @@ fn what_the_reference_payment_costs() {
         &kit,
         &funding_account,
         ordinary_unlock(),
-        &kit.account(signer.id).unwrap(),
+        &kit.framework.account(signer.id).unwrap(),
         RESERVE_20,
         &[],
     )
     .unwrap();
     let account =
-        AccountCoin::verify_genesis(&account_opening, &kit.account(signer.id).unwrap()).unwrap();
+        AccountCoin::verify_genesis(&account_opening, &kit.framework.account(signer.id).unwrap())
+            .unwrap();
     let coin = deposit(&kit, account.id, 0x21, DEPOSIT);
 
     let outputs = vec![
         pay(PAID),
         TransactionOutput::new(
             DEPOSIT - PAID - FEE,
-            kit.address(account.id).unwrap().script_public_key(),
+            kit.framework.address(account.id).unwrap().script_public_key(),
         ),
     ];
     let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);

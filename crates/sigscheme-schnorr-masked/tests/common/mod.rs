@@ -146,7 +146,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Key) -> SchnorrMasked {
 
 /// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
-    let state = kit.account(controller).unwrap();
+    let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
         &funding(tag, 3, RESERVE + FEE),
@@ -156,7 +156,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
         &[],
     )
     .unwrap();
-    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
+    AccountCoin::verify_genesis(&tx, &kit.framework.account(controller).unwrap()).unwrap()
 }
 
 /// `value` to the payee of the tests.
@@ -166,7 +166,7 @@ pub fn pay(value: u64) -> TransactionOutput {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.address(account_id).unwrap().script_public_key())
+    TransactionOutput::new(value, kit.framework.address(account_id).unwrap().script_public_key())
 }
 
 // ---------------------------------------------------------------------------
@@ -266,7 +266,7 @@ impl Extra {
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address(account_id).unwrap().signature_script(), coin }
+        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
     }
 
     /// A coin with no witness yet: a controller whose witness is written once the transaction

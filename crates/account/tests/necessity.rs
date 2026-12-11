@@ -146,7 +146,7 @@ fn the_account_follows_only_the_controller_it_names() {
         let (tx, entries) = raw(
             &[Extra::account(&account, theirs.id), Extra::address(kit, account.id, coin)],
             &[
-                account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0),
+                account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0),
                 taken(5 * KAS - FEE),
             ],
         );
@@ -189,7 +189,7 @@ fn an_account_never_comes_to_name_zero() {
             Extra::address(&copy, account.id, coin),
         ],
         &[
-            account_output(&account, &copy.account(theirs.id).unwrap(), RESERVE, 0),
+            account_output(&account, &copy.framework.account(theirs.id).unwrap(), RESERVE, 0),
             taken(6 * KAS - FEE),
         ],
     );
@@ -201,7 +201,7 @@ fn an_account_never_comes_to_name_zero() {
     // robbed by that. Whoever relies on an account checks how it began, and the library cannot even
     // name this one: it refuses an account that names zero.
     let kit = kit();
-    assert!(kit.account(Hash::default()).is_err());
+    assert!(kit.framework.account(Hash::default()).is_err());
     let script = zero_output(&kit, Hash::from_bytes([1; 32]), 0).script_public_key;
     let funded = kit
         .launch_script(
@@ -219,7 +219,7 @@ fn an_account_never_comes_to_name_zero() {
         &[
             TransactionOutput::with_covenant(
                 RESERVE,
-                kit.account(theirs.id).unwrap().script_public_key(),
+                kit.framework.account(theirs.id).unwrap().script_public_key(),
                 Some(CovenantBinding::new(0, id)),
             ),
             taken(KAS - FEE),
@@ -390,7 +390,7 @@ fn the_account_comes_back_as_an_account() {
     let (account, controller) = open_account(&kit, 0x73);
     let theirs = open_controller(&kit, 0x74);
     let (inputs, mut outputs) = honest(&kit, &account, &controller, &[], &[]);
-    outputs[0] = account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0);
+    outputs[0] = account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0);
     let (tx, entries) = raw(&inputs, &outputs);
     assert_rejected(&tx, &entries, 0);
 }

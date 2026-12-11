@@ -49,7 +49,7 @@ impl TokenState {
         extension_commitment: Word,
     ) -> Result<Self> {
         Ok(Self {
-            owner: kit.address_commitment(account)?,
+            owner: kit.framework.address_commitment(account)?,
             owner_scheme: OWNER_P2SH,
             ..Self::held_by(account, amount, extension_commitment)
         })

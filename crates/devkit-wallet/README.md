@@ -3,10 +3,11 @@
 What a wallet holds of a KAA account and checks before it signs, without
 the Argent runtime. The account itself, its script and its address, is
 [kaa-account](../account/README.md), which builds and checks nothing.
-This crate holds an opened account and the checks of a transaction that
-spends it, coins, the check of an opening, a policy as its crate hands it
-out, and the run of a finished transaction in Rusty Kaspa's script
-engine. It builds no transaction:
+This crate holds the account and the address a wallet uses, with the
+guards around them, an opened account and the checks of a transaction
+that spends it, coins, the check of an opening, a policy as its crate
+hands it out, and the run of a finished transaction in Rusty Kaspa's
+script engine. It builds no transaction:
 [kaa-devkit-argent](../devkit-argent/README.md) does that, on the Argent
 runtime, and takes everything here as it is.
 
@@ -22,6 +23,7 @@ scripts, before anything is signed.
 
 | Item | What it is |
 | --- | --- |
+| `Framework` | The account and the address a wallet opens, pays and spends, from `account_template` and `address_template`: the standard ones, unless a test puts other code in place of a rule. `account(controller)` and `address(account_id)` fill in the slot and refuse zero, `address_commitment` gives the script hash inside an address, as a token names it, and `check_coins` confirms that coins are unbound outputs at an account's address. |
 | `AccountCoin` | An account's live output: its account ID, its coin, and the `Account` of kaa-account it holds. `verify_genesis` checks its opening and gives the account ID, `check` a live output, and both refuse an account that names zero. `next_account(controller)` is the account it holds next when it names that controller, through `Account::update_controller`, and also refuses the account's own ID. `check_paired` and `check_closed` check a transaction that spends or closes it. It is stored with serde, and only with the standard code. |
 | `check_names_a_controller` | The guard every account the devkits open or name next passes: it names a nonzero controller, as an account that names zero follows any ordinary coin. |
 | `Coin`, `genesis::verify_singleton_genesis` | An outpoint with its UTXO entry, and `Coin::continued` finds a successor by its binding. A lineage starts as one output of the expected script: every check of an opening rests on it. |
@@ -46,6 +48,7 @@ scripts, before anything is signed.
 
 | Path | What it holds |
 | --- | --- |
+| [`src/framework.rs`](src/framework.rs) | `Framework`. |
 | [`src/account_coin.rs`](src/account_coin.rs), [`src/account_coin/`](src/account_coin) | `AccountCoin`, the form it is stored in, and `check_names_a_controller`. |
 | [`src/coin.rs`](src/coin.rs), [`src/genesis.rs`](src/genesis.rs) | `Coin`, and `verify_singleton_genesis`. |
 | [`src/policy.rs`](src/policy.rs) | `Policy`. |

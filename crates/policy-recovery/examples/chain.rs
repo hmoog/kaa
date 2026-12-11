@@ -142,7 +142,7 @@ impl Keys {
     ) -> Result<Spend> {
         let mut outputs = vec![TransactionOutput::new(
             coin.utxo.amount - paid - FEE,
-            kits.ots.address(account.id)?.script_public_key(),
+            kits.ots.framework.address(account.id)?.script_public_key(),
         )];
         if paid > 0 {
             outputs.insert(0, TransactionOutput::new(paid, ordinary_script()));
@@ -203,7 +203,7 @@ fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> 
     let coin = funding(tag, value + FEE);
     let context = TxContext::new()
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
-        .output(kits.rec.address(account)?.script_public_key(), None, value);
+        .output(kits.rec.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kits.rec.build(&context)?;
     commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
     execute(&tx, std::slice::from_ref(&coin.utxo))?;
@@ -253,7 +253,7 @@ fn main() -> Result<()> {
 
     step(2, "An account that names a sigscheme directly");
     let mut first = Keys::open(&kits, work, 0x11)?;
-    let initial = kits.rec.account(first.id())?;
+    let initial = kits.rec.framework.account(first.id())?;
     let opening = AccountCoin::genesis(
         &kits.rec,
         &funding(0x61, RESERVE + FEE),
@@ -262,8 +262,8 @@ fn main() -> Result<()> {
         RESERVE,
         &[],
     )?;
-    let account = AccountCoin::verify_genesis(&opening, &kits.rec.account(first.id())?)?;
-    let address = kits.rec.address(account.id)?.p2sh(Prefix::Testnet);
+    let account = AccountCoin::verify_genesis(&opening, &kits.rec.framework.account(first.id())?)?;
+    let address = kits.rec.framework.address(account.id)?.p2sh(Prefix::Testnet);
     println!("   sigscheme S1, one-time signatures, ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
@@ -312,7 +312,7 @@ fn main() -> Result<()> {
     let (account, coin) = (plan.successors(&moved)?.0, change(&moved)?);
     level1.check_named_by(&kits.rec, &account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
-        kits.rec.address(account.id)?.p2sh(Prefix::Testnet) == address
+        kits.rec.framework.address(account.id)?.p2sh(Prefix::Testnet) == address
     });
 
     step(5, "Pay through level 1");

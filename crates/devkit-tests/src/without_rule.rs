@@ -43,24 +43,24 @@ impl WithoutRule<AddressRule> for Address {
 
 impl WithoutRule<AccountRule> for Kit<'_> {
     fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
-        self.account_template = self.account_template.replacing(rule, code);
+        self.framework.account_template = self.framework.account_template.replacing(rule, code);
         self
     }
 
     fn without_rule(mut self, rule: AccountRule) -> Self {
-        self.account_template = self.account_template.without_rule(rule);
+        self.framework.account_template = self.framework.account_template.without_rule(rule);
         self
     }
 }
 
 impl WithoutRule<AddressRule> for Kit<'_> {
     fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
-        self.address_template = self.address_template.replacing(rule, code);
+        self.framework.address_template = self.framework.address_template.replacing(rule, code);
         self
     }
 
     fn without_rule(mut self, rule: AddressRule) -> Self {
-        self.address_template = self.address_template.without_rule(rule);
+        self.framework.address_template = self.framework.address_template.without_rule(rule);
         self
     }
 }

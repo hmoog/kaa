@@ -31,7 +31,7 @@
 //! `Copy`) and keeps the one it holds until then.
 //!
 //! The crate writes the scripts and guards nothing: it takes any covenant ID, as the script does.
-//! The wallet layer, kaa-devkit-argent, refuses an account that names zero, which follows any
+//! The wallet layer, kaa-devkit-wallet, refuses an account that names zero, which follows any
 //! ordinary coin as its controller, or names itself.
 
 use std::mem::offset_of;

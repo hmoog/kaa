@@ -80,7 +80,7 @@ fn what_the_reference_payment_costs() {
     let opening =
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
-    let account_state = kit.account(controller.id).unwrap();
+    let account_state = kit.framework.account(controller.id).unwrap();
     let account_tx = AccountCoin::genesis(
         &kit,
         &account_coin,
@@ -106,7 +106,7 @@ fn what_the_reference_payment_costs() {
             TransactionOutput::new(60 * KAS, ordinary_script()),
             TransactionOutput::new(
                 COIN_100 - 60 * KAS - FEE,
-                kit.address(account.id).unwrap().script_public_key(),
+                kit.framework.address(account.id).unwrap().script_public_key(),
             ),
         ],
         transfers: vec![],

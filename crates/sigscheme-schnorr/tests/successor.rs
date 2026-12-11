@@ -23,7 +23,7 @@ fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
     let rest = TransactionOutput::new(
         change.utxo.amount - KAS - FEE,
-        scene.kit.address(account.id).unwrap().script_public_key(),
+        scene.kit.framework.address(account.id).unwrap().script_public_key(),
     );
     Spend {
         account,

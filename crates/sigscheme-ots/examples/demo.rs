@@ -107,7 +107,7 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new()
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
-        .output(kit.address(account)?.script_public_key(), None, value);
+        .output(kit.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
     commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
     execute(&tx, std::slice::from_ref(&coin.utxo))?;
@@ -269,7 +269,7 @@ fn main() -> Result<()> {
     println!("   It verifies the one-time signatures. It names no controller: it is a sigscheme.");
 
     step(4, "Open the account that names the sigscheme, and verify it");
-    let state = kit.account(signer.id).unwrap();
+    let state = kit.framework.account(signer.id).unwrap();
     let opening = AccountCoin::genesis(
         &kit,
         &funding(0x61, RESERVE + FEE),
@@ -278,8 +278,9 @@ fn main() -> Result<()> {
         RESERVE,
         &[],
     )?;
-    let account: AccountCoin = AccountCoin::verify_genesis(&opening, &kit.account(signer.id)?)?;
-    let address = kit.address(account.id)?.p2sh(Prefix::Testnet);
+    let account: AccountCoin =
+        AccountCoin::verify_genesis(&opening, &kit.framework.account(signer.id)?)?;
+    let address = kit.framework.address(account.id)?.p2sh(Prefix::Testnet);
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
@@ -305,7 +306,10 @@ fn main() -> Result<()> {
         coins: vec![first, second],
         outputs: vec![
             TransactionOutput::new(120 * KAS, ordinary_script()),
-            TransactionOutput::new(30 * KAS - FEE, kit.address(account.id)?.script_public_key()),
+            TransactionOutput::new(
+                30 * KAS - FEE,
+                kit.framework.address(account.id)?.script_public_key(),
+            ),
         ],
         transfers: vec![],
         lock_time: 0,
@@ -390,7 +394,7 @@ fn main() -> Result<()> {
         coins: vec![change],
         outputs: vec![
             TransactionOutput::new(5 * KAS, ordinary_script()),
-            TransactionOutput::new(back, kit.address(account.id)?.script_public_key()),
+            TransactionOutput::new(back, kit.framework.address(account.id)?.script_public_key()),
         ],
         transfers: vec![Transfer {
             inputs: vec![tokens],
@@ -439,7 +443,7 @@ fn main() -> Result<()> {
         coins: vec![change.clone()],
         outputs: vec![TransactionOutput::new(
             change.utxo.amount - FEE,
-            kit.address(account.id)?.script_public_key(),
+            kit.framework.address(account.id)?.script_public_key(),
         )],
         transfers: vec![],
         lock_time: 0,
@@ -454,7 +458,10 @@ fn main() -> Result<()> {
         "   The account names the second sigscheme now. Its ID stayed: {}",
         moved.id == account.id
     );
-    println!("   Its address stayed: {}", kit.address(moved.id)?.p2sh(Prefix::Testnet) == address);
+    println!(
+        "   Its address stayed: {}",
+        kit.framework.address(moved.id)?.p2sh(Prefix::Testnet) == address
+    );
     println!(
         "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
     );
@@ -473,7 +480,7 @@ fn main() -> Result<()> {
                 TransactionOutput::new(KAS, ordinary_script()),
                 TransactionOutput::new(
                     change.utxo.amount - KAS - FEE,
-                    kit.address(moved.id)?.script_public_key(),
+                    kit.framework.address(moved.id)?.script_public_key(),
                 ),
             ],
             transfers: vec![],

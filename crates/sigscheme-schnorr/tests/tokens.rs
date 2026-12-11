@@ -170,7 +170,10 @@ fn one_signature_moves_kas_and_tokens() {
     let change = DEPOSIT - 4 * KAS - TOKEN_FEE;
     let outputs = vec![
         paid_out(4 * KAS),
-        TransactionOutput::new(change, kit.address(account.id).unwrap().script_public_key()),
+        TransactionOutput::new(
+            change,
+            kit.framework.address(account.id).unwrap().script_public_key(),
+        ),
     ];
     let transfer = Transfer {
         inputs: vec![at_address, by_id],
@@ -193,7 +196,7 @@ fn one_signature_moves_kas_and_tokens() {
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
     let outputs = vec![TransactionOutput::new(
         change - TOKEN_FEE,
-        kit.address(account.id).unwrap().script_public_key(),
+        kit.framework.address(account.id).unwrap().script_public_key(),
     )];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(0xb2, 100))] };
     let next = account

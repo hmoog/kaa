@@ -63,7 +63,9 @@ pub const PATH_BORROW: u8 = 0x01;
 fn hold(kit: &Kit<'_>, account: Hash, state: &TokenState) -> Result<Option<Hold>> {
     Ok(match state.owner_scheme {
         OWNER_COVENANT_ID if state.owner == account.as_bytes() => Some(Hold::Account),
-        OWNER_P2SH if state.owner == kit.address_commitment(account)? => Some(Hold::Address),
+        OWNER_P2SH if state.owner == kit.framework.address_commitment(account)? => {
+            Some(Hold::Address)
+        }
         _ => None,
     })
 }

@@ -273,7 +273,10 @@ impl Keys {
 
 /// `value` at the account's receive address.
 pub fn to_the_account(kits: &Kits, account: &AccountCoin, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kits.rec.address(account.id).unwrap().script_public_key())
+    TransactionOutput::new(
+        value,
+        kits.rec.framework.address(account.id).unwrap().script_public_key(),
+    )
 }
 
 /// `value` to whoever built the transaction.

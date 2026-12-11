@@ -202,7 +202,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
         asks_for: None,
         names: vec![],
     };
-    let moved = kit.account(elsewhere.id).unwrap();
+    let moved = kit.framework.account(elsewhere.id).unwrap();
 
     // The account comes back as it was: the policy may hold it.
     let (tx, entries) = raw(

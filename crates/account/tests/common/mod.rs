@@ -109,7 +109,7 @@ pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction 
         kit,
         &funding(tag, 3, RESERVE + FEE),
         ordinary_unlock(),
-        &kit.account(controller).unwrap(),
+        &kit.framework.account(controller).unwrap(),
         RESERVE,
         &[],
     )
@@ -120,7 +120,7 @@ pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction 
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
     AccountCoin::verify_genesis(
         &account_genesis(kit, tag, controller),
-        &kit.account(controller).unwrap(),
+        &kit.framework.account(controller).unwrap(),
     )
     .unwrap()
 }
@@ -199,7 +199,7 @@ impl Extra {
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address(account_id).unwrap().signature_script(), coin }
+        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -279,7 +279,7 @@ pub fn naming(next: Hash) -> Vec<u8> {
 
 /// The account of `kit` naming zero, which its script never lets it come to name.
 pub fn zero_account(kit: &Kit<'_>) -> Account {
-    Account { controller: Hash::default(), ..kit.account_template }
+    Account { controller: Hash::default(), ..kit.framework.account_template }
 }
 
 /// An account naming zero as an output under `id`, bound to input `input`, holding [`RESERVE`].

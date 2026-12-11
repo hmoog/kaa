@@ -202,7 +202,7 @@ fn account_at(
     at: usize,
     moved: bool,
 ) -> (Extra, TransactionOutput) {
-    let state = if moved { kit.account(elsewhere).unwrap() } else { account.account };
+    let state = if moved { kit.framework.account(elsewhere).unwrap() } else { account.account };
     (
         Extra::account(account, state.controller),
         back(&account.coin, state.script_public_key(), account.id, at),
@@ -213,7 +213,7 @@ fn account_at(
 fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
     let change = TransactionOutput::new(
         coin.utxo.amount - FEE,
-        kit.address(account.id).unwrap().script_public_key(),
+        kit.framework.address(account.id).unwrap().script_public_key(),
     );
     (Extra::address(kit, account.id, coin.clone()), change)
 }
@@ -528,7 +528,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     assert_accepted(&tx, &entries);
 
     // The second account does not move under that signature: its own controller holds it.
-    let (mut tx, entries) = both(&kit.account(rescue.id()).unwrap());
+    let (mut tx, entries) = both(&kit.framework.account(rescue.id()).unwrap());
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_refused_by(&tx, &entries, &[3]);
 
@@ -620,7 +620,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
         refusal(&kits, &plan),
         "the policy at input 2 is on no account's way to the signing controller"
     );
-    let taken = kit.account(theirs.id()).unwrap();
+    let taken = kit.framework.account(theirs.id()).unwrap();
     let smuggled = Spend {
         path: vec![plan.path[0].clone(), as_policy(&second, &taken), plan.path[1].clone()],
         repair: true,

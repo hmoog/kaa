@@ -82,7 +82,7 @@ pub fn deposit_tx(
     let funding = ordinary_coin(tag, value + FEE);
     let context = TxContext::new()
         .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-        .output(kit.address(account_id).unwrap().script_public_key(), None, value);
+        .output(kit.framework.address(account_id).unwrap().script_public_key(), None, value);
     let mut tx = kit.build(&context).unwrap();
     commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
     (tx, funding.utxo)

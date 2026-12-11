@@ -474,9 +474,9 @@ impl<S: SigScheme> Spend<S> {
         self.check_ways()?;
         self.check_names()?;
         self.check_outputs()?;
-        kit.check_coins(self.account.id, &self.coins)?;
+        kit.framework.check_coins(self.account.id, &self.coins)?;
         for beside in &self.beside {
-            kit.check_coins(beside.account.id, &beside.coins)?;
+            kit.framework.check_coins(beside.account.id, &beside.coins)?;
         }
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
         S::check_spend(self, kit)
@@ -530,7 +530,7 @@ impl<S: SigScheme> Spend<S> {
             self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
         let scripts = controllers
             .iter()
-            .map(|id| Ok(kit.account(*id)?.script_public_key()))
+            .map(|id| Ok(kit.framework.account(*id)?.script_public_key()))
             .collect::<Result<Vec<_>>>()?;
         for (policy, index) in self.path.iter().zip(self.policy_indexes()) {
             if scripts.contains(&policy.coin.utxo.script_public_key) {

@@ -181,7 +181,7 @@ fn the_change_cannot_be_sent_elsewhere() {
     scene.refuses(|tx| tx.outputs[CHANGE].script_public_key = attacker_script());
     // Another account's receive script is still a replacement.
     let (other, _) = open_account(&scene.kit, 0x7a, Chain::new(0x50, 1).head());
-    let foreign = scene.kit.address(other.id).unwrap().script_public_key();
+    let foreign = scene.kit.framework.address(other.id).unwrap().script_public_key();
     scene.refuses(|tx| tx.outputs[CHANGE].script_public_key = foreign);
 }
 
@@ -301,7 +301,7 @@ fn only_the_key_changes_the_accounts_successor() {
     // controller beside it approves. The controller refuses, because the owner signed output 0 like
     // every other output. Nobody who holds the signed spend can point the account elsewhere.
     raw.outputs[AT_ACCOUNT].script_public_key =
-        kit.account(elsewhere.id).unwrap().script_public_key();
+        kit.framework.account(elsewhere.id).unwrap().script_public_key();
     let tx = raw.build(kit, &scene.signature);
     run(&tx, &raw.entries(), AT_ACCOUNT).unwrap();
     assert_rejected(&tx, &raw.entries(), AT_OTS);
@@ -336,7 +336,7 @@ fn the_controllers_successor_cannot_be_changed() {
     scene.refuses_layout(|raw| raw.previous = other);
     // The successor is no controller at all.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = attacker_script());
-    let address_script = kit.address(scene.account.id).unwrap().script_public_key();
+    let address_script = kit.framework.address(scene.account.id).unwrap().script_public_key();
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = address_script);
 }
 

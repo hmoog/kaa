@@ -233,7 +233,7 @@ opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
 refuse some mistakes before anything is signed: `AccountCoin::next_account` refuses
-zero and the account's own ID, `Kit::address` refuses account ID
+zero and the account's own ID, `Framework::address` refuses account ID
 zero, and the spend builder refuses an account that comes back naming an
 account of the spend, a changed policy that names one, and an output to
 a script the engine's `is_unspendable` names or to the address of
@@ -265,7 +265,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Find a successor | `Coin::continued`: the one output bound to an input under its covenant ID, at any index. |
 | Build a transaction by hand | `AccountCoin::begin` or `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `AccountCoin::check_paired` on the result before signing. |
 | Commit to the account's successor | `AccountCoin::successor_output` |
-| Add coins and tokens | `Kit::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
+| Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `engine::execute`, and `Spend::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-devkit-tests |
 | Build what the runtime refuses, in a test | `entry_witness` of kaa-devkit-tests |

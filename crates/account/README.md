@@ -64,7 +64,7 @@ the account ID in its slot and has one rule: the transaction has an input that
 carries that covenant ID. The address is the ordinary P2SH
 address of that script: the hash of a fixed script with the account ID
 in it. A coin is an ordinary output there with no covenant binding, the
-only kind kaa-devkit-argent counts as a coin (`Kit::check_coins`). Any
+only kind kaa-devkit-wallet counts as a coin (`Framework::check_coins`). Any
 wallet pays the address, and a payment touches nothing of the account.
 
 One rule is enough. Once the opening is checked, the account's lineage

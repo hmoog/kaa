@@ -131,14 +131,14 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
     assert_eq!(Address::new(id).script_public_key(), pay_to_script_hash_script(&redeem));
-    assert_eq!(kit.address(id).unwrap(), Address::new(id));
+    assert_eq!(kit.framework.address(id).unwrap(), Address::new(id));
     assert_eq!(
-        kit.address_commitment(id).unwrap()[..],
+        kit.framework.address_commitment(id).unwrap()[..],
         pay_to_script_hash_script(&redeem).script()[2..34]
     );
     // And the account's script is the account template with the controller in it.
     let controller = Hash::from_bytes([0x4d; 32]);
-    assert_eq!(kit.account(controller).unwrap(), Account::new(controller));
+    assert_eq!(kit.framework.account(controller).unwrap(), Account::new(controller));
     assert_eq!(
         Account::new(controller).script_public_key(),
         pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
@@ -152,9 +152,9 @@ fn the_scripts_take_zero_and_the_kit_refuses_it() {
     assert_eq!(Account::new(Hash::default()), Account::default());
     assert_eq!(Address::new(Hash::default()), Address::default());
     let kit = kit();
-    assert!(kit.account(Hash::default()).is_err());
-    assert!(kit.address(Hash::default()).is_err());
-    assert!(kit.address_commitment(Hash::default()).is_err());
+    assert!(kit.framework.account(Hash::default()).is_err());
+    assert!(kit.framework.address(Hash::default()).is_err());
+    assert!(kit.framework.address_commitment(Hash::default()).is_err());
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     successor.update_controller(next);
     assert_eq!(successor.code, edited.code);
     let kit = kit().replacing(AccountRule::ControllerFollowsAccount, &[OpDrop]);
-    assert_eq!(kit.account(next).unwrap(), successor);
+    assert_eq!(kit.framework.account(next).unwrap(), successor);
     // The address likewise.
     let address =
         Address::new(Hash::from_bytes([0x63; 32])).without_rule(AddressRule::AccountIsSpent);

@@ -9,15 +9,12 @@ use argent_runtime::{
     Artifact, ArtifactBundle, ArtifactValue, InputSigScript, TxBuilder, TxContext,
     artifact_app_alias, covenant_engine_flags, materialize_redeem_script,
 };
-use kaa_account::{Account, Address};
-use kaa_devkit_wallet::{
-    Coin, Result, Word, check_names_a_controller, engine::commit_storage_mass,
-};
+use kaa_devkit_wallet::{Coin, Framework, Result, engine::commit_storage_mass};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
-use kaspa_txscript::{pay_to_script_hash_signature_script_with_flags, script_class::ScriptClass};
+use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 use silverscript_abi::encode_entry_sig_script;
 
 use crate::kcc20::{Token, TokenCoin};
@@ -28,19 +25,14 @@ use crate::kcc20::{Token, TokenCoin};
 /// new lineage ([`Kit::launch`]). Each controller's crate calls these with its own actor and state:
 /// see [`crate::Controller`].
 ///
-/// The account and its address belong to no app: their scripts are kaa-account's ([`Kit::account`],
-/// [`Kit::address`]).
+/// The account and its address belong to no app: their scripts are kaa-account's, as the kit's
+/// [`Kit::framework`] gives them.
 pub struct Kit<'a> {
     builder: Option<TxBuilder<'a>>,
     apps: Vec<&'a Artifact>,
     tokens: Vec<&'a Token>,
-    /// What every account the kit opens and spends is, but for the controller in its slot: the
-    /// standard account, unless a test that shows what a rule stops puts other code in place of
-    /// the rule here.
-    pub account_template: Account,
-    /// What every address the kit pays and spends is, but for the account ID in its slot: the
-    /// standard address, unless a test puts other code here.
-    pub address_template: Address,
+    /// The account and the address the kit opens, pays and spends.
+    pub framework: Framework,
 }
 
 impl<'a> std::ops::Deref for Kit<'a> {
@@ -96,60 +88,11 @@ impl<'a> Kit<'a> {
                 Some(TxBuilder::from_bundle(&bundle)?)
             }
         };
-        Ok(Kit {
-            builder,
-            apps,
-            tokens: tokens.to_vec(),
-            account_template: Account::default(),
-            address_template: Address::default(),
-        })
+        Ok(Kit { builder, apps, tokens: tokens.to_vec(), framework: Framework::default() })
     }
 }
 
 impl Kit<'_> {
-    /// The account naming `controller` that this kit opens: the kit's template
-    /// ([`Kit::account_template`]) with `controller` in its slot. Refused for zero.
-    pub fn account(&self, controller: Hash) -> Result<Account> {
-        let account = Account { controller, ..self.account_template };
-        check_names_a_controller(&account)?;
-        Ok(account)
-    }
-
-    /// The address of `account_id` that this kit pays and spends: the kit's template
-    /// ([`Kit::address_template`]) with `account_id` in its slot. Refused for zero.
-    pub fn address(&self, account_id: Hash) -> Result<Address> {
-        if account_id == Hash::default() {
-            return Err("an address needs a nonzero account ID".into());
-        }
-        Ok(Address { account_id, ..self.address_template })
-    }
-
-    /// The script hash inside the address of `account_id`: what a KCC-2 `p2sh/v1` authority value
-    /// holds for it.
-    pub fn address_commitment(&self, account_id: Hash) -> Result<Word> {
-        let script = self.address(account_id)?.script_public_key();
-        if ScriptClass::from_script(&script) != ScriptClass::ScriptHash {
-            return Err("the account's receive script is not a pay-to-script-hash script".into());
-        }
-        // Version 0, then: OP_BLAKE2B, push 32 bytes, the hash, OP_EQUAL.
-        Ok(script.script()[2..34].try_into()?)
-    }
-
-    /// Whether every coin is an unbound KAS coin at the address of `account_id`.
-    pub fn check_coins(&self, account_id: Hash, coins: &[Coin]) -> Result<()> {
-        let script = self.address(account_id)?.script_public_key();
-        for coin in coins {
-            if coin.utxo.covenant_id.is_some() || coin.utxo.script_public_key != script {
-                return Err(format!(
-                    "input {} is not an unbound coin at this account's address",
-                    coin.outpoint
-                )
-                .into());
-            }
-        }
-        Ok(())
-    }
-
     /// The token programs this kit can move.
     pub fn tokens(&self) -> impl Iterator<Item = &Token> {
         self.tokens.iter().copied()
@@ -206,7 +149,7 @@ impl Kit<'_> {
         Ok(context.input(
             coin.outpoint,
             coin.utxo.clone(),
-            self.address(account_id)?.signature_script(),
+            self.framework.address(account_id)?.signature_script(),
             0,
         ))
     }

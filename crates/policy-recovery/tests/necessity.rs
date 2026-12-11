@@ -334,7 +334,7 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     // this controller on the spend path. The transaction is a payment beside the spend controller
     // in which the account comes back naming another controller. The account's own script allows
     // that.
-    let elsewhere = |scene: &Scene| scene.kit.account(scene.unnamed.id).unwrap();
+    let elsewhere = |scene: &Scene| scene.kit.framework.account(scene.unnamed.id).unwrap();
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
         layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller);
@@ -477,7 +477,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
     let kit = &scene.kit;
     let account: &AccountCoin = &scene.account;
     let policy = scene.controller.spend_policy(kit).unwrap();
-    let elsewhere = kit.account(scene.unnamed.id).unwrap();
+    let elsewhere = kit.framework.account(scene.unnamed.id).unwrap();
     for (state, moved) in [(elsewhere, true), (account.account, false)] {
         let payer = ordinary_coin(0xe1, 3 * KAS);
         let inputs = vec![
@@ -636,7 +636,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
-    let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
+    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
     moving.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));

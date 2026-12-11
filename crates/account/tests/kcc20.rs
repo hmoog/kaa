@@ -62,7 +62,7 @@ const PAID: usize = 3;
 
 /// An ordinary payment to the account's own address.
 fn change(kit: &Kit<'_>, account: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.address(account).unwrap().script_public_key())
+    TransactionOutput::new(value, kit.framework.address(account).unwrap().script_public_key())
 }
 
 /// What is left of one 10 KAS coin after the fee when `tokens` moves beside it. The coin pays for
@@ -256,7 +256,7 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     let mut scene = Scene::new(&kit);
     let id = scene.id();
     // Neither the account, nor its controller, nor one of its coins is in a deposit.
-    let receive_script = kit.address(id).unwrap().script_public_key();
+    let receive_script = kit.framework.address(id).unwrap().script_public_key();
     let ours = [id, scene.controller.id];
     let untouched = |entries: &[UtxoEntry]| {
         entries.iter().all(|entry| {
@@ -269,10 +269,10 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     // address, under KCC-2's `p2sh/v1`. A sender needs the address and nothing else.
     let at_address = TokenState::held_at(&kit, id, 300, EXTENSION).unwrap();
     assert_eq!(at_address.owner_scheme, kcc20::OWNER_P2SH);
-    let address = kit.address(id).unwrap().p2sh(Prefix::Testnet);
+    let address = kit.framework.address(id).unwrap().p2sh(Prefix::Testnet);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(address.payload.as_slice(), at_address.owner);
-    assert_eq!(kit.address_commitment(id).unwrap(), at_address.owner);
+    assert_eq!(kit.framework.address_commitment(id).unwrap(), at_address.owner);
     // The covenant-ID form names the account ID, under `covenant-id/v1`.
     let by_id = TokenState::held_by(id, 200, EXTENSION);
     assert_eq!((by_id.owner_scheme, by_id.owner), (kcc20::OWNER_COVENANT_ID, id.as_bytes()));
@@ -746,7 +746,7 @@ fn a_token_does_not_move_without_its_account() {
     let thiefs_coin = deposit(&kit, thief.id, 0x92, 10 * KAS);
     let thiefs_change = TransactionOutput::new(
         10 * KAS - TOKEN_SOMPI - TOKEN_FEE,
-        kit.address(thief.id).unwrap().script_public_key(),
+        kit.framework.address(thief.id).unwrap().script_public_key(),
     );
     // That account's own transaction with `loot` behind it.
     let beside = |loot: &Loot, coin: Coin, coin_of: Hash| {

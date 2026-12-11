@@ -59,7 +59,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
         &kit,
         &funding,
         ordinary_unlock(),
-        &kit.account(controller.id).unwrap(),
+        &kit.framework.account(controller.id).unwrap(),
         RESERVE,
         &[],
     );
@@ -72,7 +72,7 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     // checked. The controller does not name the account: any number of accounts can name it.
     let kit = kit();
     let controller = open_controller(&kit, 0x13, public(0x13));
-    let state = kit.account(controller.id).unwrap();
+    let state = kit.framework.account(controller.id).unwrap();
     let tx = AccountCoin::genesis(
         &kit,
         &funding(0x13, 3, RESERVE + FEE),
@@ -82,7 +82,8 @@ fn an_account_is_opened_on_the_controller_and_verified() {
         &[],
     )
     .unwrap();
-    let account = AccountCoin::verify_genesis(&tx, &kit.account(controller.id).unwrap()).unwrap();
+    let account =
+        AccountCoin::verify_genesis(&tx, &kit.framework.account(controller.id).unwrap()).unwrap();
     controller.check_named_by(&kit, &account).unwrap();
     let second = open_account_naming(&kit, 0x14, controller.id);
     controller.check_named_by(&kit, &second).unwrap();
@@ -256,7 +257,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
     let change = kaa_devkit_wallet::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
-    kit.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
+    kit.framework.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
     let next = Spend {
         account,
         signer: controller,

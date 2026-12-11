@@ -28,7 +28,7 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
-| `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It gives an account's script and an address (`account`, `address`, `address_commitment`) from `account_template` and `address_template`, the standard account and address unless a test puts other code there, checks coins (`check_coins`), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
+| `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
 | `AccountExt` | What the kit adds to an `AccountCoin` of kaa-devkit-wallet: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `successor_output` gives its successor's output, and `spend` starts a spend. |
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
@@ -43,7 +43,8 @@ A wallet follows this flow:
    `AccountCoin::verify_genesis` checks the opening and gives the account
    ID.
 2. **Receive.** `Address::p2sh` of kaa-account gives the address.
-   Payments arrive as coins, which `Kit::check_coins` confirms. Tokens
+   Payments arrive as coins, which `Framework::check_coins` of
+   kaa-devkit-wallet confirms. Tokens
    arrive as outputs owned by the account ID
    (`kcc20::TokenState::held_by`).
 3. **Pay.** `AccountCoin::spend` starts a `Spend` with the sigscheme that
@@ -62,11 +63,11 @@ A wallet follows this flow:
 
 ```rust
 let kit = Kit::new(&[&sigscheme_app])?;  // the compiled apps of the controllers in use
-let initial = kit.account(controller.id())?;
+let initial = kit.framework.account(controller.id())?;
 // `funding` is any output the wallet can unlock, and `unlock` unlocks it.
 let opening = AccountCoin::genesis(&kit, &funding, unlock, &initial, reserve, &[])?;
 let account = AccountCoin::verify_genesis(&opening, &initial)?;
-let address = kit.address(account.id)?.p2sh(Prefix::Mainnet);
+let address = kit.framework.address(account.id)?.p2sh(Prefix::Mainnet);
 
 let spend = account.spend(controller, next_state).coins(coins).outputs(payments);
 let signature = spend.sign(&kit, &key)?;             // or sign spend.message(&kit)? elsewhere
