@@ -1,8 +1,6 @@
 //! A sigscheme whose key signs directly.
 
-use kaa_account::Result;
-
-use crate::SigScheme;
+use crate::{Result, SigScheme};
 
 /// A sigscheme whose key the caller holds and signs with directly. The
 /// one-time-signature sigscheme is none: its keys sign through a journal

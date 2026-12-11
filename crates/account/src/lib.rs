@@ -7,29 +7,22 @@
 //! proven, belongs to the controller: a sigscheme or a policy that somebody
 //! else wrote.
 //!
-//! This crate is the account and nothing more: its two scripts, which are
-//! fixed for the life of an account ([`scripts`]), what an account holds,
-//! its witnesses, its address, the check of its opening ([`genesis`]), and
-//! the checks of a transaction that spends it. It knows no controller and
-//! builds no transaction. The crate `kaa-devkit-argent` builds transactions of an
-//! account with the controllers' crates.
+//! This crate is the two scripts and nothing more. From the covenant ID of
+//! a controller it gives the account's script and the witnesses that spend
+//! it ([`Account`]). From an account ID it gives the address script, its
+//! witness and the address ([`Address`]). Each type holds its script's
+//! bytes, written opcode by opcode in its own module. It builds no
+//! transaction and checks none: the crate `kaa-devkit-argent` does, with
+//! the controllers' crates.
 //!
 //! Experimental research code. See `README.md`.
 
 mod account;
-mod account_state;
-mod coin;
-mod framework;
-pub mod genesis;
-mod result;
-pub mod scripts;
-mod word;
+mod address;
+mod error;
 
-pub use account::Account;
-pub use account_state::AccountState;
-pub use coin::Coin;
-pub use framework::Framework;
-/// What [`Framework::receive_address`] takes and returns.
-pub use kaspa_addresses::{Address, Prefix};
-pub use result::Result;
-pub use word::Word;
+pub use account::{Account, AccountRule};
+pub use address::{Address, AddressRule};
+pub use error::Error;
+/// The network of an address, which [`Address::p2sh`] takes.
+pub use kaspa_addresses::Prefix;

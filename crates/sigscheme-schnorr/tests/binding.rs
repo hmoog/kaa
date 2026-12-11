@@ -16,7 +16,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountState, Coin};
+use kaa_devkit_argent::{AccountCoin, Coin};
 use kaa_sigscheme_schnorr::{Controller, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
@@ -29,14 +29,14 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
     let entries = plan.entries();
     let next = plan.account_next().unwrap();
     let coins: Vec<(usize, _)> = (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
-    put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller)), &coins, &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller())), &coins, &[]);
     put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next.key);
     (tx, entries)
 }
 
 /// A second account that names the controller of `scene`, with a coin of
 /// the same value.
-fn second_account(scene: &Scene, tag: u8) -> (Account, Coin) {
+fn second_account(scene: &Scene, tag: u8) -> (AccountCoin, Coin) {
     let account = open_account_naming(&scene.kit, tag, scene.controller.id);
     let coin = deposit(&scene.kit, account.id, tag, DEPOSIT);
     (account, coin)
@@ -101,7 +101,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
         kit,
         &mut tx,
         &entries,
-        Some((&scene.account, scene.account.state.controller)),
+        Some((&scene.account, scene.account.account.controller())),
         &[(AT_COIN, scene.account.id)],
         &[],
     );
@@ -122,13 +122,13 @@ fn only_the_key_changes_the_accounts_successor() {
     let scene = scene(0x35);
     let kit = &scene.kit;
     let elsewhere = open_controller(kit, 0x36, public(0x36));
-    let moved = AccountState::naming(elsewhere.id);
+    let moved = kit.account(elsewhere.id).unwrap();
     let (tx, entries) = scene.signed(&scene.payment());
     let mut renamed = tx.clone();
-    renamed.outputs[AT_ACCOUNT] = account_output(kit, &scene.account, &moved);
+    renamed.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     renamed.finalize();
     assert_refused_by(&renamed, &entries, &[AT_ACCOUNT, AT_CONTROLLER]);
-    put_framework_witnesses(kit, &mut renamed, &entries, Some((&scene.account, moved.controller)), &[], &[]);
+    put_framework_witnesses(kit, &mut renamed, &entries, Some((&scene.account, moved.controller())), &[], &[]);
     assert_refused_by(&renamed, &entries, &[AT_CONTROLLER]);
 
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
@@ -157,7 +157,7 @@ fn only_the_key_changes_the_accounts_successor() {
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
-    put_framework_witnesses(kit, &mut tx, &entries, Some((&account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((&account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &controller, &scene.owner, controller.state.key);
     assert_refused_by(&tx, &entries, &[AT_ACCOUNT]);
 }

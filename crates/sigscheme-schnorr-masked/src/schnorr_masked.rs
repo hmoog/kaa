@@ -7,8 +7,7 @@ use argent_runtime::{ArgValue, ArtifactValue, args};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Coin, Result, Word};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, Signer, SigningHash, Word};
 
 use crate::{MaskedSignature, SCHNORR_MASKED, SchnorrMaskedState, Spend};
 

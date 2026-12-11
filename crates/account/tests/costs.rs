@@ -69,7 +69,7 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
             .iter()
             .fold((0, 0), |(spent, created), transfer| (spent + transfer.inputs.len(), created + transfer.outputs.len()));
         let back = 10 * KAS - fee + spent as u64 * TOKEN_SOMPI - created as u64 * TOKEN_SOMPI;
-        let change = TransactionOutput::new(back, kit.framework().address_script(account.id).unwrap());
+        let change = TransactionOutput::new(back, kit.address(account.id).unwrap().script());
         let (tx, entries) = token_spend(&kit, &account, &controller, std::slice::from_ref(&coin), &[change], transfers);
         Measurement::take(&tx, &entries).unwrap()
     };

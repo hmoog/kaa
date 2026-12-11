@@ -21,7 +21,7 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-use kaa_account::Coin;
+use kaa_devkit_argent::Coin;
 use kaa_devkit_argent::spend::signing_hash;
 
 /// The owner's payment, signed and assembled, with what it spends.

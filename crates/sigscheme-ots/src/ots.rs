@@ -12,8 +12,7 @@ use argent_runtime::{ArgValue, ArtifactValue, args};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Coin, Result, Word};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, SigningHash, kcc20::Transfer};
+use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, SigningHash, Word, kcc20::Transfer};
 
 use crate::{OTS, OtsState, Signature, Spend, SpendMessage, message::helper_signature};
 

@@ -31,7 +31,8 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, AccountState, Coin};
+use kaa_account::Account;
+use kaa_devkit_argent::{AccountCoin, Coin};
 use kaa_devkit_argent::{Beside, Policy};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::Spend;
@@ -204,18 +205,15 @@ fn sweep(
 
 /// The account's input, and its successor at output `at`: as it is, or
 /// naming `elsewhere`.
-fn account_at(kit: &Kit<'_>, account: &Account, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
-    let state = if moved { AccountState::naming(elsewhere) } else { account.state };
-    (
-        Extra::account(kit, account, state.controller),
-        back(&account.coin, Account::script(kit.framework(), &state).unwrap(), account.id, at),
-    )
+fn account_at(kit: &Kit<'_>, account: &AccountCoin, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
+    let state = if moved { kit.account(elsewhere).unwrap() } else { account.account };
+    (Extra::account(account, state.controller()), back(&account.coin, state.script(), account.id, at))
 }
 
 /// The coin at the account's address, and its value less the fee back at
 /// the account's address.
-fn coin_back(kit: &Kit<'_>, account: &Account, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.framework().address_script(account.id).unwrap());
+fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script());
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -239,7 +237,7 @@ struct Chained {
     first: Level,
     second: Level,
     third: Level,
-    account: Account,
+    account: AccountCoin,
     coin: Coin,
     theirs: Keys,
 }
@@ -437,12 +435,12 @@ fn a_level_on_its_spend_path_keeps_itself_wherever_it_stands() {
 /// `account` handed to a signing library as a policy, coming back holding
 /// `next`: what a caller who does not name the account would do to put
 /// it in a transaction.
-fn as_policy(kit: &Kit<'_>, account: &Account, next: &AccountState) -> Policy {
+fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: Account::unlock(kit.framework(), &account.state, next.controller).unwrap(),
-        script: Account::script(kit.framework(), next).unwrap(),
+        unlock: account.account.update(next.controller()).unwrap(),
+        script: next.script(),
         holds_input_before: false,
         asks_for: None,
         names: vec![],
@@ -474,14 +472,11 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     let agreeing = |controller: &Recoverable, at: usize| {
         (Extra::spending(kit, controller), recoverable_output(kit, controller, &controller.state, at))
     };
-    let both = |second_state: &AccountState| {
+    let both = |second_state: &Account| {
         Layout::paired(vec![
             account_at(kit, &first, first.id, 0, false),
             agreeing(&first_controller, 1),
-            (
-                Extra::account(kit, &second, second_state.controller),
-                back(&second.coin, Account::script(kit.framework(), second_state).unwrap(), second.id, 2),
-            ),
+            (Extra::account(&second, second_state.controller()), back(&second.coin, second_state.script(), second.id, 2)),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),
             (Extra::address(kit, first.id, first_coin.clone()), pay(10 * KAS - FEE)),
@@ -489,13 +484,13 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
         ])
         .build()
     };
-    let (mut tx, entries) = both(&second.state);
+    let (mut tx, entries) = both(&second.account);
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
 
     // The second account does not move under that signature: its own
     // controller holds it.
-    let (mut tx, entries) = both(&AccountState::naming(rescue.id()));
+    let (mut tx, entries) = both(&kit.account(rescue.id()).unwrap());
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_refused_by(&tx, &entries, &[3]);
 
@@ -508,7 +503,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     let plan = spending.plan(&first, first_path, vec![first_coin], vec![paid_out(20 * KAS - FEE)]);
     assert_eq!(refusal(&kits, &plan), "the policy at input 2 is on no account's way to the signing controller");
     let smuggled =
-        Spend { path: vec![plan.path[0].clone(), as_policy(kit, &second, &second.state), plan.path[1].clone()], ..plan.clone() };
+        Spend { path: vec![plan.path[0].clone(), as_policy(&second, &second.account), plan.path[1].clone()], ..plan.clone() };
     assert_eq!(refusal(&kits, &smuggled), "input 2 is an account, and the spend does not name it");
     // Named, the second account stands right before its own controller,
     // as above, and both coins leave under one signature.
@@ -519,7 +514,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     );
     let (tx, entries) = spending.signed(&kits, &named);
     assert_accepted(&tx, &entries);
-    assert_eq!(named.beside_successors(&tx).unwrap()[0].state, second.state);
+    assert_eq!(named.beside_successors(&tx).unwrap()[0].account, second.account);
 }
 
 #[test]
@@ -555,8 +550,8 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     .build();
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
-    let moved = second.successor(&AccountState::naming(theirs.id()), &tx, 2).unwrap();
-    assert_eq!(moved.state.controller, theirs.id().as_bytes());
+    let moved = second.successor(&second.account.naming(theirs.id()).unwrap(), &tx, 2).unwrap();
+    assert_eq!(moved.account.controller(), theirs.id());
 
     // The signing library builds it only when the caller names both
     // accounts. Without the second account, the second controller on its
@@ -566,12 +561,9 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     let first_path = vec![agreeing(&kits, &first_controller), repaired(&kits, &second_controller, &second_controller.state)];
     let plan = shared.plan(&first, first_path, vec![coin], vec![paid_out(10 * KAS - FEE)]);
     assert_eq!(refusal(&kits, &plan), "the policy at input 2 is on no account's way to the signing controller");
-    let taken = AccountState::naming(theirs.id());
-    let smuggled = Spend {
-        path: vec![plan.path[0].clone(), as_policy(kit, &second, &taken), plan.path[1].clone()],
-        repair: true,
-        ..plan.clone()
-    };
+    let taken = kit.account(theirs.id()).unwrap();
+    let smuggled =
+        Spend { path: vec![plan.path[0].clone(), as_policy(&second, &taken), plan.path[1].clone()], repair: true, ..plan.clone() };
     let at = smuggled.policy_indexes()[1];
     assert_eq!(refusal(&kits, &smuggled), format!("input {at} is an account, and the spend does not name it"));
     // Named, with the controller it names afterwards, the second account
@@ -583,7 +575,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     );
     let (tx, entries) = shared.signed(&kits, &named);
     assert_accepted(&tx, &entries);
-    assert_eq!(named.beside_successors(&tx).unwrap()[0].state, taken);
+    assert_eq!(named.beside_successors(&tx).unwrap()[0].account, taken);
 }
 
 #[test]

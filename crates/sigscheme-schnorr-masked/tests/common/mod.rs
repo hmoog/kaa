@@ -19,8 +19,8 @@ use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
 use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
 use kaa_sigscheme_schnorr_masked::{
-    Account, AccountState, Coin, Controller, Kit, MaskedSignature, SchnorrMasked, SchnorrMaskedState, Scripts, Spend, Word,
-    commitment, public_key,
+    Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked, SchnorrMaskedState, Scripts, Spend, Word, commitment,
+    public_key,
 };
 
 /// What the devkit adds to an account: its opening, its place in a
@@ -48,13 +48,13 @@ pub fn scripts() -> &'static Scripts {
 }
 
 pub fn kit() -> Kit<'static> {
-    scripts().kit(framework(), &[]).unwrap()
+    scripts().kit(&[]).unwrap()
 }
 
 /// As [`kit`], over other scripts than the shipped ones: a copy with a
 /// rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
-    scripts.kit(framework(), &[]).unwrap()
+    scripts.kit(&[]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -136,10 +136,10 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Key) -> SchnorrMasked {
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
-pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    let state = AccountState::naming(controller);
-    let tx = Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller)).unwrap()
+pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
+    let state = kit.account(controller).unwrap();
+    let tx = AccountCoin::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
 }
 
 /// `value` to the payee of the tests.
@@ -149,7 +149,7 @@ pub fn pay(value: u64) -> TransactionOutput {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.framework().address_script(account_id).unwrap())
+    TransactionOutput::new(value, kit.address(account_id).unwrap().script())
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +158,7 @@ pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput 
 
 /// A spend of `account` signed by `signer`, which the account names
 /// directly. The account comes back as it is.
-pub fn plan(account: &Account, signer: &SchnorrMasked, next: Key, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
+pub fn plan(account: &AccountCoin, signer: &SchnorrMasked, next: Key, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![],
@@ -192,7 +192,7 @@ pub struct Scene {
     /// The key the spend of [`Scene::payment`] installs.
     pub next: Key,
     pub signer: SchnorrMasked,
-    pub account: Account,
+    pub account: AccountCoin,
     pub coin: Coin,
 }
 
@@ -241,12 +241,12 @@ pub struct Extra {
 
 impl Extra {
     /// The account, coming back naming `next_controller`.
-    pub fn account(kit: &Kit<'_>, account: &Account, next_controller: Word) -> Self {
-        Self { unlock: Account::unlock(kit.framework(), &account.state, next_controller).unwrap(), coin: account.coin.clone() }
+    pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
+        Self { unlock: account.account.update(next_controller).unwrap(), coin: account.coin.clone() }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework().address_unlock(account_id).unwrap(), coin }
+        Self { unlock: kit.address(account_id).unwrap().unlock(), coin }
     }
 
     /// A coin with no witness yet: a controller whose witness is written
@@ -270,8 +270,8 @@ pub fn controller_output(kit: &Kit<'_>, controller: &SchnorrMasked, state: &Schn
 }
 
 /// The account's successor holding `state`, admitted by input 0.
-pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) -> TransactionOutput {
-    back(&account.coin, Account::script(kit.framework(), state).unwrap(), account.id, AT_ACCOUNT)
+pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
+    back(&account.coin, state.script(), account.id, AT_ACCOUNT)
 }
 
 /// Build a transaction from inputs and their witnesses, with no help from
@@ -396,7 +396,7 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMaskedState) -> Layout {
     outputs[AT_CONTROLLER] = controller_output(&scene.kit, &scene.signer, next, AT_CONTROLLER);
     Layout {
         inputs: vec![
-            Extra::account(&scene.kit, &scene.account, scene.account.state.controller),
+            Extra::account(&scene.account, scene.account.account.controller()),
             Extra::unsigned(scene.signer.coin.clone()),
             Extra::address(&scene.kit, scene.account.id, scene.coin.clone()),
         ],

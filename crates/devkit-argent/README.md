@@ -1,12 +1,13 @@
 # kaa-devkit-argent
 
 The kit a wallet and a controller's crate build transactions with, on
-the Argent runtime. The account itself, its two scripts, its address and
-the checks of its transactions, is [kaa-account](../account/README.md),
-which builds nothing. This crate opens accounts and controllers, lays
-them out in a transaction, signs through a sigscheme, moves tokens, and
-runs the finished transaction in Rusty Kaspa's script engine before it
-hands it out. It knows no controller.
+the Argent runtime. The account itself, its script and its address, is
+[kaa-account](../account/README.md), which builds and checks nothing.
+This crate opens accounts and controllers and checks their openings,
+lays them out in a transaction, checks a transaction before anything is
+signed, signs through a sigscheme, moves tokens, and runs the finished
+transaction in Rusty Kaspa's script engine before it hands it out. It
+knows no controller.
 
 Every part of it is written in Argent's terms: a controller's state is
 handed over as Argent values, and transactions are built with the Argent
@@ -24,8 +25,10 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
-| `Kit` | A transaction builder over the framework, the apps of the controllers in use (their compiled Argent programs), and token programs. `Kit::new` and `Kit::holding` make one. It derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
-| `AccountExt` | What the kit adds to an account of kaa-account: `genesis` opens it, `begin`, `enter` and `enter_closing` lay it out in a transaction, `created` gives its successor, and `spend` starts a spend. |
+| `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It gives an account's script and an address (`account`, `address`, `address_commitment`), checks coins (`check_coins`), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
+| `AccountCoin` | An account's live output: its account ID, its coin, and the `Account` of kaa-account it holds. `verify_genesis` checks its opening and gives the account ID, `check` a live output. `next` gives what it holds after a spend and refuses zero and the account's own ID. `check_paired` and `check_closed` check a transaction that spends or closes it. It is stored with serde, and only with the standard code. |
+| `AccountExt` | What the kit adds to an `AccountCoin`: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `created` gives its successor, and `spend` starts a spend. |
+| `Coin`, `genesis::verify_singleton_genesis` | An outpoint with its UTXO entry, and `Coin::continued` finds a successor by its binding. A lineage starts as one output of the expected script: every check of an opening rests on it. |
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
 | `Policy` | A policy as its crate hands it to a sigscheme's: its output, the witness that spends it, the script of its successor, and what it asks for and names. A policy checks no signature, so its witness is complete before anything is signed. |
@@ -37,13 +40,14 @@ A wallet follows this flow:
 
 1. **Open.** The controller's crate opens the controller and verifies
    it (`Controller::genesis`, `Controller::verify_genesis`).
-   `Account::genesis` opens the account that names it, and
-   `Account::verify_genesis` of kaa-account checks the opening and gives
-   the account ID.
-2. **Receive.** `Framework::receive_address` gives the address. Payments
-   arrive as coins, which `Framework::check_coins` confirms. Tokens arrive
-   as outputs owned by the account ID (`kcc20::TokenState::held_by`).
-3. **Pay.** `Account::spend` starts a `Spend` with the sigscheme that
+   `AccountCoin::genesis` opens the account that names it, and
+   `AccountCoin::verify_genesis` checks the opening and gives the account
+   ID.
+2. **Receive.** `Address::p2sh` of kaa-account gives the address.
+   Payments arrive as coins, which `Kit::check_coins` confirms. Tokens
+   arrive as outputs owned by the account ID
+   (`kcc20::TokenState::held_by`).
+3. **Pay.** `AccountCoin::spend` starts a `Spend` with the sigscheme that
    signs and what it holds afterwards. The caller adds the policies
    between the account and the sigscheme (`path`), coins, outputs, token
    transfers, lock time and, if it likes, another order of the outputs
@@ -58,13 +62,12 @@ A wallet follows this flow:
    wherever its outputs say.
 
 ```rust
-let framework = Framework::standard();
-let kit = Kit::new(&framework, &[&sigscheme_app])?;  // the compiled apps of the controllers in use
-let naming = AccountState::naming(controller.id());
+let kit = Kit::new(&[&sigscheme_app])?;  // the compiled apps of the controllers in use
+let initial = kit.account(controller.id())?;
 // `funding` is any output the wallet can unlock, and `unlock` unlocks it.
-let opening = Account::genesis(&kit, &funding, unlock, &naming, reserve, &[])?;
-let account = Account::verify_genesis(&opening, &framework, &naming)?;
-let address = framework.receive_address(account.id, Prefix::Mainnet)?;
+let opening = AccountCoin::genesis(&kit, &funding, unlock, &initial, reserve, &[])?;
+let account = AccountCoin::verify_genesis(&opening, &initial)?;
+let address = kit.address(account.id)?.p2sh(Prefix::Mainnet);
 
 let spend = account.spend(controller, next_state).coins(coins).outputs(payments);
 let signature = spend.sign(&kit, &key)?;             // or sign spend.message(&kit)? elsewhere
@@ -111,7 +114,10 @@ acceptance by a node: mempool policy and relay are not exercised.
 | Path | What it holds |
 | --- | --- |
 | [`src/kit.rs`](src/kit.rs) | `Kit`. |
+| [`src/account_coin.rs`](src/account_coin.rs), [`src/account_coin/`](src/account_coin) | `AccountCoin`, and the form it is stored in. |
 | [`src/account_ext.rs`](src/account_ext.rs) | `AccountExt`, and where the builder lays out an account. |
+| [`src/coin.rs`](src/coin.rs), [`src/genesis.rs`](src/genesis.rs) | `Coin`, and `verify_singleton_genesis`. |
+| [`src/result.rs`](src/result.rs), [`src/word.rs`](src/word.rs) | `Result` and `Word`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
 | [`src/policy.rs`](src/policy.rs) | `Policy`. |
 | [`src/spend.rs`](src/spend.rs) | The `Spend` builder, and the engine's signing hash and fee of a transaction. |

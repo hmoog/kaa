@@ -13,8 +13,10 @@ use kaspa_consensus_core::{
     tx::{MutableTransaction, Transaction},
 };
 
-use kaa_account::{Coin, Result, Word};
-use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState};
+use kaa_devkit_argent::{
+    Coin, Result, Word,
+    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState},
+};
 
 use crate::KAS;
 

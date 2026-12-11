@@ -54,7 +54,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{opcodes::codes, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
-use kaa_account::{AccountState, Coin};
+use kaa_devkit_argent::Coin;
 
 use common::*;
 
@@ -392,7 +392,7 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         // names another controller, or another script under the ID.
         for extra in [
             honest_outputs[0].clone(),
-            account_output(&kit, &account, &AccountState::naming(theirs.id), RESERVE, 0),
+            account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0),
             TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, account.id))),
         ] {
             let (tx, entries) = raw(&inputs, &with(extra));
@@ -444,7 +444,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
         inputs[reader] = fabricated(0xa3, reads_successor_of(0, successor), None);
         let (tx, entries) = raw(&inputs, &outputs);
         assert_accepted(&tx, &entries);
-        assert_eq!(account.successor(&account.state, &tx, 0).unwrap().coin.outpoint.index as usize, successor);
+        assert_eq!(account.successor(&account.account, &tx, 0).unwrap().coin.outpoint.index as usize, successor);
         // A reader that expects the successor anywhere else is refused.
         for elsewhere in (0..outputs.len()).filter(|&at| at != successor) {
             let mut wrong = inputs.clone();

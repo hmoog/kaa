@@ -289,7 +289,7 @@ script the transaction's hash.
 
 | Folder | Crate | What it is |
 | --- | --- | --- |
-| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account and address scripts, and what a wallet derives from them. |
+| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account script and the address script, `Account` and `Address`. |
 | [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
 | [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |
 | [`crates/sigscheme-ots`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | Example sigscheme: hash-based one-time signatures. |
@@ -300,7 +300,7 @@ script the transaction's hash.
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
 In every crate each type has a file of its own, named after it:
-`AccountState` is in `src/account_state.rs`.
+`AccountCoin` is in `crates/devkit-argent/src/account_coin.rs`.
 
 Every library depends on `kaa-account` and `kaa-devkit-argent`, and on
 no other crate here. The account and the

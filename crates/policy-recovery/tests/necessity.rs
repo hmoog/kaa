@@ -58,8 +58,8 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_account::{Account, AccountState, Result};
 use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::{AccountCoin, Result};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts};
 use kaspa_consensus_core::{
     Hash,
@@ -303,11 +303,11 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     // spend path. The transaction is a payment beside
     // the spend controller in which the account comes back naming another
     // controller. The account's own script allows that.
-    let elsewhere = |scene: &Scene| AccountState::naming(scene.unnamed.id);
+    let elsewhere = |scene: &Scene| scene.kit.account(scene.unnamed.id).unwrap();
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
-        layout.inputs[AT_ACCOUNT] = Extra::account(&scene.kit, &scene.account, elsewhere(scene).controller);
-        layout.outputs[AT_ACCOUNT] = account_output(&scene.kit, &scene.account, &elsewhere(scene));
+        layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller());
+        layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere(scene));
         layout.build()
     };
     let (shipped, weak) = shipped_and_without(&PIN);
@@ -383,10 +383,8 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
 
     let accepted = |scripts: &'static Scripts, fifth: Fifth| {
         let ots = keys::ots_scripts();
-        let kits = keys::Kits {
-            rec: scripts.kit(framework(), &[&ots.ots, open_fixture()]).unwrap(),
-            ots: ots.kit(framework(), &[&scripts.recoverable]).unwrap(),
-        };
+        let kits =
+            keys::Kits { rec: scripts.kit(&[&ots.ots, open_fixture()]).unwrap(), ots: ots.kit(&[&scripts.recoverable]).unwrap() };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
         let second_keys = keys::Keys::open(&kits, 0x92);
@@ -398,7 +396,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let fixture = Fixture::open(kit, 0x95);
         let part = |which: usize, at: usize| match which {
             0 => (
-                Extra::account(kit, &account, account.state.controller),
+                Extra::account(&account, account.account.controller()),
                 back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, at),
             ),
             1 => (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at)),
@@ -446,13 +444,13 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
     // lays the controller in.
     let scene = scene();
     let kit = &scene.kit;
-    let account: &Account = &scene.account;
+    let account: &AccountCoin = &scene.account;
     let policy = scene.controller.spend_policy(kit).unwrap();
-    let elsewhere = AccountState::naming(scene.unnamed.id);
-    for (state, moved) in [(elsewhere, true), (account.state, false)] {
+    let elsewhere = kit.account(scene.unnamed.id).unwrap();
+    for (state, moved) in [(elsewhere, true), (account.account, false)] {
         let payer = ordinary_coin(0xe1, 3 * KAS);
         let inputs = vec![
-            Extra::account(kit, account, state.controller),
+            Extra::account(account, state.controller()),
             Extra::spending(kit, &scene.controller),
             scene.spender.input(),
             Extra::ordinary(payer),
@@ -461,7 +459,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
         // controller's, 3 the fixture's, 4 the change.
         let parts = [
             TransactionOutput::new(account.coin.utxo.amount, account.coin.utxo.script_public_key.clone()),
-            back(&account.coin, Account::script(kit.framework(), &state).unwrap(), account.id, AT_ACCOUNT),
+            back(&account.coin, state.script(), account.id, AT_ACCOUNT),
             scene.controller_out(),
             scene.spender.output(AT_NAMED),
             pay(3 * KAS - RESERVE - FEE),
@@ -583,9 +581,9 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
-    let elsewhere = AccountState::naming(scene.unnamed.id);
-    moving.inputs[AT_ACCOUNT] = Extra::account(&scene.kit, &scene.account, elsewhere.controller);
-    moving.outputs[AT_ACCOUNT] = account_output(&scene.kit, &scene.account, &elsewhere);
+    let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
+    moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller());
+    moving.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, lowered, moving, unseen] {
         let (tx, entries) = attempt.build();

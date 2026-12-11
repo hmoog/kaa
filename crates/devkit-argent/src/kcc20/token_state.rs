@@ -6,10 +6,8 @@ use argent_runtime::{ArtifactValue, state};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Result, Word};
-
 use crate::{
-    Kit,
+    Kit, Result, Word,
     kcc20::{BORROW_DISABLED, OWNER_COVENANT_ID, OWNER_P2SH},
 };
 
@@ -46,7 +44,7 @@ impl TokenState {
     /// inputs.
     pub fn held_at(kit: &Kit<'_>, account: Hash, amount: u64, extension_commitment: Word) -> Result<Self> {
         Ok(Self {
-            owner: kit.framework().address_commitment(account)?,
+            owner: kit.address_commitment(account)?,
             owner_scheme: OWNER_P2SH,
             ..Self::held_by(account, amount, extension_commitment)
         })

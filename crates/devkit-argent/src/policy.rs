@@ -6,7 +6,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Coin, Result};
+use crate::{Coin, Result};
 
 /// A controller on the path from the account to the sigscheme that decides:
 /// the account names it, or the policy before it does, and it names what

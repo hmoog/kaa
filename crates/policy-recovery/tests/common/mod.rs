@@ -18,8 +18,9 @@
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, state};
-use kaa_account::{Account, AccountState, Coin, Word, genesis::verify_singleton_genesis};
+use kaa_account::Account;
 use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::{AccountCoin, Coin, Word, genesis::verify_singleton_genesis};
 use kaa_devkit_tests::entry_witness;
 use kaa_policy_recovery::{BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts};
 use kaspa_consensus_core::{
@@ -80,7 +81,7 @@ pub fn kit() -> Kit<'static> {
 /// As [`kit`], over another script than the shipped one: a copy with a
 /// rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
-    scripts.kit(framework(), &[open_fixture()]).unwrap()
+    scripts.kit(&[open_fixture()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -192,10 +193,10 @@ pub fn open_recoverable_unchecked(kit: &Kit<'_>, tag: u8, state: RecoverableStat
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
-pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    let state = AccountState::naming(controller);
-    let tx = Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller)).unwrap()
+pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
+    let state = kit.account(controller).unwrap();
+    let tx = AccountCoin::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -211,17 +212,17 @@ pub struct Extra {
 
 impl Extra {
     /// The account, coming back naming `next_controller`.
-    pub fn account(kit: &Kit<'_>, account: &Account, next_controller: Word) -> Self {
-        Self { unlock: Account::unlock(kit.framework(), &account.state, next_controller).unwrap(), coin: account.coin.clone() }
+    pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
+        Self { unlock: account.account.update(next_controller).unwrap(), coin: account.coin.clone() }
     }
 
     /// The account spent for the last time: it names zero next.
-    pub fn closing(kit: &Kit<'_>, account: &Account) -> Self {
-        Self { unlock: Account::unlock_closing(kit.framework(), &account.state).unwrap(), coin: account.coin.clone() }
+    pub fn closing(account: &AccountCoin) -> Self {
+        Self { unlock: account.account.close(), coin: account.coin.clone() }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework().address_unlock(account_id).unwrap(), coin }
+        Self { unlock: kit.address(account_id).unwrap().unlock(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -248,8 +249,8 @@ pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> Tra
 }
 
 /// The account's successor holding `state`, admitted by input 0.
-pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) -> TransactionOutput {
-    back(&account.coin, Account::script(kit.framework(), state).unwrap(), account.id, AT_ACCOUNT)
+pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
+    back(&account.coin, state.script(), account.id, AT_ACCOUNT)
 }
 
 /// The successor of a recovery policy holding `state`, admitted by input
@@ -304,9 +305,9 @@ impl Layout {
 /// `beside` stands at input 2 if there is one, and the coin is the last
 /// input. Each of the first three comes back at the output of its index,
 /// and the payment is the last output.
-pub fn payment(kit: &Kit<'_>, account: &Account, controller: &Recoverable, beside: Option<&Fixture>, coin: &Coin) -> Layout {
+pub fn payment(kit: &Kit<'_>, account: &AccountCoin, controller: &Recoverable, beside: Option<&Fixture>, coin: &Coin) -> Layout {
     let mut pairs = vec![
-        (Extra::account(kit, account, account.state.controller), account_output(kit, account, &account.state)),
+        (Extra::account(account, account.account.controller()), account_output(account, &account.account)),
         (Extra::spending(kit, controller), recoverable_output(kit, controller, &controller.state, AT_CONTROLLER)),
     ];
     if let Some(beside) = beside {
@@ -319,9 +320,9 @@ pub fn payment(kit: &Kit<'_>, account: &Account, controller: &Recoverable, besid
 /// The same payment by an account that names a fixture output directly:
 /// the account is input 0, `controller` is input 1, and the coin is the
 /// last input. No recovery policy is in the transaction.
-pub fn direct_payment(kit: &Kit<'_>, account: &Account, controller: &Fixture, coin: &Coin) -> Layout {
+pub fn direct_payment(kit: &Kit<'_>, account: &AccountCoin, controller: &Fixture, coin: &Coin) -> Layout {
     Layout::paired(vec![
-        (Extra::account(kit, account, account.state.controller), account_output(kit, account, &account.state)),
+        (Extra::account(account, account.account.controller()), account_output(account, &account.account)),
         (controller.input(), controller.output(AT_CONTROLLER)),
         (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
@@ -411,7 +412,7 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
 /// named by nobody. The account holds one coin of 10 KAS.
 pub struct Scene {
     pub kit: Kit<'static>,
-    pub account: Account,
+    pub account: AccountCoin,
     pub controller: Recoverable,
     /// The output the controller names for spending.
     pub spender: Fixture,
@@ -440,12 +441,12 @@ pub fn scene_with(kit: Kit<'static>) -> Scene {
 impl Scene {
     /// The account as input 0, coming back as it is.
     pub fn account_in(&self) -> Extra {
-        Extra::account(&self.kit, &self.account, self.account.state.controller)
+        Extra::account(&self.account, self.account.account.controller())
     }
 
     /// The account's successor as it was.
     pub fn account_out(&self) -> TransactionOutput {
-        account_output(&self.kit, &self.account, &self.account.state)
+        account_output(&self.account, &self.account.account)
     }
 
     pub fn coin_in(&self) -> Extra {

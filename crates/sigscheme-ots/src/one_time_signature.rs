@@ -31,7 +31,7 @@
 //! So the same seed gives another public key here than in
 //! kaspa-ots-chain, and no signature of the one verifies under the other.
 
-use kaa_account::Word;
+use kaa_devkit_argent::Word;
 
 mod signature;
 mod signing_key;

@@ -1,7 +1,6 @@
 //! A signature with the key it reveals.
 
-use kaa_account::Word;
-use kaa_devkit_argent::SigningHash;
+use kaa_devkit_argent::{SigningHash, Word};
 
 use crate::{SigningError, signing::keypair};
 

@@ -9,11 +9,14 @@ use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},
 };
-use kaspa_txscript::opcodes::codes::OpReturn;
+use kaspa_txscript::{
+    opcodes::codes::{OpData32, OpReturn},
+    pay_to_script_hash_script,
+};
 
 use kaa_devkit_argent::{engine::execute, spend::fee};
 use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_ots::{Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage, one_time_signature::verify};
+use kaa_sigscheme_ots::{Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage, one_time_signature::verify};
 
 #[test]
 fn an_account_receives_at_its_address_and_pays_by_one_signature() {
@@ -43,8 +46,8 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
     // Both come back: the account unchanged, the controller one key on.
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
-    next_account.check(kit.framework()).unwrap();
-    assert_eq!(next_account.state, account.state);
+    next_account.check().unwrap();
+    assert_eq!(next_account.account, account.account);
     assert_eq!(next_signer.state, OtsState { guard: chain.after(0) });
     next_signer.check_named_by(&kit, &next_account).unwrap();
     let (account, signer) = (next_account, next_signer);
@@ -191,7 +194,7 @@ fn the_key_points_the_account_at_another_controller() {
     assert_accepted(&tx, &plan.entries());
     let (moved, left_behind) = plan.successors(&tx).unwrap();
     assert_eq!(moved.id, account.id);
-    assert_eq!(moved.state.controller, other.id.as_bytes());
+    assert_eq!(moved.account.controller(), other.id);
     other.check_named_by(&kit, &moved).unwrap();
     assert!(left_behind.check_named_by(&kit, &moved).is_err());
 
@@ -210,7 +213,10 @@ fn the_key_points_the_account_at_another_controller() {
 
     // An account does not name itself, and not zero. The account's
     // script refuses zero, and the library signs neither move.
-    for (wrong, why) in [(account.id, "an account does not name itself"), (Default::default(), "an account names a controller")] {
+    for (wrong, why) in [
+        (account.id, "an account does not name itself"),
+        (Default::default(), "an account names a nonzero controller: zero closes it"),
+    ] {
         let plan = Spend { next_controller: Some(wrong), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
     }
@@ -236,7 +242,7 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     for script in [
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[0x4c])),
-        kit.framework().address().script(&[0u8; 32]),
+        pay_to_script_hash_script(&[&[OpData32][..], &[0; 32], &Address::CODE].concat()),
     ] {
         let plan = paying(TransactionOutput::new(KAS, script));
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), burnt);

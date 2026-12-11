@@ -22,9 +22,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use kaa_account::{Account, Coin, Result, genesis::verify_singleton_genesis};
-
-use crate::Kit;
+use crate::{AccountCoin, Coin, Kit, Result, genesis::verify_singleton_genesis};
 
 /// The live output of one controller.
 ///
@@ -115,9 +113,9 @@ pub trait Controller: Sized {
     }
 
     /// As [`Controller::check`], and whether `account` names it.
-    fn check_named_by(&self, kit: &Kit<'_>, account: &Account) -> Result<()> {
+    fn check_named_by(&self, kit: &Kit<'_>, account: &AccountCoin) -> Result<()> {
         self.check(kit)?;
-        if account.state.controller != self.id().as_bytes() {
+        if account.account.controller() != self.id() {
             return Err("the account does not name this controller".into());
         }
         Ok(())

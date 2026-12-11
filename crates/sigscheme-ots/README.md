@@ -63,7 +63,7 @@ The library adds this sigscheme to the spend builder of
 | --- | --- |
 | `Scripts` | The compiled script. `Scripts::kit` makes the kit a wallet builds transactions with. |
 | `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. |
-| `Spend` | One transaction of an account that this sigscheme signs, started with `Account::spend`. |
+| `Spend` | One transaction of an account that this sigscheme signs, started with `AccountCoin::spend`. |
 | `Wallet` | The signing journal of one key chain. |
 
 A wallet follows this flow:
@@ -71,8 +71,8 @@ A wallet follows this flow:
 1. **Open.** `Wallet::create` makes a journal, and `Wallet::head` is the
    first guard of its key chain. `Ots::genesis` opens a sigscheme holding
    that guard, and `Ots::verify_genesis` checks the opening.
-   `Account::genesis` opens the account that names the sigscheme, and
-   `Account::verify_genesis` checks it. The address follows from the
+   `AccountCoin::genesis` opens the account that names the sigscheme, and
+   `AccountCoin::verify_genesis` checks it. The address follows from the
    account ID.
 2. **Pay.** `Wallet::previous` gives the next guard: the chain is built
    from its last key backwards, so the next guard is the previous one in

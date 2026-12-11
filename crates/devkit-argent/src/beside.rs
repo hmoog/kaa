@@ -5,7 +5,9 @@ use std::fmt::Debug;
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Account, AccountState, Coin, Result};
+use kaa_account::Account;
+
+use crate::{AccountCoin, Coin, Result};
 
 /// A further account the caller names for a spend. It stands in the
 /// transaction right before the policy of the path it names, and the coins
@@ -19,7 +21,7 @@ use kaa_account::{Account, AccountState, Coin, Result};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Beside {
-    pub account: Account,
+    pub account: AccountCoin,
     /// The controller it names afterwards. `None` leaves it as it is.
     #[serde(default)]
     pub next_controller: Option<Hash>,
@@ -30,7 +32,7 @@ pub struct Beside {
 
 impl Beside {
     /// `account`, left as it is, with no coins.
-    pub fn new(account: Account) -> Self {
+    pub fn new(account: AccountCoin) -> Self {
         Self { account, next_controller: None, coins: vec![] }
     }
 
@@ -47,7 +49,7 @@ impl Beside {
     }
 
     /// What it holds after the spend.
-    pub fn next(&self) -> Result<AccountState> {
+    pub fn next(&self) -> Result<Account> {
         self.account.next(self.next_controller)
     }
 }

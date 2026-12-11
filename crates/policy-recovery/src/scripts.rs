@@ -4,8 +4,7 @@ use std::path::Path;
 
 use argent_runtime::Artifact;
 
-use kaa_account::{Framework, Result};
-use kaa_devkit_argent::{Kit, kcc20::Token};
+use kaa_devkit_argent::{Kit, Result, kcc20::Token};
 
 /// The actor, qualified by its app.
 pub const RECOVERABLE: &str = "kaa_policy_recovery::Policy";
@@ -59,19 +58,19 @@ impl Scripts {
         vec![&self.recoverable]
     }
 
-    /// A kit over the framework, this script and the given apps: the
+    /// A kit over this script and the given apps: the
     /// controllers that stand in the two slots, and whatever else a
     /// transaction may contain.
-    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
-        self.kit_holding(framework, others, &[])
+    pub fn kit<'a>(&'a self, others: &[&'a Artifact]) -> Result<Kit<'a>> {
+        self.kit_holding(others, &[])
     }
 
     /// As [`Scripts::kit`], for a wallet that also moves tokens of these
     /// KCC-20 programs.
-    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
+    pub fn kit_holding<'a>(&'a self, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
         let mut apps = self.apps();
         apps.extend_from_slice(others);
-        Kit::holding(framework, &apps, tokens)
+        Kit::holding(&apps, tokens)
     }
 
     /// Compiled size of the script, with its state left blank.

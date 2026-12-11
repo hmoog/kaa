@@ -100,9 +100,10 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, GenesisCovenantGroup, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-use kaa_account::Framework;
+use kaa_account::AccountRule;
+use kaa_devkit_tests::WithoutRule;
 use kaa_sigscheme_ots::{
-    Account, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link,
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link,
     message::helper_signature,
     one_time_signature::{TARGET_SUM, digits_of},
 };
@@ -114,8 +115,8 @@ use common::*;
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The account's script, in the framework's crate. One case takes a rule
-/// out of it and says so: the cut's `from` names the rule.
+/// The account's script, in kaa-account. One case takes a rule out of it
+/// and says so: the cut's `from` names the rule.
 const ACCOUNT: &str = "the account's script";
 
 /// One rule to take out: in `file`, the text `from` becomes `to`. The text
@@ -145,8 +146,8 @@ impl Cut {
 /// A weakened build of the script.
 struct Weak {
     ots: Scripts,
-    /// A copy of the framework, when a cut is made in the account's script.
-    framework: Option<Framework>,
+    /// The rule taken out of the account's script, when a cut is made there.
+    account_rule: Option<AccountRule>,
     removed: Vec<&'static str>,
 }
 
@@ -170,15 +171,15 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
     };
     let ots = Scripts::compile_edited(&directory.path().join("ots"), edit)
         .unwrap_or_else(|error| panic!("the weakened script does not compile: {error}"));
-    let framework = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
+    let account_rule = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
         for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {
             assert_eq!(cut.from, "ControllerRightAfter", "the one rule of the account a case takes out");
             applied.set(applied.get() + 1);
         }
-        Framework::weakened(Some(kaa_account::scripts::AccountRule::ControllerRightAfter), None)
+        AccountRule::ControllerRightAfter
     });
     assert_eq!(applied.get(), cuts.len(), "a cut names a file that is no contract source");
-    let weak: &'static Weak = Box::leak(Box::new(Weak { ots, framework, removed: cuts.iter().map(|cut| cut.from).collect() }));
+    let weak: &'static Weak = Box::leak(Box::new(Weak { ots, account_rule, removed: cuts.iter().map(|cut| cut.from).collect() }));
     // Another case may have compiled the same cuts meanwhile. Keep one.
     let mut built = built.lock().unwrap();
     if let Some(found) = built.get(&key) {
@@ -194,7 +195,11 @@ type Attack = (Transaction, Vec<UtxoEntry>, usize);
 
 impl Weak {
     fn kit(&'static self) -> Kit<'static> {
-        self.ots.kit(self.framework.as_ref().unwrap_or(framework()), &[]).unwrap()
+        let kit = self.ots.kit(&[]).unwrap();
+        match self.account_rule {
+            Some(rule) => kit.without_rule(rule),
+            None => kit,
+        }
     }
 
     /// Run `attack` against the shipped script, which must refuse it, and
@@ -341,7 +346,7 @@ fn sign(kit: &Kit<'_>, layout: &Raw, chain: &Chain, index: usize, fields: Fields
 
 /// An account on a three-key chain with one 10 KAS coin: the account, the
 /// controller it names, which holds the chain, and the coin.
-fn funded(kit: &Kit<'_>) -> (Chain, Account, Ots, Coin) {
+fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Ots, Coin) {
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(kit, 0x71, chain.head());
     let coin = deposit(kit, account.id, 0x72, 10 * KAS);
@@ -425,7 +430,7 @@ fn a_zero_guard_cannot_be_installed() {
     let chain = Chain::new(0x10, 1);
     let (tx, _, _) = terminal_installs(&kit, [0; 32]);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let account = account.successor(&account.state, &tx, 0).unwrap();
+    let account = account.successor(&account.account, &tx, 0).unwrap();
     let signer = signer.successor(&OtsState { guard: [0; 32] }, &tx, AT_OTS).unwrap();
     let coin = deposit(&kit, account.id, 0x73, 5 * KAS);
     let fresh = Chain::new(0x40, 2);
@@ -454,7 +459,7 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
     let tx = layout.owner_signed(&kit, chain.key(0));
     assert_accepted(&tx, &layout.entries());
 
-    let account = account.successor(&account.state, &tx, 0).unwrap();
+    let account = account.successor(&account.account, &tx, 0).unwrap();
     let again = signer.successor(&signer.state, &tx, AT_OTS).unwrap();
     assert_eq!(again.coin.utxo.script_public_key, signer.coin.utxo.script_public_key);
     let layout = Raw::honest(&kit, &spend(&account, &again, chain.head(), vec![second], vec![pay(5 * KAS - FEE)]));
@@ -557,7 +562,7 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
         let (chain, account, signer, _) = funded(kit);
         let front = ordinary_coin(0x7c, KAS);
         let mut layout = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![], vec![]));
-        layout.account = Account { id: Hash::default(), coin: front.clone(), state: account.state };
+        layout.account = AccountCoin { id: Hash::default(), coin: front.clone(), account: account.account };
         layout.outputs[AT_ACCOUNT] = TransactionOutput::new(KAS - FEE, ordinary_script());
         let m = layout.sighash();
         let signature = chain.key(0).sign(&layout.message_with(m));
@@ -585,7 +590,7 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
 /// the first key of its chain.
 fn two_sign(
     kit: &Kit<'_>,
-    account: &Account,
+    account: &AccountCoin,
     coin: Coin,
     front: (&Ots, &Chain),
     behind: (&Ots, &Chain),
@@ -766,7 +771,7 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
 }
 
 /// Two accounts that name one controller, each with a 10 KAS coin.
-fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(Account, Coin); 2]) {
+fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(AccountCoin, Coin); 2]) {
     let chain = Chain::new(0x10, 3);
     let (first, signer) = open_account(kit, 0x71, chain.head());
     let second = open_account_naming(kit, 0x81, signer.id);
@@ -783,7 +788,7 @@ fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(Account, Coin); 2]) {
 fn other_account_pays(kit: &Kit<'_>, fields: Fields) -> Attack {
     let (chain, signer, [(first, first_coin), (second, second_coin)]) = shared(kit);
     assert_ne!(first.id, second.id);
-    let pays = |account: &Account, coin: Coin| {
+    let pays = |account: &AccountCoin, coin: Coin| {
         Raw::honest(kit, &spend(account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]))
     };
     let signed = pays(&first, first_coin);

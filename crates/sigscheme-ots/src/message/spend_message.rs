@@ -1,6 +1,6 @@
 //! What a one-time key signs.
 
-use kaa_account::Word;
+use kaa_devkit_argent::Word;
 
 use crate::{MessageError, message::MESSAGE_BYTES};
 

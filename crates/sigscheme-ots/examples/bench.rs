@@ -16,11 +16,10 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
 };
 
-use kaa_account::Framework;
 use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT, engine::commit_storage_mass};
 use kaa_devkit_tests::{Measurement, compile_token};
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, SigningKey, Spend, Word,
+    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
     link,
 };
@@ -108,7 +107,7 @@ fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
 }
 
 struct Opened {
-    account: Account,
+    account: AccountCoin,
     signer: Ots,
     seeds: [Word; 2],
     guards: [Word; 2],
@@ -128,8 +127,8 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let signer = Ots::verify_genesis(&signer_tx, kit, &state)?;
 
     let account_coin = funding(tag, 3, reserve + FEE);
-    let account_tx = Account::genesis(kit, &account_coin, ordinary_unlock(), &AccountState::naming(signer.id), reserve, &[])?;
-    let account = Account::verify_genesis(&account_tx, kit.framework(), &AccountState::naming(signer.id))?;
+    let account_tx = AccountCoin::genesis(kit, &account_coin, ordinary_unlock(), &kit.account(signer.id).unwrap(), reserve, &[])?;
+    let account = AccountCoin::verify_genesis(&account_tx, &kit.account(signer.id)?)?;
 
     Ok(Opened {
         account,
@@ -147,7 +146,7 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Result<(Transaction, UtxoEntry)> {
     let coin = funding(tag, index, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.framework().address_script(account)?,
+        kit.address(account)?.script(),
         None,
         value,
     );
@@ -168,7 +167,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
     let share = paid / payees as u64;
     let kept = DEPOSIT * count as u64 - share * payees as u64;
     let mut outputs = vec![TransactionOutput::new(share, ordinary_script()); payees];
-    outputs.push(TransactionOutput::new(kept - FEE, kit.framework().address_script(opened.account.id)?));
+    outputs.push(TransactionOutput::new(kept - FEE, kit.address(opened.account.id)?.script()));
     Ok(Spend {
         account: opened.account.clone(),
         path: vec![],
@@ -353,7 +352,7 @@ fn token_spend(
         // The coin pays for a token output more than came in and takes back
         // the sompi of one less.
         let value = DEPOSIT + sompi * inputs.len() as u64 - sompi * outputs.len() as u64 - FEE;
-        (vec![coin], vec![TransactionOutput::new(value, kit.framework().address_script(account)?)])
+        (vec![coin], vec![TransactionOutput::new(value, kit.address(account)?.script())])
     } else {
         outputs[0].value -= FEE;
         (vec![], vec![])
@@ -403,15 +402,13 @@ const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Tra
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
-    let framework = Framework::standard();
     let ots = Scripts::compile(build.path())?;
-    let kit = ots.kit(&framework, &[])?;
+    let kit = ots.kit(&[])?;
 
     println!("## Scripts\n");
     println!("| Script | Bytes |\n| --- | ---: |");
-    for (name, bytes) in framework.script_bytes() {
-        println!("| {name} (kaa-account) | {} |", thousands(bytes as u64));
-    }
+    println!("| Account (kaa-account) | {} |", Account::SLOT.end + Account::CODE.len());
+    println!("| Address (kaa-account) | {} |", Address::SLOT.end + Address::CODE.len());
     println!("| One-time-signature sigscheme (kaa-sigscheme-ots) | {} |", thousands(ots.script_bytes()? as u64));
     println!("| Vault (kaspa-ots-chain, measured there) | {} |", thousands(UPSTREAM_VAULT_SCRIPT as u64));
 
@@ -486,7 +483,7 @@ fn main() -> Result<()> {
     );
     println!("\nWhere the bytes of that payment go:\n");
     println!("| Part | Bytes |\n| --- | ---: |");
-    println!("| Account witness (input 0) | {} |", one_coin.input_script_bytes[0]);
+    println!("| AccountCoin witness (input 0) | {} |", one_coin.input_script_bytes[0]);
     println!(
         "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte proof, salt, arguments | {} |",
         thousands(proof_bytes as u64),
@@ -512,7 +509,7 @@ fn main() -> Result<()> {
         &build.path().join("token"),
     )
     .map_err(|error| format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display()))?;
-    let token_kit = ots.kit_holding(&framework, &[], &[&token])?;
+    let token_kit = ots.kit_holding(&[], &[&token])?;
     let mut minter = Minter::launch(&token_kit, &token, 0x70)?;
     for (name, contract) in &token.artifact.sil_abi.contracts {
         if token.actor().ends_with(name.as_str()) {

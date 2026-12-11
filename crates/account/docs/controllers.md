@@ -47,7 +47,7 @@ lists the tests.
    names next.
 4. **The account's script is one for all.** Only the controller ID
    inside it varies, so anyone computes the script an account holds for
-   any controller ID (`Account::script`).
+   any controller ID (`Account::new(controller)?.script()`).
 
 ## What a controller owes
 
@@ -232,8 +232,8 @@ counts as an input of covenant zero, and the path that names it never
 opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
-refuse some mistakes before anything is signed: `Account::next` refuses
-zero and the account's own ID, `Framework::address_script` refuses account ID
+refuse some mistakes before anything is signed: `AccountCoin::next` refuses
+zero and the account's own ID, `Address::new` refuses account ID
 zero, and the spend builder refuses an account that comes back naming an
 account of the spend, a changed policy that names one, and an output to
 a script the engine's `is_unspendable` names or to the address of
@@ -250,9 +250,8 @@ A controller's crate depends on `kaa-account` and
 app.
 
 ```rust
-let framework = Framework::standard();                         // the account and the address
 let mine = argent::build_file("contracts/mine.ag", build_dir)?; // the controller's own app
-let kit = Kit::new(&framework, &[&mine])?;                     // one builder over all three
+let kit = Kit::new(&[&mine])?;                                 // one builder over it, the account and the address
 ```
 
 An actor in a kit is named `<app in snake case>::<Actor>`.
@@ -261,16 +260,16 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | --- | --- |
 | Describe the controller | Implement `Controller`: its state, its actor, and how its state is written for the Argent runtime. It then has `script`, `genesis`, `verify_genesis`, `check`, `check_named_by` and `successor`. `check_state` refuses a state its library must never open or install. |
 | Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
-| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, its `message` from the engine's signing hash, the `arguments` of its witness, and its own refusals in `check_spend`. `Account::spend` then gives a `Spend`, and every check runs before a signing hash leaves it. Implement `Signer` as well if the caller holds the key. |
+| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, its `message` from the engine's signing hash, the `arguments` of its witness, and its own refusals in `check_spend`. `AccountCoin::spend` then gives a `Spend`, and every check runs before a signing hash leaves it. Implement `Signer` as well if the caller holds the key. |
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its witness, the script of its successor, and `holds_input_before`, `asks_for` and `names` as far as the crate knows them. |
 | Find a successor | `Coin::continued`: the one output bound to an input under its covenant ID, at any index. |
-| Build a transaction by hand | `Account::begin` or `Account::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `Account::check_paired` on the result before signing. |
-| Commit to the account's successor | `Account::created` |
-| Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
+| Build a transaction by hand | `AccountCoin::begin` or `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `AccountCoin::check_paired` on the result before signing. |
+| Commit to the account's successor | `AccountCoin::created` |
+| Add coins and tokens | `Kit::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `engine::execute`, and `Spend::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-devkit-tests |
 | Build what the runtime refuses, in a test | `entry_witness` of kaa-devkit-tests |
-| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Scripts::compile_edited` |
+| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Scripts::compile_edited`. For a rule of the account or the address, `without_rule` of kaa-devkit-tests. |
 
 ## Testing one
 

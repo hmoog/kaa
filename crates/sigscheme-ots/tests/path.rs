@@ -36,10 +36,10 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::genesis::verify_singleton_genesis;
 use kaa_devkit_argent::Policy;
+use kaa_devkit_argent::genesis::verify_singleton_genesis;
 use kaa_devkit_tests::entry_witness;
-use kaa_sigscheme_ots::{Account, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer};
+use kaa_sigscheme_ots::{AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
@@ -61,7 +61,7 @@ fn pass_policy() -> &'static Artifact {
 /// A kit that also holds the fixture, as the wallet of an account behind
 /// such a controller would build it.
 fn path_kit() -> Kit<'static> {
-    scripts().kit(framework(), &[pass_policy()]).unwrap()
+    scripts().kit(&[pass_policy()]).unwrap()
 }
 
 /// The live output of the fixture, which names `named`.
@@ -103,7 +103,7 @@ impl Pass {
 /// An account behind `depth` fixture controllers, the last of which names
 /// a one-time-signature sigscheme on `chain`, with one coin of 10 KAS.
 struct Behind {
-    account: Account,
+    account: AccountCoin,
     passes: Vec<Pass>,
     signer: Ots,
     coin: Coin,
@@ -158,7 +158,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     // In the builder's order each comes back at the output with the index
     // of its input.
     let (account, signer) = plan.successors(&tx).unwrap();
-    assert_eq!(account.state, scene.account.state);
+    assert_eq!(account.account, scene.account.account);
     assert_eq!(signer.coin.outpoint.index, 2);
     assert_eq!(signer.state.guard, chain.after(0));
     signer.check(&kit).unwrap();
@@ -287,7 +287,7 @@ fn a_token_moves_from_behind_a_policy() {
     // The token inputs follow the coins, which follow the controller that
     // signs, wherever the path leaves it. The token's own script asks for
     // the account among the inputs and for nothing else.
-    let kit = scripts().kit_holding(framework(), &[pass_policy()], &[token()]).unwrap();
+    let kit = scripts().kit_holding(&[pass_policy()], &[token()]).unwrap();
     let chain = Chain::new(0x40, 2);
     let scene = behind(&kit, 0x41, 1, &chain);
     let mut minter = Minter::launch(&kit, 0x48);
@@ -459,10 +459,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
     let mut inputs = vec![
-        Extra {
-            coin: account.coin.clone(),
-            unlock: Account::unlock(kit.framework(), &account.state, account.state.controller).unwrap(),
-        },
+        Extra { coin: account.coin.clone(), unlock: account.account.update(account.account.controller()).unwrap() },
         Extra { coin: astray.coin.clone(), unlock: astray.policy().unlock },
         Extra {
             coin: signer.coin.clone(),

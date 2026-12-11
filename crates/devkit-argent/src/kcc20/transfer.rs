@@ -7,10 +7,8 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Coin, Result};
-
 use crate::{
-    Kit,
+    Coin, Kit, Result,
     kcc20::{BORROW_DISABLED, BORROW_HASH_CHAIN, Hold, Layout, PATH_NORMAL, TokenCoin, TokenOutput, hold},
 };
 

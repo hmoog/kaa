@@ -52,7 +52,7 @@ fn token() -> &'static Token {
 
 /// The kit of a wallet that also knows the token program.
 fn token_kit() -> Kit<'static> {
-    scripts().kit_holding(framework(), &[], &[token()]).unwrap()
+    scripts().kit_holding(&[], &[token()]).unwrap()
 }
 
 /// `amount` tokens owned by `key`.

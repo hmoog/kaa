@@ -13,9 +13,8 @@ description = "Test fixtures of the KAA workspace: the script engine runner, mea
 argent.workspace = true
 argent-runtime.workspace = true
 hex.workspace = true
-# The hooks that take one rule out of a script: the tests that show what
-# each rule stops use them.
-kaa-account = { workspace = true, features = ["test-hooks"] }
+# The account's rules, which `WithoutRule` takes out.
+kaa-account.workspace = true
 kaa-devkit-argent.workspace = true
 kaspa-addresses.workspace = true
 kaspa-consensus-core.workspace = true

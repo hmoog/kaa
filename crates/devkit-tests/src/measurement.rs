@@ -7,8 +7,10 @@ use kaspa_consensus_core::{
 };
 use serde::Serialize;
 
-use kaa_account::Result;
-use kaa_devkit_argent::engine::{self, relay_fee_floor};
+use kaa_devkit_argent::{
+    Result,
+    engine::{self, relay_fee_floor},
+};
 
 /// Size and mass of one executed transaction under mainnet parameters.
 #[derive(Clone, Debug, Serialize)]

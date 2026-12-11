@@ -21,8 +21,8 @@ use crate::{Coin, Result};
 /// starts with it alone. Returns that ID and the output. `what` names the
 /// lineage in errors.
 ///
-/// [`crate::Account::verify_genesis`] and `Controller::verify_genesis` of
-/// kaa-devkit-argent rest on it: "this controller runs
+/// [`crate::AccountCoin::verify_genesis`] and
+/// [`crate::Controller::verify_genesis`] rest on it: "this controller runs
 /// script T" means exactly that its opening passed here with T. It stays a
 /// function: it asks a transaction a question, and a transaction is not
 /// defined in this crate.

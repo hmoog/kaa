@@ -176,7 +176,7 @@ A row that shows something else says so.
 
 - **The framework holds** as kaa-account documents it, and every policy
   on a path holds as its own crate documents it.
-- **Every opening is verified**, with `Account::verify_genesis`,
+- **Every opening is verified**, with `AccountCoin::verify_genesis`,
   `Ots::verify_genesis` and the check of every policy's crate, on a
   transaction accepted on the intended network. Nothing on chain checks
   what a named ID is the ID of.

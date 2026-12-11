@@ -17,7 +17,7 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-use kaa_account::{Account, Coin, Word};
+use kaa_devkit_argent::{AccountCoin, Coin, Word};
 use kaa_devkit_argent::{Controller, Policy, spend::signing_hash};
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
@@ -38,10 +38,7 @@ pub struct Kits {
 }
 
 pub fn kits() -> Kits {
-    Kits {
-        rec: scripts().kit(framework(), &[&ots_scripts().ots]).unwrap(),
-        ots: ots_scripts().kit(framework(), &[&scripts().recoverable]).unwrap(),
-    }
+    Kits { rec: scripts().kit(&[&ots_scripts().ots]).unwrap(), ots: ots_scripts().kit(&[&scripts().recoverable]).unwrap() }
 }
 
 /// A chain of one-time keys built from fixed seeds. Key 0 signs first,
@@ -124,7 +121,7 @@ impl Keys {
     /// The plan says it is a repair whenever a policy comes back changed.
     /// The signing library refuses a changed policy otherwise, and most
     /// tests here ask what the scripts do, not the library.
-    pub fn plan(&self, account: &Account, path: Vec<Policy>, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
+    pub fn plan(&self, account: &AccountCoin, path: Vec<Policy>, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
         Spend {
             account: account.clone(),
             repair: path.iter().any(Policy::changed),
@@ -178,12 +175,12 @@ impl Keys {
         let next = plan.account_next().unwrap();
         // Each input where the signing library puts it.
         let mut inputs = vec![None; plan.signer_index()];
-        inputs[plan.account_index()] = Some(Extra::account(&kits.rec, &plan.account, next.controller));
+        inputs[plan.account_index()] = Some(Extra::account(&plan.account, next.controller()));
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
             inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
         }
         for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
-            inputs[at] = Some(Extra::account(&kits.rec, &beside.account, beside.next().unwrap().controller));
+            inputs[at] = Some(Extra::account(&beside.account, beside.next().unwrap().controller()));
         }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
@@ -232,8 +229,8 @@ impl Keys {
 }
 
 /// `value` at the account's receive address.
-pub fn to_the_account(kits: &Kits, account: &Account, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kits.rec.framework().address_script(account.id).unwrap())
+pub fn to_the_account(kits: &Kits, account: &AccountCoin, value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, kits.rec.address(account.id).unwrap().script())
 }
 
 /// `value` to whoever built the transaction.

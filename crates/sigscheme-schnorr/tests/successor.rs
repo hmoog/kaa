@@ -15,7 +15,7 @@ use common::*;
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
 
-use kaa_account::{Coin, Word};
+use kaa_devkit_argent::{Coin, Word};
 use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the
@@ -24,7 +24,7 @@ use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = TransactionOutput::new(change.utxo.amount - KAS - FEE, scene.kit.framework().address_script(account.id).unwrap());
+    let rest = TransactionOutput::new(change.utxo.amount - KAS - FEE, scene.kit.address(account.id).unwrap().script());
     Spend {
         account,
         signer,
@@ -160,7 +160,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = first.unsigned(kit).unwrap();
     let entries = first.entries();
     let account = &first.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
     assert_accepted(&tx, &entries);
     let (_, frozen) = first.successors(&tx).unwrap();
@@ -170,7 +170,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = second.unsigned(kit).unwrap();
     let entries = second.entries();
     let account = &second.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.state.controller)), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
     for signer in [&scene.owner, &key(0x4a)] {
         sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
         assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));

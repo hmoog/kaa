@@ -20,8 +20,8 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::{Account, AccountState, Coin, genesis::verify_singleton_genesis};
 use kaa_devkit_argent::Kit;
+use kaa_devkit_argent::{AccountCoin, Coin, genesis::verify_singleton_genesis};
 use kaa_devkit_tests::entry_witness;
 use kaspa_consensus_core::{
     Hash,
@@ -43,7 +43,7 @@ fn policy_app() -> &'static Artifact {
 }
 
 fn policy_kit() -> Kit<'static> {
-    Kit::new(framework(), &[open_type(), policy_app()]).unwrap()
+    Kit::new(&[open_type(), policy_app()]).unwrap()
 }
 
 /// What a policy holds: the two controllers it names.
@@ -107,7 +107,7 @@ impl TestPolicy {
 /// recovery controller. A third controller is ready to be installed.
 struct Scene {
     kit: Kit<'static>,
-    account: Account,
+    account: AccountCoin,
     policy: TestPolicy,
     spender: Controller,
     recoverer: Controller,
@@ -135,11 +135,11 @@ fn pulled(kit: &Kit<'_>, controller: &Controller, input: u16) -> TransactionOutp
 
 impl Scene {
     fn account_in(&self) -> Extra {
-        Extra::account(&self.kit, &self.account, self.account.state.controller)
+        Extra::account(&self.account, self.account.account.controller())
     }
 
     fn account_out(&self) -> TransactionOutput {
-        account_output(&self.kit, &self.account, &self.account.state, self.account.coin.utxo.amount, 0)
+        account_output(&self.account, &self.account.account, self.account.coin.utxo.amount, 0)
     }
 
     fn coin(&self) -> Extra {
@@ -216,16 +216,11 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     // The account comes back naming another controller. The account
     // itself allows that: its controller decides. This policy refuses it
     // on the spend path.
-    let elsewhere = AccountState::naming(scene.fresh.id);
+    let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
+        &[Extra::account(&scene.account, scene.fresh.id), scene.policy.spend(), Extra::controller(&scene.spender), scene.coin()],
         &[
-            Extra::account(&scene.kit, &scene.account, scene.fresh.id.as_bytes()),
-            scene.policy.spend(),
-            Extra::controller(&scene.spender),
-            scene.coin(),
-        ],
-        &[
-            account_output(&scene.kit, &scene.account, &elsewhere, scene.account.coin.utxo.amount, 0),
+            account_output(&scene.account, &elsewhere, scene.account.coin.utxo.amount, 0),
             scene.policy.output(&scene.kit, scene.policy.names),
             pulled(&scene.kit, &scene.spender, 2),
             payment(),
@@ -248,7 +243,7 @@ fn recovery_pulls_in_the_recovery_controller_and_replaces_the_spend_controller()
     let (tx, entries) = scene.recovers_with(&scene.recoverer, next);
     assert_accepted(&tx, &entries);
     let renewed = scene.policy.successor(&tx, next);
-    let account = Account { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
+    let account = AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
     let after = Scene { policy: renewed.clone(), account, ..scene };
 
     // The controller that was replaced no longer spends, and the new one
@@ -267,16 +262,16 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
     // over: it installs a spend controller, and it can take the account
     // elsewhere. That is also how an account moves to another policy.
     let scene = scene();
-    let elsewhere = AccountState::naming(scene.fresh.id);
+    let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
         &[
-            Extra::account(&scene.kit, &scene.account, scene.fresh.id.as_bytes()),
+            Extra::account(&scene.account, scene.fresh.id),
             scene.policy.recover(scene.policy.names),
             Extra::controller(&scene.recoverer),
             Extra::ordinary(ordinary_coin(0x61, KAS)),
         ],
         &[
-            account_output(&scene.kit, &scene.account, &elsewhere, scene.account.coin.utxo.amount, 0),
+            account_output(&scene.account, &elsewhere, scene.account.coin.utxo.amount, 0),
             scene.policy.output(&scene.kit, scene.policy.names),
             pulled(&scene.kit, &scene.recoverer, 2),
             TransactionOutput::new(KAS - FEE, ordinary_script()),
@@ -340,7 +335,7 @@ fn installing_zero_closes_a_path_like_any_dead_name() {
             let (tx, entries) = scene.recovers_with(&scene.recoverer, names);
             assert_accepted(&tx, &entries);
             let renewed = scene.policy.successor(&tx, names);
-            let account = Account { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
+            let account = AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
             let after = Scene { policy: renewed.clone(), account, ..scene };
 
             // An ordinary coin where the named controller would stand.
@@ -399,8 +394,8 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     let account = open_account_naming(&kit, 0x42, policy.id);
     let coin = deposit(&kit, account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, account.state.controller), policy.spend(), Extra::address(&kit, account.id, coin)],
-        &[account_output(&kit, &account, &account.state, account.coin.utxo.amount, 0), policy.output(&kit, policy.names), payment()],
+        &[Extra::account(&account, account.account.controller()), policy.spend(), Extra::address(&kit, account.id, coin)],
+        &[account_output(&account, &account.account, account.coin.utxo.amount, 0), policy.output(&kit, policy.names), payment()],
     );
     assert_passes(&tx, &entries, 0);
     assert_rejected(&tx, &entries, AT_POLICY);

@@ -24,7 +24,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{AccountState, Coin};
+use kaa_devkit_argent::Coin;
 use kaa_devkit_argent::Controller;
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
@@ -89,7 +89,7 @@ fn beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_
     assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, Recoverable::unlock_spend(&scene.kit, &scene.controller.state).unwrap());
 
     // The library reads both successors, and they pay again.
-    let account = scene.account.successor(&scene.account.state, &tx, 0).unwrap();
+    let account = scene.account.successor(&scene.account.account, &tx, 0).unwrap();
     let controller = scene.controller.successor(&scene.controller.state, &tx, AT_CONTROLLER).unwrap();
     controller.check_named_by(&scene.kit, &account).unwrap();
     let spender = scene.spender.successor(&tx, AT_NAMED);
@@ -128,10 +128,10 @@ fn the_spend_path_does_not_move_the_account() {
     // another controller. The account's own script allows that, because
     // its controller decides. The controller refuses.
     let scene = scene();
-    let elsewhere = AccountState::naming(scene.unnamed.id);
+    let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
-    layout.inputs[AT_ACCOUNT] = Extra::account(&scene.kit, &scene.account, elsewhere.controller);
-    layout.outputs[AT_ACCOUNT] = account_output(&scene.kit, &scene.account, &elsewhere);
+    layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller());
+    layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
     let (tx, entries) = layout.build();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 }
@@ -402,14 +402,14 @@ fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
     // leaves with its reserve.
     let scene = scene();
     let mut closing = scene.payment(Some(&scene.spender));
-    closing.inputs[AT_ACCOUNT] = Extra::closing(&scene.kit, &scene.account);
+    closing.inputs[AT_ACCOUNT] = Extra::closing(&scene.account);
     closing.outputs[AT_ACCOUNT] = pay(RESERVE);
     let (tx, entries) = closing.build();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
-        (Extra::closing(&scene.kit, &scene.account), pay(RESERVE)),
+        (Extra::closing(&scene.account), pay(RESERVE)),
         (Extra::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
         (scene.recoverer.input(), scene.recoverer.output(AT_NAMED)),
         (scene.coin_in(), pay(10 * KAS - FEE)),
@@ -443,10 +443,10 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     // account elsewhere. That is also how an account leaves this
     // controller for another one.
     let scene = scene();
-    let elsewhere = AccountState::naming(scene.unnamed.id);
+    let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
-        (Extra::account(&scene.kit, &scene.account, elsewhere.controller), account_output(&scene.kit, &scene.account, &elsewhere)),
+        (Extra::account(&scene.account, elsewhere.controller()), account_output(&scene.account, &elsewhere)),
         (Extra::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
         (scene.recoverer.input(), scene.recoverer.output(AT_NAMED)),
         payer(),

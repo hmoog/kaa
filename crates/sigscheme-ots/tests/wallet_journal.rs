@@ -7,6 +7,7 @@
 
 mod common;
 
+use kaspa_consensus_core::Hash;
 use std::{
     fs::{self, OpenOptions, TryLockError},
     io::{Read, Seek, SeekFrom, Write},
@@ -19,7 +20,7 @@ use kaspa_consensus_core::tx::{Transaction, UtxoEntry};
 use kaa_devkit_argent::engine::execute;
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{
-    Account, AccountState, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
+    AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
     message::MESSAGE_BYTES,
     wallet::{MAX_SLOTS, SlotStatus, Wallet},
 };
@@ -42,7 +43,7 @@ impl Fixture {
     }
 }
 
-type Funded = (Fixture, Kit<'static>, Account, Ots, Spend, Spend);
+type Funded = (Fixture, Kit<'static>, AccountCoin, Ots, Spend, Spend);
 
 /// A wallet, an account that names a controller opened with the wallet's
 /// head, and two spends of the account's one 10 KAS coin. The account and
@@ -386,7 +387,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize(&kit, &theirs), "not an unbound coin at this account's address");
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
-    misdescribed.account.state.controller = [0x55; 32];
+    misdescribed.account.account = misdescribed.account.account.naming(Hash::from_bytes([0x55; 32])).unwrap();
     refused(wallet.authorize(&kit, &misdescribed), "account UTXO does not hold");
     let mut misdescribed = plan.clone();
     misdescribed.signer.id = account.id;
@@ -459,7 +460,7 @@ fn a_spend_the_script_would_refuse_is_never_released() {
     // Here they do not. Every check a wallet can make from the outside
     // passes. Only running the transaction shows it, and the wallet runs
     // it before it binds the key.
-    let kit = odd_script().kit(framework(), &[]).unwrap();
+    let kit = odd_script().kit(&[]).unwrap();
     let fixture = Fixture::new();
     let mut wallet = Wallet::create(&fixture.path, 3).unwrap();
     let (account, signer) = open_account(&kit, 0x71, wallet.head());
@@ -572,7 +573,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     // is as it was: it names the controller by covenant ID, and no ID
     // changed.
     assert_eq!((rolled.id, rolled.state), (signer.id, OtsState { guard: fresh_wallet.head() }));
-    assert_eq!((rolled_account.id, rolled_account.state), (account.id, account.state));
+    assert_eq!((rolled_account.id, rolled_account.account), (account.id, account.account));
     // A rollover is one message like any other: another head is refused.
     let mut elsewhere = rollover.clone();
     elsewhere.next.guard = [0x44; 32];
@@ -619,8 +620,8 @@ fn a_key_of_the_chain_can_move_the_account() {
     // names the other controller.
     let honest = Raw::honest(&kit, &stays);
     let mut layout = honest.clone();
-    layout.next_controller = target.id.as_bytes();
-    layout.outputs[AT_ACCOUNT].script_public_key = Account::script(kit.framework(), &AccountState::naming(target.id)).unwrap();
+    layout.next_controller = target.id;
+    layout.outputs[AT_ACCOUNT].script_public_key = kit.account(target.id).unwrap().script();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 
@@ -629,7 +630,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     execute(&released.transaction, &moving.entries()).unwrap();
     assert_accepted(&layout.build(&kit, &released.signature), &layout.entries());
     let (moved, left_behind) = moving.successors(&released.transaction).unwrap();
-    assert_eq!((moved.id, moved.state), (account.id, AccountState::naming(target.id)));
+    assert_eq!((moved.id, moved.account), (account.id, kit.account(target.id).unwrap()));
     // With the account's successor put back as it was, the controller
     // refuses: the key signed the other transaction.
     refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_OTS);

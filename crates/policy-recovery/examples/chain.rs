@@ -32,7 +32,8 @@ use kaspa_consensus_core::{
     },
 };
 
-use kaa_account::{Account, AccountState, Coin, Framework, Prefix, Result, Word};
+use kaa_account::{Account, Address, Prefix};
+use kaa_devkit_argent::{AccountCoin, Coin, Result, Word};
 use kaa_devkit_argent::{
     AccountExt, Controller, Policy,
     engine::{commit_storage_mass, execute},
@@ -129,9 +130,8 @@ impl Keys {
     /// sign, with `path` between the account and this controller. The
     /// one `coin` comes back at the account's address, less `paid` and the
     /// fee.
-    fn plan(&self, kits: &Kits<'_>, account: &Account, path: Vec<Policy>, coin: &Coin, paid: u64) -> Result<Spend> {
-        let mut outputs =
-            vec![TransactionOutput::new(coin.utxo.amount - paid - FEE, kits.ots.framework().address_script(account.id)?)];
+    fn plan(&self, kits: &Kits<'_>, account: &AccountCoin, path: Vec<Policy>, coin: &Coin, paid: u64) -> Result<Spend> {
+        let mut outputs = vec![TransactionOutput::new(coin.utxo.amount - paid - FEE, kits.ots.address(account.id)?.script())];
         if paid > 0 {
             outputs.insert(0, TransactionOutput::new(paid, ordinary_script()));
         }
@@ -178,7 +178,7 @@ fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Recovery) -
 fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kits.rec.framework().address_script(account)?,
+        kits.rec.address(account)?.script(),
         None,
         value,
     );
@@ -212,24 +212,22 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
     let work = work.path();
 
-    step(1, "Take the framework, and compile the recovery policy and a sigscheme that signs");
-    let framework = Framework::standard();
+    step(1, "Compile the recovery policy and a sigscheme that signs");
     let scripts = Scripts::compile(&work.join("build"))?;
     let signing = ots::Scripts::compile(&work.join("build"))?;
-    let kits = Kits { rec: scripts.kit(&framework, &[&signing.ots])?, ots: signing.kit(&framework, &[&scripts.recoverable])? };
-    for (name, bytes) in framework.script_bytes() {
-        println!("   {name}: {bytes} bytes (kaa-account)");
-    }
+    let kits = Kits { rec: scripts.kit(&[&signing.ots])?, ots: signing.kit(&[&scripts.recoverable])? };
+    println!("   Account: {} bytes (kaa-account)", Account::SLOT.end + Account::CODE.len());
+    println!("   Address: {} bytes (kaa-account)", Address::SLOT.end + Address::CODE.len());
     println!("   Recovery policy: {} bytes (kaa-policy-recovery)", scripts.script_bytes()?);
     println!("   One-time-signature sigscheme: {} bytes (kaa-sigscheme-ots)", signing.script_bytes()?);
     println!("   None of the three libraries depends on another. This example is where they meet.");
 
     step(2, "An account that names a sigscheme directly");
     let mut first = Keys::open(&kits, work, 0x11)?;
-    let state = AccountState::naming(first.id());
-    let opening = Account::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    let account = Account::verify_genesis(&opening, kits.rec.framework(), &AccountState::naming(first.id()))?;
-    let address = kits.rec.framework().receive_address(account.id, Prefix::Testnet)?;
+    let initial = kits.rec.account(first.id())?;
+    let opening = AccountCoin::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &initial, RESERVE, &[])?;
+    let account = AccountCoin::verify_genesis(&opening, &kits.rec.account(first.id())?)?;
+    let address = kits.rec.address(account.id)?.p2sh(Prefix::Testnet);
     println!("   sigscheme S1, one-time signatures, ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
@@ -265,7 +263,7 @@ fn main() -> Result<()> {
     let (account, coin) = (plan.successors(&moved)?.0, change(&moved)?);
     level1.check_named_by(&kits.rec, &account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
-        kits.rec.framework().receive_address(account.id, Prefix::Testnet)? == address
+        kits.rec.address(account.id)?.p2sh(Prefix::Testnet) == address
     });
 
     step(5, "Pay through level 1");

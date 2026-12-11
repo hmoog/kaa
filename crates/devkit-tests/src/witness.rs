@@ -6,7 +6,7 @@ use argent_runtime::{Artifact, ArtifactBundle, ArtifactValue, TxBuilder, covenan
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 use silverscript_abi::encode_entry_sig_script;
 
-use kaa_account::Result;
+use kaa_devkit_argent::Result;
 
 /// The signature script that spends an output of `contract` in `artifact`,
 /// holding `state`, through `entry` with `args`.

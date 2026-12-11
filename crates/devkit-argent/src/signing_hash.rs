@@ -2,7 +2,7 @@
 
 use std::fmt::Debug;
 
-use kaa_account::Word;
+use crate::Word;
 
 /// The engine's signing hash of the sigscheme's input in a spend that
 /// passed every check of [`crate::Spend`]. Only a spend makes one, so a library

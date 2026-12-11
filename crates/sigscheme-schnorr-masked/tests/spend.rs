@@ -18,12 +18,10 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
-use kaa_account::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::genesis::verify_singleton_genesis;
 use kaa_devkit_argent::{engine::execute, spend::signing_hash};
 use kaa_devkit_tests::{Measurement, entry_witness};
-use kaa_sigscheme_schnorr_masked::{
-    Account, AccountState, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
-};
+use kaa_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment};
 
 use common::*;
 
@@ -90,7 +88,7 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
     // (`a_key_that_does_not_match_the_commitment_is_refused`). A fixture
     // runs `key_commitment` on the same keys against the same bytes, and
     // refuses any other bytes.
-    let kit = scripts().kit(framework(), &[key_commitment_fixture()]).unwrap();
+    let kit = scripts().kit(&[key_commitment_fixture()]).unwrap();
     for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
         let signer = open_controller(&kit, tag, key);
         assert_eq!(signer.state.commitment, commitment(&key.public()));
@@ -113,8 +111,8 @@ fn an_account_that_names_the_controller_is_opened_and_verified() {
     // the library tells a controller the account names from one it does
     // not.
     let scene = scene();
-    scene.account.check(scene.kit.framework()).unwrap();
-    assert_eq!(scene.account.state, AccountState::naming(scene.signer.id));
+    scene.account.check().unwrap();
+    assert_eq!(scene.account.account, scene.kit.account(scene.signer.id).unwrap());
     scene.signer.check_named_by(&scene.kit, &scene.account).unwrap();
     let other = open_controller(&scene.kit, 0x60, Key(0x11));
     other.check(&scene.kit).unwrap();
@@ -139,13 +137,13 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(account.id, scene.account.id);
-    assert_eq!(account.state, scene.account.state);
+    assert_eq!(account.account, scene.account.account);
     assert_eq!(signer.id, scene.signer.id);
     assert_eq!(signer.state, scene.next.state());
     assert_eq!(signer.coin.utxo.amount, scene.signer.coin.utxo.amount);
     signer.check_named_by(&scene.kit, &account).unwrap();
     assert_eq!(tx.outputs[FIRST_FREE].value, 6 * KAS);
-    assert_eq!(tx.outputs[FIRST_FREE + 1].script_public_key, scene.kit.framework().address_script(scene.account.id).unwrap());
+    assert_eq!(tx.outputs[FIRST_FREE + 1].script_public_key, scene.kit.address(scene.account.id).unwrap().script());
 }
 
 #[test]
@@ -174,7 +172,8 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
     let tx = controller_opening(&scene.kit, 0x20, &scene.key.state());
     assert_eq!(tx.outputs[0].script_public_key, SchnorrMasked::script(&scene.kit, &scene.key.state()).unwrap());
     let account =
-        Account::genesis(&scene.kit, &funding(0x21, 3, RESERVE + FEE), ordinary_unlock(), &scene.account.state, RESERVE, &[]).unwrap();
+        AccountCoin::genesis(&scene.kit, &funding(0x21, 3, RESERVE + FEE), ordinary_unlock(), &scene.account.account, RESERVE, &[])
+            .unwrap();
     let (deposit, _) = deposit_tx(&scene.kit, scene.account.id, 0x70, KAS);
     for tx in [&tx, &account, &deposit] {
         for output in &tx.outputs {
@@ -228,7 +227,7 @@ fn coin_of(tx: &Transaction, index: usize) -> Coin {
 
 /// A payment of 1 KAS from `coin`, by the account and controller as they
 /// stand, installing the commitment of `next`.
-fn plan_after(scene: &Scene, account: &Account, signer: &SchnorrMasked, next: Key, coin: Coin) -> Spend {
+fn plan_after(scene: &Scene, account: &AccountCoin, signer: &SchnorrMasked, next: Key, coin: Coin) -> Spend {
     let rest = coin.utxo.amount - KAS - FEE;
     plan(account, signer, next, vec![coin], vec![pay(KAS), change(&scene.kit, account.id, rest)])
 }
@@ -288,7 +287,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     assert!(next_plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
     let mut layout = Layout {
         inputs: vec![
-            Extra::account(&scene.kit, &account, account.state.controller),
+            Extra::account(&account, account.account.controller()),
             Extra::unsigned(signer.coin.clone()),
             Extra::address(&scene.kit, account.id, next_plan.coins[0].clone()),
         ],
@@ -452,7 +451,7 @@ fn the_key_points_the_account_at_another_controller() {
     let tx = signed(&scene.kit, &plan, scene.key);
     let (account, _) = plan.successors(&tx).unwrap();
     assert_eq!(account.id, scene.account.id);
-    assert_eq!(account.state, AccountState::naming(elsewhere.id));
+    assert_eq!(account.account, scene.kit.account(elsewhere.id).unwrap());
 
     // The controller it named before is no longer named by it.
     let (_, old) = plan.successors(&tx).unwrap();
@@ -486,7 +485,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         let mut parts = vec![];
         for (at, which) in pairs.into_iter().enumerate() {
             let (account, signer) = (&accounts[which], &signers[which]);
-            inputs.push(Extra::account(&kit, account, account.state.controller));
+            inputs.push(Extra::account(account, account.account.controller()));
             inputs.push(Extra::unsigned(signer.coin.clone()));
             parts.push(back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, 2 * at));
             parts.push(controller_output(&kit, signer, &next[which], 2 * at + 1));
@@ -507,10 +506,10 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             let (tx, entries) = signed(&outputs);
             assert_accepted(&tx, &entries);
             let placed = [&accounts[pairs[0]], &accounts[pairs[1]]];
-            assert_eq!(Account::check_paired(&tx, &entries, &placed).unwrap(), vec![0, 2]);
+            assert_eq!(AccountCoin::check_paired(&tx, &entries, &placed).unwrap(), vec![0, 2]);
             let found = |part: usize| order.iter().position(|placed| *placed == part).unwrap() as u32;
             for (at, which) in pairs.into_iter().enumerate() {
-                let account = accounts[which].successor(&accounts[which].state, &tx, 2 * at).unwrap();
+                let account = accounts[which].successor(&accounts[which].account, &tx, 2 * at).unwrap();
                 assert_eq!(account.coin.outpoint.index, found(2 * at));
                 let signer = signers[which].successor(&next[which], &tx, 2 * at + 1).unwrap();
                 assert_eq!(signer.coin.outpoint.index, found(2 * at + 1));

@@ -13,7 +13,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{EngineCtx, EngineFlags, TxScriptEngine, caches::Cache, covenants::CovenantsContext};
 use kaspa_txscript_errors::TxScriptError;
 
-use kaa_account::Result;
+use crate::Result;
 
 /// Compute and commit the contextual storage mass, then finalize the ID.
 pub fn commit_storage_mass(tx: &mut Transaction, entries: &[UtxoEntry]) -> Result<()> {

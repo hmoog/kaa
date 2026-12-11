@@ -1,7 +1,5 @@
-//! Public test keys, ordinary coins, the framework, and deposits to an
-//! account's address. Every key and UTXO here is a public test value.
-
-use std::sync::OnceLock;
+//! Public test keys, ordinary coins, and deposits to an account's
+//! address. Every key and UTXO here is a public test value.
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaspa_addresses::{Address, Prefix, Version};
@@ -13,20 +11,13 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::pay_to_address_script;
 
-use kaa_account::{Coin, Framework};
-use kaa_devkit_argent::{Kit, engine::commit_storage_mass};
+use kaa_devkit_argent::{Coin, Kit, engine::commit_storage_mass};
 
 pub const KAS: u64 = 100_000_000;
 /// What the account and a controller each hold in the tests. Storage mass
 /// penalizes small outputs, and a spend recreates both.
 pub const RESERVE: u64 = 2 * KAS;
 pub const FEE: u64 = 5_000_000;
-
-/// The framework's two scripts, built once.
-pub fn framework() -> &'static Framework {
-    static BUILT: OnceLock<Framework> = OnceLock::new();
-    BUILT.get_or_init(Framework::standard)
-}
 
 /// The script of the well-known secp256k1 generator key. Anyone can spend it.
 pub fn ordinary_script() -> ScriptPublicKey {
@@ -83,7 +74,7 @@ pub fn sign_ordinary(tx: &mut Transaction, entries: &[UtxoEntry], index: usize) 
 pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
     let funding = ordinary_coin(tag, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.framework().address_script(account_id).unwrap(),
+        kit.address(account_id).unwrap().script(),
         None,
         value,
     );

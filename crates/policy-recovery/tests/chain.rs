@@ -34,8 +34,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountState, Coin};
 use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::{AccountCoin, Coin};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -89,7 +89,7 @@ struct Chained {
     first: Level,
     second: Level,
     third: Level,
-    account: Account,
+    account: AccountCoin,
     coin: Coin,
 }
 
@@ -104,14 +104,14 @@ fn chained() -> Chained {
 }
 
 /// `account` at input 0, coming back as it is.
-fn staying(kit: &Kit<'_>, account: &Account) -> (Extra, TransactionOutput) {
-    (Extra::account(kit, account, account.state.controller), account_output(kit, account, &account.state))
+fn staying(account: &AccountCoin) -> (Extra, TransactionOutput) {
+    (Extra::account(account, account.account.controller()), account_output(account, &account.account))
 }
 
 /// `coin` of `account` as an input, and its value back at the account's
 /// address less the fee.
-fn paying_the_fee(kit: &Kit<'_>, account: &Account, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.framework().address_script(account.id).unwrap());
+fn paying_the_fee(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script());
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -126,7 +126,7 @@ impl Chained {
     /// out.
     fn second_repairs_first(&self, next: &RecoverableState, beside: &Fixture, with_controller: bool) -> Layout {
         let kit = &self.kit;
-        let mut pairs = vec![staying(kit, &self.account), self.first.repaired(kit, next, 1), (beside.input(), beside.output(2))];
+        let mut pairs = vec![staying(&self.account), self.first.repaired(kit, next, 1), (beside.input(), beside.output(2))];
         if with_controller {
             pairs.push(self.second.agreeing(kit, 3));
         }
@@ -157,7 +157,7 @@ fn the_second_level_repairs_the_first() {
 
     // The fresh spend controller pays from the same account, and the
     // first level still names the second for the next repair.
-    let account = scene.account.successor(&scene.account.state, &tx, 0).unwrap();
+    let account = scene.account.successor(&scene.account.account, &tx, 0).unwrap();
     let first = scene.first.controller.successor(&next, &tx, 1).unwrap();
     first.check_named_by(kit, &account).unwrap();
     assert_eq!(first.state.recovery, Recovery::Controller(scene.second.controller.id));
@@ -197,7 +197,7 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
     // level names the second. A controller of the same script further
     // down is not it.
     let layout = Layout::paired(vec![
-        staying(kit, &scene.account),
+        staying(&scene.account),
         scene.first.repaired(kit, &next, 1),
         scene.third.spending(2),
         scene.third.agreeing(kit, 3),
@@ -216,7 +216,7 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
 fn third_repairs_both(scene: &Chained, first_next: &RecoverableState, second_next: &RecoverableState) -> Layout {
     let kit = &scene.kit;
     Layout::paired(vec![
-        staying(kit, &scene.account),
+        staying(&scene.account),
         scene.first.repaired(kit, first_next, 1),
         scene.second.repaired(kit, second_next, 2),
         scene.third.spending(3),
@@ -242,7 +242,7 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
     assert_accepted(&tx, &entries);
 
     // The first level works again with its fresh spend controller.
-    let account = scene.account.successor(&scene.account.state, &tx, 0).unwrap();
+    let account = scene.account.successor(&scene.account.account, &tx, 0).unwrap();
     let first = scene.first.controller.successor(&first_next, &tx, 1).unwrap();
     let change = Coin::from_output(&tx, 5).unwrap();
     let (paid, entries) = payment(kit, &account, &first, Some(&fresh_first), &change).build();
@@ -255,7 +255,7 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
     let again = Fixture::open(kit, 0x63);
     let next = RecoverableState { spend: again.id, recovery: Recovery::Controller(second.controller.id) };
     let layout = Layout::paired(vec![
-        staying(kit, &account),
+        staying(&account),
         (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, 1)),
         second.spending(2),
         second.agreeing(kit, 3),
@@ -300,7 +300,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     let renewed = Fixture::open(kit, 0x62);
     let first_next = RecoverableState { spend: renewed.id, recovery: Recovery::Controller(second.controller.id) };
     let layout = Layout::paired(vec![
-        staying(kit, &scene.account),
+        staying(&scene.account),
         scene.first.repaired(kit, &first_next, 1),
         second.spending(2),
         second.agreeing(kit, 3),
@@ -460,13 +460,10 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     let scene = chained();
     let kit = &scene.kit;
     let away = Fixture::open(kit, 0x61);
-    let elsewhere = AccountState::naming(away.id);
+    let elsewhere = kit.account(away.id).unwrap();
     let names = scene.first.controller.state;
     let moved = |at: usize| {
-        (
-            Extra::account(kit, &scene.account, elsewhere.controller),
-            back(&scene.account.coin, Account::script(kit.framework(), &elsewhere).unwrap(), scene.account.id, at),
-        )
+        (Extra::account(&scene.account, elsewhere.controller()), back(&scene.account.coin, elsewhere.script(), scene.account.id, at))
     };
 
     // The second level's controller right after its spend controller, and
@@ -492,7 +489,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
         let (tx, entries) = layout.build();
         assert_accepted(&tx, &entries);
         let moved = scene.account.successor(&elsewhere, &tx, at).unwrap();
-        assert_eq!(moved.state.controller, away.id.as_bytes());
+        assert_eq!(moved.account.controller(), away.id);
     }
 
     // What the account holds is not held in place either. The same
@@ -500,7 +497,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     // whoever built it. The spend controller of a lower level spends what
     // the account holds.
     let layout = Layout::paired(vec![
-        staying(kit, &scene.account),
+        staying(&scene.account),
         scene.first.repaired(kit, &names, 1),
         scene.second.spending(2),
         scene.second.agreeing(kit, 3),

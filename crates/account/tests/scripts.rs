@@ -1,4 +1,5 @@
-//! The framework is the two scripts of `src/scripts.rs`, and nothing else.
+//! The crate is two scripts, the account's of `src/account.rs` and the
+//! address script of `src/address.rs`, and nothing else.
 //!
 //! They are written opcode by opcode, not compiled. This file holds them
 //! once more as a listing, so that a change to either is a change here
@@ -8,7 +9,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{AccountState, scripts};
+use kaa_account::{Account, AccountRule, Address, AddressRule, Error};
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
 
@@ -101,21 +102,27 @@ fn address_listing(account_id: &[u8; 32]) -> Vec<u8> {
 
 #[test]
 fn the_account_script_is_this_listing() {
-    let controller = [0x5a; 32];
-    let template = scripts::account();
-    assert_eq!(template.redeem(&controller), account_listing(&controller));
-    assert_eq!(template.len(), 90);
-    // The tail after the slot is the 57 bytes the script reads back.
-    assert_eq!(template.len() - 33, 57);
-    assert_eq!(template.script(&controller), pay_to_script_hash_script(&account_listing(&controller)));
+    let controller = Hash::from_bytes([0x5a; 32]);
+    let account = Account::new(controller).unwrap();
+    assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
+    assert_eq!(account.redeem_script().len(), 90);
+    // The code after the slot is the 57 bytes the script reads back.
+    assert_eq!(Account::CODE.len(), 57);
+    assert_eq!(account.redeem_script()[Account::SLOT.end..], Account::CODE);
+    assert_eq!(account.script(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
+    assert_eq!(account.controller(), controller);
+    assert!(account.is_standard());
 }
 
 #[test]
 fn the_address_script_is_this_listing() {
-    let id = [0xa5; 32];
-    let template = scripts::address();
-    assert_eq!(template.redeem(&id), address_listing(&id));
-    assert_eq!(template.len(), 34);
+    let id = Hash::from_bytes([0xa5; 32]);
+    let address = Address::new(id).unwrap();
+    assert_eq!(address.redeem_script(), address_listing(&id.as_bytes()));
+    assert_eq!(address.redeem_script().len(), 34);
+    assert_eq!(address.redeem_script()[Address::SLOT.end..], Address::CODE);
+    assert_eq!(address.account_id(), id);
+    assert!(address.is_standard());
 }
 
 #[test]
@@ -126,19 +133,42 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     let kit = kit();
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
-    assert_eq!(kit.framework().address_script(id).unwrap(), pay_to_script_hash_script(&redeem));
-    assert_eq!(kit.framework().address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
-    assert_eq!(kit.framework().address().script(&id.as_bytes()), pay_to_script_hash_script(&redeem));
+    assert_eq!(Address::new(id).unwrap().script(), pay_to_script_hash_script(&redeem));
+    assert_eq!(kit.address(id).unwrap(), Address::new(id).unwrap());
+    assert_eq!(kit.address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
     // And the account's script is the account template with the
     // controller in it.
-    let state = AccountState::naming(Hash::from_bytes([0x4d; 32]));
-    assert_eq!(
-        kaa_account::Account::script(kit.framework(), &state).unwrap(),
-        pay_to_script_hash_script(&account_listing(&state.controller))
-    );
+    let controller = Hash::from_bytes([0x4d; 32]);
+    assert_eq!(kit.account(controller).unwrap(), Account::new(controller).unwrap());
+    assert_eq!(Account::new(controller).unwrap().script(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
 }
 
 #[test]
-fn the_framework_reports_its_two_scripts() {
-    assert_eq!(kit().framework().script_bytes(), [("Account".to_string(), 90), ("Address".to_string(), 34)]);
+fn zero_names_no_account_and_no_address() {
+    assert_eq!(Account::new(Hash::default()), Err(Error::ZeroController));
+    assert_eq!(Account::new(Hash::from_bytes([1; 32])).unwrap().naming(Hash::default()), Err(Error::ZeroController));
+    assert_eq!(Address::new(Hash::default()), Err(Error::ZeroAccountId));
+}
+
+#[test]
+fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
+    // Code put in place of a rule is padded with `OpNop` to the rule's
+    // block, so the script keeps its length, and with it the length the
+    // account's script holds of its own code.
+    let account = Account::new(Hash::from_bytes([0x61; 32])).unwrap();
+    let block = AccountRule::ControllerRightAfter.block();
+    let at = Account::SLOT.end + block.start;
+    let edited = account.replacing(AccountRule::ControllerRightAfter, &[OpDrop]).unwrap();
+    assert!(!edited.is_standard());
+    assert_eq!(edited.redeem_script().len(), account.redeem_script().len());
+    assert_eq!(edited.redeem_script()[at], OpDrop);
+    assert!(edited.redeem_script()[at + 1..at + block.len()].iter().all(|byte| *byte == OpNop));
+    // Its successor carries the same code.
+    let next = Hash::from_bytes([0x62; 32]);
+    assert_eq!(edited.naming(next).unwrap().redeem_script()[Account::SLOT.end..], edited.redeem_script()[Account::SLOT.end..]);
+    // Code longer than the block is refused.
+    let long = vec![OpNop; block.len() + 1];
+    assert_eq!(account.replacing(AccountRule::ControllerRightAfter, &long), Err(Error::CodeTooLong));
+    let address = Address::new(Hash::from_bytes([0x63; 32])).unwrap();
+    assert_eq!(address.replacing(AddressRule::AccountIsSpent, &[OpNop, OpNop]), Err(Error::CodeTooLong));
 }

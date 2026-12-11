@@ -27,7 +27,7 @@ use std::{collections::BTreeMap, fs, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::genesis::verify_singleton_genesis;
 use kaa_devkit_tests::entry_witness;
 use kaa_sigscheme_ots::{Kit, Word, link, one_time_signature::spend_digest};
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
@@ -334,7 +334,7 @@ fn flipped(mut word: Word) -> Word {
 
 #[test]
 fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script() {
-    let kit = scripts().kit(framework(), &[&functions().artifact, &script_expressions().artifact]).unwrap();
+    let kit = scripts().kit(&[&functions().artifact, &script_expressions().artifact]).unwrap();
     let chain = Chain::new(0x60, 2);
     let pk = chain.key(0).public_key();
     // A message of the length the script signs, with every byte different.

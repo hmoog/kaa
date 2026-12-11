@@ -21,7 +21,7 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, TransactionOutpoint},
 };
 
-use kaa_sigscheme_ots::{Account, Controller, Ots, OtsState, SpendMessage, message::MessageError};
+use kaa_sigscheme_ots::{AccountCoin, Controller, Ots, OtsState, SpendMessage, message::MessageError};
 
 /// The outpoints a layout spends, in order.
 fn outpoints(raw: &Raw) -> Vec<TransactionOutpoint> {
@@ -127,7 +127,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     let (first, signer) = open_account(&kit, 0x71, chain.head());
     let second = open_account_naming(&kit, 0x72, signer.id);
     assert_ne!(first.id, second.id);
-    assert_eq!(first.state, second.state);
+    assert_eq!(first.account, second.account);
 
     // The owner signs a payment out of the first.
     let plan = spend(&first, &signer, chain.after(0), vec![deposit(&kit, first.id, 0x73, 10 * KAS)], vec![pay(10 * KAS - FEE)]);
@@ -179,11 +179,11 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     // successor.
     let twin_id = Hash::from_bytes([0x33; 32]);
     let mut twin = raw.clone();
-    twin.account = Account { id: twin_id, ..raw.account.clone() };
+    twin.account = AccountCoin { id: twin_id, ..raw.account.clone() };
     twin.account.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_ACCOUNT].covenant = Some(CovenantBinding::new(AT_ACCOUNT as u16, twin_id));
     let mut twin_coin = coin;
-    twin_coin.utxo.script_public_key = kit.framework().address_script(twin_id).unwrap();
+    twin_coin.utxo.script_public_key = kit.address(twin_id).unwrap().script();
     twin.extras = vec![Extra::address(&kit, twin_id, twin_coin)];
     assert_ne!(twin.sighash(), raw.sighash());
     assert_eq!(outpoints(&twin), outpoints(&raw));

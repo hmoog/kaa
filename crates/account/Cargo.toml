@@ -5,19 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Experimental account abstraction framework for Kaspa covenants: an account that names its controller"
-
-[features]
-# The hooks that take one rule out of a script, for the tests that show
-# what each rule stops. Only the tests turn it on.
-test-hooks = []
+description = "Experimental account abstraction framework for Kaspa covenants: the scripts of an account that names its controller, and of its address"
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 kaspa-addresses.workspace = true
 kaspa-consensus-core.workspace = true
 kaspa-txscript.workspace = true
-serde.workspace = true
 
 [dev-dependencies]
 # The compiler, for the test fixtures in tests/contracts/.

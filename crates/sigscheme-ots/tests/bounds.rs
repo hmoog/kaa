@@ -27,10 +27,10 @@ use common::*;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_ots::{Account, Coin, Kit, Ots, Spend};
+use kaa_sigscheme_ots::{AccountCoin, Coin, Kit, Ots, Spend};
 
 /// `count` deposits that together hold `total`.
-fn deposits(kit: &Kit<'_>, account: &Account, count: usize, total: u64) -> Vec<Coin> {
+fn deposits(kit: &Kit<'_>, account: &AccountCoin, count: usize, total: u64) -> Vec<Coin> {
     (0..count).map(|i| deposit(kit, account.id, 0x80 + i as u8, total / count as u64)).collect()
 }
 
@@ -50,7 +50,7 @@ fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
 /// fee floor.
 fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
-    let (account, signer): (Account, Ots) = open_account(kit, 0x71, chain.head());
+    let (account, signer): (AccountCoin, Ots) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, count, total);
     let outputs = payments(&coins, payees);
     let plan: Spend = spend(&account, &signer, chain.after(0), coins, outputs);

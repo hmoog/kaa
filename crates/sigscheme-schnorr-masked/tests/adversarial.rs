@@ -17,7 +17,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::spend::signing_hash;
-use kaa_sigscheme_schnorr_masked::{Account, AccountState, Word};
+use kaa_sigscheme_schnorr_masked::Word;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -131,11 +131,10 @@ fn the_successors_cannot_be_changed() {
     let paid = paid();
     let scene = &paid.scene;
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
-    let moved = AccountState::naming(elsewhere.id);
+    let moved = scene.kit.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
-        tx.inputs[AT_ACCOUNT].signature_script =
-            Account::unlock(scene.kit.framework(), &scene.account.state, moved.controller).unwrap();
-        tx.outputs[AT_ACCOUNT] = account_output(&scene.kit, &scene.account, &moved);
+        tx.inputs[AT_ACCOUNT].signature_script = scene.account.account.update(moved.controller()).unwrap();
+        tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     });
     assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);
 
@@ -218,9 +217,9 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let coin = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
     let plan = plan(&second, &scene.signer, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(scene.kit.framework(), &second.state, second.state.controller).unwrap();
+    tx.inputs[AT_ACCOUNT].signature_script = second.account.update(second.account.controller()).unwrap();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script = scene.kit.framework().address_unlock(second.id).unwrap();
+    tx.inputs[FIRST_FREE].signature_script = scene.kit.address(second.id).unwrap().unlock();
     tx.finalize();
     let entries = plan.entries();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -244,9 +243,9 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let coin = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
     let plan = plan(&account, &twin, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(scene.kit.framework(), &account.state, account.state.controller).unwrap();
+    tx.inputs[AT_ACCOUNT].signature_script = account.account.update(account.account.controller()).unwrap();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script = scene.kit.framework().address_unlock(account.id).unwrap();
+    tx.inputs[FIRST_FREE].signature_script = scene.kit.address(account.id).unwrap().unlock();
     tx.finalize();
     assert_refused_by(&tx, &plan.entries(), &[AT_CONTROLLER]);
 }

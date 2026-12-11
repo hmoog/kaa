@@ -31,7 +31,7 @@ that name another crate use that crate's controllers.
 
 | Property | Test |
 | --- | --- |
-| An account opens as exactly one output of the account script, naming the expected controller, under the covenant ID consensus derives for it. Every other opening is refused by `Account::verify_genesis`. | `genesis_creates_one_verified_account`, `genesis_verification_rejects_wrong_state_and_ambiguous_lineages` |
+| An account opens as exactly one output of the account script, naming the expected controller, under the covenant ID consensus derives for it. Every other opening is refused by `AccountCoin::verify_genesis`. | `genesis_creates_one_verified_account`, `genesis_verification_rejects_wrong_state_and_ambiguous_lineages` |
 | The account is spent beside the controller it names and comes back with the same ID, state and value. | `the_account_is_spent_beside_the_controller_it_names_and_comes_back` |
 | The account is spent only with the output it names at the input right after it. Not beside an ordinary coin, not beside another controller, even one with the same script, not with its controller at another input. | `the_account_is_not_spent_without_the_controller_it_names`, `the_controller_id_alone_separates_otherwise_identical_transactions` (kaa-sigscheme-ots) |
 | The account stands at any input, with its controller right after it. | `the_account_stands_at_any_input_with_its_controller_right_after_it` |
@@ -40,7 +40,7 @@ that name another crate use that crate's controllers.
 | A second output under the account's ID bound to its input, or a second successor of its controller, is refused wherever it stands. An output that starts a new lineage from the account's input is no successor and is not refused. | `a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands` |
 | A script that reads the account's successor through its binding finds it in every order of the outputs, and never a decoy with the account's script, unbound or starting a lineage of its own. | `a_reader_finds_the_accounts_successor_by_its_binding_in_every_order` |
 | With a decoy at the account's index, the recovery policy holds the real successor. | `with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor` (kaa-policy-recovery) |
-| The account comes back naming the controller its witness gives, and no spend makes it name zero. An account opened naming zero is refused by `Account::verify_genesis` alone. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_never_comes_to_name_zero` |
+| The account comes back naming the controller its witness gives, and no spend makes it name zero. An account opened naming zero is refused by `AccountCoin::verify_genesis` alone. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_never_comes_to_name_zero` |
 | Beside its controller the account closes: its witness names zero, in either form a witness pushes it, and no output carries its ID afterwards. Its reserve and its coins leave in that transaction, and a coin paid to the address later is released by nothing. Without its controller right after it, it does not close. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
 | Behind a recovery policy the spend path does not let the account close, and the recovery path does. | `the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does` (kaa-policy-recovery), `only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy` (kaa-sigscheme-schnorr) |
 | A copy of the account's script outside every covenant never comes back as an account. The controller it names sweeps it with a close. | `a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller` |
@@ -51,7 +51,8 @@ that name another crate use that crate's controllers.
 | The address depends on the account ID alone and stays when the account comes to name another controller. | `the_receive_address_depends_on_the_account_id_alone` |
 | A deposit is an ordinary payment that touches neither the account nor its controller. | `a_deposit_is_an_ordinary_payment` |
 | Under an open controller anybody moves a coin anywhere. | `with_an_open_controller_anybody_moves_a_coin_anywhere` |
-| The two scripts are the listings in the tests, opcode by opcode, 90 and 34 bytes, and the address is the hash of the address script with the account ID in it. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it`, `the_framework_reports_its_two_scripts` |
+| The two scripts are the listings in the tests, opcode by opcode, 90 and 34 bytes, and the address is the hash of the address script with the account ID in it. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it` |
+| Code put in place of a rule is padded with `OpNop` to the rule's block: the script keeps its length, its successors carry the same code, `is_standard` tells it apart, and longer code is refused. | `code_in_place_of_a_rule_keeps_the_length_and_is_seen` |
 
 ### What the engine and the compiler guarantee
 
@@ -68,9 +69,11 @@ written in Argent, rest on what the compiler writes as well.
 
 Each test takes one rule out of a copy of the scripts, and builds the
 transactions that rule stops: the real scripts refuse them, and the copy
-accepts every input. The copies come from functions that exist only with
-the feature `test-hooks`, which only the tests turn on: no other build
-can make one. Several end in a theft on the copy: an output under
+accepts every input. A copy puts code that does nothing of the rule in
+place of its block, padded with `OpNop` (`Account::replacing`, and
+`without_rule` of kaa-devkit-tests). Any build can make one: a copy is
+another script, opened it is another account ID, and `is_standard` tells
+it apart. Several end in a theft on the copy: an output under
 the account ID that anybody can spend releases every coin at the address.
 
 | Property | Test |
@@ -96,14 +99,14 @@ rules of the libraries, not of a script.
 
 | Property | Test |
 | --- | --- |
-| `Account::check_paired` refuses an account not followed by the controller it names, the account as the last input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
-| `Account::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` |
-| `Account::enter` refuses an index the account does not stand at. | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
+| `AccountCoin::check_paired` refuses an account not followed by the controller it names, the account as the last input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
+| `AccountCoin::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` |
+| `AccountCoin::enter` refuses an index the account does not stand at. | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
 | `Policy::check_laid_in` refuses a policy that holds the input before it behind an input that does not come back with its script, and a policy with no successor, two, or one bound to another input. | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
-| `Account::next` refuses zero and the account's own ID. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
-| `Account::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
-| `Framework::address_script` and everything built on it refuse account ID zero. | `the_receive_address_depends_on_the_account_id_alone` |
-| `Framework::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
+| `AccountCoin::next` refuses zero and the account's own ID. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
+| `AccountCoin::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
+| `Address::new` and everything built on it refuse account ID zero, and `Account::new` and `Account::naming` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `zero_names_no_account_and_no_address` |
+| `Kit::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 
 The spend builder has no sigscheme of its own, so its refusals are
 tested through the sigschemes, in the crates named. Each refusal comes
@@ -164,7 +167,7 @@ slots.
 
 ## Assumptions
 
-- **The account's opening was verified** with `Account::verify_genesis`.
+- **The account's opening was verified** with `AccountCoin::verify_genesis`.
   Nothing on chain ties a covenant ID to a genuine account. An account
   opened naming zero is open to everybody from its first spend.
 - **The controller's opening was verified** with its own crate's check.

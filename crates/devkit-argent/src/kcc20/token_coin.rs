@@ -3,9 +3,7 @@
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Coin, Result};
-
-use crate::kcc20::TokenState;
+use crate::{Coin, Result, kcc20::TokenState};
 
 /// A token output and the state it holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

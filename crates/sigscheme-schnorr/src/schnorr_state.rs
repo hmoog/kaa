@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArtifactValue, state};
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Result, Word};
+use kaa_devkit_argent::{Result, Word};
 
 use crate::Keypair;
 

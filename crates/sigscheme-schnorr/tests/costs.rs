@@ -24,7 +24,7 @@ use kaspa_consensus_core::tx::TransactionOutput;
 
 use kaa_devkit_argent::engine::commit_storage_mass;
 use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_schnorr::{Account, Controller, Schnorr, SchnorrState, Spend};
+use kaa_sigscheme_schnorr::{AccountCoin, Controller, Schnorr, SchnorrState, Spend};
 
 const RESERVE_20: u64 = 20 * KAS;
 const COIN_100: u64 = 100 * KAS;
@@ -82,9 +82,9 @@ fn what_the_reference_payment_costs() {
     let controller = Schnorr::verify_genesis(&controller_tx, &kit, &state).unwrap();
     let opening = Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
-    let account_state = kaa_account::AccountState::naming(controller.id);
-    let account_tx = Account::genesis(&kit, &account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
-    let account = Account::verify_genesis(&account_tx, kit.framework(), &account_state).unwrap();
+    let account_state = kit.account(controller.id).unwrap();
+    let account_tx = AccountCoin::genesis(&kit, &account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
+    let account = AccountCoin::verify_genesis(&account_tx, &account_state).unwrap();
     let coin = deposit(&kit, account.id, 0x62, COIN_100);
 
     let plan = Spend {
@@ -98,7 +98,7 @@ fn what_the_reference_payment_costs() {
         coins: vec![coin],
         outputs: vec![
             TransactionOutput::new(60 * KAS, ordinary_script()),
-            TransactionOutput::new(COIN_100 - 60 * KAS - FEE, kit.framework().address_script(account.id).unwrap()),
+            TransactionOutput::new(COIN_100 - 60 * KAS - FEE, kit.address(account.id).unwrap().script()),
         ],
         transfers: vec![],
         lock_time: 0,

@@ -22,7 +22,8 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
-use kaa_account::{Account, AccountState, Coin, Word};
+use kaa_account::Account;
+use kaa_devkit_argent::{AccountCoin, Coin, Word};
 use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
 use kaa_sigscheme_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend};
 
@@ -65,7 +66,7 @@ pub fn kit() -> Kit<'static> {
 /// As [`kit`], over another script than the shipped one: a copy with a
 /// rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
-    scripts.kit(framework(), &[]).unwrap()
+    scripts.kit(&[]).unwrap()
 }
 
 /// The test key of `seed`: the secret key of 32 bytes `seed`. Public.
@@ -125,10 +126,10 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
-pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    let state = AccountState::naming(controller);
-    let tx = Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller)).unwrap()
+pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
+    let state = kit.account(controller).unwrap();
+    let tx = AccountCoin::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -141,7 +142,7 @@ pub struct Scene {
     pub kit: Kit<'static>,
     pub owner: Keypair,
     pub controller: Schnorr,
-    pub account: Account,
+    pub account: AccountCoin,
     pub coin: Coin,
 }
 
@@ -186,7 +187,7 @@ impl Scene {
     /// the rest, less the fee, back at the account's address. The key
     /// stays.
     pub fn payment(&self) -> Spend {
-        let change = TransactionOutput::new(DEPOSIT - 6 * KAS - FEE, self.kit.framework().address_script(self.account.id).unwrap());
+        let change = TransactionOutput::new(DEPOSIT - 6 * KAS - FEE, self.kit.address(self.account.id).unwrap().script());
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
 
@@ -216,8 +217,8 @@ pub fn controller_output(kit: &Kit<'_>, controller: &Schnorr, next_key: Word, in
 }
 
 /// The account's successor holding `state`, admitted by input 0.
-pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) -> TransactionOutput {
-    back(&account.coin, Account::script(kit.framework(), state).unwrap(), account.id, AT_ACCOUNT)
+pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
+    back(&account.coin, state.script(), account.id, AT_ACCOUNT)
 }
 
 /// A transaction of `coins`, with no witness yet, and `outputs`.
@@ -278,15 +279,15 @@ pub fn put_framework_witnesses(
     kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
-    account: Option<(&Account, Word)>,
+    account: Option<(&AccountCoin, Hash)>,
     coins: &[(usize, Hash)],
     ordinary: &[usize],
 ) {
     if let Some((account, next_controller)) = account {
-        tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(kit.framework(), &account.state, next_controller).unwrap();
+        tx.inputs[AT_ACCOUNT].signature_script = account.account.update(next_controller).unwrap();
     }
     for (index, account_id) in coins {
-        tx.inputs[*index].signature_script = kit.framework().address_unlock(*account_id).unwrap();
+        tx.inputs[*index].signature_script = kit.address(*account_id).unwrap().unlock();
     }
     tx.finalize();
     for index in ordinary {

@@ -7,16 +7,18 @@
 
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
-use argent_runtime::{Artifact, ArtifactValue, BuilderError, EntryCall, TxContext, args, state};
+use argent_runtime::{Artifact, ArtifactValue, BuilderError, EntryCall, TxContext, args, covenant_engine_flags, state};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
+use kaspa_txscript::{opcodes::codes::OpData32, pay_to_script_hash_signature_script_with_flags};
 use kaspa_txscript_errors::TxScriptError;
 
-use kaa_account::{Account, AccountState, Coin, Framework, Word, genesis::verify_singleton_genesis};
+use kaa_account::Account;
+use kaa_devkit_argent::{AccountCoin, Coin, Word, genesis::verify_singleton_genesis};
 use kaa_devkit_argent::{
     Kit,
     engine::commit_storage_mass,
@@ -45,12 +47,7 @@ pub fn open_type() -> &'static Artifact {
 }
 
 pub fn kit() -> Kit<'static> {
-    Kit::new(framework(), &[open_type()]).unwrap()
-}
-
-/// A kit over a weakened copy of the framework and the open controller.
-pub fn kit_of(framework: &'static Framework) -> Kit<'static> {
-    Kit::new(framework, &[open_type()]).unwrap()
+    Kit::new(&[open_type()]).unwrap()
 }
 
 /// The live output of one open controller.
@@ -95,17 +92,18 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
 
 /// The funding transaction of an account that names `controller`.
 pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction {
-    Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &AccountState::naming(controller), RESERVE, &[]).unwrap()
+    AccountCoin::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &kit.account(controller).unwrap(), RESERVE, &[])
+        .unwrap()
 }
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
-pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    Account::verify_genesis(&account_genesis(kit, tag, controller), kit.framework(), &AccountState::naming(controller)).unwrap()
+pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
+    AccountCoin::verify_genesis(&account_genesis(kit, tag, controller), &kit.account(controller).unwrap()).unwrap()
 }
 
 /// Fund an open controller and the account that names it.
-pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Account, Controller) {
+pub fn open_account(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Controller) {
     let controller = open_controller(kit, tag);
     (open_account_naming(kit, tag, controller.id), controller)
 }
@@ -120,7 +118,7 @@ pub fn pay(value: u64) -> TransactionOutput {
 /// comes back naming `next_controller`, or the controller it named.
 pub fn spend(
     kit: &Kit<'_>,
-    account: &Account,
+    account: &AccountCoin,
     controller: &Controller,
     next_controller: Option<Hash>,
     coins: &[Coin],
@@ -128,7 +126,7 @@ pub fn spend(
 ) -> (Transaction, Vec<UtxoEntry>) {
     let next = account.next(next_controller).unwrap();
     let mut context = account
-        .begin(kit, &next)
+        .begin(&next)
         .unwrap()
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(1, controller.id), controller.coin.utxo.amount);
@@ -152,8 +150,8 @@ pub struct Extra {
 }
 
 impl Extra {
-    pub fn account(kit: &Kit<'_>, account: &Account, next_controller: Word) -> Self {
-        Self { unlock: Account::unlock(kit.framework(), &account.state, next_controller).unwrap(), coin: account.coin.clone() }
+    pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
+        Self { unlock: account.account.update(next_controller).unwrap(), coin: account.coin.clone() }
     }
 
     pub fn controller(controller: &Controller) -> Self {
@@ -161,7 +159,7 @@ impl Extra {
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework().address_unlock(account_id).unwrap(), coin }
+        Self { unlock: kit.address(account_id).unwrap().unlock(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -190,13 +188,41 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
 }
 
 /// The account's successor as an output: bound to input `input` under the
-/// account ID, holding `state` and `value`.
-pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState, value: u64, input: u16) -> TransactionOutput {
-    TransactionOutput::with_covenant(
-        value,
-        Account::script(kit.framework(), state).unwrap(),
-        Some(CovenantBinding::new(input, account.id)),
-    )
+/// account ID, holding `next` and `value`.
+pub fn account_output(account: &AccountCoin, next: &Account, value: u64, input: u16) -> TransactionOutput {
+    TransactionOutput::with_covenant(value, next.script(), Some(CovenantBinding::new(input, account.id)))
+}
+
+/// The account spent with `pushes` for a witness, whatever they are.
+pub fn account_pushing(account: &AccountCoin, pushes: Vec<u8>) -> Extra {
+    let redeem = account.account.redeem_script().to_vec();
+    Extra {
+        unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(),
+        coin: account.coin.clone(),
+    }
+}
+
+/// The pushes of an account's witness that names `next`.
+pub fn naming(next: Hash) -> Vec<u8> {
+    [&[OpData32][..], &next.as_bytes()].concat()
+}
+
+/// The account of `kit` naming zero, which its script never lets it come
+/// to name.
+pub fn zero_account(kit: &Kit<'_>) -> Account {
+    kit.account(Hash::from_bytes([1; 32])).unwrap().with_empty_slot()
+}
+
+/// An account naming zero as an output under `id`, bound to input `input`,
+/// holding [`RESERVE`].
+pub fn zero_output(kit: &Kit<'_>, id: Hash, input: u16) -> TransactionOutput {
+    TransactionOutput::with_covenant(RESERVE, zero_account(kit).script(), Some(CovenantBinding::new(input, id)))
+}
+
+/// `coin`, an account in `kit` naming zero, spent with `pushes`.
+pub fn zero_pushing(kit: &Kit<'_>, coin: Coin, pushes: Vec<u8>) -> Extra {
+    let redeem = zero_account(kit).redeem_script().to_vec();
+    Extra { unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(), coin }
 }
 
 /// The controller's successor as an output, bound to input `input`.
@@ -212,15 +238,15 @@ pub fn controller_output(kit: &Kit<'_>, controller: &Controller, input: u16) -> 
 /// `coins`; their successors, then `outputs`. A test takes it apart.
 pub fn honest(
     kit: &Kit<'_>,
-    account: &Account,
+    account: &AccountCoin,
     controller: &Controller,
     coins: &[Coin],
     outputs: &[TransactionOutput],
 ) -> (Vec<Extra>, Vec<TransactionOutput>) {
-    let mut inputs = vec![Extra::account(kit, account, account.state.controller), Extra::controller(controller)];
+    let mut inputs = vec![Extra::account(account, account.account.controller()), Extra::controller(controller)];
     inputs.extend(coins.iter().map(|coin| Extra::address(kit, account.id, coin.clone())));
     let mut created =
-        vec![account_output(kit, account, &account.state, account.coin.utxo.amount, 0), controller_output(kit, controller, 1)];
+        vec![account_output(account, &account.account, account.coin.utxo.amount, 0), controller_output(kit, controller, 1)];
     created.extend(outputs.iter().cloned());
     (inputs, created)
 }
@@ -253,7 +279,7 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
 /// The kit of a wallet that also knows the token program. The controllers
 /// are still open controllers.
 pub fn token_kit() -> Kit<'static> {
-    Kit::holding(framework(), &[open_type()], &[token()]).unwrap()
+    Kit::holding(&[open_type()], &[token()]).unwrap()
 }
 
 /// An ordinary KCC-20 transfer by a key holder: `from` is spent with a
@@ -296,7 +322,7 @@ pub fn token_layout(coins: usize) -> Layout {
 /// the first input whose script refused.
 pub fn try_token_spend(
     kit: &Kit<'_>,
-    account: &Account,
+    account: &AccountCoin,
     controller: &Controller,
     coins: &[Coin],
     outputs: &[TransactionOutput],
@@ -305,7 +331,7 @@ pub fn try_token_spend(
 ) -> Result<(Transaction, Vec<UtxoEntry>), BuilderError> {
     let next = account.next(None).unwrap();
     let mut context = account
-        .begin(kit, &next)
+        .begin(&next)
         .unwrap()
         .actor_input(OPEN, controller.state(), EntryCall::new("spend"), controller.coin.outpoint, controller.coin.utxo.clone(), 0)
         .actor_output(OPEN, controller.state(), CovenantBinding::new(1, controller.id), controller.coin.utxo.amount);
@@ -331,7 +357,7 @@ pub fn try_token_spend(
 /// [`try_token_spend`] in the usual layout, for a transaction that must build.
 pub fn token_spend(
     kit: &Kit<'_>,
-    account: &Account,
+    account: &AccountCoin,
     controller: &Controller,
     coins: &[Coin],
     outputs: &[TransactionOutput],

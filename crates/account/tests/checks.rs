@@ -2,8 +2,8 @@
 //!
 //! The account's script refuses a layout that does not pair it with its
 //! controller. The library checks the same before a signer uses a key,
-//! and gives a reason instead of a failed execution: [`Account::check_paired`] for
-//! a finished transaction, [`Account::enter`] for the place an account is
+//! and gives a reason instead of a failed execution: [`AccountCoin::check_paired`] for
+//! a finished transaction, [`AccountCoin::enter`] for the place an account is
 //! appended at, and [`Policy::check_laid_in`] for a policy that asks the
 //! input before it to come back as it was. Each account layout the library
 //! refuses here is also run in the script engine, where the account's
@@ -16,7 +16,7 @@ mod common;
 
 use argent_runtime::TxContext;
 use common::*;
-use kaa_account::{Account, AccountState};
+use kaa_devkit_argent::AccountCoin;
 use kaa_devkit_argent::Policy;
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
@@ -28,8 +28,8 @@ fn change() -> TransactionOutput {
     TransactionOutput::new(KAS - FEE, ordinary_script())
 }
 
-fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account], reason: &str) {
-    let error = Account::check_paired(tx, entries, accounts).unwrap_err().to_string();
+fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&AccountCoin], reason: &str) {
+    let error = AccountCoin::check_paired(tx, entries, accounts).unwrap_err().to_string();
     assert!(error.contains(reason), "{error}");
 }
 
@@ -37,15 +37,15 @@ fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Account], reaso
 fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
-    let kept = |at: u16| account_output(&kit, &account, &account.state, RESERVE, at);
+    let kept = |at: u16| account_output(&account, &account.account, RESERVE, at);
     let at = |extra: Extra| extra;
-    let me = || Extra::account(&kit, &account, account.state.controller);
+    let me = || Extra::account(&account, account.account.controller());
 
     // Behind a coin, with its controller right after it: the library
     // finds it at input 1, and the scripts accept.
     let (tx, entries) =
         raw(&[coin(0x92), me(), at(Extra::controller(&controller))], &[change(), kept(1), controller_output(&kit, &controller, 2)]);
-    assert_eq!(Account::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
     assert_accepted(&tx, &entries);
 
     // A coin between the account and its controller.
@@ -69,7 +69,7 @@ fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
     // output bound to its input, and the library finds it there.
     let (tx, entries) =
         raw(&[coin(0x95), me(), Extra::controller(&controller)], &[kept(1), change(), controller_output(&kit, &controller, 2)]);
-    assert_eq!(Account::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
     assert_accepted(&tx, &entries);
 
     // No successor, a successor bound to another input, and two.
@@ -94,7 +94,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let kit = kit();
     let (first, controller) = open_account(&kit, 0xa1);
     let second = open_account_naming(&kit, 0xa2, controller.id);
-    let one = |account: &Account| Extra::account(&kit, account, account.state.controller);
+    let one = |account: &AccountCoin| Extra::account(account, account.account.controller());
 
     // Each account right before the one controller, in turn. The library
     // refuses both orders before looking at the layout, and the scripts
@@ -104,9 +104,9 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
         let (tx, entries) = raw(
             &[one(a), Extra::controller(&controller), one(b)],
             &[
-                account_output(&kit, a, &a.state, RESERVE, 0),
+                account_output(a, &a.account, RESERVE, 0),
                 controller_output(&kit, &controller, 1),
-                account_output(&kit, b, &b.state, RESERVE, 2),
+                account_output(b, &b.account, RESERVE, 2),
             ],
         );
         refused(&tx, &entries, &[a, b], "two accounts in one transaction name one controller");
@@ -119,13 +119,13 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let (tx, entries) = raw(
         &[one(&first), Extra::controller(&controller), one(&other), Extra::controller(&own)],
         &[
-            account_output(&kit, &first, &first.state, RESERVE, 0),
+            account_output(&first, &first.account, RESERVE, 0),
             controller_output(&kit, &controller, 1),
-            account_output(&kit, &other, &other.state, RESERVE, 2),
+            account_output(&other, &other.account, RESERVE, 2),
             controller_output(&kit, &own, 3),
         ],
     );
-    assert_eq!(Account::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
+    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
     assert_accepted(&tx, &entries);
 }
 
@@ -138,11 +138,11 @@ fn the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand(
 
     // At input 1 of a transaction that holds one input, with or without
     // outputs before the successor's: the successor may stand anywhere.
-    assert!(account.enter(&kit, paid().output(ordinary_script(), None, KAS - FEE), &account.state, 1).is_ok());
-    assert!(account.enter(&kit, paid(), &account.state, 1).is_ok());
+    assert!(account.enter(paid().output(ordinary_script(), None, KAS - FEE), &account.account, 1).is_ok());
+    assert!(account.enter(paid(), &account.account, 1).is_ok());
     // At input 1 of an empty transaction, and at input 0 behind the coin.
     for (context, index) in [(TxContext::new(), 1), (paid().output(ordinary_script(), None, KAS - FEE), 0)] {
-        let error = account.enter(&kit, context, &account.state, index).unwrap_err().to_string();
+        let error = account.enter(context, &account.account, index).unwrap_err().to_string();
         assert!(error.contains(&format!("the account enters at input {index}")), "{error}");
     }
 }
@@ -161,12 +161,12 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
         asks_for: None,
         names: vec![],
     };
-    let moved = AccountState::naming(elsewhere.id);
+    let moved = kit.account(elsewhere.id).unwrap();
 
     // The account comes back as it was: the policy may hold it.
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
-        &[account_output(&kit, &account, &account.state, RESERVE, 0), controller_output(&kit, &controller, 1)],
+        &[Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
+        &[account_output(&account, &account.account, RESERVE, 0), controller_output(&kit, &controller, 1)],
     );
     policy(true).check_laid_in(&tx, &entries, 1).unwrap();
 
@@ -175,8 +175,8 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
     // this transaction. The spend path of a recovery policy is the
     // script that asks, and its tests show the refusal there.
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, moved.controller), Extra::controller(&controller)],
-        &[account_output(&kit, &account, &moved, RESERVE, 0), controller_output(&kit, &controller, 1)],
+        &[Extra::account(&account, moved.controller()), Extra::controller(&controller)],
+        &[account_output(&account, &moved, RESERVE, 0), controller_output(&kit, &controller, 1)],
     );
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
     assert!(error.contains("the policy at input 1 holds the input before it"), "{error}");
@@ -205,14 +205,14 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
     // Behind the account with no successor of the account, or with the
     // account's successor bound to the policy's input.
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
+        &[Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
         &[change(), controller_output(&kit, &controller, 1)],
     );
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
     assert!(error.contains("the policy at input 1 holds the input before it, and that input authorizes no output"), "{error}");
     let (tx, entries) = raw(
-        &[Extra::account(&kit, &account, account.state.controller), Extra::controller(&controller)],
-        &[account_output(&kit, &account, &account.state, RESERVE, 1), controller_output(&kit, &controller, 1)],
+        &[Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
+        &[account_output(&account, &account.account, RESERVE, 1), controller_output(&kit, &controller, 1)],
     );
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
     assert!(error.contains("that input authorizes no output"), "{error}");

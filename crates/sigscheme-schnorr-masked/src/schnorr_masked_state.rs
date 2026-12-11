@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArtifactValue, state};
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Result, Word};
+use kaa_devkit_argent::{Result, Word};
 
 /// What a masked Schnorr sigscheme holds: the commitment to the key that
 /// spends it next, [`crate::commitment`] of that key.

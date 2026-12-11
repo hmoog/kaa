@@ -8,7 +8,8 @@ only.
 | --- | --- |
 | [`src/engine.rs`](src/engine.rs) | Runs an input in Rusty Kaspa's script engine with its committed budget or none (`execute_input`, `run`), and asserts that inputs pass (`assert_passes`, `assert_accepted`). |
 | [`src/budget.rs`](src/budget.rs), [`src/measurement.rs`](src/measurement.rs) | `Budget`, and `Measurement`: a transaction's size, mass and relay fee floor. |
-| [`src/coins.rs`](src/coins.rs) | The public test keys, ordinary coins and their witnesses, the standard framework, and deposits to an account's address. |
+| [`src/coins.rs`](src/coins.rs) | The public test keys, ordinary coins and their witnesses, and deposits to an account's address. |
+| [`src/without_rule.rs`](src/without_rule.rs) | `WithoutRule`: `without_rule` on an `Account`, an `Address` or a `Kit` takes one rule out of the script, for a test that shows what it stops. |
 | [`src/tokens.rs`](src/tokens.rs) | The KCC-20 reference token, compiled from its source and accepted only if it is the program it publishes, and what a test does with it: key holders and token outputs. Needs the submodule `upstream/kcc20-reference`. |
 | [`src/minter.rs`](src/minter.rs) | `Minter`, which mints the reference token. |
 | [`src/witness.rs`](src/witness.rs) | The witness of any compiled app, written without a kit, so that a test can build what the runtime would refuse to. |
@@ -16,11 +17,14 @@ only.
 Every key and coin here is a public test value. Never use one with real
 funds.
 
-**Test hooks.** The tests show what each rule of a script stops by
-taking it out of a copy. The functions that make such copies exist only
-with the feature `test-hooks` of the crate whose script it is:
-kaa-account's for the account and the address, each controller's crate
-for its own scripts. This crate turns the account's on, and each
-controller's crate turns its own on for its own tests. A library or
-wallet never enables it, so a build that signs has no way to make a
-weakened script.
+**Taking a rule out.** The tests show what each rule of a script stops by
+taking it out of a copy. For the account and the address, `without_rule`
+puts code that does nothing of the rule in place of its block, padded
+with `OpNop`, through `replacing` of kaa-account: the script keeps its
+length, so the account's successors carry the same copy. A kit with the
+rule taken out opens accounts with that copy, which have their own
+account IDs. kaa-account builds such a script in any build, and
+`is_standard` tells it apart. The controllers are compiled from Argent,
+and the functions that compile an edited copy exist only with the
+feature `test-hooks` of the crate whose script it is, which only its own
+tests turn on.

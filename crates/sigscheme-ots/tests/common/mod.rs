@@ -15,7 +15,7 @@ use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
 use kaa_devkit_argent::{engine::commit_storage_mass, spend::signing_hash};
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
     kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
     link,
     message::helper_signature,
@@ -41,7 +41,7 @@ pub fn scripts() -> &'static Scripts {
 }
 
 pub fn kit() -> Kit<'static> {
-    scripts().kit(framework(), &[]).unwrap()
+    scripts().kit(&[]).unwrap()
 }
 
 /// A chain of one-time keys. `guards[i]` is live while `keys[i]` is unused,
@@ -88,15 +88,15 @@ pub fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Ots {
 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
-pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    let state = AccountState::naming(controller);
-    let tx = Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller)).unwrap()
+pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
+    let state = kit.account(controller).unwrap();
+    let tx = AccountCoin::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
 }
 
 /// Open an account that names a one-time-signature sigscheme holding
 /// `guard`, and return both verified.
-pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Account, Ots) {
+pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (AccountCoin, Ots) {
     let signer = open_ots(kit, tag, guard);
     (open_account_naming(kit, tag, signer.id), signer)
 }
@@ -107,12 +107,12 @@ pub fn pay(value: u64) -> TransactionOutput {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.framework().address_script(account_id).unwrap())
+    TransactionOutput::new(value, kit.address(account_id).unwrap().script())
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as
 /// it is.
-pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
+pub fn spend(account: &AccountCoin, signer: &Ots, previous: Word, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![],
@@ -149,7 +149,7 @@ pub struct Extra {
 
 impl Extra {
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework().address_unlock(account_id).unwrap(), coin }
+        Self { unlock: kit.address(account_id).unwrap().unlock(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -181,10 +181,10 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput], payload: &[u8], lock
 /// 1, described piece by piece, so that a test can change one piece.
 #[derive(Clone)]
 pub struct Raw {
-    pub account: Account,
+    pub account: AccountCoin,
     /// The controller the account's witness names for its successor. The
     /// honest spend names the one the account holds.
-    pub next_controller: Word,
+    pub next_controller: Hash,
     pub signer: Ots,
     /// The `previous` word of the witness: the guard the successor holds.
     pub previous: Word,
@@ -204,7 +204,7 @@ impl Raw {
         let mut outputs = vec![
             TransactionOutput::with_covenant(
                 plan.account.coin.utxo.amount,
-                Account::script(kit.framework(), &plan.account_next().unwrap()).unwrap(),
+                plan.account_next().unwrap().script(),
                 Some(CovenantBinding::new(AT_ACCOUNT as u16, account)),
             ),
             TransactionOutput::with_covenant(
@@ -222,7 +222,7 @@ impl Raw {
         extras.extend(Transfer::coins(&plan.transfers).zip(witnesses).map(|(coin, unlock)| Extra { coin: coin.clone(), unlock }));
         Self {
             account: plan.account.clone(),
-            next_controller: plan.account_next().unwrap().controller,
+            next_controller: plan.account_next().unwrap().controller(),
             signer: plan.signer.clone(),
             previous: plan.next.guard,
             extras,
@@ -289,10 +289,7 @@ impl Raw {
     /// Build the transaction with this witness for the controller.
     pub fn build_with(&self, kit: &Kit<'_>, signature: &Signature, m: Word, helper: &[u8]) -> Transaction {
         let mut inputs = vec![
-            Extra {
-                coin: self.account.coin.clone(),
-                unlock: Account::unlock(kit.framework(), &self.account.state, self.next_controller).unwrap(),
-            },
+            Extra { coin: self.account.coin.clone(), unlock: self.account.account.update(self.next_controller).unwrap() },
             Extra {
                 coin: self.signer.coin.clone(),
                 unlock: Ots::unlock_with_helper(kit, &self.signer.state, AT_ACCOUNT, self.previous, signature, m, helper).unwrap(),
@@ -404,7 +401,7 @@ pub fn assert_refused(tx: &Transaction, entries: &[UtxoEntry]) -> usize {
 
 /// The kit of a wallet that also knows the token program.
 pub fn token_kit() -> Kit<'static> {
-    scripts().kit_holding(framework(), &[], &[token()]).unwrap()
+    scripts().kit_holding(&[], &[token()]).unwrap()
 }
 
 /// An ordinary KCC-20 transfer by a key holder: `from` is spent with a

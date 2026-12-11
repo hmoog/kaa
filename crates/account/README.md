@@ -15,7 +15,7 @@ framework. Transactions are built with
 
 ### The account
 
-[`src/scripts.rs`](src/scripts.rs), 90 bytes. The account's state is one
+[`src/account.rs`](src/account.rs), 90 bytes. The account's state is one
 covenant ID, that of its controller, held in its script. Its witness (the
 data in the spending input's signature script, before the script itself)
 gives the controller the account names next. The outputs that carry one
@@ -38,8 +38,8 @@ does not decide whether the controller it names may change: the
 controller right after it decides, and the successor is authenticated
 by that controller or, if it is a policy, by what it names. The
 successor may stand at any output. A script finds it as the first output
-the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and the
-library with `Coin::continued`. The account checks its successor's
+the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and
+kaa-devkit-argent with `Coin::continued`. The account checks its successor's
 script by building it: the push of the next controller, then the rest of
 its own script, which it reads back from the end of its own signature
 script, hashed into a P2SH script.
@@ -58,13 +58,13 @@ Each rule is tested by removing it from a copy of the script:
 
 ### The address
 
-[`src/scripts.rs`](src/scripts.rs), 34 bytes. The address script holds
+[`src/address.rs`](src/address.rs), 34 bytes. The address script holds
 the account ID and has one rule: the transaction has an input that
 carries that covenant ID. The address is the ordinary P2SH
 address of that script: the hash of a fixed script with the account ID
 in it. A coin is an ordinary output there with no covenant binding, the
-only kind the library counts as a coin (`Framework::check_coins`). Any wallet
-pays the address, and a payment touches nothing of the account.
+only kind kaa-devkit-argent counts as a coin (`Kit::check_coins`). Any
+wallet pays the address, and a payment touches nothing of the account.
 
 One rule is enough. Once the opening is checked, the account's lineage
 is one output, so the input with the account ID is the account, and the
@@ -74,8 +74,8 @@ guarantee.
 
 The address depends on the account ID alone. It stays when the account
 comes to name another controller. Anyone who has the account ID derives
-it (`Framework::receive_address`). The reverse does not work: the address is a
-hash. A sender of KAS needs the address, or the account ID if its wallet
+it (`Address::new(account_id)?.p2sh(prefix)`). The reverse does not work:
+the address is a hash. A sender of KAS needs the address, or the account ID if its wallet
 derives the address. A sender of tokens names the account ID as the
 owner, or the script hash in the address if that is all it has:
 [docs/tokens.md](docs/tokens.md).
@@ -110,7 +110,7 @@ No independent review of the listings has been done.
 
 A wallet opens an account from funds it already holds. The controller
 is opened first, because the account needs its covenant ID. Then one
-funding transaction (`Account::genesis` of
+funding transaction (`AccountCoin::genesis` of
 [kaa-devkit-argent](../devkit-argent/README.md)) spends any output the
 wallet can unlock and creates the account, and change if any. The account is
 one output holding the account script with that ID, bound to a new
@@ -123,8 +123,8 @@ unchanged, and a small reserve raises the fee of every payment through
 storage mass ([the one-time-signature sigscheme's
 costs](../sigscheme-ots/README.md)).
 
-The owner's wallet checks the opening with `Account::verify_genesis`
-before it hands out the address, and so does anyone who takes an account
+The owner's wallet checks the opening with `AccountCoin::verify_genesis`
+of kaa-devkit-argent before it hands out the address, and so does anyone who takes an account
 ID from somebody else:
 
 1. The transaction binds exactly one output.
@@ -174,27 +174,39 @@ payment. In general:
 
 ## Using it
 
-The crate knows the two scripts and no controller, and builds no
-transaction. It does not talk to a node: callers supply outpoints and
-UTXO entries they have verified on their network.
+The crate is `Account` and `Address`, each holding the bytes of its
+script. It knows no controller, builds and checks no transaction, and
+does not talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Framework` | The two scripts, as templates with one 32-byte slot each ([`scripts`](src/scripts.rs)). `Framework::standard` gives them. It derives the address (`address_script`, `receive_address`, `address_commitment`), the witness of a coin (`address_unlock`), and checks coins (`check_coins`). |
-| `Account`, `AccountState` | An account's live output and what it holds. `script`, `unlock` and `unlock_closing` give its script and witnesses. `verify_genesis` checks its opening and gives the account ID, `check` a live output. `next` gives its state after a spend and refuses zero and the account's own ID. `check_paired` and `check_closed` check a transaction that spends or closes it. |
-| `Coin` | An outpoint with its UTXO entry. `Coin::continued` finds a successor by its binding. |
-| `genesis::verify_singleton_genesis` | A lineage starts as one output of the expected script. Every check of an opening rests on it. |
+| `Account` | The account's script, naming a controller. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to this script, so the script comes first. `controller`, `redeem_script` and `script`, the P2SH script of its output, read it. `naming(next)` is what its successor holds, `update(next)` the signature script that spends it and leaves that successor, and `close` the one that closes it. `new`, `naming` and `update` refuse zero. |
+| `Address` | The address script of an account ID. `Address::new(account_id)` refuses zero. `script` is the P2SH script coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `unlock` the signature script that spends a coin there. |
+| `Account::CODE`, `Address::CODE` | The code after the slot, the same for every standard script. `SLOT` is where the slot stands. |
+| `AccountRule`, `AddressRule` | The rules of each script. `block` is where a rule stands in the code. |
+| `Error` | Zero where a covenant ID is due, and code longer than the rule it stands in for. |
+
+```rust
+let account = Account::new(controller_id)?;  // the script of the opening output
+// Consensus derives account_id from the opening.
+let address = Address::new(account_id)?.p2sh(Prefix::Mainnet);
+let unlock = account.update(next_controller)?;  // the witness that moves the account
+```
 
 [kaa-devkit-argent](../devkit-argent/README.md) builds the transactions:
 the opening of an account and of its controllers, payments, a change of
-controller and the close, and token transfers.
+controller and the close, and token transfers. `AccountCoin` there is an
+account's live output, and checks its opening.
 
-**Only the standard scripts.** A build of this crate makes no other
-`Framework` than `Framework::standard`. The tests take one rule out of a
-script to show what it stops, and the functions that do that exist only
-with the feature `test-hooks`, which only
-[kaa-devkit-tests](../devkit-tests/README.md) turns on. A wallet never
-enables it.
+**Other code in place of a rule.** `replacing(rule, code)` puts other
+code in place of one rule's block, padded with `OpNop` to the block's
+length, so the script keeps its length and its successors carry the same
+code. `with_empty_slot` puts zero in the slot, which the standard script
+never comes to hold. Both are for tests that show what a rule stops, and
+[kaa-devkit-tests](../devkit-tests/README.md) builds `without_rule` on
+them. Such a script is another script: opened, it is another account ID.
+`is_standard` tells whether the code is `CODE`, and kaa-devkit-argent
+stores only accounts whose code is.
 
 ## What it costs
 
@@ -235,14 +247,11 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/scripts.rs`](src/scripts.rs) | The account script and the address script, opcode by opcode, in blocks with a map of each script at the top, each rule a block of its own. |
-| [`src/scripts/`](src/scripts) | `Template`, a script with one 32-byte slot, and `AccountRule` and `AddressRule`, the rules of each script. |
-| [`src/framework.rs`](src/framework.rs) | `Framework`: the two scripts, and the address derived from them. |
-| [`src/account.rs`](src/account.rs) | `Account`: the account's script, witnesses, the check of its opening, and the checks of a transaction that spends it. |
-| [`src/account_state.rs`](src/account_state.rs) | `AccountState`: what an account output holds. |
-| [`src/coin.rs`](src/coin.rs) | `Coin`, and the successor of a lineage by its binding. |
-| [`src/genesis.rs`](src/genesis.rs) | `verify_singleton_genesis`: a lineage starts as one output of the expected script. Every check of an opening rests on it. |
-| [`src/result.rs`](src/result.rs), [`src/word.rs`](src/word.rs) | `Result` and `Word`. |
+| [`src/account.rs`](src/account.rs) | `Account`, and the account's code opcode by opcode, in blocks with a map of the script at the top, each rule a block of its own. |
+| [`src/account/account_rule.rs`](src/account/account_rule.rs) | `AccountRule`: the account's rules, and where each stands. |
+| [`src/address.rs`](src/address.rs) | `Address`, and the address script's code. |
+| [`src/address/address_rule.rs`](src/address/address_rule.rs) | `AddressRule`: the address script's rule. |
+| [`src/error.rs`](src/error.rs) | `Error`. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |
@@ -251,7 +260,7 @@ assumed and what is not verified.
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
-| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 34 bytes, and the address as the hash of the template with the account ID in it. |
+| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 34 bytes, the address as the hash of the address script with the account ID in it, and code put in place of a rule. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures, beside those every crate shares in [kaa-devkit-tests](../devkit-tests/README.md). Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

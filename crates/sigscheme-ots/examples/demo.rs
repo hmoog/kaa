@@ -23,14 +23,14 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
 };
 
-use kaa_account::{Framework, Prefix};
+use kaa_account::Prefix;
 use kaa_devkit_argent::{
     AccountExt,
     engine::{commit_storage_mass, execute},
 };
 use kaa_devkit_tests::{Budget, Measurement, compile_token, execute_input};
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend, Wallet, Word,
+    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend, Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 
@@ -105,7 +105,7 @@ fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<Ots> {
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.framework().address_script(account)?,
+        kit.address(account)?.script(),
         None,
         value,
     );
@@ -219,8 +219,7 @@ fn main() -> Result<()> {
     println!("kaa-sigscheme-ots walkthrough. Offline, public demo keys, nothing is submitted.");
     let work = tempfile::tempdir()?;
 
-    step(1, "Take the framework, and compile the one-time-signature sigscheme");
-    let framework = Framework::standard();
+    step(1, "Compile the one-time-signature sigscheme");
     let ots = Scripts::compile(&work.path().join("build"))?;
     // The token program is somebody else's. Its source is compiled here and
     // taken only if the result is the program its checkout publishes.
@@ -231,10 +230,9 @@ fn main() -> Result<()> {
         &work.path().join("token"),
     )
     .map_err(|error| format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display()))?;
-    let kit = ots.kit_holding(&framework, &[], &[&token])?;
-    for (name, bytes) in framework.script_bytes() {
-        println!("   {name}: {bytes} bytes (kaa-account)");
-    }
+    let kit = ots.kit_holding(&[], &[&token])?;
+    println!("   Account: {} bytes (kaa-account)", Account::SLOT.end + Account::CODE.len());
+    println!("   Address: {} bytes (kaa-account)", Address::SLOT.end + Address::CODE.len());
     println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
 
     step(2, "Create a signing journal with six one-time keys");
@@ -248,10 +246,10 @@ fn main() -> Result<()> {
     println!("   It verifies the one-time signatures. It names no controller: it is a sigscheme.");
 
     step(4, "Open the account that names the sigscheme, and verify it");
-    let state = AccountState::naming(signer.id);
-    let opening = Account::genesis(&kit, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    let account: Account = Account::verify_genesis(&opening, kit.framework(), &AccountState::naming(signer.id))?;
-    let address = kit.framework().receive_address(account.id, Prefix::Testnet)?;
+    let state = kit.account(signer.id).unwrap();
+    let opening = AccountCoin::genesis(&kit, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    let account: AccountCoin = AccountCoin::verify_genesis(&opening, &kit.account(signer.id)?)?;
+    let address = kit.address(account.id)?.p2sh(Prefix::Testnet);
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
@@ -275,7 +273,7 @@ fn main() -> Result<()> {
         coins: vec![first, second],
         outputs: vec![
             TransactionOutput::new(120 * KAS, ordinary_script()),
-            TransactionOutput::new(30 * KAS - FEE, kit.framework().address_script(account.id)?),
+            TransactionOutput::new(30 * KAS - FEE, kit.address(account.id)?.script()),
         ],
         transfers: vec![],
         lock_time: 0,
@@ -302,7 +300,7 @@ fn main() -> Result<()> {
     let (next_account, next_signer) = plan.successors(&payment)?;
     // Each check compares the output in the transaction with the script
     // of the state it is said to hold.
-    next_account.check(kit.framework())?;
+    next_account.check()?;
     next_signer.check_named_by(&kit, &next_account)?;
     println!("   Two outputs come back. Output 0 is the account as it was: {}", as_it_was(&account.coin, &next_account.coin));
     println!(
@@ -340,7 +338,7 @@ fn main() -> Result<()> {
         coins: vec![change],
         outputs: vec![
             TransactionOutput::new(5 * KAS, ordinary_script()),
-            TransactionOutput::new(back, kit.framework().address_script(account.id)?),
+            TransactionOutput::new(back, kit.address(account.id)?.script()),
         ],
         transfers: vec![Transfer {
             inputs: vec![tokens],
@@ -380,7 +378,7 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change.clone()],
-        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, kit.framework().address_script(account.id)?)],
+        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, kit.address(account.id)?.script())],
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
@@ -391,7 +389,7 @@ fn main() -> Result<()> {
     let (moved, left_behind) = plan.successors(&handed)?;
     second_signer.check_named_by(&kit, &moved)?;
     println!("   The account names the second sigscheme now. Its ID stayed: {}", moved.id == account.id);
-    println!("   Its address stayed: {}", kit.framework().receive_address(moved.id, Prefix::Testnet)? == address);
+    println!("   Its address stayed: {}", kit.address(moved.id)?.p2sh(Prefix::Testnet) == address);
     println!("   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys.");
     let change = Coin::from_output(&handed, plan.first_free() as u32)?;
     let pay = |signer: &Ots, previous: Word| -> Result<Spend> {
@@ -406,7 +404,7 @@ fn main() -> Result<()> {
             coins: vec![change.clone()],
             outputs: vec![
                 TransactionOutput::new(KAS, ordinary_script()),
-                TransactionOutput::new(change.utxo.amount - KAS - FEE, kit.framework().address_script(moved.id)?),
+                TransactionOutput::new(change.utxo.amount - KAS - FEE, kit.address(moved.id)?.script()),
             ],
             transfers: vec![],
             lock_time: 0,

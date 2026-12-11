@@ -16,7 +16,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
 use kaa_devkit_argent::spend::signing_hash;
-use kaa_sigscheme_schnorr::{Account, AccountState, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
+use kaa_sigscheme_schnorr::{AccountCoin, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
 
 #[test]
 fn the_controller_is_opened_as_one_output_that_holds_its_key() {
@@ -51,7 +51,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     assert!(Schnorr::verify_genesis(&doubled, &kit, &state).is_err());
 
     // The account's opening is no opening of a controller.
-    let account = Account::genesis(&kit, &funding, ordinary_unlock(), &kaa_account::AccountState::naming(controller.id), RESERVE, &[]);
+    let account = AccountCoin::genesis(&kit, &funding, ordinary_unlock(), &kit.account(controller.id).unwrap(), RESERVE, &[]);
     assert!(Schnorr::verify_genesis(&account.unwrap(), &kit, &state).is_err());
 }
 
@@ -62,9 +62,9 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     // account: any number of accounts can name it.
     let kit = kit();
     let controller = open_controller(&kit, 0x13, public(0x13));
-    let state = kaa_account::AccountState::naming(controller.id);
-    let tx = Account::genesis(&kit, &funding(0x13, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    let account = Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller.id)).unwrap();
+    let state = kit.account(controller.id).unwrap();
+    let tx = AccountCoin::genesis(&kit, &funding(0x13, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let account = AccountCoin::verify_genesis(&tx, &kit.account(controller.id).unwrap()).unwrap();
     controller.check_named_by(&kit, &account).unwrap();
     let second = open_account_naming(&kit, 0x14, controller.id);
     controller.check_named_by(&kit, &second).unwrap();
@@ -175,7 +175,7 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
 }
 
 /// A second account, of another controller.
-fn other_account(scene: &Scene) -> kaa_account::Account {
+fn other_account(scene: &Scene) -> AccountCoin {
     let controller = open_controller(&scene.kit, 0x1c, public(0x1c));
     open_account_naming(&scene.kit, 0x1c, controller.id)
 }
@@ -222,8 +222,8 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let plan = scene.payment();
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
-    let change = kaa_account::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
-    kit.framework().check_coins(account.id, std::slice::from_ref(&change)).unwrap();
+    let change = kaa_devkit_argent::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
+    kit.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
     let next = Spend {
         account,
         signer: controller,

@@ -27,8 +27,8 @@ pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
-pub use kaa_account::{Account, AccountState, Coin, Result, Word};
-pub use kaa_devkit_argent::{Beside, Controller, Kit, Policy, SigScheme, kcc20};
+pub use kaa_account::{Account, Address};
+pub use kaa_devkit_argent::{AccountCoin, Beside, Coin, Controller, Kit, Policy, Result, SigScheme, Word, kcc20};
 pub use message::{MessageBytes, MessageError, SpendMessage};
 pub use one_time_signature::{Signature, SigningKey, link};
 pub use ots::Ots;

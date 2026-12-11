@@ -6,7 +6,7 @@ use argent_runtime::{ArtifactValue, state};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use kaa_account::Result;
+use kaa_devkit_argent::Result;
 
 use crate::Recovery;
 

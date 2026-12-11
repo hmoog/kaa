@@ -4,9 +4,9 @@
 use argent_runtime::{InputSigScript, TxContext};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput};
 
-use kaa_account::{Account, AccountState, Coin, Result};
+use kaa_account::Account;
 
-use crate::{Kit, SigScheme, Spend};
+use crate::{AccountCoin, Coin, Kit, Result, SigScheme, Spend};
 
 /// Where [`AccountExt::begin`] puts the account, the controller it names and
 /// the account's successor. The account's script enforces less: the
@@ -18,18 +18,19 @@ pub const ACCOUNT_INPUT: usize = 0;
 pub const CONTROLLER_INPUT: usize = ACCOUNT_INPUT + 1;
 pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
 
-/// What the kit adds to an [`Account`]: its opening, its place in a
+/// What the kit adds to an [`AccountCoin`]: its opening, its place in a
 /// transaction the Argent runtime builds, and the spend builder.
 pub trait AccountExt {
-    /// Fund a new account that names a controller already open: `funding`
-    /// is input 0 and authorizes it, and it is output 0. `change` outputs
-    /// follow it. Open and verify the controller first: the account needs
-    /// its covenant ID, and is exactly as sound as the output behind it.
+    /// Fund a new account holding `initial`, which names a controller
+    /// already open: `funding` is input 0 and authorizes it, and it is
+    /// output 0. `change` outputs follow it. Open and verify the controller
+    /// first: the account needs its covenant ID, and is exactly as sound as
+    /// the output behind it.
     fn genesis(
         kit: &Kit<'_>,
         funding: &Coin,
         unlock: InputSigScript<'_>,
-        initial: &AccountState,
+        initial: &Account,
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction>;
@@ -38,26 +39,26 @@ pub trait AccountExt {
     /// successor, holding `next`, as output 0. The caller appends the
     /// controller the account names as input 1, and whatever else the
     /// transaction holds.
-    fn begin<'a>(&self, kit: &Kit<'_>, next: &AccountState) -> Result<TxContext<'a>>;
+    fn begin<'a>(&self, next: &Account) -> Result<TxContext<'a>>;
 
     /// Append the account to `context` as input `index`, and its successor,
     /// holding `next` and bound to that input, as the next output, wherever
     /// that stands. Refused unless `context` holds `index` inputs already.
     /// The caller appends the controller the account names right after it,
-    /// as input `index + 1`; [`Account::check_paired`] checks the finished
+    /// as input `index + 1`; [`AccountCoin::check_paired`] checks the finished
     /// transaction.
-    fn enter<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>>;
+    fn enter<'a>(&self, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>>;
 
     /// Append the account to `context` as input `index`, closing: it names
     /// zero next and has no successor. Refused unless `context` holds
     /// `index` inputs already. The caller appends the controller the account
     /// names right after it, as input `index + 1`.
-    fn enter_closing<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>>;
+    fn enter_closing<'a>(&self, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>>;
 
     /// The account's successor for an account spent at input `index`, bound
     /// to that input, as a controller that signs outputs commits to it. It
     /// may stand at any output.
-    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<TransactionOutput>;
+    fn created(&self, next: &Account, index: usize) -> TransactionOutput;
 
     /// Start a spend of this account that `signer` signs and leaves
     /// holding `next`: the builder [`Spend`]. With nothing more it pays
@@ -65,40 +66,38 @@ pub trait AccountExt {
     fn spend<S: SigScheme>(&self, signer: S, next: S::State) -> Spend<S>;
 }
 
-impl AccountExt for Account {
+impl AccountExt for AccountCoin {
     fn genesis(
         kit: &Kit<'_>,
         funding: &Coin,
         unlock: InputSigScript<'_>,
-        initial: &AccountState,
+        initial: &Account,
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
-        initial.check()?;
-        kit.launch_script(funding, unlock, Account::script(kit.framework(), initial)?, reserve, change)
+        kit.launch_script(funding, unlock, initial.script(), reserve, change)
     }
 
-    fn begin<'a>(&self, kit: &Kit<'_>, next: &AccountState) -> Result<TxContext<'a>> {
-        append(self, kit, TxContext::new(), next, ACCOUNT_INPUT)
+    fn begin<'a>(&self, next: &Account) -> Result<TxContext<'a>> {
+        append(self, TxContext::new(), next, ACCOUNT_INPUT)
     }
 
-    fn enter<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
+    fn enter<'a>(&self, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
         check_entering(&context, index)?;
-        append(self, kit, context, next, index)
+        append(self, context, next, index)
     }
 
-    fn enter_closing<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>> {
+    fn enter_closing<'a>(&self, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>> {
         check_entering(&context, index)?;
-        let unlock = Account::unlock_closing(kit.framework(), &self.state)?;
-        Ok(context.input(self.coin.outpoint, self.coin.utxo.clone(), unlock, 0))
+        Ok(context.input(self.coin.outpoint, self.coin.utxo.clone(), self.account.close(), 0))
     }
 
-    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<TransactionOutput> {
-        Ok(TransactionOutput {
+    fn created(&self, next: &Account, index: usize) -> TransactionOutput {
+        TransactionOutput {
             value: self.coin.utxo.amount,
-            script_public_key: Account::script(kit.framework(), next)?,
+            script_public_key: next.script(),
             covenant: Some(CovenantBinding::new(index as u16, self.id)),
-        })
+        }
     }
 
     fn spend<S: SigScheme>(&self, signer: S, next: S::State) -> Spend<S> {
@@ -116,10 +115,10 @@ fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
 
 /// The account as input `index` of `context`, and its successor holding
 /// `next`, bound to that input, as the next output.
-fn append<'a>(account: &Account, kit: &Kit<'_>, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
-    let unlock = Account::unlock(kit.framework(), &account.state, next.controller)?;
+fn append<'a>(account: &AccountCoin, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
+    let unlock = account.account.update(next.controller())?;
     Ok(context.input(account.coin.outpoint, account.coin.utxo.clone(), unlock, 0).output(
-        Account::script(kit.framework(), next)?,
+        next.script(),
         Some(CovenantBinding::new(index as u16, account.id)),
         account.coin.utxo.amount,
     ))

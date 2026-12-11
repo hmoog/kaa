@@ -15,7 +15,7 @@ Several accounts act in one transaction, each right before its own
 controller. The spend builder lays out several accounts only when one
 signature covers them all (`Spend::beside`). Accounts whose controllers
 each sign are built by hand: the library checks such a layout
-(`Account::check_paired`) but does not make one. Who lays out such a
+(`AccountCoin::check_paired`) but does not make one. Who lays out such a
 transaction, who pays its fee, and in which order the controllers sign
 are not settled.
 

@@ -34,7 +34,7 @@ use kaspa_txscript_errors::TxScriptError;
 
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{
-    Account, Coin, Kit, Ots, OtsState, Spend,
+    AccountCoin, Coin, Kit, Ots, OtsState, Spend,
     kcc20::{self, TokenCoin, TokenState, Transfer},
     wallet::Wallet,
 };
@@ -70,7 +70,7 @@ fn left_over(tokens: &Transfer) -> u64 {
 /// be paid in.
 struct Scene {
     chain: Chain,
-    account: Account,
+    account: AccountCoin,
     /// The controller the account names.
     signer: Ots,
     coin: Coin,
@@ -170,11 +170,11 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that knows the address and nothing else pays to it. The
     // script hash in it is the token output's owner, under the KCC-2
     // scheme `p2sh/v1`. The account holds and moves such tokens as well.
-    let address = kit.framework().receive_address(account, Prefix::Testnet).unwrap();
+    let address = kit.address(account).unwrap().p2sh(Prefix::Testnet);
     let at_address = scene.address(&kit, 300);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!((at_address.owner_scheme, &at_address.owner[..]), (kcc20::OWNER_P2SH, address.payload.as_slice()));
-    assert_eq!(&kit.framework().address_script(account).unwrap().script()[2..34], &at_address.owner);
+    assert_eq!(&kit.address(account).unwrap().script().script()[2..34], &at_address.owner);
 
     // An ordinary KCC-20 transfer by a key holder, to both. Neither the
     // account nor its controller is in the transaction, and no key of the
@@ -244,7 +244,7 @@ fn one_signature_moves_kas_and_tokens() {
     // What the account kept moves again under its next key. The account
     // came back as it was, and its controller one key on.
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
-    assert_eq!((next_account.id, next_account.state), (account, scene.account.state));
+    assert_eq!((next_account.id, next_account.account), (account, scene.account.account));
     assert_eq!((next_signer.id, next_signer.state.guard), (scene.signer.id, scene.chain.after(0)));
     let coin = Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let outputs = vec![change(&kit, account, 5 * KAS - 2 * TOKEN_FEE)];
@@ -635,7 +635,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let rekey = spend(&scene.account, &scene.signer, fresh.head(), vec![scene.coin.clone()], vec![back]);
     let tx = rekey.prove(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
     let (same_account, signer) = rekey.successors(&tx).unwrap();
-    assert_eq!((same_account.id, same_account.state), (account, scene.account.state));
+    assert_eq!((same_account.id, same_account.account), (account, scene.account.account));
     assert_eq!(signer.state.guard, fresh.head());
     let coin = Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
 
@@ -684,7 +684,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let tx = handed.prove(&kit, &signature(&kit, &handed, fresh.key(0))).unwrap();
     assert_accepted(&tx, &handed.entries());
     let (moved, left_behind) = handed.successors(&tx).unwrap();
-    assert_eq!((moved.id, moved.state.controller), (account, other.id.as_bytes()));
+    assert_eq!((moved.id, moved.account.controller()), (account, other.id));
 
     // The tokens it kept name the account ID, and the ID is what it was.
     // Who signs for them has changed. The chain that signed the move has
@@ -756,7 +756,7 @@ fn the_token_keeps_its_own_rules() {
     // a wallet believes the token moves four outputs at once.
     let mut lenient = rebuild_token(tempfile::tempdir().unwrap().path());
     lenient.max_outputs = 4;
-    let lenient_kit = scripts().kit_holding(framework(), &[], &[&lenient]).unwrap();
+    let lenient_kit = scripts().kit_holding(&[], &[&lenient]).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let mut wallet = Wallet::create(&directory.path().join("account.wallet"), 3).unwrap();
     let (account, signer) = open_account(&lenient_kit, 0x81, wallet.head());

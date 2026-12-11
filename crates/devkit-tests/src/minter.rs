@@ -8,9 +8,8 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, Transaction, UtxoEntry},
 };
 
-use kaa_account::Coin;
 use kaa_devkit_argent::{
-    Kit,
+    Coin, Kit,
     engine::commit_storage_mass,
     kcc20::{TokenCoin, TokenState},
 };

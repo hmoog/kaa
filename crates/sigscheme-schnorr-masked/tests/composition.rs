@@ -28,7 +28,7 @@ use kaspa_consensus_core::tx::TransactionOutput;
 use kaa_devkit_argent::spend::signing_hash;
 use kaa_devkit_tests::Measurement;
 use kaa_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Policy, SchnorrMasked, SchnorrMaskedState, Spend};
+use kaa_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, Kit, Policy, SchnorrMasked, SchnorrMaskedState, Spend};
 
 use common::*;
 
@@ -45,10 +45,7 @@ struct Kits {
 }
 
 fn kits() -> Kits {
-    Kits {
-        masked: scripts().kit(framework(), &recovery_scripts().apps()).unwrap(),
-        rec: recovery_scripts().kit(framework(), &scripts().apps()).unwrap(),
-    }
+    Kits { masked: scripts().kit(&recovery_scripts().apps()).unwrap(), rec: recovery_scripts().kit(&scripts().apps()).unwrap() }
 }
 
 /// A recovery policy that names `spend` and `recovery`, opened and
@@ -56,7 +53,7 @@ fn kits() -> Kits {
 struct Scene {
     kits: Kits,
     controller: Recoverable,
-    account: Account,
+    account: AccountCoin,
     coin: Coin,
     spender: SchnorrMasked,
     recoverer: SchnorrMasked,
@@ -80,7 +77,7 @@ fn scene() -> Scene {
 /// A spend of `coin` with `policy` between the account and `signer`, which
 /// installs the commitment of `next`.
 fn through(
-    account: &Account,
+    account: &AccountCoin,
     policy: Policy,
     signer: &SchnorrMasked,
     next: Key,
@@ -106,7 +103,7 @@ fn through(
 
 /// A payment of 6 KAS from `coin` with the rest less the fee back at the
 /// account's address.
-fn payment_outputs(kit: &Kit<'_>, account: &Account, coin: &Coin) -> Vec<TransactionOutput> {
+fn payment_outputs(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> Vec<TransactionOutput> {
     vec![pay(6 * KAS), change(kit, account.id, coin.utxo.amount - 6 * KAS - FEE)]
 }
 
@@ -142,7 +139,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     );
 
     let (account, spender) = plan.successors(&tx).unwrap();
-    assert_eq!(account.state, scene.account.state);
+    assert_eq!(account.account, scene.account.account);
     assert_eq!(spender.state, Key(0x32).state());
     let controller = scene.controller.successor(&scene.controller.state, &tx, 1).unwrap();
     assert_eq!(controller.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
@@ -170,7 +167,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // policy refuses.
     let (mut by_hand, entries) = Layout {
         inputs: vec![
-            Extra::account(kit, &scene.account, scene.spender.id.as_bytes()),
+            Extra::account(&scene.account, scene.spender.id),
             Extra { coin: moving.path[0].coin.clone(), unlock: moving.path[0].unlock.clone() },
             Extra::unsigned(scene.spender.coin.clone()),
             Extra::address(kit, scene.account.id, scene.coin.clone()),
@@ -235,7 +232,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     assert_eq!(refusal, "the policy at input 1 asks for a controller this spend does not hold");
     let (mut by_hand, entries) = Layout {
         inputs: vec![
-            Extra::account(kit, &account, account.state.controller),
+            Extra::account(&account, account.account.controller()),
             Extra { coin: old.path[0].coin.clone(), unlock: old.path[0].unlock.clone() },
             Extra::unsigned(scene.spender.coin.clone()),
             Extra::address(kit, account.id, old.coins[0].clone()),
