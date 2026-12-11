@@ -87,9 +87,10 @@ impl Account {
     /// The length of the script.
     pub const LEN: usize = Account::SLOT.end + Account::CODE_LEN;
 
-    /// The standard account naming `controller`. Refused for zero.
+    /// The standard account naming `controller`: the default script,
+    /// updated to name it. Refused for zero.
     pub fn new(controller: Hash) -> Result<Self, Error> {
-        Self::default().with_controller(controller)
+        Ok(Self::default().update(controller)?.successor)
     }
 
     /// The controller it names: the covenant ID in its slot.
@@ -113,7 +114,11 @@ impl Account {
     /// can never be spent again, and only a caller that knows the ID can
     /// refuse that.
     pub fn update(&self, controller: Hash) -> Result<AccountUpdate, Error> {
-        let successor = self.with_controller(controller)?;
+        if controller == Hash::default() {
+            return Err(Error::ZeroController);
+        }
+        let mut successor = *self;
+        successor.redeem[Self::SLOT].copy_from_slice(&controller.as_bytes());
         Ok(AccountUpdate { successor, unlock: self.unlock(Some(controller)) })
     }
 
@@ -128,16 +133,6 @@ impl Account {
     /// [`Account::CODE`].
     pub fn is_standard(&self) -> bool {
         self.redeem[Self::SLOT.end..] == Account::CODE
-    }
-
-    /// The account naming `controller` instead, its code unchanged.
-    /// Refused for zero.
-    fn with_controller(mut self, controller: Hash) -> Result<Self, Error> {
-        if controller == Hash::default() {
-            return Err(Error::ZeroController);
-        }
-        self.redeem[Self::SLOT].copy_from_slice(&controller.as_bytes());
-        Ok(self)
     }
 
     /// The signature script that spends the account naming `next` as its
