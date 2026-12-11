@@ -152,7 +152,7 @@ pub struct Extra {
 impl Extra {
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
         let mut updated = account.account;
-        Self { unlock: updated.update(next_controller), coin: account.coin.clone() }
+        Self { unlock: updated.update_controller(next_controller), coin: account.coin.clone() }
     }
 
     pub fn controller(controller: &Controller) -> Self {

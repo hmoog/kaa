@@ -118,7 +118,7 @@ impl AccountCoin {
     }
 
     /// The account it holds next when it names `controller` from then on
-    /// ([`Account::update`]), its code unchanged: what its successor holds.
+    /// ([`Account::update_controller`]), its code unchanged: what its successor holds.
     ///
     /// The script takes any covenant ID, and this refuses two: the
     /// account's own ID, as an account that names itself can never be spent
@@ -129,7 +129,7 @@ impl AccountCoin {
             return Err("an account does not name itself".into());
         }
         let mut next = self.account;
-        next.update(controller);
+        next.update_controller(controller);
         check_names_a_controller(&next)?;
         Ok(next)
     }

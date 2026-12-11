@@ -423,14 +423,14 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // its address go wherever the transaction sends them, and no output
     // carries its ID afterwards. Zero reads as false in either form the
     // witness can push it: empty, as `close` pushes it, or as 32 zero
-    // bytes, as `update` pushes it when it names zero. A coin paid to the
+    // bytes, as `update_controller` pushes it when it names zero. A coin paid to the
     // address afterwards is released by nothing: no input carries the ID.
     let kit = kit();
     for close in [true, false] {
         let (account, controller) = open_account(&kit, 0x91);
         let coin = deposit(&kit, account.id, 0x92, 5 * KAS);
         let mut spent = account.account;
-        let unlock = if close { spent.close() } else { spent.update(Hash::default()) };
+        let unlock = if close { spent.close() } else { spent.update_controller(Hash::default()) };
         let (tx, entries) = raw(
             &[Extra { unlock, coin: account.coin.clone() }, Extra::controller(&controller), Extra::address(&kit, account.id, coin)],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],

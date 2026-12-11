@@ -458,9 +458,8 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     assert!(careless.status(None).unwrap().bound);
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
-    let mut updated = account.account;
     let mut inputs = vec![
-        Extra { coin: account.coin.clone(), unlock: updated.update(account.account.controller) },
+        Extra { coin: account.coin.clone(), unlock: account.account.recreate() },
         Extra { coin: astray.coin.clone(), unlock: astray.policy().unlock },
         Extra {
             coin: signer.coin.clone(),

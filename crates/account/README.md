@@ -181,7 +181,7 @@ talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. `update(controller)` makes the account name that controller, its code unchanged, and gives the signature script that spends the account as it was and leaves it as it is now: its successor. `close` takes the account and gives the signature script that closes it. Both take any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
+| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. Each of three methods gives the signature script that spends the account. `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` takes the account, which does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
 | `Address` | The address: `account_id` and `code`. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
 | `AccountCode`, `AddressCode` | The code: the rules laid out as the script runs them, the account's with its one branch on the next controller, and the code that belongs to no rule. `STANDARD` is the code of every standard script, `is_standard` tells it apart, and `block(rule)` is where a rule stands. |
 | `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, and its code (`code`). |
@@ -190,8 +190,9 @@ talk to a node.
 let account = Account::new(controller_id);  // the script of the opening output
 // Consensus derives account_id from the opening.
 let address = Address::new(account_id).p2sh(Prefix::Mainnet);
+let signature_script = account.recreate();  // a payment: the account comes back as it is
 let mut successor = account;
-let signature_script = successor.update(next_controller);  // spends account, leaves successor
+let signature_script = successor.update_controller(next_controller);  // it comes back naming that controller
 ```
 
 [kaa-devkit-argent](../devkit-argent/README.md) builds the transactions:
@@ -250,7 +251,7 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/account.rs`](src/account.rs) | `Account`: the controller and the code, the script they make, and its update and close. |
+| [`src/account.rs`](src/account.rs) | `Account`: the controller and the code, the script they make, and the signature scripts that recreate it, change its controller and close it. |
 | [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the layout of the account's rules, an `if` on the next controller with the rules of each branch, written out at compile time, and a map of the code with each part's effect on the stack. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in parts: opcodes, pushes and numbers. |
 | [`src/part.rs`](src/part.rs) | `Part`: what the account's code is written in, opcodes, pushes, numbers, rules and the branch, and the `const fn` that writes them out at compile time. Its pushes and numbers are checked against Kaspa's `ScriptBuilder`. |

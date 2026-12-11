@@ -134,7 +134,7 @@ fn the_successors_cannot_be_changed() {
     let moved = scene.kit.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         let mut updated = scene.account.account;
-        tx.inputs[AT_ACCOUNT].signature_script = updated.update(moved.controller);
+        tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(moved.controller);
         tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     });
     assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);
@@ -218,8 +218,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let coin = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
     let plan = plan(&second, &scene.signer, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    let mut updated = second.account;
-    tx.inputs[AT_ACCOUNT].signature_script = updated.update(second.account.controller);
+    tx.inputs[AT_ACCOUNT].signature_script = second.account.recreate();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script = scene.kit.address(second.id).unwrap().signature_script();
     tx.finalize();
@@ -245,8 +244,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let coin = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
     let plan = plan(&account, &twin, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)]);
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    let mut updated = account.account;
-    tx.inputs[AT_ACCOUNT].signature_script = updated.update(account.account.controller);
+    tx.inputs[AT_ACCOUNT].signature_script = account.account.recreate();
     tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script = scene.kit.address(account.id).unwrap().signature_script();
     tx.finalize();

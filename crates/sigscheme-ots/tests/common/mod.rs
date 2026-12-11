@@ -290,7 +290,7 @@ impl Raw {
     pub fn build_with(&self, kit: &Kit<'_>, signature: &Signature, m: Word, helper: &[u8]) -> Transaction {
         let mut updated = self.account.account;
         let mut inputs = vec![
-            Extra { coin: self.account.coin.clone(), unlock: updated.update(self.next_controller) },
+            Extra { coin: self.account.coin.clone(), unlock: updated.update_controller(self.next_controller) },
             Extra {
                 coin: self.signer.coin.clone(),
                 unlock: Ots::unlock_with_helper(kit, &self.signer.state, AT_ACCOUNT, self.previous, signature, m, helper).unwrap(),

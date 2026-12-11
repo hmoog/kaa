@@ -163,7 +163,7 @@ impl Kit<'_> {
     pub fn unlock(&self, actor: &str, state: BTreeMap<String, ArtifactValue>, entry: &str, args: &[ArtifactValue]) -> Result<Vec<u8>> {
         let (app, contract) = actor.split_once("::").unwrap_or(("", actor));
         let artifact = match app {
-            "" => return Err(format!("{actor} names no app: the account's witness is Account::update").into()),
+            "" => return Err(format!("{actor} names no app: the account's witness comes from its Account").into()),
             app => self
                 .apps
                 .iter()

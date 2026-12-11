@@ -157,16 +157,19 @@ fn the_scripts_take_zero_and_the_kit_refuses_it() {
 }
 
 #[test]
-fn an_update_spends_the_account_as_it_was() {
-    // The signature script pushes the next controller, then the account's
-    // script as it was: the script of the output it spends. Afterwards the
-    // account names the next controller.
+fn each_signature_script_spends_the_account_as_it_was() {
+    // Each signature script pushes what the account names next, then the
+    // account's script as it was: the script of the output it spends.
     let first = Hash::from_bytes([0x64; 32]);
     let next = Hash::from_bytes([0x65; 32]);
-    let mut account = Account::new(first);
-    let signature_script = account.update(next);
-    assert_eq!(account, Account::new(next));
     let spent = account_listing(&first.as_bytes());
+    let mut account = Account::new(first);
+    // Recreated, the account names the same controller and stays as it is.
+    assert_eq!(account.recreate(), [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 88], &spent].concat());
+    assert_eq!(account, Account::new(first));
+    // Updated, it names the next controller, and afterwards holds it.
+    let signature_script = account.update_controller(next);
+    assert_eq!(account, Account::new(next));
     assert_eq!(signature_script, [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 88], &spent].concat());
     assert_eq!(signature_script.len(), 123);
     // The close pushes an empty item, which reads as zero, then the script.
@@ -186,7 +189,7 @@ fn the_default_is_the_standard_script_with_zero_in_the_slot() {
     assert_eq!(Address::default().account_id, Hash::default());
     let controller = Hash::from_bytes([0x60; 32]);
     let mut account = Account::default();
-    account.update(controller);
+    account.update_controller(controller);
     assert_eq!(account, Account::new(controller));
 }
 
@@ -207,7 +210,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
     let mut successor = edited;
-    successor.update(next);
+    successor.update_controller(next);
     assert_eq!(successor.code, edited.code);
     let kit = kit().replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
     assert_eq!(kit.account(next).unwrap(), successor);

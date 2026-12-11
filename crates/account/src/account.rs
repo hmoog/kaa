@@ -52,9 +52,20 @@ impl Account {
         pay_to_script_hash_script(&self.redeem_script())
     }
 
+    /// The signature script that spends the account and recreates it as it
+    /// is: its successor names the same controller. The account of every
+    /// payment that keeps its controller.
+    ///
+    /// The signature script holds no signature and no secret: the account
+    /// only looks for the output it names, right after it among the inputs.
+    /// So do those of [`Account::update_controller`] and [`Account::close`].
+    pub fn recreate(&self) -> Vec<u8> {
+        self.signature_script(Some(self.controller))
+    }
+
     /// Names `controller` from now on, its code unchanged, and gives the
-    /// signature script that spends the account as it was and leaves it as
-    /// it is now: its successor.
+    /// signature script that spends the account as it was and recreates it
+    /// as it is now: its successor.
     ///
     /// The chain changes only when the transaction confirms, and it may
     /// not. So a wallet updates a copy (`Account` is `Copy`) and keeps the
@@ -65,10 +76,7 @@ impl Account {
     /// empty push of [`Account::close`], which is 32 bytes shorter. The
     /// account's own ID freezes it for good. `AccountCoin::next_account` of
     /// kaa-devkit-argent refuses both.
-    ///
-    /// The signature script holds no signature and no secret: the account
-    /// only looks for the output it names, right after it among the inputs.
-    pub fn update(&mut self, controller: Hash) -> Vec<u8> {
+    pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
         self.controller = controller;
         signature_script
