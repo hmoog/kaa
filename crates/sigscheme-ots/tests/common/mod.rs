@@ -107,7 +107,7 @@ pub fn pay(value: u64) -> TransactionOutput {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.address(account_id).unwrap().script())
+    TransactionOutput::new(value, kit.address(account_id).unwrap().script_public_key())
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as
@@ -204,7 +204,7 @@ impl Raw {
         let mut outputs = vec![
             TransactionOutput::with_covenant(
                 plan.account.coin.utxo.amount,
-                plan.next_account().unwrap().script(),
+                plan.next_account().unwrap().script_public_key(),
                 Some(CovenantBinding::new(AT_ACCOUNT as u16, account)),
             ),
             TransactionOutput::with_covenant(

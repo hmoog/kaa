@@ -239,7 +239,7 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     for script in [
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[0x4c])),
-        Address::default().script(),
+        Address::default().script_public_key(),
     ] {
         let plan = paying(TransactionOutput::new(KAS, script));
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), burnt);

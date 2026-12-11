@@ -187,7 +187,7 @@ impl Scene {
     /// the rest, less the fee, back at the account's address. The key
     /// stays.
     pub fn payment(&self) -> Spend {
-        let change = TransactionOutput::new(DEPOSIT - 6 * KAS - FEE, self.kit.address(self.account.id).unwrap().script());
+        let change = TransactionOutput::new(DEPOSIT - 6 * KAS - FEE, self.kit.address(self.account.id).unwrap().script_public_key());
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
 
@@ -218,7 +218,7 @@ pub fn controller_output(kit: &Kit<'_>, controller: &Schnorr, next_key: Word, in
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    back(&account.coin, state.script(), account.id, AT_ACCOUNT)
+    back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
 /// A transaction of `coins`, with no witness yet, and `outputs`.

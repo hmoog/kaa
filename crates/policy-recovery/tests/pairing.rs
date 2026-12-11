@@ -207,13 +207,13 @@ fn sweep(
 /// naming `elsewhere`.
 fn account_at(kit: &Kit<'_>, account: &AccountCoin, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
     let state = if moved { kit.account(elsewhere).unwrap() } else { account.account };
-    (Extra::account(account, state.controller), back(&account.coin, state.script(), account.id, at))
+    (Extra::account(account, state.controller), back(&account.coin, state.script_public_key(), account.id, at))
 }
 
 /// The coin at the account's address, and its value less the fee back at
 /// the account's address.
 fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script());
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script_public_key());
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -440,7 +440,7 @@ fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
         id: account.id,
         coin: account.coin.clone(),
         unlock: account.account.update(next.controller).unwrap().unlock,
-        script: next.script(),
+        script: next.script_public_key(),
         holds_input_before: false,
         asks_for: None,
         names: vec![],
@@ -476,7 +476,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
         Layout::paired(vec![
             account_at(kit, &first, first.id, 0, false),
             agreeing(&first_controller, 1),
-            (Extra::account(&second, second_state.controller), back(&second.coin, second_state.script(), second.id, 2)),
+            (Extra::account(&second, second_state.controller), back(&second.coin, second_state.script_public_key(), second.id, 2)),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),
             (Extra::address(kit, first.id, first_coin.clone()), pay(10 * KAS - FEE)),

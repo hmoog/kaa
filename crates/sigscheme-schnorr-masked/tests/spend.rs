@@ -143,7 +143,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     assert_eq!(signer.coin.utxo.amount, scene.signer.coin.utxo.amount);
     signer.check_named_by(&scene.kit, &account).unwrap();
     assert_eq!(tx.outputs[FIRST_FREE].value, 6 * KAS);
-    assert_eq!(tx.outputs[FIRST_FREE + 1].script_public_key, scene.kit.address(scene.account.id).unwrap().script());
+    assert_eq!(tx.outputs[FIRST_FREE + 1].script_public_key, scene.kit.address(scene.account.id).unwrap().script_public_key());
 }
 
 #[test]

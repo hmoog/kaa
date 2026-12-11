@@ -40,7 +40,7 @@ impl AccountCoin {
     /// controller.
     pub fn verify_genesis(tx: &Transaction, account: &Account) -> Result<Self> {
         check_names_a_controller(account)?;
-        let (id, coin) = verify_singleton_genesis(tx, &account.script(), "account")?;
+        let (id, coin) = verify_singleton_genesis(tx, &account.script_public_key(), "account")?;
         Ok(AccountCoin { id, coin, account: *account })
     }
 
@@ -50,7 +50,7 @@ impl AccountCoin {
         if utxo.covenant_id != Some(self.id) || self.id == Hash::default() {
             return Err("account UTXO does not carry the account ID".into());
         }
-        if utxo.script_public_key != self.account.script() {
+        if utxo.script_public_key != self.account.script_public_key() {
             return Err("account UTXO does not hold the stated controller".into());
         }
         check_names_a_controller(&self.account)

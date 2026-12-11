@@ -12,7 +12,7 @@ use crate::{AddressCode, Error};
 ///
 /// The address script ([`Address::redeem_script`]) is a push of the account
 /// ID, then the code. A coin at the address is an ordinary unbound output
-/// with [`Address::script`], and is spent only beside the account. So an
+/// with [`Address::script_public_key`], and is spent only beside the account. So an
 /// address is a function of an account ID and nothing else.
 ///
 /// [`Address::new`] gives the standard address of an account ID, and
@@ -39,13 +39,14 @@ impl Address {
     }
 
     /// The address script: `OpData32`, the account ID, and the code. The
-    /// hash of [`Address::script`] covers these bytes.
+    /// hash in [`Address::script_public_key`] covers these bytes.
     pub fn redeem_script(&self) -> Vec<u8> {
         [&[OpData32][..], &self.account_id.as_bytes(), &self.code.0].concat()
     }
 
-    /// The P2SH script a payment to the account pays to.
-    pub fn script(&self) -> ScriptPublicKey {
+    /// What a payment to the account pays to: the P2SH script public key,
+    /// the hash of [`Address::redeem_script`].
+    pub fn script_public_key(&self) -> ScriptPublicKey {
         pay_to_script_hash_script(&self.redeem_script())
     }
 
@@ -60,6 +61,6 @@ impl Address {
     /// on the account ID alone, and it is a hash: the ID cannot be read
     /// back from it.
     pub fn p2sh(&self, prefix: Prefix) -> kaspa_addresses::Address {
-        extract_script_pub_key_address(&self.script(), prefix).expect("a P2SH script has an address")
+        extract_script_pub_key_address(&self.script_public_key(), prefix).expect("a P2SH script has an address")
     }
 }

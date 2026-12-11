@@ -146,7 +146,7 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Result<(Transaction, UtxoEntry)> {
     let coin = funding(tag, index, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address(account)?.script(),
+        kit.address(account)?.script_public_key(),
         None,
         value,
     );
@@ -167,7 +167,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
     let share = paid / payees as u64;
     let kept = DEPOSIT * count as u64 - share * payees as u64;
     let mut outputs = vec![TransactionOutput::new(share, ordinary_script()); payees];
-    outputs.push(TransactionOutput::new(kept - FEE, kit.address(opened.account.id)?.script()));
+    outputs.push(TransactionOutput::new(kept - FEE, kit.address(opened.account.id)?.script_public_key()));
     Ok(Spend {
         account: opened.account.clone(),
         path: vec![],
@@ -352,7 +352,7 @@ fn token_spend(
         // The coin pays for a token output more than came in and takes back
         // the sompi of one less.
         let value = DEPOSIT + sompi * inputs.len() as u64 - sompi * outputs.len() as u64 - FEE;
-        (vec![coin], vec![TransactionOutput::new(value, kit.address(account)?.script())])
+        (vec![coin], vec![TransactionOutput::new(value, kit.address(account)?.script_public_key())])
     } else {
         outputs[0].value -= FEE;
         (vec![], vec![])

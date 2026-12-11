@@ -459,7 +459,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
         // controller's, 3 the fixture's, 4 the change.
         let parts = [
             TransactionOutput::new(account.coin.utxo.amount, account.coin.utxo.script_public_key.clone()),
-            back(&account.coin, state.script(), account.id, AT_ACCOUNT),
+            back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT),
             scene.controller_out(),
             scene.spender.output(AT_NAMED),
             pay(3 * KAS - RESERVE - FEE),

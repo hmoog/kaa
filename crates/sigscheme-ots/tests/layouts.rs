@@ -110,7 +110,7 @@ fn kept(account: &AccountCoin, at: usize) -> (Extra, TransactionOutput) {
     let unlock = account.account.update(account.account.controller).unwrap().unlock;
     let output = TransactionOutput::with_covenant(
         account.coin.utxo.amount,
-        account.account.script(),
+        account.account.script_public_key(),
         Some(CovenantBinding::new(at as u16, account.id)),
     );
     (Extra { coin: account.coin.clone(), unlock }, output)

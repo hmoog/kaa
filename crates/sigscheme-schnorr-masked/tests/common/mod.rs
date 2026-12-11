@@ -149,7 +149,7 @@ pub fn pay(value: u64) -> TransactionOutput {
 
 /// `value` back at the account's receive address.
 pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.address(account_id).unwrap().script())
+    TransactionOutput::new(value, kit.address(account_id).unwrap().script_public_key())
 }
 
 // ---------------------------------------------------------------------------
@@ -271,7 +271,7 @@ pub fn controller_output(kit: &Kit<'_>, controller: &SchnorrMasked, state: &Schn
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    back(&account.coin, state.script(), account.id, AT_ACCOUNT)
+    back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
 /// Build a transaction from inputs and their witnesses, with no help from

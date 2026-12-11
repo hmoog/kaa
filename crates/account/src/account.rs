@@ -37,13 +37,14 @@ impl Account {
     }
 
     /// The account's script: `OpData32`, the controller, and the code. The
-    /// hash of [`Account::script`] covers these bytes.
+    /// hash in [`Account::script_public_key`] covers these bytes.
     pub fn redeem_script(&self) -> Vec<u8> {
         [&[OpData32][..], &self.controller.as_bytes(), &self.code.0].concat()
     }
 
-    /// The P2SH script of the account's output.
-    pub fn script(&self) -> ScriptPublicKey {
+    /// What the account's output holds: the P2SH script public key, the
+    /// hash of [`Account::redeem_script`].
+    pub fn script_public_key(&self) -> ScriptPublicKey {
         pay_to_script_hash_script(&self.redeem_script())
     }
 

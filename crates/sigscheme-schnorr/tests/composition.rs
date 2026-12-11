@@ -131,7 +131,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let next = RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.rescuer.id) };
     let policy = scene.controller.recovery_policy(&kits.rec, &next).unwrap();
     assert!(policy.changed());
-    let back = TransactionOutput::new(DEPOSIT - FEE, kits.schnorr.address(scene.account.id).unwrap().script());
+    let back = TransactionOutput::new(DEPOSIT - FEE, kits.schnorr.address(scene.account.id).unwrap().script_public_key());
     let repair = Spend {
         account: scene.account.clone(),
         path: vec![policy],
@@ -194,7 +194,7 @@ fn a_repair_through_a_lower_level_passes() {
     let fresh = open_controller(&kits.schnorr, 0x7c, public(0x7c));
     let next = RecoverableState { spend: fresh.id, ..names };
     let path = vec![first.recovery_policy(&kits.rec, &next).unwrap(), scene.controller.spend_policy(&kits.rec).unwrap()];
-    let back = TransactionOutput::new(DEPOSIT - FEE, kits.schnorr.address(account.id).unwrap().script());
+    let back = TransactionOutput::new(DEPOSIT - FEE, kits.schnorr.address(account.id).unwrap().script_public_key());
     let repair =
         account.spend(scene.spender.clone(), scene.spender.state).path(path).repair(true).coins(vec![coin]).outputs(vec![back]);
     assert_eq!((repair.account_index(), repair.policy_indexes(), repair.signer_index()), (1, vec![2, 0], 3));

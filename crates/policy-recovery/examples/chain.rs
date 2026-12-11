@@ -131,7 +131,8 @@ impl Keys {
     /// one `coin` comes back at the account's address, less `paid` and the
     /// fee.
     fn plan(&self, kits: &Kits<'_>, account: &AccountCoin, path: Vec<Policy>, coin: &Coin, paid: u64) -> Result<Spend> {
-        let mut outputs = vec![TransactionOutput::new(coin.utxo.amount - paid - FEE, kits.ots.address(account.id)?.script())];
+        let mut outputs =
+            vec![TransactionOutput::new(coin.utxo.amount - paid - FEE, kits.ots.address(account.id)?.script_public_key())];
         if paid > 0 {
             outputs.insert(0, TransactionOutput::new(paid, ordinary_script()));
         }
@@ -178,7 +179,7 @@ fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Recovery) -
 fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kits.rec.address(account)?.script(),
+        kits.rec.address(account)?.script_public_key(),
         None,
         value,
     );

@@ -109,7 +109,7 @@ fn the_account_script_is_this_listing() {
     // The code after the controller is the 57 bytes the script reads back.
     assert_eq!(AccountCode::LEN, 57);
     assert_eq!(account.redeem_script()[33..], AccountCode::STANDARD.0);
-    assert_eq!(account.script(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
+    assert_eq!(account.script_public_key(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
     assert_eq!(account.controller, controller);
     assert!(account.code.is_standard());
 }
@@ -133,14 +133,17 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     let kit = kit();
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
-    assert_eq!(Address::new(id).unwrap().script(), pay_to_script_hash_script(&redeem));
+    assert_eq!(Address::new(id).unwrap().script_public_key(), pay_to_script_hash_script(&redeem));
     assert_eq!(kit.address(id).unwrap(), Address::new(id).unwrap());
     assert_eq!(kit.address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
     // And the account's script is the account template with the
     // controller in it.
     let controller = Hash::from_bytes([0x4d; 32]);
     assert_eq!(kit.account(controller).unwrap(), Account::new(controller).unwrap());
-    assert_eq!(Account::new(controller).unwrap().script(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
+    assert_eq!(
+        Account::new(controller).unwrap().script_public_key(),
+        pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
+    );
 }
 
 #[test]

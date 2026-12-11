@@ -245,7 +245,7 @@ impl Signer {
 
 /// The account coming back holding `state`, admitted by input `index`.
 fn account_back(account: &AccountCoin, state: &Account, index: usize) -> TransactionOutput {
-    back(&account.coin, state.script(), account.id, index)
+    back(&account.coin, state.script_public_key(), account.id, index)
 }
 
 /// The account as it is.
@@ -386,7 +386,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     let (tx, entries) = scene.signed(moved, 2, 1);
     assert_accepted(&tx, &entries);
     let account = account_after(&scene.account, theirs.id(), &tx, 1);
-    let named = kits.rec.account(theirs.id()).unwrap().script();
+    let named = kits.rec.account(theirs.id()).unwrap().script_public_key();
     assert_eq!(Coin::continued(&tx, 1, scene.account.id, "account").unwrap().utxo.script_public_key, named);
     assert_eq!(tx.outputs[0].script_public_key, scene.controller.coin.utxo.script_public_key);
 
@@ -540,7 +540,10 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let coin = deposit(&kits.rec, account.id, 0x30, 10 * KAS);
     let kit = &kits.rec;
     let moved = |at: usize| {
-        (Extra::account(&account, theirs.id()), back(&account.coin, kit.account(theirs.id()).unwrap().script(), account.id, at))
+        (
+            Extra::account(&account, theirs.id()),
+            back(&account.coin, kit.account(theirs.id()).unwrap().script_public_key(), account.id, at),
+        )
     };
     let kept = |at: usize| (Extra::spending(kit, &controller), recoverable_output(kit, &controller, &controller.state, at));
     let paid = || (Extra::address(kit, account.id, coin.clone()), pay(10 * KAS - FEE));
@@ -606,7 +609,7 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     // signing, or the second account moved to another controller, and
     // the controller refuses.
     let mut paid_elsewhere = tx.clone();
-    paid_elsewhere.outputs[4].script_public_key = kits.rec.address(second.id).unwrap().script();
+    paid_elsewhere.outputs[4].script_public_key = kits.rec.address(second.id).unwrap().script_public_key();
     paid_elsewhere.finalize();
     assert_refused_by(&paid_elsewhere, &entries, &[2]);
     let mut moved = layout.clone();

@@ -111,7 +111,7 @@ fn staying(account: &AccountCoin) -> (Extra, TransactionOutput) {
 /// `coin` of `account` as an input, and its value back at the account's
 /// address less the fee.
 fn paying_the_fee(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script());
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script_public_key());
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -463,7 +463,10 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     let elsewhere = kit.account(away.id).unwrap();
     let names = scene.first.controller.state;
     let moved = |at: usize| {
-        (Extra::account(&scene.account, elsewhere.controller), back(&scene.account.coin, elsewhere.script(), scene.account.id, at))
+        (
+            Extra::account(&scene.account, elsewhere.controller),
+            back(&scene.account.coin, elsewhere.script_public_key(), scene.account.id, at),
+        )
     };
 
     // The second level's controller right after its spend controller, and

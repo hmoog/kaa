@@ -250,7 +250,7 @@ pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> Tra
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    back(&account.coin, state.script(), account.id, AT_ACCOUNT)
+    back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
 /// The successor of a recovery policy holding `state`, admitted by input

@@ -621,7 +621,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     let honest = Raw::honest(&kit, &stays);
     let mut layout = honest.clone();
     layout.next_controller = target.id;
-    layout.outputs[AT_ACCOUNT].script_public_key = kit.account(target.id).unwrap().script();
+    layout.outputs[AT_ACCOUNT].script_public_key = kit.account(target.id).unwrap().script_public_key();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 

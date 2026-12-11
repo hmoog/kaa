@@ -212,7 +212,11 @@ fn an_account_never_comes_to_name_zero() {
     let (tx, entries) = raw(
         &[zero_pushing(&kit, coin, naming(theirs.id)), Extra::ordinary(ordinary_coin(0x57, KAS))],
         &[
-            TransactionOutput::with_covenant(RESERVE, kit.account(theirs.id).unwrap().script(), Some(CovenantBinding::new(0, id))),
+            TransactionOutput::with_covenant(
+                RESERVE,
+                kit.account(theirs.id).unwrap().script_public_key(),
+                Some(CovenantBinding::new(0, id)),
+            ),
             taken(KAS - FEE),
         ],
     );

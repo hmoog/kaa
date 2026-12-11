@@ -538,7 +538,7 @@ impl<S: SigScheme> Spend<S> {
     /// names none can never be spent beside it.
     fn check_no_other_account(&self, kit: &Kit<'_>) -> Result<()> {
         let controllers: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
-        let scripts = controllers.iter().map(|id| Ok(kit.account(*id)?.script())).collect::<Result<Vec<_>>>()?;
+        let scripts = controllers.iter().map(|id| Ok(kit.account(*id)?.script_public_key())).collect::<Result<Vec<_>>>()?;
         for (policy, index) in self.path.iter().zip(self.policy_indexes()) {
             if scripts.contains(&policy.coin.utxo.script_public_key) {
                 return Err(format!("input {index} is an account, and the spend does not name it").into());
@@ -617,7 +617,7 @@ impl<S: SigScheme> Spend<S> {
     /// account has.
     fn check_outputs(&self) -> Result<()> {
         let lineages: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
-        let nobody = Address::default().script();
+        let nobody = Address::default().script_public_key();
         for output in &self.outputs {
             if output.covenant.is_some_and(|binding| lineages.contains(&binding.covenant_id)) {
                 return Err("an output continues the lineage of an input: the builder makes every successor itself".into());

@@ -29,7 +29,7 @@ fn taken(value: u64) -> TransactionOutput {
 fn the_receive_address_depends_on_the_account_id_alone() {
     let kit = kit();
     let (account, first) = open_account(&kit, 0x11);
-    let script = kit.address(account.id).unwrap().script();
+    let script = kit.address(account.id).unwrap().script_public_key();
     let address = kit.address(account.id).unwrap().p2sh(Prefix::Testnet);
 
     // The address is the P2SH address of the script. Any wallet can pay it.
@@ -44,13 +44,13 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     // Two accounts have two addresses, even when both name one controller.
     let sibling = open_account_naming(&kit, 0x12, first.id);
     assert_eq!(sibling.account, account.account);
-    assert_ne!(kit.address(sibling.id).unwrap().script(), script);
+    assert_ne!(kit.address(sibling.id).unwrap().script_public_key(), script);
     assert_ne!(kit.address(sibling.id).unwrap().p2sh(Prefix::Testnet), address);
 
     // No controller is in the script. A kit that knows no controller
     // derives the same.
     let bare = Kit::new(&[]).unwrap();
-    assert_eq!(bare.address(account.id).unwrap().script(), script);
+    assert_eq!(bare.address(account.id).unwrap().script_public_key(), script);
 
     // The account is pointed at another controller. Its script changes and
     // its ID does not, so its address does not.
@@ -79,7 +79,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     // paid there is not released by an ordinary coin, whose covenant ID
     // reads as zero, and not by an account.
     let redeem = Address::default().redeem_script();
-    let nowhere = Address::default().script();
+    let nowhere = Address::default().script_public_key();
     let nobody = Coin { outpoint: ordinary_coin(0x16, 0).outpoint, utxo: UtxoEntry::new(5 * KAS, nowhere, 0, false, None) };
     let stuck = Extra { unlock: pay_to_script_hash_signature_script(redeem, vec![]).unwrap(), coin: nobody };
     let (tx, entries) = raw(&[Extra::ordinary(ordinary_coin(0x17, KAS)), stuck.clone()], &[taken(6 * KAS - FEE)]);
@@ -280,7 +280,13 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     // fund one: here the address script is the first output of a lineage of
     // its own.
     let funded = kit
-        .launch_script(&funding(0x66, 1, 5 * KAS + FEE), ordinary_unlock(), kit.address(account.id).unwrap().script(), 5 * KAS, &[])
+        .launch_script(
+            &funding(0x66, 1, 5 * KAS + FEE),
+            ordinary_unlock(),
+            kit.address(account.id).unwrap().script_public_key(),
+            5 * KAS,
+            &[],
+        )
         .unwrap();
     let bound = Coin::from_output(&funded, 0).unwrap();
     assert_eq!(bound.utxo.script_public_key, coin.utxo.script_public_key);
@@ -309,7 +315,13 @@ fn a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x84);
     let funded = kit
-        .launch_script(&funding(0x85, 1, 5 * KAS + FEE), ordinary_unlock(), kit.address(account.id).unwrap().script(), 5 * KAS, &[])
+        .launch_script(
+            &funding(0x85, 1, 5 * KAS + FEE),
+            ordinary_unlock(),
+            kit.address(account.id).unwrap().script_public_key(),
+            5 * KAS,
+            &[],
+        )
         .unwrap();
     let bound = Coin::from_output(&funded, 0).unwrap();
     let id = bound.utxo.covenant_id.unwrap();

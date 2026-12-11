@@ -70,7 +70,7 @@ const PAID: usize = 3;
 
 /// An ordinary payment to the account's own address.
 fn change(kit: &Kit<'_>, account: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.address(account).unwrap().script())
+    TransactionOutput::new(value, kit.address(account).unwrap().script_public_key())
 }
 
 /// What is left of one 10 KAS coin after the fee when `tokens` moves beside
@@ -224,7 +224,7 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     let id = scene.id();
     // Neither the account, nor its controller, nor one of its coins is in a
     // deposit.
-    let receive_script = kit.address(id).unwrap().script();
+    let receive_script = kit.address(id).unwrap().script_public_key();
     let ours = [id, scene.controller.id];
     let untouched = |entries: &[UtxoEntry]| {
         entries
@@ -620,7 +620,7 @@ fn a_token_does_not_move_without_its_account() {
     // own.
     let (thief, thiefs_controller) = open_account(&kit, 0x91);
     let thiefs_coin = deposit(&kit, thief.id, 0x92, 10 * KAS);
-    let thiefs_change = TransactionOutput::new(10 * KAS - TOKEN_SOMPI - TOKEN_FEE, kit.address(thief.id).unwrap().script());
+    let thiefs_change = TransactionOutput::new(10 * KAS - TOKEN_SOMPI - TOKEN_FEE, kit.address(thief.id).unwrap().script_public_key());
     // That account's own transaction with `loot` behind it.
     let beside = |loot: &Loot, coin: Coin, coin_of: Hash| {
         let (mut inputs, mut outputs) = honest(&kit, &thief, &thiefs_controller, &[], std::slice::from_ref(&thiefs_change));

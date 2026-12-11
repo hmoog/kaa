@@ -119,7 +119,7 @@ impl Kit<'_> {
     /// The script hash inside the address of `account_id`: what a KCC-2
     /// `p2sh/v1` authority value holds for it.
     pub fn address_commitment(&self, account_id: Hash) -> Result<Word> {
-        let script = self.address(account_id)?.script();
+        let script = self.address(account_id)?.script_public_key();
         if ScriptClass::from_script(&script) != ScriptClass::ScriptHash {
             return Err("the account's receive script is not a pay-to-script-hash script".into());
         }
@@ -130,7 +130,7 @@ impl Kit<'_> {
     /// Whether every coin is an unbound KAS coin at the address of
     /// `account_id`.
     pub fn check_coins(&self, account_id: Hash, coins: &[Coin]) -> Result<()> {
-        let script = self.address(account_id)?.script();
+        let script = self.address(account_id)?.script_public_key();
         for coin in coins {
             if coin.utxo.covenant_id.is_some() || coin.utxo.script_public_key != script {
                 return Err(format!("input {} is not an unbound coin at this account's address", coin.outpoint).into());

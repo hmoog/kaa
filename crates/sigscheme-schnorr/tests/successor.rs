@@ -24,7 +24,7 @@ use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = TransactionOutput::new(change.utxo.amount - KAS - FEE, scene.kit.address(account.id).unwrap().script());
+    let rest = TransactionOutput::new(change.utxo.amount - KAS - FEE, scene.kit.address(account.id).unwrap().script_public_key());
     Spend {
         account,
         signer,

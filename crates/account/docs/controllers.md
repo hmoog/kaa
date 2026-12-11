@@ -47,7 +47,7 @@ lists the tests.
    names next.
 4. **The account's script is one for all.** Only the controller ID
    inside it varies, so anyone computes the script an account holds for
-   any controller ID (`Account::new(controller)?.script()`).
+   any controller ID (`Account::new(controller)?.script_public_key()`).
 
 ## What a controller owes
 

@@ -168,7 +168,7 @@ fn one_signature_moves_kas_and_tokens() {
 
     let kept = TokenState::held_by(account.id, 100, EXTENSION);
     let change = DEPOSIT - 4 * KAS - TOKEN_FEE;
-    let outputs = vec![paid_out(4 * KAS), TransactionOutput::new(change, kit.address(account.id).unwrap().script())];
+    let outputs = vec![paid_out(4 * KAS), TransactionOutput::new(change, kit.address(account.id).unwrap().script_public_key())];
     let transfer = Transfer { inputs: vec![at_address, by_id], outputs: vec![to(key_held(0xb2, 600)), to(kept)] };
     let plan = account.spend(controller.clone(), controller.state).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &owner).unwrap()).unwrap();
@@ -181,7 +181,7 @@ fn one_signature_moves_kas_and_tokens() {
     let (account, controller) = plan.successors(&tx).unwrap();
     let coin = Coin::from_output(&tx, 3).unwrap();
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
-    let outputs = vec![TransactionOutput::new(change - TOKEN_FEE, kit.address(account.id).unwrap().script())];
+    let outputs = vec![TransactionOutput::new(change - TOKEN_FEE, kit.address(account.id).unwrap().script_public_key())];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(0xb2, 100))] };
     let next = account.spend(controller.clone(), controller.state).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &owner).unwrap()).unwrap();

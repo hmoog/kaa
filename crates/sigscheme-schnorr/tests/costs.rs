@@ -98,7 +98,7 @@ fn what_the_reference_payment_costs() {
         coins: vec![coin],
         outputs: vec![
             TransactionOutput::new(60 * KAS, ordinary_script()),
-            TransactionOutput::new(COIN_100 - 60 * KAS - FEE, kit.address(account.id).unwrap().script()),
+            TransactionOutput::new(COIN_100 - 60 * KAS - FEE, kit.address(account.id).unwrap().script_public_key()),
         ],
         transfers: vec![],
         lock_time: 0,

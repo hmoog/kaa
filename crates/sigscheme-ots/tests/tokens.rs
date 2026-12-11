@@ -174,7 +174,7 @@ fn tokens_reach_an_account_without_its_keys() {
     let at_address = scene.address(&kit, 300);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!((at_address.owner_scheme, &at_address.owner[..]), (kcc20::OWNER_P2SH, address.payload.as_slice()));
-    assert_eq!(&kit.address(account).unwrap().script().script()[2..34], &at_address.owner);
+    assert_eq!(&kit.address(account).unwrap().script_public_key().script()[2..34], &at_address.owner);
 
     // An ordinary KCC-20 transfer by a key holder, to both. Neither the
     // account nor its controller is in the transaction, and no key of the

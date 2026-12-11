@@ -105,7 +105,7 @@ fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<Ots> {
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address(account)?.script(),
+        kit.address(account)?.script_public_key(),
         None,
         value,
     );
@@ -273,7 +273,7 @@ fn main() -> Result<()> {
         coins: vec![first, second],
         outputs: vec![
             TransactionOutput::new(120 * KAS, ordinary_script()),
-            TransactionOutput::new(30 * KAS - FEE, kit.address(account.id)?.script()),
+            TransactionOutput::new(30 * KAS - FEE, kit.address(account.id)?.script_public_key()),
         ],
         transfers: vec![],
         lock_time: 0,
@@ -338,7 +338,7 @@ fn main() -> Result<()> {
         coins: vec![change],
         outputs: vec![
             TransactionOutput::new(5 * KAS, ordinary_script()),
-            TransactionOutput::new(back, kit.address(account.id)?.script()),
+            TransactionOutput::new(back, kit.address(account.id)?.script_public_key()),
         ],
         transfers: vec![Transfer {
             inputs: vec![tokens],
@@ -378,7 +378,7 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change.clone()],
-        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, kit.address(account.id)?.script())],
+        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, kit.address(account.id)?.script_public_key())],
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
@@ -404,7 +404,7 @@ fn main() -> Result<()> {
             coins: vec![change.clone()],
             outputs: vec![
                 TransactionOutput::new(KAS, ordinary_script()),
-                TransactionOutput::new(change.utxo.amount - KAS - FEE, kit.address(moved.id)?.script()),
+                TransactionOutput::new(change.utxo.amount - KAS - FEE, kit.address(moved.id)?.script_public_key()),
             ],
             transfers: vec![],
             lock_time: 0,

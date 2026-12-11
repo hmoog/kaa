@@ -190,7 +190,7 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
 /// The account's successor as an output: bound to input `input` under the
 /// account ID, holding `next` and `value`.
 pub fn account_output(account: &AccountCoin, next: &Account, value: u64, input: u16) -> TransactionOutput {
-    TransactionOutput::with_covenant(value, next.script(), Some(CovenantBinding::new(input, account.id)))
+    TransactionOutput::with_covenant(value, next.script_public_key(), Some(CovenantBinding::new(input, account.id)))
 }
 
 /// The account spent with `pushes` for a witness, whatever they are.
@@ -216,7 +216,7 @@ pub fn zero_account(kit: &Kit<'_>) -> Account {
 /// An account naming zero as an output under `id`, bound to input `input`,
 /// holding [`RESERVE`].
 pub fn zero_output(kit: &Kit<'_>, id: Hash, input: u16) -> TransactionOutput {
-    TransactionOutput::with_covenant(RESERVE, zero_account(kit).script(), Some(CovenantBinding::new(input, id)))
+    TransactionOutput::with_covenant(RESERVE, zero_account(kit).script_public_key(), Some(CovenantBinding::new(input, id)))
 }
 
 /// `coin`, an account in `kit` naming zero, spent with `pushes`.

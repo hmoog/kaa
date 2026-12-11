@@ -76,7 +76,7 @@ impl AccountExt for AccountCoin {
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         check_names_a_controller(initial)?;
-        kit.launch_script(funding, unlock, initial.script(), reserve, change)
+        kit.launch_script(funding, unlock, initial.script_public_key(), reserve, change)
     }
 
     fn begin<'a>(&self, next: &Account) -> Result<TxContext<'a>> {
@@ -96,7 +96,7 @@ impl AccountExt for AccountCoin {
     fn successor_output(&self, next: &Account, index: usize) -> TransactionOutput {
         TransactionOutput {
             value: self.coin.utxo.amount,
-            script_public_key: next.script(),
+            script_public_key: next.script_public_key(),
             covenant: Some(CovenantBinding::new(index as u16, self.id)),
         }
     }
@@ -119,7 +119,7 @@ fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
 fn append<'a>(account: &AccountCoin, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
     let unlock = account.account.update(next.controller)?.unlock;
     Ok(context.input(account.coin.outpoint, account.coin.utxo.clone(), unlock, 0).output(
-        next.script(),
+        next.script_public_key(),
         Some(CovenantBinding::new(index as u16, account.id)),
         account.coin.utxo.amount,
     ))

@@ -74,7 +74,7 @@ pub fn sign_ordinary(tx: &mut Transaction, entries: &[UtxoEntry], index: usize) 
 pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
     let funding = ordinary_coin(tag, value + FEE);
     let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address(account_id).unwrap().script(),
+        kit.address(account_id).unwrap().script_public_key(),
         None,
         value,
     );

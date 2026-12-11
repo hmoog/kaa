@@ -237,7 +237,7 @@ fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
     assert_rejected(&tx, &entries, 0);
 
     // A successor that is not an account: the ID on another script.
-    for script in [controller.script(&kit), kit.address(account.id).unwrap().script(), ordinary_script()] {
+    for script in [controller.script(&kit), kit.address(account.id).unwrap().script_public_key(), ordinary_script()] {
         let other = TransactionOutput::with_covenant(RESERVE, script, Some(CovenantBinding::new(0, account.id)));
         let (tx, entries) = build(&[other, controller_back.clone(), payment.clone()]);
         assert_rejected(&tx, &entries, 0);

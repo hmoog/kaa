@@ -213,7 +213,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         renamed(RecoverableState { recovery: Recovery::Controller(unnamed), ..controller.state }),
         renamed(RecoverableState { spend: other.id(), recovery: Recovery::Controller(unnamed) }),
         ordinary_script(),
-        kits.rec.address(scene.account.id).unwrap().script(),
+        kits.rec.address(scene.account.id).unwrap().script_public_key(),
     ] {
         let policy = Policy { script, ..agreeing(kits, controller) };
         let plan = scene.paying(&scene.spending, vec![policy]);
@@ -366,7 +366,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     let kits = kits();
     let id = kaspa_consensus_core::Hash::from_bytes([0x5a; 32]);
     assert_eq!(kits.rec.account(id).unwrap(), kits.ots.account(id).unwrap());
-    assert_eq!(kits.rec.address(id).unwrap().script(), kits.ots.address(id).unwrap().script());
+    assert_eq!(kits.rec.address(id).unwrap().script_public_key(), kits.ots.address(id).unwrap().script_public_key());
 
     // The recovery policy's script does not change with what stands in
     // its slots: it is the same without the signing scheme in the kit, and
