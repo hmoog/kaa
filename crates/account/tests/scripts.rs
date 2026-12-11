@@ -9,7 +9,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountCode, AccountRule, Address, AddressCode, AddressRule, Error};
+use kaa_account::{Account, AccountCode, AccountRule, Address, AddressCode, AddressRule};
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
 
@@ -103,7 +103,7 @@ fn address_listing(account_id: &[u8; 32]) -> Vec<u8> {
 #[test]
 fn the_account_script_is_this_listing() {
     let controller = Hash::from_bytes([0x5a; 32]);
-    let account = Account::new(controller).unwrap();
+    let account = Account::new(controller);
     assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
     assert_eq!(account.redeem_script().len(), 90);
     // The code after the controller is the 57 bytes the script reads back.
@@ -117,7 +117,7 @@ fn the_account_script_is_this_listing() {
 #[test]
 fn the_address_script_is_this_listing() {
     let id = Hash::from_bytes([0xa5; 32]);
-    let address = Address::new(id).unwrap();
+    let address = Address::new(id);
     assert_eq!(address.redeem_script(), address_listing(&id.as_bytes()));
     assert_eq!(address.redeem_script().len(), 34);
     assert_eq!(address.redeem_script()[33..], AddressCode::STANDARD.0);
@@ -133,24 +133,27 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     let kit = kit();
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
-    assert_eq!(Address::new(id).unwrap().script_public_key(), pay_to_script_hash_script(&redeem));
-    assert_eq!(kit.address(id).unwrap(), Address::new(id).unwrap());
+    assert_eq!(Address::new(id).script_public_key(), pay_to_script_hash_script(&redeem));
+    assert_eq!(kit.address(id).unwrap(), Address::new(id));
     assert_eq!(kit.address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
     // And the account's script is the account template with the
     // controller in it.
     let controller = Hash::from_bytes([0x4d; 32]);
-    assert_eq!(kit.account(controller).unwrap(), Account::new(controller).unwrap());
-    assert_eq!(
-        Account::new(controller).unwrap().script_public_key(),
-        pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
-    );
+    assert_eq!(kit.account(controller).unwrap(), Account::new(controller));
+    assert_eq!(Account::new(controller).script_public_key(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
 }
 
 #[test]
-fn zero_names_no_account_and_no_address() {
-    assert_eq!(Account::new(Hash::default()), Err(Error::ZeroController));
-    assert_eq!(Account::new(Hash::from_bytes([1; 32])).unwrap().update(Hash::default()), Err(Error::ZeroController));
-    assert_eq!(Address::new(Hash::default()), Err(Error::ZeroAccountId));
+fn the_scripts_take_zero_and_the_kit_refuses_it() {
+    // kaa-account writes any covenant ID, as the scripts take any. The
+    // kit, the wallet layer, refuses zero as a controller and as an
+    // account ID.
+    assert_eq!(Account::new(Hash::default()), Account::default());
+    assert_eq!(Address::new(Hash::default()), Address::default());
+    let kit = kit();
+    assert!(kit.account(Hash::default()).is_err());
+    assert!(kit.address(Hash::default()).is_err());
+    assert!(kit.address_commitment(Hash::default()).is_err());
 }
 
 #[test]
@@ -160,15 +163,12 @@ fn an_update_spends_the_account_as_it_was() {
     // account names the next controller.
     let first = Hash::from_bytes([0x64; 32]);
     let next = Hash::from_bytes([0x65; 32]);
-    let mut account = Account::new(first).unwrap();
-    let signature_script = account.update(next).unwrap();
-    assert_eq!(account, Account::new(next).unwrap());
+    let mut account = Account::new(first);
+    let signature_script = account.update(next);
+    assert_eq!(account, Account::new(next));
     let spent = account_listing(&first.as_bytes());
     assert_eq!(signature_script, [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 90], &spent].concat());
     assert_eq!(signature_script.len(), 125);
-    // Refused, it leaves the account as it was.
-    assert_eq!(account.update(Hash::default()), Err(Error::ZeroController));
-    assert_eq!(account, Account::new(next).unwrap());
     // The close pushes an empty item, which reads as zero, then the script.
     let closing = account.close();
     assert_eq!(closing, [&[OpFalse][..], &[OpPushData1, 90], &account_listing(&next.as_bytes())].concat());
@@ -186,8 +186,8 @@ fn the_default_is_the_standard_script_with_zero_in_the_slot() {
     assert_eq!(Address::default().account_id, Hash::default());
     let controller = Hash::from_bytes([0x60; 32]);
     let mut account = Account::default();
-    account.update(controller).unwrap();
-    assert_eq!(account, Account::new(controller).unwrap());
+    account.update(controller);
+    assert_eq!(account, Account::new(controller));
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // Code put in place of a rule is padded with `OpNop` to the rule's
     // block, so the code keeps its length, and with it the length the
     // account's script holds of its own code.
-    let account = Account::new(Hash::from_bytes([0x61; 32])).unwrap();
+    let account = Account::new(Hash::from_bytes([0x61; 32]));
     let block = AccountCode::block(AccountRule::ControllerRightAfter);
     assert_eq!(account.code.0[block.clone()], *AccountRule::ControllerRightAfter.code());
     let edited = account.replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
@@ -207,12 +207,12 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
     let mut successor = edited;
-    successor.update(next).unwrap();
+    successor.update(next);
     assert_eq!(successor.code, edited.code);
     let kit = kit().replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
     assert_eq!(kit.account(next).unwrap(), successor);
     // The address likewise.
-    let address = Address::new(Hash::from_bytes([0x63; 32])).unwrap().without_rule(AddressRule::AccountIsSpent);
+    let address = Address::new(Hash::from_bytes([0x63; 32])).without_rule(AddressRule::AccountIsSpent);
     assert!(!address.code.is_standard());
     assert_eq!(address.code.0, [OpNop]);
 }

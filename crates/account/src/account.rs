@@ -6,7 +6,7 @@ use kaspa_txscript::{
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
-use crate::{AccountCode, Error};
+use crate::AccountCode;
 
 /// An account: the controller it names, and its code.
 ///
@@ -20,8 +20,12 @@ use crate::{AccountCode, Error};
 /// [`Account::new`] gives the standard account naming a controller, and
 /// [`Account::default`] the standard one naming zero, which no account
 /// comes to hold. The fields are open: a test puts other code in place of
-/// a rule, or names zero, to show what the account's script stops. The
-/// openings of kaa-devkit-argent refuse an account that names zero.
+/// a rule, or names zero, to show what the account's script stops.
+///
+/// The crate writes the scripts and guards nothing: it takes any covenant
+/// ID, as the script does. The wallet layer, kaa-devkit-argent, refuses an
+/// account that names zero, which follows any ordinary coin as its
+/// controller, or names itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Account {
     /// The covenant ID of the controller it names.
@@ -31,11 +35,9 @@ pub struct Account {
 }
 
 impl Account {
-    /// The standard account naming `controller`. Refused for zero.
-    pub fn new(controller: Hash) -> Result<Self, Error> {
-        let mut account = Self::default();
-        account.update(controller)?;
-        Ok(account)
+    /// The standard account naming `controller`.
+    pub fn new(controller: Hash) -> Self {
+        Account { controller, code: AccountCode::STANDARD }
     }
 
     /// The account's script: `OpData32`, the controller, and the code. The
@@ -52,25 +54,24 @@ impl Account {
 
     /// Names `controller` from now on, its code unchanged, and gives the
     /// signature script that spends the account as it was and leaves it as
-    /// it is now: its successor. Refused for zero, which closes the account
-    /// instead ([`Account::close`]), and the account is left as it was.
+    /// it is now: its successor.
     ///
     /// The chain changes only when the transaction confirms, and it may
     /// not. So a wallet updates a copy (`Account` is `Copy`) and keeps the
     /// account it holds until then.
     ///
+    /// The script takes any covenant ID, and so does this. Zero closes the
+    /// account: the script reads 32 zero bytes as false, as it reads the
+    /// empty push of [`Account::close`], which is 32 bytes shorter. The
+    /// account's own ID freezes it for good. `AccountCoin::next_account` of
+    /// kaa-devkit-argent refuses both.
+    ///
     /// The signature script holds no signature and no secret: the account
     /// only looks for the output it names, right after it among the inputs.
-    /// It accepts the account's own ID as `controller`. An account that
-    /// names itself can never be spent again, and only a caller that knows
-    /// the ID can refuse that.
-    pub fn update(&mut self, controller: Hash) -> Result<Vec<u8>, Error> {
-        if controller == Hash::default() {
-            return Err(Error::ZeroController);
-        }
+    pub fn update(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
         self.controller = controller;
-        Ok(signature_script)
+        signature_script
     }
 
     /// The signature script that spends the account for the last time: it

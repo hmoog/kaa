@@ -75,7 +75,7 @@ guarantee.
 
 The address depends on the account ID alone. It stays when the account
 comes to name another controller. Anyone who has the account ID derives
-it (`Address::new(account_id)?.p2sh(prefix)`). The reverse does not work:
+it (`Address::new(account_id).p2sh(prefix)`). The reverse does not work:
 the address is a hash. A sender of KAS needs the address, or the account ID if its wallet
 derives the address. A sender of tokens names the account ID as the
 owner, or the script hash in the address if that is all it has:
@@ -181,18 +181,17 @@ talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. `update(controller)` makes the account name that controller, its code unchanged, and gives the signature script that spends the account as it was and leaves it as it is now: its successor. `close` takes the account and gives the signature script that closes it. `new` and `update` refuse zero. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
-| `Address` | The address: `account_id` and `code`. `Address::new(account_id)` refuses zero, and `Address::default()` is the address of no account. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
+| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. `update(controller)` makes the account name that controller, its code unchanged, and gives the signature script that spends the account as it was and leaves it as it is now: its successor. `close` takes the account and gives the signature script that closes it. Both take any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
+| `Address` | The address: `account_id` and `code`. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
 | `AccountCode`, `AddressCode` | The code: the rules in order, and between them the pieces that belong to no rule. `STANDARD` is the code of every standard script, `is_standard` tells it apart, and `block(rule)` is where a rule stands. |
 | `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, and its code (`code`). |
-| `Error` | Zero where a covenant ID is due. |
 
 ```rust
-let account = Account::new(controller_id)?;  // the script of the opening output
+let account = Account::new(controller_id);  // the script of the opening output
 // Consensus derives account_id from the opening.
-let address = Address::new(account_id)?.p2sh(Prefix::Mainnet);
+let address = Address::new(account_id).p2sh(Prefix::Mainnet);
 let mut successor = account;
-let signature_script = successor.update(next_controller)?;  // spends account, leaves successor
+let signature_script = successor.update(next_controller);  // spends account, leaves successor
 ```
 
 [kaa-devkit-argent](../devkit-argent/README.md) builds the transactions:
@@ -206,10 +205,11 @@ code in its place, and a test of zero names zero: `without_rule` of
 to the rule's block, so the code keeps its length and the account's
 successors carry the same code. Such a script is another script: opened,
 it is another account ID. So nothing in `Account` holds an account to
-the standard code or to a nonzero controller. A wallet holds it there:
-`AccountCode::is_standard` tells the standard code apart, and the
-openings and checks of kaa-devkit-argent refuse an account that names
-zero and store only accounts with the standard code.
+the standard code or to a nonzero controller, and the crate refuses
+nothing. A wallet holds it there: `AccountCode::is_standard` tells the
+standard code apart, and kaa-devkit-argent refuses zero as a controller
+and as an account ID, refuses an account that names itself, and stores
+only accounts with the standard code.
 
 ## What it costs
 
@@ -254,7 +254,6 @@ assumed and what is not verified.
 | [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the account's rules in order, with the pieces between them, and a map of the code with each piece's effect on the stack. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code opcode by opcode. |
 | [`src/address.rs`](src/address.rs), [`src/address_code.rs`](src/address_code.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address`, `AddressCode` and `AddressRule`: the same for the address. |
-| [`src/error.rs`](src/error.rs) | `Error`. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |

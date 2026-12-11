@@ -108,7 +108,7 @@ fn opened(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Signer, kaa_devkit_argent::Co
 /// The account as it is, and its successor at output `at`.
 fn kept(account: &AccountCoin, at: usize) -> (Extra, TransactionOutput) {
     let mut updated = account.account;
-    let unlock = updated.update(account.account.controller).unwrap();
+    let unlock = updated.update(account.account.controller);
     let output = TransactionOutput::with_covenant(
         account.coin.utxo.amount,
         account.account.script_public_key(),

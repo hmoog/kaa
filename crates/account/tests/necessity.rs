@@ -37,7 +37,7 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{
-    opcodes::codes::{Op1, OpDrop, OpFalse},
+    opcodes::codes::{Op1, OpDrop},
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
@@ -417,14 +417,17 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // Beside its controller the account closes. Its reserve and the coin at
     // its address go wherever the transaction sends them, and no output
     // carries its ID afterwards. Zero reads as false in either form the
-    // witness can push it: empty, or as 32 zero bytes. A coin paid to the
+    // witness can push it: empty, as `close` pushes it, or as 32 zero
+    // bytes, as `update` pushes it when it names zero. A coin paid to the
     // address afterwards is released by nothing: no input carries the ID.
     let kit = kit();
-    for pushes in [vec![OpFalse], [&[32u8][..], &[0; 32]].concat()] {
+    for close in [true, false] {
         let (account, controller) = open_account(&kit, 0x91);
         let coin = deposit(&kit, account.id, 0x92, 5 * KAS);
+        let mut spent = account.account;
+        let unlock = if close { spent.close() } else { spent.update(Hash::default()) };
         let (tx, entries) = raw(
-            &[account_pushing(&account, pushes), Extra::controller(&controller), Extra::address(&kit, account.id, coin)],
+            &[Extra { unlock, coin: account.coin.clone() }, Extra::controller(&controller), Extra::address(&kit, account.id, coin)],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         );
         assert_accepted(&tx, &entries);
@@ -497,7 +500,7 @@ fn every_rule_is_a_block_of_its_own() {
     use AccountRule::*;
     let rules = [ControllerRightAfter, ZeroCloses, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorScript];
     let id = Hash::from_bytes([0x55; 32]);
-    let standard = Account::new(id).unwrap();
+    let standard = Account::new(id);
     let mut seen = vec![standard];
     for (at, rule) in rules.into_iter().enumerate() {
         let block = AccountCode::block(rule);
@@ -512,7 +515,7 @@ fn every_rule_is_a_block_of_its_own() {
         assert_eq!(weak.redeem_script().len(), standard.redeem_script().len(), "{rule:?}");
         seen.push(weak);
     }
-    let standard = Address::new(id).unwrap();
+    let standard = Address::new(id);
     let weak = standard.without_rule(AddressRule::AccountIsSpent);
     assert!(!weak.code.is_standard() && weak != standard);
 }

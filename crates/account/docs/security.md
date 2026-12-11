@@ -105,7 +105,7 @@ rules of the libraries, not of a script.
 | `Policy::check_laid_in` refuses a policy that holds the input before it behind an input that does not come back with its script, and a policy with no successor, two, or one bound to another input. | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
 | `AccountCoin::next_account` refuses zero and the account's own ID, and `AccountCoin::verify_genesis` and `AccountCoin::check` an account that names zero. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `AccountCoin::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
-| `Address::new` and everything built on it refuse account ID zero, and `Account::new` and `Account::update` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `zero_names_no_account_and_no_address` |
+| kaa-account takes any covenant ID, as the scripts do. `Kit::address` and everything built on it refuse account ID zero, and `Kit::account` and `AccountCoin::next_account` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `the_scripts_take_zero_and_the_kit_refuses_it` |
 | `Kit::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 
 The spend builder has no sigscheme of its own, so its refusals are

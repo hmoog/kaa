@@ -70,12 +70,11 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     let (tx, entries) = spend(&kit, &moved, &second, None, &[before, after], &[pay(8 * KAS - FEE)]);
     assert_accepted(&tx, &entries);
 
-    // Zero is no account's ID. The library gives it no script and no
-    // address.
+    // Zero is no account's ID. The kit gives it no script and no address.
     assert_eq!(kit.address(Hash::default()).unwrap_err().to_string(), "an address needs a nonzero account ID");
     assert!(kit.address_commitment(Hash::default()).is_err());
     assert!(kit.check_coins(Hash::default(), &[]).is_err());
-    // The script itself can be built for zero, past the library. A coin
+    // kaa-account builds the script for zero, as it builds any. A coin
     // paid there is not released by an ordinary coin, whose covenant ID
     // reads as zero, and not by an account.
     let redeem = Address::default().redeem_script();
@@ -367,7 +366,7 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     // no key.
     assert_eq!(tx.inputs.len(), 3);
     let mut updated = account.account;
-    assert_eq!(tx.inputs[0].signature_script, updated.update(account.account.controller).unwrap());
+    assert_eq!(tx.inputs[0].signature_script, updated.update(account.account.controller));
     assert_eq!(tx.inputs[1].signature_script, controller.unlock());
     assert_eq!(tx.inputs[2].signature_script, kit.address(account.id).unwrap().signature_script());
 

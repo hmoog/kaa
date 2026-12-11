@@ -21,6 +21,7 @@ use kaa_account::{Account, AccountCode, Address, AddressCode};
 
 use crate::{
     Coin, Result, Word,
+    account_coin::check_names_a_controller,
     engine::commit_storage_mass,
     kcc20::{Token, TokenCoin},
 };
@@ -107,13 +108,18 @@ impl Kit<'_> {
     /// The account naming `controller` that this kit opens: the standard
     /// one, with the kit's code ([`Kit::account_code`]). Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
-        Ok(Account { code: self.account_code, ..Account::new(controller)? })
+        let account = Account { controller, code: self.account_code };
+        check_names_a_controller(&account)?;
+        Ok(account)
     }
 
     /// The address of `account_id` that this kit pays and spends, with the
     /// kit's code ([`Kit::address_code`]). Refused for zero.
     pub fn address(&self, account_id: Hash) -> Result<Address> {
-        Ok(Address { code: self.address_code, ..Address::new(account_id)? })
+        if account_id == Hash::default() {
+            return Err("an address needs a nonzero account ID".into());
+        }
+        Ok(Address { account_id, code: self.address_code })
     }
 
     /// The script hash inside the address of `account_id`: what a KCC-2

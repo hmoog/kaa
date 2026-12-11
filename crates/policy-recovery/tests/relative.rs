@@ -261,8 +261,8 @@ fn account_moved(account: &AccountCoin, next: Hash, index: usize) -> (Extra, Tra
     (Extra { unlock, coin: account.coin.clone() }, account_back(account, &successor(account, next), index))
 }
 
-/// The account naming `next`, its code as it is. `Account::update`
-/// refuses zero, so the controller is set here.
+/// The account naming `next`, its code as it is: zero too, which
+/// `AccountCoin::next_account` refuses.
 fn successor(account: &AccountCoin, next: Hash) -> Account {
     Account { controller: next, ..account.account }
 }

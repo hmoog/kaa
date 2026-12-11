@@ -233,7 +233,7 @@ opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
 refuse some mistakes before anything is signed: `AccountCoin::next_account` refuses
-zero and the account's own ID, `Address::new` refuses account ID
+zero and the account's own ID, `Kit::address` refuses account ID
 zero, and the spend builder refuses an account that comes back naming an
 account of the spend, a changed policy that names one, and an output to
 a script the engine's `is_unspendable` names or to the address of

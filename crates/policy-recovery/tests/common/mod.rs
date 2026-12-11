@@ -214,7 +214,7 @@ impl Extra {
     /// The account, coming back naming `next_controller`.
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
         let mut updated = account.account;
-        Self { unlock: updated.update(next_controller).unwrap(), coin: account.coin.clone() }
+        Self { unlock: updated.update(next_controller), coin: account.coin.clone() }
     }
 
     /// The account spent for the last time: it names zero next.

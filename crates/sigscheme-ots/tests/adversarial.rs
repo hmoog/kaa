@@ -730,7 +730,7 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     // forbids it: an account names whatever its opener chose.
     let second = open_account_naming(kit, 0x7d, scene.signer.id);
     let mut updated = second.account;
-    let front = Extra { coin: second.coin.clone(), unlock: updated.update(second.account.controller).unwrap() };
+    let front = Extra { coin: second.coin.clone(), unlock: updated.update(second.account.controller) };
     let first = TransactionOutput::with_covenant(
         RESERVE,
         second.account.script_public_key(),

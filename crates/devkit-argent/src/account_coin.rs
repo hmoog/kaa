@@ -7,7 +7,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
-use kaa_account::{Account, Error};
+use kaa_account::Account;
 
 use crate::{Coin, Result, genesis::verify_singleton_genesis};
 
@@ -120,14 +120,17 @@ impl AccountCoin {
     /// The account it holds next when it names `controller` from then on
     /// ([`Account::update`]), its code unchanged: what its successor holds.
     ///
-    /// The script would accept the account's own ID. An account that names
-    /// itself can never be spent again, so this refuses it, and zero.
+    /// The script takes any covenant ID, and this refuses two: the
+    /// account's own ID, as an account that names itself can never be spent
+    /// again, and zero, which closes the account ([`Account::close`] does
+    /// that on purpose).
     pub fn next_account(&self, controller: Hash) -> Result<Account> {
         if controller == self.id {
             return Err("an account does not name itself".into());
         }
         let mut next = self.account;
-        next.update(controller)?;
+        next.update(controller);
+        check_names_a_controller(&next)?;
         Ok(next)
     }
 
@@ -146,7 +149,7 @@ impl AccountCoin {
 /// ordinary coin.
 pub(crate) fn check_names_a_controller(account: &Account) -> Result<()> {
     if account.controller == Hash::default() {
-        return Err(Error::ZeroController.into());
+        return Err("an account names a nonzero controller: zero closes it".into());
     }
     Ok(())
 }
@@ -163,7 +166,8 @@ impl Serialize for AccountCoin {
 impl<'de> Deserialize<'de> for AccountCoin {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let stored = StoredAccountCoin::deserialize(deserializer)?;
-        let account = Account::new(stored.controller).map_err(de::Error::custom)?;
+        let account = Account::new(stored.controller);
+        check_names_a_controller(&account).map_err(de::Error::custom)?;
         Ok(AccountCoin { id: stored.id, coin: stored.coin, account })
     }
 }

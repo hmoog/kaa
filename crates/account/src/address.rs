@@ -6,7 +6,7 @@ use kaspa_txscript::{
     extract_script_pub_key_address, opcodes::codes::OpData32, pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
-use crate::{AddressCode, Error};
+use crate::AddressCode;
 
 /// The address of an account: the account ID, and the address's code.
 ///
@@ -19,7 +19,8 @@ use crate::{AddressCode, Error};
 /// [`Address::default`] the standard one of zero, the address of no
 /// account: zero is the covenant ID every ordinary coin reads as, so a coin
 /// paid there is released by no spend. The fields are open: a test puts
-/// other code in place of the rule to show what it stops.
+/// other code in place of the rule to show what it stops. The crate guards
+/// nothing: `Kit::address` of kaa-devkit-argent refuses zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Address {
     /// The account ID.
@@ -29,13 +30,9 @@ pub struct Address {
 }
 
 impl Address {
-    /// The standard address of `account_id`. Refused for zero: no account
-    /// has that ID, and a coin paid there is released by nothing.
-    pub fn new(account_id: Hash) -> Result<Self, Error> {
-        if account_id == Hash::default() {
-            return Err(Error::ZeroAccountId);
-        }
-        Ok(Address { account_id, ..Address::default() })
+    /// The standard address of `account_id`.
+    pub fn new(account_id: Hash) -> Self {
+        Address { account_id, code: AddressCode::STANDARD }
     }
 
     /// The address script: `OpData32`, the account ID, and the code. The
