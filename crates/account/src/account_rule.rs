@@ -45,9 +45,9 @@ pub enum AccountRule {
     /// rule builds that script, hashes it into a P2SH script, and compares.
     SuccessorNamesNext,
     /// `[] -> [true or false]`, in the branch for zero, which took the
-    /// zero. Closed, the account authorizes no output: it does not come
-    /// back.
-    ClosedForGood,
+    /// zero. The account's input authorizes no output: closed, the account
+    /// does not come back.
+    NoSuccessor,
 }
 
 impl AccountRule {
@@ -93,7 +93,7 @@ impl AccountRule {
                     Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
                 ]
             },
-            AccountRule::ClosedForGood => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpNot])],
+            AccountRule::NoSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpNot])],
         }
     }
 }

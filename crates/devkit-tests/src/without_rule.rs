@@ -106,7 +106,7 @@ fn account_stand_in(rule: AccountRule) -> &'static [u8] {
         // `[next, i]` is left, and the script must end true.
         AccountRule::SuccessorNamesNext => &[OpDrop, OpDrop, Op1],
         // Nothing is left, and the script must end true.
-        AccountRule::ClosedForGood => &[Op1],
+        AccountRule::NoSuccessor => &[Op1],
         // The block changes nothing on the stack.
         AccountRule::NextIs32Bytes | AccountRule::OneSuccessor | AccountRule::ValueIsKept => &[],
     }

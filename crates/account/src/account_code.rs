@@ -22,7 +22,7 @@ use crate::{
 ///     ValueIsKept             [next, i]            -> [next, i]
 ///     SuccessorNamesNext      [next, i]            -> [true or false]
 /// else
-///     ClosedForGood           []                   -> [true or false]
+///     NoSuccessor             []                   -> [true or false]
 /// ```
 ///
 /// A next controller of zero closes the account: it is spent with its
@@ -76,7 +76,7 @@ impl AccountCode {
                 Part::Rule(ValueIsKept),
                 Part::Rule(SuccessorNamesNext),
             ],
-            otherwise: &[Part::Rule(ClosedForGood)],
+            otherwise: &[Part::Rule(NoSuccessor)],
         },
     ];
 

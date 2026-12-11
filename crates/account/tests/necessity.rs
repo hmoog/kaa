@@ -393,7 +393,7 @@ fn a_closed_account_does_not_come_back() {
     // The witness names zero, so the account closes, and yet an output
     // under its ID comes out of it, one that anybody can spend. On the
     // weakened copy anybody then takes the coins at the address with it.
-    let weak = without(AccountRule::ClosedForGood);
+    let weak = without(AccountRule::NoSuccessor);
     let attack = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x81);
         let (tx, entries) = raw(
@@ -503,7 +503,7 @@ fn every_rule_is_a_block_of_its_own() {
     // Each rule taken out leaves another script: no rule is empty, and no
     // two share a byte.
     use AccountRule::*;
-    let rules = [ControllerRightAfter, NextIsNonzero, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorNamesNext];
+    let rules = [ControllerRightAfter, NextIsNonzero, NextIs32Bytes, NoSuccessor, OneSuccessor, ValueIsKept, SuccessorNamesNext];
     let id = Hash::from_bytes([0x55; 32]);
     let standard = Account::new(id);
     let mut seen = vec![standard];
