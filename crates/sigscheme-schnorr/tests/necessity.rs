@@ -175,7 +175,7 @@ fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &[0; 64], public(0x5f));
     (tx, entries)
 }
@@ -208,7 +208,7 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs[AT_CONTROLLER].value -= KAS;
     tx.outputs[AT_PAYEE].value += KAS;
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
     (tx, entries)
 }
@@ -256,7 +256,7 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let entries = plan.entries();
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
     (tx, entries)
 }
@@ -309,7 +309,7 @@ fn redirected_under_none(scene: &Scene, typed: bool, copied: Option<&Scripts>) -
         tx.outputs[at].script_public_key = other_script();
     }
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     let witness = if typed { [&signature[..], &[SIG_HASH_NONE.to_u8()]].concat() } else { signature.to_vec() };
     match copied {
         None => put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key),

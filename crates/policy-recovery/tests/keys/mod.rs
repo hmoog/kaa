@@ -175,12 +175,12 @@ impl Keys {
         let next = plan.next_account().unwrap();
         // Each input where the signing library puts it.
         let mut inputs = vec![None; plan.signer_index()];
-        inputs[plan.account_index()] = Some(Extra::account(&plan.account, next.controller()));
+        inputs[plan.account_index()] = Some(Extra::account(&plan.account, next.controller));
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
             inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
         }
         for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
-            inputs[at] = Some(Extra::account(&beside.account, beside.next_account().unwrap().controller()));
+            inputs[at] = Some(Extra::account(&beside.account, beside.next_account().unwrap().controller));
         }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });

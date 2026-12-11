@@ -79,7 +79,7 @@ impl AccountCoin {
     pub fn check_paired(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&AccountCoin]) -> Result<Vec<usize>> {
         check_entries(tx, entries)?;
         for (at, account) in accounts.iter().enumerate() {
-            if accounts[..at].iter().any(|other| other.account.controller() == account.account.controller()) {
+            if accounts[..at].iter().any(|other| other.account.controller == account.account.controller) {
                 return Err("two accounts in one transaction name one controller".into());
             }
         }
@@ -91,7 +91,7 @@ impl AccountCoin {
                 (None, _) => return Err("the account is not an input of this transaction".into()),
                 (Some(_), Some(_)) => return Err("the account is spent twice".into()),
             };
-            if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(account.account.controller()) {
+            if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(account.account.controller) {
                 return Err(format!("the input right after the account at input {index} is not the controller it names").into());
             }
             Coin::continued_at(&tx.outputs, index, account.id, "account")?;
@@ -108,7 +108,7 @@ impl AccountCoin {
     pub fn check_closed(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
         check_entries(tx, entries)?;
         self.check_input(tx, index)?;
-        if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(self.account.controller()) {
+        if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(self.account.controller) {
             return Err(format!("the input right after the account at input {index} is not the controller it names").into());
         }
         if tx.outputs.iter().any(|output| output.covenant.is_some_and(|binding| binding.covenant_id == self.id)) {
@@ -144,7 +144,7 @@ impl AccountCoin {
 /// the slot, as [`Account::default`] holds, is an account that follows any
 /// ordinary coin.
 pub(crate) fn check_names_a_controller(account: &Account) -> Result<()> {
-    if account.controller() == Hash::default() {
+    if account.controller == Hash::default() {
         return Err(Error::ZeroController.into());
     }
     Ok(())
@@ -152,10 +152,10 @@ pub(crate) fn check_names_a_controller(account: &Account) -> Result<()> {
 
 impl Serialize for AccountCoin {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        if !self.account.is_standard() {
+        if !self.account.code.is_standard() {
             return Err(ser::Error::custom("an account with edited code is not stored"));
         }
-        StoredAccountCoin { id: self.id, coin: self.coin.clone(), controller: self.account.controller() }.serialize(serializer)
+        StoredAccountCoin { id: self.id, coin: self.coin.clone(), controller: self.account.controller }.serialize(serializer)
     }
 }
 

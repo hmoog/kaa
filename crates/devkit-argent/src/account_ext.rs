@@ -117,7 +117,7 @@ fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
 /// The account as input `index` of `context`, and its successor holding
 /// `next`, bound to that input, as the next output.
 fn append<'a>(account: &AccountCoin, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
-    let unlock = account.account.update(next.controller())?.unlock;
+    let unlock = account.account.update(next.controller)?.unlock;
     Ok(context.input(account.coin.outpoint, account.coin.utxo.clone(), unlock, 0).output(
         next.script(),
         Some(CovenantBinding::new(index as u16, account.id)),

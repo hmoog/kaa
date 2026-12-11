@@ -28,7 +28,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountRule, Address, AddressRule};
+use kaa_account::{Account, AccountCode, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
 use kaa_devkit_argent::{AccountCoin, Coin, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
@@ -265,15 +265,14 @@ fn the_controller_named_next_is_32_bytes() {
 /// bytes, then code that drops them and pushes the tail that follows as
 /// data. The tail is the account's script after its slot.
 fn too_long() -> Vec<u8> {
-    let tail = Account::CODE.len();
+    let tail = AccountCode::LEN;
     [&[0x77; 32][..], &[OpDrop, u8::try_from(tail).unwrap()]].concat()
 }
 
 /// The successor's script when the account named `next`: the push of
 /// `next` as 32 bytes, then `next` and the account's tail.
 fn successor_redeem(account: &AccountCoin, next: &[u8]) -> Vec<u8> {
-    let redeem = account.account.redeem.to_vec();
-    [&[32u8][..], next, &redeem[Account::SLOT.end..]].concat()
+    [&[32u8][..], next, &account.account.code.0].concat()
 }
 
 #[test]
@@ -489,26 +488,27 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
 
 #[test]
 fn every_rule_is_a_block_of_its_own() {
-    // Each rule taken out leaves another script: no rule is empty, and no
-    // two share a byte.
+    // Each rule taken out leaves another script: no rule is empty, no two
+    // share a byte, and each block holds the rule's code.
     use AccountRule::*;
     let rules = [ControllerRightAfter, ZeroCloses, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorScript];
     let id = Hash::from_bytes([0x55; 32]);
     let standard = Account::new(id).unwrap();
     let mut seen = vec![standard];
     for (at, rule) in rules.into_iter().enumerate() {
-        let block = rule.block();
+        let block = AccountCode::block(rule);
         assert!(!block.is_empty(), "{rule:?}");
+        assert_eq!(AccountCode::STANDARD.0[block.clone()], *rule.code(), "{rule:?}");
         for other in &rules[..at] {
-            let taken = other.block();
+            let taken = AccountCode::block(*other);
             assert!(block.end <= taken.start || taken.end <= block.start, "{rule:?} and {other:?}");
         }
         let weak = standard.without_rule(rule);
-        assert!(!weak.is_standard() && !seen.contains(&weak), "{rule:?}");
-        assert_eq!(weak.redeem.len(), standard.redeem.len(), "{rule:?}");
+        assert!(!weak.code.is_standard() && !seen.contains(&weak), "{rule:?}");
+        assert_eq!(weak.redeem_script().len(), standard.redeem_script().len(), "{rule:?}");
         seen.push(weak);
     }
     let standard = Address::new(id).unwrap();
     let weak = standard.without_rule(AddressRule::AccountIsSpent);
-    assert!(!weak.is_standard() && weak != standard);
+    assert!(!weak.code.is_standard() && weak != standard);
 }

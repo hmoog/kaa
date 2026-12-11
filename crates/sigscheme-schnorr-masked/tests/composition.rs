@@ -232,7 +232,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     assert_eq!(refusal, "the policy at input 1 asks for a controller this spend does not hold");
     let (mut by_hand, entries) = Layout {
         inputs: vec![
-            Extra::account(&account, account.account.controller()),
+            Extra::account(&account, account.account.controller),
             Extra { coin: old.path[0].coin.clone(), unlock: old.path[0].unlock.clone() },
             Extra::unsigned(scene.spender.coin.clone()),
             Extra::address(kit, account.id, old.coins[0].clone()),

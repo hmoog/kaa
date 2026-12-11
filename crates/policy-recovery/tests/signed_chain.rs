@@ -285,7 +285,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let (tx, entries) = third.keys.signed(kits, &plan);
     assert_accepted(&tx, &entries);
     let (account, _) = plan.successors(&tx).unwrap();
-    assert_eq!(account.account.controller(), theirs.id());
+    assert_eq!(account.account.controller, theirs.id());
     // The third level names no recovery controller, ever. The library
     // refuses its recovery path, and past the library its script does.
     let next = RecoverableState { spend: theirs.id(), ..third.controller.state };

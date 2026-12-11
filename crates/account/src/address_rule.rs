@@ -1,22 +1,25 @@
-//! The rule of the address script.
+//! The rule of the address script, with its code.
 
-use std::ops::Range;
+use kaspa_txscript::opcodes::codes::OpCovInputCount;
 
-use crate::Address;
-
-/// The rule of the address script.
+/// The rule of the address script. It is the address's whole code
+/// ([`crate::AddressCode`]), so that a test can put other code in its place
+/// and show what the rule stops.
+///
+/// The script pushes the account ID and runs on nothing else: a coin's
+/// witness is the script alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddressRule {
-    /// An input carries the account ID.
+    /// `[account ID] -> [inputs that carry it]`. True when there is one,
+    /// and only the account carries its ID.
     AccountIsSpent,
 }
 
 impl AddressRule {
-    /// Where the rule's block stands in [`Address::CODE`]: after
-    /// [`crate::Address::SLOT`] in [`crate::Address::redeem`].
-    pub fn block(self) -> Range<usize> {
+    /// The rule's code, as the address's code holds it.
+    pub const fn code(self) -> &'static [u8] {
         match self {
-            AddressRule::AccountIsSpent => 0..Address::CODE.len(),
+            AddressRule::AccountIsSpent => &[OpCovInputCount],
         }
     }
 }

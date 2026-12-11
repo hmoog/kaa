@@ -216,8 +216,8 @@ fn main() -> Result<()> {
     let scripts = Scripts::compile(&work.join("build"))?;
     let signing = ots::Scripts::compile(&work.join("build"))?;
     let kits = Kits { rec: scripts.kit(&[&signing.ots])?, ots: signing.kit(&[&scripts.recoverable])? };
-    println!("   Account: {} bytes (kaa-account)", Account::SLOT.end + Account::CODE.len());
-    println!("   Address: {} bytes (kaa-account)", Address::SLOT.end + Address::CODE.len());
+    println!("   Account: {} bytes (kaa-account)", Account::default().redeem_script().len());
+    println!("   Address: {} bytes (kaa-account)", Address::default().redeem_script().len());
     println!("   Recovery policy: {} bytes (kaa-policy-recovery)", scripts.script_bytes()?);
     println!("   One-time-signature sigscheme: {} bytes (kaa-sigscheme-ots)", signing.script_bytes()?);
     println!("   None of the three libraries depends on another. This example is where they meet.");

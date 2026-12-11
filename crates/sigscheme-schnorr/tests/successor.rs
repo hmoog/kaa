@@ -160,7 +160,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = first.unsigned(kit).unwrap();
     let entries = first.entries();
     let account = &first.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
     assert_accepted(&tx, &entries);
     let (_, frozen) = first.successors(&tx).unwrap();
@@ -170,7 +170,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = second.unsigned(kit).unwrap();
     let entries = second.entries();
     let account = &second.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     for signer in [&scene.owner, &key(0x4a)] {
         sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
         assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));

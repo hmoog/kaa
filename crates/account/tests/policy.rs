@@ -135,7 +135,7 @@ fn pulled(kit: &Kit<'_>, controller: &Controller, input: u16) -> TransactionOutp
 
 impl Scene {
     fn account_in(&self) -> Extra {
-        Extra::account(&self.account, self.account.account.controller())
+        Extra::account(&self.account, self.account.account.controller)
     }
 
     fn account_out(&self) -> TransactionOutput {
@@ -394,7 +394,7 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     let account = open_account_naming(&kit, 0x42, policy.id);
     let coin = deposit(&kit, account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller()), policy.spend(), Extra::address(&kit, account.id, coin)],
+        &[Extra::account(&account, account.account.controller), policy.spend(), Extra::address(&kit, account.id, coin)],
         &[account_output(&account, &account.account, account.coin.utxo.amount, 0), policy.output(&kit, policy.names), payment()],
     );
     assert_passes(&tx, &entries, 0);

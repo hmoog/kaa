@@ -130,7 +130,7 @@ fn the_spend_path_does_not_move_the_account() {
     let scene = scene();
     let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
-    layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller());
+    layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
     layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
     let (tx, entries) = layout.build();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -446,7 +446,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
-        (Extra::account(&scene.account, elsewhere.controller()), account_output(&scene.account, &elsewhere)),
+        (Extra::account(&scene.account, elsewhere.controller), account_output(&scene.account, &elsewhere)),
         (Extra::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
         (scene.recoverer.input(), scene.recoverer.output(AT_NAMED)),
         payer(),

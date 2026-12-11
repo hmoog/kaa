@@ -231,8 +231,8 @@ fn main() -> Result<()> {
     )
     .map_err(|error| format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display()))?;
     let kit = ots.kit_holding(&[], &[&token])?;
-    println!("   Account: {} bytes (kaa-account)", Account::SLOT.end + Account::CODE.len());
-    println!("   Address: {} bytes (kaa-account)", Address::SLOT.end + Address::CODE.len());
+    println!("   Account: {} bytes (kaa-account)", Account::default().redeem_script().len());
+    println!("   Address: {} bytes (kaa-account)", Address::default().redeem_script().len());
     println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
 
     step(2, "Create a signing journal with six one-time keys");

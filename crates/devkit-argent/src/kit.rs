@@ -17,7 +17,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{pay_to_script_hash_signature_script_with_flags, script_class::ScriptClass};
 use silverscript_abi::encode_entry_sig_script;
 
-use kaa_account::{Account, Address};
+use kaa_account::{Account, AccountCode, Address, AddressCode};
 
 use crate::{
     Coin, Result, Word,
@@ -39,13 +39,13 @@ pub struct Kit<'a> {
     builder: Option<TxBuilder<'a>>,
     apps: Vec<&'a Artifact>,
     tokens: Vec<&'a Token>,
-    /// The code after the slot of every account the kit opens and spends:
-    /// [`Account::CODE`]. A test that shows what a rule stops puts other
-    /// code in place of the rule here.
-    pub account_code: [u8; Account::CODE.len()],
-    /// The code after the slot of every address the kit pays and spends:
-    /// [`Address::CODE`], unless a test puts other code here.
-    pub address_code: [u8; Address::CODE.len()],
+    /// The code of every account the kit opens and spends: the standard
+    /// code, unless a test that shows what a rule stops puts other code in
+    /// place of the rule here.
+    pub account_code: AccountCode,
+    /// The code of every address the kit pays and spends: the standard
+    /// code, unless a test puts other code here.
+    pub address_code: AddressCode,
 }
 
 impl<'a> std::ops::Deref for Kit<'a> {
@@ -99,7 +99,7 @@ impl<'a> Kit<'a> {
                 Some(TxBuilder::from_bundle(&bundle)?)
             }
         };
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: Account::CODE, address_code: Address::CODE })
+        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: AccountCode::STANDARD, address_code: AddressCode::STANDARD })
     }
 }
 
@@ -107,17 +107,13 @@ impl Kit<'_> {
     /// The account naming `controller` that this kit opens: the standard
     /// one, with the kit's code ([`Kit::account_code`]). Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
-        let mut account = Account::new(controller)?;
-        account.redeem[Account::SLOT.end..].copy_from_slice(&self.account_code);
-        Ok(account)
+        Ok(Account { code: self.account_code, ..Account::new(controller)? })
     }
 
     /// The address of `account_id` that this kit pays and spends, with the
     /// kit's code ([`Kit::address_code`]). Refused for zero.
     pub fn address(&self, account_id: Hash) -> Result<Address> {
-        let mut address = Address::new(account_id)?;
-        address.redeem[Address::SLOT.end..].copy_from_slice(&self.address_code);
-        Ok(address)
+        Ok(Address { code: self.address_code, ..Address::new(account_id)? })
     }
 
     /// The script hash inside the address of `account_id`: what a KCC-2

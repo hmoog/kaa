@@ -307,7 +307,7 @@ impl Layout {
 /// and the payment is the last output.
 pub fn payment(kit: &Kit<'_>, account: &AccountCoin, controller: &Recoverable, beside: Option<&Fixture>, coin: &Coin) -> Layout {
     let mut pairs = vec![
-        (Extra::account(account, account.account.controller()), account_output(account, &account.account)),
+        (Extra::account(account, account.account.controller), account_output(account, &account.account)),
         (Extra::spending(kit, controller), recoverable_output(kit, controller, &controller.state, AT_CONTROLLER)),
     ];
     if let Some(beside) = beside {
@@ -322,7 +322,7 @@ pub fn payment(kit: &Kit<'_>, account: &AccountCoin, controller: &Recoverable, b
 /// last input. No recovery policy is in the transaction.
 pub fn direct_payment(kit: &Kit<'_>, account: &AccountCoin, controller: &Fixture, coin: &Coin) -> Layout {
     Layout::paired(vec![
-        (Extra::account(account, account.account.controller()), account_output(account, &account.account)),
+        (Extra::account(account, account.account.controller), account_output(account, &account.account)),
         (controller.input(), controller.output(AT_CONTROLLER)),
         (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
@@ -441,7 +441,7 @@ pub fn scene_with(kit: Kit<'static>) -> Scene {
 impl Scene {
     /// The account as input 0, coming back as it is.
     pub fn account_in(&self) -> Extra {
-        Extra::account(&self.account, self.account.account.controller())
+        Extra::account(&self.account, self.account.account.controller)
     }
 
     /// The account's successor as it was.
