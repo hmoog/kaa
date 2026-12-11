@@ -1,6 +1,5 @@
-//! The KCC-20 reference token, and what a test does with it. The token
-//! program is the reference implementation's: its source, read from its
-//! checkout under `upstream/` and compiled here.
+//! The KCC-20 reference token, and what a test does with it. The token program is the reference
+//! implementation's: its source, read from its checkout under `upstream/` and compiled here.
 
 use std::{
     path::{Path, PathBuf},
@@ -29,16 +28,15 @@ pub fn token_configuration() -> PathBuf {
     reference().join("fixtures/public-mint/kcc20.json")
 }
 
-/// The token of `configuration`, its program compiled from `source` into
-/// `out` and accepted only if the result is the program it publishes
-/// ([`Token::with_artifact`]).
+/// The token of `configuration`, its program compiled from `source` into `out` and accepted only if
+/// the result is the program it publishes ([`Token::with_artifact`]).
 pub fn compile_token(configuration: &Path, source: &Path, out: &Path) -> Result<Token> {
     let published = Token::load(configuration)?;
     published.with_artifact(argent::build_file(source, out)?)
 }
 
-/// The reference token, recompiled from its source into `out` and accepted
-/// only if the result is the program it publishes.
+/// The reference token, recompiled from its source into `out` and accepted only if the result is
+/// the program it publishes.
 pub fn rebuild_token(out: &Path) -> Token {
     compile_token(&token_configuration(), &reference().join("contracts/public_mint.ag"), out)
         .unwrap()
@@ -83,8 +81,8 @@ pub fn to(state: TokenState) -> TokenOutput {
     TokenOutput { state, value: TOKEN_SOMPI }
 }
 
-/// What a KCC-20 key owner's witness carries: a signature by `secret` over
-/// the whole transaction, then the signature-hash type.
+/// What a KCC-20 key owner's witness carries: a signature by `secret` over the whole transaction,
+/// then the signature-hash type.
 pub fn transaction_signature(
     tx: &MutableTransaction<Transaction>,
     index: usize,

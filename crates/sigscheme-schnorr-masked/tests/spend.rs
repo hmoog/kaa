@@ -1,11 +1,9 @@
-//! Opening a controller, paying from an account that names it, and what
-//! a spend reveals and installs.
+//! Opening a controller, paying from an account that names it, and what a spend reveals and
+//! installs.
 //!
-//! The account names the controller directly: the account is input 0,
-//! the controller input 1 and the coins follow, the layout the library
-//! builds without a path. Every key is a public test value, and every
-//! input runs in Rusty Kaspa's script engine. Nothing is submitted
-//! anywhere.
+//! The account names the controller directly: the account is input 0, the controller input 1 and
+//! the coins follow, the layout the library builds without a path. Every key is a public test
+//! value, and every input runs in Rusty Kaspa's script engine. Nothing is submitted anywhere.
 
 mod common;
 
@@ -26,8 +24,8 @@ use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
 #[test]
 fn the_controller_genesis_is_one_output_of_this_script() {
-    // Shows: an opening is verified against the script with the state it
-    // claims, and only as one output of a lineage of its own.
+    // Shows: an opening is verified against the script with the state it claims, and only as one
+    // output of a lineage of its own.
     let kit = kit();
     let key = Key(0x11);
     let state = key.state();
@@ -62,8 +60,8 @@ fn key_commitment_fixture() -> &'static Artifact {
     })
 }
 
-/// Whether `key_commitment` of `contracts/commitment.ag` gives `expected`
-/// for `key`: the fixture is opened and spent through its one entry.
+/// Whether `key_commitment` of `contracts/commitment.ag` gives `expected` for `key`: the fixture is
+/// opened and spent through its one entry.
 fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
     const ACTOR: &str = "kaa_commitment_fixture::Commitment";
     let unused = || state! { unused: [0u8; 32] };
@@ -84,16 +82,13 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
 
 #[test]
 fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
-    // Shows: the script's own expression for the commitment, and
-    // `key_commitment` of contracts/commitment.ag, which other crates
-    // import, give the bytes of the library's `commitment`. Each controller
-    // here holds the library's commitment of its key, and the script's
-    // first rule compares its own commitment of the revealed key with it.
-    // Each payment passes in the script engine. A key that is not the one
-    // the commitment was made of is refused
-    // (`a_key_that_does_not_match_the_commitment_is_refused`). A fixture
-    // runs `key_commitment` on the same keys against the same bytes, and
-    // refuses any other bytes.
+    // Shows: the script's own expression for the commitment, and `key_commitment` of
+    // contracts/commitment.ag, which other crates import, give the bytes of the library's
+    // `commitment`. Each controller here holds the library's commitment of its key, and the
+    // script's first rule compares its own commitment of the revealed key with it. Each payment
+    // passes in the script engine. A key that is not the one the commitment was made of is refused
+    // (`a_key_that_does_not_match_the_commitment_is_refused`). A fixture runs `key_commitment` on
+    // the same keys against the same bytes, and refuses any other bytes.
     let kit = scripts().kit(&[key_commitment_fixture()]).unwrap();
     for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
         let signer = open_controller(&kit, tag, key);
@@ -113,9 +108,8 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
 
 #[test]
 fn an_account_that_names_the_controller_is_opened_and_verified() {
-    // Shows: the account is opened after its controller, names it, and
-    // the library tells a controller the account names from one it does
-    // not.
+    // Shows: the account is opened after its controller, names it, and the library tells a
+    // controller the account names from one it does not.
     let scene = scene();
     scene.account.check().unwrap();
     assert_eq!(scene.account.account, scene.kit.account(scene.signer.id).unwrap());
@@ -127,10 +121,9 @@ fn an_account_that_names_the_controller_is_opened_and_verified() {
 
 #[test]
 fn an_account_receives_at_its_address_and_pays_by_one_signature() {
-    // Shows: the layout of the library today. The account at input 0, the
-    // controller at input 1 and the coin at input 2. The outputs are the
-    // two successors, the payee and the change. Every input passes under
-    // the budget the library commits, and the fee reaches the relay floor.
+    // Shows: the layout of the library today. The account at input 0, the controller at input 1 and
+    // the coin at input 2. The outputs are the two successors, the payee and the change. Every
+    // input passes under the budget the library commits, and the fee reaches the relay floor.
     let scene = scene();
     let plan = scene.payment();
     let m = plan.signing_hash(&scene.kit).unwrap();
@@ -157,9 +150,8 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
 #[test]
 fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
-    // Shows: what the key signs is taken before the witnesses, the compute
-    // budgets and the storage mass are in the transaction, and none of
-    // them is in it.
+    // Shows: what the key signs is taken before the witnesses, the compute budgets and the storage
+    // mass are in the transaction, and none of them is in it.
     let scene = scene();
     let plan = scene.payment();
     let unsigned = plan.unsigned(&scene.kit).unwrap();
@@ -178,10 +170,9 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
 
 #[test]
 fn the_opening_holds_the_commitment_and_not_the_key() {
-    // Shows: while the controller sits unspent, the chain holds the hash
-    // of the script with the commitment in it. The key is in no byte of
-    // the controller's opening, of the opening of the account that names
-    // it, or of a deposit to the account.
+    // Shows: while the controller sits unspent, the chain holds the hash of the script with the
+    // commitment in it. The key is in no byte of the controller's opening, of the opening of the
+    // account that names it, or of a deposit to the account.
     let scene = scene();
     let key = scene.key.public();
     let tx = controller_opening(&scene.kit, 0x20, &scene.key.state());
@@ -212,8 +203,8 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
 
 #[test]
 fn the_installing_witness_carries_the_commitment_and_the_spending_witness_the_key() {
-    // Shows: a spend reveals the key it uses and only the commitment of
-    // the key it installs. The next spend reveals that key.
+    // Shows: a spend reveals the key it uses and only the commitment of the key it installs. The
+    // next spend reveals that key.
     let scene = scene();
     let (first, second, third) = (scene.key, scene.next, Key(0x13));
     let plan = scene.payment();
@@ -231,8 +222,7 @@ fn the_installing_witness_carries_the_commitment_and_the_spending_witness_the_ke
         assert!(!contains(output.script_public_key.script(), &first.public()));
     }
 
-    // The next spend reveals the second key and installs the third's
-    // commitment.
+    // The next spend reveals the second key and installs the third's commitment.
     let (account, signer) = plan.successors(&tx).unwrap();
     let change = coin_of(&tx, FIRST_FREE + 1);
     let next_plan = plan_after(&scene, &account, &signer, third, change);
@@ -249,8 +239,8 @@ fn coin_of(tx: &Transaction, index: usize) -> Coin {
     Coin::from_output(tx, index as u32).unwrap()
 }
 
-/// A payment of 1 KAS from `coin`, by the account and controller as they
-/// stand, installing the commitment of `next`.
+/// A payment of 1 KAS from `coin`, by the account and controller as they stand, installing the
+/// commitment of `next`.
 fn plan_after(
     scene: &Scene,
     account: &AccountCoin,
@@ -264,12 +254,10 @@ fn plan_after(
 
 #[test]
 fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() {
-    // Shows: the controller's witness is five pushes: the key, the
-    // signature, the next commitment, the four-byte dispatch tag and the
-    // script with its state. The script hashes to the controller's output
-    // script, and it holds the commitment, not the key. The witness the
-    // library assembles through the Argent runtime is byte for byte the
-    // one the kit builds directly.
+    // Shows: the controller's witness is five pushes: the key, the signature, the next commitment,
+    // the four-byte dispatch tag and the script with its state. The script hashes to the
+    // controller's output script, and it holds the commitment, not the key. The witness the library
+    // assembles through the Argent runtime is byte for byte the one the kit builds directly.
     let scene = scene();
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
@@ -292,8 +280,8 @@ fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() 
     assert!(contains(&pushes[4], &scene.key.commitment()));
     assert!(!contains(&pushes[4], &scene.key.public()));
     assert_eq!(pay_to_script_hash_script(&pushes[4]), scene.signer.coin.utxo.script_public_key);
-    // Each push costs one byte more than it holds, the script two: one
-    // for the opcode that pushes more than 75 bytes and one for its length.
+    // Each push costs one byte more than it holds, the script two: one for the opcode that pushes
+    // more than 75 bytes and one for its length.
     assert_eq!(witness.len(), 33 + 65 + 33 + 5 + 2 + script_bytes);
     // The kit builds the same bytes directly.
     let direct = SchnorrMasked::unlock(
@@ -307,9 +295,8 @@ fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() 
 
 #[test]
 fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds() {
-    // Shows: after a spend the controller holds the commitment the
-    // signature installed. The key that spent it before opens it no more,
-    // whatever it signs. The next key does.
+    // Shows: after a spend the controller holds the commitment the signature installed. The key
+    // that spent it before opens it no more, whatever it signs. The next key does.
     let scene = scene();
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
@@ -317,8 +304,8 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     let coin = coin_of(&tx, FIRST_FREE + 1);
     let next_plan = plan_after(&scene, &account, &signer, Key(0x13), coin);
 
-    // The old key signs the next transaction exactly, and the controller
-    // refuses: the key does not open the commitment it holds.
+    // The old key signs the next transaction exactly, and the controller refuses: the key does not
+    // open the commitment it holds.
     let m = next_plan.signing_hash(&scene.kit).unwrap();
     assert!(next_plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
     let mut layout = Layout {
@@ -364,12 +351,11 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
 
 #[test]
 fn the_next_commitment_is_fixed_by_the_signature() {
-    // Shows: whoever holds the signed transaction cannot change the
-    // commitment the controller holds next. The witness names it, and the
-    // successor's script holds it. With only the witness changed, the
-    // successor does not hold what the witness says and the controller
-    // refuses. With the successor changed to match, the signature no
-    // longer covers the transaction and the controller refuses.
+    // Shows: whoever holds the signed transaction cannot change the commitment the controller holds
+    // next. The witness names it, and the successor's script holds it. With only the witness
+    // changed, the successor does not hold what the witness says and the controller refuses. With
+    // the successor changed to match, the signature no longer covers the transaction and the
+    // controller refuses.
     let scene = scene();
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
@@ -402,9 +388,8 @@ fn the_next_commitment_is_fixed_by_the_signature() {
 
 #[test]
 fn a_key_that_does_not_match_the_commitment_is_refused() {
-    // Shows: a key that is not the one the commitment was made of does not
-    // open the controller, even with a good signature of its own over
-    // exactly this transaction.
+    // Shows: a key that is not the one the commitment was made of does not open the controller,
+    // even with a good signature of its own over exactly this transaction.
     let scene = scene();
     let stranger = Key(0x66);
     let (mut tx, entries) = payment_layout(&scene, &scene.next.state()).build();
@@ -426,9 +411,8 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
 
 #[test]
 fn the_same_commitment_again_is_refused() {
-    // Shows: a spend that leaves the commitment it opened in place is
-    // refused, also when the key signs exactly that transaction. The
-    // library refuses to sign it and says why.
+    // Shows: a spend that leaves the commitment it opened in place is refused, also when the key
+    // signs exactly that transaction. The library refuses to sign it and says why.
     let scene = scene();
     let (mut tx, entries) = payment_layout(&scene, &scene.key.state()).build();
     sign_controller(
@@ -450,12 +434,10 @@ fn the_same_commitment_again_is_refused() {
 
 #[test]
 fn the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier() {
-    // Shows: the script compares the next commitment with the current one
-    // and with nothing else. Key 1 spends and installs key 2. Key 2 spends
-    // and installs key 1 again, whose public key stands in the witness of
-    // the first spend. Every input passes, and key 1 then opens the
-    // controller once more. Never installing a key that has signed is the
-    // wallet's job.
+    // Shows: the script compares the next commitment with the current one and with nothing else.
+    // Key 1 spends and installs key 2. Key 2 spends and installs key 1 again, whose public key
+    // stands in the witness of the first spend. Every input passes, and key 1 then opens the
+    // controller once more. Never installing a key that has signed is the wallet's job.
     let scene = scene();
     let (one, two) = (scene.key, scene.next);
     let plan = scene.payment();
@@ -477,11 +459,10 @@ fn the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier(
 
 #[test]
 fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
-    // Shows: the script does not read input 0 or any account. The
-    // controller stands at input 0, an ordinary coin pays the fee, and
-    // every input passes. Nothing of an account moves that way: the
-    // account's coins need the account among the inputs. The key is
-    // revealed and the controller holds the next commitment.
+    // Shows: the script does not read input 0 or any account. The controller stands at input 0, an
+    // ordinary coin pays the fee, and every input passes. Nothing of an account moves that way: the
+    // account's coins need the account among the inputs. The key is revealed and the controller
+    // holds the next commitment.
     let scene = scene();
     let payer = ordinary_coin(0x77, KAS);
     let layout = Layout {
@@ -503,8 +484,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
     );
     assert_accepted(&tx, &entries);
 
-    // A coin at the account's address beside it is refused by the address
-    // alone.
+    // A coin at the account's address beside it is refused by the address alone.
     let layout = Layout {
         inputs: vec![
             Extra::unsigned(scene.signer.coin.clone()),
@@ -530,9 +510,8 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
 
 #[test]
 fn the_key_points_the_account_at_another_controller() {
-    // Shows: an account that names this controller directly comes back
-    // naming whatever the key signs. Here another masked Schnorr
-    // sigscheme, which then pays. The account ID stays.
+    // Shows: an account that names this controller directly comes back naming whatever the key
+    // signs. Here another masked Schnorr sigscheme, which then pays. The account ID stays.
     let scene = scene();
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x21));
     let mut plan = scene.payment();
@@ -552,16 +531,13 @@ fn the_key_points_the_account_at_another_controller() {
 
 #[test]
 fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs() {
-    // Shows: two accounts, each naming a masked Schnorr sigscheme of its
-    // own, pay in one transaction. Each account stands right before its
-    // controller, the two pairs in either order, and a coin of each
-    // follows. Five outputs: the four successors and one payment. In each
-    // of their 120 orders both keys sign exactly that transaction, every
-    // input passes, and the library pairs each account with its controller
-    // and finds every successor where it stands. Each successor is bound to
-    // its own input, so one in the place of another is no harm to either.
-    // Two successors exchanged after both keys signed are refused by both
-    // controllers.
+    // Shows: two accounts, each naming a masked Schnorr sigscheme of its own, pay in one
+    // transaction. Each account stands right before its controller, the two pairs in either order,
+    // and a coin of each follows. Five outputs: the four successors and one payment. In each of
+    // their 120 orders both keys sign exactly that transaction, every input passes, and the library
+    // pairs each account with its controller and finds every successor where it stands. Each
+    // successor is bound to its own input, so one in the place of another is no harm to either. Two
+    // successors exchanged after both keys signed are refused by both controllers.
     let kit = kit();
     let keys = [Key(0x81), Key(0x83)];
     let signers = [open_controller(&kit, 0x80, keys[0]), open_controller(&kit, 0x82, keys[1])];
@@ -637,13 +613,12 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
 
 #[test]
 fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
-    // Shows: a caller may start a covenant of its own in a spend: an output
-    // bound to the coin's input under the ID the engine derives from that
-    // coin's outpoint and the output, where it stands. The ID depends on
-    // that place. Moved by the order of the outputs, the output carries an
-    // ID made for another place, and the library refuses the spend before
-    // anything is signed. With the ID made for the place the order gives
-    // it, the spend is signed and every input passes.
+    // Shows: a caller may start a covenant of its own in a spend: an output bound to the coin's
+    // input under the ID the engine derives from that coin's outpoint and the output, where it
+    // stands. The ID depends on that place. Moved by the order of the outputs, the output carries
+    // an ID made for another place, and the library refuses the spend before anything is signed.
+    // With the ID made for the place the order gives it, the spend is signed and every input
+    // passes.
     let scene = scene();
     let kit = &scene.kit;
     let started = |at: u32| {
@@ -682,14 +657,12 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
 
 #[test]
 fn the_library_checks_what_it_is_handed() {
-    // Shows: the library refuses a plan whose account does not name the
-    // controller, whose controller is not the live output it claims, or
-    // whose coin belongs to another account, and a commitment of zero, to
-    // install or to open a controller with. The current commitment again is
-    // refused by the script and the library
-    // (`the_same_commitment_again_is_refused`). An older one is the
-    // wallet's to avoid: the library holds no history. It refuses an order
-    // of the outputs that is no order of the spend's outputs.
+    // Shows: the library refuses a plan whose account does not name the controller, whose
+    // controller is not the live output it claims, or whose coin belongs to another account, and a
+    // commitment of zero, to install or to open a controller with. The current commitment again is
+    // refused by the script and the library (`the_same_commitment_again_is_refused`). An older one
+    // is the wallet's to avoid: the library holds no history. It refuses an order of the outputs
+    // that is no order of the spend's outputs.
     let scene = scene();
     let other = open_controller(&scene.kit, 0x62, Key(0x11));
     let mut plan = scene.payment();
@@ -725,9 +698,9 @@ fn the_library_checks_what_it_is_handed() {
     plan.next.commitment = commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
 
-    // An order of the outputs that is no order of the spend's four
-    // outputs: too short, too long, one output twice, an index past the
-    // last. The builder's own order spelled out is an order like any other.
+    // An order of the outputs that is no order of the spend's four outputs: too short, too long,
+    // one output twice, an index past the last. The builder's own order spelled out is an order
+    // like any other.
     let ordered = |order: Vec<usize>| scene.payment().output_order(order).signing_hash(&scene.kit);
     for (order, why) in [
         (vec![1, 0, 2], "the order of the outputs names 3 outputs, and the spend makes 4"),

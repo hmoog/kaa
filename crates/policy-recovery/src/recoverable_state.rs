@@ -29,9 +29,8 @@ impl RecoverableState {
         }
     }
 
-    /// The controller that opens the recovery path: the recovery
-    /// controller, or the spend controller while there is none yet. `None`
-    /// when the path never opens.
+    /// The controller that opens the recovery path: the recovery controller, or the spend
+    /// controller while there is none yet. `None` when the path never opens.
     pub fn recoverer(&self) -> Option<Hash> {
         match self.recovery {
             Recovery::Never => None,
@@ -39,8 +38,8 @@ impl RecoverableState {
         }
     }
 
-    /// The controllers the policy names: the spend controller, and the
-    /// recovery controller if it is another output.
+    /// The controllers the policy names: the spend controller, and the recovery controller if it is
+    /// another output.
     pub fn named(&self) -> Vec<Hash> {
         match self.recovery {
             Recovery::Controller(id) => vec![self.spend, id],
@@ -48,19 +47,17 @@ impl RecoverableState {
         }
     }
 
-    /// The state as the Argent runtime takes it, for code that builds a
-    /// transaction with this policy in it.
+    /// The state as the Argent runtime takes it, for code that builds a transaction with this
+    /// policy in it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend.as_bytes(), recovery: self.recovery_id().as_bytes() }
     }
 
-    /// Whether the names can be the two controllers of the recovery policy
-    /// with covenant ID `id`. The script holds whatever 32 bytes it is
-    /// given. A spend slot that holds zero closes the spend path, which no
-    /// one wants. Zero and the spend controller's ID in the recovery slot
-    /// have their own names, so neither is named by accident. The policy's
-    /// own ID opens its path to anybody, because the policy is always among
-    /// the inputs when it is spent.
+    /// Whether the names can be the two controllers of the recovery policy with covenant ID `id`.
+    /// The script holds whatever 32 bytes it is given. A spend slot that holds zero closes the
+    /// spend path, which no one wants. Zero and the spend controller's ID in the recovery slot have
+    /// their own names, so neither is named by accident. The policy's own ID opens its path to
+    /// anybody, because the policy is always among the inputs when it is spent.
     pub fn check(&self, id: Hash) -> Result<()> {
         if self.spend == Hash::default() {
             return Err(

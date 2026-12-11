@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{RECOVERABLE, RecoverableState};
 
-/// The live output of one recovery policy: what an account names, or
-/// what another recovery policy names for its recovery path.
+/// The live output of one recovery policy: what an account names, or what another recovery policy
+/// names for its recovery path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recoverable {
@@ -52,17 +52,16 @@ impl Controller for Recoverable {
 }
 
 impl Recoverable {
-    /// The signature script that takes the spend path of a recovery policy
-    /// holding `state`. It holds nothing: the path asks for the spend
-    /// controller among the inputs, and that controller decides.
+    /// The signature script that takes the spend path of a recovery policy holding `state`. It
+    /// holds nothing: the path asks for the spend controller among the inputs, and that controller
+    /// decides.
     pub fn unlock_spend(kit: &Kit<'_>, state: &RecoverableState) -> Result<Vec<u8>> {
         kit.unlock(RECOVERABLE, state.artifact(), "spend", &[])
     }
 
-    /// The signature script that takes the recovery path of a recovery
-    /// policy holding `state` and leaves it holding `next`. It holds no secret:
-    /// the path asks for the recovery controller among the inputs, and
-    /// that controller decides.
+    /// The signature script that takes the recovery path of a recovery policy holding `state` and
+    /// leaves it holding `next`. It holds no secret: the path asks for the recovery controller
+    /// among the inputs, and that controller decides.
     pub fn unlock_recovery(
         kit: &Kit<'_>,
         state: &RecoverableState,
@@ -75,10 +74,9 @@ impl Recoverable {
         kit.unlock(RECOVERABLE, state.artifact(), "recover", &args)
     }
 
-    /// This recovery policy on its spend path: spent beside its spend
-    /// controller and returned as it is. For the spend builder of
-    /// kaa-account, which lays the policy in. The path asks that the input
-    /// right before it come back as it was, so the policy says so:
+    /// This recovery policy on its spend path: spent beside its spend controller and returned as it
+    /// is. For the spend builder of kaa-account, which lays the policy in. The path asks that the
+    /// input right before it come back as it was, so the policy says so:
     /// [`Policy::holds_input_before`].
     pub fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy> {
         self.check(kit)?;
@@ -93,11 +91,10 @@ impl Recoverable {
         })
     }
 
-    /// This recovery policy on its recovery path: spent beside its
-    /// recovery controller, or beside its spend controller while it names
-    /// no recovery controller yet, and returned naming `next`. Refused if
-    /// [`RecoverableState::check`] refuses `next`, and for a policy whose
-    /// recovery path never opens.
+    /// This recovery policy on its recovery path: spent beside its recovery controller, or beside
+    /// its spend controller while it names no recovery controller yet, and returned naming `next`.
+    /// Refused if [`RecoverableState::check`] refuses `next`, and for a policy whose recovery path
+    /// never opens.
     pub fn recovery_policy(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;

@@ -1,21 +1,16 @@
-//! kaa-sigscheme-schnorr: the Schnorr sigscheme for
-//! [kaa-account](../kaa_account/index.html).
+//! kaa-sigscheme-schnorr: the Schnorr sigscheme for [kaa-account](../kaa_account/index.html).
 //!
-//! A [`Schnorr`] holds one x-only public key. It is spent only under a
-//! BIP-340 signature by that key over the engine's signing hash of its own
-//! input, with hash type "all", and its successor holds the key the witness
-//! names: another key, or the same one.
+//! A [`Schnorr`] holds one x-only public key. It is spent only under a BIP-340 signature by that
+//! key over the engine's signing hash of its own input, with hash type "all", and its successor
+//! holds the key the witness names: another key, or the same one.
 //!
-//! It is a sigscheme: it names no other controller and does not know who
-//! names it. An account names it directly, or a policy does. A [`Spend`]
-//! takes the policies between the account and this sigscheme as a path of
-//! [`Policy`]s, which the crate of each makes. This
-//! crate knows no policy.
+//! It is a sigscheme: it names no other controller and does not know who names it. An account names
+//! it directly, or a policy does. A [`Spend`] takes the policies between the account and this
+//! sigscheme as a path of [`Policy`]s, which the crate of each makes. This crate knows no policy.
 //!
-//! This crate holds the script, its output and opening, the signature, and
-//! what this controller adds to kaa-account's spend builder
-//! ([`kaa_devkit_argent::SigScheme`] and [`kaa_devkit_argent::Signer`]). It holds no
-//! key: keys come from the caller.
+//! This crate holds the script, its output and opening, the signature, and what this controller
+//! adds to kaa-account's spend builder ([`kaa_devkit_argent::SigScheme`] and
+//! [`kaa_devkit_argent::Signer`]). It holds no key: keys come from the caller.
 //!
 //! Experimental research code. See `README.md`.
 
@@ -35,6 +30,6 @@ pub use scripts::{SCHNORR, SOURCES, Scripts};
 pub use secp256k1::Keypair;
 pub use spend::Spend;
 
-/// The bytes of a signature in the witness: BIP-340, without a hash type
-/// byte. The script appends the byte for "all" itself.
+/// The bytes of a signature in the witness: BIP-340, without a hash type byte. The script appends
+/// the byte for "all" itself.
 pub const SIGNATURE_BYTES: usize = 64;

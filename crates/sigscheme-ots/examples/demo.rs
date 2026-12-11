@@ -1,17 +1,16 @@
-//! A walkthrough of an account that names a one-time-signature
-//! sigscheme directly: open the sigscheme and the account, receive,
-//! pay, receive and pay KCC-20 tokens, and hand the account to another
-//! key chain.
+//! A walkthrough of an account that names a one-time-signature sigscheme directly: open the
+//! sigscheme and the account, receive, pay, receive and pay KCC-20 tokens, and hand the account to
+//! another key chain.
 //!
-//! Everything runs offline in Rusty Kaspa's script engine. No transaction is
-//! submitted anywhere. The journals are created in a temporary directory
-//! from public demo masters: these keys protect nothing.
+//! Everything runs offline in Rusty Kaspa's script engine. No transaction is submitted anywhere.
+//! The journals are created in a temporary directory from public demo masters: these keys protect
+//! nothing.
 //!
-//! The token is the KCC-20 reference implementation's public-mint program,
-//! read from the `kcc20-reference` checkout under `upstream/`.
+//! The token is the KCC-20 reference implementation's public-mint program, read from the
+//! `kcc20-reference` checkout under `upstream/`.
 //!
-//! The same sigscheme behind a recovery policy, and a chain of such
-//! policies, is walked through in kaa-policy-recovery's example `chain`.
+//! The same sigscheme behind a recovery policy, and a chain of such policies, is walked through in
+//! kaa-policy-recovery's example `chain`.
 
 use std::path::Path;
 
@@ -38,16 +37,16 @@ use kaspa_consensus_core::{
 };
 
 const KAS: u64 = 100_000_000;
-/// What the account and its sigscheme each hold. Storage mass penalizes
-/// smaller outputs: docs/costs.md.
+/// What the account and its sigscheme each hold. Storage mass penalizes smaller outputs:
+/// docs/costs.md.
 const RESERVE: u64 = 20 * KAS;
 const FEE: u64 = 5_000_000;
 /// Public demo masters. Never use a master anyone else knows.
 const FIRST_MASTER: Word = [0x11; 32];
 const SECOND_MASTER: Word = [0x22; 32];
 
-/// The x-only public key of the secp256k1 generator. Anyone can sign for
-/// it. It stands for every ordinary wallet in this walkthrough.
+/// The x-only public key of the secp256k1 generator. Anyone can sign for it. It stands for every
+/// ordinary wallet in this walkthrough.
 fn ordinary_key() -> Word {
     hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
         .expect("a hex constant")
@@ -117,8 +116,7 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     Coin::from_output(&tx, 0)
 }
 
-/// What a token output carries in KAS. Storage mass penalizes smaller
-/// outputs: docs/costs.md.
+/// What a token output carries in KAS. Storage mass penalizes smaller outputs: docs/costs.md.
 const TOKEN_SOMPI: u64 = 20 * KAS;
 
 /// `amount` tokens owned by the ordinary key, closed to borrowed receive.
@@ -133,8 +131,8 @@ fn key_held(amount: u64) -> TokenState {
     }
 }
 
-/// Launch a token of the reference program and mint 500 to the ordinary
-/// key. The minter is public: it asks nobody.
+/// Launch a token of the reference program and mint 500 to the ordinary key. The minter is public:
+/// it asks nobody.
 fn mint_to_ordinary_key(kit: &Kit<'_>, token: &Token) -> Result<TokenCoin> {
     let app = token.actor().split("::").next().unwrap_or_default();
     let (minter, seed) = (format!("{app}::PublicMint"), format!("{app}::TokenSeed"));
@@ -245,8 +243,8 @@ fn main() -> Result<()> {
 
     step(1, "Compile the one-time-signature sigscheme");
     let ots = Scripts::compile(&work.path().join("build"))?;
-    // The token program is somebody else's. Its source is compiled here and
-    // taken only if the result is the program its checkout publishes.
+    // The token program is somebody else's. Its source is compiled here and taken only if the
+    // result is the program its checkout publishes.
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
     let token = compile_token(
         &reference.join("fixtures/public-mint/kcc20.json"),
@@ -347,8 +345,8 @@ fn main() -> Result<()> {
     );
 
     let (next_account, next_signer) = plan.successors(&payment)?;
-    // Each check compares the output in the transaction with the script
-    // of the state it is said to hold.
+    // Each check compares the output in the transaction with the script of the state it is said to
+    // hold.
     next_account.check()?;
     next_signer.check_named_by(&kit, &next_account)?;
     println!(
@@ -380,9 +378,8 @@ fn main() -> Result<()> {
 
     step(8, "Pay 300 tokens and 5 KAS with one signature");
     let kept = TokenState::held_by(account.id, 200, [0; 32]);
-    // 5 KAS of the coin go to the payee and the rest comes back, less the
-    // fee. The KAS in the token output that came in is split between the
-    // two token outputs that replace it.
+    // 5 KAS of the coin go to the payee and the rest comes back, less the fee. The KAS in the token
+    // output that came in is split between the two token outputs that replace it.
     let back = change.utxo.amount - 5 * KAS - FEE;
     let plan = Spend {
         account: account.clone(),

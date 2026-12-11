@@ -1,17 +1,14 @@
-//! The script does not read the account, and the signature binds it all
-//! the same.
+//! The script does not read the account, and the signature binds it all the same.
 //!
-//! The script checks one signature against the engine's signing hash of
-//! its own input, hash type "all". That hash covers every input by its
-//! outpoint and every output by its value, its script and its covenant
-//! binding. So it covers the account's input and the account's successor
-//! without the script naming the account. These tests show both sides:
-//! the script passes with no account in the transaction, and a signature
-//! for one account is good for no other account, no other controller and
-//! no other successor of the account.
+//! The script checks one signature against the engine's signing hash of its own input, hash type
+//! "all". That hash covers every input by its outpoint and every output by its value, its script
+//! and its covenant binding. So it covers the account's input and the account's successor without
+//! the script naming the account. These tests show both sides: the script passes with no account in
+//! the transaction, and a signature for one account is good for no other account, no other
+//! controller and no other successor of the account.
 //!
-//! Every transaction runs in Rusty Kaspa's script engine with covenant
-//! rules on. That is local execution, not acceptance by a node.
+//! Every transaction runs in Rusty Kaspa's script engine with covenant rules on. That is local
+//! execution, not acceptance by a node.
 
 mod common;
 
@@ -20,9 +17,8 @@ use kaa_devkit_argent::{AccountCoin, Coin};
 use kaa_sigscheme_schnorr::{Controller, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
-/// `plan` built by hand, input for input and output for output what the
-/// library would build, with `signature` in the controller's witness
-/// whatever it was made for. Nothing is run.
+/// `plan` built by hand, input for input and output for output what the library would build, with
+/// `signature` in the controller's witness whatever it was made for. Nothing is run.
 fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let mut tx = plan.unsigned(kit).unwrap();
@@ -42,8 +38,7 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
     (tx, entries)
 }
 
-/// A second account that names the controller of `scene`, with a coin of
-/// the same value.
+/// A second account that names the controller of `scene`, with a coin of the same value.
 fn second_account(scene: &Scene, tag: u8) -> (AccountCoin, Coin) {
     let account = open_account_naming(&scene.kit, tag, scene.controller.id);
     let coin = deposit(&scene.kit, account.id, tag, DEPOSIT);
@@ -52,12 +47,11 @@ fn second_account(scene: &Scene, tag: u8) -> (AccountCoin, Coin) {
 
 #[test]
 fn the_same_signature_beside_another_account_that_names_the_same_controller_is_refused() {
-    // Shows: two accounts name one controller. The owner signs a payment
-    // of the first. The same signature, in the same payment from the
-    // second account with its own coin, is refused by the controller and by
-    // nothing else: the account and the coin of the second account pass,
-    // because it does name this controller. The owner's key signs for the
-    // second account as well when it is asked to.
+    // Shows: two accounts name one controller. The owner signs a payment of the first. The same
+    // signature, in the same payment from the second account with its own coin, is refused by the
+    // controller and by nothing else: the account and the coin of the second account pass, because
+    // it does name this controller. The owner's key signs for the second account as well when it is
+    // asked to.
     let scene = scene(0x31);
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -84,11 +78,10 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
 
 #[test]
 fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
-    // Shows: two controllers hold one key, and an account names each. A
-    // signature for a payment of the first does not serve the same
-    // payment of the second: the second controller refuses. And a
-    // controller the account does not name is refused by the account, not
-    // by this script, whose signature is good.
+    // Shows: two controllers hold one key, and an account names each. A signature for a payment of
+    // the first does not serve the same payment of the second: the second controller refuses. And a
+    // controller the account does not name is refused by the account, not by this script, whose
+    // signature is good.
     let scene = scene(0x33);
     let kit = &scene.kit;
     let twin = open_controller(kit, 0x34, scene.controller.state.key);
@@ -101,8 +94,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let (tx, entries) = built_with(&scene, &theirs, &signature);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
-    // The twin beside the first account, signed by the key over exactly
-    // that transaction.
+    // The twin beside the first account, signed by the key over exactly that transaction.
     let mut tx = Spend { signer: twin.clone(), ..plan.clone() }.unsigned(kit).unwrap();
     let entries = Spend { signer: twin.clone(), ..plan.clone() }.entries();
     put_framework_witnesses(
@@ -119,13 +111,11 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
 
 #[test]
 fn only_the_key_changes_the_accounts_successor() {
-    // Shows: the account's successor at output 0, and with it the
-    // controller the account names next, is fixed by the signature.
-    // Somebody who holds the signed payment changes it to name another
-    // controller: with the account's witness as it was, the account and
-    // the controller refuse. With the account's witness changed to match,
-    // the account passes and the controller refuses. When the key signs
-    // that change, every input passes, and the account names the other
+    // Shows: the account's successor at output 0, and with it the controller the account names
+    // next, is fixed by the signature. Somebody who holds the signed payment changes it to name
+    // another controller: with the account's witness as it was, the account and the controller
+    // refuse. With the account's witness changed to match, the account passes and the controller
+    // refuses. When the key signs that change, every input passes, and the account names the other
     // controller from then on.
     let scene = scene(0x35);
     let kit = &scene.kit;
@@ -154,9 +144,8 @@ fn only_the_key_changes_the_accounts_successor() {
     elsewhere.check_named_by(kit, &account).unwrap();
     assert!(controller.check_named_by(kit, &account).is_err());
 
-    // The other controller's key pays from the account. The old key's
-    // controller is no longer named: the library refuses, and built by
-    // hand the account refuses.
+    // The other controller's key pays from the account. The old key's controller is no longer
+    // named: the library refuses, and built by hand the account refuses.
     let change = Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
     let next = Spend {
         account: account.clone(),
@@ -199,12 +188,11 @@ fn only_the_key_changes_the_accounts_successor() {
 
 #[test]
 fn the_script_reads_no_account() {
-    // Shows: the script passes where no account is. The controller at
-    // input 0 beside an ordinary coin, and an ordinary coin at input 0 with
-    // the controller at input 1: each signed by the key, and every input
-    // passes. Nothing of an account moves in either. A coin of the account
-    // in such a transaction refuses: the account's rules are the
-    // framework's, and this script does not repeat them.
+    // Shows: the script passes where no account is. The controller at input 0 beside an ordinary
+    // coin, and an ordinary coin at input 0 with the controller at input 1: each signed by the key,
+    // and every input passes. Nothing of an account moves in either. A coin of the account in such
+    // a transaction refuses: the account's rules are the framework's, and this script does not
+    // repeat them.
     let scene = scene(0x37);
     let kit = &scene.kit;
     let controller = &scene.controller;

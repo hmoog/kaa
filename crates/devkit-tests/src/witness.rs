@@ -10,13 +10,12 @@ use kaa_devkit_argent::Result;
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 use silverscript_abi::encode_entry_sig_script;
 
-/// The signature script that spends an output of `contract` in `artifact`,
-/// holding `state`, through `entry` with `args`.
+/// The signature script that spends an output of `contract` in `artifact`, holding `state`, through
+/// `entry` with `args`.
 ///
-/// This is the direct form of what [`TxBuilder`] builds for an actor input.
-/// It lets a caller construct transactions the runtime would refuse to
-/// build, which is what a test of a refusal needs. `Kit::unlock` is the
-/// same for an actor of a kit's apps, and checks that the app is one of
+/// This is the direct form of what [`TxBuilder`] builds for an actor input. It lets a caller
+/// construct transactions the runtime would refuse to build, which is what a test of a refusal
+/// needs. `Kit::unlock` is the same for an actor of a kit's apps, and checks that the app is one of
 /// the kit's. This one takes any compiled app.
 pub fn entry_witness(
     artifact: &Artifact,

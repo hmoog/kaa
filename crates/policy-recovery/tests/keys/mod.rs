@@ -1,11 +1,9 @@
 //! Shared by the tests that put a real signature scheme in the slots.
 //!
-//! The scheme is kaa-sigscheme-ots: a controller that holds a chain of
-//! one-time keys and is spent by a signature over the whole transaction.
-//! It is a sigscheme. It names nobody and knows nothing of this crate,
-//! and this crate's library knows nothing of it. It is a dev-dependency
-//! here: the tests compose the two, each through its own library, and that
-//! is all the wiring there is.
+//! The scheme is kaa-sigscheme-ots: a controller that holds a chain of one-time keys and is spent
+//! by a signature over the whole transaction. It is a sigscheme. It names nobody and knows nothing
+//! of this crate, and this crate's library knows nothing of it. It is a dev-dependency here: the
+//! tests compose the two, each through its own library, and that is all the wiring there is.
 //!
 //! Every key and seed here is a public test value.
 #![allow(dead_code)]
@@ -29,9 +27,9 @@ pub fn ots_scripts() -> &'static ots::Scripts {
     BUILT.get_or_init(|| ots::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// One kit of each library over the same apps: the framework's two, the
-/// recovery policy and the one-time-signature sigscheme. Each library takes its own kit. A script
-/// is the same bytes through either.
+/// One kit of each library over the same apps: the framework's two, the recovery policy and the
+/// one-time-signature sigscheme. Each library takes its own kit. A script is the same bytes through
+/// either.
 pub struct Kits {
     pub rec: Kit<'static>,
     pub ots: Kit<'static>,
@@ -44,8 +42,8 @@ pub fn kits() -> Kits {
     }
 }
 
-/// A chain of one-time keys built from fixed seeds. Key 0 signs first,
-/// and the last key is terminal: its guard commits to a zero predecessor.
+/// A chain of one-time keys built from fixed seeds. Key 0 signs first, and the last key is
+/// terminal: its guard commits to a zero predecessor.
 pub struct Chain {
     pub seeds: Vec<Word>,
     pub guards: Vec<Word>,
@@ -77,8 +75,7 @@ impl Chain {
     }
 }
 
-/// Fund a one-time-signature sigscheme holding `guard` and return it
-/// verified.
+/// Fund a one-time-signature sigscheme holding `guard` and return it verified.
 pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
     let tx = Ots::genesis(
@@ -93,8 +90,7 @@ pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
     Ots::verify_genesis(&tx, &kits.ots, &state).unwrap()
 }
 
-/// A key chain and the one-time-signature sigscheme that holds its next
-/// guard.
+/// A key chain and the one-time-signature sigscheme that holds its next guard.
 pub struct Keys {
     pub chain: Chain,
     pub signer: Ots,
@@ -109,8 +105,7 @@ impl Keys {
         Self { signer: open_signer(kits, tag, chain.head()), chain, used: 0 }
     }
 
-    /// These keys after `plan`, which their next key signed, confirmed in
-    /// `tx`: one key on.
+    /// These keys after `plan`, which their next key signed, confirmed in `tx`: one key on.
     pub fn after(self, plan: &Spend, tx: &Transaction) -> Self {
         let (_, signer) = plan.successors(tx).unwrap();
         Self { signer, used: self.used + 1, ..self }
@@ -125,13 +120,12 @@ impl Keys {
         self.signer.id
     }
 
-    /// A transaction of `account` that the next key of this chain signs:
-    /// the controllers of `path` stand between the account and this
-    /// chain's controller, and the account comes back as it is.
+    /// A transaction of `account` that the next key of this chain signs: the controllers of `path`
+    /// stand between the account and this chain's controller, and the account comes back as it is.
     ///
-    /// The plan says it is a repair whenever a policy comes back changed.
-    /// The signing library refuses a changed policy otherwise, and most
-    /// tests here ask what the scripts do, not the library.
+    /// The plan says it is a repair whenever a policy comes back changed. The signing library
+    /// refuses a changed policy otherwise, and most tests here ask what the scripts do, not the
+    /// library.
     pub fn plan(
         &self,
         account: &AccountCoin,
@@ -156,9 +150,8 @@ impl Keys {
         }
     }
 
-    /// `plan` signed by the next key and assembled by the signing
-    /// library, with the spent entries. The library runs every input
-    /// when it assembles, so this is for a transaction that passes.
+    /// `plan` signed by the next key and assembled by the signing library, with the spent entries.
+    /// The library runs every input when it assembles, so this is for a transaction that passes.
     pub fn signed(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
         (plan.assemble(&kits.ots, &self.signature(kits, plan)).unwrap(), plan.entries())
     }
@@ -168,11 +161,10 @@ impl Keys {
         self.key().sign(&plan.message(&kits.ots).unwrap().bytes().unwrap())
     }
 
-    /// `plan` signed by the next key and built by hand, with nothing run.
-    /// For a transaction that an input refuses: the library does not
-    /// assemble one, and a test says which input it is. The message is
-    /// [`unchecked`]'s, so this signs a plan the library refuses to sign
-    /// as well, to show what the scripts do with it.
+    /// `plan` signed by the next key and built by hand, with nothing run. For a transaction that an
+    /// input refuses: the library does not assemble one, and a test says which input it is. The
+    /// message is [`unchecked`]'s, so this signs a plan the library refuses to sign as well, to
+    /// show what the scripts do with it.
     pub fn signed_unrun(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
         let message = unchecked(kits, plan);
         let (tx, entries) =
@@ -182,11 +174,10 @@ impl Keys {
         (tx, entries)
     }
 
-    /// `plan` built by hand, input for input and output for output what
-    /// the signing library would build, with `signature` in the witness
-    /// of this chain's controller whatever it was made for. Beside it the
-    /// witness carries this transaction's own signing hash as `m` and the
-    /// helper signature over it. Nothing is run.
+    /// `plan` built by hand, input for input and output for output what the signing library would
+    /// build, with `signature` in the witness of this chain's controller whatever it was made for.
+    /// Beside it the witness carries this transaction's own signing hash as `m` and the helper
+    /// signature over it. Nothing is run.
     pub fn built_with(
         &self,
         kits: &Kits,
@@ -239,10 +230,9 @@ impl Keys {
         (tx, entries)
     }
 
-    /// Sign exactly `tx` with the next key, as a careless or coerced
-    /// holder of the chain might, for the account at input `account`, and
-    /// write the witness of this chain's controller at input `index`. For
-    /// a transaction the signing library would not assemble.
+    /// Sign exactly `tx` with the next key, as a careless or coerced holder of the chain might, for
+    /// the account at input `account`, and write the witness of this chain's controller at input
+    /// `index`. For a transaction the signing library would not assemble.
     pub fn sign_exactly(
         &self,
         kits: &Kits,
@@ -268,9 +258,8 @@ impl Keys {
         tx.finalize();
     }
 
-    /// This chain's controller as an input with no witness yet, and its
-    /// successor one key on at output `index`: the parts of a transaction
-    /// built by hand, for [`Keys::sign_exactly`].
+    /// This chain's controller as an input with no witness yet, and its successor one key on at
+    /// output `index`: the parts of a transaction built by hand, for [`Keys::sign_exactly`].
     pub fn by_hand(&self, kits: &Kits, index: usize) -> (Extra, TransactionOutput) {
         let script =
             Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
@@ -291,16 +280,14 @@ pub fn paid_out(value: u64) -> TransactionOutput {
     TransactionOutput::new(value, ordinary_script())
 }
 
-/// A recovery policy that names `spend` and `recovery`, opened and
-/// verified.
+/// A recovery policy that names `spend` and `recovery`, opened and verified.
 pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Recovery) -> Recoverable {
     open_recoverable(&kits.rec, tag, spend, recovery)
 }
 
-/// The message of `plan` as [`Spend::message`] makes it, without the
-/// library's checks: the fields it signs and the signing hash of the
-/// transaction the library lays out. For a plan the library refuses, to
-/// show that the scripts refuse it too.
+/// The message of `plan` as [`Spend::message`] makes it, without the library's checks: the fields
+/// it signs and the signing hash of the transaction the library lays out. For a plan the library
+/// refuses, to show that the scripts refuse it too.
 pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
     SpendMessage {
         controller_id: plan.signer.id.as_bytes(),
@@ -321,8 +308,7 @@ pub fn agreeing(kits: &Kits, controller: &Recoverable) -> Policy {
     controller.spend_policy(&kits.rec).unwrap()
 }
 
-/// `controller` as a policy on its recovery path, coming back naming
-/// `next`.
+/// `controller` as a policy on its recovery path, coming back naming `next`.
 pub fn repaired(kits: &Kits, controller: &Recoverable, next: &RecoverableState) -> Policy {
     controller.recovery_policy(&kits.rec, next).unwrap()
 }

@@ -1,8 +1,7 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and
-//! the script is built from the parts its documents say it is.
+//! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
+//! the parts its documents say it is.
 //!
-//! The recovery policy has the same checks in its own crate,
-//! `kaa-policy-recovery`.
+//! The recovery policy has the same checks in its own crate, `kaa-policy-recovery`.
 
 mod common;
 
@@ -28,8 +27,7 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join("contracts").join(name)).unwrap()
 }
 
-/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead
-/// of comparing against it.
+/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
     let build = tempfile::tempdir().unwrap();
@@ -64,9 +62,8 @@ fn checked_in_silverscript_is_current() {
 
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
-    // One actor: nothing else can ever sit in the lineage of a
-    // one-time-signature sigscheme. One entry: there is one way to spend
-    // it, and it asks for a signature over the whole transaction.
+    // One actor: nothing else can ever sit in the lineage of a one-time-signature sigscheme. One
+    // entry: there is one way to spend it, and it asks for a signature over the whole transaction.
     let contracts = &scripts().ots.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     assert_eq!(contracts["SigScheme"].entries.keys().collect::<Vec<_>>(), ["authorize"]);
@@ -87,9 +84,9 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(source.matches("    actor SigScheme;").count(), 1);
 
-    // The entry checks the helper signature against the engine's signing
-    // hash and against `m`, and verifies a digest of a message that holds
-    // `m`. It writes the digest and the verifier out: see tests/tags.rs.
+    // The entry checks the helper signature against the engine's signing hash and against `m`, and
+    // verifies a digest of a message that holds `m`. It writes the digest and the verifier out: see
+    // tests/tags.rs.
     assert_eq!(
         source
             .matches(
@@ -114,9 +111,9 @@ fn the_app_holds_one_actor_with_one_entry() {
 #[test]
 fn the_script_has_no_bound_and_holds_the_public_helper_key() {
     let source = read("sigscheme.ag");
-    // No bound: the script reads no input or output by index but its own
-    // successor's. Its two loops are the verifier's, over the 64 chain
-    // values of the proof, the body of `recover_key` (tests/tags.rs).
+    // No bound: the script reads no input or output by index but its own successor's. Its two loops
+    // are the verifier's, over the 64 chain values of the proof, the body of `recover_key`
+    // (tests/tags.rs).
     assert_eq!(source.matches("for (").count(), 2);
     assert_eq!(source.matches("for (group, 0, 4, 4) {").count(), 1);
     assert_eq!(source.matches("for (i, 0, 8, 8) {").count(), 1);
@@ -124,8 +121,8 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
     assert_eq!(source.matches("tx.inputs").count(), 0);
     assert_eq!(source.matches("tx.outputs").count(), 0);
 
-    // The helper key is spelled once, and it is the public key of the
-    // private key 1, which the library signs with.
+    // The helper key is spelled once, and it is the public key of the private key 1, which the
+    // library signs with.
     let key = format!("pubkey(byte[32](0x{}))", hex::encode(HELPER_PUBLIC_KEY));
     assert_eq!(source.matches(&key).count(), 1);
     assert_eq!(source.matches("helper_key").count(), 3);
@@ -147,15 +144,13 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
 
 #[test]
 fn the_verifier_is_imported_from_its_own_file() {
-    // The script imports the verifier from `ots.ag` beside it, and from
-    // nowhere else.
+    // The script imports the verifier from `ots.ag` beside it, and from nowhere else.
     let source = read("sigscheme.ag");
     assert_eq!(source.matches("import \"ots.ag\";").count(), 1);
     assert_eq!(source.matches("import ").count(), 1);
     assert_eq!(source.matches("\nfn ").count(), 0);
 
-    // `ots.ag` holds functions and nothing else, and it defines the
-    // verifier once.
+    // `ots.ag` holds functions and nothing else, and it defines the verifier once.
     let verifier = read("ots.ag");
     assert_eq!(
         verifier.matches("\nfn recover_key(byte[32] digest, byte[] proof) -> byte[32] {").count(),
@@ -203,8 +198,8 @@ fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
     // The helper key is pushed once.
     let key = format!("OpData32 0x{}", hex::encode(HELPER_PUBLIC_KEY));
     assert_eq!(ops.iter().filter(|(_, text)| *text == key).count(), 1);
-    // The length of the helper, the one argument of 64 bytes, is checked
-    // on entry, before either check.
+    // The length of the helper, the one argument of 64 bytes, is checked on entry, before either
+    // check.
     let sized: Vec<usize> = ops
         .windows(3)
         .enumerate()

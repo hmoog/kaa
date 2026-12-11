@@ -1,11 +1,9 @@
-//! `Asm` assembles what Kaspa's `ScriptBuilder` writes, and notes where
-//! each labeled block stands.
+//! `Asm` assembles what Kaspa's `ScriptBuilder` writes, and notes where each labeled block stands.
 //!
-//! Each push and number below is a block of its own, labeled with its
-//! place, and all of them are assembled once at compile time. The block of
-//! each then holds exactly what `ScriptBuilder` writes for it. The
-//! built-ins are held to their listings, and Kaspa's script engine runs
-//! those it runs without a transaction.
+//! Each push and number below is a block of its own, labeled with its place, and all of them are
+//! assembled once at compile time. The block of each then holds exactly what `ScriptBuilder` writes
+//! for it. The built-ins are held to their listings, and Kaspa's script engine runs those it runs
+//! without a transaction.
 
 use kaa_script::{
     Asm::{self, AsPush, Block, If, Num, Ops, PayToScriptHash, Push, SignatureScriptTail},
@@ -24,8 +22,7 @@ use kaspa_txscript::{
     script_builder::ScriptBuilder,
 };
 
-/// Data of every length a push here takes, 0 to 75 bytes, then every
-/// single byte.
+/// Data of every length a push here takes, 0 to 75 bytes, then every single byte.
 const PUSHES: usize = 76 + 256;
 
 static FILLER: [u8; 75] = [0x5a; 75];
@@ -55,8 +52,8 @@ static PUSH: [Asm; PUSHES] = {
     push
 };
 
-/// Every number from -1,000 to 1,000, those around each power of two
-/// where a number takes another byte, and the widest.
+/// Every number from -1,000 to 1,000, those around each power of two where a number takes another
+/// byte, and the widest.
 const NUMBERS: usize = 2001 + 14 * 6 + 2;
 
 static NUMBER: [i64; NUMBERS] = {
@@ -66,8 +63,8 @@ static NUMBER: [i64; NUMBERS] = {
         number[at] = at as i64 - 1000;
         at += 1;
     }
-    // 2^7, 2^8, 2^15, 2^16 and on to 2^56: where the top bit of the last
-    // byte is set, and where another byte begins.
+    // 2^7, 2^8, 2^15, 2^16 and on to 2^56: where the top bit of the last byte is set, and where
+    // another byte begins.
     let mut bits = 7;
     while bits <= 56 {
         let edge = 1i64 << bits;
@@ -135,8 +132,7 @@ fn a_number_is_the_one_kaspa_writes() {
     }
 }
 
-/// Two labeled blocks, one of them the condition of a branch, and an
-/// empty one at the start.
+/// Two labeled blocks, one of them the condition of a branch, and an empty one at the start.
 const BRANCH: &[Asm] = &[
     Block { label: 2, body: &[] },
     Block { label: 0, body: &[Ops(&[OpDup])] },
@@ -155,8 +151,7 @@ fn a_branch_and_its_blocks_stand_where_they_are_written() {
     assert_eq!(ASSEMBLED.blocks, [0..1, 1..2, 0..0]);
 }
 
-/// Whether `script` runs to true in Kaspa's script engine, alone, with no
-/// transaction.
+/// Whether `script` runs to true in Kaspa's script engine, alone, with no transaction.
 fn runs(script: &[u8]) -> bool {
     let (cache, reused) = (Cache::new(0), SigHashReusedValuesUnsync::new());
     TxScriptEngine::<PopulatedTransaction, _>::from_script(
@@ -181,8 +176,8 @@ fn as_push_makes_the_push_of_1_to_75_bytes() {
     assert_eq!(ASSEMBLED.bytes, [OpSize, OpSwap, OpCat]);
     for len in 1..=75 {
         let data = &FILLER[..len];
-        // The engine turns the data into its push, which is the one
-        // `ScriptBuilder` writes, and which pushes the data when it runs.
+        // The engine turns the data into its push, which is the one `ScriptBuilder` writes, and
+        // which pushes the data when it runs.
         let made = [&push(data)[..], &ASSEMBLED.bytes, &push(&push(data)), &[OpEqual]].concat();
         assert!(runs(&made), "{len}");
         assert!(runs(&[&push(data)[..], &push(data), &[OpEqual]].concat()), "{len}");
@@ -199,9 +194,8 @@ fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
         ASSEMBLED.bytes,
         [OpBlake2b, OpData4, 0, 0, OpBlake2b, OpData32, OpSwap, OpCat, OpData1, OpEqual, OpCat]
     );
-    // Kaspa's script public key of a script, as `OpTxOutputSpk` pushes it:
-    // the version in two bytes, big-endian, then the script. The engine
-    // makes exactly that from the script.
+    // Kaspa's script public key of a script, as `OpTxOutputSpk` pushes it: the version in two
+    // bytes, big-endian, then the script. The engine makes exactly that from the script.
     for script in [&[OpTrue][..], &FILLER] {
         let spk = pay_to_script_hash_script(script);
         let pushed = [&spk.version().to_be_bytes()[..], spk.script()].concat();
@@ -215,8 +209,8 @@ fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
 
 #[test]
 fn a_signature_script_tail_reads_back_from_the_end() {
-    // This input, its signature script's length twice, the length taken
-    // from one, and the bytes between: the number as Kaspa writes it.
+    // This input, its signature script's length twice, the length taken from one, and the bytes
+    // between: the number as Kaspa writes it.
     let listing = |len: usize| {
         let number = ScriptBuilder::new().add_i64(-(len as i64)).unwrap().drain();
         [

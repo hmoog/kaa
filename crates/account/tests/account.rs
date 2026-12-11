@@ -1,7 +1,7 @@
 //! The account: what its one script enforces, whatever its controller is.
 //!
-//! Every controller here is an open controller, a test fixture that checks
-//! nothing. So each refusal below is the account's own.
+//! Every controller here is an open controller, a test fixture that checks nothing. So each refusal
+//! below is the account's own.
 
 mod common;
 
@@ -43,13 +43,12 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     // The account names another controller than the verifier expects.
     let other = open_controller(&kit, 0x12);
     assert!(AccountCoin::verify_genesis(&opening, &kit.account(other.id).unwrap()).is_err());
-    // An account names an output. Zero is the covenant ID of every coin,
-    // and the library makes no account that names it.
+    // An account names an output. Zero is the covenant ID of every coin, and the library makes no
+    // account that names it.
     assert!(kit.account(Hash::default()).is_err());
 
-    // A second output under the same ID: the lineage would not be a
-    // singleton, and "an input with the account's ID" would not be one
-    // output.
+    // A second output under the same ID: the lineage would not be a singleton, and "an input with
+    // the account's ID" would not be one output.
     let mut twins = opening.clone();
     twins.outputs.push(twins.outputs[0].clone());
     twins.finalize();
@@ -131,8 +130,8 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
     );
     assert_rejected(&tx, &entries, 0);
 
-    // Beside another open controller. A controller is one output, known by
-    // its ID. Its script is not what the account names.
+    // Beside another open controller. A controller is one output, known by its ID. Its script is
+    // not what the account names.
     let stranger = open_controller(&kit, 0x33);
     assert_eq!(stranger.script(&kit) == controller.script(&kit), stranger.tag == controller.tag);
     let (tx, entries) = raw(
@@ -175,8 +174,8 @@ fn the_account_stands_at_any_input_with_its_controller_right_after_it() {
     let coin = |tag: u8| Extra::ordinary(ordinary_coin(tag, KAS));
     let change = || TransactionOutput::new(KAS - FEE, ordinary_script());
 
-    // Behind one ordinary coin and behind two, with its controller right
-    // after it and each successor at the output of its input's index.
+    // Behind one ordinary coin and behind two, with its controller right after it and each
+    // successor at the output of its input's index.
     let (tx, entries) = raw(
         &[
             coin(0x42),
@@ -235,8 +234,8 @@ fn the_account_stands_at_any_input_with_its_controller_right_after_it() {
     );
     assert_rejected(&tx, &entries, 1);
 
-    // At input 1, with its successor at output 0 and the coin's change at
-    // output 1: the successor is bound to input 1, wherever it stands.
+    // At input 1, with its successor at output 0 and the coin's change at output 1: the successor
+    // is bound to input 1, wherever it stands.
     let (tx, entries) = raw(
         &[
             coin(0x47),
@@ -269,10 +268,9 @@ fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
     let (tx, entries) = build(&[returned.clone(), controller_back.clone(), payment.clone()]);
     assert_accepted(&tx, &entries);
 
-    // The successor at any output: it is the output bound to the account's
-    // input, and a controller finds it there with `OpAuthOutputIdx`. In
-    // every order of the three outputs every input passes, and the library
-    // finds the successor where it stands.
+    // The successor at any output: it is the output bound to the account's input, and a controller
+    // finds it there with `OpAuthOutputIdx`. In every order of the three outputs every input
+    // passes, and the library finds the successor where it stands.
     for (order, at) in
         [([0, 2, 1], 0), ([1, 0, 2], 1), ([1, 2, 0], 2), ([2, 0, 1], 1), ([2, 1, 0], 2)]
     {
@@ -296,8 +294,8 @@ fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
     let (tx, entries) = build(&[unbound, controller_back.clone(), payment.clone()]);
     assert_rejected(&tx, &entries, 0);
 
-    // Two successors. The lineage holds one output, or "an input with the
-    // account's ID" stops meaning the account.
+    // Two successors. The lineage holds one output, or "an input with the account's ID" stops
+    // meaning the account.
     let (tx, entries) =
         build(&[returned.clone(), controller_back.clone(), payment.clone(), returned.clone()]);
     assert_rejected(&tx, &entries, 0);
@@ -324,9 +322,8 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     let (account, first) = open_account(&kit, 0x61);
     let second = open_controller(&kit, 0x62);
 
-    // Beside its controller the account takes whatever ID its witness
-    // gives. Whether that may happen is for the controller to say, and an
-    // open controller says nothing.
+    // Beside its controller the account takes whatever ID its witness gives. Whether that may
+    // happen is for the controller to say, and an open controller says nothing.
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     assert_accepted(&tx, &entries);
     let moved = account.successor(&account.next_account(second.id).unwrap(), &tx, 0).unwrap();
@@ -343,8 +340,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     );
     assert_rejected(&tx, &entries, 0);
 
-    // The witness and the output must agree: the script rebuilds its
-    // successor from the argument.
+    // The witness and the output must agree: the script rebuilds its successor from the argument.
     let (tx, entries) = raw(
         &[Extra::account(&account, first.id), Extra::controller(&first)],
         &[
@@ -354,8 +350,8 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     );
     assert_rejected(&tx, &entries, 0);
 
-    // Zero is the covenant ID of every ordinary coin. An account that named
-    // it would follow any coin at all.
+    // Zero is the covenant ID of every ordinary coin. An account that named it would follow any
+    // coin at all.
     let (tx, entries) = raw(
         &[account_pushing(&account, naming(Hash::default())), Extra::controller(&first)],
         &[zero_output(&kit, account.id, 0), controller_output(&kit, &first, 1)],
@@ -376,8 +372,7 @@ fn an_account_that_names_itself_is_frozen() {
         "an account does not name itself"
     );
 
-    // The script does not: the account's own ID is a nonzero ID like any
-    // other.
+    // The script does not: the account's own ID is a nonzero ID like any other.
     let own = kit.account(account.id).unwrap();
     let (tx, entries) = raw(
         &[Extra::account(&account, account.id), Extra::controller(&controller)],
@@ -388,10 +383,9 @@ fn an_account_that_names_itself_is_frozen() {
         AccountCoin { id: account.id, coin: Coin::from_output(&tx, 0).unwrap(), account: own };
     let left = controller.successor(&tx);
 
-    // It asks for itself at the input right after it. No transaction has
-    // one output twice, so nothing spends it again: not its old
-    // controller, not an ordinary coin, at input 0 or behind another
-    // input.
+    // It asks for itself at the input right after it. No transaction has one output twice, so
+    // nothing spends it again: not its old controller, not an ordinary coin, at input 0 or behind
+    // another input.
     for beside in [Extra::controller(&left), Extra::ordinary(ordinary_coin(0x73, KAS))] {
         let (tx, entries) = raw(
             &[
@@ -421,9 +415,8 @@ fn an_account_that_names_itself_is_frozen() {
         assert_rejected(&tx, &entries, 1);
     }
 
-    // A stranger opens a controller, which anybody can, puts it right
-    // after the account and writes its ID into the account's witness.
-    // The account never named it, and still asks for its own ID.
+    // A stranger opens a controller, which anybody can, puts it right after the account and writes
+    // its ID into the account's witness. The account never named it, and still asks for its own ID.
     let front = open_controller(&kit, 0x76);
     let (tx, entries) = raw(
         &[

@@ -1,32 +1,28 @@
-//! Each rule in the one-time-signature sigscheme's script is there for a
-//! reason, and the tests can tell.
+//! Each rule in the one-time-signature sigscheme's script is there for a reason, and the tests can
+//! tell.
 //!
-//! The subject is the script that signs: `contracts/sigscheme.ag`. In every
-//! case here the account names the sigscheme directly: the account is
-//! input 0 and the sigscheme stands right after it at input 1. A policy
-//! can stand between the two. The rules of the recovery policy are removed
-//! one by one in its own crate, `kaa-policy-recovery`.
+//! The subject is the script that signs: `contracts/sigscheme.ag`. In every case here the account
+//! names the sigscheme directly: the account is input 0 and the sigscheme stands right after it at
+//! input 1. A policy can stand between the two. The rules of the recovery policy are removed one by
+//! one in its own crate, `kaa-policy-recovery`.
 //!
-//! Every case compiles a copy of the script with one rule removed, then runs
-//! one concrete transaction against both. The shipped script must refuse it
-//! and the weakened copy must accept the whole transaction, every input of
-//! it. If a weakened copy still refused, either the rule would be redundant
-//! or the transaction would be failing for some unrelated reason and
-//! proving nothing. A weakened copy is another script, so each case opens
-//! its own sigscheme and account for it.
+//! Every case compiles a copy of the script with one rule removed, then runs one concrete
+//! transaction against both. The shipped script must refuse it and the weakened copy must accept
+//! the whole transaction, every input of it. If a weakened copy still refused, either the rule
+//! would be redundant or the transaction would be failing for some unrelated reason and proving
+//! nothing. A weakened copy is another script, so each case opens its own sigscheme and account for
+//! it.
 //!
-//! "Every input" includes the account at input 0, which stands there as it
-//! is shipped. The account has rules of its own (`src/scripts.rs` in
-//! kaa-account): its successor keeps its value, and the controller it
-//! names stands right after it. A transaction that broke
-//! one of them would show nothing about the sigscheme, so no transaction
-//! that a weakened copy must accept does. Two cases differ and say so. One
-//! has no account in its transaction: it is about the rule that asks for
-//! one. The other cuts a rule of the account as well. It shows what a field
-//! of the message would be for if the account did not cover it.
+//! "Every input" includes the account at input 0, which stands there as it is shipped. The account
+//! has rules of its own (`src/scripts.rs` in kaa-account): its successor keeps its value, and the
+//! controller it names stands right after it. A transaction that broke one of them would show
+//! nothing about the sigscheme, so no transaction that a weakened copy must accept does. Two cases
+//! differ and say so. One has no account in its transaction: it is about the rule that asks for
+//! one. The other cuts a rule of the account as well. It shows what a field of the message would be
+//! for if the account did not cover it.
 //!
-//! All of this is execution in Rusty Kaspa's script engine with covenant
-//! rules on. It is not acceptance by a node.
+//! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
+//! acceptance by a node.
 //!
 //! Who attacks differs, and each case says who:
 //!
@@ -50,16 +46,14 @@
 //!   signature beside the signed `m`.
 //! - `m` in the message: the one-time signature serves any transaction.
 //!
-//! One case cuts the check of the one-time signature as a whole, to show
-//! that a fresh helper signature with the new hash as `m` passes both
-//! helper checks and is refused by that check alone.
+//! One case cuts the check of the one-time signature as a whole, to show that a fresh helper
+//! signature with the new hash as `m` passes both helper checks and is refused by that check alone.
 //!
-//! No rule says at which input the sigscheme stands. So a second
-//! one-time-signature sigscheme can sign along in the same transaction,
-//! each under its own ID. One case builds that transaction against the
-//! shipped script, with nothing cut, and every input passes. Nobody gains
-//! by it: each signature covers the whole transaction, and the account
-//! still asks for the controller it names right after it.
+//! No rule says at which input the sigscheme stands. So a second one-time-signature sigscheme can
+//! sign along in the same transaction, each under its own ID. One case builds that transaction
+//! against the shipped script, with nothing cut, and every input passes. Nobody gains by it: each
+//! signature covers the whole transaction, and the account still asks for the controller it names
+//! right after it.
 //!
 //! Rules with no attack found (and what covers for each):
 //!
@@ -110,12 +104,12 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The account's script, in kaa-account. One case takes a rule out of it
-/// and says so: the cut's `from` names the rule.
+/// The account's script, in kaa-account. One case takes a rule out of it and says so: the cut's
+/// `from` names the rule.
 const ACCOUNT: &str = "the account's script";
 
-/// One rule to take out: in `file`, the text `from` becomes `to`. The text
-/// must occur exactly once, so that a stale cut cannot silently do nothing.
+/// One rule to take out: in `file`, the text `from` becomes `to`. The text must occur exactly once,
+/// so that a stale cut cannot silently do nothing.
 #[derive(Clone, Copy)]
 struct Cut {
     file: &'static str,
@@ -200,8 +194,8 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
     weak
 }
 
-/// What an attack hands back: the transaction, its spent entries and the
-/// input whose script has to refuse it.
+/// What an attack hands back: the transaction, its spent entries and the input whose script has to
+/// refuse it.
 type Attack = (Transaction, Vec<UtxoEntry>, usize);
 
 impl Weak {
@@ -213,10 +207,9 @@ impl Weak {
         }
     }
 
-    /// Run `attack` against the shipped script, which must refuse it, and
-    /// against this build, which must accept every input. `real` and `weak`
-    /// tell the attack which of the two it faces, for a cut that changes
-    /// what is signed.
+    /// Run `attack` against the shipped script, which must refuse it, and against this build, which
+    /// must accept every input. `real` and `weak` tell the attack which of the two it faces, for a
+    /// cut that changes what is signed.
     fn admits_with<F: Copy>(
         &'static self,
         real: F,
@@ -242,8 +235,7 @@ impl Weak {
         assert_rejected(&tx, &entries, index);
     }
 
-    /// The build is not simply broken: an honest payment signed in the
-    /// format it expects passes.
+    /// The build is not simply broken: an honest payment signed in the format it expects passes.
     fn works(&'static self, fields: Fields) {
         let kit = self.kit();
         let (chain, layout) = payment(&kit);
@@ -251,8 +243,8 @@ impl Weak {
     }
 }
 
-/// One concrete attack per removed rule: the shipped script refuses it, and
-/// a copy without `cuts` accepts the whole transaction. Returns that copy.
+/// One concrete attack per removed rule: the shipped script refuses it, and a copy without `cuts`
+/// accepts the whole transaction. Returns that copy.
 fn necessary_with<F: Copy>(
     cuts: &[Cut],
     real: F,
@@ -268,8 +260,8 @@ fn necessary(cut: Cut, attack: impl Fn(&Kit<'_>) -> Attack) -> &'static Weak {
     necessary_with(&[cut], (), (), |kit, ()| attack(kit))
 }
 
-/// As [`necessary`], for a cut that changes what the message holds. The
-/// owner of the weakened copy signs in `weak`, as its script expects.
+/// As [`necessary`], for a cut that changes what the message holds. The owner of the weakened copy
+/// signs in `weak`, as its script expects.
 fn necessary_in(
     cuts: &[Cut],
     weak: Fields,
@@ -282,8 +274,8 @@ fn necessary_in(
 // What is signed, field by field
 // ---------------------------------------------------------------------------
 
-/// Which parts a signed message holds, and whether the digest a key signs
-/// holds the spend tag. The shipped script's holds all of them.
+/// Which parts a signed message holds, and whether the digest a key signs holds the spend tag. The
+/// shipped script's holds all of them.
 #[derive(Clone, Copy)]
 struct Fields {
     tag: bool,
@@ -312,9 +304,9 @@ const ENGINE_CHECK: Cut = cut(
 );
 const STACK_CHECK: Cut =
     cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
-/// The check of the one-time signature: the digest a key signs, the key
-/// recovered from the proof and the link rule, as the script writes them
-/// out, from the line of the digest to the end of the link rule.
+/// The check of the one-time signature: the digest a key signs, the key recovered from the proof
+/// and the link rule, as the script writes them out, from the line of the digest to the end of the
+/// link rule.
 fn one_time_check() -> Cut {
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE),
@@ -329,8 +321,8 @@ fn one_time_check() -> Cut {
 const NO_TAG: Cut =
     cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
 
-/// The message bytes for `layout` with only `fields` in them, assembled
-/// without the wallet-side sanity checks.
+/// The message bytes for `layout` with only `fields` in them, assembled without the wallet-side
+/// sanity checks.
 fn message(layout: &Raw, fields: Fields) -> Vec<u8> {
     let mut bytes = Vec::new();
     if fields.signer {
@@ -360,10 +352,9 @@ fn signature(layout: &Raw, chain: &Chain, index: usize, fields: Fields) -> Signa
     }
 }
 
-/// The signature of key `index` of `chain` over `message` with no tag in
-/// the digest, `BLAKE3(salt || message)`, as a script with the spend tag
-/// cut verifies it. The library signs with the tag only, so the salt is
-/// ground here and the chain values come from the key.
+/// The signature of key `index` of `chain` over `message` with no tag in the digest, `BLAKE3(salt
+/// || message)`, as a script with the spend tag cut verifies it. The library signs with the tag
+/// only, so the salt is ground here and the chain values come from the key.
 fn untagged(chain: &Chain, index: usize, message: &[u8]) -> Signature {
     (0u64..)
         .find_map(|counter| {
@@ -386,8 +377,8 @@ fn sign(kit: &Kit<'_>, layout: &Raw, chain: &Chain, index: usize, fields: Fields
 // Scenes
 // ---------------------------------------------------------------------------
 
-/// An account on a three-key chain with one 10 KAS coin: the account, the
-/// controller it names, which holds the chain, and the coin.
+/// An account on a three-key chain with one 10 KAS coin: the account, the controller it names,
+/// which holds the chain, and the coin.
 fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Ots, Coin) {
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(kit, 0x71, chain.head());
@@ -408,15 +399,13 @@ fn payment(kit: &Kit<'_>) -> (Chain, Raw) {
     (chain, Raw::honest(kit, &plan))
 }
 
-/// What an attacker puts in the witness, from the `m` the owner signed and
-/// the signing hash of the changed transaction: an `m` and a helper
-/// signature.
+/// What an attacker puts in the witness, from the `m` the owner signed and the signing hash of the
+/// changed transaction: an `m` and a helper signature.
 type Rewitness = fn(signed: Word, new: Word) -> (Word, [u8; 64]);
 
-/// That payment signed by the owner, with its first payee then sent to
-/// another script. The one-time signature is kept, and the witness carries
-/// `m` and the helper signature `helper` makes for the changed
-/// transaction: `None` keeps the owner's witness as it is.
+/// That payment signed by the owner, with its first payee then sent to another script. The one-time
+/// signature is kept, and the witness carries `m` and the helper signature `helper` makes for the
+/// changed transaction: `None` keeps the owner's witness as it is.
 fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
     let (chain, layout) = payment(kit);
     let signature = signature(&layout, &chain, 0, ALL);
@@ -482,16 +471,15 @@ fn the_test_message_is_the_shipped_message() {
 
 #[test]
 fn a_zero_guard_cannot_be_installed() {
-    // Signed by the owner. A chain's last key commits to a zero
-    // predecessor, so "install your predecessor" would install zero.
+    // Signed by the owner. A chain's last key commits to a zero predecessor, so "install your
+    // predecessor" would install zero.
     let build =
         necessary(cut(SOURCE, "require(previous != zero);"), |kit| terminal_installs(kit, [0; 32]));
 
-    // What that state means: the controller waits for a key whose link to
-    // some predecessor hashes to zero. Nobody has one, so nothing signs
-    // for the account again. An account that names this controller
-    // directly has no second way, so it is frozen with everything it
-    // holds. One try, by the key that put it there.
+    // What that state means: the controller waits for a key whose link to some predecessor hashes
+    // to zero. Nobody has one, so nothing signs for the account again. An account that names this
+    // controller directly has no second way, so it is frozen with everything it holds. One try, by
+    // the key that put it there.
     let kit = build.kit();
     let chain = Chain::new(0x10, 1);
     let (tx, _, _) = terminal_installs(&kit, [0; 32]);
@@ -509,18 +497,15 @@ fn a_zero_guard_cannot_be_installed() {
 
 #[test]
 fn a_guard_left_in_place_lets_its_key_sign_twice() {
-    // Signed by the owner. Only a chain's last key can do this: any other
-    // key opens its guard through the predecessor it installs, and a guard
-    // is not its own predecessor.
+    // Signed by the owner. Only a chain's last key can do this: any other key opens its guard
+    // through the predecessor it installs, and a guard is not its own predecessor.
     let build = necessary(cut(SOURCE, "require(previous != guard);"), |kit| {
         terminal_installs(kit, Chain::new(0x10, 1).head())
     });
 
-    // What that state means: the controller comes back waiting for the
-    // key that has just signed. The owner's next spend uses it again, and
-    // the chain accepts a second signature of a one-time key. Two
-    // signatures under one key can expose enough chain values to forge a
-    // third.
+    // What that state means: the controller comes back waiting for the key that has just signed.
+    // The owner's next spend uses it again, and the chain accepts a second signature of a one-time
+    // key. Two signatures under one key can expose enough chain values to forge a third.
     let kit = build.kit();
     let chain = Chain::new(0x10, 1);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
@@ -546,13 +531,12 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
 
 #[test]
 fn the_one_time_key_must_open_the_guard() {
-    // Nobody's key: a valid signature by a key the guard does not commit
-    // to. The stranger pays itself and installs a chain of its own, which
-    // makes the controller the stranger's, and with it the account and
-    // everything it holds or comes to hold.
+    // Nobody's key: a valid signature by a key the guard does not commit to. The stranger pays
+    // itself and installs a chain of its own, which makes the controller the stranger's, and with
+    // it the account and everything it holds or comes to hold.
     let fallback = "require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);";
-    // The rule is an `if` around this line. With the line gone, a key that
-    // fails the first comparison is asked nothing more.
+    // The rule is an `if` around this line. With the line gone, a key that fails the first
+    // comparison is asked nothing more.
     necessary(cut(SOURCE, fallback).with("require(previous != zero);"), |kit| {
         let (_, account, signer, coin) = funded(kit);
         let stranger = Chain::new(0xc0, 1);
@@ -568,8 +552,8 @@ fn the_one_time_key_must_open_the_guard() {
         (layout.owner_signed(kit, stranger.key(0)), layout.entries(), AT_OTS)
     });
 
-    // On the shipped script a key that is not its chain's last cannot leave
-    // the chain either: its guard commits to the predecessor it installs.
+    // On the shipped script a key that is not its chain's last cannot leave the chain either: its
+    // guard commits to the predecessor it installs.
     let kit = kit();
     let (chain, account, signer, coin) = funded(&kit);
     let fresh = Chain::new(0x40, 2);
@@ -582,11 +566,10 @@ fn the_one_time_key_must_open_the_guard() {
 
 #[test]
 fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
-    // Not an attack: what each half of the rule is for. The first
-    // comparison admits a key whose guard commits to the predecessor it
-    // installs. The second admits a chain's last key, whose guard commits
-    // to zero, and lets it install the head of a fresh chain. A script with
-    // one half only refuses the other kind of key outright.
+    // Not an attack: what each half of the rule is for. The first comparison admits a key whose
+    // guard commits to the predecessor it installs. The second admits a chain's last key, whose
+    // guard commits to zero, and lets it install the head of a fresh chain. A script with one half
+    // only refuses the other kind of key outright.
     let rule = "        if (blake3(byte[](byte[1](0x02) + previous + pk)) != guard) {\n            require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n        }\n";
     let continuing = |kit: &Kit<'_>| {
         let (chain, layout) = payment(kit);
@@ -615,10 +598,9 @@ fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
 
 #[test]
 fn the_controller_keeps_its_reserve() {
-    // Signed by the owner: the fee comes out of what the controller holds.
-    // A controller is recreated by every spend, so a reserve that may
-    // shrink shrinks until the output is too small to recreate. The
-    // account has the same rule for itself and none for the controller.
+    // Signed by the owner: the fee comes out of what the controller holds. A controller is
+    // recreated by every spend, so a reserve that may shrink shrinks until the output is too small
+    // to recreate. The account has the same rule for itself and none for the controller.
     necessary(
         cut(SOURCE, "require(next.value == self.value);").with("unrestricted(next.value);"),
         |kit| {
@@ -635,23 +617,19 @@ fn the_controller_keeps_its_reserve() {
 
 #[test]
 fn a_controller_acts_for_an_account_in_front_of_it() {
-    // Signed by a careless owner. Whatever sits at the input the witness
-    // points at is the account a controller signs for, and what it signs
-    // names that covenant ID. A coin outside every covenant carries zero. Nobody is robbed: without
-    // this rule a key is used up, and the controller moves on, with no
-    // account in the transaction and under a message that names none.
+    // Signed by a careless owner. Whatever sits at the input the witness points at is the account a
+    // controller signs for, and what it signs names that covenant ID. A coin outside every covenant
+    // carries zero. Nobody is robbed: without this rule a key is used up, and the controller moves
+    // on, with no account in the transaction and under a message that names none.
     //
-    // The rule does not keep a key from being used up with no account in
-    // the transaction. The shipped script lets the controller stand at
-    // input 0, where the message names the controller's own ID
-    // (`the_account_cannot_be_left_out` in `tests/adversarial.rs`). What
-    // the rule keeps out is a message that names no covenant at all.
+    // The rule does not keep a key from being used up with no account in the transaction. The
+    // shipped script lets the controller stand at input 0, where the message names the controller's
+    // own ID (`the_account_cannot_be_left_out` in `tests/adversarial.rs`). What the rule keeps out
+    // is a message that names no covenant at all.
     //
-    // The transaction has two inputs: an ordinary coin and the controller.
-    // The controller stands at input 1, where an account at input 0 would
-    // ask for it, and its witness points at input 0. No account is there
-    // to ask, and the coin's script asks for nothing but its own
-    // signature.
+    // The transaction has two inputs: an ordinary coin and the controller. The controller stands at
+    // input 1, where an account at input 0 would ask for it, and its witness points at input 0. No
+    // account is there to ask, and the coin's script asks for nothing but its own signature.
     necessary(cut(SOURCE, "require(account != zero);"), |kit| {
         let (chain, account, signer, _) = funded(kit);
         let front = ordinary_coin(0x7c, KAS);
@@ -680,11 +658,10 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
 // The layout
 // ---------------------------------------------------------------------------
 
-/// A payment of the coin at the account's address with two
-/// one-time-signature sigschemes in it: `front` at input 1 and `behind` at
-/// input 2, each with its successor at the output of its own index. Each
-/// signs the engine's signing hash of its own input under its own ID with
-/// the first key of its chain.
+/// A payment of the coin at the account's address with two one-time-signature sigschemes in it:
+/// `front` at input 1 and `behind` at input 2, each with its successor at the output of its own
+/// index. Each signs the engine's signing hash of its own input under its own ID with the first key
+/// of its chain.
 fn two_sign(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -706,9 +683,8 @@ fn two_sign(
             Some(CovenantBinding::new(FIRST_FREE as u16, other.id)),
         ),
     );
-    // The same account as the controller at input 1 signs for, under the
-    // other controller's ID, guard and successor guard, and the signing
-    // hash of input 2.
+    // The same account as the controller at input 1 signs for, under the other controller's ID,
+    // guard and successor guard, and the signing hash of input 2.
     let m = sighash(&layout.unsigned(), &layout.entries(), FIRST_FREE);
     let theirs = SpendMessage {
         controller_id: other.id.as_bytes(),
@@ -725,18 +701,15 @@ fn two_sign(
 
 #[test]
 fn a_second_controller_may_sign_along() {
-    // Nothing is cut here. No rule says at which input a controller
-    // stands, so two one-time-signature sigschemes can stand in one
-    // transaction: the one the account names right after it, and a second
-    // one behind that, which signs the same transaction under its own ID.
+    // Nothing is cut here. No rule says at which input a controller stands, so two
+    // one-time-signature sigschemes can stand in one transaction: the one the account names right
+    // after it, and a second one behind that, which signs the same transaction under its own ID.
     // Every input of it passes the shipped script.
     //
-    // Nobody gains by it. Each signature covers the whole transaction
-    // through the signing hash of its own input, so the second controller
-    // adds nothing that the first has not signed and takes nothing away.
-    // And the account still asks for the controller it names right after
-    // it, so the second one decides nothing for the account.
-    // It uses up a key of its own chain.
+    // Nobody gains by it. Each signature covers the whole transaction through the signing hash of
+    // its own input, so the second controller adds nothing that the first has not signed and takes
+    // nothing away. And the account still asks for the controller it names right after it, so the
+    // second one decides nothing for the account. It uses up a key of its own chain.
     let kit = kit();
     let (chain, account, signer, coin) = funded(&kit);
     let other = Chain::new(0x30, 2);
@@ -747,10 +720,9 @@ fn a_second_controller_may_sign_along() {
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
     assert_accepted(&tx, &entries);
 
-    // The other half: the second controller in the place of the first. The
-    // one the account names still signs, at input 2. Both signatures are
-    // good and both controllers pass, and the coin passes. The account
-    // refuses: `require(OpInputCovenantId(this.activeInputIndex + 1) ==
+    // The other half: the second controller in the place of the first. The one the account names
+    // still signs, at input 2. Both signatures are good and both controllers pass, and the coin
+    // passes. The account refuses: `require(OpInputCovenantId(this.activeInputIndex + 1) ==
     // controller);` in its script.
     let (tx, entries) = two_sign(&kit, &account, coin, (&second, &other), (&signer, &chain));
     assert_eq!(entries.len(), 4);
@@ -766,19 +738,17 @@ fn a_second_controller_may_sign_along() {
 
 #[test]
 fn without_the_check_against_the_engine_a_redirected_payee_passes() {
-    // Nobody's key: somebody who saw the signed transaction sends the
-    // payee's output elsewhere and keeps the owner's witness. Without the
-    // check against the engine's signing hash, `m` is whatever the witness
-    // says, and the witness still holds the `m` the owner signed.
+    // Nobody's key: somebody who saw the signed transaction sends the payee's output elsewhere and
+    // keeps the owner's witness. Without the check against the engine's signing hash, `m` is
+    // whatever the witness says, and the witness still holds the `m` the owner signed.
     necessary(ENGINE_CHECK, |kit| redirected(kit, None));
 }
 
 #[test]
 fn without_the_check_against_m_a_fresh_helper_signature_with_the_signed_m_passes() {
-    // Nobody's key: the same, with a helper signature made afresh over the
-    // changed transaction, which anyone can make. The check against the
-    // engine's hash passes. Without the check against `m`, the `m` the
-    // owner signed is never compared with that hash.
+    // Nobody's key: the same, with a helper signature made afresh over the changed transaction,
+    // which anyone can make. The check against the engine's hash passes. Without the check against
+    // `m`, the `m` the owner signed is never compared with that hash.
     necessary(STACK_CHECK, |kit| {
         redirected(kit, Some(|signed, new| (signed, helper_signature(&new))))
     });
@@ -786,9 +756,9 @@ fn without_the_check_against_m_a_fresh_helper_signature_with_the_signed_m_passes
 
 #[test]
 fn a_fresh_helper_signature_with_the_new_hash_passes_both_helper_checks() {
-    // Nobody's key: the same, with the new hash as `m`. Both helper checks
-    // pass, and the one-time signature, which is over the message with the
-    // signed `m`, is what refuses it. A copy without that check takes it.
+    // Nobody's key: the same, with the new hash as `m`. Both helper checks pass, and the one-time
+    // signature, which is over the message with the signed `m`, is what refuses it. A copy without
+    // that check takes it.
     necessary(one_time_check(), |kit| {
         redirected(kit, Some(|_, new| (new, helper_signature(&new))))
     });
@@ -796,10 +766,9 @@ fn a_fresh_helper_signature_with_the_new_hash_passes_both_helper_checks() {
 
 #[test]
 fn the_signing_hash_in_the_message_ties_the_signature_to_the_transaction() {
-    // Nobody's key: without `m` in the message the one-time signature says
-    // nothing about the transaction. Whoever holds it builds another
-    // transaction, puts that one's hash and a helper signature over it in
-    // the witness, and pays itself.
+    // Nobody's key: without `m` in the message the one-time signature says nothing about the
+    // transaction. Whoever holds it builds another transaction, puts that one's hash and a helper
+    // signature over it in the witness, and pays itself.
     necessary_in(&[NO_SIGHASH], Fields { sighash: false, ..ALL }, |kit, fields| {
         let (chain, layout) = payment(kit);
         let signature = signature(&layout, &chain, 0, fields);
@@ -816,13 +785,11 @@ fn the_signing_hash_in_the_message_ties_the_signature_to_the_transaction() {
 
 #[test]
 fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
-    // Anyone can pay to a controller's script in an output that belongs
-    // to no covenant. The script refuses to run on an output
-    // without a covenant ID. Without that rule the copy still cannot be
-    // spent: the entry returns a successor, the compiler asks for exactly
-    // one output that continues the input's covenant, and an input without
-    // a covenant ID has none. The owner signs here, under the zero ID the
-    // script would read, to give the copy every chance.
+    // Anyone can pay to a controller's script in an output that belongs to no covenant. The script
+    // refuses to run on an output without a covenant ID. Without that rule the copy still cannot be
+    // spent: the entry returns a successor, the compiler asks for exactly one output that continues
+    // the input's covenant, and an input without a covenant ID has none. The owner signs here,
+    // under the zero ID the script would read, to give the copy every chance.
     let copy = |kit: &Kit<'_>| {
         let (chain, account, mut signer, coin) = funded(kit);
         signer.coin.utxo.covenant_id = None;
@@ -838,23 +805,22 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
         let (chain, layout) = copy(kit);
         (layout.owner_signed(kit, chain.key(0)), layout.entries(), AT_OTS)
     };
-    // The same with output 1 starting a covenant that the copy authorizes,
-    // which is the nearest thing to a successor it can have. The owner
-    // signs the output with the covenant ID it starts. The engine counts
-    // only outputs that continue the input's own covenant (kaspa-txscript,
+    // The same with output 1 starting a covenant that the copy authorizes, which is the nearest
+    // thing to a successor it can have. The owner signs the output with the covenant ID it starts.
+    // The engine counts only outputs that continue the input's own covenant (kaspa-txscript,
     // `CovenantsContext::from_tx`), so the count is still zero.
     let born = |kit: &Kit<'_>| {
         let (chain, mut layout) = copy(kit);
-        // The ID of a new covenant is fixed by the outpoint that starts it
-        // and by the outputs it starts, so a draft gives it.
+        // The ID of a new covenant is fixed by the outpoint that starts it and by the outputs it
+        // starts, so a draft gives it.
         let mut draft = layout.owner_signed(kit, chain.key(0));
         let group = GenesisCovenantGroup::new(AT_OTS as u16, vec![AT_OTS as u32]);
         TxBuilder::populate_genesis_covenants(&mut draft, std::slice::from_ref(&group)).unwrap();
         layout.outputs[AT_OTS].covenant = draft.outputs[AT_OTS].covenant;
         assert!(layout.outputs[AT_OTS].covenant.is_some());
         let tx = layout.owner_signed(kit, chain.key(0));
-        // The binding the owner signed is the one the engine expects:
-        // computed again from the signed transaction it is the same.
+        // The binding the owner signed is the one the engine expects: computed again from the
+        // signed transaction it is the same.
         let mut again = tx.clone();
         again.outputs[AT_OTS].covenant = None;
         TxBuilder::populate_genesis_covenants(&mut again, &[group]).unwrap();
@@ -867,12 +833,10 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
     build.refuses(orphaned);
     build.refuses(born);
 
-    // In these transactions the account at input 0 refuses as well: it
-    // asks for the ID it names right after it, and the copy carries none.
-    // That is no cover for the rule. A copy need not stand behind that
-    // account: whatever carries a covenant ID at the input its witness
-    // points at is an account to its script, and then only the copy's own
-    // script refuses.
+    // In these transactions the account at input 0 refuses as well: it asks for the ID it names
+    // right after it, and the copy carries none. That is no cover for the rule. A copy need not
+    // stand behind that account: whatever carries a covenant ID at the input its witness points at
+    // is an account to its script, and then only the copy's own script refuses.
     for attack in [orphaned(&kit()), born(&kit())] {
         assert_rejected(&attack.0, &attack.1, AT_OTS);
         assert_rejected(&attack.0, &attack.1, AT_ACCOUNT);
@@ -891,9 +855,8 @@ fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(AccountCoin, Coin); 2]) {
     (chain, signer, held)
 }
 
-/// A signature for a payment out of the first of two accounts that share a
-/// controller, presented with the second account in its place. The second
-/// account's coins hold the same amounts.
+/// A signature for a payment out of the first of two accounts that share a controller, presented
+/// with the second account in its place. The second account's coins hold the same amounts.
 fn other_account_pays(kit: &Kit<'_>, fields: Fields) -> Attack {
     let (chain, signer, [(first, first_coin), (second, second_coin)]) = shared(kit);
     assert_ne!(first.id, second.id);
@@ -912,13 +875,12 @@ fn other_account_pays(kit: &Kit<'_>, fields: Fields) -> Attack {
 
 #[test]
 fn a_signature_is_for_one_account_twice_over() {
-    // A controller does not name an account, so two accounts can name the
-    // same one, and it then signs for both. A signature must be for one of
-    // them, or whoever carries it chooses which account pays.
+    // A controller does not name an account, so two accounts can name the same one, and it then
+    // signs for both. A signature must be for one of them, or whoever carries it chooses which
+    // account pays.
     //
-    // Two things say which. The message names the account. And the
-    // engine's signing hash covers the account's outpoint, its coin's
-    // outpoint and the covenant ID of its successor.
+    // Two things say which. The message names the account. And the engine's signing hash covers the
+    // account's outpoint, its coin's outpoint and the covenant ID of its successor.
     let (tx, entries, index) = other_account_pays(&kit(), ALL);
     assert_rejected(&tx, &entries, index);
     // Without the field the hash still says it.
@@ -931,11 +893,10 @@ fn a_signature_is_for_one_account_twice_over() {
     let build = weakened(&[NO_SIGHASH]);
     build.works(unhashed);
     build.refuses(|kit| other_account_pays(kit, unhashed));
-    // Without both, nothing does: the account has no objection either,
-    // since both accounts hold the same script and name this controller.
-    // Either alone is enough. The field stays because it is the one a
-    // signer can read: an account ID in a fixed place, not a property of a
-    // hash over the whole transaction.
+    // Without both, nothing does: the account has no objection either, since both accounts hold the
+    // same script and name this controller. Either alone is enough. The field stays because it is
+    // the one a signer can read: an account ID in a fixed place, not a property of a hash over the
+    // whole transaction.
     necessary_with(
         &[NO_SIGHASH, NO_ACCOUNT],
         ALL,
@@ -944,12 +905,10 @@ fn a_signature_is_for_one_account_twice_over() {
     );
 }
 
-/// One chain used for two accounts, which a wallet should never do: two
-/// controllers that hold the same guard, each named by an account of its
-/// own. The owner signs a payment out of the first account in `fields`.
-/// Somebody shows the signature to the same payment with the account and
-/// the controller each taken from the first pair (0) or from the second
-/// (1), as `from` says.
+/// One chain used for two accounts, which a wallet should never do: two controllers that hold the
+/// same guard, each named by an account of its own. The owner signs a payment out of the first
+/// account in `fields`. Somebody shows the signature to the same payment with the account and the
+/// controller each taken from the first pair (0) or from the second (1), as `from` says.
 fn shown_to_a_twin(kit: &Kit<'_>, fields: Fields, from: [usize; 2]) -> Attack {
     let chain = Chain::new(0x10, 3);
     let pairs = [open_account(kit, 0x71, chain.head()), open_account(kit, 0x81, chain.head())];
@@ -977,33 +936,28 @@ fn shown_to_a_twin(kit: &Kit<'_>, fields: Fields, from: [usize; 2]) -> Attack {
 
 #[test]
 fn a_signature_is_for_one_controller_by_more_than_the_field() {
-    // Two controllers hold the same guard. A signature for the first
-    // cannot be shown to the second. With the controller ID out of the
-    // message that is still so.
+    // Two controllers hold the same guard. A signature for the first cannot be shown to the second.
+    // With the controller ID out of the message that is still so.
     let fields = Fields { signer: false, ..ALL };
     let build = weakened(&[NO_SIGNER]);
     build.works(fields);
     let kit = build.kit();
-    // The second controller behind its own account. The message names
-    // another account, and the signing hash covers other outpoints and
-    // other covenant IDs at outputs 0 and 1.
+    // The second controller behind its own account. The message names another account, and the
+    // signing hash covers other outpoints and other covenant IDs at outputs 0 and 1.
     build.refuses(|kit| shown_to_a_twin(kit, fields, [1, 1]));
-    // The second controller in the place of the first, behind the first
-    // account. Two inputs refuse. The account does: it names one
-    // controller and asks for that ID at the input right after it (the
-    // rule `ControllerFollowsAccount` of kaa-account's scripts). The
-    // controller does: the signing hash covers the first controller's
-    // outpoint and its covenant ID at output 1.
+    // The second controller in the place of the first, behind the first account. Two inputs refuse.
+    // The account does: it names one controller and asks for that ID at the input right after it
+    // (the rule `ControllerFollowsAccount` of kaa-account's scripts). The controller does: the
+    // signing hash covers the first controller's outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     assert_rejected(&tx, &entries, AT_OTS);
-    // So three things say which controller a signature is for: the field,
-    // the signing hash, and the account, which is not this script.
+    // So three things say which controller a signature is for: the field, the signing hash, and the
+    // account, which is not this script.
     //
-    // Without the field and without the hash in the message, the second
-    // controller behind the first account is to its own script the
-    // transaction that was signed. It passes. The account's rule alone
-    // refuses.
+    // Without the field and without the hash in the message, the second controller behind the first
+    // account is to its own script the transaction that was signed. It passes. The account's rule
+    // alone refuses.
     let unnamed = Fields { sighash: false, ..fields };
     let build = weakened(&[NO_SIGNER, NO_SIGHASH]);
     build.works(unnamed);
@@ -1015,11 +969,10 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // With the field back, the controller refuses by itself.
     let build = weakened(&[NO_SIGHASH]);
     build.refuses(|kit| shown_to_a_twin(kit, Fields { signer: true, ..unnamed }, [0, 1]));
-    // Without all three, nothing says it. This copy cuts a rule of the
-    // account too, the one above, which no other case here does. The
-    // payment is the one the owner signed. What moves is the wrong
-    // controller: the second gives up a key nobody used for it, and the
-    // first still waits for a key that has signed.
+    // Without all three, nothing says it. This copy cuts a rule of the account too, the one above,
+    // which no other case here does. The payment is the one the owner signed. What moves is the
+    // wrong controller: the second gives up a key nobody used for it, and the first still waits for
+    // a key that has signed.
     let naming = cut(ACCOUNT, "ControllerFollowsAccount");
     necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| {
         shown_to_a_twin(kit, fields, [0, 1])
@@ -1028,18 +981,16 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
 
 #[test]
 fn the_guard_in_the_message_is_covered_by_the_signing_hash() {
-    // One key opens two guards: the one that commits to its predecessor,
-    // and the one a chain's last key would have, which commits to zero.
-    // The message names the guard, so a signature is for one of them.
+    // One key opens two guards: the one that commits to its predecessor, and the one a chain's last
+    // key would have, which commits to zero. The message names the guard, so a signature is for one
+    // of them.
     //
-    // On a chain the field adds nothing. The signing hash covers the
-    // controller's outpoint and the script it spends, and that script
-    // holds the guard. The twin below is fabricated: the same outpoint
-    // holding the other guard. A copy without the field refuses it. A copy
-    // without the field and without the hash in the message takes the
-    // signature for it. No chain holds such a twin, so this is no attack.
-    // It shows what the field would be for if the hash did not cover the
-    // spent script.
+    // On a chain the field adds nothing. The signing hash covers the controller's outpoint and the
+    // script it spends, and that script holds the guard. The twin below is fabricated: the same
+    // outpoint holding the other guard. A copy without the field refuses it. A copy without the
+    // field and without the hash in the message takes the signature for it. No chain holds such a
+    // twin, so this is no attack. It shows what the field would be for if the hash did not cover
+    // the spent script.
     let twin = |kit: &Kit<'_>, fields: Fields| {
         let (chain, account, signer, coin) = funded(kit);
         let signed = Raw::honest(
@@ -1063,9 +1014,8 @@ fn the_guard_in_the_message_is_covered_by_the_signing_hash() {
     necessary_in(&[NO_GUARD, NO_SIGHASH], Fields { sighash: false, ..fields }, twin);
 }
 
-/// A chain's last key signs a spend that installs the head of the owner's
-/// fresh chain. Somebody rewrites the witness and output 1 to install a
-/// chain of its own.
+/// A chain's last key signs a spend that installs the head of the owner's fresh chain. Somebody
+/// rewrites the witness and output 1 to install a chain of its own.
 fn another_chain_installed(kit: &Kit<'_>, fields: Fields) -> Attack {
     let chain = Chain::new(0x10, 1);
     let (account, signer) = open_account(kit, 0x71, chain.head());
@@ -1087,20 +1037,18 @@ fn another_chain_installed(kit: &Kit<'_>, fields: Fields) -> Attack {
 
 #[test]
 fn the_successor_guard_is_covered_by_the_signed_output() {
-    // A key that is not its chain's last installs the predecessor its
-    // guard commits to, and nothing else. A chain's last key installs
-    // whatever `previous` says, so that word must be the signer's.
+    // A key that is not its chain's last installs the predecessor its guard commits to, and nothing
+    // else. A chain's last key installs whatever `previous` says, so that word must be the
+    // signer's.
     //
-    // The message names it. With the field out of the message it is still
-    // signed: the successor holds it, the successor is output 1, and the
-    // signing hash covers the script of every output.
+    // The message names it. With the field out of the message it is still signed: the successor
+    // holds it, the successor is output 1, and the signing hash covers the script of every output.
     let fields = Fields { previous: false, ..ALL };
     let build = weakened(&[NO_PREVIOUS]);
     build.works(fields);
     build.refuses(|kit| another_chain_installed(kit, fields));
-    // Take the hash out of the message too, and whoever sees the signature
-    // installs its own chain. The controller is then theirs, and with it
-    // the account and everything it holds.
+    // Take the hash out of the message too, and whoever sees the signature installs its own chain.
+    // The controller is then theirs, and with it the account and everything it holds.
     necessary_with(
         &[NO_PREVIOUS, NO_SIGHASH],
         ALL,
@@ -1111,11 +1059,10 @@ fn the_successor_guard_is_covered_by_the_signed_output() {
 
 #[test]
 fn the_tag_separates_domains_and_nothing_else() {
-    // The spend tag is the first byte of what the digest a key signs
-    // hashes. Removing it lets nothing through that could be built here.
-    // What it does is keep that digest apart from the other hashes of this
-    // crate: a guard, the commitment to the chain ends, a chain step.
-    // In this script their inputs also differ from the digest's in length.
+    // The spend tag is the first byte of what the digest a key signs hashes. Removing it lets
+    // nothing through that could be built here. What it does is keep that digest apart from the
+    // other hashes of this crate: a guard, the commitment to the chain ends, a chain step. In this
+    // script their inputs also differ from the digest's in length.
     let untagged = Fields { tag: false, ..ALL };
     let build = weakened(&[NO_TAG]);
     build.works(untagged);

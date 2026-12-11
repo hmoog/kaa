@@ -24,9 +24,9 @@ pub struct TokenState {
 }
 
 impl TokenState {
-    /// `amount` tokens held by `account` through its account ID, with
-    /// borrowed receive disabled. The default form: the token asks for
-    /// the account itself. A sender needs the account ID for it.
+    /// `amount` tokens held by `account` through its account ID, with borrowed receive disabled.
+    /// The default form: the token asks for the account itself. A sender needs the account ID for
+    /// it.
     pub fn held_by(account: Hash, amount: u64, extension_commitment: Word) -> Self {
         Self {
             amount,
@@ -38,10 +38,9 @@ impl TokenState {
         }
     }
 
-    /// `amount` tokens held at the account's receive address, with borrowed
-    /// receive disabled. The form a sender pays who has only the address.
-    /// Moving such tokens needs a coin at the account's address among the
-    /// inputs.
+    /// `amount` tokens held at the account's receive address, with borrowed receive disabled. The
+    /// form a sender pays who has only the address. Moving such tokens needs a coin at the
+    /// account's address among the inputs.
     pub fn held_at(
         kit: &Kit<'_>,
         account: Hash,

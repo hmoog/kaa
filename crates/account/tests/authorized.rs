@@ -1,11 +1,10 @@
-//! What the script engine and the Argent compiler guarantee about the
-//! outputs an input authorizes, shown against the scripts as they are.
+//! What the script engine and the Argent compiler guarantee about the outputs an input authorizes,
+//! shown against the scripts as they are.
 //!
-//! A covenant output carries a binding: the covenant ID it belongs to and
-//! the index of the input that authorizes it. `OpAuthOutputIdx(i, k)` gives
-//! the index of the k-th output that input `i` authorized and
-//! `OpAuthOutputCount(i)` how many there are. The tests here establish what
-//! a script may rely on when it finds an output that way:
+//! A covenant output carries a binding: the covenant ID it belongs to and the index of the input
+//! that authorizes it. `OpAuthOutputIdx(i, k)` gives the index of the k-th output that input `i`
+//! authorized and `OpAuthOutputCount(i)` how many there are. The tests here establish what a script
+//! may rely on when it finds an output that way:
 //!
 //! - The engine counts an output as authorized by input `i` only if the output is bound to `i`
 //!   under the covenant ID that input `i` carries. It finds such outputs wherever they stand, in
@@ -32,8 +31,8 @@
 //!   another output, unbound or starting a lineage of its own. The library finds the same output
 //!   (`a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`).
 //!
-//! This is execution in Rusty Kaspa's script engine with covenant rules on,
-//! not acceptance by a node. Every UTXO is a public test value.
+//! This is execution in Rusty Kaspa's script engine with covenant rules on, not acceptance by a
+//! node. Every UTXO is a public test value.
 
 mod common;
 
@@ -53,8 +52,8 @@ use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 // Probes: plain scripts that ask the engine what an input authorized
 // ---------------------------------------------------------------------------
 
-/// A script that passes only if, for each `(input, outputs)`, the engine
-/// counts exactly `outputs` as authorized by `input`, in that order.
+/// A script that passes only if, for each `(input, outputs)`, the engine counts exactly `outputs`
+/// as authorized by `input`, in that order.
 fn probe(expected: &[(usize, Vec<usize>)]) -> ScriptPublicKey {
     let mut builder = ScriptBuilder::new();
     for (input, outputs) in expected {
@@ -75,8 +74,7 @@ fn probe(expected: &[(usize, Vec<usize>)]) -> ScriptPublicKey {
     ScriptPublicKey::from_vec(0, builder.drain())
 }
 
-/// A script that asks for the k-th output `input` authorized, and passes
-/// if the engine gives any.
+/// A script that asks for the k-th output `input` authorized, and passes if the engine gives any.
 fn asks_for(input: usize, k: usize) -> ScriptPublicKey {
     let mut builder = ScriptBuilder::new();
     builder
@@ -90,9 +88,9 @@ fn asks_for(input: usize, k: usize) -> ScriptPublicKey {
     ScriptPublicKey::from_vec(0, builder.drain())
 }
 
-/// A script that passes only if the first output input `input` authorized
-/// stands at `at` and holds the script input `input` spends: what a reader
-/// does that finds another input's successor through its binding.
+/// A script that passes only if the first output input `input` authorized stands at `at` and holds
+/// the script input `input` spends: what a reader does that finds another input's successor through
+/// its binding.
 fn reads_successor_of(input: usize, at: usize) -> ScriptPublicKey {
     let mut builder = ScriptBuilder::new();
     builder
@@ -115,8 +113,7 @@ fn reads_successor_of(input: usize, at: usize) -> ScriptPublicKey {
     ScriptPublicKey::from_vec(0, builder.drain())
 }
 
-/// An input with `script`, under covenant `id` or none, spent with an
-/// empty signature script.
+/// An input with `script`, under covenant `id` or none, spent with an empty signature script.
 fn fabricated(tag: u8, script: ScriptPublicKey, id: Option<Hash>) -> Extra {
     let coin = Coin {
         outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), 0),
@@ -146,9 +143,9 @@ fn permutations<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
     all
 }
 
-/// Give each output of `outputs` that is bound to an input that does not
-/// carry its covenant ID the ID the engine derives for it, now that it
-/// stands where it stands. Outputs bound to one input form one group.
+/// Give each output of `outputs` that is bound to an input that does not carry its covenant ID the
+/// ID the engine derives for it, now that it stands where it stands. Outputs bound to one input
+/// form one group.
 fn derive_new_lineages(inputs: &[Extra], outputs: &mut [TransactionOutput], new: &[usize]) {
     let mut groups: Vec<(u16, Vec<usize>)> = Vec::new();
     for &at in new {
@@ -170,13 +167,11 @@ fn derive_new_lineages(inputs: &[Extra], outputs: &mut [TransactionOutput], new:
 
 #[test]
 fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_covenant_id() {
-    // Input 0 carries lineage A and authorizes two outputs of it. Input 1
-    // carries lineage B and authorizes one. Input 2 belongs to no
-    // covenant. Beside them stand an output without a binding that holds
-    // the script of input 0, a new lineage authorized by input 0 and one
-    // authorized by input 2. In every order of these seven outputs the
-    // engine gives input 0 exactly its two outputs of lineage A, in the
-    // order they stand, input 1 its one, and input 2 none.
+    // Input 0 carries lineage A and authorizes two outputs of it. Input 1 carries lineage B and
+    // authorizes one. Input 2 belongs to no covenant. Beside them stand an output without a binding
+    // that holds the script of input 0, a new lineage authorized by input 0 and one authorized by
+    // input 2. In every order of these seven outputs the engine gives input 0 exactly its two
+    // outputs of lineage A, in the order they stand, input 1 its one, and input 2 none.
     let a = Hash::from_bytes([0xa1; 32]);
     let b = Hash::from_bytes([0xb1; 32]);
     let script_of_0 = probe(&[]);
@@ -220,9 +215,8 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
         derive_new_lineages(&inputs, &mut outputs, &new);
         let (tx, entries) = raw(&inputs, &outputs);
         assert_passes(&tx, &entries, 0);
-        // The probe is a comparison: with the two outputs of lineage A in
-        // the other order, or with the unbound output counted for input 0,
-        // it fails.
+        // The probe is a comparison: with the two outputs of lineage A in the other order, or with
+        // the unbound output counted for input 0, it fails.
         let a_outputs = at(Kind::A);
         for wrong in
             [vec![a_outputs[1], a_outputs[0]], [a_outputs.clone(), at(Kind::Unbound)].concat()]
@@ -233,8 +227,8 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
             assert!(run(&tx, &entries, 0).is_err());
         }
 
-        // Past the last authorized output, and for the input outside every
-        // covenant, the engine gives no index at all.
+        // Past the last authorized output, and for the input outside every covenant, the engine
+        // gives no index at all.
         for (input, k) in [(0, 2), (1, 1), (2, 0)] {
             let mut asking = inputs.clone();
             asking[0] = fabricated(0x01, asks_for(input, k), Some(a));
@@ -251,12 +245,11 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
 
 #[test]
 fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transaction_is_invalid() {
-    // Inputs as above: lineage A, lineage B, and a coin outside every
-    // covenant. Each output below claims lineage A while bound to an
-    // input that does not carry it, or claims an ID the engine does not
-    // derive, or names an input the transaction does not have. The engine
-    // refuses to build the covenant context, so every input of the
-    // transaction fails, whatever its script, wherever the output stands.
+    // Inputs as above: lineage A, lineage B, and a coin outside every covenant. Each output below
+    // claims lineage A while bound to an input that does not carry it, or claims an ID the engine
+    // does not derive, or names an input the transaction does not have. The engine refuses to build
+    // the covenant context, so every input of the transaction fails, whatever its script, wherever
+    // the output stands.
     let a = Hash::from_bytes([0xa1; 32]);
     let b = Hash::from_bytes([0xb1; 32]);
     let inputs = [
@@ -290,8 +283,8 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
         }
     }
 
-    // The same output with the ID the engine derives is a new lineage. It
-    // is valid, and it is not counted as authorized by its input.
+    // The same output with the ID the engine derives is a new lineage. It is valid, and it is not
+    // counted as authorized by its input.
     for input in [0u16, 1, 2] {
         for at in 0..=honest.len() {
             let mut outputs = honest.clone();
@@ -338,8 +331,8 @@ fn generated_scripts() -> Vec<(String, String)> {
     found
 }
 
-/// The entries of a Silverscript file: each one's name and the lines of
-/// its body, without their indentation.
+/// The entries of a Silverscript file: each one's name and the lines of its body, without their
+/// indentation.
 fn entries_of(source: &str) -> Vec<(String, Vec<String>)> {
     let mut entries = Vec::new();
     let mut lines = source.lines();
@@ -358,17 +351,13 @@ fn entries_of(source: &str) -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
-    // For `emits next: X` the compiler opens the entry with two lines: the
-    // input authorizes exactly one output, and that output, the first and
-    // only one `OpAuthOutputIdx` gives, is `next`. Every rule about the
-    // successor reads it there: its value, and its script, either the
-    // input's own (`become next <- self`) or the script with the new state
-    // (`validateOutputState`). For `emits none` the input authorizes no
-    // output. The account and its address are written by hand, not in
-    // Argent, and have no Silverscript: `tests/scripts.rs` holds what they
-    // are. Upstream:
-    // `current_output_prelude` in
-    // upstream/argent/src/compiler/codegen/sil/body.rs.
+    // For `emits next: X` the compiler opens the entry with two lines: the input authorizes exactly
+    // one output, and that output, the first and only one `OpAuthOutputIdx` gives, is `next`. Every
+    // rule about the successor reads it there: its value, and its script, either the input's own
+    // (`become next <- self`) or the script with the new state (`validateOutputState`). For `emits
+    // none` the input authorizes no output. The account and its address are written by hand, not in
+    // Argent, and have no Silverscript: `tests/scripts.rs` holds what they are. Upstream:
+    // `current_output_prelude` in upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
     let names: Vec<&str> =
         scripts.iter().map(|(path, _)| path.rsplit("crates/").next().unwrap()).collect();
@@ -411,8 +400,8 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
                     updated,
                     "{at}"
                 );
-                // Nothing else asks for an authorized output of this input,
-                // and nothing asks where the successor stands.
+                // Nothing else asks for an authorized output of this input, and nothing asks where
+                // the successor stands.
                 let asked = body
                     .iter()
                     .filter(|line| line.contains("OpAuthOutputIdx(this.activeInputIndex, "))
@@ -453,8 +442,8 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
             outputs.insert(at, extra);
             outputs
         };
-        // A second successor of the account: the same, or one that
-        // names another controller, or another script under the ID.
+        // A second successor of the account: the same, or one that names another controller, or
+        // another script under the ID.
         for extra in [
             honest_outputs[0].clone(),
             account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0),
@@ -472,9 +461,8 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         let (tx, entries) = raw(&inputs, &with(controller_output(&kit, &controller, 1)));
         assert_rejected(&tx, &entries, 1);
 
-        // The first output of a new lineage, bound to the account's
-        // input: no successor, and nobody refuses it. Its ID comes from
-        // the account's outpoint, so it is no ID that exists already.
+        // The first output of a new lineage, bound to the account's input: no successor, and nobody
+        // refuses it. Its ID comes from the account's outpoint, so it is no ID that exists already.
         let mut outputs = with(TransactionOutput::with_covenant(
             KAS,
             other_script(),
@@ -489,15 +477,12 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
 
 #[test]
 fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
-    // The account, its controller, a coin and a reader: an input whose
-    // script finds the account's successor through `OpAuthOutputIdx(0, 0)`
-    // and compares its script with the account's.
-    // Beside the account's successor stand the controller's, a payment, and
-    // two decoys that hold the account's script: one without a binding and
-    // one that starts a lineage of its own from the coin. In every order
-    // of the five outputs every input passes, and the reader lands on the
-    // real successor, and so does the library. The decoys are never
-    // returned.
+    // The account, its controller, a coin and a reader: an input whose script finds the account's
+    // successor through `OpAuthOutputIdx(0, 0)` and compares its script with the account's. Beside
+    // the account's successor stand the controller's, a payment, and two decoys that hold the
+    // account's script: one without a binding and one that starts a lineage of its own from the
+    // coin. In every order of the five outputs every input passes, and the reader lands on the real
+    // successor, and so does the library. The decoys are never returned.
     let kit = kit();
     let (account, controller) = open_account(&kit, 0xa1);
     let coin = deposit(&kit, account.id, 0xa2, 5 * KAS);

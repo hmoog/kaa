@@ -1,17 +1,14 @@
-//! Somebody holds one validly signed payment and tries to bend it, or to
-//! use its signature elsewhere.
+//! Somebody holds one validly signed payment and tries to bend it, or to use its signature
+//! elsewhere.
 //!
-//! Each test starts from a transaction the owner's key really signed,
-//! assembled by the library, and changes one thing. The masked Schnorr
-//! sigscheme must refuse, and each test says which inputs refuse. The
-//! key is revealed in the witness of the signed payment, so whoever holds
-//! that payment also holds the key and may put it in any witness. What it
-//! cannot make is a signature.
+//! Each test starts from a transaction the owner's key really signed, assembled by the library, and
+//! changes one thing. The masked Schnorr sigscheme must refuse, and each test says which inputs
+//! refuse. The key is revealed in the witness of the signed payment, so whoever holds that payment
+//! also holds the key and may put it in any witness. What it cannot make is a signature.
 //!
-//! The account names the controller directly: the account is input 0, the
-//! controller input 1 and the coin input 2. Every key is a public test
-//! value. Every input runs in Rusty Kaspa's script engine. Nothing is
-//! submitted anywhere.
+//! The account names the controller directly: the account is input 0, the controller input 1 and
+//! the coin input 2. Every key is a public test value. Every input runs in Rusty Kaspa's script
+//! engine. Nothing is submitted anywhere.
 
 mod common;
 
@@ -29,13 +26,12 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-/// Where things sit in the payment of the scene: the payee and the change
-/// follow the two successors.
+/// Where things sit in the payment of the scene: the payee and the change follow the two
+/// successors.
 const PAYEE: usize = FIRST_FREE;
 const CHANGE: usize = FIRST_FREE + 1;
 
-/// The scene, its payment signed by the owner's key, and the spent
-/// entries.
+/// The scene, its payment signed by the owner's key, and the spent entries.
 struct Paid {
     scene: Scene,
     tx: Transaction,
@@ -65,8 +61,8 @@ impl Paid {
         tx
     }
 
-    /// `tx` with the controller's witness holding the owner's key, the
-    /// signature `signature` and the commitment the payment installs.
+    /// `tx` with the controller's witness holding the owner's key, the signature `signature` and
+    /// the commitment the payment installs.
     fn with_signature(&self, tx: &Transaction, signature: &[u8]) -> Transaction {
         let scene = &self.scene;
         let mut tx = tx.clone();
@@ -101,17 +97,17 @@ fn hash_under(
 
 #[test]
 fn an_output_redirected_after_signing_is_refused() {
-    // Shows: the payee is fixed. The payment sent to another script, with
-    // the owner's witness, is refused by the controller and by nothing
-    // else: the account and the coin have no rule about the payee.
+    // Shows: the payee is fixed. The payment sent to another script, with the owner's witness, is
+    // refused by the controller and by nothing else: the account and the coin have no rule about
+    // the payee.
     let paid = paid();
     let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
     assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
     // So is the change sent elsewhere.
     let redirected = paid.bent(|tx| tx.outputs[CHANGE].script_public_key = other_script());
     assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
-    // The owner's key signs the redirected payment and it passes: what
-    // refuses above is the signature, not the layout.
+    // The owner's key signs the redirected payment and it passes: what refuses above is the
+    // signature, not the layout.
     let mut owned = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
     let scene = &paid.scene;
     sign_controller(
@@ -128,9 +124,8 @@ fn an_output_redirected_after_signing_is_refused() {
 
 #[test]
 fn a_changed_amount_or_fee_is_refused() {
-    // Shows: every amount is fixed, and with it the fee. Less to the payee
-    // and more to the fee, more to the payee out of the change, less
-    // change: each is refused by the controller alone.
+    // Shows: every amount is fixed, and with it the fee. Less to the payee and more to the fee,
+    // more to the payee out of the change, less change: each is refused by the controller alone.
     let paid = paid();
     let changes: [fn(&mut Transaction); 3] = [
         |tx| tx.outputs[PAYEE].value -= KAS,
@@ -148,12 +143,10 @@ fn a_changed_amount_or_fee_is_refused() {
 
 #[test]
 fn the_successors_cannot_be_changed() {
-    // Shows: the account's successor and the controller's successor are
-    // signed like every output. The account comes back naming another
-    // controller only if the key signs that: with the account's witness
-    // and output 0 changed to match, the controller refuses. The
-    // controller's successor with less value is refused by the controller
-    // as well.
+    // Shows: the account's successor and the controller's successor are signed like every output.
+    // The account comes back naming another controller only if the key signs that: with the
+    // account's witness and output 0 changed to match, the controller refuses. The controller's
+    // successor with less value is refused by the controller as well.
     let paid = paid();
     let scene = &paid.scene;
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
@@ -174,10 +167,9 @@ fn the_successors_cannot_be_changed() {
 
 #[test]
 fn nothing_can_be_appended_to_the_signed_transaction() {
-    // Shows: the signature covers every input and every output, so the
-    // transaction has no part after the signed part. An ordinary coin
-    // appended with an output that takes it back, and an output paid out
-    // of the fee, are each refused by the controller.
+    // Shows: the signature covers every input and every output, so the transaction has no part
+    // after the signed part. An ordinary coin appended with an output that takes it back, and an
+    // output paid out of the fee, are each refused by the controller.
     let paid = paid();
     let coin = ordinary_coin(0x78, KAS);
     let mut appended = paid.tx.clone();
@@ -195,26 +187,22 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
 
 #[test]
 fn a_signature_by_another_key_is_refused() {
-    // Shows: the witness that reveals the owner's key, which opens the
-    // commitment, with a signature by another key over exactly this
-    // transaction, is refused by the signature check.
+    // Shows: the witness that reveals the owner's key, which opens the commitment, with a signature
+    // by another key over exactly this transaction, is refused by the signature check.
     let paid = paid();
     let m = signing_hash(&paid.tx, &paid.entries, AT_CONTROLLER).unwrap();
     let theirs = Key(0x66).sign(&m);
     let tx = paid.with_signature(&paid.tx, &theirs);
     assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
-    // The owner's signature spliced in the same way passes, so the splice
-    // is not what is refused.
+    // The owner's signature spliced in the same way passes, so the splice is not what is refused.
     assert_accepted(&paid.with_signature(&paid.tx, &paid.signature()), &paid.entries);
 }
 
 #[test]
 fn a_signature_made_for_another_transaction_is_refused() {
-    // Shows: a signature is for one transaction and one input of it. The
-    // owner's signature of another payment from the same account and the
-    // same controller is refused in this one. So is a signature by the
-    // owner's key over the signing hash of another input of this very
-    // transaction.
+    // Shows: a signature is for one transaction and one input of it. The owner's signature of
+    // another payment from the same account and the same controller is refused in this one. So is a
+    // signature by the owner's key over the signing hash of another input of this very transaction.
     let paid = paid();
     let scene = &paid.scene;
     let mut other = scene.payment();
@@ -232,12 +220,11 @@ fn a_signature_made_for_another_transaction_is_refused() {
 
 #[test]
 fn the_same_signature_beside_another_account_that_names_the_same_controller_is_refused() {
-    // Shows: the script reads no account, and still a signature for one
-    // account does not spend another that names the same controller. The
-    // signing hash covers the outpoint of input 0. The second account's
-    // payment with the first payment's controller witness is refused by
-    // the controller alone. The key signs that payment itself and it
-    // passes: the layout is good, the signature is for another account.
+    // Shows: the script reads no account, and still a signature for one account does not spend
+    // another that names the same controller. The signing hash covers the outpoint of input 0. The
+    // second account's payment with the first payment's controller witness is refused by the
+    // controller alone. The key signs that payment itself and it passes: the layout is good, the
+    // signature is for another account.
     let paid = paid();
     let scene = &paid.scene;
     let second = open_account_naming(&scene.kit, 0x65, scene.signer.id);
@@ -265,11 +252,10 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
 
 #[test]
 fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
-    // Shows: two controllers can hold the commitment to one key. A
-    // signature for a spend of one does not spend the other: the signing
-    // hash covers the controller's own outpoint. The second controller is
-    // spent at input 1 with the first one's witness, beside an account
-    // that names it, and refuses.
+    // Shows: two controllers can hold the commitment to one key. A signature for a spend of one
+    // does not spend the other: the signing hash covers the controller's own outpoint. The second
+    // controller is spent at input 1 with the first one's witness, beside an account that names it,
+    // and refuses.
     let paid = paid();
     let scene = &paid.scene;
     let twin = open_controller(&scene.kit, 0x67, scene.key);
@@ -295,15 +281,14 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
 
 #[test]
 fn a_witness_cannot_choose_a_weaker_hash_type() {
-    // Shows: the script appends the type byte 0x01, "all", to the 64 bytes
-    // of the witness, so the engine checks the signature against the hash
-    // under "all". A signature over the hash under any other type is
-    // refused. With a type byte of the witness's own the signature is 65
-    // bytes, and the script refuses that length on entry.
+    // Shows: the script appends the type byte 0x01, "all", to the 64 bytes of the witness, so the
+    // engine checks the signature against the hash under "all". A signature over the hash under any
+    // other type is refused. With a type byte of the witness's own the signature is 65 bytes, and
+    // the script refuses that length on entry.
     let paid = paid();
     let (tx, entries) = (&paid.tx, &paid.entries);
-    // What a weaker type would give away: under "none" the hash leaves the
-    // outputs out, so a redirected payment has the same hash.
+    // What a weaker type would give away: under "none" the hash leaves the outputs out, so a
+    // redirected payment has the same hash.
     let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
     assert_eq!(
         hash_under(tx, entries, AT_CONTROLLER, SIG_HASH_NONE),
@@ -339,11 +324,10 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
 
 #[test]
 fn signatures_of_the_wrong_length_are_refused() {
-    // Shows: the signature is a `byte[64]` argument, and the compiled
-    // script checks its length on entry, before the signature check
-    // (`generated.rs` finds that check). None, 63 bytes, the owner's
-    // signature with the type byte for "all" appended, and 128 bytes are
-    // each refused by the controller alone.
+    // Shows: the signature is a `byte[64]` argument, and the compiled script checks its length on
+    // entry, before the signature check (`generated.rs` finds that check). None, 63 bytes, the
+    // owner's signature with the type byte for "all" appended, and 128 bytes are each refused by
+    // the controller alone.
     let paid = paid();
     let signature = paid.signature();
     let typed = [&signature[..], &[SIG_HASH_ALL.to_u8()]].concat();
@@ -362,14 +346,12 @@ fn signatures_of_the_wrong_length_are_refused() {
 
 #[test]
 fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
-    // Shows what the signature does not cover, not a refusal. The engine's
-    // signing hash of the controller's input covers the controller's own
-    // amount and the outpoint of every other input, not their amounts. A
-    // signer told another amount for the account or the coin computes the
-    // same hash. Told another amount for the controller, it computes
-    // another. Every output is signed, so a wrong amount changes the fee
-    // the signer means to pay, not where anything goes. A wallet takes each
-    // amount from the transaction that created the outpoint.
+    // Shows what the signature does not cover, not a refusal. The engine's signing hash of the
+    // controller's input covers the controller's own amount and the outpoint of every other input,
+    // not their amounts. A signer told another amount for the account or the coin computes the same
+    // hash. Told another amount for the controller, it computes another. Every output is signed, so
+    // a wrong amount changes the fee the signer means to pay, not where anything goes. A wallet
+    // takes each amount from the transaction that created the outpoint.
     let paid = paid();
     let m = signing_hash(&paid.tx, &paid.entries, AT_CONTROLLER).unwrap();
     for index in [AT_ACCOUNT, FIRST_FREE] {
@@ -384,14 +366,12 @@ fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
 
 #[test]
 fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_spend_in_its_place() {
-    // Shows the limit of the masking, not a refusal. The owner's payment
-    // reveals the key. Until that payment confirms, the controller still
-    // holds the commitment to that key. Whoever signs with its secret key
-    // builds another transaction that spends the same account, the same
-    // controller and the same coin, pays itself and installs a commitment
-    // of its own, and every input passes. The test holds the owner's secret
-    // key in place of one derived from the revealed public key. Which of
-    // two such transactions confirms is decided by no script and is not run
+    // Shows the limit of the masking, not a refusal. The owner's payment reveals the key. Until
+    // that payment confirms, the controller still holds the commitment to that key. Whoever signs
+    // with its secret key builds another transaction that spends the same account, the same
+    // controller and the same coin, pays itself and installs a commitment of its own, and every
+    // input passes. The test holds the owner's secret key in place of one derived from the revealed
+    // public key. Which of two such transactions confirms is decided by no script and is not run
     // here.
     let paid = paid();
     let scene = &paid.scene;

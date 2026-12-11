@@ -3,9 +3,8 @@
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, TransactionOutput};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// A [`TransactionOutput`] as a stored spend holds it. Kaspa's type has no
-/// serde form, and a journal stores a spend as JSON. The fields are its
-/// own, with the script under `script`.
+/// A [`TransactionOutput`] as a stored spend holds it. Kaspa's type has no serde form, and a
+/// journal stores a spend as JSON. The fields are its own, with the script under `script`.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StoredOutput {

@@ -1,19 +1,16 @@
 //! A walkthrough of an account behind a chain of recovery policies.
 //!
-//! Every spend slot holds a one-time-signature sigscheme of
-//! kaa-sigscheme-ots, a dev-dependency, each with a journal of its own.
-//! Neither library knows the other: this example composes them. Each
-//! recovery policy hands itself out as a policy, on its spend path or on
-//! its recovery path, and the signing library lays the policies between
-//! the account and the sigscheme that signs.
+//! Every spend slot holds a one-time-signature sigscheme of kaa-sigscheme-ots, a dev-dependency,
+//! each with a journal of its own. Neither library knows the other: this example composes them.
+//! Each recovery policy hands itself out as a policy, on its spend path or on its recovery path,
+//! and the signing library lays the policies between the account and the sigscheme that signs.
 //!
-//! The account starts out naming a sigscheme directly. That sigscheme
-//! signs it over to a recovery policy. Then journals are lost and the
-//! levels below repair the levels above.
+//! The account starts out naming a sigscheme directly. That sigscheme signs it over to a recovery
+//! policy. Then journals are lost and the levels below repair the levels above.
 //!
-//! Everything runs offline in Rusty Kaspa's script engine. No transaction
-//! is submitted anywhere. The journals are created in a temporary
-//! directory from public demo masters: these keys protect nothing.
+//! Everything runs offline in Rusty Kaspa's script engine. No transaction is submitted anywhere.
+//! The journals are created in a temporary directory from public demo masters: these keys protect
+//! nothing.
 //!
 //! Run it with `cargo run -p kaa-policy-recovery --example chain`.
 
@@ -41,13 +38,13 @@ use kaspa_consensus_core::{
 };
 
 const KAS: u64 = 100_000_000;
-/// What the account and each controller hold. Storage mass penalizes
-/// small outputs, and a transaction recreates every one it spends.
+/// What the account and each controller hold. Storage mass penalizes small outputs, and a
+/// transaction recreates every one it spends.
 const RESERVE: u64 = 20 * KAS;
 const FEE: u64 = 5_000_000;
 
-/// The x-only public key of the secp256k1 generator. Anyone can sign for
-/// it. It stands for every ordinary wallet in this walkthrough.
+/// The x-only public key of the secp256k1 generator. Anyone can sign for it. It stands for every
+/// ordinary wallet in this walkthrough.
 const ORDINARY_KEY: Word = [
     0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07,
     0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
@@ -97,8 +94,8 @@ fn step(number: usize, title: &str) {
     println!("\n{number}. {title}");
 }
 
-/// One kit of each library over the same apps. Each library takes its
-/// own. A script is the same bytes through either.
+/// One kit of each library over the same apps. Each library takes its own. A script is the same
+/// bytes through either.
 struct Kits<'a> {
     rec: Kit<'a>,
     ots: Kit<'a>,
@@ -111,8 +108,7 @@ struct Keys {
 }
 
 impl Keys {
-    /// Create a journal of six keys from a public demo master and open
-    /// the controller for it.
+    /// Create a journal of six keys from a public demo master and open the controller for it.
     fn open(kits: &Kits<'_>, work: &Path, tag: u8) -> Result<Self> {
         let journal =
             Wallet::create_with_master(&work.join(format!("{tag:02x}.journal")), 6, [tag; 32])?;
@@ -132,10 +128,9 @@ impl Keys {
         self.signer.id
     }
 
-    /// A transaction of `account` for the next key of this journal to
-    /// sign, with `path` between the account and this controller. The
-    /// one `coin` comes back at the account's address, less `paid` and the
-    /// fee.
+    /// A transaction of `account` for the next key of this journal to sign, with `path` between the
+    /// account and this controller. The one `coin` comes back at the account's address, less `paid`
+    /// and the fee.
     fn plan(
         &self,
         kits: &Kits<'_>,
@@ -168,8 +163,8 @@ impl Keys {
         })
     }
 
-    /// Have the journal run `plan` in the script engine and sign it, and
-    /// move this controller one key on.
+    /// Have the journal run `plan` in the script engine and sign it, and move this controller one
+    /// key on.
     fn sign(&mut self, kits: &Kits<'_>, plan: &Spend) -> Result<Transaction> {
         let tx = self.journal.authorize(&kits.ots, plan)?.transaction;
         self.signer = plan.successors(&tx)?.1;
@@ -182,8 +177,8 @@ impl Keys {
     }
 }
 
-/// Fund a recovery policy that names `spend` and `recovery`, both
-/// already open, and return it verified.
+/// Fund a recovery policy that names `spend` and `recovery`, both already open, and return it
+/// verified.
 fn open_recoverable(
     kits: &Kits<'_>,
     tag: u8,
@@ -416,10 +411,9 @@ fn main() -> Result<()> {
     );
 
     step(8, "Nothing repairs the last level");
-    // Level 3 names no recovery controller, ever: its recovery slot holds
-    // zero, and no input carries covenant ID zero. The library refuses the
-    // path. Built by hand past the library: an ordinary coin pays the fee
-    // at input 0, and level 3 takes its recovery path at input 1.
+    // Level 3 names no recovery controller, ever: its recovery slot holds zero, and no input
+    // carries covenant ID zero. The library refuses the path. Built by hand past the library: an
+    // ordinary coin pays the fee at input 0, and level 3 takes its recovery path at input 1.
     let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Never };
     let Err(refusal) = level3.recovery_policy(&kits.rec, &next) else {
         return Err("the library handed out the recovery path of level 3".into());

@@ -1,21 +1,18 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
-//! The payment is the one `crates/sigscheme-ots/examples/bench.rs` measures for
-//! the one-time-signature sigscheme, with this controller in its place: the
-//! account and the controller hold 20 KAS each, the account holds one coin
-//! of 100 KAS, 60 KAS go to a payee and the rest, less a fee of 5,000,000
-//! sompi, back to the account's address. The account names the controller
+//! The payment is the one `crates/sigscheme-ots/examples/bench.rs` measures for the
+//! one-time-signature sigscheme, with this controller in its place: the account and the controller
+//! hold 20 KAS each, the account holds one coin of 100 KAS, 60 KAS go to a payee and the rest, less
+//! a fee of 5,000,000 sompi, back to the account's address. The account names the controller
 //! directly.
 //!
-//! The library assembles it, runs every input in Rusty Kaspa's script
-//! engine under its committed budget and commits the storage mass. The
-//! masses are kaa-account's `Measurement::take` with the pinned mainnet
-//! parameters. These are offline measurements: nothing is submitted
-//! anywhere.
+//! The library assembles it, runs every input in Rusty Kaspa's script engine under its committed
+//! budget and commits the storage mass. The masses are kaa-account's `Measurement::take` with the
+//! pinned mainnet parameters. These are offline measurements: nothing is submitted anywhere.
 //!
-//! Run with `cargo test -p kaa-sigscheme-schnorr --test costs -- --nocapture`
-//! to see the table. The test fails if a number changes: read the change,
-//! then record the new number here and in `README.md`.
+//! Run with `cargo test -p kaa-sigscheme-schnorr --test costs -- --nocapture` to see the table. The
+//! test fails if a number changes: read the change, then record the new number here and in
+//! `README.md`.
 
 mod common;
 
@@ -31,8 +28,7 @@ const COIN_100: u64 = 100 * KAS;
 /// What the run measured, recorded.
 struct Recorded {
     script_bytes: usize,
-    /// The opening of the controller: transaction bytes, compute,
-    /// transient and storage mass.
+    /// The opening of the controller: transaction bytes, compute, transient and storage mass.
     opening: (u64, u64, u64, u64),
     witness_bytes: [usize; 3],
     script_units: [u64; 3],
@@ -120,8 +116,7 @@ fn what_the_reference_payment_costs() {
     };
     let signature = plan.sign(&kit, &owner).unwrap();
     let mut tx = plan.prove(&kit, &signature).unwrap();
-    // `prove` committed the storage mass already. Committing it again
-    // changes nothing.
+    // `prove` committed the storage mass already. Committing it again changes nothing.
     let committed = tx.storage_mass();
     commit_storage_mass(&mut tx, &plan.entries()).unwrap();
     assert_eq!(tx.storage_mass(), committed);

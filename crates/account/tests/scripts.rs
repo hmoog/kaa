@@ -1,10 +1,9 @@
-//! The crate is two scripts, the account's of `src/account.rs` and the
-//! address script of `src/address.rs`, and nothing else.
+//! The crate is two scripts, the account's of `src/account.rs` and the address script of
+//! `src/address.rs`, and nothing else.
 //!
-//! They are written opcode by opcode, not compiled. This file holds them
-//! once more as a listing, so that a change to either is a change here
-//! too, and pins their sizes. `tests/necessity.rs` shows what each rule
-//! is for.
+//! They are written opcode by opcode, not compiled. This file holds them once more as a listing, so
+//! that a change to either is a change here too, and pins their sizes. `tests/necessity.rs` shows
+//! what each rule is for.
 
 mod common;
 
@@ -14,9 +13,8 @@ use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
 use zerocopy::{FromBytes, IntoBytes};
 
-/// The account's script around its slot, the covenant ID of the controller
-/// it names. It runs on `[next, controller]`: the witness pushes the
-/// controller it names next.
+/// The account's script around its slot, the covenant ID of the controller it names. It runs on
+/// `[next, controller]`: the witness pushes the controller it names next.
 fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
     let mut script = vec![OpData32];
     script.extend(controller);
@@ -26,8 +24,8 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         Op1Add,
         OpInputCovenantId,
         OpEqualVerify,
-        // Zero, or anything else that reads as false, is taken by the
-        // branch and closes the account.
+        // Zero, or anything else that reads as false, is taken by the branch and closes the
+        // account.
         OpIfDup,
         OpIf,
         // The next controller is 32 bytes.
@@ -48,10 +46,9 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxInputIndex,
         OpTxInputAmount,
         OpNumEqualVerify,
-        // That output holds this script, naming the next controller:
-        // the push of it, with the opcode its size makes, then the last 55
-        // bytes of this input's signature script, which end with this
-        // script's tail.
+        // That output holds this script, naming the next controller: the push of it, with the
+        // opcode its size makes, then the last 55 bytes of this input's signature script, which
+        // end with this script's tail.
         OpSwap,
         OpSize,
         OpSwap,
@@ -90,8 +87,8 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
     script
 }
 
-/// The address script around its slot, the account ID. It runs on an
-/// empty stack: its witness is the script alone.
+/// The address script around its slot, the account ID. It runs on an empty stack: its witness is
+/// the script alone.
 #[rustfmt::skip]
 fn address_listing(account_id: &[u8; 32]) -> Vec<u8> {
     let mut script = vec![OpData32];
@@ -107,8 +104,8 @@ fn the_account_script_is_this_listing() {
     let account = Account::new(controller);
     assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
     assert_eq!(size_of::<Account>(), 88);
-    // Field by field: the push of the controller, the controller, and the
-    // 55 bytes of code that the script reads back.
+    // Field by field: the push of the controller, the controller, and the 55 bytes of code that the
+    // script reads back.
     assert_eq!((account.push, account.controller, account.code.len()), (OpData32, controller, 55));
     assert_eq!(
         account.script_public_key(),
@@ -128,9 +125,8 @@ fn the_address_script_is_this_listing() {
 
 #[test]
 fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
-    // The address is a function of the account ID and nothing else: the
-    // template with the ID in its slot, hashed into a P2SH script. A kit
-    // gives the same, and the KCC-2 commitment is that hash.
+    // The address is a function of the account ID and nothing else: the template with the ID in its
+    // slot, hashed into a P2SH script. A kit gives the same, and the KCC-2 commitment is that hash.
     let kit = kit();
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
@@ -140,8 +136,7 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
         kit.address_commitment(id).unwrap()[..],
         pay_to_script_hash_script(&redeem).script()[2..34]
     );
-    // And the account's script is the account template with the
-    // controller in it.
+    // And the account's script is the account template with the controller in it.
     let controller = Hash::from_bytes([0x4d; 32]);
     assert_eq!(kit.account(controller).unwrap(), Account::new(controller));
     assert_eq!(
@@ -152,9 +147,8 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
 
 #[test]
 fn the_scripts_take_zero_and_the_kit_refuses_it() {
-    // kaa-account writes any covenant ID, as the scripts take any. The
-    // kit, the wallet layer, refuses zero as a controller and as an
-    // account ID.
+    // kaa-account writes any covenant ID, as the scripts take any. The kit, the wallet layer,
+    // refuses zero as a controller and as an account ID.
     assert_eq!(Account::new(Hash::default()), Account::default());
     assert_eq!(Address::new(Hash::default()), Address::default());
     let kit = kit();
@@ -165,8 +159,8 @@ fn the_scripts_take_zero_and_the_kit_refuses_it() {
 
 #[test]
 fn each_signature_script_spends_the_account_as_it_was() {
-    // Each signature script pushes what the account names next, then the
-    // account's script as it was: the script of the output it spends.
+    // Each signature script pushes what the account names next, then the account's script as it
+    // was: the script of the output it spends.
     let first = Hash::from_bytes([0x64; 32]);
     let next = Hash::from_bytes([0x65; 32]);
     let spent = account_listing(&first.as_bytes());
@@ -196,21 +190,20 @@ fn each_signature_script_spends_the_account_as_it_was() {
 
 #[test]
 fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
-    // Each is its script field by field, with an alignment of one and no
-    // padding: its bytes are its script.
+    // Each is its script field by field, with an alignment of one and no padding: its bytes are its
+    // script.
     assert_eq!((size_of::<Account>(), align_of::<Account>()), (88, 1));
     assert_eq!((size_of::<Address>(), align_of::<Address>()), (34, 1));
     let controller = Hash::from_bytes([0x66; 32]);
     let account = Account::new(controller);
     assert_eq!(account.as_bytes(), account_listing(&controller.as_bytes()));
-    // A signature script ends with the account's script, here after 35
-    // bytes, an odd offset. The account is read there, in place.
+    // A signature script ends with the account's script, here after 35 bytes, an odd offset. The
+    // account is read there, in place.
     let signature_script = account.recreate();
     let (witness, read) = Account::ref_from_suffix(&signature_script).unwrap();
     assert_eq!((witness.len(), *read, read.controller), (35, account, controller));
     assert!(Account::ref_from_bytes(&signature_script[36..]).is_err());
-    // Written in place, the next controller lands in those bytes, and
-    // nothing before them changes.
+    // Written in place, the next controller lands in those bytes, and nothing before them changes.
     let next = Hash::from_bytes([0x67; 32]);
     let mut bytes = signature_script.clone();
     Account::mut_from_suffix(&mut bytes).unwrap().1.update_controller(next);
@@ -224,8 +217,8 @@ fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
 
 #[test]
 fn the_default_is_the_standard_script_with_zero_in_the_slot() {
-    // An account and an address with zero in the slot, which no account
-    // comes to hold, and nothing else changed. The openings refuse it.
+    // An account and an address with zero in the slot, which no account comes to hold, and nothing
+    // else changed. The openings refuse it.
     assert_eq!(Account::default().redeem_script(), account_listing(&[0; 32]));
     assert_eq!(Account::default().controller, Hash::default());
     assert!(Account::default().is_standard());
@@ -239,9 +232,8 @@ fn the_default_is_the_standard_script_with_zero_in_the_slot() {
 
 #[test]
 fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
-    // Code put in place of a rule is padded with `OpNop` to the rule's
-    // block in the code, so the code keeps its length, which the script
-    // holds. Nothing else changes.
+    // Code put in place of a rule is padded with `OpNop` to the rule's block in the code, so the
+    // code keeps its length, which the script holds. Nothing else changes.
     let account = Account::new(Hash::from_bytes([0x61; 32]));
     let block = AccountRule::ControllerFollowsAccount.block();
     assert_eq!(

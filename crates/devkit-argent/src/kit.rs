@@ -1,8 +1,7 @@
-//! The kit: transactions of an account and its controllers, built with the
-//! Argent runtime.
+//! The kit: transactions of an account and its controllers, built with the Argent runtime.
 //!
-//! Nothing here talks to a node. Callers supply outpoints and UTXO entries
-//! they have verified on their intended network.
+//! Nothing here talks to a node. Callers supply outpoints and UTXO entries they have verified on
+//! their intended network.
 
 use std::collections::BTreeMap;
 
@@ -25,27 +24,24 @@ use crate::{
     kcc20::{Token, TokenCoin},
 };
 
-/// A transaction builder over the apps it was given: sigschemes, policies
-/// and token programs. Every library of this
-/// workspace takes the same kit. It derives the script of an output of any
-/// of its apps ([`Kit::actor_script`]), the witness that spends one
-/// ([`Kit::unlock`]) and the opening of a new lineage ([`Kit::launch`]).
-/// Each controller's crate calls these with its own actor and state: see
-/// [`crate::Controller`].
+/// A transaction builder over the apps it was given: sigschemes, policies and token programs. Every
+/// library of this workspace takes the same kit. It derives the script of an output of any of its
+/// apps ([`Kit::actor_script`]), the witness that spends one ([`Kit::unlock`]) and the opening of a
+/// new lineage ([`Kit::launch`]). Each controller's crate calls these with its own actor and state:
+/// see [`crate::Controller`].
 ///
-/// The account and its address belong to no app: their scripts are
-/// kaa-account's ([`Kit::account`], [`Kit::address`]).
+/// The account and its address belong to no app: their scripts are kaa-account's ([`Kit::account`],
+/// [`Kit::address`]).
 pub struct Kit<'a> {
     builder: Option<TxBuilder<'a>>,
     apps: Vec<&'a Artifact>,
     tokens: Vec<&'a Token>,
-    /// What every account the kit opens and spends is, but for the
-    /// controller in its slot: the standard account, unless a test that
-    /// shows what a rule stops puts other code in place of the rule here.
+    /// What every account the kit opens and spends is, but for the controller in its slot: the
+    /// standard account, unless a test that shows what a rule stops puts other code in place of
+    /// the rule here.
     pub account_template: Account,
-    /// What every address the kit pays and spends is, but for the account
-    /// ID in its slot: the standard address, unless a test puts other code
-    /// here.
+    /// What every address the kit pays and spends is, but for the account ID in its slot: the
+    /// standard address, unless a test puts other code here.
     pub address_template: Address,
 }
 
@@ -57,9 +53,9 @@ impl<'a> std::ops::Deref for Kit<'a> {
     }
 }
 
-/// The signature script that spends an output of `contract` in `artifact`,
-/// holding `state`, through `entry` with `args`: what [`TxBuilder`] builds
-/// for an actor input, and what [`Kit::unlock`] returns.
+/// The signature script that spends an output of `contract` in `artifact`, holding `state`, through
+/// `entry` with `args`: what [`TxBuilder`] builds for an actor input, and what [`Kit::unlock`]
+/// returns.
 fn entry_witness(
     artifact: &Artifact,
     contract: &str,
@@ -81,15 +77,14 @@ fn entry_witness(
 }
 
 impl<'a> Kit<'a> {
-    /// A kit over the given apps: controllers, and whatever else a
-    /// transaction of the account may contain.
+    /// A kit over the given apps: controllers, and whatever else a transaction of the account may
+    /// contain.
     pub fn new(others: &[&'a Artifact]) -> Result<Self> {
         Self::holding(others, &[])
     }
 
-    /// As [`Kit::new`], for a wallet that also moves tokens of these
-    /// KCC-20 programs. A token program is somebody else's app: nothing of
-    /// the account is compiled with it.
+    /// As [`Kit::new`], for a wallet that also moves tokens of these KCC-20 programs. A token
+    /// program is somebody else's app: nothing of the account is compiled with it.
     pub fn holding(others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Self> {
         let apps: Vec<&'a Artifact> =
             others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
@@ -114,18 +109,16 @@ impl<'a> Kit<'a> {
 }
 
 impl Kit<'_> {
-    /// The account naming `controller` that this kit opens: the kit's
-    /// template ([`Kit::account_template`]) with `controller` in its slot.
-    /// Refused for zero.
+    /// The account naming `controller` that this kit opens: the kit's template
+    /// ([`Kit::account_template`]) with `controller` in its slot. Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
         let account = Account { controller, ..self.account_template };
         check_names_a_controller(&account)?;
         Ok(account)
     }
 
-    /// The address of `account_id` that this kit pays and spends: the kit's
-    /// template ([`Kit::address_template`]) with `account_id` in its slot.
-    /// Refused for zero.
+    /// The address of `account_id` that this kit pays and spends: the kit's template
+    /// ([`Kit::address_template`]) with `account_id` in its slot. Refused for zero.
     pub fn address(&self, account_id: Hash) -> Result<Address> {
         if account_id == Hash::default() {
             return Err("an address needs a nonzero account ID".into());
@@ -133,8 +126,8 @@ impl Kit<'_> {
         Ok(Address { account_id, ..self.address_template })
     }
 
-    /// The script hash inside the address of `account_id`: what a KCC-2
-    /// `p2sh/v1` authority value holds for it.
+    /// The script hash inside the address of `account_id`: what a KCC-2 `p2sh/v1` authority value
+    /// holds for it.
     pub fn address_commitment(&self, account_id: Hash) -> Result<Word> {
         let script = self.address(account_id)?.script_public_key();
         if ScriptClass::from_script(&script) != ScriptClass::ScriptHash {
@@ -144,8 +137,7 @@ impl Kit<'_> {
         Ok(script.script()[2..34].try_into()?)
     }
 
-    /// Whether every coin is an unbound KAS coin at the address of
-    /// `account_id`.
+    /// Whether every coin is an unbound KAS coin at the address of `account_id`.
     pub fn check_coins(&self, account_id: Hash, coins: &[Coin]) -> Result<()> {
         let script = self.address(account_id)?.script_public_key();
         for coin in coins {
@@ -165,8 +157,8 @@ impl Kit<'_> {
         self.tokens.iter().copied()
     }
 
-    /// The P2SH script of an output of `actor` holding `state`. `actor` is
-    /// qualified by its app unless it is the account.
+    /// The P2SH script of an output of `actor` holding `state`. `actor` is qualified by its app
+    /// unless it is the account.
     pub fn actor_script(
         &self,
         actor: &str,
@@ -175,10 +167,9 @@ impl Kit<'_> {
         Ok(self.genesis_output(actor, state, 1)?.script_public_key)
     }
 
-    /// The signature script that spends an output of `actor` holding
-    /// `state` through `entry` with `args`: the entry's witness, with the
-    /// actor's app, which must be one of this kit's. `actor` is qualified
-    /// by its app unless it is the account.
+    /// The signature script that spends an output of `actor` holding `state` through `entry` with
+    /// `args`: the entry's witness, with the actor's app, which must be one of this kit's. `actor`
+    /// is qualified by its app unless it is the account.
     pub fn unlock(
         &self,
         actor: &str,
@@ -207,8 +198,7 @@ impl Kit<'_> {
         entry_witness(artifact, contract, state, entry, args)
     }
 
-    /// Append a coin at the address of `account_id` as the next input, with
-    /// sequence zero.
+    /// Append a coin at the address of `account_id` as the next input, with sequence zero.
     pub fn address_input<'a>(
         &self,
         context: TxContext<'a>,
@@ -223,13 +213,11 @@ impl Kit<'_> {
         ))
     }
 
-    /// Fund one new output of `actor` holding `state`: the first output of
-    /// a lineage of its own. `funding` is input 0 and authorizes it, and it
-    /// is output 0. `change` outputs follow it.
+    /// Fund one new output of `actor` holding `state`: the first output of a lineage of its own.
+    /// `funding` is input 0 and authorizes it, and it is output 0. `change` outputs follow it.
     ///
-    /// This is how an account is opened, and how a controller's crate opens
-    /// a controller. Whoever relies on the result checks it with
-    /// [`crate::genesis::verify_singleton_genesis`].
+    /// This is how an account is opened, and how a controller's crate opens a controller. Whoever
+    /// relies on the result checks it with [`crate::genesis::verify_singleton_genesis`].
     pub fn launch(
         &self,
         funding: &Coin,
@@ -245,8 +233,8 @@ impl Kit<'_> {
         self.launched(context, funding, change)
     }
 
-    /// As [`Kit::launch`], for an output under `script`, which belongs to no
-    /// app: how an account is opened.
+    /// As [`Kit::launch`], for an output under `script`, which belongs to no app: how an account is
+    /// opened.
     pub fn launch_script(
         &self,
         funding: &Coin,

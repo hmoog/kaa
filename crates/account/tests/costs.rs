@@ -1,9 +1,8 @@
 //! What the framework's own part of a transaction costs.
 //!
-//! The controller here is an open controller, a test fixture that checks
-//! nothing, so the totals say nothing about a real account. The account's
-//! and the address's own numbers do: they are the same under every
-//! controller.
+//! The controller here is an open controller, a test fixture that checks nothing, so the totals say
+//! nothing about a real account. The account's and the address's own numbers do: they are the same
+//! under every controller.
 
 mod common;
 
@@ -25,13 +24,11 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     let (three, entries) = spend(&kit, &account, &controller, None, &coins, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
-    // The account's witness: its 88-byte script, which holds the
-    // controller ID, the one it names next, and push framing. No
-    // signature.
+    // The account's witness: its 88-byte script, which holds the controller ID, the one it names
+    // next, and push framing. No signature.
     assert_eq!(one.input_script_bytes[0], 123);
     assert_eq!(one.script_units[0], three.script_units[0]);
-    // The witness of a coin at the address: its 34-byte script and push
-    // framing.
+    // The witness of a coin at the address: its 34-byte script and push framing.
     assert_eq!(one.input_script_bytes[2], 35);
     assert_eq!(three.input_script_bytes[2..], [35, 35, 35]);
     assert_eq!(three.script_units[2], three.script_units[4]);
@@ -69,8 +66,8 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     let at_address = |amount| TokenState::held_at(&kit, account.id, amount, EXTENSION).unwrap();
     let by_id = |amount| TokenState::held_by(account.id, amount, EXTENSION);
     let bob = |amount| key_held(&[0xb2; 32], amount);
-    // The account's transaction with one coin and its change, and the same
-    // with `transfers` behind it. The fee is the same 0.15 KAS in all.
+    // The account's transaction with one coin and its change, and the same with `transfers` behind
+    // it. The fee is the same 0.15 KAS in all.
     let fee = 3 * FEE;
     let measure = |transfers: &[Transfer]| {
         let (spent, created): (usize, usize) =
@@ -149,15 +146,15 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     assert_eq!(numbers, TOKEN_NUMBERS);
 }
 
-/// What moving tokens of the KCC-20 reference program adds to a transaction
-/// of an account, as the pinned compiler and engine give it. The program is
-/// not this project's: another token costs what its own program costs.
+/// What moving tokens of the KCC-20 reference program adds to a transaction of an account, as the
+/// pinned compiler and engine give it. The program is not this project's: another token costs what
+/// its own program costs.
 #[derive(Debug, PartialEq, Eq)]
 struct Numbers {
     /// The token program's script.
     program: usize,
-    /// The first token input of a transfer, held at the address: its
-    /// witness with one new state in it, and the script units it uses.
+    /// The first token input of a transfer, held at the address: its witness with one new state in
+    /// it, and the script units it uses.
     leader_witness: usize,
     leader_units: u64,
     /// The same, held by covenant ID.

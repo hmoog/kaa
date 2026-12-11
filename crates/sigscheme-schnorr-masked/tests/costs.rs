@@ -1,17 +1,15 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
 //! The payment is the one kaa-sigscheme-ots's benchmark measures
-//! (`crates/sigscheme-ots/examples/bench.rs`): the account and its controller
-//! hold 20 KAS each, one coin of 100 KAS pays 60 KAS to a payee, and 39.95
-//! KAS go back to the account's address as change. The fee is 0.05 KAS. The
-//! account names the controller directly.
+//! (`crates/sigscheme-ots/examples/bench.rs`): the account and its controller hold 20 KAS each, one
+//! coin of 100 KAS pays 60 KAS to a payee, and 39.95 KAS go back to the account's address as
+//! change. The fee is 0.05 KAS. The account names the controller directly.
 //!
-//! `cargo test -p kaa-sigscheme-schnorr-masked --test costs -- --nocapture`
-//! prints the numbers. The test fails if one of them changes. Every key is a public test value,
-//! every signature is deterministic, and the transaction is run in Rusty Kaspa's script
-//! engine under the budgets the library commits and measured with the
-//! pinned mainnet mass parameters. That is offline arithmetic, not a
-//! node. Nothing is submitted anywhere.
+//! `cargo test -p kaa-sigscheme-schnorr-masked --test costs -- --nocapture` prints the numbers. The
+//! test fails if one of them changes. Every key is a public test value, every signature is
+//! deterministic, and the transaction is run in Rusty Kaspa's script engine under the budgets the
+//! library commits and measured with the pinned mainnet mass parameters. That is offline
+//! arithmetic, not a node. Nothing is submitted anywhere.
 
 mod common;
 
@@ -93,8 +91,7 @@ fn what_the_reference_payment_costs() {
     let tx = plan.prove(&kit, &key.signed(&m)).unwrap();
     let entries = plan.entries();
 
-    // The library committed the storage mass: committing it again changes
-    // nothing.
+    // The library committed the storage mass: committing it again changes nothing.
     let mut again = tx.clone();
     commit_storage_mass(&mut again, &entries).unwrap();
     assert_eq!(again.storage_mass(), tx.storage_mass());

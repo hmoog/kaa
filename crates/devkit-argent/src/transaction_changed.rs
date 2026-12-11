@@ -2,8 +2,7 @@
 
 use std::fmt::Debug;
 
-/// The transaction being assembled is not the one whose signing hash was
-/// signed.
+/// The transaction being assembled is not the one whose signing hash was signed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransactionChanged;
 

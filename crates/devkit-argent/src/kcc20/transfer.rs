@@ -14,13 +14,11 @@ use crate::{
     },
 };
 
-/// One KCC-20 transfer inside a transaction of the account: token outputs
-/// the account holds, all of one token, and the token outputs that replace
-/// them.
+/// One KCC-20 transfer inside a transaction of the account: token outputs the account holds, all of
+/// one token, and the token outputs that replace them.
 ///
-/// The first input leads the transfer and the others run the token's
-/// delegator entry, as KCC-1 assigns the roles: the token's rules run once,
-/// in the leader.
+/// The first input leads the transfer and the others run the token's delegator entry, as KCC-1
+/// assigns the roles: the token's rules run once, in the leader.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transfer {
@@ -33,10 +31,9 @@ impl Transfer {
         self.inputs.first().ok_or("a transfer spends at least one token output")?.token_id()
     }
 
-    /// Check what a signer must know is true before it signs: every input
-    /// is a token output this account holds, and the token's own rules will
-    /// accept the outputs. The token script enforces the same rules. This
-    /// gives a reason instead of a failed execution.
+    /// Check what a signer must know is true before it signs: every input is a token output this
+    /// account holds, and the token's own rules will accept the outputs. The token script enforces
+    /// the same rules. This gives a reason instead of a failed execution.
     fn check_one(&self, kit: &Kit<'_>, account: Hash, has_coin: bool) -> Result<()> {
         let token_id = self.token_id()?;
         let token = kit.token_of(&self.inputs[0])?;
@@ -113,9 +110,8 @@ impl Transfer {
         Ok(())
     }
 
-    /// Whether the transfer keeps the account's tokens closed to borrowed
-    /// receive: none of its inputs is open to it, and no output the account
-    /// keeps is.
+    /// Whether the transfer keeps the account's tokens closed to borrowed receive: none of its
+    /// inputs is open to it, and no output the account keeps is.
     fn check_closed(&self, kit: &Kit<'_>, account: Hash) -> Result<()> {
         for input in &self.inputs {
             if input.state.borrow_scheme != BORROW_DISABLED {
@@ -136,8 +132,8 @@ impl Transfer {
         Ok(())
     }
 
-    /// The token outputs as the transaction creates them. The leader
-    /// admits every one of them to the token's lineage.
+    /// The token outputs as the transaction creates them. The leader admits every one of them to
+    /// the token's lineage.
     fn created_at(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<TransactionOutput>> {
         let token = kit.token_of(&self.inputs[0])?;
         let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
@@ -167,8 +163,8 @@ impl Transfer {
             .map(|output| output.state.artifact())
             .collect::<Result<Vec<_>>>()?;
         for (position, input) in self.inputs.iter().enumerate() {
-            // What authenticates the owner: nothing for a covenant ID, and
-            // the index of the input that carries the script for a script hash.
+            // What authenticates the owner: nothing for a covenant ID, and the index of the input
+            // that carries the script for a script hash.
             let mut owner = Vec::new();
             if hold(kit, account, &input.state)? == Some(Hold::Address) {
                 let coin = coin.ok_or("tokens held at the account's address need one of its KAS coins among the inputs")?;
@@ -213,13 +209,13 @@ impl Transfer {
     }
 }
 
-/// The transfers of one transaction, all of the account's tokens it moves.
-/// These take every transfer of a transaction at once: the checks look
-/// across transfers, and the layout puts one after another.
+/// The transfers of one transaction, all of the account's tokens it moves. These take every
+/// transfer of a transaction at once: the checks look across transfers, and the layout puts one
+/// after another.
 impl Transfer {
-    /// Check every transfer of a transaction. Each token appears in at most
-    /// one transfer: a token's rules run once per transaction. `has_coin`
-    /// says whether a coin at the account's address is among the inputs.
+    /// Check every transfer of a transaction. Each token appears in at most one transfer: a token's
+    /// rules run once per transaction. `has_coin` says whether a coin at the account's address is
+    /// among the inputs.
     pub fn check_all(
         kit: &Kit<'_>,
         account: Hash,
@@ -238,13 +234,11 @@ impl Transfer {
         Ok(())
     }
 
-    /// Whether the transfers keep the account's tokens closed to borrowed
-    /// receive.
+    /// Whether the transfers keep the account's tokens closed to borrowed receive.
     ///
-    /// A sigscheme whose keys sign once asks for this. Anyone may replace a
-    /// token output that is open to borrowed receive, by topping it up. A
-    /// signature over the old output then fits no transaction, and its key
-    /// is spent for nothing.
+    /// A sigscheme whose keys sign once asks for this. Anyone may replace a token output that is
+    /// open to borrowed receive, by topping it up. A signature over the old output then fits no
+    /// transaction, and its key is spent for nothing.
     pub fn check_closed_to_borrowing(
         kit: &Kit<'_>,
         account: Hash,
@@ -280,8 +274,8 @@ impl Transfer {
         })
     }
 
-    /// The token outputs as the transaction creates them, in output order. A
-    /// controller that signs outputs signs these.
+    /// The token outputs as the transaction creates them, in output order. A controller that signs
+    /// outputs signs these.
     pub fn created(
         kit: &Kit<'_>,
         transfers: &[Transfer],
@@ -294,8 +288,8 @@ impl Transfer {
         Ok(outputs)
     }
 
-    /// Append every token input to a transaction under construction, each with
-    /// sequence zero. The first of them is input `layout.first_input`.
+    /// Append every token input to a transaction under construction, each with sequence zero. The
+    /// first of them is input `layout.first_input`.
     pub fn append_inputs<'a>(
         mut context: TxContext<'a>,
         kit: &Kit<'_>,

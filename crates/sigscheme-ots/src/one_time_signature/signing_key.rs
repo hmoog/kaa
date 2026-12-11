@@ -1,5 +1,4 @@
-//! The key that makes one-time signatures: a seed and the chains it
-//! starts.
+//! The key that makes one-time signatures: a seed and the chains it starts.
 
 use kaa_devkit_argent::Word;
 
@@ -11,8 +10,8 @@ use crate::{
     },
 };
 
-/// A single-use signing handle. Reconstructing it from a reused seed bypasses
-/// the type-level protection. A wallet must durably retire the key before release.
+/// A single-use signing handle. Reconstructing it from a reused seed bypasses the type-level
+/// protection. A wallet must durably retire the key before release.
 pub struct SigningKey {
     seed: Word,
 }
@@ -52,12 +51,10 @@ impl SigningKey {
         panic!("exhausted all 2^64 fixed-sum signature nonce trials");
     }
 
-    /// The value of each chain at its digit, in order: the proof of a
-    /// signature over a digest with these digits, whatever their sum.
-    /// [`SigningKey::sign`] reveals them once, for one digest whose digits
-    /// sum to 480. Values for a second set of digits can reveal enough to
-    /// forge. Only tests call this, to make what an honest signer never
-    /// would.
+    /// The value of each chain at its digit, in order: the proof of a signature over a digest with
+    /// these digits, whatever their sum. [`SigningKey::sign`] reveals them once, for one digest
+    /// whose digits sum to 480. Values for a second set of digits can reveal enough to forge. Only
+    /// tests call this, to make what an honest signer never would.
     #[doc(hidden)]
     pub fn chain_values(&self, digits: &[u8; CHAINS]) -> Vec<u8> {
         let mut proof = Vec::with_capacity(PROOF_BYTES);

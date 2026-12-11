@@ -1,18 +1,17 @@
 //! A policy: the rule an account has, one level down.
 //!
-//! An account asks for its controller as an input of the transaction. The
-//! policy in `tests/contracts/policy.ag` does the same again: it names a
-//! spend controller and a recovery controller, and each of its two paths
-//! asks for one of them. It holds no key and verifies nothing.
+//! An account asks for its controller as an input of the transaction. The policy in
+//! `tests/contracts/policy.ag` does the same again: it names a spend controller and a recovery
+//! controller, and each of its two paths asks for one of them. It holds no key and verifies
+//! nothing.
 //!
-//! **The two controllers it names are open controllers here, which check
-//! nothing.** So anybody builds every transaction below, and what the
-//! tests show is what the policy itself enforces. What a real spend or a
-//! real repair may do is decided by the controller it asks for.
+//! **The two controllers it names are open controllers here, which check nothing.** So anybody
+//! builds every transaction below, and what the tests show is what the policy itself enforces. What
+//! a real spend or a real repair may do is decided by the controller it asks for.
 //!
-//! The policy is a test fixture. It shows that policies compose with the
-//! framework's two scripts as they are. Inputs run in Rusty Kaspa's script
-//! engine with covenant rules on. Nothing is submitted anywhere.
+//! The policy is a test fixture. It shows that policies compose with the framework's two scripts as
+//! they are. Inputs run in Rusty Kaspa's script engine with covenant rules on. Nothing is submitted
+//! anywhere.
 
 mod common;
 
@@ -121,8 +120,8 @@ impl TestPolicy {
     }
 }
 
-/// An account that names a policy, which names a spend controller and a
-/// recovery controller. A third controller is ready to be installed.
+/// An account that names a policy, which names a spend controller and a recovery controller. A
+/// third controller is ready to be installed.
 struct Scene {
     kit: Kit<'static>,
     account: AccountCoin,
@@ -178,8 +177,8 @@ impl Scene {
         )
     }
 
-    /// The recovery path, with `with` pulled in at input 2 and `next`
-    /// installed. It moves nothing: a coin of whoever builds it pays the fee.
+    /// The recovery path, with `with` pulled in at input 2 and `next` installed. It moves nothing:
+    /// a coin of whoever builds it pays the fee.
     fn recovers_with(&self, with: &Controller, next: Names) -> (Transaction, Vec<UtxoEntry>) {
         raw(
             &[
@@ -232,9 +231,8 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     let (honest, entries) = scene.pays_with(&scene.policy, &scene.spender);
     assert_accepted(&honest, &entries);
 
-    // The policy comes back naming another spend controller, or another
-    // recovery controller. Whoever holds the spend controller would be rid
-    // of the recovery.
+    // The policy comes back naming another spend controller, or another recovery controller.
+    // Whoever holds the spend controller would be rid of the recovery.
     for names in [
         Names { spend: scene.fresh.id, ..scene.policy.names },
         Names { recovery: scene.fresh.id, ..scene.policy.names },
@@ -245,9 +243,8 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
         assert_rejected(&tx, &entries, AT_POLICY);
     }
 
-    // The account comes back naming another controller. The account
-    // itself allows that: its controller decides. This policy refuses it
-    // on the spend path.
+    // The account comes back naming another controller. The account itself allows that: its
+    // controller decides. This policy refuses it on the spend path.
     let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
         &[
@@ -283,8 +280,8 @@ fn recovery_pulls_in_the_recovery_controller_and_replaces_the_spend_controller()
     let account = AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
     let after = Scene { policy: renewed.clone(), account, ..scene };
 
-    // The controller that was replaced no longer spends, and the new one
-    // does. The account and its address never changed.
+    // The controller that was replaced no longer spends, and the new one does. The account and its
+    // address never changed.
     let (tx, entries) = after.pays_with(&renewed, &after.spender);
     assert_rejected(&tx, &entries, AT_POLICY);
     let (tx, entries) = after.pays_with(&renewed, &after.fresh);
@@ -293,10 +290,9 @@ fn recovery_pulls_in_the_recovery_controller_and_replaces_the_spend_controller()
 
 #[test]
 fn the_recovery_path_may_move_the_account_away_from_the_policy() {
-    // The policy holds the account on the spend path only. On the recovery
-    // path the account may come back naming any controller, also one that
-    // is not this policy. So the recovery controller is a master key twice
-    // over: it installs a spend controller, and it can take the account
+    // The policy holds the account on the spend path only. On the recovery path the account may
+    // come back naming any controller, also one that is not this policy. So the recovery controller
+    // is a master key twice over: it installs a spend controller, and it can take the account
     // elsewhere. That is also how an account moves to another policy.
     let scene = scene();
     let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
@@ -319,10 +315,9 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
 
 #[test]
 fn recovery_needs_no_account_in_the_transaction() {
-    // The policy asks for its own place and for the recovery controller.
-    // A recovery that leaves the account alone does not spend it, so the
-    // controller that is replaced is not in the transaction either, and
-    // its script is not revealed.
+    // The policy asks for its own place and for the recovery controller. A recovery that leaves the
+    // account alone does not spend it, so the controller that is replaced is not in the transaction
+    // either, and its script is not revealed.
     let scene = scene();
     let next = Names { spend: scene.fresh.id, ..scene.policy.names };
     let (tx, entries) = raw(
@@ -363,10 +358,9 @@ fn the_recovery_path_takes_no_other_controller() {
 
 #[test]
 fn installing_zero_closes_a_path_like_any_dead_name() {
-    // The policy does not judge the names a recovery installs. Zero is
-    // what an ordinary coin carries for a covenant ID, but `co_spent` does
-    // not count an ordinary coin as an input of covenant zero. So zero is
-    // a dead name like one that no output carries: the path that names it
+    // The policy does not judge the names a recovery installs. Zero is what an ordinary coin
+    // carries for a covenant ID, but `co_spent` does not count an ordinary coin as an input of
+    // covenant zero. So zero is a dead name like one that no output carries: the path that names it
     // never opens again, and the other path still does.
     let nowhere = Hash::from_bytes([0x99; 32]);
     for dead in [Hash::default(), nowhere] {
@@ -387,8 +381,7 @@ fn installing_zero_closes_a_path_like_any_dead_name() {
             let coin = || Extra::ordinary(ordinary_coin(0x62, KAS));
             let change = || TransactionOutput::new(KAS, ordinary_script());
 
-            // The spend path, beside each controller and beside an
-            // ordinary coin.
+            // The spend path, beside each controller and beside an ordinary coin.
             let (with_coin, coin_entries) = raw(
                 &[after.account_in(), renewed.spend(), coin(), after.coin()],
                 &[after.account_out(), renewed.output(&after.kit, names), change(), payment()],
@@ -405,8 +398,7 @@ fn installing_zero_closes_a_path_like_any_dead_name() {
                 assert_accepted(&tx, &entries);
             }
 
-            // The recovery path, beside each controller and beside an
-            // ordinary coin.
+            // The recovery path, beside each controller and beside an ordinary coin.
             let (with_coin, coin_entries) = raw(
                 &[after.account_in(), renewed.recover(names), coin()],
                 &[after.account_out(), renewed.output(&after.kit, names), change()],
@@ -428,11 +420,10 @@ fn installing_zero_closes_a_path_like_any_dead_name() {
 
 #[test]
 fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
-    // A policy could be opened naming zero, which is what an ordinary coin
-    // carries for a covenant ID. The engine does not count ordinary coins
-    // as inputs of "covenant zero", so such a policy cannot be spent on
-    // that path at all. Whoever writes a policy's ID into an account
-    // checks the policy's opening first, as for any controller.
+    // A policy could be opened naming zero, which is what an ordinary coin carries for a covenant
+    // ID. The engine does not count ordinary coins as inputs of "covenant zero", so such a policy
+    // cannot be spent on that path at all. Whoever writes a policy's ID into an account checks the
+    // policy's opening first, as for any controller.
     let kit = policy_kit();
     let recoverer = open_controller(&kit, 0x22);
     let policy =
@@ -457,10 +448,9 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
 
 #[test]
 fn the_policy_does_not_say_where_the_controller_stands() {
-    // `co_spent` asks for an input of that lineage anywhere in the
-    // transaction. A controller that cares where it stands pins its own
-    // place, as this policy does at input 1, right after an account at
-    // input 0.
+    // `co_spent` asks for an input of that lineage anywhere in the transaction. A controller that
+    // cares where it stands pins its own place, as this policy does at input 1, right after an
+    // account at input 0.
     let scene = scene();
     let (tx, entries) = raw(
         &[

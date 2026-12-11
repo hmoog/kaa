@@ -1,31 +1,28 @@
 //! Shared fixtures. Every key and UTXO here is a public test value.
 //!
-//! The library of this crate holds no signature scheme. Wherever a
-//! recovery policy takes a spend controller or a recovery controller,
-//! the tests that use only this file name an output of the fixture in
-//! `tests/contracts/open.ag`, which checks nothing. Anybody can then build
-//! every transaction, and whatever still holds is enforced by the
-//! recovery policy's script alone. Never name an output of that fixture
-//! in a real account. The tests that put a signature scheme in the slots
-//! take theirs from `tests/keys/mod.rs`.
+//! The library of this crate holds no signature scheme. Wherever a recovery policy takes a spend
+//! controller or a recovery controller, the tests that use only this file name an output of the
+//! fixture in `tests/contracts/open.ag`, which checks nothing. Anybody can then build every
+//! transaction, and whatever still holds is enforced by the recovery policy's script alone. Never
+//! name an output of that fixture in a real account. The tests that put a signature scheme in the
+//! slots take theirs from `tests/keys/mod.rs`.
 //!
-//! Transactions are built by hand, with the witnesses the library hands
-//! out, so that a test can build what a wallet would not. Every input runs
-//! in Rusty Kaspa's script engine with covenant rules on. That is local
-//! execution, not acceptance by a node.
+//! Transactions are built by hand, with the witnesses the library hands out, so that a test can
+//! build what a wallet would not. Every input runs in Rusty Kaspa's script engine with covenant
+//! rules on. That is local execution, not acceptance by a node.
 #![allow(dead_code)]
 
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, state};
 use kaa_account::Account;
-/// What the devkit adds to an account: its opening, its place in a
-/// transaction, and the spend builder.
+/// What the devkit adds to an account: its opening, its place in a transaction, and the spend
+/// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::{AccountCoin, Coin, Controller, Word, genesis::verify_singleton_genesis};
 use kaa_devkit_tests::entry_witness;
-/// What every crate's tests share: the engine runner, test keys and coins,
-/// deposits, and the reference token.
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
 pub use kaa_devkit_tests::*;
 use kaa_policy_recovery::{
     BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
@@ -44,14 +41,12 @@ use kaspa_txscript::{
 };
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
-/// Where the account stands in a transaction that spends it, as an input
-/// and as an output. The account's own script fixes both.
+/// Where the account stands in a transaction that spends it, as an input and as an output. The
+/// account's own script fixes both.
 pub const AT_ACCOUNT: usize = 0;
-/// Where a controller stands beside its account, as an input and as an
-/// output.
+/// Where a controller stands beside its account, as an input and as an output.
 pub const AT_CONTROLLER: usize = BESIDE_ACCOUNT;
-/// Where the scenes below put the output that a path asks for. No script
-/// fixes this place.
+/// Where the scenes below put the output that a path asks for. No script fixes this place.
 pub const AT_NAMED: usize = 2;
 
 // ---------------------------------------------------------------------------
@@ -83,8 +78,7 @@ pub fn kit() -> Kit<'static> {
     kit_of(scripts())
 }
 
-/// As [`kit`], over another script than the shipped one: a copy with a
-/// rule removed.
+/// As [`kit`], over another script than the shipped one: a copy with a rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
     scripts.kit(&[open_fixture()]).unwrap()
 }
@@ -93,8 +87,7 @@ pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
 // Ordinary coins
 // ---------------------------------------------------------------------------
 
-/// The x coordinate of the secp256k1 generator. Its secret key is 1, so
-/// anybody signs for it.
+/// The x coordinate of the secp256k1 generator. Its secret key is 1, so anybody signs for it.
 const GENERATOR: [u8; 32] = [
     0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07,
     0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
@@ -106,8 +99,7 @@ const DOUBLE: [u8; 32] = [
     0x5c, 0x77, 0x8e, 0x4b, 0x8c, 0xef, 0x3c, 0xa7, 0xab, 0xac, 0x09, 0xb9, 0x5c, 0x70, 0x9e, 0xe5,
 ];
 
-/// The script that pays to the Schnorr key `key`: the key, then a
-/// signature check.
+/// The script that pays to the Schnorr key `key`: the key, then a signature check.
 fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
     ScriptPublicKey::from_vec(
         0,
@@ -138,9 +130,8 @@ impl Fixture {
         Self::funded_by(kit, tag, &funding(tag, 1, RESERVE + FEE))
     }
 
-    /// Another output of the same script, with the same tag and the same
-    /// value, funded by another coin. It is another lineage: nothing but
-    /// its covenant ID tells it from `self`.
+    /// Another output of the same script, with the same tag and the same value, funded by another
+    /// coin. It is another lineage: nothing but its covenant ID tells it from `self`.
     pub fn twin(&self, kit: &Kit<'_>) -> Self {
         let twin = Self::funded_by(kit, self.tag[0], &funding(self.tag[0], 6, RESERVE + FEE));
         assert_eq!(twin.coin.utxo.script_public_key, self.coin.utxo.script_public_key);
@@ -157,8 +148,7 @@ impl Fixture {
         Self { id, coin, tag: word }
     }
 
-    /// As an input. The witness holds nothing: the fixture asks for
-    /// nothing.
+    /// As an input. The witness holds nothing: the fixture asks for nothing.
     pub fn input(&self) -> Extra {
         let unlock =
             entry_witness(open_fixture(), OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[])
@@ -183,8 +173,7 @@ impl Fixture {
 // Openings
 // ---------------------------------------------------------------------------
 
-/// Fund a recovery policy that names `spend` and `recovery`, and return
-/// it verified.
+/// Fund a recovery policy that names `spend` and `recovery`, and return it verified.
 pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Recovery) -> Recoverable {
     let state = RecoverableState { spend, recovery };
     let tx = Recoverable::genesis(
@@ -199,10 +188,9 @@ pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Recovery)
     Recoverable::verify_genesis(&tx, kit, &state).unwrap()
 }
 
-/// Fund a recovery policy holding `state` past the library's checks of
-/// its names, as the script takes it, and return the opening with the
-/// controller. For a controller the library refuses to open, to show what
-/// the script does with it. The opening is checked against the script the
+/// Fund a recovery policy holding `state` past the library's checks of its names, as the script
+/// takes it, and return the opening with the controller. For a controller the library refuses to
+/// open, to show what the script does with it. The opening is checked against the script the
 /// library derives.
 pub fn open_recoverable_unchecked(
     kit: &Kit<'_>,
@@ -228,8 +216,7 @@ pub fn open_recoverable_unchecked(
     (opening, Recoverable::new(id, coin, state))
 }
 
-/// Fund an account that names `controller`, already open, and return it
-/// verified.
+/// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
     let state = kit.account(controller).unwrap();
     let tx = AccountCoin::genesis(
@@ -284,8 +271,7 @@ impl Extra {
         }
     }
 
-    /// A recovery policy on its recovery path. The witness holds the two
-    /// names of `next`.
+    /// A recovery policy on its recovery path. The witness holds the two names of `next`.
     pub fn recovering(kit: &Kit<'_>, controller: &Recoverable, next: &RecoverableState) -> Self {
         Self {
             unlock: Recoverable::unlock_recovery(kit, &controller.state, next).unwrap(),
@@ -294,8 +280,8 @@ impl Extra {
     }
 }
 
-/// What comes back for `coin`: the same value under `script`, in the
-/// lineage `id`, admitted by input `input`.
+/// What comes back for `coin`: the same value under `script`, in the lineage `id`, admitted by
+/// input `input`.
 pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
     TransactionOutput::with_covenant(
         coin.utxo.amount,
@@ -309,8 +295,7 @@ pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutp
     back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
-/// The successor of a recovery policy holding `state`, admitted by input
-/// `input`.
+/// The successor of a recovery policy holding `state`, admitted by input `input`.
 pub fn recoverable_output(
     kit: &Kit<'_>,
     controller: &Recoverable,
@@ -320,10 +305,9 @@ pub fn recoverable_output(
     back(&controller.coin, Recoverable::script(kit, state).unwrap(), controller.id, input)
 }
 
-/// Build a transaction from inputs and their witnesses, with no help from
-/// the Argent runtime, so that a test can build what the runtime would
-/// refuse to. An ordinary coin with an empty witness is signed last, over
-/// the whole transaction.
+/// Build a transaction from inputs and their witnesses, with no help from the Argent runtime, so
+/// that a test can build what the runtime would refuse to. An ordinary coin with an empty witness
+/// is signed last, over the whole transaction.
 pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec<UtxoEntry>) {
     let entries: Vec<UtxoEntry> = inputs.iter().map(|input| input.coin.utxo.clone()).collect();
     let spent = inputs
@@ -356,9 +340,8 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
     (tx, entries)
 }
 
-/// The inputs and the outputs of a transaction that is not built yet. A
-/// test changes them and then builds, so that an ordinary coin signs what
-/// the test made of the transaction.
+/// The inputs and the outputs of a transaction that is not built yet. A test changes them and then
+/// builds, so that an ordinary coin signs what the test made of the transaction.
 #[derive(Clone)]
 pub struct Layout {
     pub inputs: Vec<Extra>,
@@ -366,8 +349,8 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// A transaction in which each input of `pairs` stands beside what
-    /// comes back for it at the output of the same index.
+    /// A transaction in which each input of `pairs` stands beside what comes back for it at the
+    /// output of the same index.
     pub fn paired(pairs: Vec<(Extra, TransactionOutput)>) -> Self {
         let (inputs, outputs) = pairs.into_iter().unzip();
         Self { inputs, outputs }
@@ -378,11 +361,10 @@ impl Layout {
     }
 }
 
-/// A payment of the whole of `coin`, less the fee, to whoever builds it.
-/// The account is input 0, `controller` takes its spend path at input 1,
-/// `beside` stands at input 2 if there is one, and the coin is the last
-/// input. Each of the first three comes back at the output of its index,
-/// and the payment is the last output.
+/// A payment of the whole of `coin`, less the fee, to whoever builds it. The account is input 0,
+/// `controller` takes its spend path at input 1, `beside` stands at input 2 if there is one, and
+/// the coin is the last input. Each of the first three comes back at the output of its index, and
+/// the payment is the last output.
 pub fn payment(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -407,9 +389,9 @@ pub fn payment(
     Layout::paired(pairs)
 }
 
-/// The same payment by an account that names a fixture output directly:
-/// the account is input 0, `controller` is input 1, and the coin is the
-/// last input. No recovery policy is in the transaction.
+/// The same payment by an account that names a fixture output directly: the account is input 0,
+/// `controller` is input 1, and the coin is the last input. No recovery policy is in the
+/// transaction.
 pub fn direct_payment(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -426,8 +408,7 @@ pub fn direct_payment(
     ])
 }
 
-/// A coin of whoever builds a transaction, and its change: what pays the
-/// fee where no coin does.
+/// A coin of whoever builds a transaction, and its change: what pays the fee where no coin does.
 pub fn payer() -> (Extra, TransactionOutput) {
     (Extra::ordinary(ordinary_coin(0xee, KAS)), pay(KAS - FEE))
 }
@@ -452,10 +433,9 @@ pub fn orders(n: usize) -> Vec<Vec<usize>> {
     all
 }
 
-/// Assert that the covenant bindings of the transaction are well formed:
-/// every bound output continues the covenant of the input that admits it,
-/// or starts one. A transaction that fails here runs no script at all, so
-/// its failure says nothing about any script.
+/// Assert that the covenant bindings of the transaction are well formed: every bound output
+/// continues the covenant of the input that admits it, or starts one. A transaction that fails here
+/// runs no script at all, so its failure says nothing about any script.
 pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
     if let Err(error) = CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
     {
@@ -463,9 +443,8 @@ pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
     }
 }
 
-/// Assert that input `index` is rejected by its own script: a failed
-/// `require`, or a read of an input or an output the transaction does not
-/// have.
+/// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
+/// input or an output the transaction does not have.
 pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     assert_well_bound(tx, entries);
     match run(tx, entries, index) {
@@ -488,9 +467,8 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     }
 }
 
-/// Assert that exactly the inputs in `refusing` are rejected by their own
-/// scripts and that every other input passes. This is how a test says
-/// which script refuses a transaction.
+/// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that every
+/// other input passes. This is how a test says which script refuses a transaction.
 pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[usize]) {
     assert!(
         !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
@@ -509,9 +487,8 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
 // One account behind one recovery policy
 // ---------------------------------------------------------------------------
 
-/// An account that names a recovery policy, which names one fixture
-/// output for spending and another for recovery. A third fixture output is
-/// named by nobody. The account holds one coin of 10 KAS.
+/// An account that names a recovery policy, which names one fixture output for spending and another
+/// for recovery. A third fixture output is named by nobody. The account holds one coin of 10 KAS.
 pub struct Scene {
     pub kit: Kit<'static>,
     pub account: AccountCoin,
@@ -530,8 +507,8 @@ pub fn scene() -> Scene {
     scene_with(kit())
 }
 
-/// The scene with the scripts of `kit`. A copy of a script is another
-/// script, so a scene of a copy shares no output with any other.
+/// The scene with the scripts of `kit`. A copy of a script is another script, so a scene of a copy
+/// shares no output with any other.
 pub fn scene_with(kit: Kit<'static>) -> Scene {
     let (spender, recoverer, unnamed) =
         (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
@@ -566,11 +543,10 @@ impl Scene {
         payment(&self.kit, &self.account, &self.controller, beside, &self.coin)
     }
 
-    /// A recovery that leaves the account alone. A coin of whoever builds
-    /// it is input 0 and pays the fee, the controller takes its recovery
-    /// path at input 1 and comes back holding `next`, and `beside` stands
-    /// at input 2 if there is one. Neither the account nor the spend
-    /// controller is in the transaction.
+    /// A recovery that leaves the account alone. A coin of whoever builds it is input 0 and pays
+    /// the fee, the controller takes its recovery path at input 1 and comes back holding `next`,
+    /// and `beside` stands at input 2 if there is one. Neither the account nor the spend controller
+    /// is in the transaction.
     pub fn recovery(&self, next: &RecoverableState, beside: Option<&Fixture>) -> Layout {
         let mut pairs = vec![
             payer(),
@@ -585,8 +561,8 @@ impl Scene {
         Layout::paired(pairs)
     }
 
-    /// The names a recovery installs in most tests: `spend` in the spend
-    /// slot, and the recovery controller the scene started with.
+    /// The names a recovery installs in most tests: `spend` in the spend slot, and the recovery
+    /// controller the scene started with.
     pub fn renamed(&self, spend: Hash) -> RecoverableState {
         RecoverableState { spend, ..self.controller.state }
     }

@@ -25,8 +25,8 @@ pub struct Measurement {
     pub fee_sompi: u64,
     /// 100 sompi per gram of the largest normalized mass, storage included.
     pub relay_fee_floor_sompi: u64,
-    /// Copies of this transaction that fit an otherwise empty block by mass.
-    /// Mass is the only limit counted here.
+    /// Copies of this transaction that fit an otherwise empty block by mass. Mass is the only
+    /// limit counted here.
     pub mass_only_txs_per_block: u64,
 }
 

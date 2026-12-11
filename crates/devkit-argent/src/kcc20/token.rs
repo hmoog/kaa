@@ -15,12 +15,11 @@ use configuration::Configuration;
 use entrypoints::Entrypoints;
 use program::Program;
 
-/// A token program: the artifact a KCC-20 token publishes and the
-/// configuration that goes with it.
+/// A token program: the artifact a KCC-20 token publishes and the configuration that goes with it.
 ///
-/// A covenant ID does not say which program runs under it. A wallet takes
-/// the program for a token from a source it trusts, and every check here
-/// compares a token output's script with the one this program produces.
+/// A covenant ID does not say which program runs under it. A wallet takes the program for a token
+/// from a source it trusts, and every check here compares a token output's script with the one this
+/// program produces.
 pub struct Token {
     pub artifact: Artifact,
     /// The name the runtime resolves the token actor by.
@@ -36,8 +35,8 @@ pub struct Token {
 }
 
 impl Token {
-    /// Read a token's KCC-20 configuration file and the program artifact it
-    /// points to. Nothing is compiled: the scripts are the published bytes.
+    /// Read a token's KCC-20 configuration file and the program artifact it points to. Nothing is
+    /// compiled: the scripts are the published bytes.
     pub fn load(configuration: &Path) -> Result<Self> {
         let config: Configuration = serde_json::from_slice(&std::fs::read(configuration)?)?;
         let directory = configuration.parent().ok_or("the configuration file has no directory")?;
@@ -76,16 +75,14 @@ impl Token {
         })
     }
 
-    /// This token with `artifact` in place of the published program
-    /// artifact, if its scripts are the published ones byte for byte: for
-    /// a caller that compiled the token's source itself.
+    /// This token with `artifact` in place of the published program artifact, if its scripts are
+    /// the published ones byte for byte: for a caller that compiled the token's source itself.
     ///
-    /// An artifact carries interface receipts in the format of the Argent
-    /// that built it, and the runtime recomputes them before it builds a
-    /// transaction. A token published with another Argent revision can
-    /// therefore fail that check although its scripts are exactly what a
-    /// current compiler produces. The receipts never reach the chain. The
-    /// scripts do, so they are what is compared here.
+    /// An artifact carries interface receipts in the format of the Argent that built it, and the
+    /// runtime recomputes them before it builds a transaction. A token published with another
+    /// Argent revision can therefore fail that check although its scripts are exactly what a
+    /// current compiler produces. The receipts never reach the chain. The scripts do, so they are
+    /// what is compared here.
     pub fn with_artifact(self, artifact: Artifact) -> Result<Self> {
         if artifact.app != self.artifact.app {
             return Err(format!(

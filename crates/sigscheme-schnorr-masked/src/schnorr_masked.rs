@@ -1,5 +1,4 @@
-//! The masked Schnorr sigscheme as a controller, and what it adds to the
-//! spend builder.
+//! The masked Schnorr sigscheme as a controller, and what it adds to the spend builder.
 
 use std::collections::BTreeMap;
 
@@ -52,10 +51,9 @@ impl Controller for SchnorrMasked {
 }
 
 impl SchnorrMasked {
-    /// The signature script that spends a controller holding `state` with
-    /// `signature`, the key it reveals and the signature by it, and leaves
-    /// it holding `next`. This is the direct form of what [`crate::Spend`]
-    /// builds through the Argent runtime.
+    /// The signature script that spends a controller holding `state` with `signature`, the key it
+    /// reveals and the signature by it, and leaves it holding `next`. This is the direct form of
+    /// what [`crate::Spend`] builds through the Argent runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &SchnorrMaskedState,
@@ -72,16 +70,15 @@ impl SchnorrMasked {
 }
 
 impl SigScheme for SchnorrMasked {
-    /// The engine's signing hash of the controller's input, hash type
-    /// "all", which the script fixes.
+    /// The engine's signing hash of the controller's input, hash type "all", which the script
+    /// fixes.
     type Message = SigningHash;
     type Signature = MaskedSignature;
     const ENTRY: &'static str = "authorize";
 
-    /// The next commitment is nonzero
-    /// ([`crate::SchnorrMaskedState::check`]) and not the one the
-    /// controller holds, which the script refuses as well: the key that
-    /// signs now is revealed by this spend.
+    /// The next commitment is nonzero ([`crate::SchnorrMaskedState::check`]) and not the one the
+    /// controller holds, which the script refuses as well: the key that signs now is revealed by
+    /// this spend.
     fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
         spend.next.check()?;
         if spend.next == spend.signer.state {

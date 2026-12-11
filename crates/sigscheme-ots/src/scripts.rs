@@ -9,9 +9,9 @@ use kaa_devkit_argent::{Kit, Result, kcc20::Token};
 pub const OTS: &str = "kaa_sigscheme_ots::SigScheme";
 const OTS_CONTRACT: &str = "SigScheme";
 
-/// Every contract source of this crate, relative to `contracts/`.
-/// `sigscheme.ag` imports `ots.ag`, the verifier, for its two helpers, and
-/// writes the tagged hashes and the body of the verifier out itself.
+/// Every contract source of this crate, relative to `contracts/`. `sigscheme.ag` imports `ots.ag`,
+/// the verifier, for its two helpers, and writes the tagged hashes and the body of the verifier out
+/// itself.
 pub const SOURCES: [&str; 2] = ["sigscheme.ag", "ots.ag"];
 
 fn root() -> &'static Path {
@@ -25,21 +25,19 @@ pub struct Scripts {
 }
 
 impl Scripts {
-    /// Compile `contracts/`. The compiler writes the artifact and its
-    /// generated Silverscript under `out`.
+    /// Compile `contracts/`. The compiler writes the artifact and its generated Silverscript under
+    /// `out`.
     pub fn compile(out: &Path) -> Result<Self> {
         Self::compile_from(&root().join("contracts"), out)
     }
 
-    /// Compile the contracts in the directory `sources`, laid out as
-    /// `contracts/` is.
+    /// Compile the contracts in the directory `sources`, laid out as `contracts/` is.
     fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self { ots: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
     }
 
-    /// Copy the contract sources into `work` after passing each through
-    /// `edit`, and compile the copy. Tests use this to remove one rule and
-    /// show what it stops.
+    /// Copy the contract sources into `work` after passing each through `edit`, and compile the
+    /// copy. Tests use this to remove one rule and show what it stops.
     ///
     /// Only with the feature `test-hooks`, which only the tests turn on.
     #[cfg(feature = "test-hooks")]
@@ -61,15 +59,13 @@ impl Scripts {
         vec![&self.ots]
     }
 
-    /// A kit over this script and the given apps: the
-    /// policies that stand between an account and this sigscheme, and
-    /// whatever else a transaction of the account may contain.
+    /// A kit over this script and the given apps: the policies that stand between an account and
+    /// this sigscheme, and whatever else a transaction of the account may contain.
     pub fn kit<'a>(&'a self, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(others, &[])
     }
 
-    /// As [`Scripts::kit`], for a wallet that also moves tokens of these
-    /// KCC-20 programs.
+    /// As [`Scripts::kit`], for a wallet that also moves tokens of these KCC-20 programs.
     pub fn kit_holding<'a>(
         &'a self,
         others: &[&'a Artifact],

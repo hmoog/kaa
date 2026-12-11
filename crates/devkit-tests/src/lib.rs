@@ -1,5 +1,5 @@
-//! kaa-devkit-tests: what the tests, examples and benchmarks of the KAA
-//! workspace share. No library of the workspace depends on it.
+//! kaa-devkit-tests: what the tests, examples and benchmarks of the KAA workspace share. No library
+//! of the workspace depends on it.
 //!
 //! - [`engine`]: run inputs in Rusty Kaspa's script engine, with or without a budget, assert what
 //!   they do, and measure size and mass.
@@ -11,8 +11,7 @@
 //! - [`WithoutRule`]: the account's script, the address script, or a kit's, without one rule, for a
 //!   test that shows what the rule stops, and [`IsStandard`], which tells such a script apart.
 //!
-//! Every key and UTXO here is a public test value. Never use one with real
-//! funds.
+//! Every key and UTXO here is a public test value. Never use one with real funds.
 
 mod budget;
 pub mod coins;

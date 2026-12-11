@@ -1,8 +1,8 @@
 //! Shared fixtures. Every key and UTXO here is a public test value.
 //!
-//! The controllers in these tests are open controllers, of the script in
-//! `tests/contracts/open.ag`, which checks nothing. Whatever a test shows
-//! with such a controller is enforced by the account and the coin alone.
+//! The controllers in these tests are open controllers, of the script in `tests/contracts/open.ag`,
+//! which checks nothing. Whatever a test shows with such a controller is enforced by the account
+//! and the coin alone.
 #![allow(dead_code)]
 
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
@@ -11,8 +11,8 @@ use argent_runtime::{
     Artifact, ArtifactValue, BuilderError, EntryCall, TxContext, args, covenant_engine_flags, state,
 };
 use kaa_account::Account;
-/// What the devkit adds to an account: its opening, its place in a
-/// transaction, and the spend builder.
+/// What the devkit adds to an account: its opening, its place in a transaction, and the spend
+/// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::{
     AccountCoin, Coin, Kit, Word,
@@ -20,8 +20,8 @@ use kaa_devkit_argent::{
     genesis::verify_singleton_genesis,
     kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
 };
-/// What every crate's tests share: the engine runner, test keys and coins,
-/// deposits, and the reference token.
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
 pub use kaa_devkit_tests::*;
 use kaspa_consensus_core::{
     Hash,
@@ -70,8 +70,8 @@ impl Controller {
         kit.actor_script(OPEN, self.state()).unwrap()
     }
 
-    /// The signature script that spends this controller. It holds nothing:
-    /// an open controller asks for nothing.
+    /// The signature script that spends this controller. It holds nothing: an open controller asks
+    /// for nothing.
     pub fn unlock(&self) -> Vec<u8> {
         entry_witness(open_type(), OPEN_CONTRACT, self.state(), "spend", &[]).unwrap()
     }
@@ -115,8 +115,7 @@ pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction 
     .unwrap()
 }
 
-/// Fund an account that names `controller`, already open, and return it
-/// verified.
+/// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
     AccountCoin::verify_genesis(
         &account_genesis(kit, tag, controller),
@@ -135,10 +134,9 @@ pub fn pay(value: u64) -> TransactionOutput {
     TransactionOutput::new(value, ordinary_script())
 }
 
-/// A transaction of `account` beside `controller`, built through the Argent
-/// runtime: the account and the controller as inputs 0 and 1, their
-/// successors as outputs 0 and 1, then `coins` and `outputs`. The account
-/// comes back naming `next_controller`, or the controller it named.
+/// A transaction of `account` beside `controller`, built through the Argent runtime: the account
+/// and the controller as inputs 0 and 1, their successors as outputs 0 and 1, then `coins` and
+/// `outputs`. The account comes back naming `next_controller`, or the controller it named.
 pub fn spend(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -209,10 +207,9 @@ impl Extra {
     }
 }
 
-/// Build a transaction from inputs and their witnesses, with no help from
-/// the Argent runtime, so that a test can build what the runtime would
-/// refuse to. An ordinary coin with an empty witness is signed last, over
-/// the whole transaction.
+/// Build a transaction from inputs and their witnesses, with no help from the Argent runtime, so
+/// that a test can build what the runtime would refuse to. An ordinary coin with an empty witness
+/// is signed last, over the whole transaction.
 pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec<UtxoEntry>) {
     let entries: Vec<UtxoEntry> = inputs.iter().map(|input| input.coin.utxo.clone()).collect();
     let spent = inputs
@@ -245,8 +242,8 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
     (tx, entries)
 }
 
-/// The account's successor as an output: bound to input `input` under the
-/// account ID, holding `next` and `value`.
+/// The account's successor as an output: bound to input `input` under the account ID, holding
+/// `next` and `value`.
 pub fn account_output(
     account: &AccountCoin,
     next: &Account,
@@ -279,14 +276,12 @@ pub fn naming(next: Hash) -> Vec<u8> {
     [&[OpData32][..], &next.as_bytes()].concat()
 }
 
-/// The account of `kit` naming zero, which its script never lets it come
-/// to name.
+/// The account of `kit` naming zero, which its script never lets it come to name.
 pub fn zero_account(kit: &Kit<'_>) -> Account {
     Account { controller: Hash::default(), ..kit.account_template }
 }
 
-/// An account naming zero as an output under `id`, bound to input `input`,
-/// holding [`RESERVE`].
+/// An account naming zero as an output under `id`, bound to input `input`, holding [`RESERVE`].
 pub fn zero_output(kit: &Kit<'_>, id: Hash, input: u16) -> TransactionOutput {
     TransactionOutput::with_covenant(
         RESERVE,
@@ -318,8 +313,8 @@ pub fn controller_output(kit: &Kit<'_>, controller: &Controller, input: u16) -> 
     )
 }
 
-/// The honest layout by hand: the account and the controller, then
-/// `coins`; their successors, then `outputs`. A test takes it apart.
+/// The honest layout by hand: the account and the controller, then `coins`; their successors, then
+/// `outputs`. A test takes it apart.
 pub fn honest(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -338,9 +333,8 @@ pub fn honest(
     (inputs, created)
 }
 
-/// Assert that input `index` is rejected by its own script: a failed
-/// `require`, a broken covenant rule, or a read of an input or output the
-/// transaction does not have.
+/// Assert that input `index` is rejected by its own script: a failed `require`, a broken covenant
+/// rule, or a read of an input or output the transaction does not have.
 pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     match run(tx, entries, index) {
         Ok(_) => panic!("input {index} unexpectedly passed"),
@@ -359,18 +353,18 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
 }
 
 // ---------------------------------------------------------------------------
-// KCC-20. The token program is the reference implementation's: its source,
-// read from its checkout under `upstream/` and used as it is.
+// KCC-20. The token program is the reference implementation's: its source, read from its checkout
+// under `upstream/` and used as it is.
 // ---------------------------------------------------------------------------
 
-/// The kit of a wallet that also knows the token program. The controllers
-/// are still open controllers.
+/// The kit of a wallet that also knows the token program. The controllers are still open
+/// controllers.
 pub fn token_kit() -> Kit<'static> {
     Kit::holding(&[open_type()], &[token()]).unwrap()
 }
 
-/// An ordinary KCC-20 transfer by a key holder: `from` is spent with a
-/// signature by `secret` and `to` is created. An ordinary coin pays.
+/// An ordinary KCC-20 transfer by a key holder: `from` is spent with a signature by `secret` and
+/// `to` is created. An ordinary coin pays.
 pub fn key_transfer(
     kit: &Kit<'_>,
     from: &TokenCoin,
@@ -411,20 +405,19 @@ pub fn key_transfer(
     (tx, entries)
 }
 
-/// Where [`token_spend`] puts the token inputs behind `coins` coins, and
-/// the coin a token held at the address points to.
+/// Where [`token_spend`] puts the token inputs behind `coins` coins, and the coin a token held at
+/// the address points to.
 pub fn token_layout(coins: usize) -> Layout {
     Layout { first_input: 2 + coins, coin: (coins > 0).then_some(2) }
 }
 
-/// As [`spend`], with `transfers` laid out behind it: the token inputs
-/// follow the coins and the token outputs follow `outputs`.
+/// As [`spend`], with `transfers` laid out behind it: the token inputs follow the coins and the
+/// token outputs follow `outputs`.
 ///
-/// Nothing is checked first, so that a test can lay out what
-/// [`Transfer::check_all`] refuses. The Argent runtime runs every input in Rusty
-/// Kaspa's script engine, in order, before it hands out a transaction. It
-/// returns the transaction and its spent entries, or the error that names
-/// the first input whose script refused.
+/// Nothing is checked first, so that a test can lay out what [`Transfer::check_all`] refuses. The
+/// Argent runtime runs every input in Rusty Kaspa's script engine, in order, before it hands out a
+/// transaction. It returns the transaction and its spent entries, or the error that names the first
+/// input whose script refused.
 pub fn try_token_spend(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -484,8 +477,8 @@ pub fn token_spend(
         .unwrap()
 }
 
-/// The input whose script refused a transaction the runtime laid out: a
-/// failed `require` in that input, after every input before it had passed.
+/// The input whose script refused a transaction the runtime laid out: a failed `require` in that
+/// input, after every input before it had passed.
 pub fn refused_input(built: Result<(Transaction, Vec<UtxoEntry>), BuilderError>) -> usize {
     match built {
         Ok(_) => panic!("the transaction unexpectedly built"),

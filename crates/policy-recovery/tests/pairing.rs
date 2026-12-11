@@ -1,31 +1,25 @@
-//! The account and the controller it names stand together: attempts to
-//! break it.
+//! The account and the controller it names stand together: attempts to break it.
 //!
-//! The account stands at any input and asks for the controller it names
-//! at the input right after it. Its successor is the one output bound to
-//! its input, at any index. On its spend path a recovery policy requires
-//! that the first output the input right before it authorizes holds the
-//! script that input had. The engine counts no output for an input
-//! outside every covenant, so the policy refuses to stand right behind
-//! one. So the input that a recovery policy holds in place is the account
-//! that names it, whenever that account is in the transaction: the
-//! account must stand right before its controller, and a controller is
-//! one output, so at most one account names it there.
+//! The account stands at any input and asks for the controller it names at the input right after
+//! it. Its successor is the one output bound to its input, at any index. On its spend path a
+//! recovery policy requires that the first output the input right before it authorizes holds the
+//! script that input had. The engine counts no output for an input outside every covenant, so the
+//! policy refuses to stand right behind one. So the input that a recovery policy holds in place is
+//! the account that names it, whenever that account is in the transaction: the account must stand
+//! right before its controller, and a controller is one output, so at most one account names it
+//! there.
 //!
-//! The tests below lay out the inputs of a payment and of the repairs of a
-//! three-level chain in every order, with the outputs in each rotation
-//! forwards and backwards, run the inputs, and compare which inputs refuse
-//! with what the two rules say. They also show what the rules do not do: a
-//! lower level on its spend path does not hold the account, so a repair
-//! through a lower level moves the account in the same transaction. One
-//! key chain that two recovery policies name for spending spends from both
-//! accounts in one transaction, and one that a second controller names for
-//! recovery moves the second account in a payment of the first. The
-//! signing library builds either only when the caller names both accounts.
+//! The tests below lay out the inputs of a payment and of the repairs of a three-level chain in
+//! every order, with the outputs in each rotation forwards and backwards, run the inputs, and
+//! compare which inputs refuse with what the two rules say. They also show what the rules do not
+//! do: a lower level on its spend path does not hold the account, so a repair through a lower level
+//! moves the account in the same transaction. One key chain that two recovery policies name for
+//! spending spends from both accounts in one transaction, and one that a second controller names
+//! for recovery moves the second account in a payment of the first. The signing library builds
+//! either only when the caller names both accounts.
 //!
-//! All of this is execution in Rusty Kaspa's script engine with covenant
-//! rules on. It is not acceptance by a node. Every key is a public test
-//! value.
+//! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
+//! acceptance by a node. Every key is a public test value.
 
 mod common;
 mod keys;
@@ -50,27 +44,24 @@ use keys::{Keys, Kits, agreeing, paid_out, repaired};
 enum Kind {
     /// The account, coming back naming another controller if `moved`.
     Account { moved: bool },
-    /// The controller the account names: on its spend path, coming back
-    /// as it was, or on its recovery path, coming back changed.
+    /// The controller the account names: on its spend path, coming back as it was, or on its
+    /// recovery path, coming back changed.
     First { spending: bool },
     /// A lower level on its spend path, coming back as it was.
     Agreeing,
     /// A lower level on its recovery path, coming back changed.
     Repaired,
-    /// An input outside every covenant that asks for nothing the
-    /// transaction lacks, and its change to the script it had: a coin of
-    /// whoever pays the fee, or a coin at the account's address. The
-    /// engine counts no output for it.
+    /// An input outside every covenant that asks for nothing the transaction lacks, and its change
+    /// to the script it had: a coin of whoever pays the fee, or a coin at the account's address.
+    /// The engine counts no output for it.
     Coin,
-    /// An input that asks for nothing the transaction lacks and whose
-    /// script comes back nowhere: a key chain's controller, whose guard
-    /// moves on, or a coin paid out.
+    /// An input that asks for nothing the transaction lacks and whose script comes back nowhere: a
+    /// key chain's controller, whose guard moves on, or a coin paid out.
     Changed,
 }
 
 impl Kind {
-    /// Whether the first output this input authorizes holds the input's
-    /// script.
+    /// Whether the first output this input authorizes holds the input's script.
     fn comes_back_as_it_was(self) -> bool {
         match self {
             Kind::Account { moved } => !moved,
@@ -86,12 +77,10 @@ impl Kind {
     }
 }
 
-/// The inputs of a transaction laid out in `order` that refuse it, by the
-/// two rules: the account refuses unless the controller it names stands
-/// right after it, and a recovery policy on its spend path refuses
-/// unless it stands at input 0 or the input right before it comes back
-/// as it was. Every other input passes. Where the outputs stand plays no
-/// part.
+/// The inputs of a transaction laid out in `order` that refuse it, by the two rules: the account
+/// refuses unless the controller it names stands right after it, and a recovery policy on its spend
+/// path refuses unless it stands at input 0 or the input right before it comes back as it was.
+/// Every other input passes. Where the outputs stand plays no part.
 fn predicted(order: &[Kind]) -> Vec<usize> {
     let refuses = |at: usize, kind: Kind| match kind {
         Kind::Account { .. } => !matches!(order.get(at + 1), Some(Kind::First { .. })),
@@ -101,9 +90,8 @@ fn predicted(order: &[Kind]) -> Vec<usize> {
     order.iter().enumerate().filter(|(at, kind)| refuses(*at, **kind)).map(|(at, _)| at).collect()
 }
 
-/// The inputs whose own scripts refuse `tx`, of every input but `unrun`.
-/// Each refusal must be a failed rule of that script, not a malformed
-/// transaction.
+/// The inputs whose own scripts refuse `tx`, of every input but `unrun`. Each refusal must be a
+/// failed rule of that script, not a malformed transaction.
 fn refusing_but(tx: &Transaction, entries: &[UtxoEntry], unrun: Option<usize>) -> Vec<usize> {
     assert_well_bound(tx, entries);
     let refusing: Vec<usize> = (0..entries.len())
@@ -120,17 +108,15 @@ fn refusing(tx: &Transaction, entries: &[UtxoEntry]) -> Vec<usize> {
     refusing_but(tx, entries, None)
 }
 
-/// What a sweep found: in how many layouts every input that ran passes,
-/// of how many.
+/// What a sweep found: in how many layouts every input that ran passes, of how many.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Tally {
     layouts: usize,
     accepted: usize,
 }
 
-/// Each rotation of `n` outputs, forwards and backwards: twice `n` orders,
-/// the builder's own among them, in which each output stands at every
-/// index.
+/// Each rotation of `n` outputs, forwards and backwards: twice `n` orders, the builder's own among
+/// them, in which each output stands at every index.
 fn rotations(n: usize) -> Vec<Vec<usize>> {
     let mut all = vec![];
     for shift in 0..n {
@@ -141,22 +127,18 @@ fn rotations(n: usize) -> Vec<Vec<usize>> {
     all
 }
 
-/// Lay out the parts of `kinds` in every order, the account as it was and
-/// moved. `part(which, at, moved)` is part `which` at input `at`, with its
-/// successor bound to input `at` and standing at output `at`. Part
-/// `signer` is a key chain, and `sign` writes its witness over the
-/// finished transaction, given where each part stands. Every input runs,
-/// and the inputs that refuse must be the ones [`predicted`] names.
+/// Lay out the parts of `kinds` in every order, the account as it was and moved. `part(which, at,
+/// moved)` is part `which` at input `at`, with its successor bound to input `at` and standing at
+/// output `at`. Part `signer` is a key chain, and `sign` writes its witness over the finished
+/// transaction, given where each part stands. Every input runs, and the inputs that refuse must be
+/// the ones [`predicted`] names.
 ///
-/// Then the same inputs run with their outputs in each other order of
-/// `outputs`, each output still bound to its input. There the key chain
-/// signs nothing and its input does not run: no other script reads its
-/// witness, and what it checks is its own signature over the whole
-/// transaction. Every other input runs, and the inputs that refuse must
-/// again be the ones [`predicted`] names.
+/// Then the same inputs run with their outputs in each other order of `outputs`, each output still
+/// bound to its input. There the key chain signs nothing and its input does not run: no other
+/// script reads its witness, and what it checks is its own signature over the whole transaction.
+/// Every other input runs, and the inputs that refuse must again be the ones [`predicted`] names.
 ///
-/// Returns the tally with the account as it was and with the account
-/// moved.
+/// Returns the tally with the account as it was and with the account moved.
 fn sweep(
     kinds: &[Kind],
     signer: usize,
@@ -212,8 +194,7 @@ fn sweep(
     tallies
 }
 
-/// The account's input, and its successor at output `at`: as it is, or
-/// naming `elsewhere`.
+/// The account's input, and its successor at output `at`: as it is, or naming `elsewhere`.
 fn account_at(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -228,8 +209,7 @@ fn account_at(
     )
 }
 
-/// The coin at the account's address, and its value less the fee back at
-/// the account's address.
+/// The coin at the account's address, and its value less the fee back at the account's address.
 fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
     let change = TransactionOutput::new(
         coin.utxo.amount - FEE,
@@ -242,17 +222,16 @@ fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, Trans
 // Three levels with a key chain at each
 // ---------------------------------------------------------------------------
 
-/// One level of a chain: a key chain, and the recovery policy that names
-/// it for spending and the level below for recovery.
+/// One level of a chain: a key chain, and the recovery policy that names it for spending and the
+/// level below for recovery.
 struct Level {
     keys: Keys,
     controller: Recoverable,
 }
 
-/// An account behind three levels with a key chain at each. The last
-/// level names no recovery controller, ever. The account holds one coin of
-/// 10 KAS. `theirs` is a key chain nobody names: where a thief would move
-/// the account.
+/// An account behind three levels with a key chain at each. The last level names no recovery
+/// controller, ever. The account holds one coin of 10 KAS. `theirs` is a key chain nobody names:
+/// where a thief would move the account.
 struct Chained {
     kits: Kits,
     first: Level,
@@ -289,8 +268,8 @@ impl Chained {
         )
     }
 
-    /// `level` on its recovery path at input `at`, coming back naming
-    /// `theirs` for spending and its old recovery controller.
+    /// `level` on its recovery path at input `at`, coming back naming `theirs` for spending and its
+    /// old recovery controller.
     fn taken(&self, level: &Level, at: usize) -> (Extra, TransactionOutput) {
         let kit = &self.kits.rec;
         let next = RecoverableState { spend: self.theirs.id(), ..level.controller.state };
@@ -307,20 +286,17 @@ impl Chained {
 
 #[test]
 fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_move_the_account() {
-    // The account, the first level on its spend path, its key chain, a
-    // coin that pays the fee and comes back as change to its own script,
-    // and the coin paid out in full. 120 orders of the inputs, each with
-    // the outputs in the 10 orders of [`rotations`], with the account as
-    // it was and moved to a key chain of the thief's. The key chain signs
-    // exactly each transaction with the outputs in the builder's order,
-    // for the account where it stands. In every layout the account and the
-    // controller do not stand together, or they do and the controller
-    // holds the account in place: with the account moved, an input other
-    // than the key chain refuses every one of the 1,200 layouts. (All 120
-    // orders of the outputs take ten minutes of a debug build here. That a
-    // payment behind this controller passes in every order of its outputs
-    // is `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes`
-    // in kaa-sigscheme-schnorr-masked.)
+    // The account, the first level on its spend path, its key chain, a coin that pays the fee and
+    // comes back as change to its own script, and the coin paid out in full. 120 orders of the
+    // inputs, each with the outputs in the 10 orders of [`rotations`], with the account as it was
+    // and moved to a key chain of the thief's. The key chain signs exactly each transaction with
+    // the outputs in the builder's order, for the account where it stands. In every layout the
+    // account and the controller do not stand together, or they do and the controller holds the
+    // account in place: with the account moved, an input other than the key chain refuses every one
+    // of the 1,200 layouts. (All 120 orders of the outputs take ten minutes of a debug build here.
+    // That a payment behind this controller passes in every order of its outputs is
+    // `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` in
+    // kaa-sigscheme-schnorr-masked.)
     let scene = chained(0x10);
     let kits = &scene.kits;
     let kinds = [
@@ -341,29 +317,26 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
         scene.first.keys.sign_exactly(kits, tx, entries, place[2], place[0]);
     };
     let [kept, moved] = sweep(&kinds, 2, rotations(kinds.len()), part, sign);
-    // The account and the controller as one block among four: 24 orders
-    // of the inputs, each in 10 orders of the outputs.
+    // The account and the controller as one block among four: 24 orders of the inputs, each in 10
+    // orders of the outputs.
     assert_eq!(kept, Tally { layouts: 1_200, accepted: 24 * 10 });
     assert_eq!(moved, Tally { layouts: 1_200, accepted: 0 });
 }
 
 #[test]
 fn wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decide() {
-    // The account, the first level on its recovery path coming back
-    // naming the thief's key chain for spending, the second level on its
-    // spend path, its key chain, and the coin with its change back at the
-    // account's address. 120 orders of the inputs, each with the outputs
-    // in the 10 orders of [`rotations`], with the account as it was and
-    // moved. The second level's key chain signs exactly each transaction
-    // with the outputs in the builder's order.
+    // The account, the first level on its recovery path coming back naming the thief's key chain
+    // for spending, the second level on its spend path, its key chain, and the coin with its change
+    // back at the account's address. 120 orders of the inputs, each with the outputs in the 10
+    // orders of [`rotations`], with the account as it was and moved. The second level's key chain
+    // signs exactly each transaction with the outputs in the builder's order.
     //
-    // The second level never holds the account: the account stands right
-    // before the first level. So the account moves in the same
-    // transaction, in every layout in which it passes as it was. The
-    // second level passes only at input 0. It refuses behind the coin,
-    // for which the engine counts no output, and behind the first level,
-    // the key chain and the moved account, whose scripts change. Right behind the account as it was
-    // it never passes: the account refuses unless the first level stands there.
+    // The second level never holds the account: the account stands right before the first level. So
+    // the account moves in the same transaction, in every layout in which it passes as it was. The
+    // second level passes only at input 0. It refuses behind the coin, for which the engine counts
+    // no output, and behind the first level, the key chain and the moved account, whose scripts
+    // change. Right behind the account as it was it never passes: the account refuses unless the
+    // first level stands there.
     let scene = chained(0x20);
     let kits = &scene.kits;
     let kinds = [
@@ -385,23 +358,19 @@ fn wherever_the_inputs_of_a_repair_by_the_second_level_stand_the_two_rules_decid
     };
     let [kept, moved] = sweep(&kinds, 3, rotations(kinds.len()), part, sign);
     assert_eq!(kept, moved);
-    // The second level first, then the other three with the account and
-    // the first level as one block: 6 orders of the inputs, each in 10
-    // orders of the outputs.
+    // The second level first, then the other three with the account and the first level as one
+    // block: 6 orders of the inputs, each in 10 orders of the outputs.
     assert_eq!(moved, Tally { layouts: 1_200, accepted: 6 * 10 });
 }
 
 #[test]
 fn wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide() {
-    // The account, the first and the second level on their recovery
-    // paths, each coming back naming the thief's key chain for spending,
-    // the third level on its spend path, its key chain, and the coin with
-    // its change back at the account's address. 720 orders of the inputs,
-    // each with the outputs in the 12 orders of [`rotations`], with the
-    // account as it was and moved. The third level's key chain signs
-    // exactly each transaction with the outputs in the builder's order.
-    // The account moves in one transaction here too, and the third level
-    // passes only at input 0.
+    // The account, the first and the second level on their recovery paths, each coming back naming
+    // the thief's key chain for spending, the third level on its spend path, its key chain, and the
+    // coin with its change back at the account's address. 720 orders of the inputs, each with the
+    // outputs in the 12 orders of [`rotations`], with the account as it was and moved. The third
+    // level's key chain signs exactly each transaction with the outputs in the builder's order. The
+    // account moves in one transaction here too, and the third level passes only at input 0.
     let scene = chained(0x30);
     let kits = &scene.kits;
     let kinds = [
@@ -425,20 +394,18 @@ fn wherever_the_inputs_of_a_repair_by_the_third_level_stand_the_two_rules_decide
     };
     let [kept, moved] = sweep(&kinds, 4, rotations(kinds.len()), part, sign);
     assert_eq!(kept, moved);
-    // The third level first, then the other four with the account and the
-    // first level as one block: 24 orders of the inputs, each in 12 orders
-    // of the outputs.
+    // The third level first, then the other four with the account and the first level as one block:
+    // 24 orders of the inputs, each in 12 orders of the outputs.
     assert_eq!(moved, Tally { layouts: 8_640, accepted: 24 * 12 });
 }
 
 #[test]
 fn a_level_on_its_spend_path_keeps_itself_wherever_it_stands() {
-    // A level needs nothing from the level below it. On its recovery path
-    // it is meant to change, and on its spend path it keeps itself by its
-    // own rules. Here the first level takes its spend path and comes back
-    // holding the thief's key chain for spending, beside the second level
-    // on its spend path and both key chains, which sign exactly. At every
-    // place the first level refuses, and only for itself.
+    // A level needs nothing from the level below it. On its recovery path it is meant to change,
+    // and on its spend path it keeps itself by its own rules. Here the first level takes its spend
+    // path and comes back holding the thief's key chain for spending, beside the second level on
+    // its spend path and both key chains, which sign exactly. At every place the first level
+    // refuses, and only for itself.
     let scene = chained(0x40);
     let kits = &scene.kits;
     let kit = &kits.rec;
@@ -497,9 +464,8 @@ fn a_level_on_its_spend_path_keeps_itself_wherever_it_stands() {
 // One key chain behind two recovery policies
 // ---------------------------------------------------------------------------
 
-/// `account` handed to a signing library as a policy, coming back holding
-/// `next`: what a caller who does not name the account would do to put
-/// it in a transaction.
+/// `account` handed to a signing library as a policy, coming back holding `next`: what a caller who
+/// does not name the account would do to put it in a transaction.
 fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
     let mut updated = account.account;
     Policy {
@@ -520,11 +486,10 @@ fn refusal(kits: &Kits, plan: &Spend) -> String {
 
 #[test]
 fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction() {
-    // Two accounts, each behind a recovery policy of its own, and both
-    // controllers name one key chain for spending. Each account stands
-    // right before its own controller, and each controller holds its own
-    // account in place. The key chain signs once, for the first account,
-    // and the signature covers the whole transaction. Both coins leave.
+    // Two accounts, each behind a recovery policy of its own, and both controllers name one key
+    // chain for spending. Each account stands right before its own controller, and each controller
+    // holds its own account in place. The key chain signs once, for the first account, and the
+    // signature covers the whole transaction. Both coins leave.
     let kits = keys::kits();
     let spending = Keys::open(&kits, 0x50);
     let rescue = Keys::open(&kits, 0x58);
@@ -562,17 +527,15 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
 
-    // The second account does not move under that signature: its own
-    // controller holds it.
+    // The second account does not move under that signature: its own controller holds it.
     let (mut tx, entries) = both(&kit.account(rescue.id()).unwrap());
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_refused_by(&tx, &entries, &[3]);
 
-    // The signing library builds it only when the caller names both
-    // accounts. Asked to pay from the first account through both
-    // controllers, it refuses: the second controller is on no way from an
-    // account of the spend to the key chain. The second account handed
-    // over as a policy is an account the spend does not name.
+    // The signing library builds it only when the caller names both accounts. Asked to pay from the
+    // first account through both controllers, it refuses: the second controller is on no way from
+    // an account of the spend to the key chain. The second account handed over as a policy is an
+    // account the spend does not name.
     let first_path =
         vec![keys::agreeing(&kits, &first_controller), keys::agreeing(&kits, &second_controller)];
     let plan = spending.plan(&first, first_path, vec![first_coin], vec![paid_out(20 * KAS - FEE)]);
@@ -585,8 +548,8 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
         ..plan.clone()
     };
     assert_eq!(refusal(&kits, &smuggled), "input 2 is an account, and the spend does not name it");
-    // Named, the second account stands right before its own controller,
-    // as above, and both coins leave under one signature.
+    // Named, the second account stands right before its own controller, as above, and both coins
+    // leave under one signature.
     let named =
         Spend { beside: vec![Beside::new(second.clone()).coins(vec![second_coin])], ..plan };
     assert_eq!(
@@ -606,14 +569,12 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
 #[test]
 fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first()
  {
-    // One key chain is named for spending by the first account's
-    // controller and for recovery by the second account's. One signature
-    // pays from the first account and moves the second account to a key
-    // chain of the signer's choosing, in the same transaction: each
-    // account stands right before its own controller, the first
-    // controller holds the first account, and the second controller, on
-    // its recovery path, holds nothing. That is what a key chain named
-    // for recovery is: a master key for every controller that names it.
+    // One key chain is named for spending by the first account's controller and for recovery by the
+    // second account's. One signature pays from the first account and moves the second account to a
+    // key chain of the signer's choosing, in the same transaction: each account stands right before
+    // its own controller, the first controller holds the first account, and the second controller,
+    // on its recovery path, holds nothing. That is what a key chain named for recovery is: a master
+    // key for every controller that names it.
     let kits = keys::kits();
     let kit = &kits.rec;
     let shared = Keys::open(&kits, 0x60);
@@ -646,11 +607,10 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx, 2).unwrap();
     assert_eq!(moved.account.controller, theirs.id());
 
-    // The signing library builds it only when the caller names both
-    // accounts. Without the second account, the second controller on its
-    // recovery path is on no way from an account of the spend to the key
-    // chain. The second account handed over as a policy, coming back naming
-    // the signer's choice, is an account the spend does not name.
+    // The signing library builds it only when the caller names both accounts. Without the second
+    // account, the second controller on its recovery path is on no way from an account of the spend
+    // to the key chain. The second account handed over as a policy, coming back naming the signer's
+    // choice, is an account the spend does not name.
     let first_path = vec![
         agreeing(&kits, &first_controller),
         repaired(&kits, &second_controller, &second_controller.state),
@@ -671,8 +631,8 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
         refusal(&kits, &smuggled),
         format!("input {at} is an account, and the spend does not name it")
     );
-    // Named, with the controller it names afterwards, the second account
-    // stands right before its own controller, as above, and moves.
+    // Named, with the controller it names afterwards, the second account stands right before its
+    // own controller, as above, and moves.
     let named = Spend {
         beside: vec![Beside::new(second.clone()).next_controller(Some(theirs.id()))],
         ..plan
@@ -693,10 +653,9 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
 
 #[test]
 fn a_further_account_is_signed_for_only_as_the_spend_names_it() {
-    // Shows: what the signing library asks of an account named beside
-    // the spend's own. It stands in the spend once, it names a policy of
-    // the path, no other account of the spend names that policy, and its
-    // coins are its own.
+    // Shows: what the signing library asks of an account named beside the spend's own. It stands in
+    // the spend once, it names a policy of the path, no other account of the spend names that
+    // policy, and its coins are its own.
     let kits = keys::kits();
     let kit = &kits.rec;
     let spending = Keys::open(&kits, 0x70);
@@ -731,8 +690,8 @@ fn a_further_account_is_signed_for_only_as_the_spend_names_it() {
         refusal(&kits, &with(vec![Beside::new(sharing)])),
         "two accounts in one transaction name one controller"
     );
-    // The spend's own account coming back naming the second, which would
-    // then ask for an account where only a controller can stand.
+    // The spend's own account coming back naming the second, which would then ask for an account
+    // where only a controller can stand.
     let naming =
         Spend { next_controller: Some(second.id), ..with(vec![Beside::new(second.clone())]) };
     assert_eq!(refusal(&kits, &naming), "an account comes back naming an account of the spend");

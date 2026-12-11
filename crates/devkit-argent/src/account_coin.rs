@@ -1,5 +1,5 @@
-//! An opened account: its ID, its coin and its script, and the checks of a
-//! transaction that spends it.
+//! An opened account: its ID, its coin and its script, and the checks of a transaction that spends
+//! it.
 
 use kaa_account::Account;
 use kaspa_consensus_core::{
@@ -14,8 +14,8 @@ mod stored_account_coin;
 
 use stored_account_coin::StoredAccountCoin;
 
-/// An opened account as it stands: its ID, the coin of its live output, and
-/// the account's script that output holds.
+/// An opened account as it stands: its ID, the coin of its live output, and the account's script
+/// that output holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountCoin {
     /// Its covenant ID: the account ID.
@@ -26,17 +26,15 @@ pub struct AccountCoin {
 }
 
 impl AccountCoin {
-    /// Verify the singleton account in an accepted funding transaction and
-    /// return it with its account ID.
+    /// Verify the singleton account in an accepted funding transaction and return it with its
+    /// account ID.
     ///
-    /// The output must hold `account`. Verify the controller it names
-    /// first, with its own crate's check: an account is exactly as sound as
-    /// the output it names.
+    /// The output must hold `account`. Verify the controller it names first, with its own crate's
+    /// check: an account is exactly as sound as the output it names.
     ///
-    /// The caller must separately establish that the transaction was
-    /// accepted on the intended network, and must pin the returned account
-    /// ID. Anyone can fund another genuine account that names the same
-    /// controller.
+    /// The caller must separately establish that the transaction was accepted on the intended
+    /// network, and must pin the returned account ID. Anyone can fund another genuine account that
+    /// names the same controller.
     pub fn verify_genesis(tx: &Transaction, account: &Account) -> Result<Self> {
         check_names_a_controller(account)?;
         let (id, coin) = verify_singleton_genesis(tx, &account.script_public_key(), "account")?;
@@ -55,9 +53,8 @@ impl AccountCoin {
         check_names_a_controller(&self.account)
     }
 
-    /// Whether the account stands at input `index` of `tx`. A controller
-    /// whose witness says where its account stands, as the
-    /// one-time-signature sigscheme's does, needs this to hold.
+    /// Whether the account stands at input `index` of `tx`. A controller whose witness says where
+    /// its account stands, as the one-time-signature sigscheme's does, needs this to hold.
     pub fn check_input(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!(
@@ -68,16 +65,15 @@ impl AccountCoin {
         Ok(())
     }
 
-    /// Where each of `accounts` stands in `tx`, which spends `entries` in
-    /// input order, checked against the account's script before anything is
-    /// signed: each account is one input, the input right after it carries
-    /// the covenant ID it names, and exactly one output carries its ID,
-    /// bound to its input, at any index. The script refuses the rest
-    /// anyway. Checking here gives a reason instead of a failed execution.
+    /// Where each of `accounts` stands in `tx`, which spends `entries` in input order, checked
+    /// against the account's script before anything is signed: each account is one input, the input
+    /// right after it carries the covenant ID it names, and exactly one output carries its ID,
+    /// bound to its input, at any index. The script refuses the rest anyway. Checking here gives a
+    /// reason instead of a failed execution.
     ///
-    /// Refused as well: two of `accounts` that name one controller. A
-    /// controller is one input, and it stands right after one account only,
-    /// so the scripts refuse that transaction in every order of its inputs.
+    /// Refused as well: two of `accounts` that name one controller. A controller is one input, and
+    /// it stands right after one account only, so the scripts refuse that transaction in every
+    /// order of its inputs.
     pub fn check_paired(
         tx: &Transaction,
         entries: &[UtxoEntry],
@@ -115,10 +111,9 @@ impl AccountCoin {
         Ok(indexes)
     }
 
-    /// Whether `tx`, which spends `entries` in input order, closes the
-    /// account spent at input `index`, as its script asks: the input right
-    /// after it carries the covenant ID it names, and no output carries the
-    /// account ID. Checking here gives a reason instead of a failed
+    /// Whether `tx`, which spends `entries` in input order, closes the account spent at input
+    /// `index`, as its script asks: the input right after it carries the covenant ID it names, and
+    /// no output carries the account ID. Checking here gives a reason instead of a failed
     /// execution.
     pub fn check_closed(
         &self,
@@ -149,10 +144,9 @@ impl AccountCoin {
     /// The account it holds next when it names `controller` from then on
     /// ([`Account::update_controller`]), its code unchanged: what its successor holds.
     ///
-    /// The script takes any covenant ID, and this refuses two: the
-    /// account's own ID, as an account that names itself can never be spent
-    /// again, and zero, which closes the account ([`Account::close`] does
-    /// that on purpose).
+    /// The script takes any covenant ID, and this refuses two: the account's own ID, as an account
+    /// that names itself can never be spent again, and zero, which closes the account
+    /// ([`Account::close`] does that on purpose).
     pub fn next_account(&self, controller: Hash) -> Result<Account> {
         if controller == self.id {
             return Err("an account does not name itself".into());
@@ -162,9 +156,8 @@ impl AccountCoin {
         Ok(next)
     }
 
-    /// The account after a transaction that spent it at input `index` and
-    /// leaves it holding `next`: its successor is the output bound to that
-    /// input, wherever it stands.
+    /// The account after a transaction that spent it at input `index` and leaves it holding `next`:
+    /// its successor is the output bound to that input, wherever it stands.
     pub fn successor(&self, next: &Account, tx: &Transaction, index: usize) -> Result<AccountCoin> {
         Ok(AccountCoin {
             id: self.id,
@@ -174,11 +167,9 @@ impl AccountCoin {
     }
 }
 
-/// Stored by the controller it names. An account with edited code is not
-/// stored: it exists only in a test.
-/// Whether `account` names a controller. Its bytes are open, and zero in
-/// the slot, as [`Account::default`] holds, is an account that follows any
-/// ordinary coin.
+/// Stored by the controller it names. An account with edited code is not stored: it exists only in
+/// a test. Whether `account` names a controller. Its bytes are open, and zero in the slot, as
+/// [`Account::default`] holds, is an account that follows any ordinary coin.
 pub(crate) fn check_names_a_controller(account: &Account) -> Result<()> {
     if account.controller == Hash::default() {
         return Err("an account names a nonzero controller: zero closes it".into());

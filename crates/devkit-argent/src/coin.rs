@@ -32,20 +32,18 @@ impl Coin {
         })
     }
 
-    /// The successor in `tx` of the covenant `id` spent at input `input`,
-    /// wherever it stands: see [`Coin::continued_at`]. `what` names the
-    /// covenant in errors.
+    /// The successor in `tx` of the covenant `id` spent at input `input`, wherever it stands: see
+    /// [`Coin::continued_at`]. `what` names the covenant in errors.
     pub fn continued(tx: &Transaction, input: usize, id: Hash, what: &str) -> Result<Self> {
         let index = Self::continued_at(&tx.outputs, input, id, what)?;
         Self::from_output(tx, index as u32)
     }
 
-    /// Where the successor of the covenant `id` spent at input `input`
-    /// stands among `outputs`: the one output bound to that input under
-    /// `id`, at whatever index. That is the output the script engine gives
-    /// the input as the first it authorizes. Refused unless exactly one
-    /// output carries `id` and it is bound to `input`: every lineage of
-    /// this workspace stays one output, and its scripts refuse a second.
+    /// Where the successor of the covenant `id` spent at input `input` stands among `outputs`: the
+    /// one output bound to that input under `id`, at whatever index. That is the output the script
+    /// engine gives the input as the first it authorizes. Refused unless exactly one output carries
+    /// `id` and it is bound to `input`: every lineage of this workspace stays one output, and its
+    /// scripts refuse a second.
     pub fn continued_at(
         outputs: &[TransactionOutput],
         input: usize,
@@ -67,8 +65,8 @@ impl Coin {
         }
     }
 
-    /// Whether this is a live output of the covenant `id` under `script`.
-    /// The code of a controller asks this of its own output.
+    /// Whether this is a live output of the covenant `id` under `script`. The code of a controller
+    /// asks this of its own output.
     pub fn check_live(&self, id: Hash, script: &ScriptPublicKey, what: &str) -> Result<()> {
         if self.utxo.covenant_id != Some(id) || id == Hash::default() {
             return Err(format!("{what} UTXO does not carry the stated covenant ID").into());

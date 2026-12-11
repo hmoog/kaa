@@ -1,25 +1,24 @@
 //! Shared fixtures. Every key and UTXO here is a public test value.
 //!
-//! A key is the secret key whose 32 bytes all equal one seed byte. A
-//! funding coin is an output of a pretended transaction, locked to the
-//! secp256k1 generator, whose secret key is 1. Anybody can spend it.
+//! A key is the secret key whose 32 bytes all equal one seed byte. A funding coin is an output of a
+//! pretended transaction, locked to the secp256k1 generator, whose secret key is 1. Anybody can
+//! spend it.
 //!
-//! Transactions that pass are assembled by the library. A test that
-//! needs a transaction the library would not build changes one that it
-//! did, or builds one by hand with the witnesses the library hands out.
-//! Every input runs in Rusty Kaspa's script engine with covenant rules on.
-//! That is local execution, not acceptance by a node.
+//! Transactions that pass are assembled by the library. A test that needs a transaction the library
+//! would not build changes one that it did, or builds one by hand with the witnesses the library
+//! hands out. Every input runs in Rusty Kaspa's script engine with covenant rules on. That is local
+//! execution, not acceptance by a node.
 #![allow(dead_code)]
 
 use std::sync::OnceLock;
 
 use kaa_account::Account;
-/// What the devkit adds to an account: its opening, its place in a
-/// transaction, and the spend builder.
+/// What the devkit adds to an account: its opening, its place in a transaction, and the spend
+/// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::{AccountCoin, CONTROLLER_INPUT, Coin, Word, spend::signing_hash};
-/// What every crate's tests share: the engine runner, test keys and coins,
-/// deposits, and the reference token.
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
 pub use kaa_devkit_tests::*;
 use kaa_sigscheme_schnorr::{
     Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend,
@@ -41,11 +40,10 @@ use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 /// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;
 
-/// Where the account stands, as an input and as an output. The account's
-/// own script fixes it.
+/// Where the account stands, as an input and as an output. The account's own script fixes it.
 pub const AT_ACCOUNT: usize = 0;
-/// Where the controller stands beside an account that names it, and its
-/// successor. The account's script asks for it there.
+/// Where the controller stands beside an account that names it, and its successor. The account's
+/// script asks for it there.
 pub const AT_CONTROLLER: usize = CONTROLLER_INPUT;
 /// The coin of a payment, and the first output after the successors.
 pub const AT_COIN: usize = 2;
@@ -67,8 +65,7 @@ pub fn kit() -> Kit<'static> {
     kit_of(scripts())
 }
 
-/// As [`kit`], over another script than the shipped one: a copy with a
-/// rule removed.
+/// As [`kit`], over another script than the shipped one: a copy with a rule removed.
 pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
     scripts.kit(&[]).unwrap()
 }
@@ -87,8 +84,7 @@ pub fn public(seed: u8) -> Word {
 // Ordinary coins
 // ---------------------------------------------------------------------------
 
-/// The x coordinate of the secp256k1 generator. Its secret key is 1, so
-/// anybody signs for it.
+/// The x coordinate of the secp256k1 generator. Its secret key is 1, so anybody signs for it.
 const GENERATOR: [u8; 32] = [
     0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07,
     0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
@@ -100,8 +96,7 @@ const DOUBLE: [u8; 32] = [
     0x5c, 0x77, 0x8e, 0x4b, 0x8c, 0xef, 0x3c, 0xa7, 0xab, 0xac, 0x09, 0xb9, 0x5c, 0x70, 0x9e, 0xe5,
 ];
 
-/// The script that pays to the Schnorr key `key`: the key, then a
-/// signature check.
+/// The script that pays to the Schnorr key `key`: the key, then a signature check.
 fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
     ScriptPublicKey::from_vec(
         0,
@@ -109,8 +104,8 @@ fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
     )
 }
 
-/// A second ordinary script, distinct from [`ordinary_script`]: where a
-/// stranger sends what they redirect.
+/// A second ordinary script, distinct from [`ordinary_script`]: where a stranger sends what they
+/// redirect.
 pub fn other_script() -> ScriptPublicKey {
     pay_to_key(&DOUBLE)
 }
@@ -139,8 +134,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
     Schnorr::verify_genesis(&tx, kit, &state).unwrap()
 }
 
-/// Fund an account that names `controller`, already open, and return it
-/// verified.
+/// Fund an account that names `controller`, already open, and return it verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
     let state = kit.account(controller).unwrap();
     let tx = AccountCoin::genesis(
@@ -159,8 +153,8 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
 // One account that names one Schnorr sigscheme
 // ---------------------------------------------------------------------------
 
-/// An account that names a Schnorr sigscheme directly. The controller holds
-/// the public key of `owner`. The account holds one coin of [`DEPOSIT`].
+/// An account that names a Schnorr sigscheme directly. The controller holds the public key of
+/// `owner`. The account holds one coin of [`DEPOSIT`].
 pub struct Scene {
     pub kit: Kit<'static>,
     pub owner: Keypair,
@@ -169,14 +163,14 @@ pub struct Scene {
     pub coin: Coin,
 }
 
-/// The scene with the shipped script. `tag` picks the funding coins and the
-/// owner's key, so two scenes of two tags share nothing.
+/// The scene with the shipped script. `tag` picks the funding coins and the owner's key, so two
+/// scenes of two tags share nothing.
 pub fn scene(tag: u8) -> Scene {
     scene_with(kit(), tag)
 }
 
-/// The scene with the script of `kit`. A copy of a script is another
-/// script, so a scene of a copy shares no output with any other.
+/// The scene with the script of `kit`. A copy of a script is another script, so a scene of a copy
+/// shares no output with any other.
 pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
     let owner = key(tag);
     let controller = open_controller(&kit, tag, SchnorrState::of_key(&owner).key);
@@ -186,8 +180,8 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
 }
 
 impl Scene {
-    /// A spend of the coin at the account's address to `outputs`, with no
-    /// path. The controller comes back holding `next_key`.
+    /// A spend of the coin at the account's address to `outputs`, with no path. The controller
+    /// comes back holding `next_key`.
     pub fn plan(&self, next_key: Word, outputs: Vec<TransactionOutput>) -> Spend {
         Spend {
             account: self.account.clone(),
@@ -206,9 +200,8 @@ impl Scene {
         }
     }
 
-    /// The payment most tests start from: 6 KAS to whoever built it and
-    /// the rest, less the fee, back at the account's address. The key
-    /// stays.
+    /// The payment most tests start from: 6 KAS to whoever built it and the rest, less the fee,
+    /// back at the account's address. The key stays.
     pub fn payment(&self) -> Spend {
         let change = TransactionOutput::new(
             DEPOSIT - 6 * KAS - FEE,
@@ -217,9 +210,8 @@ impl Scene {
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
 
-    /// `plan` signed by the owner and assembled by the library, with the
-    /// spent entries. The library runs every input when it assembles, so
-    /// this is for a transaction that passes.
+    /// `plan` signed by the owner and assembled by the library, with the spent entries. The library
+    /// runs every input when it assembles, so this is for a transaction that passes.
     pub fn signed(&self, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
         let signature = plan.sign(&self.kit, &self.owner).unwrap();
         (plan.assemble(&self.kit, &signature).unwrap(), plan.entries())
@@ -230,8 +222,8 @@ impl Scene {
 // Transactions by hand
 // ---------------------------------------------------------------------------
 
-/// What comes back for `coin`: the same value under `script`, in the
-/// lineage `id`, admitted by input `input`.
+/// What comes back for `coin`: the same value under `script`, in the lineage `id`, admitted by
+/// input `input`.
 pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
     TransactionOutput::with_covenant(
         coin.utxo.amount,
@@ -240,8 +232,7 @@ pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> Tra
     )
 }
 
-/// The successor of `controller` holding `next_key`, admitted by input
-/// `input`.
+/// The successor of `controller` holding `next_key`, admitted by input `input`.
 pub fn controller_output(
     kit: &Kit<'_>,
     controller: &Schnorr,
@@ -272,10 +263,10 @@ pub fn unsigned(coins: &[&Coin], outputs: Vec<TransactionOutput>) -> (Transactio
     (tx, coins.iter().map(|coin| coin.utxo.clone()).collect())
 }
 
-/// Sign exactly `tx` at input `index` with `keypair`, as the controller
-/// `controller` that leaves holding `next_key`, and write its witness.
-/// Whoever holds `keypair` can do this for any transaction. A test uses it
-/// to sign what the library would not assemble, or to sign as a stranger.
+/// Sign exactly `tx` at input `index` with `keypair`, as the controller `controller` that leaves
+/// holding `next_key`, and write its witness. Whoever holds `keypair` can do this for any
+/// transaction. A test uses it to sign what the library would not assemble, or to sign as a
+/// stranger.
 pub fn sign_exactly(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -289,12 +280,12 @@ pub fn sign_exactly(
     put_signature(kit, tx, index, controller, &signature, next_key);
 }
 
-/// Write the witness of `controller` at input `index` with `signature`,
-/// whatever it was made for and however long it is, and `next_key`.
+/// Write the witness of `controller` at input `index` with `signature`, whatever it was made for
+/// and however long it is, and `next_key`.
 ///
-/// The library's witness takes 64 bytes and no other length. For another
-/// length this builds that witness with a stand-in and puts the
-/// engine's canonical push of `signature` where the stand-in's stands.
+/// The library's witness takes 64 bytes and no other length. For another length this builds that
+/// witness with a stand-in and puts the engine's canonical push of `signature` where the stand-in's
+/// stands.
 pub fn put_signature(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -324,9 +315,8 @@ pub fn push(data: &[u8]) -> Vec<u8> {
     ScriptBuilder::new().add_data(data).unwrap().drain()
 }
 
-/// The witness of the account at input 0, coming back naming
-/// `next_controller`, and of each coin of `account` at the inputs of
-/// `coins`. Ordinary coins at the inputs of `ordinary` are signed last,
+/// The witness of the account at input 0, coming back naming `next_controller`, and of each coin of
+/// `account` at the inputs of `coins`. Ordinary coins at the inputs of `ordinary` are signed last,
 /// over the transaction as it then stands.
 pub fn put_framework_witnesses(
     kit: &Kit<'_>,
@@ -353,10 +343,9 @@ pub fn put_framework_witnesses(
 // Running a transaction
 // ---------------------------------------------------------------------------
 
-/// Assert that the covenant bindings of the transaction are well formed:
-/// every bound output continues the covenant of the input that admits it,
-/// or starts one. A transaction that fails here runs no script at all, so
-/// its failure says nothing about any script.
+/// Assert that the covenant bindings of the transaction are well formed: every bound output
+/// continues the covenant of the input that admits it, or starts one. A transaction that fails here
+/// runs no script at all, so its failure says nothing about any script.
 pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
     if let Err(error) = CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
     {
@@ -364,9 +353,8 @@ pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
     }
 }
 
-/// Assert that input `index` is rejected by its own script: a failed
-/// `require`, or a read of an input or an output the transaction does not
-/// have.
+/// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
+/// input or an output the transaction does not have.
 pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     assert_well_bound(tx, entries);
     match run(tx, entries, index) {
@@ -389,9 +377,8 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     }
 }
 
-/// Assert that exactly the inputs in `refusing` are rejected by their own
-/// scripts and that every other input passes. This is how a test says
-/// which script refuses a transaction.
+/// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that every
+/// other input passes. This is how a test says which script refuses a transaction.
 pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[usize]) {
     assert!(
         !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
@@ -406,9 +393,9 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
     }
 }
 
-/// A BIP-340 signature of any 32 bytes by `keypair`, made as the library
-/// makes one but without a spend and its checks: for tests that show what
-/// the script does with a signature over something else.
+/// A BIP-340 signature of any 32 bytes by `keypair`, made as the library makes one but without a
+/// spend and its checks: for tests that show what the script does with a signature over something
+/// else.
 pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SIGNATURE_BYTES] {
     secp256k1::SECP256K1
         .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair)

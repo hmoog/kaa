@@ -18,8 +18,7 @@ use crate::{
     token, token_coin, x_only,
 };
 
-/// A token of the reference program: its public minter and what is left of
-/// the supply.
+/// A token of the reference program: its public minter and what is left of the supply.
 pub struct Minter {
     pub token_id: Hash,
     coin: Coin,
@@ -44,8 +43,8 @@ impl Minter {
         }
     }
 
-    /// Launch a token as the reference describes: a minter holding the
-    /// whole supply as its allowance and a seed, in one genesis group.
+    /// Launch a token as the reference describes: a minter holding the whole supply as its
+    /// allowance and a seed, in one genesis group.
     pub fn launch(kit: &Kit<'_>, tag: u8) -> Self {
         let supply = 21 * MINT_LIMIT;
         let funding = ordinary_coin(tag, 2 * KAS + FEE);
@@ -72,15 +71,14 @@ impl Minter {
         Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
     }
 
-    /// Mint `state.amount` tokens into a new output holding `state`. Anyone
-    /// can: the minter is public and asks nobody.
+    /// Mint `state.amount` tokens into a new output holding `state`. Anyone can: the minter is
+    /// public and asks nobody.
     pub fn mint(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> TokenCoin {
         let (tx, _) = self.mint_tx(kit, tag, state);
         token_coin(&tx, 1, state)
     }
 
-    /// The minting transaction and its spent entries. The new token output
-    /// is output 1.
+    /// The minting transaction and its spent entries. The new token output is output 1.
     pub fn mint_tx(
         &mut self,
         kit: &Kit<'_>,

@@ -1,25 +1,20 @@
 //! The Schnorr sigscheme in a slot of a recovery policy.
 //!
-//! kaa-policy-recovery is a dev-dependency here. Its controller is
-//! a policy: it holds no key, names a spend controller and a recovery
-//! controller, and is spent only beside one of them. Its library hands it
-//! out as a `Policy`, on its spend path or on its recovery path, and this
-//! library lays the policy between the account and the Schnorr sigscheme
-//! that signs. Neither library knows the other. Each builds a kit of its
-//! own over the same apps.
+//! kaa-policy-recovery is a dev-dependency here. Its controller is a policy: it holds no key, names
+//! a spend controller and a recovery controller, and is spent only beside one of them. Its library
+//! hands it out as a `Policy`, on its spend path or on its recovery path, and this library lays the
+//! policy between the account and the Schnorr sigscheme that signs. Neither library knows the
+//! other. Each builds a kit of its own over the same apps.
 //!
-//! The layout is the one this library builds: the account at input 0, the
-//! recovery policy right after it at input 1, the Schnorr sigscheme
-//! that signs at input 2, the coin at input 3. The recovery policy's
-//! spend path holds the input right before it, where the account stands. A
-//! repair through a lower level puts that level in front of the account
-//! instead, as the one-time-signature library does
-//! (`a_repair_through_a_lower_level_passes`). These tests sit in a file of
-//! their own because they depend on the recovery policy's script.
+//! The layout is the one this library builds: the account at input 0, the recovery policy right
+//! after it at input 1, the Schnorr sigscheme that signs at input 2, the coin at input 3. The
+//! recovery policy's spend path holds the input right before it, where the account stands. A repair
+//! through a lower level puts that level in front of the account instead, as the one-time-signature
+//! library does (`a_repair_through_a_lower_level_passes`). These tests sit in a file of their own
+//! because they depend on the recovery policy's script.
 //!
-//! Every transaction runs in Rusty Kaspa's script engine with covenant
-//! rules on. That is local execution, not acceptance by a node. Every key
-//! is a public test value.
+//! Every transaction runs in Rusty Kaspa's script engine with covenant rules on. That is local
+//! execution, not acceptance by a node. Every key is a public test value.
 
 mod common;
 
@@ -39,8 +34,8 @@ fn recovery_scripts() -> &'static recovery::Scripts {
     BUILT.get_or_init(|| recovery::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// One kit of each library over the same apps: the framework's two, the
-/// recovery policy, and the Schnorr sigscheme.
+/// One kit of each library over the same apps: the framework's two, the recovery policy, and the
+/// Schnorr sigscheme.
 struct Kits {
     rec: Kit<'static>,
     schnorr: Kit<'static>,
@@ -53,8 +48,8 @@ fn kits() -> Kits {
     }
 }
 
-/// An account behind a recovery policy that names one Schnorr sigscheme
-/// to spend and another to recover. It holds one coin.
+/// An account behind a recovery policy that names one Schnorr sigscheme to spend and another to
+/// recover. It holds one coin.
 struct Behind {
     kits: Kits,
     spender: Schnorr,
@@ -86,11 +81,9 @@ fn behind(tag: u8) -> Behind {
 
 #[test]
 fn a_payment_passes_with_the_controller_as_the_spend_controller() {
-    // Shows: the Schnorr sigscheme signs a payment from behind a
-    // recovery policy on its spend path. Every input passes. The
-    // recovery policy's witness holds nothing of the signature, and in the
-    // builder's order the Schnorr sigscheme comes back at the output of
-    // its own index, input 2.
+    // Shows: the Schnorr sigscheme signs a payment from behind a recovery policy on its spend path.
+    // Every input passes. The recovery policy's witness holds nothing of the signature, and in the
+    // builder's order the Schnorr sigscheme comes back at the output of its own index, input 2.
     let scene = behind(0x71);
     let kits = &scene.kits;
     let policy = scene.controller.spend_policy(&kits.rec).unwrap();
@@ -123,20 +116,18 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     assert_eq!(account.account, scene.account.account);
     assert_eq!(spender.state, scene.spender.state);
 
-    // The recovery key's signature over the same payment opens nothing:
-    // the recovery policy asks for the spend controller, and that
-    // controller refuses another key.
+    // The recovery key's signature over the same payment opens nothing: the recovery policy asks
+    // for the spend controller, and that controller refuses another key.
     assert!(plan.assemble(&kits.schnorr, &plan.sign(&kits.schnorr, &key(0x72)).unwrap()).is_err());
 }
 
 #[test]
 fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
-    // Shows: the Schnorr sigscheme named for recovery signs a repair: the
-    // recovery policy takes its recovery path and comes back naming a
-    // fresh Schnorr sigscheme for spending. The coin pays the fee and goes
-    // back to the account's address. Every input passes. The fresh
-    // controller then pays from the same account. The library signs for the
-    // changed policy only in a spend that says it is a repair.
+    // Shows: the Schnorr sigscheme named for recovery signs a repair: the recovery policy takes its
+    // recovery path and comes back naming a fresh Schnorr sigscheme for spending. The coin pays the
+    // fee and goes back to the account's address. Every input passes. The fresh controller then
+    // pays from the same account. The library signs for the changed policy only in a spend that
+    // says it is a repair.
     let scene = behind(0x73);
     let kits = &scene.kits;
     let fresh = open_controller(&kits.schnorr, 0x75, public(0x75));
@@ -190,17 +181,14 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
 
 #[test]
 fn a_repair_through_a_lower_level_passes() {
-    // Shows: a second level repairs the first. The account names a first
-    // recovery policy, which names a second one for recovery. The second
-    // names this Schnorr sigscheme for spending. Its key signs a repair:
-    // the second level takes its spend path and comes back unchanged, the
-    // first takes its recovery path and comes back naming a fresh Schnorr
-    // sigscheme for spending. The library puts the second level in front of
-    // the account, at input 0: on its spend path it holds the input right
-    // before it, and in front of the account that is nothing. The account
-    // stands at input 1, the first level at input 2, the Schnorr sigscheme
-    // at input 3. Every input passes, and the fresh controller then pays
-    // from the same account.
+    // Shows: a second level repairs the first. The account names a first recovery policy, which
+    // names a second one for recovery. The second names this Schnorr sigscheme for spending. Its
+    // key signs a repair: the second level takes its spend path and comes back unchanged, the first
+    // takes its recovery path and comes back naming a fresh Schnorr sigscheme for spending. The
+    // library puts the second level in front of the account, at input 0: on its spend path it holds
+    // the input right before it, and in front of the account that is nothing. The account stands at
+    // input 1, the first level at input 2, the Schnorr sigscheme at input 3. Every input passes,
+    // and the fresh controller then pays from the same account.
     let scene = behind(0x7a);
     let kits = &scene.kits;
     let names = RecoverableState {
@@ -244,8 +232,8 @@ fn a_repair_through_a_lower_level_passes() {
     assert_eq!(entries.len(), 5);
     assert_accepted(&tx, &entries);
 
-    // The first level now names the fresh controller for spending and
-    // still names the second for recovery. The fresh controller pays.
+    // The first level now names the fresh controller for spending and still names the second for
+    // recovery. The fresh controller pays.
     let (account, _) = repair.successors(&tx).unwrap();
     let first = first.successor(&next, &tx, repair.policy_indexes()[0]).unwrap();
     assert_eq!(first.state, next);
@@ -263,12 +251,11 @@ fn a_repair_through_a_lower_level_passes() {
 
 #[test]
 fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy() {
-    // Shows: the spend path keeps the account as it was, so the spend
-    // controller cannot close it, and the library says so before anything
-    // is signed. The recovery controller closes it: the policy comes back
-    // as it was, the account has no successor, and its reserve and its coin
-    // leave wherever the signature sends them. A policy that names no
-    // recovery controller yet leaves that to the spend controller.
+    // Shows: the spend path keeps the account as it was, so the spend controller cannot close it,
+    // and the library says so before anything is signed. The recovery controller closes it: the
+    // policy comes back as it was, the account has no successor, and its reserve and its coin leave
+    // wherever the signature sends them. A policy that names no recovery controller yet leaves that
+    // to the spend controller.
     let scene = behind(0x7a);
     let kits = &scene.kits;
     let everything = vec![paid_out(RESERVE + DEPOSIT - FEE)];
@@ -314,8 +301,7 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
         scene.controller.successor(&scene.controller.state, &tx, AT_CONTROLLER).unwrap();
     assert_eq!(controller.state, scene.controller.state);
 
-    // No recovery controller yet: the spend controller takes the recovery
-    // path, and closes.
+    // No recovery controller yet: the spend controller takes the recovery path, and closes.
     let kits = self::kits();
     let spender = open_controller(&kits.schnorr, 0x7c, public(0x7c));
     let names = RecoverableState { spend: spender.id, recovery: Recovery::NotYet };

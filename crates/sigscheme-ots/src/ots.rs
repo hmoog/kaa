@@ -1,10 +1,8 @@
-//! The one-time-signature sigscheme as a controller, and what it adds to
-//! the spend builder.
+//! The one-time-signature sigscheme as a controller, and what it adds to the spend builder.
 //!
-//! An [`Ots`] holds the guard of a chain of one-time keys and is spent by
-//! one signature of the next key over the whole transaction. It is a
-//! sigscheme: it names no other controller. An account names it directly,
-//! or a policy does.
+//! An [`Ots`] holds the guard of a chain of one-time keys and is spent by one signature of the next
+//! key over the whole transaction. It is a sigscheme: it names no other controller. An account
+//! names it directly, or a policy does.
 
 use std::collections::BTreeMap;
 
@@ -59,11 +57,10 @@ impl Controller for Ots {
 }
 
 impl Ots {
-    /// The signature script that spends a sigscheme holding `state` with
-    /// `signature` over a message with `m`, for the account at input
-    /// `account_input`, and leaves it holding the guard `previous`. It
-    /// carries the helper signature over `m`. This is the direct form of
-    /// what [`crate::Spend`] builds through the Argent runtime.
+    /// The signature script that spends a sigscheme holding `state` with `signature` over a message
+    /// with `m`, for the account at input `account_input`, and leaves it holding the guard
+    /// `previous`. It carries the helper signature over `m`. This is the direct form of what
+    /// [`crate::Spend`] builds through the Argent runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &OtsState,
@@ -83,9 +80,8 @@ impl Ots {
         )
     }
 
-    /// As [`Ots::unlock`], with `helper` in the place of the helper
-    /// signature. Tests use it to present a wrong one. Only with the
-    /// feature `test-hooks`, which only the tests turn on.
+    /// As [`Ots::unlock`], with `helper` in the place of the helper signature. Tests use it to
+    /// present a wrong one. Only with the feature `test-hooks`, which only the tests turn on.
     #[cfg(feature = "test-hooks")]
     pub fn unlock_with_helper(
         kit: &Kit<'_>,
@@ -99,8 +95,7 @@ impl Ots {
         Self::unlock_presenting(kit, state, account_input, previous, signature, m, helper)
     }
 
-    /// The witness of [`Ots::unlock`], presenting `helper` as the helper
-    /// signature.
+    /// The witness of [`Ots::unlock`], presenting `helper` as the helper signature.
     fn unlock_presenting(
         kit: &Kit<'_>,
         state: &OtsState,
@@ -127,9 +122,9 @@ impl SigScheme for Ots {
     type Signature = Signature;
     const ENTRY: &'static str = "authorize";
 
-    /// The guard moves on to a nonzero one, and no token input is open to
-    /// borrowed receive: a key that signs once cannot afford an input that
-    /// anyone may replace before the transaction confirms.
+    /// The guard moves on to a nonzero one, and no token input is open to borrowed receive: a key
+    /// that signs once cannot afford an input that anyone may replace before the transaction
+    /// confirms.
     fn check_spend(spend: &Spend, kit: &Kit<'_>) -> Result<()> {
         spend.next.check()?;
         if spend.next.guard == spend.signer.state.guard {
@@ -138,8 +133,8 @@ impl SigScheme for Ots {
         Transfer::check_closed_to_borrowing(kit, spend.account.id, &spend.transfers)
     }
 
-    /// The sigscheme, the account, the guard the key opens, the guard the
-    /// sigscheme holds afterwards and `m`.
+    /// The sigscheme, the account, the guard the key opens, the guard the sigscheme holds
+    /// afterwards and `m`.
     fn message(spend: &Spend, m: SigningHash) -> Result<SpendMessage> {
         Ok(SpendMessage {
             controller_id: spend.signer.id.as_bytes(),
@@ -150,8 +145,8 @@ impl SigScheme for Ots {
         })
     }
 
-    /// The index of the account's input, the next guard, the signature,
-    /// `m` and the helper signature over `m`.
+    /// The index of the account's input, the next guard, the signature, `m` and the helper
+    /// signature over `m`.
     fn arguments(spend: &Spend, signature: &Signature, m: Word) -> Result<Vec<ArgValue>> {
         let account_input = i64::try_from(spend.account_index())?;
         Ok(args![

@@ -4,8 +4,8 @@ use kaa_devkit_argent::{SigningHash, Word};
 
 use crate::{SigningError, signing::keypair};
 
-/// What a spend's witness carries of a signature: the x-only public key
-/// it reveals, and a BIP-340 signature by it.
+/// What a spend's witness carries of a signature: the x-only public key it reveals, and a BIP-340
+/// signature by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MaskedSignature {
     pub key: Word,
@@ -13,11 +13,9 @@ pub struct MaskedSignature {
 }
 
 impl MaskedSignature {
-    /// A BIP-340 signature of `m` by `secret`, without auxiliary
-    /// randomness, so that the same key and `m` always give the same 64
-    /// bytes, and the public key it reveals. The script appends the hash
-    /// type byte itself. `m` comes from a spend's checks: there is no other
-    /// way to get one.
+    /// A BIP-340 signature of `m` by `secret`, without auxiliary randomness, so that the same key
+    /// and `m` always give the same 64 bytes, and the public key it reveals. The script appends the
+    /// hash type byte itself. `m` comes from a spend's checks: there is no other way to get one.
     pub fn sign(secret: &Word, m: &SigningHash) -> Result<Self, SigningError> {
         let keypair = keypair(secret)?;
         Ok(Self {

@@ -1,8 +1,8 @@
-//! Commit a transaction's storage mass, and run it in Rusty Kaspa's script
-//! engine before anything is handed out.
+//! Commit a transaction's storage mass, and run it in Rusty Kaspa's script engine before anything
+//! is handed out.
 //!
-//! This is local execution with covenant rules on. It is not acceptance by
-//! a node: mempool policy and relay are not exercised here.
+//! This is local execution with covenant rules on. It is not acceptance by a node: mempool policy
+//! and relay are not exercised here.
 
 use kaspa_consensus_core::{
     config::params::MAINNET_PARAMS,
@@ -32,8 +32,8 @@ pub fn commit_storage_mass(tx: &mut Transaction, entries: &[UtxoEntry]) -> Resul
     Ok(())
 }
 
-/// Execute input `index` in Rusty Kaspa's script engine with at most
-/// `limit` script units, and return the units used.
+/// Execute input `index` in Rusty Kaspa's script engine with at most `limit` script units, and
+/// return the units used.
 pub fn execute_input(
     tx: &Transaction,
     entries: &[UtxoEntry],
@@ -63,8 +63,8 @@ pub fn execute_input(
     Ok(vm.used_script_units().0)
 }
 
-/// Execute every input under the budget committed in the transaction, as a
-/// node enforces it, and return the units each used.
+/// Execute every input under the budget committed in the transaction, as a node enforces it, and
+/// return the units each used.
 pub fn execute(
     tx: &Transaction,
     entries: &[UtxoEntry],
@@ -81,9 +81,8 @@ pub fn execute(
         .collect()
 }
 
-/// The default relay floor of `tx` under mainnet parameters: 100 sompi per
-/// gram of its largest normalized mass, the committed storage mass
-/// included.
+/// The default relay floor of `tx` under mainnet parameters: 100 sompi per gram of its largest
+/// normalized mass, the committed storage mass included.
 pub fn relay_fee_floor(tx: &Transaction) -> u64 {
     let calculator = MassCalculator::new_with_consensus_params(&MAINNET_PARAMS);
     let masses = Mass::new(
@@ -93,10 +92,9 @@ pub fn relay_fee_floor(tx: &Transaction) -> u64 {
     masses.normalized_max(&MAINNET_PARAMS.block_mass_limits.cofactors()) * 100
 }
 
-/// What a node's mempool would require of `tx`, which spends `entries` in
-/// input order: every script passes under its committed budget, and the
-/// fee reaches the default relay floor. This is the library's own
-/// arithmetic, not a node's.
+/// What a node's mempool would require of `tx`, which spends `entries` in input order: every script
+/// passes under its committed budget, and the fee reaches the default relay floor. This is the
+/// library's own arithmetic, not a node's.
 pub fn check_relay(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
     execute(tx, entries)?;
     let spent: u64 = entries.iter().map(|entry| entry.amount).sum();

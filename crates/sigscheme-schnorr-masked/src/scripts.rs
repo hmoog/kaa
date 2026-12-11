@@ -9,9 +9,9 @@ use kaa_devkit_argent::{Kit, Result, kcc20::Token};
 pub const SCHNORR_MASKED: &str = "kaa_sigscheme_schnorr_masked::SigScheme";
 const CONTRACT: &str = "SigScheme";
 
-/// Every contract source of this crate, relative to `contracts/`.
-/// `commitment.ag` holds the commitment as a function for other crates
-/// to import. `sigscheme.ag` writes it out and imports nothing.
+/// Every contract source of this crate, relative to `contracts/`. `commitment.ag` holds the
+/// commitment as a function for other crates to import. `sigscheme.ag` writes it out and imports
+/// nothing.
 pub const SOURCES: [&str; 2] = ["sigscheme.ag", "commitment.ag"];
 
 fn root() -> &'static Path {
@@ -25,22 +25,20 @@ pub struct Scripts {
 }
 
 impl Scripts {
-    /// Compile `contracts/`. The compiler writes the artifact and its
-    /// generated Silverscript under `out`.
+    /// Compile `contracts/`. The compiler writes the artifact and its generated Silverscript under
+    /// `out`.
     pub fn compile(out: &Path) -> Result<Self> {
         Self::compile_from(&root().join("contracts"), out)
     }
 
-    /// Compile the contracts in the directory `sources`, laid out as
-    /// `contracts/` is.
+    /// Compile the contracts in the directory `sources`, laid out as `contracts/` is.
     fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self { masked: argent::build_file(sources.join(SOURCES[0]), out.join("sigscheme"))? })
     }
 
-    /// Copy the contract sources into `work` after passing each through
-    /// `edit`, and compile the copy. Tests use this to remove one rule and
-    /// show what it stops. A copy is another script: whatever is opened
-    /// with it is not a controller of this crate.
+    /// Copy the contract sources into `work` after passing each through `edit`, and compile the
+    /// copy. Tests use this to remove one rule and show what it stops. A copy is another script:
+    /// whatever is opened with it is not a controller of this crate.
     ///
     /// Only with the feature `test-hooks`, which only the tests turn on.
     #[cfg(feature = "test-hooks")]
@@ -62,15 +60,13 @@ impl Scripts {
         vec![&self.masked]
     }
 
-    /// A kit over this script and the given apps: the
-    /// controllers that stand between an account and this one, and
-    /// whatever else a transaction of the account may contain.
+    /// A kit over this script and the given apps: the controllers that stand between an account and
+    /// this one, and whatever else a transaction of the account may contain.
     pub fn kit<'a>(&'a self, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(others, &[])
     }
 
-    /// As [`Scripts::kit`], for a wallet that also moves tokens of these
-    /// KCC-20 programs.
+    /// As [`Scripts::kit`], for a wallet that also moves tokens of these KCC-20 programs.
     pub fn kit_holding<'a>(
         &'a self,
         others: &[&'a Artifact],

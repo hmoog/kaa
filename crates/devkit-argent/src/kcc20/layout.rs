@@ -1,7 +1,6 @@
 //! Where the token inputs and outputs of a spend stand.
 
-/// Where a transaction of the account has its token inputs, and one of its
-/// coins at the address.
+/// Where a transaction of the account has its token inputs, and one of its coins at the address.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     /// Index of the first token input.

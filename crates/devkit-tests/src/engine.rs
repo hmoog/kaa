@@ -1,7 +1,7 @@
 //! Run inputs in Rusty Kaspa's script engine, and measure transactions.
 //!
-//! This is local execution with covenant rules on. It is not acceptance by
-//! a node: mempool policy and relay are not exercised here.
+//! This is local execution with covenant rules on. It is not acceptance by a node: mempool policy
+//! and relay are not exercised here.
 
 use kaa_devkit_argent::engine;
 use kaspa_consensus_core::{

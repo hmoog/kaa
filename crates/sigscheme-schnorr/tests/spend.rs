@@ -1,10 +1,9 @@
-//! Opening a Schnorr sigscheme and an account that names it, and a payment
-//! the account makes by one signature.
+//! Opening a Schnorr sigscheme and an account that names it, and a payment the account makes by one
+//! signature.
 //!
-//! The account names the controller directly: the account is input 0, the
-//! controller input 1 and the coin input 2. Every transaction runs in Rusty
-//! Kaspa's script engine with covenant rules on. That is local execution,
-//! not acceptance by a node. Every key is a public test value.
+//! The account names the controller directly: the account is input 0, the controller input 1 and
+//! the coin input 2. Every transaction runs in Rusty Kaspa's script engine with covenant rules on.
+//! That is local execution, not acceptance by a node. Every key is a public test value.
 
 mod common;
 
@@ -21,9 +20,9 @@ use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
 #[test]
 fn the_controller_is_opened_as_one_output_that_holds_its_key() {
-    // Shows: an opening funds one output of this script holding the key,
-    // and the check of the opening passes for that key and refuses any
-    // other state, a second bound output and an output of another script.
+    // Shows: an opening funds one output of this script holding the key, and the check of the
+    // opening passes for that key and refuses any other state, a second bound output and an output
+    // of another script.
     let kit = kit();
     let state = SchnorrState { key: public(0x11) };
     let funding = funding(0x11, 1, RESERVE + FEE);
@@ -69,9 +68,8 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
 
 #[test]
 fn an_account_is_opened_on_the_controller_and_verified() {
-    // Shows: the controller is opened first, the account that names it
-    // after, and each opening is checked. The controller does not name the
-    // account: any number of accounts can name it.
+    // Shows: the controller is opened first, the account that names it after, and each opening is
+    // checked. The controller does not name the account: any number of accounts can name it.
     let kit = kit();
     let controller = open_controller(&kit, 0x13, public(0x13));
     let state = kit.account(controller.id).unwrap();
@@ -96,10 +94,9 @@ fn an_account_is_opened_on_the_controller_and_verified() {
 
 #[test]
 fn an_account_pays_by_one_schnorr_signature() {
-    // Shows: the payment passes in every input. The controller's witness
-    // holds the 64-byte signature and the next key, and nothing about the
-    // account. The account comes back naming the controller, and the
-    // controller comes back at output 1 with its key and its value.
+    // Shows: the payment passes in every input. The controller's witness holds the 64-byte
+    // signature and the next key, and nothing about the account. The account comes back naming the
+    // controller, and the controller comes back at output 1 with its key and its value.
     let scene = scene(0x16);
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -127,13 +124,11 @@ fn an_account_pays_by_one_schnorr_signature() {
 
 #[test]
 fn a_spend_may_close_the_account_for_good() {
-    // Shows: a spend that closes the account names zero for it. The
-    // account has no successor, so in the builder's order every output
-    // after the controller's stands one place earlier, and the account's
-    // reserve leaves with the coin at its address, wherever the signature
-    // sends them. The controller comes back as ever. The library refuses
-    // a close that also names a next controller, and has no successor of
-    // the account to give.
+    // Shows: a spend that closes the account names zero for it. The account has no successor, so in
+    // the builder's order every output after the controller's stands one place earlier, and the
+    // account's reserve leaves with the coin at its address, wherever the signature sends them. The
+    // controller comes back as ever. The library refuses a close that also names a next controller,
+    // and has no successor of the account to give.
     let scene = scene(0x19);
     let kit = &scene.kit;
     let plan =
@@ -167,10 +162,9 @@ fn a_spend_may_close_the_account_for_good() {
 
 #[test]
 fn signing_is_deterministic_and_the_hash_survives_assembly() {
-    // Shows: the same key over the same plan gives the same 64 bytes, and
-    // the signing hash of the assembled transaction is the one that was
-    // signed: the witnesses, the compute budgets and the storage mass
-    // that assembly adds are not in it.
+    // Shows: the same key over the same plan gives the same 64 bytes, and the signing hash of the
+    // assembled transaction is the one that was signed: the witnesses, the compute budgets and the
+    // storage mass that assembly adds are not in it.
     let scene = scene(0x17);
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -188,8 +182,8 @@ fn signing_is_deterministic_and_the_hash_survives_assembly() {
 
 #[test]
 fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
-    // Shows: what `Spend::check` refuses before a key signs, and that
-    // `Spend::assemble` refuses a signature the script would refuse.
+    // Shows: what `Spend::check` refuses before a key signs, and that `Spend::assemble` refuses a
+    // signature the script would refuse.
     let scene = scene(0x18);
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -207,8 +201,8 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
     };
     assert!(Spend { signer: claimed, ..plan.clone() }.signing_hash(kit).is_err());
 
-    // A signature by another key, or over another plan, is refused when
-    // the transaction is assembled: the library runs every input.
+    // A signature by another key, or over another plan, is refused when the transaction is
+    // assembled: the library runs every input.
     assert!(plan.assemble(kit, &plan.sign(kit, &key(0x1b)).unwrap()).is_err());
     let other_plan = scene.plan(scene.controller.state.key, vec![paid_out(DEPOSIT - FEE)]);
     assert!(plan.assemble(kit, &other_plan.sign(kit, &scene.owner).unwrap()).is_err());
@@ -223,9 +217,8 @@ fn other_account(scene: &Scene) -> AccountCoin {
 
 #[test]
 fn a_lock_time_is_signed_and_carried() {
-    // Shows: the lock time is part of what the key signs. The assembled
-    // transaction carries it, and with another lock time the signature is
-    // refused.
+    // Shows: the lock time is part of what the key signs. The assembled transaction carries it, and
+    // with another lock time the signature is refused.
     let scene = scene(0x1d);
     let kit = &scene.kit;
     let plan = Spend { lock_time: 1_000, ..scene.payment() };
@@ -241,9 +234,8 @@ fn a_lock_time_is_signed_and_carried() {
 
 #[test]
 fn the_smallest_spend_is_the_account_and_its_controller() {
-    // Shows: the account and its controller with their two successors, and
-    // nothing else, is a spend the scripts accept. It pays no fee, so
-    // `Spend::prove` refuses it.
+    // Shows: the account and its controller with their two successors, and nothing else, is a spend
+    // the scripts accept. It pays no fee, so `Spend::prove` refuses it.
     let scene = scene(0x1e);
     let kit = &scene.kit;
     let plan = Spend { coins: vec![], ..scene.plan(scene.controller.state.key, vec![]) };
@@ -256,8 +248,8 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
 
 #[test]
 fn a_payment_may_keep_part_of_the_coin_at_the_address() {
-    // Shows: change goes back to the account's address as a new coin, and
-    // the next payment spends it under the same key.
+    // Shows: change goes back to the account's address as a new coin, and the next payment spends
+    // it under the same key.
     let scene = scene(0x1f);
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -283,10 +275,9 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
 
 #[test]
 fn the_witness_holds_the_signature_the_next_key_and_the_script() {
-    // Shows: the controller's witness is four pushes and nothing else: the
-    // 64-byte signature, the 32-byte next key, the 4-byte tag by which the
-    // compiled script finds its entry, and the 137-byte script with the
-    // key it holds, whose P2SH is the controller's output script. 242
+    // Shows: the controller's witness is four pushes and nothing else: the 64-byte signature, the
+    // 32-byte next key, the 4-byte tag by which the compiled script finds its entry, and the
+    // 137-byte script with the key it holds, whose P2SH is the controller's output script. 242
     // bytes in all. It holds no hash type byte, no ID and no index.
     let scene = scene(0x10);
     let plan = scene.plan(public(0x0f), scene.payment().outputs);
@@ -315,10 +306,9 @@ fn the_witness_holds_the_signature_the_next_key_and_the_script() {
 
 #[test]
 fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
-    // Shows: the engine's signing hash covers the amount of the input it
-    // is made for and of no other. A wallet told a wrong amount for the
-    // coin computes the same hash, and the owner's signature passes. Every
-    // output is signed, so what a wrong amount changes is the fee the owner
+    // Shows: the engine's signing hash covers the amount of the input it is made for and of no
+    // other. A wallet told a wrong amount for the coin computes the same hash, and the owner's
+    // signature passes. Every output is signed, so what a wrong amount changes is the fee the owner
     // thinks the transaction pays. The controller's own amount is covered.
     let scene = scene(0x0e);
     let plan = scene.payment();

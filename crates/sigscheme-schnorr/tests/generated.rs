@@ -1,8 +1,8 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and
-//! the script is built from the parts its documents say it is.
+//! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
+//! the parts its documents say it is.
 //!
-//! No transaction runs in this file. It compares files, sizes, sources and
-//! the opcodes of the compiled script.
+//! No transaction runs in this file. It compares files, sizes, sources and the opcodes of the
+//! compiled script.
 
 mod common;
 
@@ -24,13 +24,11 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join("contracts").join(name)).unwrap()
 }
 
-/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead
-/// of comparing against it.
+/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the
-    // compiler writes for the contract as it is, and nothing else lives
-    // beside it.
+    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
+    // contract as it is, and nothing else lives beside it.
     let build = tempfile::tempdir().unwrap();
     let compiled = Scripts::compile(build.path()).unwrap();
     let generated = root().join("contracts/generated");
@@ -63,9 +61,9 @@ fn checked_in_silverscript_is_current() {
 
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
-    // Shows: one actor, so nothing else can ever sit in the lineage of a
-    // Schnorr sigscheme. One entry, which takes the signature and the next
-    // key, and nothing else: no field of the transaction, no ID, no index.
+    // Shows: one actor, so nothing else can ever sit in the lineage of a Schnorr sigscheme. One
+    // entry, which takes the signature and the next key, and nothing else: no field of the
+    // transaction, no ID, no index.
     let contracts = &scripts().schnorr.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
@@ -89,8 +87,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\nstate SigSchemeState {\n    // The x-only public key that signs.\n    byte[32] key;\n}").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { key: next_key };").count(), 1);
 
-    // Every source the library compiles exists, and every source is
-    // compiled.
+    // Every source the library compiles exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -102,10 +99,9 @@ fn the_app_holds_one_actor_with_one_entry() {
 
 #[test]
 fn the_script_reads_no_account_and_no_other_input_or_output() {
-    // Shows: the source reads nothing of the transaction but what the
-    // compiler needs for its own successor. It names no covenant ID and no
-    // input or output index, loops over nothing, and spells the hash type
-    // once.
+    // Shows: the source reads nothing of the transaction but what the compiler needs for its own
+    // successor. It names no covenant ID and no input or output index, loops over nothing, and
+    // spells the hash type once.
     let source = read("sigscheme.ag");
     for absent in [
         "tx.inputs",
@@ -141,10 +137,9 @@ fn opcodes() -> Vec<(u8, String)> {
 
 #[test]
 fn the_compiler_emits_one_signature_check_with_the_type_byte_appended() {
-    // Shows: the compiled script holds one `OpCheckSig`, handed the
-    // signature with the byte 0x01 appended, followed by `OpVerify`. It
-    // holds no other signature opcode. The length of the signature, the
-    // one argument of 64 bytes, is checked on entry, before the check.
+    // Shows: the compiled script holds one `OpCheckSig`, handed the signature with the byte 0x01
+    // appended, followed by `OpVerify`. It holds no other signature opcode. The length of the
+    // signature, the one argument of 64 bytes, is checked on entry, before the check.
     let ops = opcodes();
     let found: Vec<usize> = ops
         .iter()
@@ -182,10 +177,9 @@ fn the_compiler_emits_one_signature_check_with_the_type_byte_appended() {
 
 #[test]
 fn the_script_size_is_the_recorded_one() {
-    // Shows: the compiled script has the size the documents quote.
-    // Printed with `--nocapture`. If this fails, the contract or the
-    // compiler changed: read the change, then record the new size here
-    // and wherever a document quotes it.
+    // Shows: the compiled script has the size the documents quote. Printed with `--nocapture`. If
+    // this fails, the contract or the compiler changed: read the change, then record the new size
+    // here and wherever a document quotes it.
     let bytes = scripts().script_bytes().unwrap();
     println!("Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);

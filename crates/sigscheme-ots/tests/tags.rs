@@ -1,25 +1,19 @@
 //! The tags of this crate.
 //!
-//! Each hash this crate tags carries one byte of its own: a private
-//! constant of `src/one_time_signature.rs`, spelled in the one Rust
-//! function that makes that hash, in that file or in one of its types
-//! under `src/one_time_signature/`, and nowhere else in Rust. No other
-//! file under `src/` declares a byte constant. No two are the same. The three that
-//! a script computes have a function in `contracts/ots.ag` with the same
-//! byte, for other crates to import. This crate's own script,
-//! `contracts/sigscheme.ag`, writes the three out itself: each expression
-//! is the body of the Argent function with the script's arguments in
-//! place of its parameters. The first test reads that from the sources.
-//! The second runs, for each of the three hashes, the Argent function and
-//! the script's own expression against the bytes the Rust function gives:
-//! the functions in a fixture,
-//! [`tests/contracts/hashes.ag`](contracts/hashes.ag), and the script's
-//! expressions in a fixture the test writes from the text of
-//! `contracts/sigscheme.ag`.
+//! Each hash this crate tags carries one byte of its own: a private constant of
+//! `src/one_time_signature.rs`, spelled in the one Rust function that makes that hash, in that file
+//! or in one of its types under `src/one_time_signature/`, and nowhere else in Rust. No other file
+//! under `src/` declares a byte constant. No two are the same. The three that a script computes
+//! have a function in `contracts/ots.ag` with the same byte, for other crates to import. This
+//! crate's own script, `contracts/sigscheme.ag`, writes the three out itself: each expression is
+//! the body of the Argent function with the script's arguments in place of its parameters. The
+//! first test reads that from the sources. The second runs, for each of the three hashes, the
+//! Argent function and the script's own expression against the bytes the Rust function gives: the
+//! functions in a fixture, [`tests/contracts/hashes.ag`](contracts/hashes.ag), and the script's
+//! expressions in a fixture the test writes from the text of `contracts/sigscheme.ag`.
 //!
-//! All of this is execution in Rusty Kaspa's script engine with covenant
-//! rules on. It is not acceptance by a node. Every key is a public test
-//! value.
+//! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
+//! acceptance by a node. Every key is a public test value.
 
 mod common;
 
@@ -40,8 +34,8 @@ fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap()
 }
 
-/// The signature module: `src/one_time_signature.rs`, then the files of
-/// its types under `src/one_time_signature/`.
+/// The signature module: `src/one_time_signature.rs`, then the files of its types under
+/// `src/one_time_signature/`.
 fn signature_module() -> String {
     let mut types: Vec<String> = fs::read_dir(root().join("src/one_time_signature"))
         .unwrap()
@@ -79,9 +73,8 @@ fn sources_but(except: &str) -> Vec<String> {
     files
 }
 
-/// Each tag of `src/one_time_signature.rs`, the Rust function that spells
-/// it, and the function of `contracts/ots.ag` that spells it, for a hash a
-/// script computes.
+/// Each tag of `src/one_time_signature.rs`, the Rust function that spells it, and the function of
+/// `contracts/ots.ag` that spells it, for a hash a script computes.
 const TAGS: [(&str, &str, Option<&str>); 6] = [
     ("SPEND", "spend_digest", Some("spend_digest")),
     ("LINK", "link", Some("link")),
@@ -91,8 +84,7 @@ const TAGS: [(&str, &str, Option<&str>); 6] = [
     ("SALT", "salt", None),
 ];
 
-/// The name of the function whose body holds line `at`: the nearest
-/// `fn` above it.
+/// The name of the function whose body holds line `at`: the nearest `fn` above it.
 fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
     let line = lines[..at]
         .iter()
@@ -105,8 +97,8 @@ fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
     &name[..name.find('(').unwrap()]
 }
 
-/// The parameter names and the body lines of function `name` of an
-/// Argent source: the lines between its `fn` line and its closing brace.
+/// The parameter names and the body lines of function `name` of an Argent source: the lines between
+/// its `fn` line and its closing brace.
 fn function<'a>(source: &'a str, name: &str) -> (Vec<&'a str>, Vec<&'a str>) {
     let lines: Vec<&str> = source.lines().collect();
     let opened: Vec<usize> = lines
@@ -123,9 +115,9 @@ fn function<'a>(source: &'a str, name: &str) -> (Vec<&'a str>, Vec<&'a str>) {
     (params, lines[opened[0] + 1..closed].to_vec())
 }
 
-/// `text` with every identifier in `from` replaced by the one at the same
-/// place in `to`, all at once. A run of letters, digits and underscores is
-/// one word, so a hexadecimal literal is never touched.
+/// `text` with every identifier in `from` replaced by the one at the same place in `to`, all at
+/// once. A run of letters, digits and underscores is one word, so a hexadecimal literal is never
+/// touched.
 fn substitute(text: &str, from: &[&str], to: &[&str]) -> String {
     let mut out = String::new();
     let mut word = String::new();
@@ -145,9 +137,8 @@ fn substitute(text: &str, from: &[&str], to: &[&str]) -> String {
     out
 }
 
-/// What a call of the one-line Argent function `name` with `args`
-/// computes: its returned expression with the arguments in place of the
-/// parameters.
+/// What a call of the one-line Argent function `name` with `args` computes: its returned expression
+/// with the arguments in place of the parameters.
 fn expression(source: &str, name: &str, args: &[&str]) -> String {
     let (params, body) = function(source, name);
     assert_eq!(body.len(), 1, "{name}");
@@ -156,8 +147,8 @@ fn expression(source: &str, name: &str, args: &[&str]) -> String {
     substitute(returned, &params, args)
 }
 
-/// The body of `recover_key` as an entry holds it: each line indented once
-/// more, and the returned key bound to `pk`.
+/// The body of `recover_key` as an entry holds it: each line indented once more, and the returned
+/// key bound to `pk`.
 fn verifier_body(source: &str) -> String {
     let (params, body) = function(source, "recover_key");
     assert_eq!(params, ["digest", "proof"]);
@@ -203,8 +194,7 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
             .collect();
         assert_eq!(spelled.len(), 1, "{name}");
         assert_eq!(function_around(&lines, spelled[0]), rust, "{name}");
-        // In Argent, the same byte, spelled once, in the function of the
-        // same hash.
+        // In Argent, the same byte, spelled once, in the function of the same hash.
         let literal = format!("byte[1](0x{byte:02x})");
         let spelled: Vec<usize> = verifier_lines
             .iter()
@@ -231,11 +221,10 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
         assert_eq!(read(&file).matches(": u8 = ").count(), 0, "{file}");
     }
 
-    // The crate's own script writes the three hashes out instead of
-    // calling the functions. Each is the body of the function with the
-    // script's arguments in place of the parameters: the digest a key
-    // signs, the public key recovered from a proof, and a guard over the
-    // guard that follows and over zero.
+    // The crate's own script writes the three hashes out instead of calling the functions. Each is
+    // the body of the function with the script's arguments in place of the parameters: the digest a
+    // key signs, the public key recovered from a proof, and a guard over the guard that follows and
+    // over zero.
     let script = read("contracts/sigscheme.ag");
     let mut rest = script.clone();
     for written in [
@@ -256,10 +245,9 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
         assert_eq!(rest.matches(&written).count(), 1, "{written}");
         rest = rest.replacen(&written, "", 1);
     }
-    // Apart from them the code of the script calls no function of
-    // `ots.ag` that makes a tagged hash, hashes nothing and spells no tag.
-    // The one byte 0x01 left is the hash type the script appends to the
-    // helper signature.
+    // Apart from them the code of the script calls no function of `ots.ag` that makes a tagged
+    // hash, hashes nothing and spells no tag. The one byte 0x01 left is the hash type the script
+    // appends to the helper signature.
     let code: Vec<&str> =
         rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
     let code = code.join("\n");
@@ -279,8 +267,7 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
 // The fixtures
 // ---------------------------------------------------------------------------
 
-/// A fixture contract, compiled: its app, the actor by its qualified name
-/// and the contract.
+/// A fixture contract, compiled: its app, the actor by its qualified name and the contract.
 struct Fixture {
     artifact: Artifact,
     actor: &'static str,
@@ -308,9 +295,9 @@ fn line_with<'a>(source: &'a str, marker: &str) -> &'a str {
     found[0].trim_start()
 }
 
-/// The expressions of `contracts/sigscheme.ag`, copied out of it as they
-/// stand there, each in an entry of a fixture this function writes. Each
-/// entry passes only if the expression gives the bytes handed in.
+/// The expressions of `contracts/sigscheme.ag`, copied out of it as they stand there, each in an
+/// entry of a fixture this function writes. Each entry passes only if the expression gives the
+/// bytes handed in.
 fn script_expressions() -> &'static Fixture {
     static BUILT: OnceLock<Fixture> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -351,8 +338,7 @@ fn fixture_state() -> BTreeMap<String, ArtifactValue> {
     state! { unused: [0u8; 32] }
 }
 
-/// Open `fixture` and spend it through `entry` with `args`: whether its
-/// script passes.
+/// Open `fixture` and spend it through `entry` with `args`: whether its script passes.
 fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue]) -> bool {
     let tx = kit
         .launch(
@@ -407,9 +393,8 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
         };
         assert!(digest_is(digest), "{}", fixture.contract);
         assert!(!digest_is(flipped(digest)), "{}", fixture.contract);
-        // A guard, over the guard that follows and over zero, as the script
-        // takes each. The function takes both through one entry, and the
-        // script has one expression for each.
+        // A guard, over the guard that follows and over zero, as the script takes each. The
+        // function takes both through one entry, and the script has one expression for each.
         let over_zero = if std::ptr::eq(fixture, functions()) { "link_is" } else { "zero_link_is" };
         for (entry, previous) in [("link_is", chain.after(0)), (over_zero, [0; 32])] {
             let link_is = |expected: Word| {
@@ -418,8 +403,7 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
             assert!(link_is(link(previous, pk)), "{} {entry}", fixture.contract);
             assert!(!link_is(flipped(link(previous, pk))), "{} {entry}", fixture.contract);
         }
-        // The commitment to the chain ends, recovered from a signature: the
-        // public key.
+        // The commitment to the chain ends, recovered from a signature: the public key.
         let key_is = |expected: Word| {
             passes(
                 &kit,
@@ -429,8 +413,7 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
             )
         };
         assert!(key_is(pk), "{}", fixture.contract);
-        // Each entry refuses any other bytes, so a pass above is a
-        // comparison.
+        // Each entry refuses any other bytes, so a pass above is a comparison.
         assert!(!key_is(flipped(pk)), "{}", fixture.contract);
     }
 }

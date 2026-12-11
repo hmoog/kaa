@@ -23,22 +23,20 @@ pub struct Scripts {
 }
 
 impl Scripts {
-    /// Compile `contracts/`. The compiler writes the artifact and its
-    /// generated Silverscript under `out`.
+    /// Compile `contracts/`. The compiler writes the artifact and its generated Silverscript under
+    /// `out`.
     pub fn compile(out: &Path) -> Result<Self> {
         Self::compile_from(&root().join("contracts"), out)
     }
 
-    /// Compile the contracts in the directory `sources`, laid out as
-    /// `contracts/` is.
+    /// Compile the contracts in the directory `sources`, laid out as `contracts/` is.
     fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self { recoverable: argent::build_file(sources.join("policy.ag"), out.join("policy"))? })
     }
 
-    /// Copy the contract sources into `work` after passing each through
-    /// `edit`, and compile the copy. Tests use this to remove one rule and
-    /// show what it stops. A copy is another script: whatever is opened
-    /// with it is not a recovery policy.
+    /// Copy the contract sources into `work` after passing each through `edit`, and compile the
+    /// copy. Tests use this to remove one rule and show what it stops. A copy is another script:
+    /// whatever is opened with it is not a recovery policy.
     ///
     /// Only with the feature `test-hooks`, which only the tests turn on.
     #[cfg(feature = "test-hooks")]
@@ -60,15 +58,13 @@ impl Scripts {
         vec![&self.recoverable]
     }
 
-    /// A kit over this script and the given apps: the
-    /// controllers that stand in the two slots, and whatever else a
-    /// transaction may contain.
+    /// A kit over this script and the given apps: the controllers that stand in the two slots, and
+    /// whatever else a transaction may contain.
     pub fn kit<'a>(&'a self, others: &[&'a Artifact]) -> Result<Kit<'a>> {
         self.kit_holding(others, &[])
     }
 
-    /// As [`Scripts::kit`], for a wallet that also moves tokens of these
-    /// KCC-20 programs.
+    /// As [`Scripts::kit`], for a wallet that also moves tokens of these KCC-20 programs.
     pub fn kit_holding<'a>(
         &'a self,
         others: &[&'a Artifact],

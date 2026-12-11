@@ -1,44 +1,37 @@
-//! Each `require` of `contracts/sigscheme.ag` is there for a reason, and
-//! the tests can tell.
+//! Each `require` of `contracts/sigscheme.ag` is there for a reason, and the tests can tell.
 //!
-//! Every case compiles a copy of the contract with one `require` taken out
-//! and lays out one transaction twice: against the shipped script, which
-//! must refuse it at the controller's input and nowhere else, and against
-//! the copy, which must accept every input of it. The two scripts differ
-//! in that one line, so that line is what refuses. A copy is another
-//! script, so each case opens its own outputs.
+//! Every case compiles a copy of the contract with one `require` taken out and lays out one
+//! transaction twice: against the shipped script, which must refuse it at the controller's input
+//! and nowhere else, and against the copy, which must accept every input of it. The two scripts
+//! differ in that one line, so that line is what refuses. A copy is another script, so each case
+//! opens its own outputs.
 //!
 //! | Rule | Test | What gets through without it |
 //! | --- | --- | --- |
 //! | `require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));` | `without_the_signature_check_anybody_pays_themselves_and_takes_the_controller` | A stranger with no key pays the coin at the account's address to themselves and installs a key of their own. |
 //! | `require(next.value == self.value);` | `without_the_value_rule_the_key_can_take_the_controllers_value` | A transaction the key signs that pays part of the controller's own value out. Nobody without the key can build it. |
 //!
-//! `every_require_of_the_source_is_in_the_table` counts the `require`s of
-//! the source against this table.
+//! `every_require_of_the_source_is_in_the_table` counts the `require`s of the source against this
+//! table.
 //!
-//! Where the successor stands is no rule of the script: it is the one
-//! output bound to the controller's input, at any index, and the signature
-//! covers where it stands (`the_successor_stands_where_the_key_signed_it`).
+//! Where the successor stands is no rule of the script: it is the one output bound to the
+//! controller's input, at any index, and the signature covers where it stands
+//! (`the_successor_stands_where_the_key_signed_it`).
 //!
-//! The value rule cannot simply be cut. The compiler refuses an entry
-//! that says nothing about the value of its successor, so the copy says
-//! `unrestricted(next.value);` in its place.
+//! The value rule cannot simply be cut. The compiler refuses an entry that says nothing about the
+//! value of its successor, so the copy says `unrestricted(next.value);` in its place.
 //!
-//! One more case changes what the signature check is handed rather than
-//! cutting it:
+//! One more case changes what the signature check is handed rather than cutting it:
 //! `without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anybody_redirect_them`
-//! lets the witness carry the hash type byte, as an ordinary
-//! pay-to-public-key script does.
+//! lets the witness carry the hash type byte, as an ordinary pay-to-public-key script does.
 //!
-//! Rules that are no `require` and cannot be taken out here: the
-//! controller comes back as exactly one output, and that output holds the
-//! controller's script with the key the witness names. The compiler writes
-//! them for `emits next: SigScheme`. See
-//! `the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it` in
-//! `tests/successor.rs`.
+//! Rules that are no `require` and cannot be taken out here: the controller comes back as exactly
+//! one output, and that output holds the controller's script with the key the witness names. The
+//! compiler writes them for `emits next: SigScheme`. See
+//! `the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it` in `tests/successor.rs`.
 //!
-//! Every result is an execution in Rusty Kaspa's script engine with
-//! covenant rules on. That is not acceptance by a node.
+//! Every result is an execution in Rusty Kaspa's script engine with covenant rules on. That is not
+//! acceptance by a node.
 
 mod common;
 
@@ -69,8 +62,8 @@ struct Cut {
     text: &'static str,
     /// What the copy holds in its place.
     replacement: &'static str,
-    /// The line of generated Silverscript that the rule compiles to. The
-    /// copy's Silverscript is the shipped one without this line.
+    /// The line of generated Silverscript that the rule compiles to. The copy's Silverscript is
+    /// the shipped one without this line.
     compiled: &'static str,
 }
 
@@ -88,8 +81,8 @@ const VALUE: Cut = Cut {
 const CUTS: [&Cut; 2] = [&SIGNATURE, &VALUE];
 
 impl Cut {
-    /// Where in `source` the rule stands. It must stand there exactly
-    /// once, so that a stale cut cannot silently do nothing.
+    /// Where in `source` the rule stands. It must stand there exactly once, so that a stale cut
+    /// cannot silently do nothing.
     fn place(&self, source: &str) -> Result<usize> {
         let found: Vec<usize> = source.match_indices(self.text).map(|(at, _)| at).collect();
         match found[..] {
@@ -123,9 +116,8 @@ fn shipped_silverscript() -> &'static [String] {
     })
 }
 
-/// A copy of the scripts after `edit`, in a kit, leaked so that the kit
-/// can outlive this function. Tests only. Whatever is opened with it is
-/// not a controller of this crate.
+/// A copy of the scripts after `edit`, in a kit, leaked so that the kit can outlive this function.
+/// Tests only. Whatever is opened with it is not a controller of this crate.
 fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>) {
     assert_eq!(SOURCES, [SOURCE]);
     let work = tempfile::tempdir().unwrap();
@@ -141,9 +133,8 @@ fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>
     (scripts, silverscript(work.path()))
 }
 
-/// The scripts with one rule removed. The copy's Silverscript is the
-/// shipped one without the one line the rule compiles to, so that a cut
-/// cannot silently do more.
+/// The scripts with one rule removed. The copy's Silverscript is the shipped one without the one
+/// line the rule compiles to, so that a cut cannot silently do more.
 fn weakened(cut: &Cut) -> Kit<'static> {
     let (scripts, lines) = copy(|source| cut.apply(source));
     let mut expected = shipped_silverscript().to_vec();
@@ -158,9 +149,8 @@ fn weakened(cut: &Cut) -> Kit<'static> {
 
 #[test]
 fn every_require_of_the_source_is_in_the_table() {
-    // Shows: the cuts of this file are all the `require`s of the source,
-    // each at a place of its own. A rule added to the source fails here
-    // until it has a case.
+    // Shows: the cuts of this file are all the `require`s of the source, each at a place of its
+    // own. A rule added to the source fails here until it has a case.
     let source =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE))
             .unwrap();
@@ -182,9 +172,8 @@ fn every_require_of_the_source_is_in_the_table() {
 // The signature check
 // ---------------------------------------------------------------------------
 
-/// The account's whole coin to a stranger, with the controller coming back
-/// under the stranger's key and a witness that holds 64 zero bytes where
-/// the signature stands. Anybody can build it.
+/// The account's whole coin to a stranger, with the controller coming back under the stranger's key
+/// and a witness that holds 64 zero bytes where the signature stands. Anybody can build it.
 fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = Spend {
@@ -208,10 +197,9 @@ fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
 
 #[test]
 fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller() {
-    // Shows: the signature check is the only thing between anybody and
-    // the account. Without it a stranger, who holds no key, pays the
-    // account's coin to themselves and leaves the controller holding a key
-    // of their own.
+    // Shows: the signature check is the only thing between anybody and the account. Without it a
+    // stranger, who holds no key, pays the account's coin to themselves and leaves the controller
+    // holding a key of their own.
     let (tx, entries) = takeover(&scene(0x51));
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&SIGNATURE), 0x51);
@@ -227,8 +215,8 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
 // The value rule
 // ---------------------------------------------------------------------------
 
-/// The scene's payment with 1 KAS moved from the controller's successor to
-/// the payee, signed by the owner over exactly that transaction.
+/// The scene's payment with 1 KAS moved from the controller's successor to the payee, signed by the
+/// owner over exactly that transaction.
 fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -259,13 +247,12 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
 
 #[test]
 fn without_the_value_rule_the_key_can_take_the_controllers_value() {
-    // Shows: `require(next.value == self.value);` keeps the controller's
-    // value in the controller. Without it the owner's key signs a payment
-    // that takes 1 KAS of it, and every input passes. Nobody without the
-    // key gains: the signature covers the successor's value, so somebody
-    // who moves the same KAS in a payment the owner signed is refused by
-    // the copy as well. The rule fixes the controller's reserve against
-    // its own key, which can pay out everything the account holds anyway.
+    // Shows: `require(next.value == self.value);` keeps the controller's value in the controller.
+    // Without it the owner's key signs a payment that takes 1 KAS of it, and every input passes.
+    // Nobody without the key gains: the signature covers the successor's value, so somebody who
+    // moves the same KAS in a payment the owner signed is refused by the copy as well. The rule
+    // fixes the controller's reserve against its own key, which can pay out everything the account
+    // holds anyway.
     let (tx, entries) = taking(&scene(0x52));
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&VALUE), 0x52);
@@ -293,9 +280,9 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
 // Where the successor stands
 // ---------------------------------------------------------------------------
 
-/// The scene's payment with the controller's successor and the payee in
-/// each other's places, signed by the owner over exactly that transaction.
-/// The successor is still admitted by the controller's input.
+/// The scene's payment with the controller's successor and the payee in each other's places, signed
+/// by the owner over exactly that transaction. The successor is still admitted by the controller's
+/// input.
 fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -325,12 +312,11 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
 
 #[test]
 fn the_successor_stands_where_the_key_signed_it() {
-    // Shows: the script asks nothing about the index of its successor. The
-    // key signs a payment whose successor stands at output 2 and the payee
-    // at output 1, and every input passes. The library builds that order
-    // when the caller asks for it, and finds the successor there. The
-    // signature covers where every output stands, so somebody who swaps
-    // the two outputs of a payment the owner signed is refused.
+    // Shows: the script asks nothing about the index of its successor. The key signs a payment
+    // whose successor stands at output 2 and the payee at output 1, and every input passes. The
+    // library builds that order when the caller asks for it, and finds the successor there. The
+    // signature covers where every output stands, so somebody who swaps the two outputs of a
+    // payment the owner signed is refused.
     let scene = scene(0x53);
     let (tx, entries) = misplaced(&scene);
     assert_accepted(&tx, &entries);
@@ -352,12 +338,10 @@ fn the_successor_stands_where_the_key_signed_it() {
 // The hash type
 // ---------------------------------------------------------------------------
 
-/// The scene's payment with the payee and the change sent to a stranger,
-/// and in the controller's witness a signature by the owner over the
-/// signing hash under "none" of the payment as the owner built it, with
-/// the type byte appended when `typed`. The witness is written for the
-/// copy `copied` when there is one: its entry takes 65 bytes, which the
-/// library's witness does not.
+/// The scene's payment with the payee and the change sent to a stranger, and in the controller's
+/// witness a signature by the owner over the signing hash under "none" of the payment as the owner
+/// built it, with the type byte appended when `typed`. The witness is written for the copy `copied`
+/// when there is one: its entry takes 65 bytes, which the library's witness does not.
 fn redirected_under_none(
     scene: &Scene,
     typed: bool,
@@ -412,13 +396,12 @@ fn redirected_under_none(
 #[test]
 fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anybody_redirect_them()
 {
-    // Shows: the script appends the type byte for "all" to the signature
-    // itself. A copy that takes the signature with its type byte from the
-    // witness, as an ordinary pay-to-public-key script does, accepts a
-    // signature under "none", which covers no output. With one such
-    // signature by the owner, anybody sends the payee's and the change's
-    // KAS elsewhere. The shipped script refuses the same signature with
-    // and without its type byte. The library signs under "all" only.
+    // Shows: the script appends the type byte for "all" to the signature itself. A copy that takes
+    // the signature with its type byte from the witness, as an ordinary pay-to-public-key script
+    // does, accepts a signature under "none", which covers no output. With one such signature by
+    // the owner, anybody sends the payee's and the change's KAS elsewhere. The shipped script
+    // refuses the same signature with and without its type byte. The library signs under "all"
+    // only.
     let (tx, entries) = redirected_under_none(&scene(0x54), false, None);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = redirected_under_none(&scene(0x55), true, None);

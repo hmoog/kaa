@@ -1,10 +1,10 @@
-//! Measure payments of an account that names the one-time-signature
-//! sigscheme directly, and print the tables `docs/costs.md` reports.
+//! Measure payments of an account that names the one-time-signature sigscheme directly, and print
+//! the tables `docs/costs.md` reports.
 //!
-//! Every transaction is built from synthetic funding, run input by input in
-//! Rusty Kaspa's script engine under its committed budget, and measured with
-//! the pinned mainnet mass parameters. These are offline measurements. No
-//! transaction is submitted anywhere, and every key here is a public value.
+//! Every transaction is built from synthetic funding, run input by input in Rusty Kaspa's script
+//! engine under its committed budget, and measured with the pinned mainnet mass parameters. These
+//! are offline measurements. No transaction is submitted anywhere, and every key here is a public
+//! value.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -28,26 +28,25 @@ use kaspa_consensus_core::{
 };
 
 const KAS: u64 = 100_000_000;
-/// Where the sigscheme stands when the account names it directly, and
-/// the first input and output behind it. Every payment measured here has
-/// that layout.
+/// Where the sigscheme stands when the account names it directly, and the first input and output
+/// behind it. Every payment measured here has that layout.
 const OTS_INPUT: usize = CONTROLLER_INPUT;
 const FIRST_FREE: usize = CONTROLLER_INPUT + 1;
-/// What the account and the one-time-signature sigscheme each hold. Storage
-/// mass penalizes small outputs, and every spend recreates both, so the
-/// reserve is part of what a payment costs. The last table varies it.
+/// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
+/// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
+/// last table varies it.
 const RESERVE: u64 = 20 * KAS;
 const DEPOSIT: u64 = 100 * KAS;
 const FEE: u64 = 5_000_000;
-/// Sompi each token output carries. A token output is a UTXO like any
-/// other, and storage mass penalizes small ones, so the tables use the
-/// same amount as the reserves. The last token table varies it.
+/// Sompi each token output carries. A token output is a UTXO like any other, and storage mass
+/// penalizes small ones, so the tables use the same amount as the reserves. The last token table
+/// varies it.
 const TOKEN_SOMPI: u64 = 20 * KAS;
 /// The x-only public key of the secp256k1 generator.
 const GENERATOR_KEY: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
 
-/// kaspa-ots-chain at 1ceab42, docs/receive-vault.md, "What fits in a block".
-/// These are that project's published numbers. Nothing here measures them.
+/// kaspa-ots-chain at 1ceab42, docs/receive-vault.md, "What fits in a block". These are that
+/// project's published numbers. Nothing here measures them.
 const UPSTREAM_VAULT_SCRIPT: usize = 7_073;
 const UPSTREAM_SELF_PAID: Row =
     Row { bytes: 9_530, compute: 12_060, transient: 38_120, storage: 1_011, per_block: 26 };
@@ -76,8 +75,8 @@ fn generator_key() -> Word {
     hex::decode(GENERATOR_KEY).expect("a hex constant").try_into().expect("32 bytes")
 }
 
-/// The script of the secp256k1 generator key: version 0, a push of the
-/// 32-byte key, `OP_CHECKSIG`. Anyone can spend it.
+/// The script of the secp256k1 generator key: version 0, a push of the 32-byte key, `OP_CHECKSIG`.
+/// Anyone can spend it.
 fn ordinary_script() -> ScriptPublicKey {
     let mut script = vec![0x20];
     script.extend(generator_key());
@@ -115,13 +114,11 @@ struct Opened {
     signer: Ots,
     seeds: [Word; 2],
     guards: [Word; 2],
-    /// The two opening transactions in the order they are made, each with
-    /// what it spent.
+    /// The two opening transactions in the order they are made, each with what it spent.
     openings: [(&'static str, Transaction, UtxoEntry); 2],
 }
 
-/// Open a one-time-signature sigscheme and the account that names it. Each
-/// holds `reserve`.
+/// Open a one-time-signature sigscheme and the account that names it. Each holds `reserve`.
 fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let (seeds, guards) = chain(tag);
 
@@ -170,9 +167,8 @@ fn deposit(
     Ok((tx, coin.utxo))
 }
 
-/// A payment from `count` deposits to `payees` outputs of an ordinary
-/// script: 60 KAS of each deposit, in equal parts, with the rest back at
-/// the account's address.
+/// A payment from `count` deposits to `payees` outputs of an ordinary script: 60 KAS of each
+/// deposit, in equal parts, with the rest back at the account's address.
 fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize) -> Result<Spend> {
     let mut coins = Vec::with_capacity(count);
     for index in 0..count {
@@ -211,12 +207,12 @@ fn sign(kit: &Kit<'_>, opened: &Opened, plan: &Spend) -> Result<kaa_sigscheme_ot
 }
 
 // ---------------------------------------------------------------------------
-// KCC-20. The token is the reference implementation's public-mint program,
-// compiled from its checkout and taken only if it is the published program.
+// KCC-20. The token is the reference implementation's public-mint program, compiled from its
+// checkout and taken only if it is the published program.
 // ---------------------------------------------------------------------------
 
-/// `amount` tokens owned by the generator key, as an ordinary wallet holds
-/// them: KCC-2 scheme `p2pk-schnorr/v1`, closed to borrowed receive.
+/// `amount` tokens owned by the generator key, as an ordinary wallet holds them: KCC-2 scheme
+/// `p2pk-schnorr/v1`, closed to borrowed receive.
 fn key_held(amount: u64) -> TokenState {
     TokenState {
         amount,
@@ -285,8 +281,7 @@ impl<'a> Minter<'a> {
         })
     }
 
-    /// Mint `state.amount` tokens into a new output holding `state` and
-    /// carrying `sompi`.
+    /// Mint `state.amount` tokens into a new output holding `state` and carrying `sompi`.
     fn mint(
         &mut self,
         kit: &Kit<'_>,
@@ -318,8 +313,8 @@ impl<'a> Minter<'a> {
     }
 }
 
-/// An ordinary KCC-20 transfer by the generator key: `from` is spent with
-/// its signature and `to` is created. An ordinary coin pays the fee.
+/// An ordinary KCC-20 transfer by the generator key: `from` is spent with its signature and `to` is
+/// created. An ordinary coin pays the fee.
 fn key_transfer(
     kit: &Kit<'_>,
     token: &Token,
@@ -372,11 +367,10 @@ impl Held {
     }
 }
 
-/// A spend that moves the account's token outputs `held` to `paid` tokens
-/// for the generator key, keeping the rest in one output if any is left.
-/// Every token output carries `sompi`. One 100 KAS deposit pays the fee
-/// and takes the change, unless `with_coin` is false: then the fee comes
-/// out of the first token output's own sompi.
+/// A spend that moves the account's token outputs `held` to `paid` tokens for the generator key,
+/// keeping the rest in one output if any is left. Every token output carries `sompi`. One 100 KAS
+/// deposit pays the fee and takes the change, unless `with_coin` is false: then the fee comes out
+/// of the first token output's own sompi.
 #[allow(clippy::too_many_arguments)]
 fn token_spend(
     kit: &Kit<'_>,
@@ -407,8 +401,7 @@ fn token_spend(
     }
     let (coins, change) = if with_coin {
         let coin = Coin::from_output(&deposit(kit, account, tag + 2, 0, DEPOSIT)?.0, 0)?;
-        // The coin pays for a token output more than came in and takes back
-        // the sompi of one less.
+        // The coin pays for a token output more than came in and takes back the sompi of one less.
         let value = DEPOSIT + sompi * inputs.len() as u64 - sompi * outputs.len() as u64 - FEE;
         (vec![coin], vec![TransactionOutput::new(value, kit.address(account)?.script_public_key())])
     } else {
@@ -507,8 +500,8 @@ fn main() -> Result<()> {
     println!("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
     let mut one_coin = None;
     let mut sizes = Vec::new();
-    // The account and its sigscheme are inputs of every spend. The
-    // script has no bound on inputs or outputs.
+    // The account and its sigscheme are inputs of every spend. The script has no bound on inputs or
+    // outputs.
     for (index, count) in [1, 2, 4, 8, 14, 30].into_iter().enumerate() {
         let opened = open(&kit, 0x20 + 8 * index as u8, RESERVE)?;
         let plan = payment(&kit, &opened, 0x24 + 8 * index as u8, count, 1)?;
@@ -625,8 +618,8 @@ fn main() -> Result<()> {
         "| Token transfer in one signed spend | Inputs | Estimated tx bytes | One-time-signature sigscheme witness bytes | One-time-signature sigscheme script units | Compute mass | Transient mass | Storage mass | Relay fee floor (sompi) | Txs/block |"
     );
     println!("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
-    // Tokens that name the account ID first: the default. Then the same
-    // for tokens a sender paid to the address.
+    // Tokens that name the account ID first: the default. Then the same for tokens a sender paid to
+    // the address.
     let rows: [(&str, Held, &[u64], u64, bool); 7] = [
         ("By account ID: 1 token input, all to one payee", Held::Id, &[500], 500, true),
         ("By account ID: 1 token input, a payee and the rest kept", Held::Id, &[500], 300, true),
@@ -694,8 +687,7 @@ fn main() -> Result<()> {
             measured.script_units[first + 1..].to_vec(),
         ));
     }
-    // Rows 0 and 2: one token input, and the merge of three, both held by
-    // account ID.
+    // Rows 0 and 2: one token input, and the merge of three, both held by account ID.
     let (leader_bytes, leader_units, ..) = token_inputs[0];
     let (_, merge_units, follower_bytes, follower_units) = &token_inputs[2];
     println!(

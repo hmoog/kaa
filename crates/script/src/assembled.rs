@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-/// Code assembled from [`crate::Asm`] by [`crate::Asm::assemble`]: its `N`
-/// bytes, and where the block of each of its `L` labels stands in them.
+/// Code assembled from [`crate::Asm`] by [`crate::Asm::assemble`]: its `N` bytes, and where the
+/// block of each of its `L` labels stands in them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Assembled<const N: usize, const L: usize> {
     /// The bytes of the code.

@@ -2,9 +2,8 @@
 
 use crate::{Result, SigScheme};
 
-/// A sigscheme whose key the caller holds and signs with directly. The
-/// one-time-signature sigscheme is none: its keys sign through a journal
-/// that binds each key to one message.
+/// A sigscheme whose key the caller holds and signs with directly. The one-time-signature sigscheme
+/// is none: its keys sign through a journal that binds each key to one message.
 pub trait Signer: SigScheme {
     /// The key, as the caller holds it.
     type Key: ?Sized;

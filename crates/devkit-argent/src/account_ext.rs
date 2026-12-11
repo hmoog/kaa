@@ -1,5 +1,4 @@
-//! What the kit adds to an account: the transactions that open, enter
-//! and spend it.
+//! What the kit adds to an account: the transactions that open, enter and spend it.
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_account::Account;
@@ -9,24 +8,21 @@ use crate::{
     AccountCoin, Coin, Kit, Result, SigScheme, Spend, account_coin::check_names_a_controller,
 };
 
-/// Where [`AccountExt::begin`] puts the account, the controller it names and
-/// the account's successor. The account's script enforces less: the
-/// account stands at any input, its successor at any output, bound to the
-/// account's input, and the controller it names at the input right after
-/// it. These three are the library's layout for one account, with the
-/// account in front.
+/// Where [`AccountExt::begin`] puts the account, the controller it names and the account's
+/// successor. The account's script enforces less: the account stands at any input, its successor at
+/// any output, bound to the account's input, and the controller it names at the input right after
+/// it. These three are the library's layout for one account, with the account in front.
 pub const ACCOUNT_INPUT: usize = 0;
 pub const CONTROLLER_INPUT: usize = ACCOUNT_INPUT + 1;
 pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
 
-/// What the kit adds to an [`AccountCoin`]: its opening, its place in a
-/// transaction the Argent runtime builds, and the spend builder.
+/// What the kit adds to an [`AccountCoin`]: its opening, its place in a transaction the Argent
+/// runtime builds, and the spend builder.
 pub trait AccountExt {
-    /// Fund a new account holding `initial`, which names a controller
-    /// already open: `funding` is input 0 and authorizes it, and it is
-    /// output 0. `change` outputs follow it. Open and verify the controller
-    /// first: the account needs its covenant ID, and is exactly as sound as
-    /// the output behind it.
+    /// Fund a new account holding `initial`, which names a controller already open: `funding` is
+    /// input 0 and authorizes it, and it is output 0. `change` outputs follow it. Open and verify
+    /// the controller first: the account needs its covenant ID, and is exactly as sound as the
+    /// output behind it.
     fn genesis(
         kit: &Kit<'_>,
         funding: &Coin,
@@ -36,17 +32,15 @@ pub trait AccountExt {
         change: &[TransactionOutput],
     ) -> Result<Transaction>;
 
-    /// Start a transaction of this account: the account as input 0 and its
-    /// successor, holding `next`, as output 0. The caller appends the
-    /// controller the account names as input 1, and whatever else the
-    /// transaction holds.
+    /// Start a transaction of this account: the account as input 0 and its successor, holding
+    /// `next`, as output 0. The caller appends the controller the account names as input 1, and
+    /// whatever else the transaction holds.
     fn begin<'a>(&self, next: &Account) -> Result<TxContext<'a>>;
 
-    /// Append the account to `context` as input `index`, and its successor,
-    /// holding `next` and bound to that input, as the next output, wherever
-    /// that stands. Refused unless `context` holds `index` inputs already.
-    /// The caller appends the controller the account names right after it,
-    /// as input `index + 1`; [`AccountCoin::check_paired`] checks the finished
+    /// Append the account to `context` as input `index`, and its successor, holding `next` and
+    /// bound to that input, as the next output, wherever that stands. Refused unless `context`
+    /// holds `index` inputs already. The caller appends the controller the account names right
+    /// after it, as input `index + 1`; [`AccountCoin::check_paired`] checks the finished
     /// transaction.
     fn enter<'a>(
         &self,
@@ -55,20 +49,17 @@ pub trait AccountExt {
         index: usize,
     ) -> Result<TxContext<'a>>;
 
-    /// Append the account to `context` as input `index`, closing: it names
-    /// zero next and has no successor. Refused unless `context` holds
-    /// `index` inputs already. The caller appends the controller the account
-    /// names right after it, as input `index + 1`.
+    /// Append the account to `context` as input `index`, closing: it names zero next and has no
+    /// successor. Refused unless `context` holds `index` inputs already. The caller appends the
+    /// controller the account names right after it, as input `index + 1`.
     fn enter_closing<'a>(&self, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>>;
 
-    /// The account's successor for an account spent at input `index`, bound
-    /// to that input, as a controller that signs outputs commits to it. It
-    /// may stand at any output.
+    /// The account's successor for an account spent at input `index`, bound to that input, as a
+    /// controller that signs outputs commits to it. It may stand at any output.
     fn successor_output(&self, next: &Account, index: usize) -> TransactionOutput;
 
-    /// Start a spend of this account that `signer` signs and leaves
-    /// holding `next`: the builder [`Spend`]. With nothing more it pays
-    /// nothing and changes nothing but the signer.
+    /// Start a spend of this account that `signer` signs and leaves holding `next`: the builder
+    /// [`Spend`]. With nothing more it pays nothing and changes nothing but the signer.
     fn spend<S: SigScheme>(&self, signer: S, next: S::State) -> Spend<S>;
 }
 
@@ -129,8 +120,8 @@ fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
     Ok(())
 }
 
-/// The account as input `index` of `context`, and its successor holding
-/// `next`, bound to that input, as the next output.
+/// The account as input `index` of `context`, and its successor holding `next`, bound to that
+/// input, as the next output.
 fn append<'a>(
     account: &AccountCoin,
     context: TxContext<'a>,

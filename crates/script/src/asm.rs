@@ -7,11 +7,10 @@ use kaspa_txscript::opcodes::codes::{
 
 use crate::Assembled;
 
-/// Script code written as what it does: opcodes, pushes, numbers, labeled
-/// blocks and branches, and three Kaspa idioms built in. [`Asm::assemble`]
-/// writes it out into bytes at
-/// compile time, and notes where each labeled block stands, so that whoever
-/// writes the code can find each of its runs again.
+/// Script code written as what it does: opcodes, pushes, numbers, labeled blocks and branches, and
+/// three Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time, and
+/// notes where each labeled block stands, so that whoever writes the code can find each of its runs
+/// again.
 ///
 /// ```
 /// use kaa_script::{
@@ -37,34 +36,29 @@ use crate::Assembled;
 pub enum Asm {
     /// Opcodes, as they are.
     Ops(&'static [u8]),
-    /// A push of the bytes, in the shortest form, the one Kaspa's
-    /// `ScriptBuilder::add_data` writes. At most 75 bytes.
+    /// A push of the bytes, in the shortest form, the one Kaspa's `ScriptBuilder::add_data` writes.
+    /// At most 75 bytes.
     Push(&'static [u8]),
-    /// A push of a number, as the script engine reads numbers: the
-    /// magnitude little-endian in the fewest bytes, its sign in the top bit
-    /// of the last, as `ScriptBuilder::add_i64` writes it.
+    /// A push of a number, as the script engine reads numbers: the magnitude little-endian in the
+    /// fewest bytes, its sign in the top bit of the last, as `ScriptBuilder::add_i64` writes it.
     Num(i64),
-    /// The code of `body` under a label, whose place [`Asm::assemble`]
-    /// notes.
+    /// The code of `body` under a label, whose place [`Asm::assemble`] notes.
     Block { label: usize, body: &'static [Asm] },
-    /// The code of `condition`, `OpIf`, the code of `then`, `OpElse`, the
-    /// code of `otherwise`, and `OpEndIf`. `OpIf` takes `then` when the
-    /// item the condition leaves on top reads as true.
+    /// The code of `condition`, `OpIf`, the code of `then`, `OpElse`, the code of `otherwise`, and
+    /// `OpEndIf`. `OpIf` takes `then` when the item the condition leaves on top reads as true.
     If { condition: &'static [Asm], then: &'static [Asm], otherwise: &'static [Asm] },
-    /// `[data] -> [push]`: the push of the data, as script bytes: its
-    /// length, then the data. `OpSize` pushes the length as a number, whose
-    /// one byte, for 1 to 75 bytes, is the opcode that pushes that many.
-    /// Only for data of 1 to 75 bytes, which the script checks itself.
+    /// `[data] -> [push]`: the push of the data, as script bytes: its length, then the data.
+    /// `OpSize` pushes the length as a number, whose one byte, for 1 to 75 bytes, is the opcode
+    /// that pushes that many. Only for data of 1 to 75 bytes, which the script checks itself.
     AsPush,
-    /// `[script] -> [script public key]`: the script public key of an
-    /// output that pays to the script's hash, as `OpTxOutputSpk` pushes an
-    /// output's: the version, 0, in two bytes, then `OpBlake2b`, a 32-byte
-    /// push of the script's hash, and `OpEqual`. What Kaspa's
+    /// `[script] -> [script public key]`: the script public key of an output that pays to the
+    /// script's hash, as `OpTxOutputSpk` pushes an output's: the version, 0, in two bytes, then
+    /// `OpBlake2b`, a 32-byte push of the script's hash, and `OpEqual`. What Kaspa's
     /// `pay_to_script_hash_script` gives for the script.
     PayToScriptHash,
-    /// `[] -> [bytes]`: the last `len` bytes of this input's signature
-    /// script. In P2SH the last push of a signature script is the script it
-    /// runs, so these bytes end the running script itself.
+    /// `[] -> [bytes]`: the last `len` bytes of this input's signature script. In P2SH the last
+    /// push of a signature script is the script it runs, so these bytes end the running script
+    /// itself.
     SignatureScriptTail(usize),
 }
 
@@ -94,9 +88,8 @@ impl Asm {
         len
     }
 
-    /// `code` written out, exactly `N` bytes, and where the block of each
-    /// of the `L` labels stands in them. Every label below `L` stands
-    /// exactly once. In a `const`, a mistake stops the build.
+    /// `code` written out, exactly `N` bytes, and where the block of each of the `L` labels stands
+    /// in them. Every label below `L` stands exactly once. In a `const`, a mistake stops the build.
     pub const fn assemble<const N: usize, const L: usize>(code: &[Asm]) -> Assembled<N, L> {
         let mut bytes = [0; N];
         let mut placed = [None; L];
@@ -114,8 +107,8 @@ impl Asm {
         Assembled { bytes, blocks }
     }
 
-    /// Writes `code` into `bytes` from `end` on, notes in `placed` where
-    /// each labeled block stands, and gives where the code ends.
+    /// Writes `code` into `bytes` from `end` on, notes in `placed` where each labeled block stands,
+    /// and gives where the code ends.
     const fn write(
         code: &[Asm],
         bytes: &mut [u8],
@@ -154,13 +147,13 @@ impl Asm {
         end
     }
 
-    /// What [`Asm::AsPush`] writes. `[data] -> [data, length] -> [length,
-    /// data] -> [length || data]`.
+    /// What [`Asm::AsPush`] writes. `[data] -> [data, length] -> [length, data] -> [length ||
+    /// data]`.
     const AS_PUSH: &[Asm] = &[Asm::Ops(&[OpSize, OpSwap, OpCat])];
 
-    /// What [`Asm::PayToScriptHash`] writes. `[script] -> [hash] -> [hash,
-    /// head] -> [head || hash] -> [head || hash, OpEqual] -> [script public
-    /// key]`, where the head is the version and the first two opcodes.
+    /// What [`Asm::PayToScriptHash`] writes. `[script] -> [hash] -> [hash, head] -> [head || hash]
+    /// -> [head || hash, OpEqual] -> [script public key]`, where the head is the version and the
+    /// first two opcodes.
     const PAY_TO_SCRIPT_HASH: &[Asm] = &[
         Asm::Ops(&[OpBlake2b]),
         Asm::Push(&[0, 0, OpBlake2b, OpData32]),
@@ -169,10 +162,9 @@ impl Asm {
         Asm::Ops(&[OpCat]),
     ];
 
-    /// What [`Asm::SignatureScriptTail`] writes. `[] -> [i, i] -> [i, end,
-    /// end] -> [i, end, end - len] -> [i, end - len, end] -> [bytes]`, where
-    /// `i` is this input and `end` its signature script's length, and
-    /// `OpTxInputScriptSigSubstr` takes the bytes from `end - len` to `end`.
+    /// What [`Asm::SignatureScriptTail`] writes. `[] -> [i, i] -> [i, end, end] -> [i, end, end -
+    /// len] -> [i, end - len, end] -> [bytes]`, where `i` is this input and `end` its signature
+    /// script's length, and `OpTxInputScriptSigSubstr` takes the bytes from `end - len` to `end`.
     const fn signature_script_tail(len: usize) -> [Asm; 3] {
         [
             Asm::Ops(&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup]),
@@ -181,9 +173,8 @@ impl Asm {
         ]
     }
 
-    /// The length of the shortest push of `data`: one opcode for nothing
-    /// and for the single bytes an opcode pushes, otherwise the length as
-    /// the opcode, then the bytes.
+    /// The length of the shortest push of `data`: one opcode for nothing and for the single bytes
+    /// an opcode pushes, otherwise the length as the opcode, then the bytes.
     const fn push_len(data: &[u8]) -> usize {
         match data {
             [] | [1..=16] | [0x81] => 1,
@@ -191,9 +182,9 @@ impl Asm {
         }
     }
 
-    /// Writes the shortest push of `data` at `end`: `Op0` for nothing,
-    /// `Op1` to `Op16` and `Op1Negate` for the single bytes they push, and
-    /// otherwise the length as the opcode, then the bytes.
+    /// Writes the shortest push of `data` at `end`: `Op0` for nothing, `Op1` to `Op16` and
+    /// `Op1Negate` for the single bytes they push, and otherwise the length as the opcode, then the
+    /// bytes.
     const fn write_push(data: &[u8], bytes: &mut [u8], end: usize) -> usize {
         match data {
             [] => Asm::write_bytes(&[Op0], bytes, end),
@@ -216,8 +207,7 @@ impl Asm {
         Asm::write_push(digits.split_at(len).0, bytes, end)
     }
 
-    /// The bytes of `number` as the script engine reads numbers, and how
-    /// many there are.
+    /// The bytes of `number` as the script engine reads numbers, and how many there are.
     const fn digits(number: i64) -> ([u8; 9], usize) {
         let mut digits = [0; 9];
         let (mut len, mut magnitude) = (0, number.unsigned_abs());

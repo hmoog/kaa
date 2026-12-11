@@ -1,28 +1,23 @@
 //! A local signing journal for one chain of one-time keys.
 //!
-//! A covenant lets an output be spent once, but nothing on chain stops its
-//! key from signing two different transactions before either confirms. Two
-//! signatures under one key can expose enough chain values to forge a
-//! third. This file is the only thing that prevents it, so every rule here
+//! A covenant lets an output be spent once, but nothing on chain stops its key from signing two
+//! different transactions before either confirms. Two signatures under one key can expose enough
+//! chain values to forge a third. This file is the only thing that prevents it, so every rule here
 //! fails closed.
 //!
-//! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked
-//! file, a guard table and one preallocated record per key, a keyed tag
-//! over each, and a synced reservation before a signature leaves the
-//! process. Two things differ. The record holds the exact signed message
-//! and points at the stored spend, so an interrupted payment can be rebuilt.
-//! And [`Wallet::authorize`] runs the transaction in the script engine
-//! before it binds the key.
+//! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked file, a guard table and
+//! one preallocated record per key, a keyed tag over each, and a synced reservation before a
+//! signature leaves the process. Two things differ. The record holds the exact signed message and
+//! points at the stored spend, so an interrupted payment can be rebuilt. And [`Wallet::authorize`]
+//! runs the transaction in the script engine before it binds the key.
 //!
-//! One file is one chain, and a chain belongs to one sigscheme. The
-//! journal does not know which one that is. It signs for whichever spend
-//! presents its next guard, so give a chain's head to one sigscheme
-//! only.
+//! One file is one chain, and a chain belongs to one sigscheme. The journal does not know which one
+//! that is. It signs for whichever spend presents its next guard, so give a chain's head to one
+//! sigscheme only.
 //!
 //! # What is guaranteed
 //!
-//! On one local filesystem that honors file locks and durable writes, with
-//! one copy of the file:
+//! On one local filesystem that honors file locks and durable writes, with one copy of the file:
 //!
 //! * One message per key. A signature is returned only after a record that binds its key to the
 //!   exact message has been written and `sync_all` has returned. A bound key never signs another
@@ -41,11 +36,10 @@
 //!
 //! # What is not
 //!
-//! WARNING: never restore an older copy of this file, and never run a
-//! second writable copy of it. A copy taken before a signature has no
-//! memory of that signature and will sign another message with the same
-//! key. A local file cannot detect either, and it does not solve
-//! filesystem rollback or synchronization between devices.
+//! WARNING: never restore an older copy of this file, and never run a second writable copy of it. A
+//! copy taken before a signature has no memory of that signature and will sign another message with
+//! the same key. A local file cannot detect either, and it does not solve filesystem rollback or
+//! synchronization between devices.
 //!
 //! * The master secret is stored unencrypted, and is not wiped from memory. Anyone who can read the
 //!   file derives every key. On Unix the file is created with mode 0600. Encrypt and control access
@@ -88,27 +82,25 @@ pub use authorized::Authorized;
 use binding::Binding;
 pub use slot_status::SlotStatus;
 
-/// The file starts with the crate's name and the version of its format.
-/// A file of any other format is not read.
+/// The file starts with the crate's name and the version of its format. A file of any other format
+/// is not read.
 const MAGIC: &[u8] = b"kaa-sigscheme-ots/v1/wallet";
-// Every derivation is keyed BLAKE3 under the file's master, with a domain
-// that carries the crate's full name and the version of the format. The
-// slot domain also takes the slot number, so no two keys of a chain, no
-// two versions and no two crates share a seed.
+// Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the crate's
+// full name and the version of the format. The slot domain also takes the slot number, so no two
+// keys of a chain, no two versions and no two crates share a seed.
 const SLOT_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/slot";
 const TABLE_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/table";
 const RECORD_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/record";
 const PLAN_DOMAIN: &[u8] = b"kaa-sigscheme-ots/v1/wallet/plan";
 /// Magic, slot count, master, guard table tag.
 const HEADER_BYTES: u64 = MAGIC.len() as u64 + 4 + 32 + 32;
-/// Free or bound, the signed message, where its stored spend starts and how
-/// long it is.
+/// Free or bound, the signed message, where its stored spend starts and how long it is.
 const RECORD_BODY: usize = 1 + MESSAGE_BYTES + 8 + 4;
 const RECORD_BYTES: usize = RECORD_BODY + 32;
 const ZERO: Word = [0; 32];
 pub const MAX_SLOTS: u32 = 4096;
-/// Stored spends are public descriptions of spends. This bound only stops a
-/// damaged length field from causing a huge allocation.
+/// Stored spends are public descriptions of spends. This bound only stops a damaged length field
+/// from causing a huge allocation.
 const MAX_PLAN_BYTES: u32 = 1 << 20;
 
 const BOUND: &str = "slot already bound to a different message";
@@ -159,8 +151,8 @@ impl std::fmt::Debug for Wallet {
 }
 
 impl Wallet {
-    /// Create a wallet with a fresh random master and `slots` one-time keys.
-    /// Refuses to overwrite an existing file.
+    /// Create a wallet with a fresh random master and `slots` one-time keys. Refuses to overwrite
+    /// an existing file.
     pub fn create(path: &Path, slots: u32) -> Result<Self> {
         let mut master = ZERO;
         getrandom::getrandom(&mut master)
@@ -168,14 +160,14 @@ impl Wallet {
         Self::create_with_master(path, slots, master)
     }
 
-    /// Create a wallet from a caller-supplied master. For reproducible demos
-    /// and tests only: a master known to anyone else protects nothing.
+    /// Create a wallet from a caller-supplied master. For reproducible demos and tests only: a
+    /// master known to anyone else protects nothing.
     pub fn create_with_master(path: &Path, slots: u32, master: Word) -> Result<Self> {
         if !(1..=MAX_SLOTS).contains(&slots) {
             return Err(format!("slot count must be between 1 and {MAX_SLOTS}").into());
         }
-        // kaspa-ots-chain's chain: the last key commits to a zero
-        // predecessor, every other key to the guard that follows it.
+        // kaspa-ots-chain's chain: the last key commits to a zero predecessor, every other key to
+        // the guard that follows it.
         let mut table = Vec::with_capacity(slots as usize * 32);
         let mut guard = ZERO;
         for slot in 1..=slots {
@@ -212,17 +204,15 @@ impl Wallet {
         Ok(Self { file, master, guards })
     }
 
-    /// Open and exclusively lock a wallet, waiting for another signer to
-    /// finish. The lock is held until the value is dropped, across every
-    /// read, reservation and signature.
+    /// Open and exclusively lock a wallet, waiting for another signer to finish. The lock is held
+    /// until the value is dropped, across every read, reservation and signature.
     pub fn open(path: &Path) -> Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         file.lock()?;
         Self::read(file)
     }
 
-    /// As [`Wallet::open`], but refuse at once while another signer holds
-    /// the file.
+    /// As [`Wallet::open`], but refuse at once while another signer holds the file.
     pub fn try_open(path: &Path) -> Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         match file.try_lock() {
@@ -262,8 +252,7 @@ impl Wallet {
         Ok(Self { file, master, guards })
     }
 
-    /// The guard to open a sigscheme with, or to install at another
-    /// chain's last key.
+    /// The guard to open a sigscheme with, or to install at another chain's last key.
     pub fn head(&self) -> Word {
         *self.guards.last().expect("a wallet has at least one slot")
     }
@@ -318,8 +307,8 @@ impl Wallet {
         Ok(binding)
     }
 
-    /// Bind `slot` to `message` durably, or confirm it is already bound to
-    /// exactly that message. Returns only after the binding is synced.
+    /// Bind `slot` to `message` durably, or confirm it is already bound to exactly that message.
+    /// Returns only after the binding is synced.
     fn reserve(&mut self, slot: u32, message: &MessageBytes, plan: &[u8]) -> Result<()> {
         match self.binding(slot)? {
             Some(bound) if bound.message != *message => return Err(BOUND.into()),
@@ -329,8 +318,8 @@ impl Wallet {
                     .ok()
                     .filter(|len| *len <= MAX_PLAN_BYTES)
                     .ok_or("stored spend too large")?;
-                // The stored spend goes to the end of the file first. A crash here
-                // leaves unreferenced bytes and a free slot.
+                // The stored spend goes to the end of the file first. A crash here leaves
+                // unreferenced bytes and a free slot.
                 let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_bytes());
                 self.file.seek(SeekFrom::Start(plan_offset))?;
                 self.file.write_all(plan)?;
@@ -345,8 +334,8 @@ impl Wallet {
                 self.file.write_all(&record(&self.master, slot, Some(&binding)))?;
             }
         }
-        // An earlier process may have died after writing and before syncing.
-        // Make even a matching record durable before any secret is exposed.
+        // An earlier process may have died after writing and before syncing. Make even a matching
+        // record durable before any secret is exposed.
         self.file.sync_all()?;
         Ok(())
     }
@@ -357,14 +346,13 @@ impl Wallet {
         Ok(SlotStatus { slot, bound: self.binding(slot)?.is_some(), terminal: slot == 1 })
     }
 
-    /// The `previous` word of a spend by the key that opens `guard`: the
-    /// guard the sigscheme holds afterwards.
+    /// The `previous` word of a spend by the key that opens `guard`: the guard the sigscheme holds
+    /// afterwards.
     ///
-    /// With no `replacement` that is the commitment to the next key of this
-    /// chain. The last key has no next key and needs a replacement: the
-    /// head of a fresh wallet for another chain. No other key can install
-    /// one, because the sigscheme's script accepts a guard from
-    /// outside the chain from the last key only.
+    /// With no `replacement` that is the commitment to the next key of this chain. The last key has
+    /// no next key and needs a replacement: the head of a fresh wallet for another chain. No other
+    /// key can install one, because the sigscheme's script accepts a guard from outside the chain
+    /// from the last key only.
     pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
         match (self.slot(guard)?, replacement) {
             (1, None) => Err("the last key of a chain must install a replacement".into()),
@@ -375,9 +363,9 @@ impl Wallet {
         }
     }
 
-    /// The only successor a key may sign: the next guard of its own chain,
-    /// or for the last key a guard this wallet has never held. Reinstalling
-    /// one of this wallet's guards would ask a key to sign twice.
+    /// The only successor a key may sign: the next guard of its own chain, or for the last key a
+    /// guard this wallet has never held. Reinstalling one of this wallet's guards would ask a key
+    /// to sign twice.
     fn check_successor(&self, slot: u32, previous: Word) -> Result<()> {
         if slot == 1 {
             if previous == ZERO || self.guards.contains(&previous) {
@@ -392,8 +380,8 @@ impl Wallet {
         Ok(())
     }
 
-    /// Whether the key before `slot` has signed. Until it has, no
-    /// sigscheme can hold the guard that `slot` opens.
+    /// Whether the key before `slot` has signed. Until it has, no sigscheme can hold the guard that
+    /// `slot` opens.
     fn check_order(&mut self, slot: u32) -> Result<()> {
         if slot < self.slots() && self.binding(slot + 1)?.is_none() {
             return Err("an earlier key of this chain has not signed yet".into());
@@ -409,20 +397,18 @@ impl Wallet {
         Ok(key)
     }
 
-    /// Reserve the key for the message of `spend` and sign it, after every
-    /// check of the spend builder ([`Spend::message`]). The spend is stored
-    /// beside the reservation and returned by [`Wallet::pending`].
+    /// Reserve the key for the message of `spend` and sign it, after every check of the spend
+    /// builder ([`Spend::message`]). The spend is stored beside the reservation and returned by
+    /// [`Wallet::pending`].
     ///
-    /// Signing the same message again returns the same signature. Any other
-    /// message for a bound key is refused.
+    /// Signing the same message again returns the same signature. Any other message for a bound key
+    /// is refused.
     ///
-    /// This binds a key without running the transaction. A spend whose
-    /// transaction can never confirm uses the key up all the same. Prefer
-    /// [`Wallet::authorize`].
+    /// This binds a key without running the transaction. A spend whose transaction can never
+    /// confirm uses the key up all the same. Prefer [`Wallet::authorize`].
     ///
-    /// The journal signs a spend and no bare message: a message carries
-    /// the signing hash of a transaction the journal cannot see, and so
-    /// could cover an account the caller did not name.
+    /// The journal signs a spend and no bare message: a message carries the signing hash of a
+    /// transaction the journal cannot see, and so could cover an account the caller did not name.
     pub fn sign(&mut self, kit: &Kit<'_>, spend: &Spend) -> Result<Signature> {
         let message = spend.message(kit)?;
         let slot = self.slot(message.guard)?;
@@ -436,11 +422,10 @@ impl Wallet {
 
     /// Sign `spend` and return the executed transaction.
     ///
-    /// The signature is first produced in memory and the complete
-    /// transaction is run through the script engine, its mass limits and
-    /// the default relay fee floor. Only then is the key bound and the
-    /// signature returned. A spend that could never confirm for a reason
-    /// visible here leaves the key free.
+    /// The signature is first produced in memory and the complete transaction is run through the
+    /// script engine, its mass limits and the default relay fee floor. Only then is the key bound
+    /// and the signature returned. A spend that could never confirm for a reason visible here
+    /// leaves the key free.
     pub fn authorize(&mut self, kit: &Kit<'_>, spend: &Spend) -> Result<Authorized> {
         let message = spend.message(kit)?;
         let slot = self.slot(message.guard)?;
@@ -457,8 +442,8 @@ impl Wallet {
         Ok(Authorized { signature, transaction })
     }
 
-    /// The spend stored when the key for `guard` was bound, if it is bound.
-    /// Use it to rebuild and rebroadcast an interrupted payment.
+    /// The spend stored when the key for `guard` was bound, if it is bound. Use it to rebuild and
+    /// rebroadcast an interrupted payment.
     pub fn pending(&mut self, guard: Word) -> Result<Option<Vec<u8>>> {
         let slot = self.slot(guard)?;
         let Some(binding) = self.binding(slot)? else {

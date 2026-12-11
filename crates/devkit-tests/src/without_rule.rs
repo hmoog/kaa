@@ -1,22 +1,19 @@
-//! A script with other code in place of one of its rules, for a test that
-//! shows what the rule stops.
+//! A script with other code in place of one of its rules, for a test that shows what the rule
+//! stops.
 
 use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
 use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpNop};
 
-/// An account or an address, or a kit's, with other code in place of one
-/// rule. The code stands at the start of the rule's block in its code
-/// ([`AccountRule::block`], [`AddressRule::block`]), and `OpNop` fills the
-/// rest, so the script keeps its length, and an account's successors carry
-/// the same code.
+/// An account or an address, or a kit's, with other code in place of one rule. The code stands at
+/// the start of the rule's block in its code ([`AccountRule::block`], [`AddressRule::block`]), and
+/// `OpNop` fills the rest, so the script keeps its length, and an account's successors carry the
+/// same code.
 pub trait WithoutRule<Rule> {
-    /// `code` in place of `rule`. Panics for code longer than the rule's
-    /// block.
+    /// `code` in place of `rule`. Panics for code longer than the rule's block.
     fn replacing(self, rule: Rule, code: &[u8]) -> Self;
 
-    /// `rule` taken out: in its place stands the least code that keeps the
-    /// rest working.
+    /// `rule` taken out: in its place stands the least code that keeps the rest working.
     fn without_rule(self, rule: Rule) -> Self
     where
         Self: Sized;
@@ -97,8 +94,7 @@ fn account_stand_in(rule: AccountRule) -> &'static [u8] {
 /// What stands in place of `rule` in the address script.
 fn address_stand_in(rule: AddressRule) -> &'static [u8] {
     match rule {
-        // `[account ID]` is left: 32 bytes that are not zero, which read as
-        // true.
+        // `[account ID]` is left: 32 bytes that are not zero, which read as true.
         AddressRule::AccountIsSpent => &[],
     }
 }

@@ -1,11 +1,10 @@
 //! Verify that a funding transaction created exactly one output of a lineage.
 //!
-//! The account's safety argument starts here. Coins at the account's
-//! address trust any input that carries the account's covenant ID, and the
-//! account trusts any input that carries the covenant ID of the controller
-//! it names. Each of those lineages must therefore begin with one output
-//! running the expected script and nothing else. This follows the bootstrap
-//! check in kaspa-ots-chain's `advanced_genesis`.
+//! The account's safety argument starts here. Coins at the account's address trust any input that
+//! carries the account's covenant ID, and the account trusts any input that carries the covenant ID
+//! of the controller it names. Each of those lineages must therefore begin with one output running
+//! the expected script and nothing else. This follows the bootstrap check in kaspa-ots-chain's
+//! `advanced_genesis`.
 
 use kaspa_consensus_core::{
     Hash,
@@ -16,16 +15,13 @@ use kaspa_consensus_core::{
 
 use crate::{Coin, Result};
 
-/// Verify that `tx` binds exactly one output, that it holds `script`, and
-/// that it carries the covenant ID consensus derives for a lineage that
-/// starts with it alone. Returns that ID and the output. `what` names the
-/// lineage in errors.
+/// Verify that `tx` binds exactly one output, that it holds `script`, and that it carries the
+/// covenant ID consensus derives for a lineage that starts with it alone. Returns that ID and the
+/// output. `what` names the lineage in errors.
 ///
-/// [`crate::AccountCoin::verify_genesis`] and
-/// [`crate::Controller::verify_genesis`] rest on it: "this controller runs
-/// script T" means exactly that its opening passed here with T. It stays a
-/// function: it asks a transaction a question, and a transaction is not
-/// defined in this crate.
+/// [`crate::AccountCoin::verify_genesis`] and [`crate::Controller::verify_genesis`] rest on it:
+/// "this controller runs script T" means exactly that its opening passed here with T. It stays a
+/// function: it asks a transaction a question, and a transaction is not defined in this crate.
 ///
 /// The transaction may carry ordinary change at any index.
 pub fn verify_singleton_genesis(

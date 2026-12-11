@@ -1,8 +1,8 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and
-//! the script is built from the parts its documents say it is.
+//! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
+//! the parts its documents say it is.
 //!
-//! No transaction runs in this file. It compares files, sizes, sources and
-//! the opcodes of the compiled script.
+//! No transaction runs in this file. It compares files, sizes, sources and the opcodes of the
+//! compiled script.
 
 use std::{fs, path::Path, sync::OnceLock};
 
@@ -69,13 +69,11 @@ fn built() -> &'static Built {
     })
 }
 
-/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead
-/// of comparing against it.
+/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the
-    // compiler writes for the contract as it is, and nothing else lives
-    // beside it.
+    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
+    // contract as it is, and nothing else lives beside it.
     let generated = root().join("contracts/generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let fresh = &built().silverscript;
@@ -101,10 +99,9 @@ fn checked_in_silverscript_is_current() {
 
 #[test]
 fn the_script_size_is_the_recorded_one() {
-    // Shows: the compiled script has the size the documents quote.
-    // Printed with `--nocapture`. If this fails, the contract or the
-    // compiler changed: read the change, then record the new size here
-    // and wherever a document quotes it.
+    // Shows: the compiled script has the size the documents quote. Printed with `--nocapture`. If
+    // this fails, the contract or the compiler changed: read the change, then record the new size
+    // here and wherever a document quotes it.
     let bytes = built().scripts.script_bytes().unwrap();
     println!("masked Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
@@ -116,9 +113,8 @@ fn the_script_size_is_the_recorded_one() {
 
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
-    // Shows: one actor, so nothing else can ever sit in the lineage of a
-    // masked Schnorr sigscheme. One entry, which takes the key, the
-    // signature and the next commitment, in that order.
+    // Shows: one actor, so nothing else can ever sit in the lineage of a masked Schnorr sigscheme.
+    // One entry, which takes the key, the signature and the next commitment, in that order.
     let contracts = &built().scripts.masked.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
@@ -148,8 +144,7 @@ fn the_app_holds_one_actor_with_one_entry() {
         1
     );
 
-    // Every source the library compiles exists, and every source is
-    // compiled.
+    // Every source the library compiles exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -159,8 +154,8 @@ fn the_app_holds_one_actor_with_one_entry() {
     let mut sources = SOURCES.to_vec();
     sources.sort();
     assert_eq!(on_disk, sources);
-    // `sigscheme.ag` imports nothing. `commitment.ag` holds one function,
-    // for other crates to import, and nothing an app holds.
+    // `sigscheme.ag` imports nothing. `commitment.ag` holds one function, for other crates to
+    // import, and nothing an app holds.
     assert_eq!(source.matches("import ").count(), 0);
     let commitment = read("commitment.ag");
     assert_eq!(commitment.matches("\nfn ").count(), 1);
@@ -171,11 +166,10 @@ fn the_app_holds_one_actor_with_one_entry() {
 
 #[test]
 fn the_script_reads_no_account_and_no_other_input() {
-    // Shows: the script names no other input and no output but its own
-    // successor. It reads no covenant ID, has no loop and asks for no
-    // other output among the inputs. What binds the account, the coins and
-    // every other output is the signature check against the engine's
-    // signing hash.
+    // Shows: the script names no other input and no output but its own successor. It reads no
+    // covenant ID, has no loop and asks for no other output among the inputs. What binds the
+    // account, the coins and every other output is the signature check against the engine's signing
+    // hash.
     for absent in
         ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "for (", "checkMsgSig"]
     {
@@ -192,8 +186,8 @@ fn the_script_reads_no_account_and_no_other_input() {
     ] {
         assert!(ops.iter().all(|(value, _)| *value != code), "opcode {code:#04x}");
     }
-    // Every opcode that reads an input is handed this input's index, which
-    // `OpTxInputIndex` pushes, directly or through `OpDup`.
+    // Every opcode that reads an input is handed this input's index, which `OpTxInputIndex` pushes,
+    // directly or through `OpDup`.
     let reads = [codes::OpTxInputAmount, codes::OpTxInputScriptSigLen];
     for (at, (value, text)) in ops.iter().enumerate() {
         if reads.contains(value) {
@@ -210,12 +204,10 @@ fn the_script_reads_no_account_and_no_other_input() {
 
 #[test]
 fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all() {
-    // Shows: the compiled script holds one signature check, `OpCheckSig`,
-    // handed the 64 bytes of the witness with the byte 0x01 appended and
-    // followed by `OpVerify`. No other signature opcode is in it. The
-    // length of each argument, 32, 64 and 32 bytes, is checked on entry,
-    // before the check. The commitment is one BLAKE3 over the one-byte
-    // tag and the key.
+    // Shows: the compiled script holds one signature check, `OpCheckSig`, handed the 64 bytes of
+    // the witness with the byte 0x01 appended and followed by `OpVerify`. No other signature opcode
+    // is in it. The length of each argument, 32, 64 and 32 bytes, is checked on entry, before the
+    // check. The commitment is one BLAKE3 over the one-byte tag and the key.
     let ops = opcodes();
     let found: Vec<usize> = ops
         .iter()
@@ -225,8 +217,8 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
         .collect();
     assert_eq!(found.len(), 1);
     let at = found[0];
-    // What the check is handed: the signature with 0x01 appended, then
-    // the key, picked from the stack.
+    // What the check is handed: the signature with 0x01 appended, then the key, picked from the
+    // stack.
     let before: Vec<&str> = ops[at - 4..at].iter().map(|(_, text)| text.as_str()).collect();
     assert_eq!(before.join(" "), "OpData1 0x01 OpCat Op5 OpPick");
     assert_eq!(ops[at + 1].0, codes::OpVerify);
@@ -260,8 +252,8 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
         .map(|(at, _)| at)
         .collect();
     assert_eq!(hashed.len(), 1);
-    // What it hashes: the tag, pushed as one byte, and the key, picked
-    // from the witness's arguments on the stack.
+    // What it hashes: the tag, pushed as one byte, and the key, picked from the witness's arguments
+    // on the stack.
     let before: Vec<&str> =
         ops[hashed[0] - 4..hashed[0]].iter().map(|(_, text)| text.as_str()).collect();
     assert_eq!(before.join(" "), "OpData1 0x01 Op5 OpPick OpCat");
@@ -269,20 +261,16 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
 
 #[test]
 fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script() {
-    // Shows: the crate's one tag, the key tag of the commitment, is a
-    // private one-byte constant of `src/signing.rs`, spelled once, in
-    // `commitment`. In Argent the same byte is spelled once, in
-    // `key_commitment` of `contracts/commitment.ag`, for other crates to
-    // import. The crate's own script, `sigscheme.ag`, writes the
-    // commitment out: its expression is the body of `key_commitment` with
-    // the witness's key as the argument, and apart from it the script
-    // hashes nothing and spells the byte once more, as the hash type it
-    // appends to the signature. Crates number their tags each for
-    // themselves, so the byte says nothing about the tags of another
-    // crate.
-    // `the_script_and_key_commitment_make_the_commitment_the_library_makes`
-    // in tests/spend.rs runs the script's expression and the Argent
-    // function against the bytes of the Rust function.
+    // Shows: the crate's one tag, the key tag of the commitment, is a private one-byte constant of
+    // `src/signing.rs`, spelled once, in `commitment`. In Argent the same byte is spelled once, in
+    // `key_commitment` of `contracts/commitment.ag`, for other crates to import. The crate's own
+    // script, `sigscheme.ag`, writes the commitment out: its expression is the body of
+    // `key_commitment` with the witness's key as the argument, and apart from it the script hashes
+    // nothing and spells the byte once more, as the hash type it appends to the signature. Crates
+    // number their tags each for themselves, so the byte says nothing about the tags of another
+    // crate. `the_script_and_key_commitment_make_the_commitment_the_library_makes` in
+    // tests/spend.rs runs the script's expression and the Argent function against the bytes of the
+    // Rust function.
     let signing = fs::read_to_string(root().join("src/signing.rs")).unwrap();
     let declared: Vec<&str> = signing.lines().filter(|line| line.contains("const KEY: ")).collect();
     assert_eq!(declared, ["const KEY: u8 = 0x01;"]);
@@ -318,8 +306,8 @@ fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_sc
         1
     );
 
-    // The script's expression is that body, with the witness's argument,
-    // also named `key`, in place of the parameter.
+    // The script's expression is that body, with the witness's argument, also named `key`, in place
+    // of the parameter.
     let expression =
         body.trim().strip_prefix("return ").and_then(|rest| rest.strip_suffix(';')).unwrap();
     let source = read("sigscheme.ag");

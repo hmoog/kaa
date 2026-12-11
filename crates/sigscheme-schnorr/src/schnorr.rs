@@ -1,5 +1,4 @@
-//! The Schnorr sigscheme as a controller, and what it adds to the spend
-//! builder.
+//! The Schnorr sigscheme as a controller, and what it adds to the spend builder.
 
 use std::collections::BTreeMap;
 
@@ -52,9 +51,9 @@ impl Controller for Schnorr {
 }
 
 impl Schnorr {
-    /// The signature script that spends a controller holding `state` with
-    /// `signature` and leaves it holding `next_key`. This is the direct
-    /// form of what [`Spend`] builds through the Argent runtime.
+    /// The signature script that spends a controller holding `state` with `signature` and leaves it
+    /// holding `next_key`. This is the direct form of what [`Spend`] builds through the Argent
+    /// runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &SchnorrState,
@@ -68,8 +67,8 @@ impl Schnorr {
 }
 
 impl SigScheme for Schnorr {
-    /// The engine's signing hash of the controller's input, hash type
-    /// "all", which the script fixes.
+    /// The engine's signing hash of the controller's input, hash type "all", which the script
+    /// fixes.
     type Message = SigningHash;
     type Signature = [u8; SIGNATURE_BYTES];
     const ENTRY: &'static str = "authorize";
@@ -99,9 +98,8 @@ impl SigScheme for Schnorr {
 impl Signer for Schnorr {
     type Key = Keypair;
 
-    /// A BIP-340 signature by `keypair` without auxiliary randomness: the
-    /// same key and the same signing hash always give the same 64 bytes.
-    /// The script appends the hash type byte itself.
+    /// A BIP-340 signature by `keypair` without auxiliary randomness: the same key and the same
+    /// signing hash always give the same 64 bytes. The script appends the hash type byte itself.
     fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; SIGNATURE_BYTES]> {
         Ok(secp256k1::SECP256K1
             .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair)

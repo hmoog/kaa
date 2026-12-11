@@ -1,19 +1,14 @@
-//! KCC-20 tokens held by an account that names a Schnorr sigscheme
-//! directly.
+//! KCC-20 tokens held by an account that names a Schnorr sigscheme directly.
 //!
-//! The token is the KCC-20 reference implementation's program, compiled
-//! here and taken only because the result is the published program byte
-//! for byte. The spend builder this library shares with the
-//! one-time-signature library lays the token inputs after the coins and the
-//! token outputs after the other outputs, and the controller's one
-//! signature covers them like every other input and output.
-//! `crates/sigscheme-ots/tests/tokens.rs` tries the ways around that
-//! signature. This file shows that the Schnorr library builds the same
-//! spends.
+//! The token is the KCC-20 reference implementation's program, compiled here and taken only because
+//! the result is the published program byte for byte. The spend builder this library shares with
+//! the one-time-signature library lays the token inputs after the coins and the token outputs after
+//! the other outputs, and the controller's one signature covers them like every other input and
+//! output. `crates/sigscheme-ots/tests/tokens.rs` tries the ways around that signature. This file
+//! shows that the Schnorr library builds the same spends.
 //!
-//! Every transaction runs in Rusty Kaspa's script engine, the token's own
-//! script included. Nothing is submitted anywhere. Every key is a public
-//! test value.
+//! Every transaction runs in Rusty Kaspa's script engine, the token's own script included. Nothing
+//! is submitted anywhere. Every key is a public test value.
 
 mod common;
 
@@ -37,12 +32,11 @@ const TOKEN_SOMPI: u64 = KAS;
 const EXTENSION: Word = [0; 32];
 /// The most tokens the fixture minter issues at once.
 const MINT_LIMIT: u64 = 1_000_000;
-/// A token input carries the token program in its witness, about 4 KB, so
-/// a spend that moves tokens pays more than the plain fixtures do.
+/// A token input carries the token program in its witness, about 4 KB, so a spend that moves tokens
+/// pays more than the plain fixtures do.
 const TOKEN_FEE: u64 = 3 * FEE;
 
-/// The reference token, recompiled from its source and checked against
-/// the program it publishes.
+/// The reference token, recompiled from its source and checked against the program it publishes.
 fn token() -> &'static Token {
     static BUILT: OnceLock<Token> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -80,8 +74,7 @@ fn to(state: TokenState) -> TokenOutput {
     TokenOutput { state, value: TOKEN_SOMPI }
 }
 
-/// A token of the reference program: its public minter and what is left
-/// of the supply.
+/// A token of the reference program: its public minter and what is left of the supply.
 struct Minter {
     token_id: Hash,
     coin: Coin,
@@ -101,8 +94,8 @@ impl Minter {
         state! { remaining: remaining as i64, mint_amount: MINT_LIMIT as i64, owner: public(0x4d), extension_commitment: EXTENSION }
     }
 
-    /// Launch a token as the reference describes: a minter holding the
-    /// whole supply as its allowance and a seed, in one genesis group.
+    /// Launch a token as the reference describes: a minter holding the whole supply as its
+    /// allowance and a seed, in one genesis group.
     fn launch(kit: &Kit<'_>, tag: u8) -> Self {
         let supply = 21 * MINT_LIMIT;
         let funding = funding(tag, 0, 2 * KAS + FEE);
@@ -129,8 +122,8 @@ impl Minter {
         Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
     }
 
-    /// Mint `state.amount` tokens into a new output holding `state`. Anyone
-    /// can: the minter is public and asks nobody.
+    /// Mint `state.amount` tokens into a new output holding `state`. Anyone can: the minter is
+    /// public and asks nobody.
     fn mint(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> TokenCoin {
         let funding = funding(tag, 0, TOKEN_SOMPI + FEE);
         let left = self.remaining - state.amount;
@@ -159,13 +152,12 @@ impl Minter {
 
 #[test]
 fn one_signature_moves_kas_and_tokens() {
-    // Shows: tokens minted to the account, one lot at its address and one
-    // by its covenant ID, move in one spend the Schnorr sigscheme signs,
-    // beside a payment in KAS. The account, the controller, the coin and
-    // the two token inputs; the two successors, the payee, the change and
-    // two token outputs, which the first token input admits to the token's
-    // lineage. Every input passes, the token's own included. What the
-    // account kept moves again in the next spend under the same key.
+    // Shows: tokens minted to the account, one lot at its address and one by its covenant ID, move
+    // in one spend the Schnorr sigscheme signs, beside a payment in KAS. The account, the
+    // controller, the coin and the two token inputs; the two successors, the payee, the change and
+    // two token outputs, which the first token input admits to the token's lineage. Every input
+    // passes, the token's own included. What the account kept moves again in the next spend under
+    // the same key.
     let kit = token_kit();
     let owner = key(0x81);
     let controller = open_controller(&kit, 0x81, public(0x81));
