@@ -28,8 +28,16 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let next = plan.next_account().unwrap();
-    let coins: Vec<(usize, _)> = (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
-    put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller)), &coins, &[]);
+    let coins: Vec<(usize, _)> =
+        (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((&plan.account, next.controller)),
+        &coins,
+        &[],
+    );
     put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next.key);
     (tx, entries)
 }
@@ -128,7 +136,14 @@ fn only_the_key_changes_the_accounts_successor() {
     renamed.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     renamed.finalize();
     assert_refused_by(&renamed, &entries, &[AT_ACCOUNT, AT_CONTROLLER]);
-    put_framework_witnesses(kit, &mut renamed, &entries, Some((&scene.account, moved.controller)), &[], &[]);
+    put_framework_witnesses(
+        kit,
+        &mut renamed,
+        &entries,
+        Some((&scene.account, moved.controller)),
+        &[],
+        &[],
+    );
     assert_refused_by(&renamed, &entries, &[AT_CONTROLLER]);
 
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
@@ -151,14 +166,34 @@ fn only_the_key_changes_the_accounts_successor() {
         outputs: vec![paid_out(change.utxo.amount - FEE)],
         ..plan.clone()
     };
-    let (paid, entries) = (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
+    let (paid, entries) =
+        (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
     assert_accepted(&paid, &entries);
-    let stale = Spend { signer: controller.clone(), next: SchnorrState { key: controller.state.key }, ..next };
+    let stale = Spend {
+        signer: controller.clone(),
+        next: SchnorrState { key: controller.state.key },
+        ..next
+    };
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
-    put_framework_witnesses(kit, &mut tx, &entries, Some((&account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
-    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &controller, &scene.owner, controller.state.key);
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((&account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
+    sign_exactly(
+        kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &controller,
+        &scene.owner,
+        controller.state.key,
+    );
     assert_refused_by(&tx, &entries, &[AT_ACCOUNT]);
 }
 
@@ -176,14 +211,18 @@ fn the_script_reads_no_account() {
     let coin = funding(0x38, 0, KAS);
     let change = || TransactionOutput::new(KAS - FEE, ordinary_script());
 
-    let (mut first, entries) =
-        unsigned(&[&controller.coin, &coin], vec![controller_output(kit, controller, controller.state.key, 0), change()]);
+    let (mut first, entries) = unsigned(
+        &[&controller.coin, &coin],
+        vec![controller_output(kit, controller, controller.state.key, 0), change()],
+    );
     sign_exactly(kit, &mut first, &entries, 0, controller, &scene.owner, controller.state.key);
     sign_ordinary(&mut first, &entries, 1);
     assert_accepted(&first, &entries);
 
-    let (mut second, entries) =
-        unsigned(&[&coin, &controller.coin], vec![change(), controller_output(kit, controller, controller.state.key, 1)]);
+    let (mut second, entries) = unsigned(
+        &[&coin, &controller.coin],
+        vec![change(), controller_output(kit, controller, controller.state.key, 1)],
+    );
     sign_exactly(kit, &mut second, &entries, 1, controller, &scene.owner, controller.state.key);
     sign_ordinary(&mut second, &entries, 0);
     assert_accepted(&second, &entries);

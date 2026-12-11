@@ -24,10 +24,9 @@
 mod common;
 
 use common::*;
-use kaspa_consensus_core::tx::TransactionOutput;
-
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{AccountCoin, Coin, Kit, Ots, Spend};
+use kaspa_consensus_core::tx::TransactionOutput;
 
 /// `count` deposits that together hold `total`.
 fn deposits(kit: &Kit<'_>, account: &AccountCoin, count: usize, total: u64) -> Vec<Coin> {

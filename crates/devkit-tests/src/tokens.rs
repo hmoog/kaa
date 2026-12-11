@@ -7,15 +7,14 @@ use std::{
     sync::OnceLock,
 };
 
+use kaa_devkit_argent::{
+    Coin, Result, Word,
+    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState},
+};
 use kaspa_consensus_core::{
     hashing::sighash_type::SIG_HASH_ALL,
     sign::sign_input,
     tx::{MutableTransaction, Transaction},
-};
-
-use kaa_devkit_argent::{
-    Coin, Result, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState},
 };
 
 use crate::KAS;
@@ -41,7 +40,8 @@ pub fn compile_token(configuration: &Path, source: &Path, out: &Path) -> Result<
 /// The reference token, recompiled from its source into `out` and accepted
 /// only if the result is the program it publishes.
 pub fn rebuild_token(out: &Path) -> Token {
-    compile_token(&token_configuration(), &reference().join("contracts/public_mint.ag"), out).unwrap()
+    compile_token(&token_configuration(), &reference().join("contracts/public_mint.ag"), out)
+        .unwrap()
 }
 
 /// The reference token, compiled once. The artifact is held in memory.
@@ -59,7 +59,11 @@ pub const MINT_LIMIT: u64 = 1_000_000;
 
 /// The x-only public key of a test secret.
 pub fn x_only(secret: &[u8; 32]) -> Word {
-    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret).unwrap().x_only_public_key().0.serialize()
+    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret)
+        .unwrap()
+        .x_only_public_key()
+        .0
+        .serialize()
 }
 
 /// `amount` tokens owned by the key of `secret`, closed to borrowed receive.
@@ -81,9 +85,17 @@ pub fn to(state: TokenState) -> TokenOutput {
 
 /// What a KCC-20 key owner's witness carries: a signature by `secret` over
 /// the whole transaction, then the signature-hash type.
-pub fn transaction_signature(tx: &MutableTransaction<Transaction>, index: usize, secret: &[u8; 32]) -> Vec<u8> {
+pub fn transaction_signature(
+    tx: &MutableTransaction<Transaction>,
+    index: usize,
+    secret: &[u8; 32],
+) -> Vec<u8> {
     let script = sign_input(&tx.as_verifiable(), index, secret, SIG_HASH_ALL);
-    assert_eq!((script.len(), script[0]), (66, 65), "expected one push of a signature and its type");
+    assert_eq!(
+        (script.len(), script[0]),
+        (66, 65),
+        "expected one push of a signature and its type"
+    );
     script[1..].to_vec()
 }
 

@@ -9,19 +9,22 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
+use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT, engine::commit_storage_mass};
+use kaa_devkit_tests::{Measurement, compile_token};
+use kaa_sigscheme_ots::{
+    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
+    SigningKey, Spend, Word,
+    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    link,
+};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,
     sign::sign_input,
-    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
-};
-
-use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT, engine::commit_storage_mass};
-use kaa_devkit_tests::{Measurement, compile_token};
-use kaa_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, SigningKey, Spend, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    link,
+    tx::{
+        CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint,
+        TransactionOutput, UtxoEntry,
+    },
 };
 
 const KAS: u64 = 100_000_000;
@@ -46,7 +49,8 @@ const GENERATOR_KEY: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f
 /// kaspa-ots-chain at 1ceab42, docs/receive-vault.md, "What fits in a block".
 /// These are that project's published numbers. Nothing here measures them.
 const UPSTREAM_VAULT_SCRIPT: usize = 7_073;
-const UPSTREAM_SELF_PAID: Row = Row { bytes: 9_530, compute: 12_060, transient: 38_120, storage: 1_011, per_block: 26 };
+const UPSTREAM_SELF_PAID: Row =
+    Row { bytes: 9_530, compute: 12_060, transient: 38_120, storage: 1_011, per_block: 26 };
 
 struct Row {
     bytes: u64,
@@ -127,7 +131,14 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let signer = Ots::verify_genesis(&signer_tx, kit, &state)?;
 
     let account_coin = funding(tag, 3, reserve + FEE);
-    let account_tx = AccountCoin::genesis(kit, &account_coin, ordinary_unlock(), &kit.account(signer.id).unwrap(), reserve, &[])?;
+    let account_tx = AccountCoin::genesis(
+        kit,
+        &account_coin,
+        ordinary_unlock(),
+        &kit.account(signer.id).unwrap(),
+        reserve,
+        &[],
+    )?;
     let account = AccountCoin::verify_genesis(&account_tx, &kit.account(signer.id)?)?;
 
     Ok(Opened {
@@ -143,13 +154,17 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
 }
 
 /// An ordinary payment of `value` to the account's address.
-fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Result<(Transaction, UtxoEntry)> {
+fn deposit(
+    kit: &Kit<'_>,
+    account: Hash,
+    tag: u8,
+    index: u32,
+    value: u64,
+) -> Result<(Transaction, UtxoEntry)> {
     let coin = funding(tag, index, value + FEE);
-    let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address(account)?.script_public_key(),
-        None,
-        value,
-    );
+    let context = TxContext::new()
+        .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
+        .output(kit.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
     commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
     Ok((tx, coin.utxo))
@@ -161,13 +176,19 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Res
 fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize) -> Result<Spend> {
     let mut coins = Vec::with_capacity(count);
     for index in 0..count {
-        coins.push(Coin::from_output(&deposit(kit, opened.account.id, tag, index as u32, DEPOSIT)?.0, 0)?);
+        coins.push(Coin::from_output(
+            &deposit(kit, opened.account.id, tag, index as u32, DEPOSIT)?.0,
+            0,
+        )?);
     }
     let paid = 60 * KAS * count as u64;
     let share = paid / payees as u64;
     let kept = DEPOSIT * count as u64 - share * payees as u64;
     let mut outputs = vec![TransactionOutput::new(share, ordinary_script()); payees];
-    outputs.push(TransactionOutput::new(kept - FEE, kit.address(opened.account.id)?.script_public_key()));
+    outputs.push(TransactionOutput::new(
+        kept - FEE,
+        kit.address(opened.account.id)?.script_public_key(),
+    ));
     Ok(Spend {
         account: opened.account.clone(),
         path: vec![],
@@ -240,7 +261,13 @@ impl<'a> Minter<'a> {
         let coin = funding(tag, 0, 2 * KAS + FEE);
         let context = TxContext::new()
             .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
-            .actor_genesis_output(0, "launch::token", Self::actor(token, "PublicMint").as_str(), Self::state(supply), KAS)
+            .actor_genesis_output(
+                0,
+                "launch::token",
+                Self::actor(token, "PublicMint").as_str(),
+                Self::state(supply),
+                KAS,
+            )
             .actor_genesis_output(
                 0,
                 "launch::token",
@@ -250,12 +277,24 @@ impl<'a> Minter<'a> {
             );
         let tx = kit.build(&context)?;
         let coin = Coin::from_output(&tx, 0)?;
-        Ok(Self { token, token_id: coin.utxo.covenant_id.ok_or("the minter carries a covenant ID")?, coin, remaining: supply })
+        Ok(Self {
+            token,
+            token_id: coin.utxo.covenant_id.ok_or("the minter carries a covenant ID")?,
+            coin,
+            remaining: supply,
+        })
     }
 
     /// Mint `state.amount` tokens into a new output holding `state` and
     /// carrying `sompi`.
-    fn mint(&mut self, kit: &Kit<'_>, tag: u8, index: u32, state: TokenState, sompi: u64) -> Result<TokenCoin> {
+    fn mint(
+        &mut self,
+        kit: &Kit<'_>,
+        tag: u8,
+        index: u32,
+        state: TokenState,
+        sompi: u64,
+    ) -> Result<TokenCoin> {
         let coin = funding(tag, index, sompi + FEE);
         let left = self.remaining - state.amount;
         let binding = CovenantBinding::new(0, self.token_id);
@@ -281,7 +320,13 @@ impl<'a> Minter<'a> {
 
 /// An ordinary KCC-20 transfer by the generator key: `from` is spent with
 /// its signature and `to` is created. An ordinary coin pays the fee.
-fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState, tag: u8) -> Result<(Transaction, Vec<UtxoEntry>)> {
+fn key_transfer(
+    kit: &Kit<'_>,
+    token: &Token,
+    from: &TokenCoin,
+    to: TokenState,
+    tag: u8,
+) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let coin = funding(tag, 0, KAS + FEE);
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
@@ -292,7 +337,14 @@ fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState, 
     });
     let binding = CovenantBinding::new(0, from.token_id()?);
     let context = TxContext::new()
-        .actor_input(token.actor(), from.state.artifact()?, call, from.coin.outpoint, from.coin.utxo.clone(), 0)
+        .actor_input(
+            token.actor(),
+            from.state.artifact()?,
+            call,
+            from.coin.outpoint,
+            from.coin.utxo.clone(),
+            0,
+        )
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
         .actor_output(token.actor(), to.artifact()?, binding, from.coin.utxo.amount)
         .output(ordinary_script(), None, KAS);
@@ -340,7 +392,13 @@ fn token_spend(
     let account = opened.account.id;
     let mut inputs = Vec::new();
     for (index, amount) in held.iter().enumerate() {
-        inputs.push(minter.mint(kit, tag + 1, index as u32, form.state(kit, account, *amount)?, sompi)?);
+        inputs.push(minter.mint(
+            kit,
+            tag + 1,
+            index as u32,
+            form.state(kit, account, *amount)?,
+            sompi,
+        )?);
     }
     let kept = held.iter().sum::<u64>() - paid;
     let mut outputs = vec![token_output(key_held(paid), sompi)];
@@ -409,17 +467,32 @@ fn main() -> Result<()> {
     println!("| Script | Bytes |\n| --- | ---: |");
     println!("| Account (kaa-account) | {} |", size_of::<Account>());
     println!("| Address (kaa-account) | {} |", size_of::<Address>());
-    println!("| One-time-signature sigscheme (kaa-sigscheme-ots) | {} |", thousands(ots.script_bytes()? as u64));
-    println!("| Vault (kaspa-ots-chain, measured there) | {} |", thousands(UPSTREAM_VAULT_SCRIPT as u64));
+    println!(
+        "| One-time-signature sigscheme (kaa-sigscheme-ots) | {} |",
+        thousands(ots.script_bytes()? as u64)
+    );
+    println!(
+        "| Vault (kaspa-ots-chain, measured there) | {} |",
+        thousands(UPSTREAM_VAULT_SCRIPT as u64)
+    );
 
     println!("\n## Opening and receiving\n");
     println!("{MASS_HEAD}");
     let opened = open(&kit, 0x10, RESERVE)?;
     for (name, tx, entry) in &opened.openings {
-        println!("{}", mass_row(name, &Row::from(&Measurement::take(tx, std::slice::from_ref(entry))?)));
+        println!(
+            "{}",
+            mass_row(name, &Row::from(&Measurement::take(tx, std::slice::from_ref(entry))?))
+        );
     }
     let (tx, entry) = deposit(&kit, opened.account.id, 0x11, 0, DEPOSIT)?;
-    println!("{}", mass_row("Ordinary wallet pays the account's address", &Row::from(&Measurement::take(&tx, &[entry])?)));
+    println!(
+        "{}",
+        mass_row(
+            "Ordinary wallet pays the account's address",
+            &Row::from(&Measurement::take(&tx, &[entry])?)
+        )
+    );
     // What an opening above put into its one new output.
     let holds = |opening: usize| opened.openings[opening].1.outputs[0].value / KAS;
     println!(
@@ -469,8 +542,17 @@ fn main() -> Result<()> {
 
     println!("\n## Compared with kaspa-ots-chain's vault payment\n");
     println!("{MASS_HEAD}");
-    println!("{}", mass_row("kaa-sigscheme-ots: one coin, one payee, change", &Row::from(&one_coin)));
-    println!("{}", mass_row("kaspa-ots-chain: vault pays ordinary script, self-paid (measured there)", &UPSTREAM_SELF_PAID));
+    println!(
+        "{}",
+        mass_row("kaa-sigscheme-ots: one coin, one payee, change", &Row::from(&one_coin))
+    );
+    println!(
+        "{}",
+        mass_row(
+            "kaspa-ots-chain: vault pays ordinary script, self-paid (measured there)",
+            &UPSTREAM_SELF_PAID
+        )
+    );
     let (ours, theirs) = (one_coin.estimated_tx_bytes, UPSTREAM_SELF_PAID.bytes);
     println!(
         "\nThe payment is {} bytes {} than kaspa-ots-chain's ({:+.1}%).",
@@ -489,7 +571,10 @@ fn main() -> Result<()> {
         thousands(proof_bytes as u64),
         thousands(one_coin.input_script_bytes[OTS_INPUT] as u64)
     );
-    println!("| Address witness (input {FIRST_FREE}) | {} |", one_coin.input_script_bytes[FIRST_FREE]);
+    println!(
+        "| Address witness (input {FIRST_FREE}) | {} |",
+        one_coin.input_script_bytes[FIRST_FREE]
+    );
     let witnesses: usize = one_coin.input_script_bytes.iter().sum();
     println!(
         "| Everything else: outpoints, {} outputs, framing | {} |",
@@ -508,7 +593,9 @@ fn main() -> Result<()> {
         &reference.join("contracts/public_mint.ag"),
         &build.path().join("token"),
     )
-    .map_err(|error| format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display()))?;
+    .map_err(|error| {
+        format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display())
+    })?;
     let token_kit = ots.kit_holding(&[], &[&token])?;
     let mut minter = Minter::launch(&token_kit, &token, 0x70)?;
     for (name, contract) in &token.artifact.sil_abi.contracts {
@@ -543,15 +630,48 @@ fn main() -> Result<()> {
     let rows: [(&str, Held, &[u64], u64, bool); 7] = [
         ("By account ID: 1 token input, all to one payee", Held::Id, &[500], 500, true),
         ("By account ID: 1 token input, a payee and the rest kept", Held::Id, &[500], 300, true),
-        ("By account ID: 3 token inputs merged to one payee", Held::Id, &[300, 200, 100], 600, true),
-        ("By account ID: 1 token input, all to one payee, no coin in the spend", Held::Id, &[500], 500, false),
+        (
+            "By account ID: 3 token inputs merged to one payee",
+            Held::Id,
+            &[300, 200, 100],
+            600,
+            true,
+        ),
+        (
+            "By account ID: 1 token input, all to one payee, no coin in the spend",
+            Held::Id,
+            &[500],
+            500,
+            false,
+        ),
         ("At the address: 1 token input, all to one payee", Held::Address, &[500], 500, true),
-        ("At the address: 1 token input, a payee and the rest kept", Held::Address, &[500], 300, true),
-        ("At the address: 3 token inputs merged to one payee", Held::Address, &[300, 200, 100], 600, true),
+        (
+            "At the address: 1 token input, a payee and the rest kept",
+            Held::Address,
+            &[500],
+            300,
+            true,
+        ),
+        (
+            "At the address: 3 token inputs merged to one payee",
+            Held::Address,
+            &[300, 200, 100],
+            600,
+            true,
+        ),
     ];
     let mut token_inputs = Vec::new();
     for (index, (name, form, held, paid, with_coin)) in rows.into_iter().enumerate() {
-        let (opened, plan) = token_spend(&token_kit, &mut minter, 0x48 + 3 * index as u8, form, held, paid, with_coin, TOKEN_SOMPI)?;
+        let (opened, plan) = token_spend(
+            &token_kit,
+            &mut minter,
+            0x48 + 3 * index as u8,
+            form,
+            held,
+            paid,
+            with_coin,
+            TOKEN_SOMPI,
+        )?;
         let tx = plan.prove(&token_kit, &sign(&token_kit, &opened, &plan)?)?;
         let measured = Measurement::take(&tx, &plan.entries())?;
         println!(
@@ -593,7 +713,16 @@ fn main() -> Result<()> {
     println!("| KAS in each token output | Storage mass | Relay fee floor (sompi) | Txs/block |");
     println!("| ---: | ---: | ---: | ---: |");
     for (index, sompi) in [1, 2, 5, 10, 20].into_iter().enumerate() {
-        let (opened, plan) = token_spend(&token_kit, &mut minter, 0xf0 + 3 * index as u8, Held::Id, &[500], 300, true, sompi * KAS)?;
+        let (opened, plan) = token_spend(
+            &token_kit,
+            &mut minter,
+            0xf0 + 3 * index as u8,
+            Held::Id,
+            &[500],
+            300,
+            true,
+            sompi * KAS,
+        )?;
         let tx = plan.assemble(&token_kit, &sign(&token_kit, &opened, &plan)?)?;
         let measured = Measurement::take(&tx, &plan.entries())?;
         println!(
@@ -608,7 +737,9 @@ fn main() -> Result<()> {
     println!(
         "Payments from one or more coins of 100 KAS each, 60 KAS of each paid out in equal parts. The rows vary the inputs with one payee, then the outputs with one coin. Outputs are the two successors, the payees and the change. The relay fee is not checked here: small payees raise the storage mass.\n"
     );
-    println!("| Inputs | Outputs | Estimated tx bytes | One-time-signature sigscheme script units | Compute mass |");
+    println!(
+        "| Inputs | Outputs | Estimated tx bytes | One-time-signature sigscheme script units | Compute mass |"
+    );
     println!("| ---: | ---: | ---: | ---: | ---: |");
     let shapes = [(1, 1), (6, 1), (14, 1), (30, 1), (1, 5), (1, 13), (1, 29)];
     for (index, (count, payees)) in shapes.into_iter().enumerate() {

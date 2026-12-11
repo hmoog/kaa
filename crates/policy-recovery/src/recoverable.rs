@@ -3,10 +3,9 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::ArtifactValue;
+use kaa_devkit_argent::{Coin, Controller, Kit, Policy, Result};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
-
-use kaa_devkit_argent::{Coin, Controller, Kit, Policy, Result};
 
 use crate::{RECOVERABLE, RecoverableState};
 
@@ -64,9 +63,15 @@ impl Recoverable {
     /// policy holding `state` and leaves it holding `next`. It holds no secret:
     /// the path asks for the recovery controller among the inputs, and
     /// that controller decides.
-    pub fn unlock_recovery(kit: &Kit<'_>, state: &RecoverableState, next: &RecoverableState) -> Result<Vec<u8>> {
-        let args =
-            [ArtifactValue::Bytes(next.spend.as_bytes().to_vec()), ArtifactValue::Bytes(next.recovery_id().as_bytes().to_vec())];
+    pub fn unlock_recovery(
+        kit: &Kit<'_>,
+        state: &RecoverableState,
+        next: &RecoverableState,
+    ) -> Result<Vec<u8>> {
+        let args = [
+            ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
+            ArtifactValue::Bytes(next.recovery_id().as_bytes().to_vec()),
+        ];
         kit.unlock(RECOVERABLE, state.artifact(), "recover", &args)
     }
 
@@ -96,7 +101,10 @@ impl Recoverable {
     pub fn recovery_policy(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;
-        let recoverer = self.state.recoverer().ok_or("the recovery path of this recovery policy never opens")?;
+        let recoverer = self
+            .state
+            .recoverer()
+            .ok_or("the recovery path of this recovery policy never opens")?;
         Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),

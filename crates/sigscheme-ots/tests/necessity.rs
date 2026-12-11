@@ -31,26 +31,23 @@
 //! Who attacks differs, and each case says who:
 //!
 //! - somebody with no key at all, or with nothing but a signature they saw;
-//! - a careless holder of the right key, who signs a state the sigscheme
-//!   could not get out of, or uses a key where no account is;
-//! - the holder of the right key signing an odd layout. Nobody is robbed in
-//!   these. The rule is what makes a position mean what the documents say.
+//! - a careless holder of the right key, who signs a state the sigscheme could not get out of, or
+//!   uses a key where no account is;
+//! - the holder of the right key signing an odd layout. Nobody is robbed in these. The rule is what
+//!   makes a position mean what the documents say.
 //!
 //! Rules with a working attack (what the weakened copy lets through):
 //!
-//! - `previous != zero`: the last key of a chain installs a zero guard,
-//!   which no key opens.
-//! - `previous != guard`: the last key of a chain leaves its guard in place
-//!   and signs a second transaction.
-//! - `account != zero`: a key signs with an ordinary coin where the account
-//!   should be.
-//! - the link rule: a stranger's key signs, pays itself and installs its
-//!   own chain.
+//! - `previous != zero`: the last key of a chain installs a zero guard, which no key opens.
+//! - `previous != guard`: the last key of a chain leaves its guard in place and signs a second
+//!   transaction.
+//! - `account != zero`: a key signs with an ordinary coin where the account should be.
+//! - the link rule: a stranger's key signs, pays itself and installs its own chain.
 //! - `next.value == self.value`: the fee is taken out of the sigscheme.
-//! - the check of the helper signature against the engine's signing hash
-//!   (`checkSig`): a payee is redirected under the owner's witness.
-//! - the check of the helper signature against `m` (`checkMsgSig`): the
-//!   same, with a fresh helper signature beside the signed `m`.
+//! - the check of the helper signature against the engine's signing hash (`checkSig`): a payee is
+//!   redirected under the owner's witness.
+//! - the check of the helper signature against `m` (`checkMsgSig`): the same, with a fresh helper
+//!   signature beside the signed `m`.
 //! - `m` in the message: the one-time signature serves any transaction.
 //!
 //! One case cuts the check of the one-time signature as a whole, to show
@@ -66,25 +63,21 @@
 //!
 //! Rules with no attack found (and what covers for each):
 //!
-//! - `id != zero`: the entry returns a successor, and an input outside
-//!   every covenant has none. The engine counts only outputs that continue
-//!   the input's own covenant.
-//! - the sigscheme ID in the message: the signing hash covers the
-//!   sigscheme's outpoint and its successor's covenant ID. And the account
-//!   names one controller:
-//!   `require(OpInputCovenantId(this.activeInputIndex + 1) == controller)`
-//!   in its script refuses any other right after it. The field, the hash
-//!   or that rule would each do alone. With all three gone a signature
-//!   passes with another sigscheme that holds the same guard.
-//! - the account ID in the message: the signing hash covers the account's
-//!   outpoint and its successor's covenant ID. Either would do alone.
-//! - the guard in the message: the signing hash covers the sigscheme's
-//!   outpoint and the script it spends, which holds the guard.
-//! - `previous` in the message: the successor's script holds it, and the
-//!   signing hash covers the successor like every output.
-//! - the spend tag in the digest a key signs, which
-//!   `contracts/sigscheme.ag` writes out: it keeps that digest apart from
-//!   the other hashes of this crate. Nothing here hashes the same bytes
+//! - `id != zero`: the entry returns a successor, and an input outside every covenant has none. The
+//!   engine counts only outputs that continue the input's own covenant.
+//! - the sigscheme ID in the message: the signing hash covers the sigscheme's outpoint and its
+//!   successor's covenant ID. And the account names one controller:
+//!   `require(OpInputCovenantId(this.activeInputIndex + 1) == controller)` in its script refuses
+//!   any other right after it. The field, the hash or that rule would each do alone. With all three
+//!   gone a signature passes with another sigscheme that holds the same guard.
+//! - the account ID in the message: the signing hash covers the account's outpoint and its
+//!   successor's covenant ID. Either would do alone.
+//! - the guard in the message: the signing hash covers the sigscheme's outpoint and the script it
+//!   spends, which holds the guard.
+//! - `previous` in the message: the successor's script holds it, and the signing hash covers the
+//!   successor like every output.
+//! - the spend tag in the digest a key signs, which `contracts/sigscheme.ag` writes out: it keeps
+//!   that digest apart from the other hashes of this crate. Nothing here hashes the same bytes
 //!   otherwise.
 
 mod common;
@@ -95,20 +88,22 @@ use std::{
 };
 
 use argent_runtime::TxBuilder;
-use kaspa_consensus_core::{
-    Hash,
-    tx::{CovenantBinding, GenesisCovenantGroup, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
-};
-
+use common::*;
 use kaa_account::AccountRule;
 use kaa_devkit_tests::WithoutRule;
 use kaa_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link,
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word,
+    link,
     message::helper_signature,
     one_time_signature::{TARGET_SUM, digits_of},
 };
-
-use common::*;
+use kaspa_consensus_core::{
+    Hash,
+    tx::{
+        CovenantBinding, GenesisCovenantGroup, ScriptPublicKey, Transaction, TransactionOutput,
+        UtxoEntry,
+    },
+};
 
 // ---------------------------------------------------------------------------
 // Weakened builds
@@ -138,7 +133,13 @@ impl Cut {
     }
 
     fn apply(&self, source: &str) -> String {
-        assert_eq!(source.matches(self.from).count(), 1, "`{}` must occur exactly once in {}", self.from, self.file);
+        assert_eq!(
+            source.matches(self.from).count(),
+            1,
+            "`{}` must occur exactly once in {}",
+            self.from,
+            self.file
+        );
         source.replace(self.from, self.to)
     }
 }
@@ -154,7 +155,10 @@ struct Weak {
 /// Compile the script without `cuts`. Each distinct set is compiled once.
 fn weakened(cuts: &[Cut]) -> &'static Weak {
     static BUILT: OnceLock<Mutex<HashMap<String, &'static Weak>>> = OnceLock::new();
-    let key: String = cuts.iter().map(|cut| format!("{}\u{0}{}\u{0}{}\u{1}", cut.file, cut.from, cut.to)).collect();
+    let key: String = cuts
+        .iter()
+        .map(|cut| format!("{}\u{0}{}\u{0}{}\u{1}", cut.file, cut.from, cut.to))
+        .collect();
     let built = BUILT.get_or_init(Default::default);
     if let Some(found) = built.lock().unwrap().get(&key) {
         return found;
@@ -173,13 +177,20 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
         .unwrap_or_else(|error| panic!("the weakened script does not compile: {error}"));
     let account_rule = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
         for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {
-            assert_eq!(cut.from, "ControllerFollowsAccount", "the one rule of the account a case takes out");
+            assert_eq!(
+                cut.from, "ControllerFollowsAccount",
+                "the one rule of the account a case takes out"
+            );
             applied.set(applied.get() + 1);
         }
         AccountRule::ControllerFollowsAccount
     });
     assert_eq!(applied.get(), cuts.len(), "a cut names a file that is no contract source");
-    let weak: &'static Weak = Box::leak(Box::new(Weak { ots, account_rule, removed: cuts.iter().map(|cut| cut.from).collect() }));
+    let weak: &'static Weak = Box::leak(Box::new(Weak {
+        ots,
+        account_rule,
+        removed: cuts.iter().map(|cut| cut.from).collect(),
+    }));
     // Another case may have compiled the same cuts meanwhile. Keep one.
     let mut built = built.lock().unwrap();
     if let Some(found) = built.get(&key) {
@@ -206,13 +217,21 @@ impl Weak {
     /// against this build, which must accept every input. `real` and `weak`
     /// tell the attack which of the two it faces, for a cut that changes
     /// what is signed.
-    fn admits_with<F: Copy>(&'static self, real: F, weak: F, attack: impl Fn(&Kit<'_>, F) -> Attack) {
+    fn admits_with<F: Copy>(
+        &'static self,
+        real: F,
+        weak: F,
+        attack: impl Fn(&Kit<'_>, F) -> Attack,
+    ) {
         let (tx, entries, index) = attack(&kit(), real);
         assert_rejected(&tx, &entries, index);
         let (tx, entries, _) = attack(&self.kit(), weak);
         for index in 0..entries.len() {
             if let Err(error) = run(&tx, &entries, index) {
-                panic!("removing {:?} did not let the attack through: input {index}: {error}", self.removed);
+                panic!(
+                    "removing {:?} did not let the attack through: input {index}: {error}",
+                    self.removed
+                );
             }
         }
     }
@@ -234,7 +253,12 @@ impl Weak {
 
 /// One concrete attack per removed rule: the shipped script refuses it, and
 /// a copy without `cuts` accepts the whole transaction. Returns that copy.
-fn necessary_with<F: Copy>(cuts: &[Cut], real: F, weak: F, attack: impl Fn(&Kit<'_>, F) -> Attack) -> &'static Weak {
+fn necessary_with<F: Copy>(
+    cuts: &[Cut],
+    real: F,
+    weak: F,
+    attack: impl Fn(&Kit<'_>, F) -> Attack,
+) -> &'static Weak {
     let build = weakened(cuts);
     build.admits_with(real, weak, attack);
     build
@@ -246,7 +270,11 @@ fn necessary(cut: Cut, attack: impl Fn(&Kit<'_>) -> Attack) -> &'static Weak {
 
 /// As [`necessary`], for a cut that changes what the message holds. The
 /// owner of the weakened copy signs in `weak`, as its script expects.
-fn necessary_in(cuts: &[Cut], weak: Fields, attack: impl Fn(&Kit<'_>, Fields) -> Attack) -> &'static Weak {
+fn necessary_in(
+    cuts: &[Cut],
+    weak: Fields,
+    attack: impl Fn(&Kit<'_>, Fields) -> Attack,
+) -> &'static Weak {
     necessary_with(cuts, ALL, weak, attack)
 }
 
@@ -267,7 +295,8 @@ struct Fields {
     sighash: bool,
 }
 
-const ALL: Fields = Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
+const ALL: Fields =
+    Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
 
 /// The cut that takes each field out of the script.
 const NO_SIGNER: Cut = cut(SOURCE, "byte[](id + account").with("byte[](account");
@@ -277,20 +306,28 @@ const NO_PREVIOUS: Cut = cut(SOURCE, " + guard + previous + m").with(" + guard +
 const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
 
 /// The two helper checks and the check of the one-time signature.
-const ENGINE_CHECK: Cut = cut(SOURCE, "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n");
-const STACK_CHECK: Cut = cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
+const ENGINE_CHECK: Cut = cut(
+    SOURCE,
+    "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n",
+);
+const STACK_CHECK: Cut =
+    cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
 /// The check of the one-time signature: the digest a key signs, the key
 /// recovered from the proof and the link rule, as the script writes them
 /// out, from the line of the digest to the end of the link rule.
 fn one_time_check() -> Cut {
-    let source = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap();
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE),
+    )
+    .unwrap();
     let start = source.find("        byte[32] digest = ").unwrap();
     let last = "require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n        }\n";
     let end = start + source[start..].find(last).unwrap() + last.len();
     cut(SOURCE, Box::leak(source[start..end].to_string().into_boxed_str()))
 }
 /// The spend tag, out of the digest a key signs.
-const NO_TAG: Cut = cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
+const NO_TAG: Cut =
+    cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
 
 /// The message bytes for `layout` with only `fields` in them, assembled
 /// without the wallet-side sanity checks.
@@ -316,7 +353,11 @@ fn message(layout: &Raw, fields: Fields) -> Vec<u8> {
 
 /// The signature of key `index` of `chain` over `layout` in `fields`.
 fn signature(layout: &Raw, chain: &Chain, index: usize, fields: Fields) -> Signature {
-    if fields.tag { chain.key(index).sign(&message(layout, fields)) } else { untagged(chain, index, &message(layout, fields)) }
+    if fields.tag {
+        chain.key(index).sign(&message(layout, fields))
+    } else {
+        untagged(chain, index, &message(layout, fields))
+    }
 }
 
 /// The signature of key `index` of `chain` over `message` with no tag in
@@ -330,7 +371,8 @@ fn untagged(chain: &Chain, index: usize, message: &[u8]) -> Signature {
             let digest = *blake3::Hasher::new().update(&salt).update(message).finalize().as_bytes();
             let digits = digits_of(&digest);
             let sum: u16 = digits.iter().map(|digit| u16::from(*digit)).sum();
-            (sum == TARGET_SUM).then(|| Signature { salt, proof: chain.key(index).chain_values(&digits) })
+            (sum == TARGET_SUM)
+                .then(|| Signature { salt, proof: chain.key(index).chain_values(&digits) })
         })
         .unwrap()
 }
@@ -356,7 +398,13 @@ fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Ots, Coin) {
 /// An honest payment to two payees from that coin, by key 0.
 fn payment(kit: &Kit<'_>) -> (Chain, Raw) {
     let (chain, account, signer, coin) = funded(kit);
-    let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(6 * KAS), pay(4 * KAS - FEE)]);
+    let plan = spend(
+        &account,
+        &signer,
+        chain.after(0),
+        vec![coin],
+        vec![pay(6 * KAS), pay(4 * KAS - FEE)],
+    );
     (chain, Raw::honest(kit, &plan))
 }
 
@@ -379,8 +427,16 @@ fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
     tx.finalize();
     if let Some(helper) = helper {
         let (m, helper) = helper(layout.sighash(), sighash(&tx, &entries, AT_OTS));
-        tx.inputs[AT_OTS].signature_script =
-            Ots::unlock_with_helper(kit, &layout.signer.state, AT_ACCOUNT, layout.previous, &signature, m, &helper).unwrap();
+        tx.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
+            kit,
+            &layout.signer.state,
+            AT_ACCOUNT,
+            layout.previous,
+            &signature,
+            m,
+            &helper,
+        )
+        .unwrap();
         tx.finalize();
     }
     (tx, entries, AT_OTS)
@@ -392,7 +448,10 @@ fn terminal_installs(kit: &Kit<'_>, previous: Word) -> Attack {
     let (account, signer) = open_account(kit, 0x71, chain.head());
     assert_eq!(chain.head(), link([0; 32], chain.key(0).public_key()));
     let coin = deposit(kit, account.id, 0x72, 10 * KAS);
-    let layout = Raw::honest(kit, &spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]));
+    let layout = Raw::honest(
+        kit,
+        &spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
     (layout.owner_signed(kit, chain.key(0)), layout.entries(), AT_OTS)
 }
 
@@ -405,7 +464,13 @@ fn holding(kit: &Kit<'_>, guard: Word) -> ScriptPublicKey {
 fn the_test_message_is_the_shipped_message() {
     let kit = kit();
     let (chain, account, signer, coin) = funded(&kit);
-    let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(6 * KAS), pay(4 * KAS - FEE)]);
+    let plan = spend(
+        &account,
+        &signer,
+        chain.after(0),
+        vec![coin],
+        vec![pay(6 * KAS), pay(4 * KAS - FEE)],
+    );
     let layout = Raw::honest(&kit, &plan);
     assert_eq!(message(&layout, ALL), plan.message(&kit).unwrap().bytes().unwrap());
     assert_eq!(message(&layout, ALL), layout.message());
@@ -419,7 +484,8 @@ fn the_test_message_is_the_shipped_message() {
 fn a_zero_guard_cannot_be_installed() {
     // Signed by the owner. A chain's last key commits to a zero
     // predecessor, so "install your predecessor" would install zero.
-    let build = necessary(cut(SOURCE, "require(previous != zero);"), |kit| terminal_installs(kit, [0; 32]));
+    let build =
+        necessary(cut(SOURCE, "require(previous != zero);"), |kit| terminal_installs(kit, [0; 32]));
 
     // What that state means: the controller waits for a key whose link to
     // some predecessor hashes to zero. Nobody has one, so nothing signs
@@ -434,7 +500,10 @@ fn a_zero_guard_cannot_be_installed() {
     let signer = signer.successor(&OtsState { guard: [0; 32] }, &tx, AT_OTS).unwrap();
     let coin = deposit(&kit, account.id, 0x73, 5 * KAS);
     let fresh = Chain::new(0x40, 2);
-    let layout = Raw::honest(&kit, &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(5 * KAS - FEE)]));
+    let layout = Raw::honest(
+        &kit,
+        &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(5 * KAS - FEE)]),
+    );
     assert_rejected(&layout.owner_signed(&kit, chain.key(0)), &layout.entries(), AT_OTS);
 }
 
@@ -443,7 +512,9 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
     // Signed by the owner. Only a chain's last key can do this: any other
     // key opens its guard through the predecessor it installs, and a guard
     // is not its own predecessor.
-    let build = necessary(cut(SOURCE, "require(previous != guard);"), |kit| terminal_installs(kit, Chain::new(0x10, 1).head()));
+    let build = necessary(cut(SOURCE, "require(previous != guard);"), |kit| {
+        terminal_installs(kit, Chain::new(0x10, 1).head())
+    });
 
     // What that state means: the controller comes back waiting for the
     // key that has just signed. The owner's next spend uses it again, and
@@ -455,14 +526,20 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
     let (account, signer) = open_account(&kit, 0x71, chain.head());
     let first = deposit(&kit, account.id, 0x72, 10 * KAS);
     let second = deposit(&kit, account.id, 0x73, 5 * KAS);
-    let layout = Raw::honest(&kit, &spend(&account, &signer, chain.head(), vec![first], vec![pay(10 * KAS - FEE)]));
+    let layout = Raw::honest(
+        &kit,
+        &spend(&account, &signer, chain.head(), vec![first], vec![pay(10 * KAS - FEE)]),
+    );
     let tx = layout.owner_signed(&kit, chain.key(0));
     assert_accepted(&tx, &layout.entries());
 
     let account = account.successor(&account.account, &tx, 0).unwrap();
     let again = signer.successor(&signer.state, &tx, AT_OTS).unwrap();
     assert_eq!(again.coin.utxo.script_public_key, signer.coin.utxo.script_public_key);
-    let layout = Raw::honest(&kit, &spend(&account, &again, chain.head(), vec![second], vec![pay(5 * KAS - FEE)]));
+    let layout = Raw::honest(
+        &kit,
+        &spend(&account, &again, chain.head(), vec![second], vec![pay(5 * KAS - FEE)]),
+    );
     let tx = layout.owner_signed(&kit, chain.key(0));
     assert_accepted(&tx, &layout.entries());
 }
@@ -480,7 +557,13 @@ fn the_one_time_key_must_open_the_guard() {
         let (_, account, signer, coin) = funded(kit);
         let stranger = Chain::new(0xc0, 1);
         let theirs = Chain::new(0xd0, 2);
-        let plan = spend(&account, &signer, theirs.head(), vec![coin], vec![TransactionOutput::new(10 * KAS - FEE, other_script())]);
+        let plan = spend(
+            &account,
+            &signer,
+            theirs.head(),
+            vec![coin],
+            vec![TransactionOutput::new(10 * KAS - FEE, other_script())],
+        );
         let layout = Raw::honest(kit, &plan);
         (layout.owner_signed(kit, stranger.key(0)), layout.entries(), AT_OTS)
     });
@@ -490,7 +573,10 @@ fn the_one_time_key_must_open_the_guard() {
     let kit = kit();
     let (chain, account, signer, coin) = funded(&kit);
     let fresh = Chain::new(0x40, 2);
-    let layout = Raw::honest(&kit, &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(10 * KAS - FEE)]));
+    let layout = Raw::honest(
+        &kit,
+        &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
     assert_rejected(&layout.owner_signed(&kit, chain.key(0)), &layout.entries(), AT_OTS);
 }
 
@@ -508,13 +594,15 @@ fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
     };
     let last = |kit: &Kit<'_>| terminal_installs(kit, Chain::new(0x40, 2).head());
 
-    let chain_only = weakened(&[cut(SOURCE, rule).with("        require(blake3(byte[](byte[1](0x02) + previous + pk)) == guard);\n")]);
+    let chain_only = weakened(&[cut(SOURCE, rule)
+        .with("        require(blake3(byte[](byte[1](0x02) + previous + pk)) == guard);\n")]);
     let (tx, entries, _) = continuing(&chain_only.kit());
     assert_accepted(&tx, &entries);
     // Its accounts would freeze at the last key of their first chain.
     chain_only.refuses(last);
 
-    let last_only = weakened(&[cut(SOURCE, rule).with("        require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n")]);
+    let last_only = weakened(&[cut(SOURCE, rule)
+        .with("        require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n")]);
     let (tx, entries, _) = last(&last_only.kit());
     assert_accepted(&tx, &entries);
     last_only.refuses(continuing);
@@ -531,12 +619,18 @@ fn the_controller_keeps_its_reserve() {
     // A controller is recreated by every spend, so a reserve that may
     // shrink shrinks until the output is too small to recreate. The
     // account has the same rule for itself and none for the controller.
-    necessary(cut(SOURCE, "require(next.value == self.value);").with("unrestricted(next.value);"), |kit| {
-        let (chain, account, signer, coin) = funded(kit);
-        let mut layout = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS)]));
-        layout.outputs[AT_OTS].value = RESERVE - FEE;
-        (layout.owner_signed(kit, chain.key(0)), layout.entries(), AT_OTS)
-    });
+    necessary(
+        cut(SOURCE, "require(next.value == self.value);").with("unrestricted(next.value);"),
+        |kit| {
+            let (chain, account, signer, coin) = funded(kit);
+            let mut layout = Raw::honest(
+                kit,
+                &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS)]),
+            );
+            layout.outputs[AT_OTS].value = RESERVE - FEE;
+            (layout.owner_signed(kit, chain.key(0)), layout.entries(), AT_OTS)
+        },
+    );
 }
 
 #[test]
@@ -561,8 +655,10 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
     necessary(cut(SOURCE, "require(account != zero);"), |kit| {
         let (chain, account, signer, _) = funded(kit);
         let front = ordinary_coin(0x7c, KAS);
-        let mut layout = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![], vec![]));
-        layout.account = AccountCoin { id: Hash::default(), coin: front.clone(), account: account.account };
+        let mut layout =
+            Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![], vec![]));
+        layout.account =
+            AccountCoin { id: Hash::default(), coin: front.clone(), account: account.account };
         layout.outputs[AT_ACCOUNT] = TransactionOutput::new(KAS - FEE, ordinary_script());
         let m = layout.sighash();
         let signature = chain.key(0).sign(&layout.message_with(m));
@@ -570,7 +666,8 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
             Extra::ordinary(front),
             Extra {
                 coin: signer.coin.clone(),
-                unlock: Ots::unlock(kit, &signer.state, AT_ACCOUNT, layout.previous, &signature, m).unwrap(),
+                unlock: Ots::unlock(kit, &signer.state, AT_ACCOUNT, layout.previous, &signature, m)
+                    .unwrap(),
             },
         ];
         let (tx, entries) = raw(&inputs, &layout.outputs, &[], 0);
@@ -595,7 +692,10 @@ fn two_sign(
     front: (&Ots, &Chain),
     behind: (&Ots, &Chain),
 ) -> (Transaction, Vec<UtxoEntry>) {
-    let mut layout = Raw::honest(kit, &spend(account, front.0, front.1.after(0), vec![coin], vec![pay(10 * KAS - FEE)]));
+    let mut layout = Raw::honest(
+        kit,
+        &spend(account, front.0, front.1.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
     let (other, chain) = behind;
     layout.extras.insert(0, Extra { coin: other.coin.clone(), unlock: vec![] });
     layout.outputs.insert(
@@ -618,7 +718,8 @@ fn two_sign(
         sighash: m,
     };
     let signature = chain.key(0).sign(&theirs.bytes().unwrap());
-    layout.extras[0].unlock = Ots::unlock(kit, &other.state, AT_ACCOUNT, chain.after(0), &signature, m).unwrap();
+    layout.extras[0].unlock =
+        Ots::unlock(kit, &other.state, AT_ACCOUNT, chain.after(0), &signature, m).unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
 }
 
@@ -640,7 +741,8 @@ fn a_second_controller_may_sign_along() {
     let (chain, account, signer, coin) = funded(&kit);
     let other = Chain::new(0x30, 2);
     let second = open_ots(&kit, 0x75, other.head());
-    let (tx, entries) = two_sign(&kit, &account, coin.clone(), (&signer, &chain), (&second, &other));
+    let (tx, entries) =
+        two_sign(&kit, &account, coin.clone(), (&signer, &chain), (&second, &other));
     // The account, the two controllers and the coin.
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
     assert_accepted(&tx, &entries);
@@ -677,7 +779,9 @@ fn without_the_check_against_m_a_fresh_helper_signature_with_the_signed_m_passes
     // changed transaction, which anyone can make. The check against the
     // engine's hash passes. Without the check against `m`, the `m` the
     // owner signed is never compared with that hash.
-    necessary(STACK_CHECK, |kit| redirected(kit, Some(|signed, new| (signed, helper_signature(&new)))));
+    necessary(STACK_CHECK, |kit| {
+        redirected(kit, Some(|signed, new| (signed, helper_signature(&new))))
+    });
 }
 
 #[test]
@@ -685,7 +789,9 @@ fn a_fresh_helper_signature_with_the_new_hash_passes_both_helper_checks() {
     // Nobody's key: the same, with the new hash as `m`. Both helper checks
     // pass, and the one-time signature, which is over the message with the
     // signed `m`, is what refuses it. A copy without that check takes it.
-    necessary(one_time_check(), |kit| redirected(kit, Some(|_, new| (new, helper_signature(&new)))));
+    necessary(one_time_check(), |kit| {
+        redirected(kit, Some(|_, new| (new, helper_signature(&new))))
+    });
 }
 
 #[test]
@@ -721,7 +827,10 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
         let (chain, account, mut signer, coin) = funded(kit);
         signer.coin.utxo.covenant_id = None;
         signer.id = Hash::default();
-        let mut layout = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]));
+        let mut layout = Raw::honest(
+            kit,
+            &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+        );
         layout.outputs[AT_OTS].covenant = None;
         (chain, layout)
     };
@@ -789,7 +898,10 @@ fn other_account_pays(kit: &Kit<'_>, fields: Fields) -> Attack {
     let (chain, signer, [(first, first_coin), (second, second_coin)]) = shared(kit);
     assert_ne!(first.id, second.id);
     let pays = |account: &AccountCoin, coin: Coin| {
-        Raw::honest(kit, &spend(account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]))
+        Raw::honest(
+            kit,
+            &spend(account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+        )
     };
     let signed = pays(&first, first_coin);
     let signature = signature(&signed, &chain, 0, fields);
@@ -824,7 +936,12 @@ fn a_signature_is_for_one_account_twice_over() {
     // Either alone is enough. The field stays because it is the one a
     // signer can read: an account ID in a fixed place, not a property of a
     // hash over the whole transaction.
-    necessary_with(&[NO_SIGHASH, NO_ACCOUNT], ALL, Fields { account: false, ..unhashed }, other_account_pays);
+    necessary_with(
+        &[NO_SIGHASH, NO_ACCOUNT],
+        ALL,
+        Fields { account: false, ..unhashed },
+        other_account_pays,
+    );
 }
 
 /// One chain used for two accounts, which a wallet should never do: two
@@ -840,7 +957,16 @@ fn shown_to_a_twin(kit: &Kit<'_>, fields: Fields, from: [usize; 2]) -> Attack {
     assert_ne!(pairs[0].1.id, pairs[1].1.id);
     let pays = |[account, signer]: [usize; 2]| {
         let coin = deposit(kit, pairs[account].0.id, 0x72 + 0x10 * account as u8, 10 * KAS);
-        Raw::honest(kit, &spend(&pairs[account].0, &pairs[signer].1, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]))
+        Raw::honest(
+            kit,
+            &spend(
+                &pairs[account].0,
+                &pairs[signer].1,
+                chain.after(0),
+                vec![coin],
+                vec![pay(10 * KAS - FEE)],
+            ),
+        )
     };
     let signed = pays([0, 0]);
     let signature = signature(&signed, &chain, 0, fields);
@@ -895,7 +1021,9 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // controller: the second gives up a key nobody used for it, and the
     // first still waits for a key that has signed.
     let naming = cut(ACCOUNT, "ControllerFollowsAccount");
-    necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| shown_to_a_twin(kit, fields, [0, 1]));
+    necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| {
+        shown_to_a_twin(kit, fields, [0, 1])
+    });
 }
 
 #[test]
@@ -914,7 +1042,10 @@ fn the_guard_in_the_message_is_covered_by_the_signing_hash() {
     // spent script.
     let twin = |kit: &Kit<'_>, fields: Fields| {
         let (chain, account, signer, coin) = funded(kit);
-        let signed = Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]));
+        let signed = Raw::honest(
+            kit,
+            &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+        );
         let signature = signature(&signed, &chain, 0, fields);
         assert_accepted(&signed.build(kit, &signature), &signed.entries());
         let other = link([0; 32], chain.key(0).public_key());
@@ -940,7 +1071,10 @@ fn another_chain_installed(kit: &Kit<'_>, fields: Fields) -> Attack {
     let (account, signer) = open_account(kit, 0x71, chain.head());
     let coin = deposit(kit, account.id, 0x72, 10 * KAS);
     let fresh = Chain::new(0x40, 2);
-    let signed = Raw::honest(kit, &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(10 * KAS - FEE)]));
+    let signed = Raw::honest(
+        kit,
+        &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
     let signature = signature(&signed, &chain, 0, fields);
     assert_accepted(&signed.build(kit, &signature), &signed.entries());
 
@@ -967,7 +1101,12 @@ fn the_successor_guard_is_covered_by_the_signed_output() {
     // Take the hash out of the message too, and whoever sees the signature
     // installs its own chain. The controller is then theirs, and with it
     // the account and everything it holds.
-    necessary_with(&[NO_PREVIOUS, NO_SIGHASH], ALL, Fields { sighash: false, ..fields }, another_chain_installed);
+    necessary_with(
+        &[NO_PREVIOUS, NO_SIGHASH],
+        ALL,
+        Fields { sighash: false, ..fields },
+        another_chain_installed,
+    );
 }
 
 #[test]

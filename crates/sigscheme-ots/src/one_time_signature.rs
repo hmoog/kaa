@@ -10,23 +10,19 @@
 //!
 //! What differs:
 //!
-//! - **The tags.** kaspa-ots-chain tags each of its hashes with a string,
-//!   such as `"KOC1/link"`. Here each is tagged with one byte of this
-//!   crate's own: a private constant below, spelled in one function and
-//!   nowhere else in Rust. The three a script computes have a function of
-//!   the same name in `contracts/ots.ag`, with the same byte, and this
-//!   crate's script, `contracts/sigscheme.ag`, writes the three out with
-//!   the same bytes.
-//! - **One tag for what a key signs.** In kaspa-ots-chain the digest is
-//!   `BLAKE3("KOC2/msg" || salt || message)`. Here it is
-//!   `BLAKE3(SPEND || salt || message)` ([`spend_digest`]), and the message
-//!   holds no tag.
-//! - **One profile.** Only the profile this crate signs in is copied, the
-//!   one kaspa-ots-chain calls KOC2. Its `sign_v2` and `verify_v2` are
-//!   [`SigningKey::sign`] and [`verify`] here.
-//! - **Names.** The hasher of the key commitment is `key_hasher`, and the
-//!   nonce key and a salt trial have a function each (`nonce_key`,
-//!   `salt`), where kaspa-ots-chain computes them in place.
+//! - **The tags.** kaspa-ots-chain tags each of its hashes with a string, such as `"KOC1/link"`.
+//!   Here each is tagged with one byte of this crate's own: a private constant below, spelled in
+//!   one function and nowhere else in Rust. The three a script computes have a function of the same
+//!   name in `contracts/ots.ag`, with the same byte, and this crate's script,
+//!   `contracts/sigscheme.ag`, writes the three out with the same bytes.
+//! - **One tag for what a key signs.** In kaspa-ots-chain the digest is `BLAKE3("KOC2/msg" || salt
+//!   || message)`. Here it is `BLAKE3(SPEND || salt || message)` ([`spend_digest`]), and the
+//!   message holds no tag.
+//! - **One profile.** Only the profile this crate signs in is copied, the one kaspa-ots-chain calls
+//!   KOC2. Its `sign_v2` and `verify_v2` are [`SigningKey::sign`] and [`verify`] here.
+//! - **Names.** The hasher of the key commitment is `key_hasher`, and the nonce key and a salt
+//!   trial have a function each (`nonce_key`, `salt`), where kaspa-ots-chain computes them in
+//!   place.
 //!
 //! So the same seed gives another public key here than in
 //! kaspa-ots-chain, and no signature of the one verifies under the other.

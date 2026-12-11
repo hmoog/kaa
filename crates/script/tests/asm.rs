@@ -16,8 +16,9 @@ use kaspa_txscript::{
     EngineFlags, TxScriptEngine,
     caches::Cache,
     opcodes::codes::{
-        Op0, OpAdd, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse, OpEndIf, OpEqual, OpIf, OpNot, OpSize, OpSwap,
-        OpTrue, OpTxInputIndex, OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
+        Op0, OpAdd, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse, OpEndIf, OpEqual,
+        OpIf, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex, OpTxInputScriptSigLen,
+        OpTxInputScriptSigSubstr,
     },
     pay_to_script_hash_script,
     script_builder::ScriptBuilder,
@@ -112,7 +113,11 @@ fn a_push_is_the_one_kaspa_writes() {
     static ASSEMBLED: Assembled<{ Asm::len(&CODE) }, PUSHES> = Asm::assemble(&CODE);
     for (at, block) in ASSEMBLED.blocks.iter().enumerate() {
         let data = pushed(at);
-        assert_eq!(ASSEMBLED.bytes[block.clone()], ScriptBuilder::new().add_data(data).unwrap().drain(), "{data:02x?}");
+        assert_eq!(
+            ASSEMBLED.bytes[block.clone()],
+            ScriptBuilder::new().add_data(data).unwrap().drain(),
+            "{data:02x?}"
+        );
     }
 }
 
@@ -122,7 +127,11 @@ fn a_number_is_the_one_kaspa_writes() {
     static ASSEMBLED: Assembled<{ Asm::len(&CODE) }, NUMBERS> = Asm::assemble(&CODE);
     for (at, block) in ASSEMBLED.blocks.iter().enumerate() {
         let number = NUMBER[at];
-        assert_eq!(ASSEMBLED.bytes[block.clone()], ScriptBuilder::new().add_i64(number).unwrap().drain(), "{number}");
+        assert_eq!(
+            ASSEMBLED.bytes[block.clone()],
+            ScriptBuilder::new().add_i64(number).unwrap().drain(),
+            "{number}"
+        );
     }
 }
 
@@ -131,7 +140,11 @@ fn a_number_is_the_one_kaspa_writes() {
 const BRANCH: &[Asm] = &[
     Block { label: 2, body: &[] },
     Block { label: 0, body: &[Ops(&[OpDup])] },
-    If { condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }], then: &[Num(32)], otherwise: &[Push(&[])] },
+    If {
+        condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
+        then: &[Num(32)],
+        otherwise: &[Push(&[])],
+    },
 ];
 
 #[test]
@@ -146,7 +159,14 @@ fn a_branch_and_its_blocks_stand_where_they_are_written() {
 /// transaction.
 fn runs(script: &[u8]) -> bool {
     let (cache, reused) = (Cache::new(0), SigHashReusedValuesUnsync::new());
-    TxScriptEngine::<PopulatedTransaction, _>::from_script(script, &reused, &cache, EngineFlags::default()).execute().is_ok()
+    TxScriptEngine::<PopulatedTransaction, _>::from_script(
+        script,
+        &reused,
+        &cache,
+        EngineFlags::default(),
+    )
+    .execute()
+    .is_ok()
 }
 
 /// The push of `data`, as Kaspa's `ScriptBuilder` writes it.
@@ -175,7 +195,10 @@ fn as_push_makes_the_push_of_1_to_75_bytes() {
 fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
     const CODE: &[Asm] = &[PayToScriptHash];
     const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.bytes, [OpBlake2b, OpData4, 0, 0, OpBlake2b, OpData32, OpSwap, OpCat, OpData1, OpEqual, OpCat]);
+    assert_eq!(
+        ASSEMBLED.bytes,
+        [OpBlake2b, OpData4, 0, 0, OpBlake2b, OpData32, OpSwap, OpCat, OpData1, OpEqual, OpCat]
+    );
     // Kaspa's script public key of a script, as `OpTxOutputSpk` pushes it:
     // the version in two bytes, big-endian, then the script. The engine
     // makes exactly that from the script.
@@ -184,7 +207,9 @@ fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
         let pushed = [&spk.version().to_be_bytes()[..], spk.script()].concat();
         assert!(runs(&[&push(script)[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()));
         // Another script makes another one.
-        assert!(!runs(&[&push(&[OpEqual])[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()));
+        assert!(!runs(
+            &[&push(&[OpEqual])[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()
+        ));
     }
 }
 
@@ -194,7 +219,12 @@ fn a_signature_script_tail_reads_back_from_the_end() {
     // from one, and the bytes between: the number as Kaspa writes it.
     let listing = |len: usize| {
         let number = ScriptBuilder::new().add_i64(-(len as i64)).unwrap().drain();
-        [&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup][..], &number, &[OpAdd, OpSwap, OpTxInputScriptSigSubstr]].concat()
+        [
+            &[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup][..],
+            &number,
+            &[OpAdd, OpSwap, OpTxInputScriptSigSubstr],
+        ]
+        .concat()
     };
     for len in [1, 16, 17, 55, 127, 128, 255, 256, 70_000] {
         assert_eq!(Asm::len(&[SignatureScriptTail(len)]), listing(len).len(), "{len}");

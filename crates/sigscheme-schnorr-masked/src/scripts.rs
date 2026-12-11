@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use argent_runtime::Artifact;
-
 use kaa_devkit_argent::{Kit, Result, kcc20::Token};
 
 /// The actor, qualified by its app.
@@ -45,7 +44,10 @@ impl Scripts {
     ///
     /// Only with the feature `test-hooks`, which only the tests turn on.
     #[cfg(feature = "test-hooks")]
-    pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
+    pub fn compile_edited(
+        work: &Path,
+        edit: impl Fn(&str, String) -> Result<String>,
+    ) -> Result<Self> {
         let contracts = work.join("contracts");
         std::fs::create_dir_all(&contracts)?;
         for name in SOURCES {
@@ -69,7 +71,11 @@ impl Scripts {
 
     /// As [`Scripts::kit`], for a wallet that also moves tokens of these
     /// KCC-20 programs.
-    pub fn kit_holding<'a>(&'a self, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
+    pub fn kit_holding<'a>(
+        &'a self,
+        others: &[&'a Artifact],
+        tokens: &[&'a Token],
+    ) -> Result<Kit<'a>> {
         let mut apps = self.apps();
         apps.extend_from_slice(others);
         Kit::holding(&apps, tokens)
@@ -77,6 +83,14 @@ impl Scripts {
 
     /// Compiled size of the script, with its state left blank.
     pub fn script_bytes(&self) -> Result<usize> {
-        Ok(self.masked.sil_abi.contracts.get(CONTRACT).ok_or("missing SigScheme contract")?.compiled.bytecode.len())
+        Ok(self
+            .masked
+            .sil_abi
+            .contracts
+            .get(CONTRACT)
+            .ok_or("missing SigScheme contract")?
+            .compiled
+            .bytecode
+            .len())
     }
 }

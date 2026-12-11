@@ -68,15 +68,18 @@ fn checked_in_silverscript_is_current() {
             fs::create_dir_all(&generated).unwrap();
             fs::write(&path, text).unwrap();
         }
-        let stored =
-            fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display()));
+        let stored = fs::read_to_string(&path).unwrap_or_else(|_| {
+            panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display())
+        });
         assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
     }
     let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["Policy.sil"]);
     // Nothing else lives there.
-    let mut present: Vec<String> =
-        fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    let mut present: Vec<String> = fs::read_dir(&generated)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
     present.sort();
     assert_eq!(present, names);
 }
@@ -95,26 +98,40 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
         let mut entries: Vec<(String, Vec<String>)> = contracts[contract]
             .entries
             .iter()
-            .map(|(name, entry)| (name.clone(), entry.params.iter().map(|param| param.name.clone()).collect()))
+            .map(|(name, entry)| {
+                (name.clone(), entry.params.iter().map(|param| param.name.clone()).collect())
+            })
             .collect();
         entries.sort();
         entries
     };
-    let entry = |name: &str, arguments: &[&str]| (name.to_string(), arguments.iter().map(|argument| argument.to_string()).collect());
+    let entry = |name: &str, arguments: &[&str]| {
+        (name.to_string(), arguments.iter().map(|argument| argument.to_string()).collect())
+    };
     // The spend path takes no argument at all: its witness can carry no
     // signature and nothing about the transaction. The recovery path
     // takes the two names it installs.
-    assert_eq!(entries(&scripts.recoverable, "Policy"), [entry("recover", &["next_spend", "next_recovery"]), entry("spend", &[])]);
+    assert_eq!(
+        entries(&scripts.recoverable, "Policy"),
+        [entry("recover", &["next_spend", "next_recovery"]), entry("spend", &[])]
+    );
 
     // One app, and the library qualifies the actor by it.
-    assert_eq!(scripts.apps().iter().map(|artifact| artifact.app.as_str()).collect::<Vec<_>>(), ["KaaPolicyRecovery"]);
+    assert_eq!(
+        scripts.apps().iter().map(|artifact| artifact.app.as_str()).collect::<Vec<_>>(),
+        ["KaaPolicyRecovery"]
+    );
     assert_eq!(RECOVERABLE, "kaa_policy_recovery::Policy");
 
     // The same in the source.
     let source = read("policy.ag");
     assert_eq!(source.matches("\n    entry ").count(), 2);
     for entry in ["spend()", "recover(byte[32] next_spend, byte[32] next_recovery)"] {
-        assert_eq!(source.matches(&format!("\n    entry {entry} emits next: Policy {{")).count(), 1, "{entry}");
+        assert_eq!(
+            source.matches(&format!("\n    entry {entry} emits next: Policy {{")).count(),
+            1,
+            "{entry}"
+        );
     }
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
@@ -151,5 +168,8 @@ fn the_script_sizes_are_the_recorded_ones() {
     let bytes = scripts.script_bytes().unwrap();
     println!("recovery policy: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
-    assert_eq!(scripts.recoverable.sil_abi.contracts["Policy"].compiled.bytecode.len(), SCRIPT_BYTES);
+    assert_eq!(
+        scripts.recoverable.sil_abi.contracts["Policy"].compiled.bytecode.len(),
+        SCRIPT_BYTES
+    );
 }

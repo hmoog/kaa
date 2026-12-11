@@ -38,20 +38,25 @@ fn checked_in_silverscript_is_current() {
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let mut names = Vec::new();
     for name in ots.ots.sil_abi.contracts.keys() {
-        let fresh = fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil"))).unwrap();
+        let fresh =
+            fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil")))
+                .unwrap();
         let path = generated.join(format!("{name}.sil"));
         if update {
             fs::create_dir_all(&generated).unwrap();
             fs::write(&path, &fresh).unwrap();
         }
-        let stored = fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing", path.display()));
+        let stored =
+            fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing", path.display()));
         assert!(stored == fresh, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
         names.push(format!("{name}.sil"));
     }
     assert_eq!(names, ["SigScheme.sil"]);
     // Nothing else lives there.
-    let mut present: Vec<String> =
-        fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    let mut present: Vec<String> = fs::read_dir(&generated)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
     present.sort();
     names.sort();
     assert_eq!(present, names);
@@ -85,10 +90,23 @@ fn the_app_holds_one_actor_with_one_entry() {
     // The entry checks the helper signature against the engine's signing
     // hash and against `m`, and verifies a digest of a message that holds
     // `m`. It writes the digest and the verifier out: see tests/tags.rs.
-    assert_eq!(source.matches("require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));").count(), 1);
+    assert_eq!(
+        source
+            .matches(
+                "require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));"
+            )
+            .count(),
+        1
+    );
     assert_eq!(source.matches("require(checkMsgSig(datasig(helper), m, helper_key));").count(), 1);
-    assert_eq!(source.matches("byte[] message = byte[](id + account + guard + previous + m);").count(), 1);
-    assert_eq!(source.matches("byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));").count(), 1);
+    assert_eq!(
+        source.matches("byte[] message = byte[](id + account + guard + previous + m);").count(),
+        1
+    );
+    assert_eq!(
+        source.matches("byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));").count(),
+        1
+    );
     assert_eq!(source.matches("byte[32] pk = blake3(ends);").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
 }
@@ -139,7 +157,10 @@ fn the_verifier_is_imported_from_its_own_file() {
     // `ots.ag` holds functions and nothing else, and it defines the
     // verifier once.
     let verifier = read("ots.ag");
-    assert_eq!(verifier.matches("\nfn recover_key(byte[32] digest, byte[] proof) -> byte[32] {").count(), 1);
+    assert_eq!(
+        verifier.matches("\nfn recover_key(byte[32] digest, byte[] proof) -> byte[32] {").count(),
+        1
+    );
     for word in ["import ", "\nstate ", "\nactor ", "\napp ", "entry "] {
         assert_eq!(verifier.matches(word).count(), 0, "{word}");
     }
@@ -162,8 +183,16 @@ fn opcodes() -> Vec<(u8, String)> {
 #[test]
 fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
     let ops = opcodes();
-    for (code, pushed) in [(codes::OpCheckSig, "OpData1 0x01 OpCat OpOver"), (codes::OpCheckSigFromStack, "Op2 OpPick")] {
-        let found: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == code).map(|(at, _)| at).collect();
+    for (code, pushed) in [
+        (codes::OpCheckSig, "OpData1 0x01 OpCat OpOver"),
+        (codes::OpCheckSigFromStack, "Op2 OpPick"),
+    ] {
+        let found: Vec<usize> = ops
+            .iter()
+            .enumerate()
+            .filter(|(_, (value, _))| *value == code)
+            .map(|(at, _)| at)
+            .collect();
         assert_eq!(found.len(), 1, "opcode {code:#04x}");
         let at = found[0];
         // What the check is handed, and the `OpVerify` of its `require`.
@@ -179,9 +208,17 @@ fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
     let sized: Vec<usize> = ops
         .windows(3)
         .enumerate()
-        .filter(|(_, three)| three[0].0 == codes::OpSize && three[1].1 == "OpData1 0x40" && three[2].0 == codes::OpNumEqualVerify)
+        .filter(|(_, three)| {
+            three[0].0 == codes::OpSize
+                && three[1].1 == "OpData1 0x40"
+                && three[2].0 == codes::OpNumEqualVerify
+        })
         .map(|(at, _)| at)
         .collect();
     assert_eq!(sized.len(), 1);
-    assert!(ops[..sized[0]].iter().all(|(value, _)| *value != codes::OpCheckSig && *value != codes::OpCheckSigFromStack));
+    assert!(
+        ops[..sized[0]]
+            .iter()
+            .all(|(value, _)| *value != codes::OpCheckSig && *value != codes::OpCheckSigFromStack)
+    );
 }

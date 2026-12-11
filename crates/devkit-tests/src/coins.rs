@@ -2,16 +2,18 @@
 //! address. Every key and UTXO here is a public test value.
 
 use argent_runtime::{InputSigScript, TxContext};
+use kaa_devkit_argent::{Coin, Kit, engine::commit_storage_mass};
 use kaspa_addresses::{Address, Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,
     sign::sign_input,
-    tx::{MutableTransaction, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
+    tx::{
+        MutableTransaction, PopulatedTransaction, ScriptPublicKey, Transaction,
+        TransactionOutpoint, UtxoEntry,
+    },
 };
 use kaspa_txscript::pay_to_address_script;
-
-use kaa_devkit_argent::{Coin, Kit, engine::commit_storage_mass};
 
 pub const KAS: u64 = 100_000_000;
 /// What the account and a controller each hold in the tests. Storage mass
@@ -21,14 +23,16 @@ pub const FEE: u64 = 5_000_000;
 
 /// The script of the well-known secp256k1 generator key. Anyone can spend it.
 pub fn ordinary_script() -> ScriptPublicKey {
-    let key = hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
+    let key =
+        hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
     pay_to_address_script(&Address::new(Prefix::Testnet, Version::PubKey, &key))
 }
 
 /// A second ordinary script, distinct from [`ordinary_script`]: the key of
 /// twice the generator.
 pub fn other_script() -> ScriptPublicKey {
-    let key = hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5").unwrap();
+    let key =
+        hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5").unwrap();
     pay_to_address_script(&Address::new(Prefix::Testnet, Version::PubKey, &key))
 }
 
@@ -64,20 +68,24 @@ pub fn generator_signs(tx: &MutableTransaction<Transaction>, index: usize) -> Ve
 pub fn sign_ordinary(tx: &mut Transaction, entries: &[UtxoEntry], index: usize) {
     let mut secret = [0; 32];
     secret[31] = 1;
-    let script = sign_input(&PopulatedTransaction::new(tx, entries.to_vec()), index, &secret, SIG_HASH_ALL);
+    let script =
+        sign_input(&PopulatedTransaction::new(tx, entries.to_vec()), index, &secret, SIG_HASH_ALL);
     tx.inputs[index].signature_script = script;
     tx.finalize();
 }
 
 /// Pay `value` to the account's receive script from an ordinary wallet and
 /// return the transaction and what it spent.
-pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
+pub fn deposit_tx(
+    kit: &Kit<'_>,
+    account_id: Hash,
+    tag: u8,
+    value: u64,
+) -> (Transaction, UtxoEntry) {
     let funding = ordinary_coin(tag, value + FEE);
-    let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address(account_id).unwrap().script_public_key(),
-        None,
-        value,
-    );
+    let context = TxContext::new()
+        .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
+        .output(kit.address(account_id).unwrap().script_public_key(), None, value);
     let mut tx = kit.build(&context).unwrap();
     commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
     (tx, funding.utxo)

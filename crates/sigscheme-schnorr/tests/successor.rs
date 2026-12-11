@@ -12,11 +12,10 @@
 mod common;
 
 use common::*;
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
-use kaspa_txscript_errors::TxScriptError;
-
 use kaa_devkit_argent::{Coin, Word};
 use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
+use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
+use kaspa_txscript_errors::TxScriptError;
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the
 /// change at the account's address, the rest back there less the fee, and
@@ -24,7 +23,10 @@ use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = TransactionOutput::new(change.utxo.amount - KAS - FEE, scene.kit.address(account.id).unwrap().script_public_key());
+    let rest = TransactionOutput::new(
+        change.utxo.amount - KAS - FEE,
+        scene.kit.address(account.id).unwrap().script_public_key(),
+    );
     Spend {
         account,
         signer,
@@ -77,7 +79,10 @@ fn the_key_may_stay_or_be_replaced() {
     let first = scene.payment();
     let (tx, _) = scene.signed(&first);
     let (_, controller) = first.successors(&tx).unwrap();
-    assert_eq!(controller.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
+    assert_eq!(
+        controller.coin.utxo.script_public_key,
+        scene.controller.coin.utxo.script_public_key
+    );
 
     let keeping = after(&scene, &first, &tx, scene.controller.state.key);
     let tx = keeping.prove(kit, &keeping.sign(kit, &scene.owner).unwrap()).unwrap();
@@ -160,7 +165,14 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = first.unsigned(kit).unwrap();
     let entries = first.entries();
     let account = &first.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
     assert_accepted(&tx, &entries);
     let (_, frozen) = first.successors(&tx).unwrap();
@@ -170,7 +182,14 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let mut tx = second.unsigned(kit).unwrap();
     let entries = second.entries();
     let account = &second.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
     for signer in [&scene.owner, &key(0x4a)] {
         sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
         assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
@@ -193,6 +212,7 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let funding = funding(0x4b, 1, RESERVE + FEE);
     let refused = Schnorr::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
-    let opening = kit.launch(&funding, ordinary_unlock(), SCHNORR, state.artifact(), RESERVE, &[]).unwrap();
+    let opening =
+        kit.launch(&funding, ordinary_unlock(), SCHNORR, state.artifact(), RESERVE, &[]).unwrap();
     assert_eq!(Schnorr::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
 }

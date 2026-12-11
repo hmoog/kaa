@@ -34,8 +34,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_argent::{AccountCoin, Coin};
+use kaa_devkit_argent::{AccountCoin, Coin, Controller};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -66,13 +65,24 @@ impl Level {
     /// The controller on its spend path at input `input`, and what comes
     /// back for it: itself, unchanged.
     fn agreeing(&self, kit: &Kit<'_>, input: usize) -> (Extra, TransactionOutput) {
-        (Extra::spending(kit, &self.controller), recoverable_output(kit, &self.controller, &self.controller.state, input))
+        (
+            Extra::spending(kit, &self.controller),
+            recoverable_output(kit, &self.controller, &self.controller.state, input),
+        )
     }
 
     /// The controller on its recovery path at input `input`, coming back
     /// holding `next`.
-    fn repaired(&self, kit: &Kit<'_>, next: &RecoverableState, input: usize) -> (Extra, TransactionOutput) {
-        (Extra::recovering(kit, &self.controller, next), recoverable_output(kit, &self.controller, next, input))
+    fn repaired(
+        &self,
+        kit: &Kit<'_>,
+        next: &RecoverableState,
+        input: usize,
+    ) -> (Extra, TransactionOutput) {
+        (
+            Extra::recovering(kit, &self.controller, next),
+            recoverable_output(kit, &self.controller, next, input),
+        )
     }
 
     /// The level's spend controller at input `input`.
@@ -111,7 +121,10 @@ fn staying(account: &AccountCoin) -> (Extra, TransactionOutput) {
 /// `coin` of `account` as an input, and its value back at the account's
 /// address less the fee.
 fn paying_the_fee(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address(account.id).unwrap().script_public_key());
+    let change = TransactionOutput::new(
+        coin.utxo.amount - FEE,
+        kit.address(account.id).unwrap().script_public_key(),
+    );
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -124,9 +137,18 @@ impl Chained {
     /// level's spend controller, unless a test puts another output there.
     /// With `with_controller` false the second level's controller is left
     /// out.
-    fn second_repairs_first(&self, next: &RecoverableState, beside: &Fixture, with_controller: bool) -> Layout {
+    fn second_repairs_first(
+        &self,
+        next: &RecoverableState,
+        beside: &Fixture,
+        with_controller: bool,
+    ) -> Layout {
         let kit = &self.kit;
-        let mut pairs = vec![staying(&self.account), self.first.repaired(kit, next, 1), (beside.input(), beside.output(2))];
+        let mut pairs = vec![
+            staying(&self.account),
+            self.first.repaired(kit, next, 1),
+            (beside.input(), beside.output(2)),
+        ];
         if with_controller {
             pairs.push(self.second.agreeing(kit, 3));
         }
@@ -147,8 +169,12 @@ fn the_second_level_repairs_the_first() {
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
-    let next = RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.second.controller.id) };
-    let (tx, entries) = scene.second_repairs_first(&next, &scene.second.spend_controller, true).build();
+    let next = RecoverableState {
+        spend: fresh.id,
+        recovery: Recovery::Controller(scene.second.controller.id),
+    };
+    let (tx, entries) =
+        scene.second_repairs_first(&next, &scene.second.spend_controller, true).build();
     assert_eq!(entries.len(), 5);
     assert_accepted(&tx, &entries);
     let script = |index: usize| &entries[index].script_public_key;
@@ -166,30 +192,37 @@ fn the_second_level_repairs_the_first() {
     assert_accepted(&paid, &entries);
 
     // The spend controller that was replaced opens nothing afterwards.
-    let (stale, entries) = payment(kit, &account, &first, Some(&scene.first.spend_controller), &change).build();
+    let (stale, entries) =
+        payment(kit, &account, &first, Some(&scene.first.spend_controller), &change).build();
     assert_refused_by(&stale, &entries, &[AT_CONTROLLER]);
 }
 
 #[test]
-fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names() {
+fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_the_output_it_names()
+{
     // Shows: the first level's recovery path asks for the second level's
     // controller, not for the second level's spend controller. And the
     // second level's controller agrees only beside the output it names.
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
-    let next = RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.second.controller.id) };
+    let next = RecoverableState {
+        spend: fresh.id,
+        recovery: Recovery::Controller(scene.second.controller.id),
+    };
 
     // The second level's spend controller, without the second level's
     // controller. The first level's controller refuses.
-    let (tx, entries) = scene.second_repairs_first(&next, &scene.second.spend_controller, false).build();
+    let (tx, entries) =
+        scene.second_repairs_first(&next, &scene.second.spend_controller, false).build();
     assert_refused_by(&tx, &entries, &[1]);
 
     // The second level's controller beside an output it does not name:
     // the third level's spend controller. The first level's controller
     // sees the second among the inputs and passes. The second refuses,
     // and one refused input makes the transaction invalid.
-    let (tx, entries) = scene.second_repairs_first(&next, &scene.third.spend_controller, true).build();
+    let (tx, entries) =
+        scene.second_repairs_first(&next, &scene.third.spend_controller, true).build();
     assert_refused_by(&tx, &entries, &[3]);
 
     // The third level in the second's place, complete and willing: its
@@ -213,7 +246,11 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
 /// spend controller stands at input 3, and the third level's controller
 /// takes its spend path right after it, at input 4. A coin of the account
 /// pays the fee.
-fn third_repairs_both(scene: &Chained, first_next: &RecoverableState, second_next: &RecoverableState) -> Layout {
+fn third_repairs_both(
+    scene: &Chained,
+    first_next: &RecoverableState,
+    second_next: &RecoverableState,
+) -> Layout {
     let kit = &scene.kit;
     Layout::paired(vec![
         staying(&scene.account),
@@ -235,8 +272,14 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
     let scene = chained();
     let kit = &scene.kit;
     let (fresh_first, fresh_second) = (Fixture::open(kit, 0x61), Fixture::open(kit, 0x62));
-    let first_next = RecoverableState { spend: fresh_first.id, recovery: Recovery::Controller(scene.second.controller.id) };
-    let second_next = RecoverableState { spend: fresh_second.id, recovery: Recovery::Controller(scene.third.controller.id) };
+    let first_next = RecoverableState {
+        spend: fresh_first.id,
+        recovery: Recovery::Controller(scene.second.controller.id),
+    };
+    let second_next = RecoverableState {
+        spend: fresh_second.id,
+        recovery: Recovery::Controller(scene.third.controller.id),
+    };
     let (tx, entries) = third_repairs_both(&scene, &first_next, &second_next).build();
     assert_eq!(entries.len(), 6);
     assert_accepted(&tx, &entries);
@@ -250,10 +293,13 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
 
     // So does the second: beside its fresh spend controller it repairs
     // the first once more.
-    let second =
-        Level { spend_controller: fresh_second, controller: scene.second.controller.successor(&second_next, &tx, 2).unwrap() };
+    let second = Level {
+        spend_controller: fresh_second,
+        controller: scene.second.controller.successor(&second_next, &tx, 2).unwrap(),
+    };
     let again = Fixture::open(kit, 0x63);
-    let next = RecoverableState { spend: again.id, recovery: Recovery::Controller(second.controller.id) };
+    let next =
+        RecoverableState { spend: again.id, recovery: Recovery::Controller(second.controller.id) };
     let layout = Layout::paired(vec![
         staying(&account),
         (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, 1)),
@@ -272,7 +318,12 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
 /// builds it, which pays the fee.
 fn third_repairs_second(scene: &Chained, next: &RecoverableState) -> Layout {
     let kit = &scene.kit;
-    Layout::paired(vec![scene.third.agreeing(kit, 0), scene.second.repaired(kit, next, 1), scene.third.spending(2), payer()])
+    Layout::paired(vec![
+        scene.third.agreeing(kit, 0),
+        scene.second.repaired(kit, next, 1),
+        scene.third.spending(2),
+        payer(),
+    ])
 }
 
 #[test]
@@ -284,7 +335,10 @@ fn a_lower_level_is_repaired_without_the_account() {
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
-    let next = RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.third.controller.id) };
+    let next = RecoverableState {
+        spend: fresh.id,
+        recovery: Recovery::Controller(scene.third.controller.id),
+    };
     let (tx, entries) = third_repairs_second(&scene, &next).build();
     assert_eq!(entries.len(), 4);
     assert_accepted(&tx, &entries);
@@ -295,10 +349,16 @@ fn a_lower_level_is_repaired_without_the_account() {
     // The second level, beside its fresh spend controller, repairs the
     // first. The account and the first level's controller are the outputs
     // they were before.
-    let second = Level { spend_controller: fresh, controller: scene.second.controller.successor(&next, &tx, 1).unwrap() };
+    let second = Level {
+        spend_controller: fresh,
+        controller: scene.second.controller.successor(&next, &tx, 1).unwrap(),
+    };
     assert_eq!(Recovery::Controller(second.controller.id), scene.first.controller.state.recovery);
     let renewed = Fixture::open(kit, 0x62);
-    let first_next = RecoverableState { spend: renewed.id, recovery: Recovery::Controller(second.controller.id) };
+    let first_next = RecoverableState {
+        spend: renewed.id,
+        recovery: Recovery::Controller(second.controller.id),
+    };
     let layout = Layout::paired(vec![
         staying(&scene.account),
         scene.first.repaired(kit, &first_next, 1),
@@ -357,7 +417,10 @@ fn the_controller_stands_at_any_input_and_its_successor_at_any_output() {
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
-    let next = RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.third.controller.id) };
+    let next = RecoverableState {
+        spend: fresh.id,
+        recovery: Recovery::Controller(scene.third.controller.id),
+    };
     let (agreeing, repaired, spending, paying) = (0, 1, 2, 3);
     let part = |which: usize, at: usize| match which {
         0 => scene.third.agreeing(kit, at),
@@ -365,7 +428,9 @@ fn the_controller_stands_at_any_input_and_its_successor_at_any_output() {
         2 => scene.third.spending(at),
         _ => payer(),
     };
-    let laid_out = |order: [usize; 4]| Layout::paired(order.iter().enumerate().map(|(at, which)| part(*which, at)).collect());
+    let laid_out = |order: [usize; 4]| {
+        Layout::paired(order.iter().enumerate().map(|(at, which)| part(*which, at)).collect())
+    };
     let mut passed = 0;
     for order in [
         [agreeing, repaired, spending, paying],
@@ -376,16 +441,24 @@ fn the_controller_stands_at_any_input_and_its_successor_at_any_output() {
         let layout = laid_out(order);
         let at = |which: usize| order.iter().position(|part| *part == which).unwrap();
         for outputs in orders(4) {
-            let shuffled =
-                Layout { inputs: layout.inputs.clone(), outputs: outputs.iter().map(|o| layout.outputs[*o].clone()).collect() };
+            let shuffled = Layout {
+                inputs: layout.inputs.clone(),
+                outputs: outputs.iter().map(|o| layout.outputs[*o].clone()).collect(),
+            };
             let (tx, entries) = shuffled.build();
             assert_accepted(&tx, &entries);
             let found = |controller: &Recoverable, state: &RecoverableState, input: usize| {
                 controller.successor(state, &tx, input).unwrap().coin.outpoint.index as usize
             };
             let third = &scene.third.controller;
-            assert_eq!(found(third, &third.state, at(agreeing)), outputs.iter().position(|o| *o == at(agreeing)).unwrap());
-            assert_eq!(found(&scene.second.controller, &next, at(repaired)), outputs.iter().position(|o| *o == at(repaired)).unwrap());
+            assert_eq!(
+                found(third, &third.state, at(agreeing)),
+                outputs.iter().position(|o| *o == at(agreeing)).unwrap()
+            );
+            assert_eq!(
+                found(&scene.second.controller, &next, at(repaired)),
+                outputs.iter().position(|o| *o == at(repaired)).unwrap()
+            );
             passed += 1;
         }
     }
@@ -393,7 +466,8 @@ fn the_controller_stands_at_any_input_and_its_successor_at_any_output() {
 }
 
 #[test]
-fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had() {
+fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_with_the_script_it_had()
+ {
     // Shows: the spend path's rule about the input right before the
     // controller holds for whatever stands there, not only for an account.
     // It limits where the other inputs of a repair may stand: what stands
@@ -404,18 +478,30 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     let scene = chained();
     let kit = &scene.kit;
     let fresh = Fixture::open(kit, 0x61);
-    let next = RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.third.controller.id) };
+    let next = RecoverableState {
+        spend: fresh.id,
+        recovery: Recovery::Controller(scene.third.controller.id),
+    };
 
     // The controller that is repaired stands right before the level that
     // agrees. Its script changes with its names. The level below it
     // refuses, at input 1 and behind a coin at input 2.
     let right_before = |next: &RecoverableState| {
-        Layout::paired(vec![scene.second.repaired(kit, next, 0), scene.third.agreeing(kit, 1), scene.third.spending(2), payer()])
+        Layout::paired(vec![
+            scene.second.repaired(kit, next, 0),
+            scene.third.agreeing(kit, 1),
+            scene.third.spending(2),
+            payer(),
+        ])
     };
     let (tx, entries) = right_before(&next).build();
     assert_refused_by(&tx, &entries, &[1]);
-    let behind_a_coin =
-        Layout::paired(vec![payer(), scene.second.repaired(kit, &next, 1), scene.third.agreeing(kit, 2), scene.third.spending(3)]);
+    let behind_a_coin = Layout::paired(vec![
+        payer(),
+        scene.second.repaired(kit, &next, 1),
+        scene.third.agreeing(kit, 2),
+        scene.third.spending(3),
+    ]);
     let (tx, entries) = behind_a_coin.build();
     assert_refused_by(&tx, &entries, &[2]);
     // A recovery that installs the names the controller holds leaves the
@@ -425,9 +511,13 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
 
     // The level that agrees at input 0, right before the controller that
     // is repaired: nothing stands before it.
-    let (tx, entries) =
-        Layout::paired(vec![scene.third.agreeing(kit, 0), scene.second.repaired(kit, &next, 1), scene.third.spending(2), payer()])
-            .build();
+    let (tx, entries) = Layout::paired(vec![
+        scene.third.agreeing(kit, 0),
+        scene.second.repaired(kit, &next, 1),
+        scene.third.spending(2),
+        payer(),
+    ])
+    .build();
     assert_accepted(&tx, &entries);
 
     // An ordinary coin right before the level that agrees. It belongs to
@@ -436,13 +526,23 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     // script it had.
     // Its spend controller right before it instead, whose successor stands
     // at another output than its index, and the repair passes.
-    let coin_before =
-        || Layout::paired(vec![scene.second.repaired(kit, &next, 0), scene.third.spending(1), payer(), scene.third.agreeing(kit, 3)]);
+    let coin_before = || {
+        Layout::paired(vec![
+            scene.second.repaired(kit, &next, 0),
+            scene.third.spending(1),
+            payer(),
+            scene.third.agreeing(kit, 3),
+        ])
+    };
     let (tx, entries) = coin_before().build();
     assert_eq!(tx.outputs[2].script_public_key, entries[2].script_public_key);
     assert_refused_by(&tx, &entries, &[3]);
-    let mut layout =
-        Layout::paired(vec![scene.second.repaired(kit, &next, 0), payer(), scene.third.spending(2), scene.third.agreeing(kit, 3)]);
+    let mut layout = Layout::paired(vec![
+        scene.second.repaired(kit, &next, 0),
+        payer(),
+        scene.third.spending(2),
+        scene.third.agreeing(kit, 3),
+    ]);
     layout.outputs.swap(0, 2);
     let (tx, entries) = layout.build();
     assert_accepted(&tx, &entries);
@@ -577,7 +677,8 @@ fn what_the_controller_costs() {
     println!("the controller adds {} bytes to the payment", through.bytes - direct.bytes);
 
     // A recovery by a fixture in the recovery slot, without the account.
-    let (one_level, entries) = scene.recovery(&scene.renamed(scene.unnamed.id), Some(&scene.recoverer)).build();
+    let (one_level, entries) =
+        scene.recovery(&scene.renamed(scene.unnamed.id), Some(&scene.recoverer)).build();
     let one_level = size(&one_level, &entries);
     println!("a recovery beside the fixture, without the account: {one_level:?}");
 
@@ -585,25 +686,43 @@ fn what_the_controller_costs() {
     let chain = chained();
     let kit = &chain.kit;
     let (fresh_first, fresh_second) = (Fixture::open(kit, 0x61), Fixture::open(kit, 0x62));
-    let first_next = RecoverableState { spend: fresh_first.id, recovery: Recovery::Controller(chain.second.controller.id) };
-    let second_next = RecoverableState { spend: fresh_second.id, recovery: Recovery::Controller(chain.third.controller.id) };
-    let (tx, entries) = chain.second_repairs_first(&first_next, &chain.second.spend_controller, true).build();
+    let first_next = RecoverableState {
+        spend: fresh_first.id,
+        recovery: Recovery::Controller(chain.second.controller.id),
+    };
+    let second_next = RecoverableState {
+        spend: fresh_second.id,
+        recovery: Recovery::Controller(chain.third.controller.id),
+    };
+    let (tx, entries) =
+        chain.second_repairs_first(&first_next, &chain.second.spend_controller, true).build();
     let second_repairs_first = size(&tx, &entries);
     println!("the second level repairs the first, beside the account: {second_repairs_first:?}");
     let (tx, entries) = third_repairs_both(&chain, &first_next, &second_next).build();
     let third_repairs_both = size(&tx, &entries);
-    println!("the third level repairs the second and the first, beside the account: {third_repairs_both:?}");
+    println!(
+        "the third level repairs the second and the first, beside the account: {third_repairs_both:?}"
+    );
     let (tx, entries) = third_repairs_second(&chain, &second_next).build();
     let lower = size(&tx, &entries);
     println!("the third level repairs the second, without the account: {lower:?}");
 
-    println!("one more level in a repair adds {} bytes", third_repairs_both.bytes - second_repairs_first.bytes);
+    println!(
+        "one more level in a repair adds {} bytes",
+        third_repairs_both.bytes - second_repairs_first.bytes
+    );
 
     // The numbers as measured. If one of these fails, a script or a
     // layout changed: read the change, then record the new number here
     // and wherever a document quotes it.
     assert_eq!(bytes, 237);
     assert_eq!((through.bytes, direct.bytes), (1101, 716));
-    assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (244, 310));
-    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (934, 1553, 2004, 1319));
+    assert_eq!(
+        (through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]),
+        (244, 310)
+    );
+    assert_eq!(
+        (one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes),
+        (934, 1553, 2004, 1319)
+    );
 }

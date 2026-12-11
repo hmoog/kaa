@@ -45,7 +45,9 @@ fn read(path: &str) -> String {
 fn signature_module() -> String {
     let mut types: Vec<String> = fs::read_dir(root().join("src/one_time_signature"))
         .unwrap()
-        .map(|entry| format!("src/one_time_signature/{}", entry.unwrap().file_name().to_str().unwrap()))
+        .map(|entry| {
+            format!("src/one_time_signature/{}", entry.unwrap().file_name().to_str().unwrap())
+        })
         .collect();
     types.sort();
     assert!(!types.is_empty());
@@ -68,7 +70,10 @@ fn sources_but(except: &str) -> Vec<String> {
     }
     let mut files = Vec::new();
     walk(&root().join("src"), &mut files);
-    assert!(files.iter().any(|file| file == except) && files.iter().any(|file| file == "src/lib.rs"), "{files:?}");
+    assert!(
+        files.iter().any(|file| file == except) && files.iter().any(|file| file == "src/lib.rs"),
+        "{files:?}"
+    );
     files.retain(|file| file != except);
     files.sort();
     files
@@ -92,7 +97,9 @@ fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
     let line = lines[..at]
         .iter()
         .rev()
-        .find(|line| line.trim_start().starts_with("fn ") || line.trim_start().starts_with("pub fn "))
+        .find(|line| {
+            line.trim_start().starts_with("fn ") || line.trim_start().starts_with("pub fn ")
+        })
         .unwrap();
     let name = line.trim_start().trim_start_matches("pub ").trim_start_matches("fn ");
     &name[..name.find('(').unwrap()]
@@ -102,8 +109,12 @@ fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
 /// Argent source: the lines between its `fn` line and its closing brace.
 fn function<'a>(source: &'a str, name: &str) -> (Vec<&'a str>, Vec<&'a str>) {
     let lines: Vec<&str> = source.lines().collect();
-    let opened: Vec<usize> =
-        lines.iter().enumerate().filter(|(_, line)| line.starts_with(&format!("fn {name}("))).map(|(at, _)| at).collect();
+    let opened: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with(&format!("fn {name}(")))
+        .map(|(at, _)| at)
+        .collect();
     assert_eq!(opened.len(), 1, "{name}");
     let signature = lines[opened[0]];
     let params = &signature[signature.find('(').unwrap() + 1..signature.find(')').unwrap()];
@@ -140,7 +151,8 @@ fn substitute(text: &str, from: &[&str], to: &[&str]) -> String {
 fn expression(source: &str, name: &str, args: &[&str]) -> String {
     let (params, body) = function(source, name);
     assert_eq!(body.len(), 1, "{name}");
-    let returned = body[0].trim().strip_prefix("return ").and_then(|rest| rest.strip_suffix(';')).unwrap();
+    let returned =
+        body[0].trim().strip_prefix("return ").and_then(|rest| rest.strip_suffix(';')).unwrap();
     substitute(returned, &params, args)
 }
 
@@ -149,7 +161,10 @@ fn expression(source: &str, name: &str, args: &[&str]) -> String {
 fn verifier_body(source: &str) -> String {
     let (params, body) = function(source, "recover_key");
     assert_eq!(params, ["digest", "proof"]);
-    let mut lines: Vec<String> = body.iter().map(|line| if line.is_empty() { String::new() } else { format!("    {line}") }).collect();
+    let mut lines: Vec<String> = body
+        .iter()
+        .map(|line| if line.is_empty() { String::new() } else { format!("    {line}") })
+        .collect();
     let last = lines.last_mut().unwrap();
     assert_eq!(last, "        return blake3(ends);");
     *last = "        byte[32] pk = blake3(ends);".to_string();
@@ -165,16 +180,25 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
     let mut bytes = Vec::new();
     for (name, rust, argent) in TAGS {
         // Declared once, private, as one byte.
-        let declared: Vec<&str> = lines.iter().filter(|line| line.contains(&format!("const {name}: "))).copied().collect();
+        let declared: Vec<&str> = lines
+            .iter()
+            .filter(|line| line.contains(&format!("const {name}: ")))
+            .copied()
+            .collect();
         assert_eq!(declared.len(), 1, "{name}");
-        let byte = declared[0].strip_prefix(&format!("const {name}: u8 = 0x")).and_then(|rest| rest.strip_suffix(';')).unwrap();
+        let byte = declared[0]
+            .strip_prefix(&format!("const {name}: u8 = 0x"))
+            .and_then(|rest| rest.strip_suffix(';'))
+            .unwrap();
         let byte = u8::from_str_radix(byte, 16).unwrap();
         bytes.push(byte);
         // Spelled once, in the function that makes the hash.
         let spelled: Vec<usize> = lines
             .iter()
             .enumerate()
-            .filter(|(_, line)| line.contains(&format!("[{name}]")) && !line.trim_start().starts_with("//"))
+            .filter(|(_, line)| {
+                line.contains(&format!("[{name}]")) && !line.trim_start().starts_with("//")
+            })
             .map(|(at, _)| at)
             .collect();
         assert_eq!(spelled.len(), 1, "{name}");
@@ -182,8 +206,12 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
         // In Argent, the same byte, spelled once, in the function of the
         // same hash.
         let literal = format!("byte[1](0x{byte:02x})");
-        let spelled: Vec<usize> =
-            verifier_lines.iter().enumerate().filter(|(_, line)| line.contains(&literal)).map(|(at, _)| at).collect();
+        let spelled: Vec<usize> = verifier_lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.contains(&literal))
+            .map(|(at, _)| at)
+            .collect();
         match argent {
             Some(function) => {
                 assert_eq!(spelled.len(), 1, "{name}");
@@ -211,10 +239,19 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
     let script = read("contracts/sigscheme.ag");
     let mut rest = script.clone();
     for written in [
-        format!("        byte[32] digest = {};\n", expression(&verifier, "spend_digest", &["salt", "message"])),
+        format!(
+            "        byte[32] digest = {};\n",
+            expression(&verifier, "spend_digest", &["salt", "message"])
+        ),
         format!("{}\n", verifier_body(&verifier)),
-        format!("        if ({} != guard) {{\n", expression(&verifier, "link", &["previous", "pk"])),
-        format!("            require({} == guard);\n", expression(&verifier, "link", &["zero", "pk"])),
+        format!(
+            "        if ({} != guard) {{\n",
+            expression(&verifier, "link", &["previous", "pk"])
+        ),
+        format!(
+            "            require({} == guard);\n",
+            expression(&verifier, "link", &["zero", "pk"])
+        ),
     ] {
         assert_eq!(rest.matches(&written).count(), 1, "{written}");
         rest = rest.replacen(&written, "", 1);
@@ -223,7 +260,8 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
     // `ots.ag` that makes a tagged hash, hashes nothing and spells no tag.
     // The one byte 0x01 left is the hash type the script appends to the
     // helper signature.
-    let code: Vec<&str> = rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
+    let code: Vec<&str> =
+        rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
     let code = code.join("\n");
     for call in ["spend_digest(", "recover_key(", "link("] {
         assert_eq!(code.matches(call).count(), 0, "{call}");
@@ -254,7 +292,11 @@ fn functions() -> &'static Fixture {
     static BUILT: OnceLock<Fixture> = OnceLock::new();
     BUILT.get_or_init(|| {
         let directory = tempfile::tempdir().unwrap();
-        let artifact = argent::build_file(root().join("tests/contracts/hashes.ag"), directory.path().join("hashes")).unwrap();
+        let artifact = argent::build_file(
+            root().join("tests/contracts/hashes.ag"),
+            directory.path().join("hashes"),
+        )
+        .unwrap();
         Fixture { artifact, actor: "kaa_hashes_fixture::Hashes", contract: "Hashes" }
     })
 }
@@ -312,11 +354,22 @@ fn fixture_state() -> BTreeMap<String, ArtifactValue> {
 /// Open `fixture` and spend it through `entry` with `args`: whether its
 /// script passes.
 fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue]) -> bool {
-    let tx = kit.launch(&funding(0x70, 5, RESERVE + FEE), ordinary_unlock(), fixture.actor, fixture_state(), RESERVE, &[]).unwrap();
+    let tx = kit
+        .launch(
+            &funding(0x70, 5, RESERVE + FEE),
+            ordinary_unlock(),
+            fixture.actor,
+            fixture_state(),
+            RESERVE,
+            &[],
+        )
+        .unwrap();
     let script = kit.actor_script(fixture.actor, fixture_state()).unwrap();
     let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
-    let unlock = entry_witness(&fixture.artifact, fixture.contract, fixture_state(), entry, args).unwrap();
-    let mut successor = TransactionOutput::new(coin.utxo.amount, coin.utxo.script_public_key.clone());
+    let unlock =
+        entry_witness(&fixture.artifact, fixture.contract, fixture_state(), entry, args).unwrap();
+    let mut successor =
+        TransactionOutput::new(coin.utxo.amount, coin.utxo.script_public_key.clone());
     successor.covenant = Some(CovenantBinding::new(0, id));
     let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor], &[], 0);
     run(&tx, &entries, 0).is_ok()
@@ -344,8 +397,14 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
 
     for fixture in [functions(), script_expressions()] {
         // The digest a one-time key signs.
-        let digest_is =
-            |expected: Word| passes(&kit, fixture, "spend_digest_is", &[bytes(&signature.salt), bytes(&message), bytes(&expected)]);
+        let digest_is = |expected: Word| {
+            passes(
+                &kit,
+                fixture,
+                "spend_digest_is",
+                &[bytes(&signature.salt), bytes(&message), bytes(&expected)],
+            )
+        };
         assert!(digest_is(digest), "{}", fixture.contract);
         assert!(!digest_is(flipped(digest)), "{}", fixture.contract);
         // A guard, over the guard that follows and over zero, as the script
@@ -353,13 +412,22 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
         // script has one expression for each.
         let over_zero = if std::ptr::eq(fixture, functions()) { "link_is" } else { "zero_link_is" };
         for (entry, previous) in [("link_is", chain.after(0)), (over_zero, [0; 32])] {
-            let link_is = |expected: Word| passes(&kit, fixture, entry, &[bytes(&previous), bytes(&pk), bytes(&expected)]);
+            let link_is = |expected: Word| {
+                passes(&kit, fixture, entry, &[bytes(&previous), bytes(&pk), bytes(&expected)])
+            };
             assert!(link_is(link(previous, pk)), "{} {entry}", fixture.contract);
             assert!(!link_is(flipped(link(previous, pk))), "{} {entry}", fixture.contract);
         }
         // The commitment to the chain ends, recovered from a signature: the
         // public key.
-        let key_is = |expected: Word| passes(&kit, fixture, "key_is", &[bytes(&digest), bytes(&signature.proof), bytes(&expected)]);
+        let key_is = |expected: Word| {
+            passes(
+                &kit,
+                fixture,
+                "key_is",
+                &[bytes(&digest), bytes(&signature.proof), bytes(&expected)],
+            )
+        };
         assert!(key_is(pk), "{}", fixture.contract);
         // Each entry refuses any other bytes, so a pass above is a
         // comparison.

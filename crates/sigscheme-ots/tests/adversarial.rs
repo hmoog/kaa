@@ -34,7 +34,10 @@ use kaspa_consensus_core::{
         sighash_type::{SIG_HASH_ALL, SIG_HASH_NONE},
     },
     subnets::SubnetworkId,
-    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
+    tx::{
+        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
+        TransactionOutput, UtxoEntry,
+    },
 };
 use kaspa_txscript_errors::TxScriptError;
 
@@ -62,7 +65,8 @@ fn scene() -> Scene {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let coins = vec![deposit(&kit, account.id, 0x72, 80 * KAS), deposit(&kit, account.id, 0x73, 50 * KAS)];
+    let coins =
+        vec![deposit(&kit, account.id, 0x72, 80 * KAS), deposit(&kit, account.id, 0x73, 50 * KAS)];
     let outputs = vec![pay(100 * KAS), change(&kit, account.id, 30 * KAS - FEE)];
     let plan = spend(&account, &signer, chain.after(0), coins, outputs);
     let raw = Raw::honest(&kit, &plan);
@@ -155,8 +159,14 @@ fn the_transaction_the_owner_signed_passes() {
     let assembled = plan.prove(&scene.kit, &scene.signature).unwrap();
     assert_eq!(assembled.outputs, scene.tx.outputs);
     for index in 0..scene.entries.len() {
-        assert_eq!(assembled.inputs[index].signature_script, scene.tx.inputs[index].signature_script, "input {index}");
-        assert_eq!(assembled.inputs[index].previous_outpoint, scene.tx.inputs[index].previous_outpoint);
+        assert_eq!(
+            assembled.inputs[index].signature_script, scene.tx.inputs[index].signature_script,
+            "input {index}"
+        );
+        assert_eq!(
+            assembled.inputs[index].previous_outpoint,
+            scene.tx.inputs[index].previous_outpoint
+        );
     }
 }
 
@@ -308,7 +318,8 @@ fn only_the_key_changes_the_accounts_successor() {
     // follows whatever the controller beside it approves. The controller
     // refuses, because the owner signed output 0 like every other output.
     // Nobody who holds the signed spend can point the account elsewhere.
-    raw.outputs[AT_ACCOUNT].script_public_key = kit.account(elsewhere.id).unwrap().script_public_key();
+    raw.outputs[AT_ACCOUNT].script_public_key =
+        kit.account(elsewhere.id).unwrap().script_public_key();
     let tx = raw.build(kit, &scene.signature);
     run(&tx, &raw.entries(), AT_ACCOUNT).unwrap();
     assert_rejected(&tx, &raw.entries(), AT_OTS);
@@ -379,7 +390,9 @@ fn covenant_bindings_cannot_be_added_or_removed() {
     // Each of the two refuses a second output under its ID on its own,
     // also when the owner's key signs the binding.
     for (at, id) in lineages {
-        let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs[PAYEE].covenant = Some(CovenantBinding::new(at as u16, id)));
+        let (tx, entries) = scene.signed_as_changed(|raw| {
+            raw.outputs[PAYEE].covenant = Some(CovenantBinding::new(at as u16, id))
+        });
         assert_rejected(&tx, &entries, at);
     }
 
@@ -458,7 +471,10 @@ fn an_altered_proof_or_salt_is_refused() {
         let mut signature = scene.signature.clone();
         signature.proof.resize(length, 0);
         let tx = scene.raw.build(&scene.kit, &signature);
-        assert!(run(&tx, &scene.raw.entries(), AT_OTS).is_err(), "a proof of {length} bytes passed");
+        assert!(
+            run(&tx, &scene.raw.entries(), AT_OTS).is_err(),
+            "a proof of {length} bytes passed"
+        );
     }
 }
 
@@ -475,7 +491,10 @@ fn a_reground_salt_cannot_reuse_the_revealed_chain_values() {
     raw.outputs[PAYEE].script_public_key = attacker_script();
     let forged = raw.message();
     let sum = |d: &[u8; 64]| d.iter().map(|x| u32::from(*x)).sum::<u32>();
-    let salt = (0u64..).map(|n| *blake3::hash(&n.to_le_bytes()).as_bytes()).find(|salt| sum(&digits(salt, &forged)) == 480).unwrap();
+    let salt = (0u64..)
+        .map(|n| *blake3::hash(&n.to_le_bytes()).as_bytes())
+        .find(|salt| sum(&digits(salt, &forged)) == 480)
+        .unwrap();
     let wanted = digits(&salt, &forged);
 
     // Where the new digit is not smaller, hashing the revealed value forward
@@ -484,7 +503,8 @@ fn a_reground_salt_cannot_reuse_the_revealed_chain_values() {
     let mut proof = Vec::new();
     let mut stuck = 0;
     for lane in 0..64 {
-        let revealed: [u8; 32] = scene.signature.proof[32 * lane..32 * lane + 32].try_into().unwrap();
+        let revealed: [u8; 32] =
+            scene.signature.proof[32 * lane..32 * lane + 32].try_into().unwrap();
         if wanted[lane] >= honest_digits[lane] {
             proof.extend_from_slice(&hash_steps(revealed, wanted[lane] - honest_digits[lane]));
         } else {
@@ -522,7 +542,8 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
     // The coin alone, all of it added to the fee.
     scene.refuses_layout(|raw| raw.extras.push(coin.clone()));
     // The output alone, paid out of the fee.
-    scene.refuses_layout(|raw| raw.outputs.push(TransactionOutput::new(FEE / 2, ordinary_script())));
+    scene
+        .refuses_layout(|raw| raw.outputs.push(TransactionOutput::new(FEE / 2, ordinary_script())));
 }
 
 /// Exchange inputs `a` and `b` of a transaction, with their spent entries,
@@ -553,7 +574,12 @@ fn exchanged(scene: &Scene, a: usize, b: usize) -> (Transaction, Vec<UtxoEntry>)
 /// or coerced owner might. The witness says that the account stands at
 /// input 0, and the message names what the script will read there:
 /// whatever input 0 carries for a covenant ID is the account.
-fn signed_as_it_stands(scene: &Scene, tx: &Transaction, entries: &[UtxoEntry], at: usize) -> Transaction {
+fn signed_as_it_stands(
+    scene: &Scene,
+    tx: &Transaction,
+    entries: &[UtxoEntry],
+    at: usize,
+) -> Transaction {
     let m = sighash(tx, entries, at);
     let message = SpendMessage {
         controller_id: scene.signer.id.as_bytes(),
@@ -564,7 +590,16 @@ fn signed_as_it_stands(scene: &Scene, tx: &Transaction, entries: &[UtxoEntry], a
     };
     let signature = scene.chain.key(0).sign(&message.bytes().unwrap());
     let mut tx = tx.clone();
-    put_witness(&scene.kit, &mut tx, at, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, &signature, m);
+    put_witness(
+        &scene.kit,
+        &mut tx,
+        at,
+        AT_ACCOUNT,
+        &scene.signer.state,
+        scene.raw.previous,
+        &signature,
+        m,
+    );
     tx
 }
 
@@ -608,7 +643,8 @@ fn the_account_and_its_controller_stand_together() {
     // The same signing of the transaction as the owner built it gives the
     // owner's signature back.
     assert_eq!(
-        signed_as_it_stands(&scene, &scene.tx, &scene.entries, AT_OTS).inputs[AT_OTS].signature_script,
+        signed_as_it_stands(&scene, &scene.tx, &scene.entries, AT_OTS).inputs[AT_OTS]
+            .signature_script,
         scene.tx.inputs[AT_OTS].signature_script
     );
 }
@@ -628,7 +664,10 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
     let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
     assert_accepted(&tx, &entries);
     let next = OtsState { guard: scene.raw.previous };
-    assert_eq!(scene.signer.successor(&next, &tx, AT_OTS).unwrap().coin.outpoint.index as usize, PAYEE);
+    assert_eq!(
+        scene.signer.successor(&next, &tx, AT_OTS).unwrap().coin.outpoint.index as usize,
+        PAYEE
+    );
 }
 
 #[test]
@@ -670,10 +709,17 @@ fn the_account_cannot_be_left_out() {
     // With an ordinary coin for the fee in place of the coins, every input
     // passes. That is a whole transaction with no account in it. It moves
     // nothing of any account and uses up a key of the chain.
-    let inputs = [Extra { coin: scene.signer.coin.clone(), unlock: vec![] }, Extra::ordinary(ordinary_coin(0xe7, KAS))];
+    let inputs = [
+        Extra { coin: scene.signer.coin.clone(), unlock: vec![] },
+        Extra::ordinary(ordinary_coin(0xe7, KAS)),
+    ];
     let moved_on = Ots::script(&scene.kit, &OtsState { guard: scene.raw.previous }).unwrap();
     let outputs = [
-        TransactionOutput::with_covenant(scene.signer.coin.utxo.amount, moved_on, Some(CovenantBinding::new(0, scene.signer.id))),
+        TransactionOutput::with_covenant(
+            scene.signer.coin.utxo.amount,
+            moved_on,
+            Some(CovenantBinding::new(0, scene.signer.id)),
+        ),
         TransactionOutput::new(KAS - FEE, ordinary_script()),
     ];
     let (tx, entries) = raw(&inputs, &outputs, &[], 0);
@@ -685,14 +731,28 @@ fn the_account_cannot_be_left_out() {
 /// The scene's spend with `front` at input 0 in place of the account and
 /// `first` as output 0, signed by `signature`. The controller's witness
 /// carries this transaction's own signing hash as `m`.
-fn with_front(scene: &Scene, front: Extra, first: TransactionOutput, signature: &Signature) -> (Transaction, Vec<UtxoEntry>) {
+fn with_front(
+    scene: &Scene,
+    front: Extra,
+    first: TransactionOutput,
+    signature: &Signature,
+) -> (Transaction, Vec<UtxoEntry>) {
     let mut inputs = vec![front, Extra { coin: scene.signer.coin.clone(), unlock: vec![] }];
     inputs.extend(scene.raw.extras.iter().cloned());
     let mut outputs = scene.raw.outputs.clone();
     outputs[AT_ACCOUNT] = first;
     let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
     let m = sighash(&tx, &entries, AT_OTS);
-    put_witness(&scene.kit, &mut tx, AT_OTS, AT_ACCOUNT, &scene.signer.state, scene.raw.previous, signature, m);
+    put_witness(
+        &scene.kit,
+        &mut tx,
+        AT_OTS,
+        AT_ACCOUNT,
+        &scene.signer.state,
+        scene.raw.previous,
+        signature,
+        m,
+    );
     (tx, entries)
 }
 
@@ -703,7 +763,8 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
     let first = TransactionOutput::new(RESERVE, ordinary_script());
 
     // With the owner's signature for the real spend.
-    let (tx, entries) = with_front(&scene, Extra::ordinary(coin.clone()), first.clone(), &scene.signature);
+    let (tx, entries) =
+        with_front(&scene, Extra::ordinary(coin.clone()), first.clone(), &scene.signature);
     assert_rejected(&tx, &entries, AT_OTS);
     // The coins refuse as well: no input carries their account's ID.
     assert_rejected(&tx, &entries, FIRST_COIN);
@@ -713,7 +774,8 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
     // coin's outpoint as input 0 and zero where the account ID stands. The
     // controller refuses to act for no account.
     let mut read = scene.raw.clone();
-    read.account = AccountCoin { id: Hash::default(), coin: coin.clone(), account: scene.account.account };
+    read.account =
+        AccountCoin { id: Hash::default(), coin: coin.clone(), account: scene.account.account };
     read.outputs[AT_ACCOUNT] = first.clone();
     let signature = scene.chain.key(0).sign(&read.message());
     let (tx, entries) = with_front(&scene, Extra::ordinary(coin), first, &signature);
@@ -768,8 +830,12 @@ fn fields_outside_the_message_are_documented_not_protected() {
     let mut tx = scene.tx.clone();
     for index in [AT_ACCOUNT, AT_OTS] {
         let input = tx.inputs[index].clone();
-        tx.inputs[index] =
-            TransactionInput::new_with_compute_budget(input.previous_outpoint, input.signature_script, input.sequence, 500);
+        tx.inputs[index] = TransactionInput::new_with_compute_budget(
+            input.previous_outpoint,
+            input.signature_script,
+            input.sequence,
+            500,
+        );
     }
     tx.set_storage_mass(123_456);
     tx.finalize();
@@ -796,16 +862,26 @@ fn redirected(scene: &Scene) -> Transaction {
 /// length. A witness is only pushes, and the engine reads it as written.
 fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Transaction {
     const STAND_IN: [u8; 64] = [0x5a; 64];
-    let encoded =
-        Ots::unlock_with_helper(&scene.kit, &scene.signer.state, AT_ACCOUNT, scene.raw.previous, &scene.signature, m, &STAND_IN)
-            .unwrap();
+    let encoded = Ots::unlock_with_helper(
+        &scene.kit,
+        &scene.signer.state,
+        AT_ACCOUNT,
+        scene.raw.previous,
+        &scene.signature,
+        m,
+        &STAND_IN,
+    )
+    .unwrap();
     let pushed = [&[64u8][..], &STAND_IN].concat();
-    let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
+    let at: Vec<usize> = (0..encoded.len() - pushed.len())
+        .filter(|at| encoded[*at..].starts_with(&pushed))
+        .collect();
     assert_eq!(at.len(), 1, "the stand-in is pushed once");
     // A push of 1 to 75 bytes is its length and the bytes. An empty push
     // is OP_0.
     assert!(helper.len() <= 75);
-    let push = if helper.is_empty() { vec![0] } else { [&[helper.len() as u8][..], helper].concat() };
+    let push =
+        if helper.is_empty() { vec![0] } else { [&[helper.len() as u8][..], helper].concat() };
     let witness = [&encoded[..at[0]], &push, &encoded[at[0] + pushed.len()..]].concat();
     let mut tx = tx.clone();
     tx.inputs[AT_OTS].signature_script = witness;
@@ -816,7 +892,9 @@ fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Trans
 /// A BIP-340 signature of `digest` by the key of `secret`.
 fn schnorr(secret: &Word, digest: Word) -> [u8; 64] {
     let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret).unwrap();
-    secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(digest), &keypair).serialize()
+    secp256k1::SECP256K1
+        .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(digest), &keypair)
+        .serialize()
 }
 
 #[test]
@@ -832,7 +910,11 @@ fn a_fresh_helper_signature_with_the_signed_m_is_refused() {
     let scene = scene();
     let tx = redirected(&scene);
     let new = sighash(&tx, &scene.entries, AT_OTS);
-    assert_rejected_only_at(&with_helper(&scene, &tx, scene.raw.sighash(), &helper_signature(&new)), &scene.entries, AT_OTS);
+    assert_rejected_only_at(
+        &with_helper(&scene, &tx, scene.raw.sighash(), &helper_signature(&new)),
+        &scene.entries,
+        AT_OTS,
+    );
 }
 
 #[test]
@@ -843,7 +925,11 @@ fn a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_si
     let scene = scene();
     let tx = redirected(&scene);
     let new = sighash(&tx, &scene.entries, AT_OTS);
-    assert_rejected_only_at(&with_helper(&scene, &tx, new, &helper_signature(&new)), &scene.entries, AT_OTS);
+    assert_rejected_only_at(
+        &with_helper(&scene, &tx, new, &helper_signature(&new)),
+        &scene.entries,
+        AT_OTS,
+    );
 }
 
 #[test]
@@ -869,7 +955,11 @@ fn a_helper_signature_of_another_length_is_refused() {
     for wrong in [&helper[..63], &longer[..], &[][..]] {
         let tx = with_helper(&scene, &scene.tx, m, wrong);
         let result = run(&tx, &scene.entries, AT_OTS);
-        assert!(matches!(result, Err(TxScriptError::VerifyError)), "{} bytes: {result:?}", wrong.len());
+        assert!(
+            matches!(result, Err(TxScriptError::VerifyError)),
+            "{} bytes: {result:?}",
+            wrong.len()
+        );
         assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
     }
     // The same splice with the right helper passes, so the splice is not
@@ -885,11 +975,20 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     // checks the helper against the hash under "all".
     let scene = scene();
     let reused = SigHashReusedValuesUnsync::new();
-    let none =
-        calc_schnorr_signature_hash(&PopulatedTransaction::new(&scene.tx, scene.entries.clone()), AT_OTS, SIG_HASH_NONE, &reused)
-            .as_bytes();
-    let all = calc_schnorr_signature_hash(&PopulatedTransaction::new(&scene.tx, scene.entries.clone()), AT_OTS, SIG_HASH_ALL, &reused)
-        .as_bytes();
+    let none = calc_schnorr_signature_hash(
+        &PopulatedTransaction::new(&scene.tx, scene.entries.clone()),
+        AT_OTS,
+        SIG_HASH_NONE,
+        &reused,
+    )
+    .as_bytes();
+    let all = calc_schnorr_signature_hash(
+        &PopulatedTransaction::new(&scene.tx, scene.entries.clone()),
+        AT_OTS,
+        SIG_HASH_ALL,
+        &reused,
+    )
+    .as_bytes();
     assert_eq!(all, scene.raw.sighash());
     assert_ne!(none, all);
     let helper = helper_signature(&none);

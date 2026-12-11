@@ -25,7 +25,8 @@
 //! `unrestricted(next.value);` in its place.
 //!
 //! One more case changes what the signature check is handed rather than
-//! cutting it: `without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anybody_redirect_them`
+//! cutting it:
+//! `without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anybody_redirect_them`
 //! lets the witness carry the hash type byte, as an ordinary
 //! pay-to-public-key script does.
 //!
@@ -44,6 +45,10 @@ mod common;
 use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
+use common::*;
+use kaa_devkit_argent::Result;
+use kaa_devkit_tests::entry_witness;
+use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -51,12 +56,6 @@ use kaspa_consensus_core::{
     },
     tx::{PopulatedTransaction, Transaction, TransactionOutput, UtxoEntry},
 };
-
-use kaa_devkit_argent::Result;
-use kaa_devkit_tests::entry_witness;
-use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend};
-
-use common::*;
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
@@ -95,7 +94,10 @@ impl Cut {
         let found: Vec<usize> = source.match_indices(self.text).map(|(at, _)| at).collect();
         match found[..] {
             [at] => Ok(at),
-            _ => Err(format!("{SOURCE} holds `{}` {} times, not once", self.text, found.len()).into()),
+            _ => {
+                Err(format!("{SOURCE} holds `{}` {} times, not once", self.text, found.len())
+                    .into())
+            }
         }
     }
 
@@ -127,10 +129,15 @@ fn shipped_silverscript() -> &'static [String] {
 fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>) {
     assert_eq!(SOURCES, [SOURCE]);
     let work = tempfile::tempdir().unwrap();
-    let scripts: &'static Scripts = Box::leak(Box::new(Scripts::compile_edited(work.path(), |_, source| edit(&source)).unwrap()));
+    let scripts: &'static Scripts = Box::leak(Box::new(
+        Scripts::compile_edited(work.path(), |_, source| edit(&source)).unwrap(),
+    ));
     // A copy is another script: the same key gives another output script.
     let state = SchnorrState { key: public(1) };
-    assert_ne!(Schnorr::script(&kit_of(scripts), &state).unwrap(), Schnorr::script(&kit(), &state).unwrap());
+    assert_ne!(
+        Schnorr::script(&kit_of(scripts), &state).unwrap(),
+        Schnorr::script(&kit(), &state).unwrap()
+    );
     (scripts, silverscript(work.path()))
 }
 
@@ -140,7 +147,10 @@ fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>
 fn weakened(cut: &Cut) -> Kit<'static> {
     let (scripts, lines) = copy(|source| cut.apply(source));
     let mut expected = shipped_silverscript().to_vec();
-    let at = expected.iter().position(|line| line == cut.compiled).expect("the shipped Silverscript holds the line");
+    let at = expected
+        .iter()
+        .position(|line| line == cut.compiled)
+        .expect("the shipped Silverscript holds the line");
     expected.remove(at);
     assert_eq!(lines, expected, "the copy without `{}` differs by more than that line", cut.text);
     kit_of(scripts)
@@ -151,10 +161,16 @@ fn every_require_of_the_source_is_in_the_table() {
     // Shows: the cuts of this file are all the `require`s of the source,
     // each at a place of its own. A rule added to the source fails here
     // until it has a case.
-    let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap();
+    let source =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE))
+            .unwrap();
     let rules = source.lines().filter(|line| line.trim_start().starts_with("require(")).count();
     assert_eq!(rules, CUTS.len());
-    assert_eq!(source.matches("require(").count(), CUTS.len(), "a `require` stands where this file does not look");
+    assert_eq!(
+        source.matches("require(").count(),
+        CUTS.len(),
+        "a `require` stands where this file does not look"
+    );
     let mut places: Vec<usize> = CUTS.iter().map(|cut| cut.place(&source).unwrap()).collect();
     places.sort();
     places.dedup();
@@ -171,11 +187,21 @@ fn every_require_of_the_source_is_in_the_table() {
 /// the signature stands. Anybody can build it.
 fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
-    let plan = Spend { outputs: vec![TransactionOutput::new(DEPOSIT - FEE, other_script())], ..scene.plan(public(0x5f), vec![]) };
+    let plan = Spend {
+        outputs: vec![TransactionOutput::new(DEPOSIT - FEE, other_script())],
+        ..scene.plan(public(0x5f), vec![])
+    };
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
     put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &[0; 64], public(0x5f));
     (tx, entries)
 }
@@ -191,7 +217,10 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     let weak = scene_with(weakened(&SIGNATURE), 0x51);
     let (tx, entries) = takeover(&weak);
     assert_accepted(&tx, &entries);
-    assert_eq!(tx.outputs[AT_CONTROLLER].script_public_key, Schnorr::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap());
+    assert_eq!(
+        tx.outputs[AT_CONTROLLER].script_public_key,
+        Schnorr::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -208,8 +237,23 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs[AT_CONTROLLER].value -= KAS;
     tx.outputs[AT_PAYEE].value += KAS;
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
-    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
+    sign_exactly(
+        kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.controller,
+        &scene.owner,
+        plan.next.key,
+    );
     (tx, entries)
 }
 
@@ -238,7 +282,10 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     let bare = Cut { replacement: "", ..VALUE };
     let work = tempfile::tempdir().unwrap();
     let compiled = Scripts::compile_edited(work.path(), |_, source| bare.apply(&source));
-    let error = compiled.err().expect("an entry that does not mention its successor's value compiled").to_string();
+    let error = compiled
+        .err()
+        .expect("an entry that does not mention its successor's value compiled")
+        .to_string();
     assert!(error.contains("must reference output value `next.value`"), "{error}");
 }
 
@@ -256,8 +303,23 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let entries = plan.entries();
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
-    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, plan.next.key);
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
+    sign_exactly(
+        kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.controller,
+        &scene.owner,
+        plan.next.key,
+    );
     (tx, entries)
 }
 
@@ -296,25 +358,48 @@ fn the_successor_stands_where_the_key_signed_it() {
 /// the type byte appended when `typed`. The witness is written for the
 /// copy `copied` when there is one: its entry takes 65 bytes, which the
 /// library's witness does not.
-fn redirected_under_none(scene: &Scene, typed: bool, copied: Option<&Scripts>) -> (Transaction, Vec<UtxoEntry>) {
+fn redirected_under_none(
+    scene: &Scene,
+    typed: bool,
+    copied: Option<&Scripts>,
+) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene.payment();
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let reused = SigHashReusedValuesUnsync::new();
-    let none = calc_schnorr_signature_hash(&PopulatedTransaction::new(&tx, entries.clone()), AT_CONTROLLER, SIG_HASH_NONE, &reused)
-        .as_bytes();
+    let none = calc_schnorr_signature_hash(
+        &PopulatedTransaction::new(&tx, entries.clone()),
+        AT_CONTROLLER,
+        SIG_HASH_NONE,
+        &reused,
+    )
+    .as_bytes();
     let signature = sign(&scene.owner, &none);
     for at in [AT_PAYEE, AT_CHANGE] {
         tx.outputs[at].script_public_key = other_script();
     }
     let account = &scene.account;
-    put_framework_witnesses(kit, &mut tx, &entries, Some((account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
-    let witness = if typed { [&signature[..], &[SIG_HASH_NONE.to_u8()]].concat() } else { signature.to_vec() };
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, account.account.controller)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
+    let witness = if typed {
+        [&signature[..], &[SIG_HASH_NONE.to_u8()]].concat()
+    } else {
+        signature.to_vec()
+    };
     match copied {
-        None => put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key),
+        None => {
+            put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key)
+        }
         Some(scripts) => {
-            let args = [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
+            let args =
+                [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
                 entry_witness(&scripts.schnorr, "SigScheme", state, "authorize", &args).unwrap();
@@ -325,7 +410,8 @@ fn redirected_under_none(scene: &Scene, typed: bool, copied: Option<&Scripts>) -
 }
 
 #[test]
-fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anybody_redirect_them() {
+fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anybody_redirect_them()
+{
     // Shows: the script appends the type byte for "all" to the signature
     // itself. A copy that takes the signature with its type byte from the
     // witness, as an ordinary pay-to-public-key script does, accepts a
@@ -347,6 +433,7 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
             .replace("byte[64] signature", "byte[65] signature"))
     });
     assert!(lines.contains(&"require(checkSig(sig(signature), pubkey(key)));".to_string()));
-    let (tx, entries) = redirected_under_none(&scene_with(kit_of(scripts), 0x56), true, Some(scripts));
+    let (tx, entries) =
+        redirected_under_none(&scene_with(kit_of(scripts), 0x56), true, Some(scripts));
     assert_accepted(&tx, &entries);
 }

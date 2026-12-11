@@ -30,7 +30,8 @@ pub fn commitment(key: &Word) -> Word {
 }
 
 pub(crate) fn keypair(secret: &Word) -> Result<secp256k1::Keypair, SigningError> {
-    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret).map_err(|_| SigningError::InvalidSecretKey)
+    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret)
+        .map_err(|_| SigningError::InvalidSecretKey)
 }
 
 /// The x-only public key of `secret`: what a spend reveals, and what

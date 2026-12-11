@@ -6,7 +6,8 @@ use kaa_script::{Asm, Assembled};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{
-    extract_script_pub_key_address, opcodes::codes::OpData32, pay_to_script_hash_script, pay_to_script_hash_signature_script,
+    extract_script_pub_key_address, opcodes::codes::OpData32, pay_to_script_hash_script,
+    pay_to_script_hash_signature_script,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -34,7 +35,8 @@ use crate::AddressRule::{self, *};
 /// stops. The crate guards nothing: `Kit::address` of kaa-devkit-argent
 /// refuses zero.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
 pub struct Address {
     /// `OpData32`, which pushes the account ID.
     pub push: u8,
@@ -53,8 +55,10 @@ impl Default for Address {
 
 impl Address {
     /// The code of every standard address, and where its rule stands in it.
-    pub const CODE: Assembled<{ size_of::<Address>() - offset_of!(Address, code) }, { AddressRule::COUNT }> =
-        Asm::assemble(&[AccountIsSpent.asm()]);
+    pub const CODE: Assembled<
+        { size_of::<Address>() - offset_of!(Address, code) },
+        { AddressRule::COUNT },
+    > = Asm::assemble(&[AccountIsSpent.asm()]);
 
     /// The standard address of `account_id`.
     pub fn new(account_id: Hash) -> Self {
@@ -77,13 +81,15 @@ impl Address {
     /// the script, and nothing else. It holds no signature and no secret,
     /// as the script only looks for the account among the inputs.
     pub fn signature_script(&self) -> Vec<u8> {
-        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), vec![]).expect("the address script fits one push")
+        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), vec![])
+            .expect("the address script fits one push")
     }
 
     /// The address in Kaspa's form, on the network of `prefix`. It depends
     /// on the account ID alone, and it is a hash: the ID cannot be read
     /// back from it.
     pub fn p2sh(&self, prefix: Prefix) -> kaspa_addresses::Address {
-        extract_script_pub_key_address(&self.script_public_key(), prefix).expect("a P2SH script has an address")
+        extract_script_pub_key_address(&self.script_public_key(), prefix)
+            .expect("a P2SH script has an address")
     }
 }

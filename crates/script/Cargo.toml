@@ -1,11 +1,11 @@
 [package]
-name = "kaa-script"
-version.workspace = true
-edition.workspace = true
+description            = "Kaspa script code written as what it does, and assembled at compile time"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-script"
+publish.workspace      = true
 rust-version.workspace = true
-publish.workspace = true
-license.workspace = true
-description = "Kaspa script code written as what it does, and assembled at compile time"
+version.workspace      = true
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]

@@ -66,7 +66,8 @@ use crate::AccountRule::{self, *};
 /// to hold. Every field is public, so an account need not be standard: it
 /// may name zero, or hold other code in a rule's block ([`AccountRule::block`]).
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
 pub struct Account {
     /// `OpData32`, which pushes the controller.
     pub push: u8,
@@ -85,7 +86,10 @@ impl Default for Account {
 
 impl Account {
     /// The code of every standard account, and where each rule stands in it.
-    pub const CODE: Assembled<{ size_of::<Account>() - offset_of!(Account, code) }, { AccountRule::COUNT }> = Asm::assemble(&[
+    pub const CODE: Assembled<
+        { size_of::<Account>() - offset_of!(Account, code) },
+        { AccountRule::COUNT },
+    > = Asm::assemble(&[
         ControllerFollowsAccount.asm(),
         Asm::If {
             condition: &[NextIsNonzero.asm()],
@@ -108,28 +112,26 @@ impl Account {
         Account { controller, ..Account::default() }
     }
 
-    /// The account's script: its bytes. Its output holds the P2SH hash of
-    /// them, and a spend reveals them.
+    /// The account's script: its bytes. Its output holds the P2SH hash of them, and a spend reveals
+    /// them.
     pub fn redeem_script(&self) -> &[u8] {
         self.as_bytes()
     }
 
-    /// What the account's output holds: the P2SH script public key, the
-    /// hash of [`Account::redeem_script`].
+    /// What the account's output holds: the P2SH script public key, the hash of
+    /// [`Account::redeem_script`].
     pub fn script_public_key(&self) -> ScriptPublicKey {
         pay_to_script_hash_script(self.redeem_script())
     }
 
-    /// The signature script that spends the account and recreates it naming
-    /// the same controller.
+    /// The signature script that spends the account and recreates it naming the same controller.
     pub fn recreate(&self) -> Vec<u8> {
         self.signature_script(Some(self.controller))
     }
 
-    /// Names `controller` from now on, its code unchanged, and returns the
-    /// signature script that spends the account as it was and recreates it
-    /// naming `controller`, or closes it for zero, as [`Account::close`]
-    /// does. Naming the account's own ID freezes it for good.
+    /// Names `controller` from now on, its code unchanged, and returns the signature script that
+    /// spends the account as it was and recreates it naming `controller`, or closes it for zero, as
+    /// [`Account::close`] does. Naming the account's own ID freezes it for good.
     pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
         self.controller = controller;
@@ -143,8 +145,8 @@ impl Account {
         self.signature_script(None)
     }
 
-    /// The signature script that spends the account naming `next` as its
-    /// next controller, or closing it for `None`.
+    /// The signature script that spends the account naming `next` as its next controller, or
+    /// closing it for `None`.
     fn signature_script(&self, next: Option<Hash>) -> Vec<u8> {
         // The witness, the one push the script reads: the next controller's
         // 32 bytes, or an empty push, which reads as false and closes.
@@ -154,6 +156,7 @@ impl Account {
         };
 
         // Then the script itself, as P2SH asks.
-        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), witness).expect("the account's script fits one push")
+        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), witness)
+            .expect("the account's script fits one push")
     }
 }

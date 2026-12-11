@@ -7,36 +7,29 @@
 //! `OpAuthOutputCount(i)` how many there are. The tests here establish what
 //! a script may rely on when it finds an output that way:
 //!
-//! - The engine counts an output as authorized by input `i` only if the
-//!   output is bound to `i` under the covenant ID that input `i` carries.
-//!   It finds such outputs wherever they stand, in the order of the
-//!   outputs. It never returns an output without a binding, an output
-//!   bound to another input, or the first output of a new lineage, and it
-//!   counts nothing for an input outside every covenant
+//! - The engine counts an output as authorized by input `i` only if the output is bound to `i`
+//!   under the covenant ID that input `i` carries. It finds such outputs wherever they stand, in
+//!   the order of the outputs. It never returns an output without a binding, an output bound to
+//!   another input, or the first output of a new lineage, and it counts nothing for an input
+//!   outside every covenant
 //!   (`the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_covenant_id`).
-//! - An output under a covenant ID that its authorizing input does not
-//!   carry is the first output of a new lineage. Its ID must be the one the
-//!   engine derives from that input's outpoint and the outputs of the
-//!   group, or the whole transaction is invalid, in every input. So no
-//!   output can carry the ID of a lineage unless an input of that lineage
-//!   authorizes it
+//! - An output under a covenant ID that its authorizing input does not carry is the first output of
+//!   a new lineage. Its ID must be the one the engine derives from that input's outpoint and the
+//!   outputs of the group, or the whole transaction is invalid, in every input. So no output can
+//!   carry the ID of a lineage unless an input of that lineage authorizes it
 //!   (`an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transaction_is_invalid`).
-//! - For every entry that emits a successor, the compiler writes that the
-//!   input authorizes exactly one output, and takes that output as the
-//!   successor: the value rule and the successor's script and state are
-//!   checked on it. An entry that emits nothing requires that the input
-//!   authorizes no output. This holds in every checked-in script of the
-//!   workspace (`the_compiler_requires_one_authorized_output_and_makes_it_the_successor`).
-//! - So a second output bound to the account's input under the account's
-//!   ID is refused wherever it stands, and the same holds for the
-//!   controller's input. The first output of a new lineage bound to the
-//!   account's input is no successor and is not refused
+//! - For every entry that emits a successor, the compiler writes that the input authorizes exactly
+//!   one output, and takes that output as the successor: the value rule and the successor's script
+//!   and state are checked on it. An entry that emits nothing requires that the input authorizes no
+//!   output. This holds in every checked-in script of the workspace
+//!   (`the_compiler_requires_one_authorized_output_and_makes_it_the_successor`).
+//! - So a second output bound to the account's input under the account's ID is refused wherever it
+//!   stands, and the same holds for the controller's input. The first output of a new lineage bound
+//!   to the account's input is no successor and is not refused
 //!   (`a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands`).
-//! - A script that reads another input's successor through
-//!   `OpAuthOutputIdx` finds the account's real successor in every order of
-//!   the outputs, and never a decoy with the account's script at another
-//!   output, unbound or starting a lineage of its own. The library finds
-//!   the same output
+//! - A script that reads another input's successor through `OpAuthOutputIdx` finds the account's
+//!   real successor in every order of the outputs, and never a decoy with the account's script at
+//!   another output, unbound or starting a lineage of its own. The library finds the same output
 //!   (`a_reader_finds_the_accounts_successor_by_its_binding_in_every_order`).
 //!
 //! This is execution in Rusty Kaspa's script engine with covenant rules on,
@@ -46,6 +39,8 @@ mod common;
 
 use std::{fs, path::Path};
 
+use common::*;
+use kaa_devkit_argent::Coin;
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -53,10 +48,6 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{opcodes::codes, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
-
-use kaa_devkit_argent::Coin;
-
-use common::*;
 
 // ---------------------------------------------------------------------------
 // Probes: plain scripts that ask the engine what an input authorized
@@ -70,7 +61,13 @@ fn probe(expected: &[(usize, Vec<usize>)]) -> ScriptPublicKey {
         builder.add_i64(*input as i64).unwrap().add_op(codes::OpAuthOutputCount).unwrap();
         builder.add_i64(outputs.len() as i64).unwrap().add_op(codes::OpNumEqualVerify).unwrap();
         for (k, output) in outputs.iter().enumerate() {
-            builder.add_i64(*input as i64).unwrap().add_i64(k as i64).unwrap().add_op(codes::OpAuthOutputIdx).unwrap();
+            builder
+                .add_i64(*input as i64)
+                .unwrap()
+                .add_i64(k as i64)
+                .unwrap()
+                .add_op(codes::OpAuthOutputIdx)
+                .unwrap();
             builder.add_i64(*output as i64).unwrap().add_op(codes::OpNumEqualVerify).unwrap();
         }
     }
@@ -82,7 +79,13 @@ fn probe(expected: &[(usize, Vec<usize>)]) -> ScriptPublicKey {
 /// if the engine gives any.
 fn asks_for(input: usize, k: usize) -> ScriptPublicKey {
     let mut builder = ScriptBuilder::new();
-    builder.add_i64(input as i64).unwrap().add_i64(k as i64).unwrap().add_op(codes::OpAuthOutputIdx).unwrap();
+    builder
+        .add_i64(input as i64)
+        .unwrap()
+        .add_i64(k as i64)
+        .unwrap()
+        .add_op(codes::OpAuthOutputIdx)
+        .unwrap();
     builder.add_op(codes::OpDrop).unwrap().add_op(codes::OpTrue).unwrap();
     ScriptPublicKey::from_vec(0, builder.drain())
 }
@@ -92,8 +95,20 @@ fn asks_for(input: usize, k: usize) -> ScriptPublicKey {
 /// does that finds another input's successor through its binding.
 fn reads_successor_of(input: usize, at: usize) -> ScriptPublicKey {
     let mut builder = ScriptBuilder::new();
-    builder.add_i64(input as i64).unwrap().add_i64(0).unwrap().add_op(codes::OpAuthOutputIdx).unwrap();
-    builder.add_op(codes::OpDup).unwrap().add_i64(at as i64).unwrap().add_op(codes::OpNumEqualVerify).unwrap();
+    builder
+        .add_i64(input as i64)
+        .unwrap()
+        .add_i64(0)
+        .unwrap()
+        .add_op(codes::OpAuthOutputIdx)
+        .unwrap();
+    builder
+        .add_op(codes::OpDup)
+        .unwrap()
+        .add_i64(at as i64)
+        .unwrap()
+        .add_op(codes::OpNumEqualVerify)
+        .unwrap();
     builder.add_op(codes::OpTxOutputSpk).unwrap();
     builder.add_i64(input as i64).unwrap().add_op(codes::OpTxInputSpk).unwrap();
     builder.add_op(codes::OpEqual).unwrap();
@@ -103,8 +118,10 @@ fn reads_successor_of(input: usize, at: usize) -> ScriptPublicKey {
 /// An input with `script`, under covenant `id` or none, spent with an
 /// empty signature script.
 fn fabricated(tag: u8, script: ScriptPublicKey, id: Option<Hash>) -> Extra {
-    let coin =
-        Coin { outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), 0), utxo: UtxoEntry::new(KAS, script, 0, false, id) };
+    let coin = Coin {
+        outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), 0),
+        utxo: UtxoEntry::new(KAS, script, 0, false, id),
+    };
     Extra { coin, unlock: vec![] }
 }
 
@@ -171,7 +188,8 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
         NewFrom0,
         NewFrom2,
     }
-    let kinds = [Kind::A, Kind::A, Kind::B, Kind::Unbound, Kind::NewFrom0, Kind::NewFrom0, Kind::NewFrom2];
+    let kinds =
+        [Kind::A, Kind::A, Kind::B, Kind::Unbound, Kind::NewFrom0, Kind::NewFrom0, Kind::NewFrom2];
     let mut checked = 0;
     for order in permutations(&kinds) {
         let mut outputs: Vec<TransactionOutput> = order
@@ -184,10 +202,20 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
                 Kind::NewFrom2 => bound(2, Hash::default()),
             })
             .collect();
-        let at = |wanted: Kind| order.iter().enumerate().filter(|(_, kind)| **kind == wanted).map(|(at, _)| at).collect::<Vec<_>>();
+        let at = |wanted: Kind| {
+            order
+                .iter()
+                .enumerate()
+                .filter(|(_, kind)| **kind == wanted)
+                .map(|(at, _)| at)
+                .collect::<Vec<_>>()
+        };
         let expected = vec![(0, at(Kind::A)), (1, at(Kind::B)), (2, vec![])];
-        let inputs =
-            [fabricated(0x01, probe(&expected), Some(a)), fabricated(0x02, probe(&[]), Some(b)), fabricated(0x03, probe(&[]), None)];
+        let inputs = [
+            fabricated(0x01, probe(&expected), Some(a)),
+            fabricated(0x02, probe(&[]), Some(b)),
+            fabricated(0x03, probe(&[]), None),
+        ];
         let new: Vec<usize> = [at(Kind::NewFrom0), at(Kind::NewFrom2)].concat();
         derive_new_lineages(&inputs, &mut outputs, &new);
         let (tx, entries) = raw(&inputs, &outputs);
@@ -196,7 +224,9 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
         // the other order, or with the unbound output counted for input 0,
         // it fails.
         let a_outputs = at(Kind::A);
-        for wrong in [vec![a_outputs[1], a_outputs[0]], [a_outputs.clone(), at(Kind::Unbound)].concat()] {
+        for wrong in
+            [vec![a_outputs[1], a_outputs[0]], [a_outputs.clone(), at(Kind::Unbound)].concat()]
+        {
             let mut probing = inputs.clone();
             probing[0] = fabricated(0x01, probe(&[(0, wrong)]), Some(a));
             let (tx, entries) = raw(&probing, &outputs);
@@ -229,7 +259,11 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
     // transaction fails, whatever its script, wherever the output stands.
     let a = Hash::from_bytes([0xa1; 32]);
     let b = Hash::from_bytes([0xb1; 32]);
-    let inputs = [fabricated(0x01, probe(&[]), Some(a)), fabricated(0x02, probe(&[]), Some(b)), fabricated(0x03, probe(&[]), None)];
+    let inputs = [
+        fabricated(0x01, probe(&[]), Some(a)),
+        fabricated(0x02, probe(&[]), Some(b)),
+        fabricated(0x03, probe(&[]), None),
+    ];
     let honest = vec![bound(0, a), bound(1, b), TransactionOutput::new(KAS, ordinary_script())];
     let (tx, entries) = raw(&inputs, &honest);
     assert_accepted(&tx, &entries);
@@ -247,7 +281,8 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
             for index in 0..inputs.len() {
                 match run(&tx, &entries, index) {
                     Err(TxScriptError::CovenantsError(
-                        CovenantsError::WrongGenesisCovenantId(..) | CovenantsError::AuthInputOutOfBounds(..),
+                        CovenantsError::WrongGenesisCovenantId(..)
+                        | CovenantsError::AuthInputOutOfBounds(..),
                     )) => {}
                     other => panic!("{what} at output {at}, input {index}: {other:?}"),
                 }
@@ -264,7 +299,11 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
             derive_new_lineages(&inputs, &mut outputs, &[at]);
             let successor_of = |lineage: usize| if at <= lineage { lineage + 1 } else { lineage };
             let mut checking = inputs.clone();
-            checking[0] = fabricated(0x01, probe(&[(0, vec![successor_of(0)]), (1, vec![successor_of(1)]), (2, vec![])]), Some(a));
+            checking[0] = fabricated(
+                0x01,
+                probe(&[(0, vec![successor_of(0)]), (1, vec![successor_of(1)]), (2, vec![])]),
+                Some(a),
+            );
             let (tx, entries) = raw(&checking, &outputs);
             assert_accepted(&tx, &entries);
         }
@@ -307,7 +346,11 @@ fn entries_of(source: &str) -> Vec<(String, Vec<String>)> {
     while let Some(line) = lines.next() {
         let Some(rest) = line.strip_prefix("    entry ") else { continue };
         let name = rest.split('(').next().unwrap().to_string();
-        let body: Vec<String> = lines.by_ref().take_while(|line| *line != "    }").map(|line| line.trim().to_string()).collect();
+        let body: Vec<String> = lines
+            .by_ref()
+            .take_while(|line| *line != "    }")
+            .map(|line| line.trim().to_string())
+            .collect();
         entries.push((name, body));
     }
     entries
@@ -327,7 +370,8 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     // `current_output_prelude` in
     // upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
-    let names: Vec<&str> = scripts.iter().map(|(path, _)| path.rsplit("crates/").next().unwrap()).collect();
+    let names: Vec<&str> =
+        scripts.iter().map(|(path, _)| path.rsplit("crates/").next().unwrap()).collect();
     assert_eq!(
         names,
         [
@@ -345,21 +389,41 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
             let at = format!("{path}, entry {name}");
             if body.iter().any(|line| line.contains("gen__next_output_idx")) {
                 successors += 1;
-                assert_eq!(body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 1);", "{at}");
-                assert_eq!(body[1], "int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);", "{at}");
+                assert_eq!(
+                    body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 1);",
+                    "{at}"
+                );
+                assert_eq!(
+                    body[1],
+                    "int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);",
+                    "{at}"
+                );
                 let value = "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);".to_string();
                 assert!(body.contains(&value), "{at}");
                 let same = "require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);";
-                let updated = body.iter().filter(|line| line.starts_with("validateOutputState(gen__next_output_idx, ")).count();
+                let updated = body
+                    .iter()
+                    .filter(|line| line.starts_with("validateOutputState(gen__next_output_idx, "))
+                    .count();
                 assert_eq!(body.iter().filter(|line| *line == same).count() + updated, 1, "{at}");
-                assert_eq!(body.iter().filter(|line| line.starts_with("validateOutputState(")).count(), updated, "{at}");
+                assert_eq!(
+                    body.iter().filter(|line| line.starts_with("validateOutputState(")).count(),
+                    updated,
+                    "{at}"
+                );
                 // Nothing else asks for an authorized output of this input,
                 // and nothing asks where the successor stands.
-                let asked = body.iter().filter(|line| line.contains("OpAuthOutputIdx(this.activeInputIndex, ")).count();
+                let asked = body
+                    .iter()
+                    .filter(|line| line.contains("OpAuthOutputIdx(this.activeInputIndex, "))
+                    .count();
                 assert_eq!(asked, 1, "{at}");
                 assert!(!body.iter().any(|line| line.contains("gen__next_output_idx ==")), "{at}");
             } else {
-                assert_eq!(body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 0);", "{at}");
+                assert_eq!(
+                    body[0], "require(OpAuthOutputCount(this.activeInputIndex) == 0);",
+                    "{at}"
+                );
             }
         }
     }
@@ -377,7 +441,8 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
     let (account, controller) = open_account(&kit, 0x91);
     let theirs = open_controller(&kit, 0x92);
     let coin = deposit(&kit, account.id, 0x93, 5 * KAS);
-    let (inputs, honest_outputs) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);
+    let (inputs, honest_outputs) =
+        honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);
     let (tx, entries) = raw(&inputs, &honest_outputs);
     assert_accepted(&tx, &entries);
 
@@ -393,7 +458,11 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         for extra in [
             honest_outputs[0].clone(),
             account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0),
-            TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, account.id))),
+            TransactionOutput::with_covenant(
+                KAS,
+                other_script(),
+                Some(CovenantBinding::new(0, account.id)),
+            ),
         ] {
             let (tx, entries) = raw(&inputs, &with(extra));
             assert!(run(&tx, &entries, 0).is_err(), "a second account output at {at}");
@@ -406,7 +475,11 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         // The first output of a new lineage, bound to the account's
         // input: no successor, and nobody refuses it. Its ID comes from
         // the account's outpoint, so it is no ID that exists already.
-        let mut outputs = with(TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(0, Hash::default()))));
+        let mut outputs = with(TransactionOutput::with_covenant(
+            KAS,
+            other_script(),
+            Some(CovenantBinding::new(0, Hash::default())),
+        ));
         derive_new_lineages(&inputs, &mut outputs, &[at]);
         assert_ne!(outputs[at].covenant.unwrap().covenant_id, account.id);
         let (tx, entries) = raw(&inputs, &outputs);
@@ -428,23 +501,38 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0xa1);
     let coin = deposit(&kit, account.id, 0xa2, 5 * KAS);
-    let (mut inputs, honest_outputs) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
+    let (mut inputs, honest_outputs) =
+        honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
     let script = account.coin.utxo.script_public_key.clone();
     let decoy = TransactionOutput::new(RESERVE, script.clone());
-    let new_lineage = TransactionOutput::with_covenant(RESERVE, script, Some(CovenantBinding::new(2, Hash::default())));
-    let parts = [honest_outputs[0].clone(), honest_outputs[1].clone(), paid(5 * KAS - FEE), decoy, new_lineage];
+    let new_lineage = TransactionOutput::with_covenant(
+        RESERVE,
+        script,
+        Some(CovenantBinding::new(2, Hash::default())),
+    );
+    let parts = [
+        honest_outputs[0].clone(),
+        honest_outputs[1].clone(),
+        paid(5 * KAS - FEE),
+        decoy,
+        new_lineage,
+    ];
     let reader = inputs.len();
     inputs.push(fabricated(0xa3, reads_successor_of(0, 0), None));
     let mut checked = 0;
     for order in permutations(&[0usize, 1, 2, 3, 4]) {
-        let mut outputs: Vec<TransactionOutput> = order.iter().map(|&part| parts[part].clone()).collect();
+        let mut outputs: Vec<TransactionOutput> =
+            order.iter().map(|&part| parts[part].clone()).collect();
         let started = order.iter().position(|&part| part == 4).unwrap();
         derive_new_lineages(&inputs, &mut outputs, &[started]);
         let successor = order.iter().position(|&part| part == 0).unwrap();
         inputs[reader] = fabricated(0xa3, reads_successor_of(0, successor), None);
         let (tx, entries) = raw(&inputs, &outputs);
         assert_accepted(&tx, &entries);
-        assert_eq!(account.successor(&account.account, &tx, 0).unwrap().coin.outpoint.index as usize, successor);
+        assert_eq!(
+            account.successor(&account.account, &tx, 0).unwrap().coin.outpoint.index as usize,
+            successor
+        );
         // A reader that expects the successor anywhere else is refused.
         for elsewhere in (0..outputs.len()).filter(|&at| at != successor) {
             let mut wrong = inputs.clone();

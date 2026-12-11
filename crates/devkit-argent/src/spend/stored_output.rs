@@ -17,7 +17,10 @@ pub(super) struct StoredOutput {
 
 impl StoredOutput {
     /// Writes `outputs` as a list of stored outputs.
-    pub(super) fn write<S: Serializer>(outputs: &[TransactionOutput], serializer: S) -> Result<S::Ok, S::Error> {
+    pub(super) fn write<S: Serializer>(
+        outputs: &[TransactionOutput],
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
         serializer.collect_seq(outputs.iter().map(|output| StoredOutput {
             value: output.value,
             script: output.script_public_key.clone(),
@@ -26,10 +29,14 @@ impl StoredOutput {
     }
 
     /// Reads a list of stored outputs back.
-    pub(super) fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<TransactionOutput>, D::Error> {
+    pub(super) fn read<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<TransactionOutput>, D::Error> {
         Ok(Vec::<StoredOutput>::deserialize(deserializer)?
             .into_iter()
-            .map(|output| TransactionOutput::with_covenant(output.value, output.script, output.covenant))
+            .map(|output| {
+                TransactionOutput::with_covenant(output.value, output.script, output.covenant)
+            })
             .collect())
     }
 }

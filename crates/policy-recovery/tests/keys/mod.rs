@@ -12,15 +12,15 @@
 
 use std::sync::OnceLock;
 
+use kaa_devkit_argent::{AccountCoin, Coin, Controller, Policy, Word, spend::signing_hash};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_sigscheme_ots::{
+    self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
+};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
-
-use kaa_devkit_argent::{AccountCoin, Coin, Word};
-use kaa_devkit_argent::{Controller, Policy, spend::signing_hash};
-use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
 
 use crate::common::*;
 
@@ -30,15 +30,18 @@ pub fn ots_scripts() -> &'static ots::Scripts {
 }
 
 /// One kit of each library over the same apps: the framework's two, the
-/// recovery policy and the one-time-signature sigscheme. Each library takes its own kit. A script is the same bytes
-/// through either.
+/// recovery policy and the one-time-signature sigscheme. Each library takes its own kit. A script
+/// is the same bytes through either.
 pub struct Kits {
     pub rec: Kit<'static>,
     pub ots: Kit<'static>,
 }
 
 pub fn kits() -> Kits {
-    Kits { rec: scripts().kit(&[&ots_scripts().ots]).unwrap(), ots: ots_scripts().kit(&[&scripts().recoverable]).unwrap() }
+    Kits {
+        rec: scripts().kit(&[&ots_scripts().ots]).unwrap(),
+        ots: ots_scripts().kit(&[&scripts().recoverable]).unwrap(),
+    }
 }
 
 /// A chain of one-time keys built from fixed seeds. Key 0 signs first,
@@ -78,7 +81,15 @@ impl Chain {
 /// verified.
 pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
-    let tx = Ots::genesis(&kits.ots, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let tx = Ots::genesis(
+        &kits.ots,
+        &funding(tag, 1, RESERVE + FEE),
+        ordinary_unlock(),
+        &state,
+        RESERVE,
+        &[],
+    )
+    .unwrap();
     Ots::verify_genesis(&tx, &kits.ots, &state).unwrap()
 }
 
@@ -121,7 +132,13 @@ impl Keys {
     /// The plan says it is a repair whenever a policy comes back changed.
     /// The signing library refuses a changed policy otherwise, and most
     /// tests here ask what the scripts do, not the library.
-    pub fn plan(&self, account: &AccountCoin, path: Vec<Policy>, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
+    pub fn plan(
+        &self,
+        account: &AccountCoin,
+        path: Vec<Policy>,
+        coins: Vec<Coin>,
+        outputs: Vec<TransactionOutput>,
+    ) -> Spend {
         Spend {
             account: account.clone(),
             repair: path.iter().any(Policy::changed),
@@ -158,7 +175,8 @@ impl Keys {
     /// as well, to show what the scripts do with it.
     pub fn signed_unrun(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
         let message = unchecked(kits, plan);
-        let (tx, entries) = self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
+        let (tx, entries) =
+            self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
         // The signature is over exactly this transaction.
         assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), message.sighash);
         (tx, entries)
@@ -169,8 +187,16 @@ impl Keys {
     /// of this chain's controller whatever it was made for. Beside it the
     /// witness carries this transaction's own signing hash as `m` and the
     /// helper signature over it. Nothing is run.
-    pub fn built_with(&self, kits: &Kits, plan: &Spend, signature: &Signature) -> (Transaction, Vec<UtxoEntry>) {
-        assert!(plan.transfers.is_empty() && plan.lock_time == 0, "built by hand without tokens and without a lock time");
+    pub fn built_with(
+        &self,
+        kits: &Kits,
+        plan: &Spend,
+        signature: &Signature,
+    ) -> (Transaction, Vec<UtxoEntry>) {
+        assert!(
+            plan.transfers.is_empty() && plan.lock_time == 0,
+            "built by hand without tokens and without a lock time"
+        );
         let kit = &kits.ots;
         let next = plan.next_account().unwrap();
         // Each input where the signing library puts it.
@@ -180,20 +206,35 @@ impl Keys {
             inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
         }
         for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
-            inputs[at] = Some(Extra::account(&beside.account, beside.next_account().unwrap().controller));
+            inputs[at] =
+                Some(Extra::account(&beside.account, beside.next_account().unwrap().controller));
         }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
-        inputs.extend(plan.coins.iter().map(|coin| Extra::address(&kits.rec, plan.account.id, coin.clone())));
+        inputs.extend(
+            plan.coins.iter().map(|coin| Extra::address(&kits.rec, plan.account.id, coin.clone())),
+        );
         for beside in &plan.beside {
-            inputs.extend(beside.coins.iter().map(|coin| Extra::address(&kits.rec, beside.account.id, coin.clone())));
+            inputs.extend(
+                beside
+                    .coins
+                    .iter()
+                    .map(|coin| Extra::address(&kits.rec, beside.account.id, coin.clone())),
+            );
         }
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
         let m = signing_hash(&tx, &entries, at).unwrap();
-        tx.inputs[at].signature_script =
-            Ots::unlock(kit, &plan.signer.state, plan.account_index(), plan.next.guard, signature, m).unwrap();
+        tx.inputs[at].signature_script = Ots::unlock(
+            kit,
+            &plan.signer.state,
+            plan.account_index(),
+            plan.next.guard,
+            signature,
+            m,
+        )
+        .unwrap();
         tx.finalize();
         (tx, entries)
     }
@@ -202,7 +243,14 @@ impl Keys {
     /// holder of the chain might, for the account at input `account`, and
     /// write the witness of this chain's controller at input `index`. For
     /// a transaction the signing library would not assemble.
-    pub fn sign_exactly(&self, kits: &Kits, tx: &mut Transaction, entries: &[UtxoEntry], index: usize, account: usize) {
+    pub fn sign_exactly(
+        &self,
+        kits: &Kits,
+        tx: &mut Transaction,
+        entries: &[UtxoEntry],
+        index: usize,
+        account: usize,
+    ) {
         let kit = &kits.ots;
         let previous = self.chain.after(self.used);
         let m = signing_hash(tx, entries, index).unwrap();
@@ -215,7 +263,8 @@ impl Keys {
             sighash: m,
         };
         let signature = self.key().sign(&message.bytes().unwrap());
-        tx.inputs[index].signature_script = Ots::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
+        tx.inputs[index].signature_script =
+            Ots::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
         tx.finalize();
     }
 
@@ -223,8 +272,12 @@ impl Keys {
     /// successor one key on at output `index`: the parts of a transaction
     /// built by hand, for [`Keys::sign_exactly`].
     pub fn by_hand(&self, kits: &Kits, index: usize) -> (Extra, TransactionOutput) {
-        let script = Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
-        (Extra { coin: self.signer.coin.clone(), unlock: vec![] }, back(&self.signer.coin, script, self.signer.id, index))
+        let script =
+            Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
+        (
+            Extra { coin: self.signer.coin.clone(), unlock: vec![] },
+            back(&self.signer.coin, script, self.signer.id, index),
+        )
     }
 }
 
@@ -254,7 +307,12 @@ pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
         account_id: plan.account.id.as_bytes(),
         guard: plan.signer.state.guard,
         previous: plan.next.guard,
-        sighash: signing_hash(&plan.unsigned(&kits.ots).unwrap(), &plan.entries(), plan.signer_index()).unwrap(),
+        sighash: signing_hash(
+            &plan.unsigned(&kits.ots).unwrap(),
+            &plan.entries(),
+            plan.signer_index(),
+        )
+        .unwrap(),
     }
 }
 

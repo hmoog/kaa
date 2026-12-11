@@ -42,13 +42,12 @@ mod common;
 
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
-
-use kaa_devkit_argent::Result;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend};
-
 use common::*;
+use kaa_devkit_argent::{Result, spend::signing_hash};
+use kaa_sigscheme_schnorr_masked::{
+    AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend,
+};
+use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
@@ -84,8 +83,11 @@ const SIGNATURE: Cut = Cut {
     replacement: "",
     compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
 };
-const ROTATION: Cut =
-    Cut { text: "require(next_commitment != commitment);", replacement: "", compiled: "require(next_commitment != commitment);" };
+const ROTATION: Cut = Cut {
+    text: "require(next_commitment != commitment);",
+    replacement: "",
+    compiled: "require(next_commitment != commitment);",
+};
 const VALUE: Cut = Cut {
     text: "require(next.value == self.value);",
     replacement: "unrestricted(next.value);",
@@ -96,7 +98,8 @@ const VALUE: Cut = Cut {
 const CUTS: [&Cut; 4] = [&COMMITMENT, &SIGNATURE, &ROTATION, &VALUE];
 
 fn source() -> String {
-    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap()
+    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE))
+        .unwrap()
 }
 
 impl Cut {
@@ -107,7 +110,10 @@ impl Cut {
         let found: Vec<usize> = source.match_indices(self.text).map(|(at, _)| at).collect();
         match found[..] {
             [at] => Ok(at),
-            _ => Err(format!("{SOURCE} holds `{}` {} times, not once", self.text, found.len()).into()),
+            _ => {
+                Err(format!("{SOURCE} holds `{}` {} times, not once", self.text, found.len())
+                    .into())
+            }
         }
     }
 
@@ -122,10 +128,9 @@ impl Cut {
     /// silently do more.
     fn assert_cuts_one_line(&self, copy: &str) {
         let mut expected = lines(shipped_silverscript());
-        let at = expected
-            .iter()
-            .position(|line| line == self.compiled)
-            .unwrap_or_else(|| panic!("the shipped Silverscript does not hold `{}`", self.compiled));
+        let at = expected.iter().position(|line| line == self.compiled).unwrap_or_else(|| {
+            panic!("the shipped Silverscript does not hold `{}`", self.compiled)
+        });
         expected.remove(at);
         assert_eq!(lines(copy), expected, "the copy without {self} differs by more than that line");
     }
@@ -155,14 +160,19 @@ fn shipped_silverscript() -> &'static str {
 fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
-    let copy = Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { cut.apply(&source) } else { Ok(source) })
-        .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
+    let copy = Scripts::compile_edited(work.path(), |name, source| {
+        if name == SOURCE { cut.apply(&source) } else { Ok(source) }
+    })
+    .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
     cut.assert_cuts_one_line(&silverscript(work.path()));
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same state gives another output script.
     let state = Key(0x11).state();
-    assert_ne!(SchnorrMasked::script(&weak, &state).unwrap(), SchnorrMasked::script(&kit(), &state).unwrap());
+    assert_ne!(
+        SchnorrMasked::script(&weak, &state).unwrap(),
+        SchnorrMasked::script(&kit(), &state).unwrap()
+    );
     weak
 }
 
@@ -182,7 +192,11 @@ fn every_require_of_the_source_is_in_the_table() {
     let source = source();
     let rules = source.lines().filter(|line| line.trim_start().starts_with("require(")).count();
     assert_eq!(rules, CUTS.len());
-    assert_eq!(source.matches("require(").count(), CUTS.len(), "a `require` stands where this file does not look");
+    assert_eq!(
+        source.matches("require(").count(),
+        CUTS.len(),
+        "a `require` stands where this file does not look"
+    );
     let mut places: Vec<usize> = CUTS.iter().map(|cut| cut.place(&source).unwrap()).collect();
     places.sort();
     places.dedup();
@@ -206,7 +220,15 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
         layout.outputs.truncate(FIRST_FREE);
         layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
         let (mut tx, entries) = layout.build();
-        sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, stranger, &stranger.state());
+        sign_controller(
+            &scene.kit,
+            &mut tx,
+            &entries,
+            AT_CONTROLLER,
+            &scene.signer.state,
+            stranger,
+            &stranger.state(),
+        );
         (tx, entries)
     };
     let (shipped, weak) = shipped_and_without(&COMMITMENT);
@@ -264,7 +286,15 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     // in `tests/spend.rs`.
     let kept = |scene: &Scene| -> Built {
         let (mut tx, entries) = payment_layout(scene, &scene.key.state()).build();
-        sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &scene.key.state());
+        sign_controller(
+            &scene.kit,
+            &mut tx,
+            &entries,
+            AT_CONTROLLER,
+            &scene.signer.state,
+            scene.key,
+            &scene.key.state(),
+        );
         (tx, entries)
     };
     let (shipped, weak) = shipped_and_without(&ROTATION);
@@ -281,14 +311,20 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     assert_eq!(signer.state, weak.key.state());
     let coin = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();
     let rest = coin.utxo.amount - KAS - FEE;
-    let again = plan_of(&account, &signer, coin, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
+    let again =
+        plan_of(&account, &signer, coin, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
     let second = signed(&weak.kit, &again, weak.key);
     assert_accepted(&second, &again.entries());
 }
 
 /// A spend of `coin` by `account` and `signer` as they stand, to `outputs`,
 /// installing the commitment of a third key.
-fn plan_of(account: &AccountCoin, signer: &SchnorrMasked, coin: Coin, outputs: Vec<TransactionOutput>) -> Spend {
+fn plan_of(
+    account: &AccountCoin,
+    signer: &SchnorrMasked,
+    coin: Coin,
+    outputs: Vec<TransactionOutput>,
+) -> Spend {
     plan(account, signer, Key(0x13), vec![coin], outputs)
 }
 
@@ -302,7 +338,15 @@ fn misplaced(scene: &Scene) -> Built {
     let mut layout = payment_layout(scene, &scene.next.state());
     layout.outputs.swap(AT_CONTROLLER, FIRST_FREE);
     let (mut tx, entries) = layout.build();
-    sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &scene.next.state());
+    sign_controller(
+        &scene.kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        scene.key,
+        &scene.next.state(),
+    );
     (tx, entries)
 }
 
@@ -330,8 +374,17 @@ fn the_successor_stands_where_the_key_signed_it() {
     let stranger = Key(0x66).state();
     let signature = scene.key.sign(&signing_hash(&tx, &entries, AT_CONTROLLER).unwrap());
     let mut taken = tx.clone();
-    taken.outputs[FIRST_FREE] = controller_output(&scene.kit, &scene.signer, &stranger, AT_CONTROLLER);
-    put_controller_witness(&scene.kit, &mut taken, AT_CONTROLLER, &scene.signer.state, &scene.key.public(), &signature, &stranger);
+    taken.outputs[FIRST_FREE] =
+        controller_output(&scene.kit, &scene.signer, &stranger, AT_CONTROLLER);
+    put_controller_witness(
+        &scene.kit,
+        &mut taken,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        &scene.key.public(),
+        &signature,
+        &stranger,
+    );
     assert_refused_by(&taken, &entries, &[AT_CONTROLLER]);
 }
 
@@ -349,7 +402,15 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
         layout.outputs[AT_CONTROLLER].value -= KAS;
         layout.outputs[FIRST_FREE].value += KAS;
         let (mut tx, entries) = layout.build();
-        sign_controller(&scene.kit, &mut tx, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &scene.next.state());
+        sign_controller(
+            &scene.kit,
+            &mut tx,
+            &entries,
+            AT_CONTROLLER,
+            &scene.signer.state,
+            scene.key,
+            &scene.next.state(),
+        );
         (tx, entries)
     };
     let (shipped, weak) = shipped_and_without(&VALUE);
@@ -363,7 +424,12 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
     // in so many words that the value is free.
     let bare = Cut { replacement: "", ..VALUE };
     let work = tempfile::tempdir().unwrap();
-    let compiled = Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { bare.apply(&source) } else { Ok(source) });
-    let error = compiled.err().expect("an entry that does not mention its successor's value compiled").to_string();
+    let compiled = Scripts::compile_edited(work.path(), |name, source| {
+        if name == SOURCE { bare.apply(&source) } else { Ok(source) }
+    });
+    let error = compiled
+        .err()
+        .expect("an entry that does not mention its successor's value compiled")
+        .to_string();
     assert!(error.contains("must reference output value `next.value`"), "{error}");
 }

@@ -20,8 +20,7 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::Kit;
-use kaa_devkit_argent::{AccountCoin, Coin, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::{AccountCoin, Coin, Kit, genesis::verify_singleton_genesis};
 use kaa_devkit_tests::entry_witness;
 use kaspa_consensus_core::{
     Hash,
@@ -73,27 +72,46 @@ struct TestPolicy {
 
 impl TestPolicy {
     fn open(kit: &Kit<'_>, tag: u8, names: Names) -> Self {
-        let tx = kit.launch(&funding(tag, 1, RESERVE + FEE), ordinary_unlock(), POLICY, names.state(), RESERVE, &[]).unwrap();
+        let tx = kit
+            .launch(
+                &funding(tag, 1, RESERVE + FEE),
+                ordinary_unlock(),
+                POLICY,
+                names.state(),
+                RESERVE,
+                &[],
+            )
+            .unwrap();
         let (id, coin) = verify_singleton_genesis(&tx, &names.script(kit), "policy").unwrap();
         Self { id, coin, names }
     }
 
     /// The everyday path. The witness holds nothing.
     fn spend(&self) -> Extra {
-        let unlock = entry_witness(policy_app(), POLICY_CONTRACT, self.names.state(), "spend", &[]).unwrap();
+        let unlock =
+            entry_witness(policy_app(), POLICY_CONTRACT, self.names.state(), "spend", &[]).unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 
     /// The recovery path. The witness holds the two names to install.
     fn recover(&self, next: Names) -> Extra {
-        let args = [ArtifactValue::Bytes(next.spend.as_bytes().to_vec()), ArtifactValue::Bytes(next.recovery.as_bytes().to_vec())];
-        let unlock = entry_witness(policy_app(), POLICY_CONTRACT, self.names.state(), "recover", &args).unwrap();
+        let args = [
+            ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
+            ArtifactValue::Bytes(next.recovery.as_bytes().to_vec()),
+        ];
+        let unlock =
+            entry_witness(policy_app(), POLICY_CONTRACT, self.names.state(), "recover", &args)
+                .unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 
     /// The policy's successor as output 1, holding `names`.
     fn output(&self, kit: &Kit<'_>, names: Names) -> TransactionOutput {
-        TransactionOutput::with_covenant(self.coin.utxo.amount, names.script(kit), Some(CovenantBinding::new(1, self.id)))
+        TransactionOutput::with_covenant(
+            self.coin.utxo.amount,
+            names.script(kit),
+            Some(CovenantBinding::new(1, self.id)),
+        )
     }
 
     fn successor(&self, tx: &Transaction, names: Names) -> Self {
@@ -117,7 +135,8 @@ struct Scene {
 
 fn scene() -> Scene {
     let kit = policy_kit();
-    let (spender, recoverer, fresh) = (open_controller(&kit, 0x21), open_controller(&kit, 0x22), open_controller(&kit, 0x23));
+    let (spender, recoverer, fresh) =
+        (open_controller(&kit, 0x21), open_controller(&kit, 0x22), open_controller(&kit, 0x23));
     let policy = TestPolicy::open(&kit, 0x31, Names { spend: spender.id, recovery: recoverer.id });
     let account = open_account_naming(&kit, 0x41, policy.id);
     let deposit = deposit(&kit, account.id, 0x51, 10 * KAS);
@@ -150,7 +169,12 @@ impl Scene {
     fn pays_with(&self, policy: &TestPolicy, with: &Controller) -> (Transaction, Vec<UtxoEntry>) {
         raw(
             &[self.account_in(), policy.spend(), Extra::controller(with), self.coin()],
-            &[self.account_out(), policy.output(&self.kit, policy.names), pulled(&self.kit, with, 2), payment()],
+            &[
+                self.account_out(),
+                policy.output(&self.kit, policy.names),
+                pulled(&self.kit, with, 2),
+                payment(),
+            ],
         )
     }
 
@@ -158,7 +182,12 @@ impl Scene {
     /// installed. It moves nothing: a coin of whoever builds it pays the fee.
     fn recovers_with(&self, with: &Controller, next: Names) -> (Transaction, Vec<UtxoEntry>) {
         raw(
-            &[self.account_in(), self.policy.recover(next), Extra::controller(with), Extra::ordinary(ordinary_coin(0x61, KAS))],
+            &[
+                self.account_in(),
+                self.policy.recover(next),
+                Extra::controller(with),
+                Extra::ordinary(ordinary_coin(0x61, KAS)),
+            ],
             &[
                 self.account_out(),
                 self.policy.output(&self.kit, next),
@@ -206,7 +235,10 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     // The policy comes back naming another spend controller, or another
     // recovery controller. Whoever holds the spend controller would be rid
     // of the recovery.
-    for names in [Names { spend: scene.fresh.id, ..scene.policy.names }, Names { recovery: scene.fresh.id, ..scene.policy.names }] {
+    for names in [
+        Names { spend: scene.fresh.id, ..scene.policy.names },
+        Names { recovery: scene.fresh.id, ..scene.policy.names },
+    ] {
         let mut tx = honest.clone();
         tx.outputs[1] = scene.policy.output(&scene.kit, names);
         tx.finalize();
@@ -218,7 +250,12 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     // on the spend path.
     let elsewhere = scene.kit.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
-        &[Extra::account(&scene.account, scene.fresh.id), scene.policy.spend(), Extra::controller(&scene.spender), scene.coin()],
+        &[
+            Extra::account(&scene.account, scene.fresh.id),
+            scene.policy.spend(),
+            Extra::controller(&scene.spender),
+            scene.coin(),
+        ],
         &[
             account_output(&scene.account, &elsewhere, scene.account.coin.utxo.amount, 0),
             scene.policy.output(&scene.kit, scene.policy.names),
@@ -289,7 +326,11 @@ fn recovery_needs_no_account_in_the_transaction() {
     let scene = scene();
     let next = Names { spend: scene.fresh.id, ..scene.policy.names };
     let (tx, entries) = raw(
-        &[Extra::ordinary(ordinary_coin(0x61, KAS)), scene.policy.recover(next), Extra::controller(&scene.recoverer)],
+        &[
+            Extra::ordinary(ordinary_coin(0x61, KAS)),
+            scene.policy.recover(next),
+            Extra::controller(&scene.recoverer),
+        ],
         &[
             TransactionOutput::new(KAS - FEE, ordinary_script()),
             scene.policy.output(&scene.kit, next),
@@ -297,7 +338,10 @@ fn recovery_needs_no_account_in_the_transaction() {
         ],
     );
     assert_accepted(&tx, &entries);
-    println!("a recovery without the account: {} bytes", transaction_estimated_serialized_size(&tx));
+    println!(
+        "a recovery without the account: {} bytes",
+        transaction_estimated_serialized_size(&tx)
+    );
 }
 
 #[test]
@@ -335,7 +379,8 @@ fn installing_zero_closes_a_path_like_any_dead_name() {
             let (tx, entries) = scene.recovers_with(&scene.recoverer, names);
             assert_accepted(&tx, &entries);
             let renewed = scene.policy.successor(&tx, names);
-            let account = AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
+            let account =
+                AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
             let after = Scene { policy: renewed.clone(), account, ..scene };
 
             // An ordinary coin where the named controller would stand.
@@ -390,12 +435,21 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     // checks the policy's opening first, as for any controller.
     let kit = policy_kit();
     let recoverer = open_controller(&kit, 0x22);
-    let policy = TestPolicy::open(&kit, 0x32, Names { spend: Hash::default(), recovery: recoverer.id });
+    let policy =
+        TestPolicy::open(&kit, 0x32, Names { spend: Hash::default(), recovery: recoverer.id });
     let account = open_account_naming(&kit, 0x42, policy.id);
     let coin = deposit(&kit, account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller), policy.spend(), Extra::address(&kit, account.id, coin)],
-        &[account_output(&account, &account.account, account.coin.utxo.amount, 0), policy.output(&kit, policy.names), payment()],
+        &[
+            Extra::account(&account, account.account.controller),
+            policy.spend(),
+            Extra::address(&kit, account.id, coin),
+        ],
+        &[
+            account_output(&account, &account.account, account.coin.utxo.amount, 0),
+            policy.output(&kit, policy.names),
+            payment(),
+        ],
     );
     assert_passes(&tx, &entries, 0);
     assert_rejected(&tx, &entries, AT_POLICY);
@@ -409,8 +463,18 @@ fn the_policy_does_not_say_where_the_controller_stands() {
     // input 0.
     let scene = scene();
     let (tx, entries) = raw(
-        &[scene.account_in(), scene.policy.spend(), scene.coin(), Extra::controller(&scene.spender)],
-        &[scene.account_out(), scene.policy.output(&scene.kit, scene.policy.names), payment(), pulled(&scene.kit, &scene.spender, 3)],
+        &[
+            scene.account_in(),
+            scene.policy.spend(),
+            scene.coin(),
+            Extra::controller(&scene.spender),
+        ],
+        &[
+            scene.account_out(),
+            scene.policy.output(&scene.kit, scene.policy.names),
+            payment(),
+            pulled(&scene.kit, &scene.spender, 3),
+        ],
     );
     assert_accepted(&tx, &entries);
 }
@@ -429,10 +493,21 @@ fn what_the_policy_costs() {
 
     let script = policy_app().sil_abi.contracts[POLICY_CONTRACT].compiled.bytecode.len();
     let witness = through_policy.inputs[AT_POLICY].signature_script.len();
-    let (with, without) = (transaction_estimated_serialized_size(&through_policy), transaction_estimated_serialized_size(&direct));
+    let (with, without) = (
+        transaction_estimated_serialized_size(&through_policy),
+        transaction_estimated_serialized_size(&direct),
+    );
     println!("policy script {script} bytes, its witness on the spend path {witness} bytes");
-    println!("a payment through the policy: {with} bytes, directly: {without} bytes, difference {}", with - without);
+    println!(
+        "a payment through the policy: {with} bytes, directly: {without} bytes, difference {}",
+        with - without
+    );
     assert!(with > without, "a payment through the policy is no larger than one without it");
-    let recovery = scene.recovers_with(&scene.recoverer, Names { spend: scene.fresh.id, ..scene.policy.names }).0;
-    println!("its witness on the recovery path {} bytes", recovery.inputs[AT_POLICY].signature_script.len());
+    let recovery = scene
+        .recovers_with(&scene.recoverer, Names { spend: scene.fresh.id, ..scene.policy.names })
+        .0;
+    println!(
+        "its witness on the recovery path {} bytes",
+        recovery.inputs[AT_POLICY].signature_script.len()
+    );
 }

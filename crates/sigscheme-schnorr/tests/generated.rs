@@ -37,21 +37,26 @@ fn checked_in_silverscript_is_current() {
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let mut names = Vec::new();
     for name in compiled.schnorr.sil_abi.contracts.keys() {
-        let fresh = fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil"))).unwrap();
+        let fresh =
+            fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil")))
+                .unwrap();
         let path = generated.join(format!("{name}.sil"));
         if update {
             fs::create_dir_all(&generated).unwrap();
             fs::write(&path, &fresh).unwrap();
         }
-        let stored =
-            fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display()));
+        let stored = fs::read_to_string(&path).unwrap_or_else(|_| {
+            panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display())
+        });
         assert!(stored == fresh, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
         names.push(format!("{name}.sil"));
     }
     assert_eq!(names, ["SigScheme.sil"]);
     // Nothing else lives there.
-    let mut present: Vec<String> =
-        fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    let mut present: Vec<String> = fs::read_dir(&generated)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
     present.sort();
     assert_eq!(present, names);
 }
@@ -65,7 +70,8 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
-    let params: Vec<&str> = entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
+    let params: Vec<&str> =
+        entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["signature", "next_key"]);
     assert_eq!(scripts().apps()[0].app, "KaaSigschemeSchnorr");
     assert_eq!(SCHNORR, "kaa_sigscheme_schnorr::SigScheme");
@@ -101,11 +107,27 @@ fn the_script_reads_no_account_and_no_other_input_or_output() {
     // input or output index, loops over nothing, and spells the hash type
     // once.
     let source = read("sigscheme.ag");
-    for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "OpAuthOutputIdx", "co_spent", "cov_id", "for (", "const "] {
+    for absent in [
+        "tx.inputs",
+        "tx.outputs",
+        "OpInputCovenantId",
+        "OpAuthOutputIdx",
+        "co_spent",
+        "cov_id",
+        "for (",
+        "const ",
+    ] {
         assert_eq!(source.matches(absent).count(), 0, "{absent}");
     }
     assert_eq!(source.matches("require(").count(), 2);
-    assert_eq!(source.matches("require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));").count(), 1);
+    assert_eq!(
+        source
+            .matches(
+                "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));"
+            )
+            .count(),
+        1
+    );
     assert_eq!(source.matches("0x01").count(), 1);
 }
 
@@ -124,20 +146,34 @@ fn the_compiler_emits_one_signature_check_with_the_type_byte_appended() {
     // holds no other signature opcode. The length of the signature, the
     // one argument of 64 bytes, is checked on entry, before the check.
     let ops = opcodes();
-    let found: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == codes::OpCheckSig).map(|(at, _)| at).collect();
+    let found: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, (value, _))| *value == codes::OpCheckSig)
+        .map(|(at, _)| at)
+        .collect();
     assert_eq!(found.len(), 1);
     let at = found[0];
     let before: Vec<&str> = ops[at - 4..at].iter().map(|(_, text)| text.as_str()).collect();
     // The signature with 0x01 appended, and the key picked from the stack.
     assert_eq!(before.join(" "), "OpData1 0x01 OpCat Op2 OpPick");
     assert_eq!(ops[at + 1].0, codes::OpVerify);
-    for other in [codes::OpCheckSigVerify, codes::OpCheckSigFromStack, codes::OpCheckMultiSig, codes::OpCheckSigECDSA] {
+    for other in [
+        codes::OpCheckSigVerify,
+        codes::OpCheckSigFromStack,
+        codes::OpCheckMultiSig,
+        codes::OpCheckSigECDSA,
+    ] {
         assert!(ops.iter().all(|(value, _)| *value != other), "opcode {other:#04x}");
     }
     let sized: Vec<usize> = ops
         .windows(3)
         .enumerate()
-        .filter(|(_, three)| three[0].0 == codes::OpSize && three[1].1 == "OpData1 0x40" && three[2].0 == codes::OpNumEqualVerify)
+        .filter(|(_, three)| {
+            three[0].0 == codes::OpSize
+                && three[1].1 == "OpData1 0x40"
+                && three[2].0 == codes::OpNumEqualVerify
+        })
         .map(|(at, _)| at)
         .collect();
     assert_eq!(sized.len(), 1);

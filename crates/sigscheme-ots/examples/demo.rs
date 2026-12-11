@@ -16,13 +16,6 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
-use kaspa_consensus_core::{
-    Hash,
-    hashing::sighash_type::SIG_HASH_ALL,
-    sign::sign_input,
-    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
-};
-
 use kaa_account::Prefix;
 use kaa_devkit_argent::{
     AccountExt,
@@ -30,8 +23,18 @@ use kaa_devkit_argent::{
 };
 use kaa_devkit_tests::{Budget, Measurement, compile_token, execute_input};
 use kaa_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend, Wallet, Word,
+    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
+    Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+};
+use kaspa_consensus_core::{
+    Hash,
+    hashing::sighash_type::SIG_HASH_ALL,
+    sign::sign_input,
+    tx::{
+        CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint,
+        TransactionOutput, UtxoEntry,
+    },
 };
 
 const KAS: u64 = 100_000_000;
@@ -97,18 +100,17 @@ fn step(number: usize, title: &str) {
 
 fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<Ots> {
     let state = OtsState { guard };
-    let tx = Ots::genesis(kit, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    let tx =
+        Ots::genesis(kit, &funding(tag, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
     Ots::verify_genesis(&tx, kit, &state)
 }
 
 /// An ordinary payment of `value` to the account's address.
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
-    let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address(account)?.script_public_key(),
-        None,
-        value,
-    );
+    let context = TxContext::new()
+        .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
+        .output(kit.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
     commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
     execute(&tx, std::slice::from_ref(&coin.utxo))?;
@@ -174,7 +176,12 @@ fn mint_to_ordinary_key(kit: &Kit<'_>, token: &Token) -> Result<TokenCoin> {
 }
 
 /// An ordinary KCC-20 transfer: the ordinary key signs `from` over to `to`.
-fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState) -> Result<(Transaction, Vec<UtxoEntry>)> {
+fn key_transfer(
+    kit: &Kit<'_>,
+    token: &Token,
+    from: &TokenCoin,
+    to: TokenState,
+) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let coin = funding(0xa3, KAS + FEE);
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
@@ -184,9 +191,21 @@ fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState) 
         args![next.clone(), witness]
     });
     let context = TxContext::new()
-        .actor_input(token.actor(), from.state.artifact()?, call, from.coin.outpoint, from.coin.utxo.clone(), 0)
+        .actor_input(
+            token.actor(),
+            from.state.artifact()?,
+            call,
+            from.coin.outpoint,
+            from.coin.utxo.clone(),
+            0,
+        )
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
-        .actor_output(token.actor(), to.artifact()?, CovenantBinding::new(0, from.token_id()?), from.coin.utxo.amount)
+        .actor_output(
+            token.actor(),
+            to.artifact()?,
+            CovenantBinding::new(0, from.token_id()?),
+            from.coin.utxo.amount,
+        )
         .output(ordinary_script(), None, KAS);
     let mut tx = kit.build(&context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
@@ -198,7 +217,9 @@ fn key_transfer(kit: &Kit<'_>, token: &Token, from: &TokenCoin, to: TokenState) 
 /// Whether `after` is `before` again: the same script, value and covenant.
 fn as_it_was(before: &Coin, after: &Coin) -> bool {
     let (before, after) = (&before.utxo, &after.utxo);
-    before.script_public_key == after.script_public_key && before.amount == after.amount && before.covenant_id == after.covenant_id
+    before.script_public_key == after.script_public_key
+        && before.amount == after.amount
+        && before.covenant_id == after.covenant_id
 }
 
 fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
@@ -211,7 +232,10 @@ fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
         kas(measured.fee_sompi),
         measured.relay_fee_floor_sompi
     );
-    println!("   every input passed in the script engine under its committed budget: {:?} units", measured.script_units);
+    println!(
+        "   every input passed in the script engine under its committed budget: {:?} units",
+        measured.script_units
+    );
     Ok(())
 }
 
@@ -229,14 +253,17 @@ fn main() -> Result<()> {
         &reference.join("contracts/public_mint.ag"),
         &work.path().join("token"),
     )
-    .map_err(|error| format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display()))?;
+    .map_err(|error| {
+        format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display())
+    })?;
     let kit = ots.kit_holding(&[], &[&token])?;
     println!("   Account: {} bytes (kaa-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-account)", size_of::<Address>());
     println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
 
     step(2, "Create a signing journal with six one-time keys");
-    let mut wallet = Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
+    let mut wallet =
+        Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
     println!("   head guard {}", short(&wallet.head()));
     println!("   The journal binds each key to one message before a signature leaves it.");
 
@@ -247,13 +274,22 @@ fn main() -> Result<()> {
 
     step(4, "Open the account that names the sigscheme, and verify it");
     let state = kit.account(signer.id).unwrap();
-    let opening = AccountCoin::genesis(&kit, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
+    let opening = AccountCoin::genesis(
+        &kit,
+        &funding(0x61, RESERVE + FEE),
+        ordinary_unlock(),
+        &state,
+        RESERVE,
+        &[],
+    )?;
     let account: AccountCoin = AccountCoin::verify_genesis(&opening, &kit.account(signer.id)?)?;
     let address = kit.address(account.id)?.p2sh(Prefix::Testnet);
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
-    println!("   It names the sigscheme directly, so the key chain decides everything the account does.");
+    println!(
+        "   It names the sigscheme directly, so the key chain decides everything the account does."
+    );
 
     step(5, "Two ordinary wallets pay the address");
     let first = deposit(&kit, account.id, 0x71, 100 * KAS)?;
@@ -283,26 +319,42 @@ fn main() -> Result<()> {
     let authorized = wallet.authorize(&kit, &plan)?;
     let payment = authorized.transaction;
     show(&payment, &plan.entries())?;
-    println!("   The signature covers all {} inputs and all {} outputs.", payment.inputs.len(), payment.outputs.len());
+    println!(
+        "   The signature covers all {} inputs and all {} outputs.",
+        payment.inputs.len(),
+        payment.outputs.len()
+    );
     let again = wallet.authorize(&kit, &plan)?;
-    println!("   Asked again for the same spend, the journal returns the same signature: {}", again.signature == authorized.signature);
+    println!(
+        "   Asked again for the same spend, the journal returns the same signature: {}",
+        again.signature == authorized.signature
+    );
     let mut other = plan.clone();
     other.outputs[0].value -= KAS;
     other.outputs[1].value += KAS;
-    println!("   Asked for a different spend with the same key, it refuses: {}", wallet.authorize(&kit, &other).is_err());
+    println!(
+        "   Asked for a different spend with the same key, it refuses: {}",
+        wallet.authorize(&kit, &other).is_err()
+    );
 
     let mut tampered = payment.clone();
     tampered.outputs[plan.first_free()].value -= 1;
     tampered.finalize();
-    let refused = execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
-    println!("   One sompi taken from the payee in the signed transaction: the sigscheme refuses: {refused}");
+    let refused =
+        execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    println!(
+        "   One sompi taken from the payee in the signed transaction: the sigscheme refuses: {refused}"
+    );
 
     let (next_account, next_signer) = plan.successors(&payment)?;
     // Each check compares the output in the transaction with the script
     // of the state it is said to hold.
     next_account.check()?;
     next_signer.check_named_by(&kit, &next_account)?;
-    println!("   Two outputs come back. Output 0 is the account as it was: {}", as_it_was(&account.coin, &next_account.coin));
+    println!(
+        "   Two outputs come back. Output 0 is the account as it was: {}",
+        as_it_was(&account.coin, &next_account.coin)
+    );
     println!(
         "   Output 1 is the sigscheme, one key on: its guard {} became {}",
         short(&signer.state.guard),
@@ -316,8 +368,13 @@ fn main() -> Result<()> {
     let by_id = TokenState::held_by(account.id, 500, [0; 32]);
     let (sent, entries) = key_transfer(&kit, &token, &senders, by_id)?;
     show(&sent, &entries)?;
-    println!("   The token output's owner is the account ID itself: {}", by_id.owner == account.id.as_bytes());
-    println!("   KAS is paid to the address, which is derived from the account ID. A token output names the ID itself.");
+    println!(
+        "   The token output's owner is the account ID itself: {}",
+        by_id.owner == account.id.as_bytes()
+    );
+    println!(
+        "   KAS is paid to the address, which is derived from the account ID. A token output names the ID itself."
+    );
     println!("   An ordinary KCC-20 transfer. It touched neither the account nor its sigscheme.");
     let tokens = TokenCoin { coin: Coin::from_output(&sent, 0)?, state: by_id };
 
@@ -354,19 +411,26 @@ fn main() -> Result<()> {
     let authorized = wallet.authorize(&kit, &plan)?;
     let paid = authorized.transaction;
     show(&paid, &plan.entries())?;
-    println!("   The token verifies no signature. It asks for the account among the inputs, as a coin at its address does.");
+    println!(
+        "   The token verifies no signature. It asks for the account among the inputs, as a coin at its address does."
+    );
     // The token outputs follow the payee and the change.
     let to_payee = plan.first_free() + plan.outputs.len();
     let mut tampered = paid.clone();
-    tampered.outputs[to_payee].script_public_key = token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
+    tampered.outputs[to_payee].script_public_key =
+        token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
     tampered.finalize();
-    let refused = execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
-    println!("   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}");
+    let refused =
+        execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    println!(
+        "   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}"
+    );
     let (account, signer) = plan.successors(&paid)?;
     let change = Coin::from_output(&paid, plan.first_free() as u32 + 1)?;
 
     step(9, "Hand the account to a second key chain with one signature");
-    let mut second_wallet = Wallet::create_with_master(&work.path().join("second.wallet"), 4, SECOND_MASTER)?;
+    let mut second_wallet =
+        Wallet::create_with_master(&work.path().join("second.wallet"), 4, SECOND_MASTER)?;
     let second_signer = open_ots(&kit, 0xb1, second_wallet.head())?;
     println!("   second sigscheme ID {}", short(&second_signer.id.as_bytes()));
     let plan = Spend {
@@ -378,7 +442,10 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change.clone()],
-        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, kit.address(account.id)?.script_public_key())],
+        outputs: vec![TransactionOutput::new(
+            change.utxo.amount - FEE,
+            kit.address(account.id)?.script_public_key(),
+        )],
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
@@ -388,9 +455,14 @@ fn main() -> Result<()> {
     show(&handed, &plan.entries())?;
     let (moved, left_behind) = plan.successors(&handed)?;
     second_signer.check_named_by(&kit, &moved)?;
-    println!("   The account names the second sigscheme now. Its ID stayed: {}", moved.id == account.id);
+    println!(
+        "   The account names the second sigscheme now. Its ID stayed: {}",
+        moved.id == account.id
+    );
     println!("   Its address stayed: {}", kit.address(moved.id)?.p2sh(Prefix::Testnet) == address);
-    println!("   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys.");
+    println!(
+        "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
+    );
     let change = Coin::from_output(&handed, plan.first_free() as u32)?;
     let pay = |signer: &Ots, previous: Word| -> Result<Spend> {
         Ok(Spend {
@@ -404,7 +476,10 @@ fn main() -> Result<()> {
             coins: vec![change.clone()],
             outputs: vec![
                 TransactionOutput::new(KAS, ordinary_script()),
-                TransactionOutput::new(change.utxo.amount - KAS - FEE, kit.address(moved.id)?.script_public_key()),
+                TransactionOutput::new(
+                    change.utxo.amount - KAS - FEE,
+                    kit.address(moved.id)?.script_public_key(),
+                ),
             ],
             transfers: vec![],
             lock_time: 0,
@@ -416,16 +491,27 @@ fn main() -> Result<()> {
     let Err(refusal) = wallet.authorize(&kit, &late) else {
         return Err("the first key chain still signed for the account".into());
     };
-    println!("   The first chain has keys left. Asked to pay from the account, its journal refuses: {refusal}");
-    println!("   No key was used for that: {}", !wallet.status(Some(left_behind.state.guard))?.bound);
+    println!(
+        "   The first chain has keys left. Asked to pay from the account, its journal refuses: {refusal}"
+    );
+    println!(
+        "   No key was used for that: {}",
+        !wallet.status(Some(left_behind.state.guard))?.bound
+    );
     let plan = pay(&second_signer, second_wallet.previous(second_signer.state.guard, None)?)?;
     let paid = second_wallet.authorize(&kit, &plan)?.transaction;
     show(&paid, &plan.entries())?;
     println!("   The second chain pays 1 KAS from the same account.");
 
-    println!("\nA stopped key chain freezes an account that names its sigscheme directly: nothing else can spend it.");
-    println!("kaa-policy-recovery puts the recovery policy between the account and this sigscheme.");
+    println!(
+        "\nA stopped key chain freezes an account that names its sigscheme directly: nothing else can spend it."
+    );
+    println!(
+        "kaa-policy-recovery puts the recovery policy between the account and this sigscheme."
+    );
     println!("Its example `chain` walks through that, with this sigscheme at every level.");
-    println!("\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified.");
+    println!(
+        "\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified."
+    );
     Ok(())
 }

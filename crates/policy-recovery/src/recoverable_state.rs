@@ -3,10 +3,9 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
+use kaa_devkit_argent::Result;
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
-
-use kaa_devkit_argent::Result;
 
 use crate::Recovery;
 
@@ -64,11 +63,16 @@ impl RecoverableState {
     /// the inputs when it is spent.
     pub fn check(&self, id: Hash) -> Result<()> {
         if self.spend == Hash::default() {
-            return Err("the spend controller of a recovery policy has a nonzero covenant ID".into());
+            return Err(
+                "the spend controller of a recovery policy has a nonzero covenant ID".into()
+            );
         }
         if let Recovery::Controller(recovery) = self.recovery {
             if recovery == Hash::default() {
-                return Err("a recovery controller has a nonzero covenant ID: Recovery::Never names none".into());
+                return Err(
+                    "a recovery controller has a nonzero covenant ID: Recovery::Never names none"
+                        .into(),
+                );
             }
             if recovery == self.spend {
                 return Err("the spend controller and the recovery controller are two outputs: Recovery::NotYet leaves recovery to the spend controller".into());

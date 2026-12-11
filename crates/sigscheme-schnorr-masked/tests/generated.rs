@@ -35,7 +35,10 @@ fn sources_but(except: &str) -> Vec<String> {
     }
     let mut files = Vec::new();
     walk(&root().join("src"), &mut files);
-    assert!(files.iter().any(|file| file == except) && files.iter().any(|file| file == "src/lib.rs"), "{files:?}");
+    assert!(
+        files.iter().any(|file| file == except) && files.iter().any(|file| file == "src/lib.rs"),
+        "{files:?}"
+    );
     files.retain(|file| file != except);
     files.sort();
     files
@@ -82,14 +85,17 @@ fn checked_in_silverscript_is_current() {
             fs::create_dir_all(&generated).unwrap();
             fs::write(&path, text).unwrap();
         }
-        let stored =
-            fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display()));
+        let stored = fs::read_to_string(&path).unwrap_or_else(|_| {
+            panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display())
+        });
         assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
     }
     let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["SigScheme.sil"]);
-    let present: Vec<String> =
-        fs::read_dir(&generated).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    let present: Vec<String> = fs::read_dir(&generated)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
     assert_eq!(present, names);
 }
 
@@ -102,7 +108,10 @@ fn the_script_size_is_the_recorded_one() {
     let bytes = built().scripts.script_bytes().unwrap();
     println!("masked Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
-    assert_eq!(built().scripts.masked.sil_abi.contracts["SigScheme"].compiled.bytecode.len(), SCRIPT_BYTES);
+    assert_eq!(
+        built().scripts.masked.sil_abi.contracts["SigScheme"].compiled.bytecode.len(),
+        SCRIPT_BYTES
+    );
 }
 
 #[test]
@@ -114,7 +123,8 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
-    let params: Vec<&str> = entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
+    let params: Vec<&str> =
+        entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["key", "signature", "next_commitment"]);
     assert_eq!(built().scripts.apps()[0].app, "KaaSigschemeSchnorrMasked");
     assert_eq!(SCHNORR_MASKED, "kaa_sigscheme_schnorr_masked::SigScheme");
@@ -129,8 +139,14 @@ fn the_app_holds_one_actor_with_one_entry() {
         1
     );
     assert_eq!(source.matches("\nactor ").count(), 1);
-    assert_eq!(source.matches("\napp KaaSigschemeSchnorrMasked {\n    actor SigScheme;\n}").count(), 1);
-    assert_eq!(source.matches("SigSchemeState updated = { commitment: next_commitment };").count(), 1);
+    assert_eq!(
+        source.matches("\napp KaaSigschemeSchnorrMasked {\n    actor SigScheme;\n}").count(),
+        1
+    );
+    assert_eq!(
+        source.matches("SigSchemeState updated = { commitment: next_commitment };").count(),
+        1
+    );
 
     // Every source the library compiles exists, and every source is
     // compiled.
@@ -160,13 +176,20 @@ fn the_script_reads_no_account_and_no_other_input() {
     // other output among the inputs. What binds the account, the coins and
     // every other output is the signature check against the engine's
     // signing hash.
-    for absent in ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "for (", "checkMsgSig"] {
+    for absent in
+        ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "for (", "checkMsgSig"]
+    {
         for name in SOURCES {
             assert_eq!(read(name).matches(absent).count(), 0, "{absent} in {name}");
         }
     }
     let ops = opcodes();
-    for code in [codes::OpInputCovenantId, codes::OpOutputCovenantId, codes::OpCovInputCount, codes::OpCovInputIdx] {
+    for code in [
+        codes::OpInputCovenantId,
+        codes::OpOutputCovenantId,
+        codes::OpCovInputCount,
+        codes::OpCovInputIdx,
+    ] {
         assert!(ops.iter().all(|(value, _)| *value != code), "opcode {code:#04x}");
     }
     // Every opcode that reads an input is handed this input's index, which
@@ -174,8 +197,13 @@ fn the_script_reads_no_account_and_no_other_input() {
     let reads = [codes::OpTxInputAmount, codes::OpTxInputScriptSigLen];
     for (at, (value, text)) in ops.iter().enumerate() {
         if reads.contains(value) {
-            let before: Vec<u8> = ops[at.saturating_sub(2)..at].iter().map(|(value, _)| *value).collect();
-            assert!(before.ends_with(&[codes::OpTxInputIndex]) || before == [codes::OpTxInputIndex, codes::OpDup], "{text} at {at}");
+            let before: Vec<u8> =
+                ops[at.saturating_sub(2)..at].iter().map(|(value, _)| *value).collect();
+            assert!(
+                before.ends_with(&[codes::OpTxInputIndex])
+                    || before == [codes::OpTxInputIndex, codes::OpDup],
+                "{text} at {at}"
+            );
         }
     }
 }
@@ -189,7 +217,12 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
     // before the check. The commitment is one BLAKE3 over the one-byte
     // tag and the key.
     let ops = opcodes();
-    let found: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == codes::OpCheckSig).map(|(at, _)| at).collect();
+    let found: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, (value, _))| *value == codes::OpCheckSig)
+        .map(|(at, _)| at)
+        .collect();
     assert_eq!(found.len(), 1);
     let at = found[0];
     // What the check is handed: the signature with 0x01 appended, then
@@ -220,11 +253,17 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
         .collect();
     assert_eq!(sized, ["OpData1 0x20", "OpData1 0x40", "OpData1 0x20"]);
 
-    let hashed: Vec<usize> = ops.iter().enumerate().filter(|(_, (value, _))| *value == codes::OpBlake3).map(|(at, _)| at).collect();
+    let hashed: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, (value, _))| *value == codes::OpBlake3)
+        .map(|(at, _)| at)
+        .collect();
     assert_eq!(hashed.len(), 1);
     // What it hashes: the tag, pushed as one byte, and the key, picked
     // from the witness's arguments on the stack.
-    let before: Vec<&str> = ops[hashed[0] - 4..hashed[0]].iter().map(|(_, text)| text.as_str()).collect();
+    let before: Vec<&str> =
+        ops[hashed[0] - 4..hashed[0]].iter().map(|(_, text)| text.as_str()).collect();
     assert_eq!(before.join(" "), "OpData1 0x01 Op5 OpPick OpCat");
 }
 
@@ -255,25 +294,40 @@ fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_sc
         .map(|(at, _)| at)
         .collect();
     assert_eq!(spelled.len(), 1);
-    let function = lines[..spelled[0]].iter().rev().find(|line| line.starts_with("pub fn ") || line.starts_with("fn ")).unwrap();
+    let function = lines[..spelled[0]]
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("pub fn ") || line.starts_with("fn "))
+        .unwrap();
     assert!(function.starts_with("pub fn commitment("), "{function}");
     for name in sources_but("src/signing.rs") {
-        assert_eq!(fs::read_to_string(root().join(&name)).unwrap().matches(": u8 = ").count(), 0, "{name}");
+        assert_eq!(
+            fs::read_to_string(root().join(&name)).unwrap().matches(": u8 = ").count(),
+            0,
+            "{name}"
+        );
     }
 
     let commitment = read("commitment.ag");
     assert_eq!(commitment.matches("byte[1](0x01)").count(), 1);
     let body = "    return blake3(byte[](byte[1](0x01) + key));";
-    assert_eq!(commitment.matches(&format!("\nfn key_commitment(byte[32] key) -> byte[32] {{\n{body}\n}}")).count(), 1);
+    assert_eq!(
+        commitment
+            .matches(&format!("\nfn key_commitment(byte[32] key) -> byte[32] {{\n{body}\n}}"))
+            .count(),
+        1
+    );
 
     // The script's expression is that body, with the witness's argument,
     // also named `key`, in place of the parameter.
-    let expression = body.trim().strip_prefix("return ").and_then(|rest| rest.strip_suffix(';')).unwrap();
+    let expression =
+        body.trim().strip_prefix("return ").and_then(|rest| rest.strip_suffix(';')).unwrap();
     let source = read("sigscheme.ag");
     let written = format!("require({expression} == commitment);");
     assert_eq!(source.matches(&written).count(), 1);
     let rest = source.replacen(&written, "", 1);
-    let code: Vec<&str> = rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
+    let code: Vec<&str> =
+        rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
     let code = code.join("\n");
     assert_eq!(code.matches("blake3(").count(), 0);
     assert_eq!(code.matches("key_commitment(").count(), 0);

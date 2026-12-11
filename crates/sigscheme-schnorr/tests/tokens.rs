@@ -20,18 +20,16 @@ mod common;
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{CovenantBinding, TransactionOutput},
-};
-
+use common::*;
 use kaa_devkit_argent::{
     engine::commit_storage_mass,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_sigscheme_schnorr::{Coin, Kit, Word};
-
-use common::*;
+use kaspa_consensus_core::{
+    Hash,
+    tx::{CovenantBinding, TransactionOutput},
+};
 
 /// Sompi a fixture token output carries.
 const TOKEN_SOMPI: u64 = KAS;
@@ -48,10 +46,15 @@ const TOKEN_FEE: u64 = 3 * FEE;
 fn token() -> &'static Token {
     static BUILT: OnceLock<Token> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
+        let reference =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
         let out = tempfile::tempdir().unwrap();
-        compile_token(&reference.join("fixtures/public-mint/kcc20.json"), &reference.join("contracts/public_mint.ag"), out.path())
-            .unwrap()
+        compile_token(
+            &reference.join("fixtures/public-mint/kcc20.json"),
+            &reference.join("contracts/public_mint.ag"),
+            out.path(),
+        )
+        .unwrap()
     })
 }
 
@@ -106,7 +109,13 @@ impl Minter {
         let seed = format!("{}::TokenSeed", Self::app());
         let context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-            .actor_genesis_output(0, "launch::token", Self::actor().as_str(), Self::state(supply), KAS)
+            .actor_genesis_output(
+                0,
+                "launch::token",
+                Self::actor().as_str(),
+                Self::state(supply),
+                KAS,
+            )
             .actor_genesis_output(
                 0,
                 "launch::token",
@@ -163,14 +172,25 @@ fn one_signature_moves_kas_and_tokens() {
     let account = open_account_naming(&kit, 0x82, controller.id);
     let coin = deposit(&kit, account.id, 0x83, DEPOSIT);
     let mut minter = Minter::launch(&kit, 0x84);
-    let at_address = minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
+    let at_address =
+        minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
     let by_id = minter.mint(&kit, 0x86, TokenState::held_by(account.id, 200, EXTENSION));
 
     let kept = TokenState::held_by(account.id, 100, EXTENSION);
     let change = DEPOSIT - 4 * KAS - TOKEN_FEE;
-    let outputs = vec![paid_out(4 * KAS), TransactionOutput::new(change, kit.address(account.id).unwrap().script_public_key())];
-    let transfer = Transfer { inputs: vec![at_address, by_id], outputs: vec![to(key_held(0xb2, 600)), to(kept)] };
-    let plan = account.spend(controller.clone(), controller.state).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
+    let outputs = vec![
+        paid_out(4 * KAS),
+        TransactionOutput::new(change, kit.address(account.id).unwrap().script_public_key()),
+    ];
+    let transfer = Transfer {
+        inputs: vec![at_address, by_id],
+        outputs: vec![to(key_held(0xb2, 600)), to(kept)],
+    };
+    let plan = account
+        .spend(controller.clone(), controller.state)
+        .coins(vec![coin])
+        .outputs(outputs)
+        .transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &owner).unwrap()).unwrap();
     assert_accepted(&tx, &plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
@@ -181,9 +201,16 @@ fn one_signature_moves_kas_and_tokens() {
     let (account, controller) = plan.successors(&tx).unwrap();
     let coin = Coin::from_output(&tx, 3).unwrap();
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
-    let outputs = vec![TransactionOutput::new(change - TOKEN_FEE, kit.address(account.id).unwrap().script_public_key())];
+    let outputs = vec![TransactionOutput::new(
+        change - TOKEN_FEE,
+        kit.address(account.id).unwrap().script_public_key(),
+    )];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(0xb2, 100))] };
-    let next = account.spend(controller.clone(), controller.state).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
+    let next = account
+        .spend(controller.clone(), controller.state)
+        .coins(vec![coin])
+        .outputs(outputs)
+        .transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &owner).unwrap()).unwrap();
     assert_accepted(&tx, &next.entries());
 }

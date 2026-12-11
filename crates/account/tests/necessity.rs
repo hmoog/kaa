@@ -29,8 +29,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Account, AccountRule, Address, AddressRule};
-use kaa_devkit_argent::Kit;
-use kaa_devkit_argent::{AccountCoin, Coin, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::{AccountCoin, Coin, Kit, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -104,7 +103,13 @@ fn loose(id: Hash, value: u64, input: u16) -> TransactionOutput {
 /// What anybody does with an output under the account ID that runs
 /// [`loose_script`]: spends it beside a coin at the account's address,
 /// with no account and no controller, and takes both.
-fn stolen(kit: &Kit<'_>, id: Hash, tx: &Transaction, index: u32, coin: Coin) -> (Transaction, Vec<UtxoEntry>) {
+fn stolen(
+    kit: &Kit<'_>,
+    id: Hash,
+    tx: &Transaction,
+    index: u32,
+    coin: Coin,
+) -> (Transaction, Vec<UtxoEntry>) {
     let loose = Coin::from_output(tx, index).unwrap();
     assert_eq!(loose.utxo.covenant_id, Some(id));
     let value = loose.utxo.amount + coin.utxo.amount;
@@ -150,7 +155,10 @@ fn the_account_follows_only_the_controller_it_names() {
         let theirs = open_controller(kit, 0x23);
         let (tx, entries) = raw(
             &[Extra::account(&account, theirs.id), Extra::address(kit, account.id, coin)],
-            &[account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0), taken(5 * KAS - FEE)],
+            &[
+                account_output(&account, &kit.account(theirs.id).unwrap(), RESERVE, 0),
+                taken(5 * KAS - FEE),
+            ],
         );
         (tx, entries, 0)
     });
@@ -192,7 +200,10 @@ fn an_account_never_comes_to_name_zero() {
             Extra::ordinary(ordinary_coin(0x54, KAS)),
             Extra::address(&copy, account.id, coin),
         ],
-        &[account_output(&account, &copy.account(theirs.id).unwrap(), RESERVE, 0), taken(6 * KAS - FEE)],
+        &[
+            account_output(&account, &copy.account(theirs.id).unwrap(), RESERVE, 0),
+            taken(6 * KAS - FEE),
+        ],
     );
     assert_accepted(&tx, &entries);
 
@@ -206,7 +217,15 @@ fn an_account_never_comes_to_name_zero() {
     let kit = kit();
     assert!(kit.account(Hash::default()).is_err());
     let script = zero_output(&kit, Hash::from_bytes([1; 32]), 0).script_public_key;
-    let funded = kit.launch_script(&funding(0x55, 3, RESERVE + FEE), ordinary_unlock(), script.clone(), RESERVE, &[]).unwrap();
+    let funded = kit
+        .launch_script(
+            &funding(0x55, 3, RESERVE + FEE),
+            ordinary_unlock(),
+            script.clone(),
+            RESERVE,
+            &[],
+        )
+        .unwrap();
     let (id, coin) = verify_singleton_genesis(&funded, &script, "account").unwrap();
     let theirs = open_controller(&kit, 0x56);
     let (tx, entries) = raw(
@@ -244,7 +263,11 @@ fn the_controller_named_next_is_32_bytes() {
         let (tx, entries) = raw(
             &[account_pushing(&account, pushes), Extra::controller(&controller)],
             &[
-                TransactionOutput::with_covenant(RESERVE, script, Some(CovenantBinding::new(0, account.id))),
+                TransactionOutput::with_covenant(
+                    RESERVE,
+                    script,
+                    Some(CovenantBinding::new(0, account.id)),
+                ),
                 controller_output(kit, &controller, 1),
             ],
         );
@@ -261,9 +284,13 @@ fn the_controller_named_next_is_32_bytes() {
     let (account, tx, _) = attack(&copy);
     let coin = deposit(&copy, account.id, 0x32, 5 * KAS);
     let successor = Coin::from_output(&tx, 0).unwrap();
-    let unlock = pay_to_script_hash_signature_script(successor_redeem(&account, &too_long()), vec![]).unwrap();
-    let (tx, entries) =
-        raw(&[Extra { coin: successor, unlock }, Extra::address(&copy, account.id, coin)], &[taken(RESERVE + 5 * KAS - FEE)]);
+    let unlock =
+        pay_to_script_hash_signature_script(successor_redeem(&account, &too_long()), vec![])
+            .unwrap();
+    let (tx, entries) = raw(
+        &[Extra { coin: successor, unlock }, Extra::address(&copy, account.id, coin)],
+        &[taken(RESERVE + 5 * KAS - FEE)],
+    );
     assert_accepted(&tx, &entries);
 }
 
@@ -274,7 +301,8 @@ fn too_long() -> Vec<u8> {
     let len = usize::from(OpNop);
     let filler = len - 4;
     let code = u8::try_from(Account::default().code.len()).unwrap();
-    [&[OpPushData1, u8::try_from(filler).unwrap()][..], &vec![0x77; filler], &[OpDrop, code]].concat()
+    [&[OpPushData1, u8::try_from(filler).unwrap()][..], &vec![0x77; filler], &[OpDrop, code]]
+        .concat()
 }
 
 /// The successor's script when the account named `next`: `next` pushed
@@ -334,7 +362,8 @@ fn the_account_keeps_its_value() {
     // shave it.
     admits(&weak, |kit| {
         let (account, controller) = open_account(kit, 0x61);
-        let (inputs, mut outputs) = honest(kit, &account, &controller, &[], &[taken(RESERVE - 1 - FEE)]);
+        let (inputs, mut outputs) =
+            honest(kit, &account, &controller, &[], &[taken(RESERVE - 1 - FEE)]);
         outputs[0].value = 1;
         let (tx, entries) = raw(&inputs, &outputs);
         (tx, entries, 0)
@@ -346,7 +375,8 @@ fn the_account_keeps_its_value() {
     admits(&weak, |kit| {
         let (account, controller) = open_account(kit, 0x62);
         let coin = deposit(kit, account.id, 0x63, 5 * KAS);
-        let (inputs, mut outputs) = honest(kit, &account, &controller, std::slice::from_ref(&coin), &[]);
+        let (inputs, mut outputs) =
+            honest(kit, &account, &controller, std::slice::from_ref(&coin), &[]);
         outputs[0].value = RESERVE + 5 * KAS - FEE;
         let (tx, entries) = raw(&inputs, &outputs);
         (tx, entries, 0)
@@ -432,11 +462,17 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
         let mut spent = account.account;
         let unlock = if close { spent.close() } else { spent.update_controller(Hash::default()) };
         let (tx, entries) = raw(
-            &[Extra { unlock, coin: account.coin.clone() }, Extra::controller(&controller), Extra::address(&kit, account.id, coin)],
+            &[
+                Extra { unlock, coin: account.coin.clone() },
+                Extra::controller(&controller),
+                Extra::address(&kit, account.id, coin),
+            ],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         );
         assert_accepted(&tx, &entries);
-        assert!(!tx.outputs.iter().any(|output| output.covenant.is_some_and(|binding| binding.covenant_id == account.id)));
+        assert!(!tx.outputs.iter().any(|output| {
+            output.covenant.is_some_and(|binding| binding.covenant_id == account.id)
+        }));
         account.check_closed(&tx, &entries, 0).unwrap();
 
         let late = deposit(&kit, account.id, 0x93, 5 * KAS);
@@ -446,7 +482,10 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
 
     // Without its controller right after it, it does not close.
     let (account, _) = open_account(&kit, 0x94);
-    let (tx, entries) = raw(&[closing(&account), Extra::ordinary(ordinary_coin(0x95, KAS))], &[taken(RESERVE + KAS - FEE)]);
+    let (tx, entries) = raw(
+        &[closing(&account), Extra::ordinary(ordinary_coin(0x95, KAS))],
+        &[taken(RESERVE + KAS - FEE)],
+    );
     assert_rejected(&tx, &entries, 0);
 }
 
@@ -464,7 +503,13 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
         let (account, controller) = open_account(kit, 0xa1);
         let coin = Coin {
             outpoint: ordinary_coin(0xa2, 0).outpoint,
-            utxo: UtxoEntry::new(RESERVE, account.coin.utxo.script_public_key.clone(), 0, false, None),
+            utxo: UtxoEntry::new(
+                RESERVE,
+                account.coin.utxo.script_public_key.clone(),
+                0,
+                false,
+                None,
+            ),
         };
         (AccountCoin { coin, ..account }, controller)
     };
@@ -491,10 +536,15 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     // What it does pass is a close, which authorizes nothing: the
     // controller it names sweeps it, as it closes an account. Without that
     // controller right after it, nobody does.
-    let (tx, entries) =
-        raw(&[closing(&copy), Extra::controller(&controller)], &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)]);
+    let (tx, entries) = raw(
+        &[closing(&copy), Extra::controller(&controller)],
+        &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
+    );
     assert_accepted(&tx, &entries);
-    let (tx, entries) = raw(&[closing(&copy), Extra::ordinary(ordinary_coin(0xa3, KAS))], &[taken(RESERVE + KAS - FEE)]);
+    let (tx, entries) = raw(
+        &[closing(&copy), Extra::ordinary(ordinary_coin(0xa3, KAS))],
+        &[taken(RESERVE + KAS - FEE)],
+    );
     assert_rejected(&tx, &entries, 0);
 }
 
@@ -503,7 +553,15 @@ fn every_rule_is_a_block_of_its_own() {
     // Each rule taken out leaves another script: no rule is empty, and no
     // two share a byte.
     use AccountRule::*;
-    let rules = [ControllerFollowsAccount, NextIsNonzero, NextIs32Bytes, NoSuccessor, OneSuccessor, ValueIsKept, SuccessorNamesNext];
+    let rules = [
+        ControllerFollowsAccount,
+        NextIsNonzero,
+        NextIs32Bytes,
+        NoSuccessor,
+        OneSuccessor,
+        ValueIsKept,
+        SuccessorNamesNext,
+    ];
     let id = Hash::from_bytes([0x55; 32]);
     let standard = Account::new(id);
     let mut seen = vec![standard];

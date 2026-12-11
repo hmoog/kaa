@@ -1,11 +1,11 @@
 [package]
-name = "kaa-sigscheme-schnorr"
-version.workspace = true
-edition.workspace = true
+description            = "Experimental Schnorr sigscheme for kaa-account: it checks one BIP-340 signature over the whole transaction"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-sigscheme-schnorr"
+publish.workspace      = true
 rust-version.workspace = true
-publish.workspace = true
-license.workspace = true
-description = "Experimental Schnorr sigscheme for kaa-account: it checks one BIP-340 signature over the whole transaction"
+version.workspace      = true
 
 [features]
 # The hooks that compile a copy of the scripts with one rule taken out, for
@@ -14,22 +14,23 @@ test-hooks = []
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-argent.workspace = true
-argent-runtime.workspace = true
-kaa-account.workspace = true
-kaa-devkit-argent.workspace = true
+argent.workspace               = true
+argent-runtime.workspace       = true
+kaa-account.workspace          = true
+kaa-devkit-argent.workspace    = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signing: the caller's key signs the engine's signing hash.
 secp256k1.workspace = true
-serde.workspace = true
+serde.workspace     = true
 
 [dev-dependencies]
 # This crate with its test hooks, for its own tests.
 kaa-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
+
 kaa-devkit-tests.workspace = true
 # The recovery policy, for the tests that put this controller in one of
 # its slots (tests/composition.rs). The library knows no policy.
-kaa-policy-recovery.workspace = true
-kaspa-txscript.workspace = true
+kaa-policy-recovery.workspace   = true
+kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true
-tempfile.workspace = true
+tempfile.workspace              = true

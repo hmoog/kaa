@@ -1,16 +1,15 @@
 //! What a transaction costs: its size, its mass and its relay fee floor.
 
+use kaa_devkit_argent::{
+    Result,
+    engine::{self, relay_fee_floor},
+};
 use kaspa_consensus_core::{
     config::params::MAINNET_PARAMS,
     mass::{MassCalculator, NonContextualMasses, transaction_estimated_serialized_size},
     tx::{Transaction, UtxoEntry},
 };
 use serde::Serialize;
-
-use kaa_devkit_argent::{
-    Result,
-    engine::{self, relay_fee_floor},
-};
 
 /// Size and mass of one executed transaction under mainnet parameters.
 #[derive(Clone, Debug, Serialize)]
@@ -48,21 +47,30 @@ impl Measurement {
     pub fn take(tx: &Transaction, entries: &[UtxoEntry]) -> Result<Self> {
         let script_units = engine::execute(tx, entries)?;
         let calculator = MassCalculator::new_with_consensus_params(&MAINNET_PARAMS);
-        let NonContextualMasses { compute_mass, transient_mass } = calculator.calc_non_contextual_masses(tx);
+        let NonContextualMasses { compute_mass, transient_mass } =
+            calculator.calc_non_contextual_masses(tx);
         let limits = MAINNET_PARAMS.block_mass_limits;
         let storage_mass = tx.storage_mass();
-        let capacity = [(limits.compute, compute_mass), (limits.transient, transient_mass), (limits.storage, storage_mass)]
-            .into_iter()
-            .filter_map(|(limit, used)| limit.checked_div(used))
-            .min()
-            .unwrap_or_default();
+        let capacity = [
+            (limits.compute, compute_mass),
+            (limits.transient, transient_mass),
+            (limits.storage, storage_mass),
+        ]
+        .into_iter()
+        .filter_map(|(limit, used)| limit.checked_div(used))
+        .min()
+        .unwrap_or_default();
         let spent: u64 = entries.iter().map(|entry| entry.amount).sum();
         let created: u64 = tx.outputs.iter().map(|output| output.value).sum();
         Ok(Self {
             inputs: tx.inputs.len(),
             outputs: tx.outputs.len(),
             estimated_tx_bytes: transaction_estimated_serialized_size(tx),
-            input_script_bytes: tx.inputs.iter().map(|input| input.signature_script.len()).collect(),
+            input_script_bytes: tx
+                .inputs
+                .iter()
+                .map(|input| input.signature_script.len())
+                .collect(),
             script_units,
             compute_mass,
             transient_mass,

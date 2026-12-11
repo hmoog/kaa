@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Coin, Kit, Result,
-    kcc20::{BORROW_DISABLED, BORROW_HASH_CHAIN, Hold, Layout, PATH_NORMAL, TokenCoin, TokenOutput, hold},
+    kcc20::{
+        BORROW_DISABLED, BORROW_HASH_CHAIN, Hold, Layout, PATH_NORMAL, TokenCoin, TokenOutput, hold,
+    },
 };
 
 /// One KCC-20 transfer inside a transaction of the account: token outputs
@@ -38,7 +40,10 @@ impl Transfer {
     fn check_one(&self, kit: &Kit<'_>, account: Hash, has_coin: bool) -> Result<()> {
         let token_id = self.token_id()?;
         let token = kit.token_of(&self.inputs[0])?;
-        if self.inputs.len() > token.max_inputs || self.outputs.is_empty() || self.outputs.len() > token.max_outputs {
+        if self.inputs.len() > token.max_inputs
+            || self.outputs.is_empty()
+            || self.outputs.len() > token.max_outputs
+        {
             return Err(format!(
                 "this token moves at most {} inputs to between 1 and {} outputs in one transfer",
                 token.max_inputs, token.max_outputs
@@ -48,20 +53,37 @@ impl Transfer {
         let extension = self.inputs[0].state.extension_commitment;
         let mut spent = 0u64;
         for input in &self.inputs {
-            if input.token_id()? != token_id || input.coin.utxo.script_public_key != token.script(kit, &input.state)? {
-                return Err(format!("input {} is not an output of this token holding the stated state", input.coin.outpoint).into());
+            if input.token_id()? != token_id
+                || input.coin.utxo.script_public_key != token.script(kit, &input.state)?
+            {
+                return Err(format!(
+                    "input {} is not an output of this token holding the stated state",
+                    input.coin.outpoint
+                )
+                .into());
             }
             match hold(kit, account, &input.state)? {
-                None => return Err(format!("token input {} is not held by this account", input.coin.outpoint).into()),
+                None => {
+                    return Err(format!(
+                        "token input {} is not held by this account",
+                        input.coin.outpoint
+                    )
+                    .into());
+                }
                 Some(Hold::Address) if !has_coin => {
                     return Err("tokens held at the account's address need one of its KAS coins among the inputs".into());
                 }
                 Some(_) => {}
             }
             if input.state.extension_commitment != extension {
-                return Err("every token output in a transfer shares one extension commitment".into());
+                return Err(
+                    "every token output in a transfer shares one extension commitment".into()
+                );
             }
-            spent = spent.checked_add(input.state.amount).filter(|sum| *sum <= i64::MAX as u64).ok_or("token amounts overflow")?;
+            spent = spent
+                .checked_add(input.state.amount)
+                .filter(|sum| *sum <= i64::MAX as u64)
+                .ok_or("token amounts overflow")?;
         }
         let mut created = 0u64;
         for output in &self.outputs {
@@ -73,12 +95,17 @@ impl Transfer {
                 return Err("an output's borrow scheme is undefined".into());
             }
             if state.extension_commitment != extension {
-                return Err("every token output in a transfer shares one extension commitment".into());
+                return Err(
+                    "every token output in a transfer shares one extension commitment".into()
+                );
             }
             if output.value == 0 {
                 return Err("a token output carries sompi".into());
             }
-            created = created.checked_add(state.amount).filter(|sum| *sum <= i64::MAX as u64).ok_or("token amounts overflow")?;
+            created = created
+                .checked_add(state.amount)
+                .filter(|sum| *sum <= i64::MAX as u64)
+                .ok_or("token amounts overflow")?;
         }
         if spent != created {
             return Err(format!("the transfer spends {spent} tokens and creates {created}").into());
@@ -92,11 +119,17 @@ impl Transfer {
     fn check_closed(&self, kit: &Kit<'_>, account: Hash) -> Result<()> {
         for input in &self.inputs {
             if input.state.borrow_scheme != BORROW_DISABLED {
-                return Err(format!("token input {} is open to borrowed receive", input.coin.outpoint).into());
+                return Err(format!(
+                    "token input {} is open to borrowed receive",
+                    input.coin.outpoint
+                )
+                .into());
             }
         }
         for output in &self.outputs {
-            if output.state.borrow_scheme != BORROW_DISABLED && hold(kit, account, &output.state)?.is_some() {
+            if output.state.borrow_scheme != BORROW_DISABLED
+                && hold(kit, account, &output.state)?.is_some()
+            {
                 return Err("a token output the account keeps is open to borrowed receive".into());
             }
         }
@@ -128,7 +161,11 @@ impl Transfer {
         coin: Option<usize>,
     ) -> Result<TxContext<'a>> {
         let token = kit.token_of(&self.inputs[0])?;
-        let next = self.outputs.iter().map(|output| output.state.artifact()).collect::<Result<Vec<_>>>()?;
+        let next = self
+            .outputs
+            .iter()
+            .map(|output| output.state.artifact())
+            .collect::<Result<Vec<_>>>()?;
         for (position, input) in self.inputs.iter().enumerate() {
             // What authenticates the owner: nothing for a covenant ID, and
             // the index of the input that carries the script for a script hash.
@@ -156,11 +193,21 @@ impl Transfer {
         Ok(context)
     }
 
-    fn append_own_outputs<'a>(&self, mut context: TxContext<'a>, kit: &Kit<'_>, leader: usize) -> Result<TxContext<'a>> {
+    fn append_own_outputs<'a>(
+        &self,
+        mut context: TxContext<'a>,
+        kit: &Kit<'_>,
+        leader: usize,
+    ) -> Result<TxContext<'a>> {
         let token = kit.token_of(&self.inputs[0])?;
         let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
         for output in &self.outputs {
-            context = context.actor_output(token.actor.as_str(), output.state.artifact()?, binding, output.value);
+            context = context.actor_output(
+                token.actor.as_str(),
+                output.state.artifact()?,
+                binding,
+                output.value,
+            );
         }
         Ok(context)
     }
@@ -173,7 +220,12 @@ impl Transfer {
     /// Check every transfer of a transaction. Each token appears in at most
     /// one transfer: a token's rules run once per transaction. `has_coin`
     /// says whether a coin at the account's address is among the inputs.
-    pub fn check_all(kit: &Kit<'_>, account: Hash, transfers: &[Transfer], has_coin: bool) -> Result<()> {
+    pub fn check_all(
+        kit: &Kit<'_>,
+        account: Hash,
+        transfers: &[Transfer],
+        has_coin: bool,
+    ) -> Result<()> {
         for (index, transfer) in transfers.iter().enumerate() {
             transfer.check_one(kit, account, has_coin)?;
             let token_id = transfer.token_id()?;
@@ -193,7 +245,11 @@ impl Transfer {
     /// token output that is open to borrowed receive, by topping it up. A
     /// signature over the old output then fits no transaction, and its key
     /// is spent for nothing.
-    pub fn check_closed_to_borrowing(kit: &Kit<'_>, account: Hash, transfers: &[Transfer]) -> Result<()> {
+    pub fn check_closed_to_borrowing(
+        kit: &Kit<'_>,
+        account: Hash,
+        transfers: &[Transfer],
+    ) -> Result<()> {
         transfers.iter().try_for_each(|transfer| transfer.check_closed(kit, account))
     }
 
@@ -213,7 +269,10 @@ impl Transfer {
     }
 
     /// The index of each transfer's leader, given where the first token input sits.
-    fn leaders(transfers: &[Transfer], first_input: usize) -> impl Iterator<Item = (usize, &Transfer)> {
+    fn leaders(
+        transfers: &[Transfer],
+        first_input: usize,
+    ) -> impl Iterator<Item = (usize, &Transfer)> {
         transfers.iter().scan(first_input, |next, transfer| {
             let leader = *next;
             *next += transfer.inputs.len();
@@ -223,7 +282,11 @@ impl Transfer {
 
     /// The token outputs as the transaction creates them, in output order. A
     /// controller that signs outputs signs these.
-    pub fn created(kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<Vec<TransactionOutput>> {
+    pub fn created(
+        kit: &Kit<'_>,
+        transfers: &[Transfer],
+        layout: Layout,
+    ) -> Result<Vec<TransactionOutput>> {
         let mut outputs = Vec::new();
         for (leader, transfer) in Self::leaders(transfers, layout.first_input) {
             outputs.extend(transfer.created_at(kit, leader)?);

@@ -16,6 +16,10 @@ pub struct TokenCoin {
 impl TokenCoin {
     /// The token this output belongs to: the covenant ID of its lineage.
     pub fn token_id(&self) -> Result<Hash> {
-        self.coin.utxo.covenant_id.filter(|id| *id != Hash::default()).ok_or_else(|| "a token output carries a covenant ID".into())
+        self.coin
+            .utxo
+            .covenant_id
+            .filter(|id| *id != Hash::default())
+            .ok_or_else(|| "a token output carries a covenant ID".into())
     }
 }

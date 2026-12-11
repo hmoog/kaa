@@ -7,8 +7,8 @@
 //! account names the controller directly.
 //!
 //! `cargo test -p kaa-sigscheme-schnorr-masked --test costs -- --nocapture`
-//! prints the numbers. The test fails if one of them changes. Every key is a public test value, every signature is
-//! deterministic, and the transaction is run in Rusty Kaspa's script
+//! prints the numbers. The test fails if one of them changes. Every key is a public test value,
+//! every signature is deterministic, and the transaction is run in Rusty Kaspa's script
 //! engine under the budgets the library commits and measured with the
 //! pinned mainnet mass parameters. That is offline arithmetic, not a
 //! node. Nothing is submitted anywhere.
@@ -16,11 +16,10 @@
 mod common;
 
 use common::*;
-use kaspa_consensus_core::tx::TransactionOutput;
-
 use kaa_devkit_argent::engine::commit_storage_mass;
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
+use kaspa_consensus_core::tx::TransactionOutput;
 
 const RESERVE_20: u64 = 20 * KAS;
 const DEPOSIT: u64 = 100 * KAS;
@@ -58,16 +57,37 @@ fn what_the_reference_payment_costs() {
     let (key, next) = (Key(0x11), Key(0x12));
 
     let state = key.state();
-    let opening =
-        SchnorrMasked::genesis(&kit, &funding(0x20, 1, RESERVE_20 + FEE), ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
+    let opening = SchnorrMasked::genesis(
+        &kit,
+        &funding(0x20, 1, RESERVE_20 + FEE),
+        ordinary_unlock(),
+        &state,
+        RESERVE_20,
+        &[],
+    )
+    .unwrap();
     let signer = SchnorrMasked::verify_genesis(&opening, &kit, &state).unwrap();
     let funding_account = funding(0x20, 3, RESERVE_20 + FEE);
-    let account_opening =
-        AccountCoin::genesis(&kit, &funding_account, ordinary_unlock(), &kit.account(signer.id).unwrap(), RESERVE_20, &[]).unwrap();
-    let account = AccountCoin::verify_genesis(&account_opening, &kit.account(signer.id).unwrap()).unwrap();
+    let account_opening = AccountCoin::genesis(
+        &kit,
+        &funding_account,
+        ordinary_unlock(),
+        &kit.account(signer.id).unwrap(),
+        RESERVE_20,
+        &[],
+    )
+    .unwrap();
+    let account =
+        AccountCoin::verify_genesis(&account_opening, &kit.account(signer.id).unwrap()).unwrap();
     let coin = deposit(&kit, account.id, 0x21, DEPOSIT);
 
-    let outputs = vec![pay(PAID), TransactionOutput::new(DEPOSIT - PAID - FEE, kit.address(account.id).unwrap().script_public_key())];
+    let outputs = vec![
+        pay(PAID),
+        TransactionOutput::new(
+            DEPOSIT - PAID - FEE,
+            kit.address(account.id).unwrap().script_public_key(),
+        ),
+    ];
     let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
     let tx = plan.prove(&kit, &key.signed(&m)).unwrap();

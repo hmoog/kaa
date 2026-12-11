@@ -41,17 +41,25 @@ impl Token {
     pub fn load(configuration: &Path) -> Result<Self> {
         let config: Configuration = serde_json::from_slice(&std::fs::read(configuration)?)?;
         let directory = configuration.parent().ok_or("the configuration file has no directory")?;
-        let artifact: Artifact = serde_json::from_slice(&std::fs::read(directory.join(&config.program.artifact))?)?;
+        let artifact: Artifact =
+            serde_json::from_slice(&std::fs::read(directory.join(&config.program.artifact))?)?;
         let (transfer, delegator) = (config.entrypoints.transfer, config.entrypoints.delegator);
         let mut contracts = artifact
             .sil_abi
             .contracts
             .iter()
-            .filter(|(_, contract)| contract.entry(&transfer).is_some() && contract.entry(&delegator).is_some())
+            .filter(|(_, contract)| {
+                contract.entry(&transfer).is_some() && contract.entry(&delegator).is_some()
+            })
             .map(|(name, _)| name);
-        let contract = contracts.next().ok_or("the artifact has no contract with the configured transfer entrypoints")?;
+        let contract = contracts
+            .next()
+            .ok_or("the artifact has no contract with the configured transfer entrypoints")?;
         if contracts.next().is_some() {
-            return Err("more than one contract in the artifact has the configured transfer entrypoints".into());
+            return Err(
+                "more than one contract in the artifact has the configured transfer entrypoints"
+                    .into(),
+            );
         }
         if config.max_token_inputs == 0 || config.max_token_outputs == 0 {
             return Err("a token must allow at least one input and one output".into());
@@ -80,15 +88,24 @@ impl Token {
     /// scripts do, so they are what is compared here.
     pub fn with_artifact(self, artifact: Artifact) -> Result<Self> {
         if artifact.app != self.artifact.app {
-            return Err(format!("the source is app `{}`, the published artifact `{}`", artifact.app, self.artifact.app).into());
+            return Err(format!(
+                "the source is app `{}`, the published artifact `{}`",
+                artifact.app, self.artifact.app
+            )
+            .into());
         }
         let (ours, theirs) = (&artifact.sil_abi.contracts, &self.artifact.sil_abi.contracts);
         if !ours.keys().eq(theirs.keys()) {
-            return Err("the source and the published artifact do not have the same contracts".into());
+            return Err(
+                "the source and the published artifact do not have the same contracts".into()
+            );
         }
         for (name, contract) in ours {
             if contract.compiled != theirs[name].compiled {
-                return Err(format!("contract `{name}` compiles to a script other than the published one").into());
+                return Err(format!(
+                    "contract `{name}` compiles to a script other than the published one"
+                )
+                .into());
             }
         }
         Ok(Self { artifact, ..self })

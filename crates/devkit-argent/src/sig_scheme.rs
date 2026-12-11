@@ -8,9 +8,11 @@ use serde::{Serialize, de::DeserializeOwned};
 use crate::{Controller, Kit, Result, SigningHash, Spend, Word};
 
 /// A controller that checks a signature and names no other controller,
-/// and signs a spend: the one the account's path ends in. Its crate says what its key signs, what its
-/// witness carries, and what it refuses beyond the builder's own checks.
-pub trait SigScheme: Controller + Clone + Debug + PartialEq + Eq + Serialize + DeserializeOwned {
+/// and signs a spend: the one the account's path ends in. Its crate says what its key signs, what
+/// its witness carries, and what it refuses beyond the builder's own checks.
+pub trait SigScheme:
+    Controller + Clone + Debug + PartialEq + Eq + Serialize + DeserializeOwned
+{
     /// What its key signs for a spend.
     type Message;
 
@@ -30,5 +32,9 @@ pub trait SigScheme: Controller + Clone + Debug + PartialEq + Eq + Serialize + D
 
     /// The arguments of [`SigScheme::ENTRY`] for `spend`, carrying
     /// `signature` over the message whose signing hash is `m`.
-    fn arguments(spend: &Spend<Self>, signature: &Self::Signature, m: Word) -> Result<Vec<ArgValue>>;
+    fn arguments(
+        spend: &Spend<Self>,
+        signature: &Self::Signature,
+        m: Word,
+    ) -> Result<Vec<ArgValue>>;
 }

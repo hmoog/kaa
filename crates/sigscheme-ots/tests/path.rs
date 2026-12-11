@@ -16,15 +16,13 @@
 //!
 //! What is shown:
 //!
-//! - the sigscheme signs at whatever input the path leaves it, and in the
-//!   builder's order its successor stands at the output of the same index;
-//! - the signature covers every policy, input and output, like everything
-//!   else in the transaction;
+//! - the sigscheme signs at whatever input the path leaves it, and in the builder's order its
+//!   successor stands at the output of the same index;
+//! - the signature covers every policy, input and output, like everything else in the transaction;
 //! - a token of the account moves from behind a policy;
-//! - the library refuses what it can see is wrong with a path, a policy
-//!   that comes back changed among it unless the spend says it is a
-//!   repair, and the journal runs the rest in the script engine before
-//!   it binds a key.
+//! - the library refuses what it can see is wrong with a path, a policy that comes back changed
+//!   among it unless the spend says it is a repair, and the journal runs the rest in the script
+//!   engine before it binds a key.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant
 //! rules on. It is not acceptance by a node. Every key is a public test
@@ -36,10 +34,11 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::Policy;
-use kaa_devkit_argent::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::{Policy, genesis::verify_singleton_genesis};
 use kaa_devkit_tests::entry_witness;
-use kaa_sigscheme_ots::{AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer};
+use kaa_sigscheme_ots::{
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer,
+};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
@@ -79,7 +78,16 @@ impl Pass {
 
     /// Fund a fixture output that names `named` and return it verified.
     fn open(kit: &Kit<'_>, tag: u8, named: Hash) -> Self {
-        let tx = kit.launch(&funding(tag, 5, RESERVE + FEE), ordinary_unlock(), PASS, Self::state(named), RESERVE, &[]).unwrap();
+        let tx = kit
+            .launch(
+                &funding(tag, 5, RESERVE + FEE),
+                ordinary_unlock(),
+                PASS,
+                Self::state(named),
+                RESERVE,
+                &[],
+            )
+            .unwrap();
         let script = kit.actor_script(PASS, Self::state(named)).unwrap();
         let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
         Self { id, coin, named }
@@ -91,7 +99,14 @@ impl Pass {
         Policy {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: entry_witness(pass_policy(), PASS_CONTRACT, Self::state(self.named), "pass", &[]).unwrap(),
+            unlock: entry_witness(
+                pass_policy(),
+                PASS_CONTRACT,
+                Self::state(self.named),
+                "pass",
+                &[],
+            )
+            .unwrap(),
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: false,
             asks_for: Some(self.named),
@@ -132,7 +147,13 @@ impl Behind {
     fn payment(&self, chain: &Chain) -> Spend {
         Spend {
             path: self.path(),
-            ..spend(&self.account, &self.signer, chain.after(0), vec![self.coin.clone()], vec![pay(10 * KAS - FEE)])
+            ..spend(
+                &self.account,
+                &self.signer,
+                chain.after(0),
+                vec![self.coin.clone()],
+                vec![pay(10 * KAS - FEE)],
+            )
         }
     }
 }
@@ -169,7 +190,8 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     // The policy's witness holds no signature and nothing about the
     // transaction. The work is in the controller that signs.
     assert_eq!(tx.inputs[1].signature_script, policy.unlock);
-    let units: Vec<u64> = (0..entries.len()).map(|index| run(&tx, &entries, index).unwrap()).collect();
+    let units: Vec<u64> =
+        (0..entries.len()).map(|index| run(&tx, &entries, index).unwrap()).collect();
     assert!(units[2] > 50 * units[1], "{units:?}");
 
     // And the next key signs from there, behind the same policy.
@@ -204,7 +226,10 @@ fn the_controller_signs_from_behind_two_policies() {
     // plan.
     let mut swapped = plan.clone();
     swapped.path.swap(0, 1);
-    assert_eq!(swapped.message(&kit).unwrap_err().to_string(), "the account does not name the first controller of the path");
+    assert_eq!(
+        swapped.message(&kit).unwrap_err().to_string(),
+        "the account does not name the first controller of the path"
+    );
 
     // Built by hand in that order, and signed for exactly as it stands,
     // the account refuses: it finds the wrong controller beside it. Every
@@ -254,7 +279,8 @@ fn the_signature_covers_every_policy() {
     // does not rely on a script it has never seen.
     let elsewhere = Pass::open(&kit, 0x38, scene.signer.id);
     let mut renamed = honest.clone();
-    renamed.outputs[1].script_public_key = kit.actor_script(PASS, Pass::state(elsewhere.id)).unwrap();
+    renamed.outputs[1].script_public_key =
+        kit.actor_script(PASS, Pass::state(elsewhere.id)).unwrap();
     assert_rejected(&renamed, &entries, plan.signer_index());
 
     let mut drained = honest.clone();
@@ -291,7 +317,11 @@ fn a_token_moves_from_behind_a_policy() {
     let chain = Chain::new(0x40, 2);
     let scene = behind(&kit, 0x41, 1, &chain);
     let mut minter = Minter::launch(&kit, 0x48);
-    let held = minter.mint(&kit, 0x49, kaa_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION));
+    let held = minter.mint(
+        &kit,
+        0x49,
+        kaa_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION),
+    );
     let bob = [0xb2; 32];
     let kept = kaa_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 200, EXTENSION);
     let mut plan = Spend {
@@ -304,7 +334,8 @@ fn a_token_moves_from_behind_a_policy() {
             vec![change(&kit, scene.account.id, 10 * KAS - 3 * FEE - TOKEN_SOMPI)],
         )
     };
-    plan.transfers = vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&bob, 300)), to(kept)] }];
+    plan.transfers =
+        vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&bob, 300)), to(kept)] }];
     let tx = plan.prove(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
     // The account, the policy, the controller, the coin and the token.
     assert_eq!(tx.inputs.len(), 5);
@@ -314,7 +345,9 @@ fn a_token_moves_from_behind_a_policy() {
     // address. The first coin stands one input further back behind a
     // policy, and the token's witness follows it there.
     let scene = behind(&kit, 0x44, 1, &chain);
-    let at_address = kaa_sigscheme_ots::kcc20::TokenState::held_at(&kit, scene.account.id, 500, EXTENSION).unwrap();
+    let at_address =
+        kaa_sigscheme_ots::kcc20::TokenState::held_at(&kit, scene.account.id, 500, EXTENSION)
+            .unwrap();
     let held = minter.mint(&kit, 0x4a, at_address);
     let mut plan = Spend {
         path: scene.path(),
@@ -373,14 +406,20 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     let mut changing = scene.payment(&chain);
     changing.path[0].script = kit.actor_script(PASS, Pass::state(other.id)).unwrap();
     assert!(changing.path[0].changed());
-    assert_eq!(refusal(&changing), "a policy comes back changed, and the spend does not say it is a repair");
+    assert_eq!(
+        refusal(&changing),
+        "a policy comes back changed, and the spend does not say it is a repair"
+    );
     let said = Spend { repair: true, ..changing };
     let message = said.message(&kit).unwrap();
     assert!(said.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).is_err());
 
     // A path in front of a controller the account names itself.
     let (account, signer) = open_account(&kit, 0x5a, chain.head());
-    let needless = Spend { path: vec![other.policy()], ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+    let needless = Spend {
+        path: vec![other.policy()],
+        ..spend(&account, &signer, chain.after(0), vec![], vec![])
+    };
     assert_eq!(refusal(&needless), "the account does not name the first controller of the path");
 }
 
@@ -398,7 +437,9 @@ fn the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_t
         plan.path[at].holds_input_before = true;
         plan
     };
-    let signed = |plan: &Spend| plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().bytes().unwrap()));
+    let signed = |plan: &Spend| {
+        plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().bytes().unwrap()))
+    };
 
     // The account comes back as it was: the first policy may hold it.
     holding(scene.payment(&chain), 0).message(&kit).unwrap();
@@ -430,7 +471,8 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     // before it binds a one-time key.
     let kit = path_kit();
     let directory = tempfile::tempdir().unwrap();
-    let mut wallet = Wallet::create_with_master(&directory.path().join("path.journal"), 4, [0x6a; 32]).unwrap();
+    let mut wallet =
+        Wallet::create_with_master(&directory.path().join("path.journal"), 4, [0x6a; 32]).unwrap();
     let signer = open_ots(&kit, 0x61, wallet.head());
     let stranger = open_ots(&kit, 0x62, Chain::new(0x68, 2).head());
 
@@ -441,8 +483,14 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let account = open_account_naming(&kit, 0x63, astray.id);
     let coin = deposit(&kit, account.id, 0x63, 10 * KAS);
     let previous = wallet.previous(wallet.head(), None).unwrap();
-    let said = Spend { path: vec![astray.policy()], ..spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]) };
-    assert_eq!(said.message(&kit).unwrap_err().to_string(), "the policy at input 1 asks for a controller this spend does not hold");
+    let said = Spend {
+        path: vec![astray.policy()],
+        ..spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)])
+    };
+    assert_eq!(
+        said.message(&kit).unwrap_err().to_string(),
+        "the policy at input 1 asks for a controller this spend does not hold"
+    );
     // A policy whose library does not say what it asks for: the library has
     // no objection of its own.
     let plan = Spend { path: vec![Policy { asks_for: None, ..astray.policy() }], ..said.clone() };
@@ -453,7 +501,8 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     // the assembly refuses to build the transaction, because it runs
     // what it builds. Built by hand, the policy is the one input that
     // refuses.
-    let mut careless = Wallet::create_with_master(&directory.path().join("copy.journal"), 4, [0x6a; 32]).unwrap();
+    let mut careless =
+        Wallet::create_with_master(&directory.path().join("copy.journal"), 4, [0x6a; 32]).unwrap();
     let signature = careless.sign(&kit, &plan).unwrap();
     assert!(careless.status(None).unwrap().bound);
     assert!(plan.assemble(&kit, &signature).is_err());
@@ -463,7 +512,15 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
         Extra { coin: astray.coin.clone(), unlock: astray.policy().unlock },
         Extra {
             coin: signer.coin.clone(),
-            unlock: Ots::unlock(&kit, &signer.state, AT_ACCOUNT, previous, &signature, message.sighash).unwrap(),
+            unlock: Ots::unlock(
+                &kit,
+                &signer.state,
+                AT_ACCOUNT,
+                previous,
+                &signature,
+                message.sighash,
+            )
+            .unwrap(),
         },
     ];
     inputs.extend(layout.extras.iter().cloned());
@@ -478,7 +535,10 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let leading = Pass::open(&kit, 0x64, signer.id);
     let account = open_account_naming(&kit, 0x64, leading.id);
     let coin = deposit(&kit, account.id, 0x64, 10 * KAS);
-    let plan = Spend { path: vec![leading.policy()], ..spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]) };
+    let plan = Spend {
+        path: vec![leading.policy()],
+        ..spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)])
+    };
     let authorized = wallet.authorize(&kit, &plan).unwrap();
     assert_accepted(&authorized.transaction, &plan.entries());
     assert!(wallet.status(None).unwrap().bound);

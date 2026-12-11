@@ -20,11 +20,10 @@
 mod common;
 
 use common::*;
-use kaspa_consensus_core::tx::TransactionOutput;
-
 use kaa_devkit_argent::engine::commit_storage_mass;
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_schnorr::{AccountCoin, Controller, Schnorr, SchnorrState, Spend};
+use kaspa_consensus_core::tx::TransactionOutput;
 
 const RESERVE_20: u64 = 20 * KAS;
 const COIN_100: u64 = 100 * KAS;
@@ -78,12 +77,23 @@ fn what_the_reference_payment_costs() {
 
     // The two openings, measured as the benchmark measures them.
     let controller_coin = funding(0x61, 1, RESERVE_20 + FEE);
-    let controller_tx = Schnorr::genesis(&kit, &controller_coin, ordinary_unlock(), &state, RESERVE_20, &[]).unwrap();
+    let controller_tx =
+        Schnorr::genesis(&kit, &controller_coin, ordinary_unlock(), &state, RESERVE_20, &[])
+            .unwrap();
     let controller = Schnorr::verify_genesis(&controller_tx, &kit, &state).unwrap();
-    let opening = Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
+    let opening =
+        Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = kit.account(controller.id).unwrap();
-    let account_tx = AccountCoin::genesis(&kit, &account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
+    let account_tx = AccountCoin::genesis(
+        &kit,
+        &account_coin,
+        ordinary_unlock(),
+        &account_state,
+        RESERVE_20,
+        &[],
+    )
+    .unwrap();
     let account = AccountCoin::verify_genesis(&account_tx, &account_state).unwrap();
     let coin = deposit(&kit, account.id, 0x62, COIN_100);
 
@@ -98,7 +108,10 @@ fn what_the_reference_payment_costs() {
         coins: vec![coin],
         outputs: vec![
             TransactionOutput::new(60 * KAS, ordinary_script()),
-            TransactionOutput::new(COIN_100 - 60 * KAS - FEE, kit.address(account.id).unwrap().script_public_key()),
+            TransactionOutput::new(
+                COIN_100 - 60 * KAS - FEE,
+                kit.address(account.id).unwrap().script_public_key(),
+            ),
         ],
         transfers: vec![],
         lock_time: 0,
@@ -120,7 +133,10 @@ fn what_the_reference_payment_costs() {
     let script_bytes = scripts().script_bytes().unwrap();
     println!("| What | Measured |\n| --- | ---: |");
     println!("| Script of the Schnorr sigscheme | {} bytes |", thousands(script_bytes as u64));
-    println!("| Opening of the controller: transaction bytes | {} |", thousands(opening.estimated_tx_bytes));
+    println!(
+        "| Opening of the controller: transaction bytes | {} |",
+        thousands(opening.estimated_tx_bytes)
+    );
     println!(
         "| Opening of the controller: compute, transient, storage mass | {} / {} / {} |",
         thousands(opening.compute_mass),
@@ -128,7 +144,10 @@ fn what_the_reference_payment_costs() {
         thousands(opening.storage_mass)
     );
     println!("| Payment: inputs, outputs | {}, {} |", measured.inputs, measured.outputs);
-    println!("| Payment: transaction bytes (estimated serialized size) | {} |", thousands(measured.estimated_tx_bytes));
+    println!(
+        "| Payment: transaction bytes (estimated serialized size) | {} |",
+        thousands(measured.estimated_tx_bytes)
+    );
     for (index, name) in ["account", "Schnorr sigscheme", "address"].iter().enumerate() {
         println!(
             "| Payment: input {index}, the {name}: witness bytes, script units | {}, {} |",
@@ -141,10 +160,21 @@ fn what_the_reference_payment_costs() {
     println!("| Payment: storage mass | {} |", thousands(measured.storage_mass));
     println!("| Payment: fee | {} sompi |", thousands(measured.fee_sompi));
     println!("| Payment: relay fee floor | {} sompi |", thousands(measured.relay_fee_floor_sompi));
-    println!("| Payment: transactions per block, by mass alone | {} |", measured.mass_only_txs_per_block);
+    println!(
+        "| Payment: transactions per block, by mass alone | {} |",
+        measured.mass_only_txs_per_block
+    );
 
     assert_eq!(script_bytes, RECORDED.script_bytes);
-    assert_eq!((opening.estimated_tx_bytes, opening.compute_mass, opening.transient_mass, opening.storage_mass), RECORDED.opening);
+    assert_eq!(
+        (
+            opening.estimated_tx_bytes,
+            opening.compute_mass,
+            opening.transient_mass,
+            opening.storage_mass
+        ),
+        RECORDED.opening
+    );
     assert_eq!(measured.input_script_bytes, RECORDED.witness_bytes);
     assert_eq!(measured.script_units, RECORDED.script_units);
     assert_eq!(measured.estimated_tx_bytes, RECORDED.tx_bytes);

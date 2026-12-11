@@ -4,10 +4,9 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
+use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, Signer, SigningHash, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
-
-use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, Signer, SigningHash, Word};
 
 use crate::{MaskedSignature, SCHNORR_MASKED, SchnorrMaskedState, Spend};
 

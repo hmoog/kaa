@@ -6,7 +6,8 @@ use kaa_devkit_argent::Word;
 use crate::{
     Signature,
     one_time_signature::{
-        CHAIN_END, CHAINS, NONCE, PROOF_BYTES, START, chain, digits_of, key_hasher, keyed_hash, salt, spend_digest, valid_sum,
+        CHAIN_END, CHAINS, NONCE, PROOF_BYTES, START, chain, digits_of, key_hasher, keyed_hash,
+        salt, spend_digest, valid_sum,
     },
 };
 

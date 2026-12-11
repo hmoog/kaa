@@ -110,7 +110,10 @@ fn the_account_script_is_this_listing() {
     // Field by field: the push of the controller, the controller, and the
     // 55 bytes of code that the script reads back.
     assert_eq!((account.push, account.controller, account.code.len()), (OpData32, controller, 55));
-    assert_eq!(account.script_public_key(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
+    assert_eq!(
+        account.script_public_key(),
+        pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
+    );
     assert_eq!(account.controller, controller);
 }
 
@@ -133,12 +136,18 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     let redeem = address_listing(&id.as_bytes());
     assert_eq!(Address::new(id).script_public_key(), pay_to_script_hash_script(&redeem));
     assert_eq!(kit.address(id).unwrap(), Address::new(id));
-    assert_eq!(kit.address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
+    assert_eq!(
+        kit.address_commitment(id).unwrap()[..],
+        pay_to_script_hash_script(&redeem).script()[2..34]
+    );
     // And the account's script is the account template with the
     // controller in it.
     let controller = Hash::from_bytes([0x4d; 32]);
     assert_eq!(kit.account(controller).unwrap(), Account::new(controller));
-    assert_eq!(Account::new(controller).script_public_key(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
+    assert_eq!(
+        Account::new(controller).script_public_key(),
+        pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
+    );
 }
 
 #[test]
@@ -163,16 +172,25 @@ fn each_signature_script_spends_the_account_as_it_was() {
     let spent = account_listing(&first.as_bytes());
     let mut account = Account::new(first);
     // Recreated, the account names the same controller and stays as it is.
-    assert_eq!(account.recreate(), [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 88], &spent].concat());
+    assert_eq!(
+        account.recreate(),
+        [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 88], &spent].concat()
+    );
     assert_eq!(account, Account::new(first));
     // Updated, it names the next controller, and afterwards holds it.
     let signature_script = account.update_controller(next);
     assert_eq!(account, Account::new(next));
-    assert_eq!(signature_script, [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 88], &spent].concat());
+    assert_eq!(
+        signature_script,
+        [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 88], &spent].concat()
+    );
     assert_eq!(signature_script.len(), 123);
     // The close pushes an empty item, which reads as zero, then the script.
     let closing = account.close();
-    assert_eq!(closing, [&[OpFalse][..], &[OpPushData1, 88], &account_listing(&next.as_bytes())].concat());
+    assert_eq!(
+        closing,
+        [&[OpFalse][..], &[OpPushData1, 88], &account_listing(&next.as_bytes())].concat()
+    );
     assert_eq!(closing.len(), 91);
 }
 
@@ -226,7 +244,10 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // holds. Nothing else changes.
     let account = Account::new(Hash::from_bytes([0x61; 32]));
     let block = AccountRule::ControllerFollowsAccount.block();
-    assert_eq!(AccountRule::ControllerFollowsAccount.code(), [OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify]);
+    assert_eq!(
+        AccountRule::ControllerFollowsAccount.code(),
+        [OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify]
+    );
     assert_eq!(account.code[block.clone()], *AccountRule::ControllerFollowsAccount.code());
     let edited = account.replacing(AccountRule::ControllerFollowsAccount, &[OpDrop]);
     assert!(!edited.is_standard());
@@ -242,7 +263,8 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     let kit = kit().replacing(AccountRule::ControllerFollowsAccount, &[OpDrop]);
     assert_eq!(kit.account(next).unwrap(), successor);
     // The address likewise.
-    let address = Address::new(Hash::from_bytes([0x63; 32])).without_rule(AddressRule::AccountIsSpent);
+    let address =
+        Address::new(Hash::from_bytes([0x63; 32])).without_rule(AddressRule::AccountIsSpent);
     assert!(!address.is_standard());
     assert_eq!(address.code, [OpNop]);
 }
@@ -251,5 +273,6 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
 #[should_panic(expected = "the code is longer than the block of the rule it stands in")]
 fn code_longer_than_the_rule_is_refused() {
     let block = AccountRule::ControllerFollowsAccount.block();
-    let _ = Account::default().replacing(AccountRule::ControllerFollowsAccount, &vec![OpNop; block.len() + 1]);
+    let _ = Account::default()
+        .replacing(AccountRule::ControllerFollowsAccount, &vec![OpNop; block.len() + 1]);
 }

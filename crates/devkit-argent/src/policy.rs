@@ -89,7 +89,12 @@ impl Policy {
     /// stands, and a policy that holds the input before it stands at
     /// input 0 or behind a covenant input whose first authorized output
     /// holds the script that input had.
-    pub fn check_laid_in(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
+    pub fn check_laid_in(
+        &self,
+        tx: &Transaction,
+        entries: &[UtxoEntry],
+        index: usize,
+    ) -> Result<()> {
         check_entries(tx, entries)?;
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!("input {index} is not the policy laid in there").into());
@@ -105,7 +110,9 @@ impl Policy {
             };
             // The first output the input before authorizes, as the engine
             // finds it: bound to that input under the ID it carries.
-            let first = tx.outputs.iter().find(|output| output.covenant == Some(CovenantBinding::new((index - 1) as u16, id)));
+            let first = tx.outputs.iter().find(|output| {
+                output.covenant == Some(CovenantBinding::new((index - 1) as u16, id))
+            });
             match first {
                 None => {
                     return Err(

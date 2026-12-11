@@ -2,10 +2,9 @@
 
 use std::fmt::Debug;
 
+use kaa_account::Account;
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
-
-use kaa_account::Account;
 
 use crate::{AccountCoin, Coin, Result};
 

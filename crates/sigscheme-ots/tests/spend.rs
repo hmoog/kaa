@@ -5,15 +5,17 @@
 mod common;
 
 use common::*;
+use kaa_devkit_argent::{engine::execute, spend::fee};
+use kaa_devkit_tests::Measurement;
+use kaa_sigscheme_ots::{
+    Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage,
+    one_time_signature::verify,
+};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},
 };
 use kaspa_txscript::opcodes::codes::OpReturn;
-
-use kaa_devkit_argent::{engine::execute, spend::fee};
-use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_ots::{Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage, one_time_signature::verify};
 
 #[test]
 fn an_account_receives_at_its_address_and_pays_by_one_signature() {
@@ -25,7 +27,13 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let coin = deposit(&kit, account.id, 0x12, 10 * KAS);
 
     // The owner pays 3 KAS out and takes the rest back at the same address.
-    let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(3 * KAS), change(&kit, account.id, 7 * KAS - FEE)]);
+    let plan = spend(
+        &account,
+        &signer,
+        chain.after(0),
+        vec![coin],
+        vec![pay(3 * KAS), change(&kit, account.id, 7 * KAS - FEE)],
+    );
     let message = plan.message(&kit).unwrap().bytes().unwrap();
     let signature = chain.key(0).sign(&message);
     // The library's own verifier takes the signature.
@@ -51,7 +59,8 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
     // The change is a coin like any other deposit.
     let change_coin = kaa_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
-    let plan = spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
+    let plan =
+        spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
     let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
     let (account, signer) = plan.successors(&tx).unwrap();
 
@@ -84,7 +93,15 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let kit = kit();
     let chain = Chain::new(0x20, 2);
     let state = OtsState { guard: chain.head() };
-    let opening = Ots::genesis(&kit, &funding(0x21, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let opening = Ots::genesis(
+        &kit,
+        &funding(0x21, 1, RESERVE + FEE),
+        ordinary_unlock(),
+        &state,
+        RESERVE,
+        &[],
+    )
+    .unwrap();
     let signer = Ots::verify_genesis(&opening, &kit, &state).unwrap();
     assert_eq!(signer.coin.utxo.covenant_id, Some(signer.id));
 
@@ -92,7 +109,15 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     assert!(Ots::verify_genesis(&opening, &kit, &OtsState { guard: chain.after(0) }).is_err());
     assert!(Ots::verify_genesis(&opening, &kit, &OtsState { guard: [0; 32] }).is_err());
     assert!(
-        Ots::genesis(&kit, &funding(0x22, 1, RESERVE + FEE), ordinary_unlock(), &OtsState { guard: [0; 32] }, RESERVE, &[]).is_err()
+        Ots::genesis(
+            &kit,
+            &funding(0x22, 1, RESERVE + FEE),
+            ordinary_unlock(),
+            &OtsState { guard: [0; 32] },
+            RESERVE,
+            &[]
+        )
+        .is_err()
     );
 
     // Two outputs under one ID are no controller: a signature for one
@@ -109,8 +134,14 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     // accepts one output only.
     let fund = funding(0x23, 7, 2 * RESERVE + FEE);
     let script = Ots::script(&kit, &state).unwrap();
-    let mut created = vec![TransactionOutput::new(RESERVE, script.clone()), TransactionOutput::new(RESERVE, script)];
-    let id = covenant_id(fund.outpoint, created.iter().enumerate().map(|(index, output)| (index as u32, output)));
+    let mut created = vec![
+        TransactionOutput::new(RESERVE, script.clone()),
+        TransactionOutput::new(RESERVE, script),
+    ];
+    let id = covenant_id(
+        fund.outpoint,
+        created.iter().enumerate().map(|(index, output)| (index as u32, output)),
+    );
     for output in &mut created {
         output.covenant = Some(CovenantBinding::new(0, id));
     }
@@ -120,16 +151,29 @@ fn the_controller_genesis_is_one_output_of_this_script() {
 
     let previous = chain.after(0);
     let next = Ots::script(&kit, &OtsState { guard: previous }).unwrap();
-    let inputs = [0, 1].map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
-    let outputs = [0, 1].map(|index| TransactionOutput::with_covenant(RESERVE, next.clone(), Some(CovenantBinding::new(index, id))));
+    let inputs = [0, 1]
+        .map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
+    let outputs = [0, 1].map(|index| {
+        TransactionOutput::with_covenant(
+            RESERVE,
+            next.clone(),
+            Some(CovenantBinding::new(index, id)),
+        )
+    });
     let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
     // The owner's key signs the message for input `at` of `tx` as it
     // stands. Input 0 carries the same ID as the controller.
     let witness = |tx: &Transaction, at: usize| {
         let m = sighash(tx, &entries, at);
-        let message =
-            SpendMessage { controller_id: id.as_bytes(), account_id: id.as_bytes(), guard: state.guard, previous, sighash: m };
-        Ots::unlock(&kit, &state, 0, previous, &chain.key(0).sign(&message.bytes().unwrap()), m).unwrap()
+        let message = SpendMessage {
+            controller_id: id.as_bytes(),
+            account_id: id.as_bytes(),
+            guard: state.guard,
+            previous,
+            sighash: m,
+        };
+        Ots::unlock(&kit, &state, 0, previous, &chain.key(0).sign(&message.bytes().unwrap()), m)
+            .unwrap()
     };
     // One signature does not spend both: the signing hash names the input
     // it is made for, so input 1 has another `m` than input 0.
@@ -184,9 +228,16 @@ fn the_key_points_the_account_at_another_controller() {
     let other = open_ots(&kit, 0x62, other_chain.head());
     let coin = deposit(&kit, account.id, 0x63, 4 * KAS);
 
-    let plan = Spend { next_controller: Some(other.id), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+    let plan = Spend {
+        next_controller: Some(other.id),
+        ..spend(&account, &signer, chain.after(0), vec![], vec![])
+    };
     // The fee comes out of a coin: neither successor may shrink.
-    let plan = Spend { coins: vec![coin.clone()], outputs: vec![change(&kit, account.id, 4 * KAS - FEE)], ..plan };
+    let plan = Spend {
+        coins: vec![coin.clone()],
+        outputs: vec![change(&kit, account.id, 4 * KAS - FEE)],
+        ..plan
+    };
     let tx = signed(&kit, &plan, chain.key(0));
     assert_accepted(&tx, &plan.entries());
     let (moved, left_behind) = plan.successors(&tx).unwrap();
@@ -199,13 +250,18 @@ fn the_key_points_the_account_at_another_controller() {
     // refuses to sign with it, and the account's script refuses the
     // transaction if it is built anyway.
     let coin = kaa_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
-    let late = spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
-    assert_eq!(late.message(&kit).unwrap_err().to_string(), "the account does not name this controller");
+    let late =
+        spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
+    assert_eq!(
+        late.message(&kit).unwrap_err().to_string(),
+        "the account does not name this controller"
+    );
     let layout = Raw::honest(&kit, &late);
     assert_rejected(&layout.owner_signed(&kit, chain.key(1)), &layout.entries(), AT_ACCOUNT);
 
     // The new one signs for it.
-    let plan = spend(&moved, &other, other_chain.after(0), vec![coin], vec![pay(4 * KAS - 2 * FEE)]);
+    let plan =
+        spend(&moved, &other, other_chain.after(0), vec![coin], vec![pay(4 * KAS - 2 * FEE)]);
     assert_accepted(&signed(&kit, &plan, other_chain.key(0)), &plan.entries());
 
     // An account does not name itself, and not zero. The account's
@@ -214,7 +270,10 @@ fn the_key_points_the_account_at_another_controller() {
         (account.id, "an account does not name itself"),
         (Default::default(), "an account names a nonzero controller: zero closes it"),
     ] {
-        let plan = Spend { next_controller: Some(wrong), ..spend(&account, &signer, chain.after(0), vec![], vec![]) };
+        let plan = Spend {
+            next_controller: Some(wrong),
+            ..spend(&account, &signer, chain.after(0), vec![], vec![])
+        };
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
     }
 }
@@ -233,8 +292,15 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     let chain = Chain::new(0x78, 2);
     let (account, signer) = open_account(&kit, 0x79, chain.head());
     let coin = deposit(&kit, account.id, 0x7a, 4 * KAS);
-    let paying =
-        |output: TransactionOutput| spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(3 * KAS - FEE), output]);
+    let paying = |output: TransactionOutput| {
+        spend(
+            &account,
+            &signer,
+            chain.after(0),
+            vec![coin.clone()],
+            vec![pay(3 * KAS - FEE), output],
+        )
+    };
     let burnt = "an output pays to a script that no transaction can spend";
     for script in [
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
@@ -246,7 +312,8 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
         let layout = Raw::honest(&kit, &plan);
         assert_accepted(&layout.owner_signed(&kit, chain.key(0)), &layout.entries());
     }
-    let lineage = "an output continues the lineage of an input: the builder makes every successor itself";
+    let lineage =
+        "an output continues the lineage of an input: the builder makes every successor itself";
     for id in [account.id, signer.id] {
         let plan = paying(TransactionOutput {
             value: KAS,
@@ -338,7 +405,13 @@ fn a_lock_time_is_signed_and_carried() {
     let coin = deposit(&kit, account.id, 0x52, 4 * KAS);
     let mut plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
     plan.lock_time = 1_234_567;
-    let without = spend(&plan.account, &plan.signer, plan.next.guard, plan.coins.clone(), plan.outputs.clone());
+    let without = spend(
+        &plan.account,
+        &plan.signer,
+        plan.next.guard,
+        plan.coins.clone(),
+        plan.outputs.clone(),
+    );
     assert_ne!(plan.message(&kit).unwrap(), without.message(&kit).unwrap());
 
     // The engine's signing hash covers the lock time. The engine here does

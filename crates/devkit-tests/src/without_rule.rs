@@ -1,10 +1,9 @@
 //! A script with other code in place of one of its rules, for a test that
 //! shows what the rule stops.
 
-use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpNop};
-
 use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
+use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpNop};
 
 /// An account or an address, or a kit's, with other code in place of one
 /// rule. The code stands at the start of the rule's block in its code
@@ -71,7 +70,10 @@ impl WithoutRule<AddressRule> for Kit<'_> {
 
 /// `code` at the start of `block`, and `OpNop` in the rest of it.
 fn put(block: &mut [u8], code: &[u8]) {
-    assert!(code.len() <= block.len(), "the code is longer than the block of the rule it stands in");
+    assert!(
+        code.len() <= block.len(),
+        "the code is longer than the block of the rule it stands in"
+    );
     block.fill(OpNop);
     block[..code.len()].copy_from_slice(code);
 }

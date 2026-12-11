@@ -3,9 +3,8 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
-use serde::{Deserialize, Serialize};
-
 use kaa_devkit_argent::{Result, Word};
+use serde::{Deserialize, Serialize};
 
 use crate::Keypair;
 
@@ -30,7 +29,8 @@ impl SchnorrState {
     /// holds any 32 bytes, and no signature verifies under 32 bytes that
     /// are no key: a controller holding them never signs again.
     pub fn check(&self) -> Result<()> {
-        secp256k1::XOnlyPublicKey::from_slice(&self.key).map_err(|_| "the key is not an x-only public key of secp256k1")?;
+        secp256k1::XOnlyPublicKey::from_slice(&self.key)
+            .map_err(|_| "the key is not an x-only public key of secp256k1")?;
         Ok(())
     }
 

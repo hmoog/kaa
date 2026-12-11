@@ -49,7 +49,9 @@ impl SpendMessage {
         }
         let mut bytes = [0; MESSAGE_BYTES];
         let mut at = 0;
-        for part in [&self.controller_id, &self.account_id, &self.guard, &self.previous, &self.sighash] {
+        for part in
+            [&self.controller_id, &self.account_id, &self.guard, &self.previous, &self.sighash]
+        {
             bytes[at..at + part.len()].copy_from_slice(part);
             at += part.len();
         }

@@ -46,7 +46,12 @@ impl Coin {
     /// the input as the first it authorizes. Refused unless exactly one
     /// output carries `id` and it is bound to `input`: every lineage of
     /// this workspace stays one output, and its scripts refuse a second.
-    pub fn continued_at(outputs: &[TransactionOutput], input: usize, id: Hash, what: &str) -> Result<usize> {
+    pub fn continued_at(
+        outputs: &[TransactionOutput],
+        input: usize,
+        id: Hash,
+        what: &str,
+    ) -> Result<usize> {
         let carrying: Vec<usize> = outputs
             .iter()
             .enumerate()
@@ -69,7 +74,9 @@ impl Coin {
             return Err(format!("{what} UTXO does not carry the stated covenant ID").into());
         }
         if self.utxo.script_public_key != *script {
-            return Err(format!("{what} UTXO does not hold its script with the stated state").into());
+            return Err(
+                format!("{what} UTXO does not hold its script with the stated state").into()
+            );
         }
         Ok(())
     }

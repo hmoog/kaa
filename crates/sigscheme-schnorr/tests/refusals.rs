@@ -12,6 +12,7 @@
 mod common;
 
 use common::*;
+use kaa_devkit_argent::{Coin, spend::signing_hash};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -20,9 +21,6 @@ use kaspa_consensus_core::{
     tx::{PopulatedTransaction, Transaction, TransactionInput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
-
-use kaa_devkit_argent::Coin;
-use kaa_devkit_argent::spend::signing_hash;
 
 /// The owner's payment, signed and assembled, with what it spends.
 fn signed(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
@@ -62,7 +60,9 @@ fn a_changed_amount_or_fee_is_refused() {
     let (tx, entries) = signed(&scene);
     for at in [AT_PAYEE, AT_CHANGE] {
         for delta in [-1i64, 1, -(KAS as i64)] {
-            let shifted = changed(&tx, |tx| tx.outputs[at].value = tx.outputs[at].value.checked_add_signed(delta).unwrap());
+            let shifted = changed(&tx, |tx| {
+                tx.outputs[at].value = tx.outputs[at].value.checked_add_signed(delta).unwrap()
+            });
             assert_refused_by(&shifted, &entries, &[AT_CONTROLLER]);
         }
     }
@@ -90,14 +90,32 @@ fn a_signature_by_another_key_is_refused() {
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let stranger = key(0x24);
-    for tx in [tx.clone(), changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = other_script())] {
+    for tx in
+        [tx.clone(), changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = other_script())]
+    {
         let mut theirs = tx.clone();
-        sign_exactly(kit, &mut theirs, &entries, AT_CONTROLLER, &scene.controller, &stranger, public(0x24));
+        sign_exactly(
+            kit,
+            &mut theirs,
+            &entries,
+            AT_CONTROLLER,
+            &scene.controller,
+            &stranger,
+            public(0x24),
+        );
         assert_refused_by(&theirs, &entries, &[AT_CONTROLLER]);
         // The same stranger's witness, with the owner's key left as the
         // next key, is refused all the same.
         let mut kept = tx.clone();
-        sign_exactly(kit, &mut kept, &entries, AT_CONTROLLER, &scene.controller, &stranger, scene.controller.state.key);
+        sign_exactly(
+            kit,
+            &mut kept,
+            &entries,
+            AT_CONTROLLER,
+            &scene.controller,
+            &stranger,
+            scene.controller.state.key,
+        );
         assert_refused_by(&kept, &entries, &[AT_CONTROLLER]);
     }
 }
@@ -112,7 +130,10 @@ fn a_signature_made_for_another_transaction_is_refused() {
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let others = [
-        scene.plan(scene.controller.state.key, vec![paid_out(5 * KAS), paid_out(DEPOSIT - 5 * KAS - FEE)]),
+        scene.plan(
+            scene.controller.state.key,
+            vec![paid_out(5 * KAS), paid_out(DEPOSIT - 5 * KAS - FEE)],
+        ),
         scene.plan(scene.controller.state.key, vec![paid_out(DEPOSIT - FEE)]),
     ];
     for other in others {
@@ -120,11 +141,19 @@ fn a_signature_made_for_another_transaction_is_refused() {
         // Their signature in this transaction.
         let signature = other.sign(kit, &scene.owner).unwrap();
         let mut swapped = tx.clone();
-        put_signature(kit, &mut swapped, AT_CONTROLLER, &scene.controller, &signature, scene.controller.state.key);
+        put_signature(
+            kit,
+            &mut swapped,
+            AT_CONTROLLER,
+            &scene.controller,
+            &signature,
+            scene.controller.state.key,
+        );
         assert_refused_by(&swapped, &entries, &[AT_CONTROLLER]);
         // And this transaction's witness in theirs.
         let mut back = theirs.clone();
-        back.inputs[AT_CONTROLLER].signature_script = tx.inputs[AT_CONTROLLER].signature_script.clone();
+        back.inputs[AT_CONTROLLER].signature_script =
+            tx.inputs[AT_CONTROLLER].signature_script.clone();
         back.finalize();
         assert_refused_by(&back, &other.entries(), &[AT_CONTROLLER]);
     }
@@ -134,7 +163,13 @@ fn a_signature_made_for_another_transaction_is_refused() {
 /// `hash_type`.
 fn hash_under(tx: &Transaction, entries: &[UtxoEntry], hash_type: SigHashType) -> [u8; 32] {
     let reused = SigHashReusedValuesUnsync::new();
-    calc_schnorr_signature_hash(&PopulatedTransaction::new(tx, entries.to_vec()), AT_CONTROLLER, hash_type, &reused).as_bytes()
+    calc_schnorr_signature_hash(
+        &PopulatedTransaction::new(tx, entries.to_vec()),
+        AT_CONTROLLER,
+        hash_type,
+        &reused,
+    )
+    .as_bytes()
 }
 
 #[test]
@@ -162,14 +197,30 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
         // The signature is good for the hash it signs.
         let message = secp256k1::Message::from_digest(weaker);
         let schnorr = secp256k1::schnorr::Signature::from_slice(&signature).unwrap();
-        secp256k1::SECP256K1.verify_schnorr(&schnorr, &message, &scene.owner.x_only_public_key().0).unwrap();
+        secp256k1::SECP256K1
+            .verify_schnorr(&schnorr, &message, &scene.owner.x_only_public_key().0)
+            .unwrap();
 
         let mut bare = redirected.clone();
-        put_signature(kit, &mut bare, AT_CONTROLLER, &scene.controller, &signature, scene.controller.state.key);
+        put_signature(
+            kit,
+            &mut bare,
+            AT_CONTROLLER,
+            &scene.controller,
+            &signature,
+            scene.controller.state.key,
+        );
         assert_refused_by(&bare, &entries, &[AT_CONTROLLER]);
         let mut typed = redirected.clone();
         let with_type = [&signature[..], &[byte]].concat();
-        put_signature(kit, &mut typed, AT_CONTROLLER, &scene.controller, &with_type, scene.controller.state.key);
+        put_signature(
+            kit,
+            &mut typed,
+            AT_CONTROLLER,
+            &scene.controller,
+            &with_type,
+            scene.controller.state.key,
+        );
         assert!(matches!(run(&typed, &entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
         assert_refused_by(&typed, &entries, &[AT_CONTROLLER]);
     }
@@ -196,13 +247,31 @@ fn signatures_of_the_wrong_length_are_refused() {
     ];
     for signature in wrong {
         let mut tx = tx.clone();
-        put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &signature, scene.controller.state.key);
-        assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)), "{} bytes", signature.len());
+        put_signature(
+            kit,
+            &mut tx,
+            AT_CONTROLLER,
+            &scene.controller,
+            &signature,
+            scene.controller.state.key,
+        );
+        assert!(
+            matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
+            "{} bytes",
+            signature.len()
+        );
         assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     }
     // The 64 bytes themselves pass.
     let mut tx = tx.clone();
-    put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &good, scene.controller.state.key);
+    put_signature(
+        kit,
+        &mut tx,
+        AT_CONTROLLER,
+        &scene.controller,
+        &good,
+        scene.controller.state.key,
+    );
     assert_accepted(&tx, &entries);
 }
 

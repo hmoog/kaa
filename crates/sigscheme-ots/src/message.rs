@@ -31,8 +31,8 @@ pub const HELPER_SECRET: Word = {
 /// The helper key's x-only public key, as the script holds it: the x
 /// coordinate of the secp256k1 generator.
 pub const HELPER_PUBLIC_KEY: Word = [
-    0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d,
-    0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+    0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07,
+    0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
 ];
 
 /// The helper signature over `m`: BIP-340 by [`HELPER_SECRET`], without
@@ -41,6 +41,9 @@ pub const HELPER_PUBLIC_KEY: Word = [
 /// helper key is public and approves nothing, so this is a function of
 /// `m` alone.
 pub fn helper_signature(m: &Word) -> [u8; 64] {
-    let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &HELPER_SECRET).expect("1 is a valid secret key");
-    secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair).serialize()
+    let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &HELPER_SECRET)
+        .expect("1 is a valid secret key");
+    secp256k1::SECP256K1
+        .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair)
+        .serialize()
 }

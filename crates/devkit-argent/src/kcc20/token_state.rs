@@ -42,7 +42,12 @@ impl TokenState {
     /// receive disabled. The form a sender pays who has only the address.
     /// Moving such tokens needs a coin at the account's address among the
     /// inputs.
-    pub fn held_at(kit: &Kit<'_>, account: Hash, amount: u64, extension_commitment: Word) -> Result<Self> {
+    pub fn held_at(
+        kit: &Kit<'_>,
+        account: Hash,
+        amount: u64,
+        extension_commitment: Word,
+    ) -> Result<Self> {
         Ok(Self {
             owner: kit.address_commitment(account)?,
             owner_scheme: OWNER_P2SH,
@@ -52,7 +57,8 @@ impl TokenState {
 
     /// The state as the Argent runtime takes it.
     pub fn artifact(&self) -> Result<BTreeMap<String, ArtifactValue>> {
-        let amount = i64::try_from(self.amount).map_err(|_| "a token amount exceeds the script integer range")?;
+        let amount = i64::try_from(self.amount)
+            .map_err(|_| "a token amount exceeds the script integer range")?;
         Ok(state! {
             amount: amount,
             owner: self.owner,

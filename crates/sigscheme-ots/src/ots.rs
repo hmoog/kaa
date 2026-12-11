@@ -9,10 +9,11 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
+use kaa_devkit_argent::{
+    Coin, Controller, Kit, Result, SigScheme, SigningHash, Word, kcc20::Transfer,
+};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
-
-use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, SigningHash, Word, kcc20::Transfer};
 
 use crate::{OTS, OtsState, Signature, Spend, SpendMessage, message::helper_signature};
 
@@ -71,7 +72,15 @@ impl Ots {
         signature: &Signature,
         m: Word,
     ) -> Result<Vec<u8>> {
-        Self::unlock_presenting(kit, state, account_input, previous, signature, m, &helper_signature(&m))
+        Self::unlock_presenting(
+            kit,
+            state,
+            account_input,
+            previous,
+            signature,
+            m,
+            &helper_signature(&m),
+        )
     }
 
     /// As [`Ots::unlock`], with `helper` in the place of the helper
@@ -145,6 +154,13 @@ impl SigScheme for Ots {
     /// `m` and the helper signature over `m`.
     fn arguments(spend: &Spend, signature: &Signature, m: Word) -> Result<Vec<ArgValue>> {
         let account_input = i64::try_from(spend.account_index())?;
-        Ok(args![account_input, spend.next.guard, signature.salt, signature.proof.clone(), m, helper_signature(&m)])
+        Ok(args![
+            account_input,
+            spend.next.guard,
+            signature.salt,
+            signature.proof.clone(),
+            m,
+            helper_signature(&m)
+        ])
     }
 }

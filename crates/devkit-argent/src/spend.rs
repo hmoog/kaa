@@ -21,6 +21,7 @@
 use std::fmt::Debug;
 
 use argent_runtime::{EntryCall, TxContext};
+use kaa_account::{Account, Address};
 use kaspa_consensus_core::{
     Hash,
     constants::{MAX_SOMPI, TX_VERSION_TOCCATA},
@@ -29,15 +30,17 @@ use kaspa_consensus_core::{
         sighash_type::SIG_HASH_ALL,
     },
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
+    tx::{
+        CovenantBinding, PopulatedTransaction, Transaction, TransactionInput, TransactionOutput,
+        UtxoEntry,
+    },
 };
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 use serde::{Deserialize, Serialize};
 
-use kaa_account::{Account, Address};
-
 use crate::{
-    AccountCoin, AccountExt, Beside, Coin, Kit, Policy, Result, SigScheme, Signer, SigningHash, TransactionChanged, Word,
+    AccountCoin, AccountExt, Beside, Coin, Kit, Policy, Result, SigScheme, Signer, SigningHash,
+    TransactionChanged, Word,
     engine::{check_relay, commit_storage_mass},
     kcc20::{self, Transfer},
 };
@@ -62,7 +65,13 @@ pub fn signing_hash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Re
         return Err("one spent UTXO entry is required per input".into());
     }
     let reused = SigHashReusedValuesUnsync::new();
-    Ok(calc_schnorr_signature_hash(&PopulatedTransaction::new(tx, entries.to_vec()), index, SIG_HASH_ALL, &reused).as_bytes())
+    Ok(calc_schnorr_signature_hash(
+        &PopulatedTransaction::new(tx, entries.to_vec()),
+        index,
+        SIG_HASH_ALL,
+        &reused,
+    )
+    .as_bytes())
 }
 
 /// Sompi the inputs of `tx` hold beyond its outputs: the miner's fee.
@@ -76,7 +85,10 @@ pub fn fee(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {
             if value == 0 || value > MAX_SOMPI {
                 return Err("an amount is zero or exceeds the Kaspa supply".into());
             }
-            sum = sum.checked_add(value).filter(|sum| *sum <= MAX_SOMPI).ok_or("an amount is zero or exceeds the Kaspa supply")?;
+            sum = sum
+                .checked_add(value)
+                .filter(|sum| *sum <= MAX_SOMPI)
+                .ok_or("an amount is zero or exceeds the Kaspa supply")?;
         }
         Ok(sum)
     }
@@ -84,7 +96,10 @@ pub fn fee(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {
         return Err("one spent UTXO entry is required per input".into());
     }
     for (index, input) in tx.inputs.iter().enumerate() {
-        if tx.inputs[..index].iter().any(|earlier| earlier.previous_outpoint == input.previous_outpoint) {
+        if tx.inputs[..index]
+            .iter()
+            .any(|earlier| earlier.previous_outpoint == input.previous_outpoint)
+        {
             return Err(format!("outpoint {} appears twice", input.previous_outpoint).into());
         }
     }
@@ -175,7 +190,11 @@ pub struct Spend<S: SigScheme> {
     #[serde(default)]
     pub coins: Vec<Coin>,
     /// The outputs after the signing controller's successor, in order.
-    #[serde(default, serialize_with = "StoredOutput::write", deserialize_with = "StoredOutput::read")]
+    #[serde(
+        default,
+        serialize_with = "StoredOutput::write",
+        deserialize_with = "StoredOutput::read"
+    )]
     pub outputs: Vec<TransactionOutput>,
     /// KCC-20 transfers of tokens the account holds, at most one per token.
     /// Their inputs follow the coins and their outputs follow `outputs`,
@@ -352,7 +371,8 @@ impl<S: SigScheme> Spend<S> {
     /// The policies in the order the transaction spends them, each with its
     /// input index.
     fn laid_out(&self) -> Vec<(usize, &Policy)> {
-        let mut policies: Vec<(usize, &Policy)> = self.policy_indexes().into_iter().zip(&self.path).collect();
+        let mut policies: Vec<(usize, &Policy)> =
+            self.policy_indexes().into_iter().zip(&self.path).collect();
         policies.sort_by_key(|(index, _)| *index);
         policies
     }
@@ -383,8 +403,12 @@ impl<S: SigScheme> Spend<S> {
     /// account's address when a token is held there.
     fn token_layout(&self) -> kcc20::Layout {
         let first = self.first_free();
-        let coins = self.coins.len() + self.beside.iter().map(|beside| beside.coins.len()).sum::<usize>();
-        kcc20::Layout { first_input: first + coins, coin: (!self.coins.is_empty()).then_some(first) }
+        let coins =
+            self.coins.len() + self.beside.iter().map(|beside| beside.coins.len()).sum::<usize>();
+        kcc20::Layout {
+            first_input: first + coins,
+            coin: (!self.coins.is_empty()).then_some(first),
+        }
     }
 
     /// What the account holds after this spend. Refused for a spend that
@@ -466,7 +490,9 @@ impl<S: SigScheme> Spend<S> {
                 return Err("a controller stands in the transaction once".into());
             }
             if policy.changed() && !self.repair {
-                return Err("a policy comes back changed, and the spend does not say it is a repair".into());
+                return Err(
+                    "a policy comes back changed, and the spend does not say it is a repair".into(),
+                );
             }
             seen.push(policy.id);
         }
@@ -537,11 +563,17 @@ impl<S: SigScheme> Spend<S> {
     /// script naming a controller of the transaction, and an account that
     /// names none can never be spent beside it.
     fn check_no_other_account(&self, kit: &Kit<'_>) -> Result<()> {
-        let controllers: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
-        let scripts = controllers.iter().map(|id| Ok(kit.account(*id)?.script_public_key())).collect::<Result<Vec<_>>>()?;
+        let controllers: Vec<Hash> =
+            self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
+        let scripts = controllers
+            .iter()
+            .map(|id| Ok(kit.account(*id)?.script_public_key()))
+            .collect::<Result<Vec<_>>>()?;
         for (policy, index) in self.path.iter().zip(self.policy_indexes()) {
             if scripts.contains(&policy.coin.utxo.script_public_key) {
-                return Err(format!("input {index} is an account, and the spend does not name it").into());
+                return Err(
+                    format!("input {index} is an account, and the spend does not name it").into()
+                );
             }
         }
         Ok(())
@@ -557,13 +589,17 @@ impl<S: SigScheme> Spend<S> {
     fn check_ways(&self) -> Result<()> {
         let indexes = self.policy_indexes();
         let mut reached = vec![false; self.path.len()];
-        let starts = std::iter::once(&self.account).chain(self.beside.iter().map(|beside| &beside.account));
+        let starts =
+            std::iter::once(&self.account).chain(self.beside.iter().map(|beside| &beside.account));
         for start in starts {
             let mut at = self.path.iter().position(|policy| policy.id == start.account.controller);
             let mut walked = 0;
             while let Some(here) = at {
                 if walked > self.path.len() {
-                    return Err("the way from an account to the signing controller goes round in a circle".into());
+                    return Err(
+                        "the way from an account to the signing controller goes round in a circle"
+                            .into(),
+                    );
                 }
                 walked += 1;
                 reached[here] = true;
@@ -573,12 +609,20 @@ impl<S: SigScheme> Spend<S> {
                 }
                 at = self.path.iter().position(|policy| policy.id == next);
                 if at.is_none() {
-                    return Err(format!("the policy at input {} asks for a controller this spend does not hold", indexes[here]).into());
+                    return Err(format!(
+                        "the policy at input {} asks for a controller this spend does not hold",
+                        indexes[here]
+                    )
+                    .into());
                 }
             }
         }
         if let Some(at) = reached.iter().position(|reached| !reached) {
-            return Err(format!("the policy at input {} is on no account's way to the signing controller", indexes[at]).into());
+            return Err(format!(
+                "the policy at input {} is on no account's way to the signing controller",
+                indexes[at]
+            )
+            .into());
         }
         Ok(())
     }
@@ -592,9 +636,13 @@ impl<S: SigScheme> Spend<S> {
     /// asks for it at the input right after it, where only its own
     /// controller can stand.
     fn check_names(&self) -> Result<()> {
-        let accounts: Vec<Hash> = std::iter::once(self.account.id).chain(self.beside.iter().map(|beside| beside.account.id)).collect();
+        let accounts: Vec<Hash> = std::iter::once(self.account.id)
+            .chain(self.beside.iter().map(|beside| beside.account.id))
+            .collect();
         let own = if self.close { None } else { Some(self.next_account()?) };
-        let next = own.into_iter().chain(self.beside.iter().map(Beside::next_account).collect::<Result<Vec<_>>>()?);
+        let next = own
+            .into_iter()
+            .chain(self.beside.iter().map(Beside::next_account).collect::<Result<Vec<_>>>()?);
         for account in next {
             if accounts.contains(&account.controller) {
                 return Err("an account comes back naming an account of the spend".into());
@@ -602,7 +650,10 @@ impl<S: SigScheme> Spend<S> {
         }
         for (policy, index) in self.path.iter().zip(self.policy_indexes()) {
             if policy.changed() && policy.names.iter().any(|name| accounts.contains(name)) {
-                return Err(format!("the policy at input {index} comes back naming an account of the spend").into());
+                return Err(format!(
+                    "the policy at input {index} comes back naming an account of the spend"
+                )
+                .into());
             }
         }
         Ok(())
@@ -616,14 +667,17 @@ impl<S: SigScheme> Spend<S> {
     /// standard address of account ID zero ([`Address::default`]), which no
     /// account has.
     fn check_outputs(&self) -> Result<()> {
-        let lineages: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
+        let lineages: Vec<Hash> =
+            self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
         let nobody = Address::default().script_public_key();
         for output in &self.outputs {
             if output.covenant.is_some_and(|binding| lineages.contains(&binding.covenant_id)) {
                 return Err("an output continues the lineage of an input: the builder makes every successor itself".into());
             }
             let burnt = output.script_public_key.version() == 0
-                && is_unspendable::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(output.script_public_key.script());
+                && is_unspendable::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(
+                    output.script_public_key.script(),
+                );
             if burnt || output.script_public_key == nobody {
                 return Err("an output pays to a script that no transaction can spend".into());
             }
@@ -646,10 +700,12 @@ impl<S: SigScheme> Spend<S> {
     /// an ID made for another place, as [`Spend::output_order`] can move
     /// it, is refused here.
     fn check_layout(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
-        CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
-            .map_err(|error| format!("the engine refuses the covenant bindings of the outputs: {error}"))?;
+        CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec())).map_err(
+            |error| format!("the engine refuses the covenant bindings of the outputs: {error}"),
+        )?;
         let own = (!self.close).then_some(&self.account);
-        let accounts: Vec<&AccountCoin> = own.into_iter().chain(self.beside.iter().map(|beside| &beside.account)).collect();
+        let accounts: Vec<&AccountCoin> =
+            own.into_iter().chain(self.beside.iter().map(|beside| &beside.account)).collect();
         AccountCoin::check_paired(tx, entries, &accounts)?;
         match self.close {
             true => self.account.check_closed(tx, entries, self.account_index())?,
@@ -706,7 +762,9 @@ impl<S: SigScheme> Spend<S> {
     /// the coins but an account that closes, `outputs` and the token
     /// outputs.
     pub fn output_count(&self) -> usize {
-        self.first_output() + self.outputs.len() + self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
+        self.first_output()
+            + self.outputs.len()
+            + self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
     }
 
     /// Where output `at` of the builder's order stands in the transaction:
@@ -714,11 +772,19 @@ impl<S: SigScheme> Spend<S> {
     pub fn output_index(&self, at: usize) -> Result<usize> {
         self.check_output_order()?;
         if at >= self.output_count() {
-            return Err(format!("the spend makes {} outputs, and output {at} is not one of them", self.output_count()).into());
+            return Err(format!(
+                "the spend makes {} outputs, and output {at} is not one of them",
+                self.output_count()
+            )
+            .into());
         }
         Ok(match self.output_order.is_empty() {
             true => at,
-            false => self.output_order.iter().position(|placed| *placed == at).expect("a permutation holds every output"),
+            false => self
+                .output_order
+                .iter()
+                .position(|placed| *placed == at)
+                .expect("a permutation holds every output"),
         })
     }
 
@@ -730,9 +796,11 @@ impl<S: SigScheme> Spend<S> {
         }
         let count = self.output_count();
         if self.output_order.len() != count {
-            return Err(
-                format!("the order of the outputs names {} outputs, and the spend makes {count}", self.output_order.len()).into()
-            );
+            return Err(format!(
+                "the order of the outputs names {} outputs, and the spend makes {count}",
+                self.output_order.len()
+            )
+            .into());
         }
         let mut seen = vec![false; count];
         for &at in &self.output_order {
@@ -743,8 +811,11 @@ impl<S: SigScheme> Spend<S> {
             }
             seen[at] = true;
         }
-        let place = |at: usize| self.output_order.iter().position(|placed| *placed == at).expect("checked above");
-        let mut first = count - self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>();
+        let place = |at: usize| {
+            self.output_order.iter().position(|placed| *placed == at).expect("checked above")
+        };
+        let mut first =
+            count - self.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>();
         for transfer in &self.transfers {
             let places: Vec<usize> = (first..first + transfer.outputs.len()).map(place).collect();
             if !places.is_sorted() {
@@ -765,12 +836,19 @@ impl<S: SigScheme> Spend<S> {
             return Ok(outputs);
         }
         if outputs.len() != self.output_order.len() {
-            return Err(
-                format!("the spend lays out {} outputs, and its order names {}", outputs.len(), self.output_order.len()).into()
-            );
+            return Err(format!(
+                "the spend lays out {} outputs, and its order names {}",
+                outputs.len(),
+                self.output_order.len()
+            )
+            .into());
         }
         let mut slots: Vec<Option<T>> = outputs.into_iter().map(Some).collect();
-        Ok(self.output_order.iter().map(|at| slots[*at].take().expect("checked to be an order")).collect())
+        Ok(self
+            .output_order
+            .iter()
+            .map(|at| slots[*at].take().expect("checked to be an order"))
+            .collect())
     }
 
     /// Every output in order: in the builder's order the successors first,
@@ -782,7 +860,9 @@ impl<S: SigScheme> Spend<S> {
             outputs.push(match part {
                 Part::Account if self.close => continue,
                 Part::Account => self.account.successor_output(&self.next_account()?, index),
-                Part::Beside(other) => self.beside[other].account.successor_output(&self.beside[other].next_account()?, index),
+                Part::Beside(other) => self.beside[other]
+                    .account
+                    .successor_output(&self.beside[other].next_account()?, index),
                 Part::Policy(at) => self.path[at].successor_output(index),
             });
         }
@@ -796,10 +876,21 @@ impl<S: SigScheme> Spend<S> {
     /// budgets or storage mass: what the engine's signing hash covers. The
     /// assembled transaction differs from it in those alone.
     pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
-        let inputs =
-            self.inputs().into_iter().map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0)).collect();
+        let inputs = self
+            .inputs()
+            .into_iter()
+            .map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0))
+            .collect();
         let outputs = self.created(kit)?;
-        Ok(Transaction::new(TX_VERSION_TOCCATA, inputs, outputs, self.lock_time, SUBNETWORK_ID_NATIVE, 0, vec![]))
+        Ok(Transaction::new(
+            TX_VERSION_TOCCATA,
+            inputs,
+            outputs,
+            self.lock_time,
+            SUBNETWORK_ID_NATIVE,
+            0,
+            vec![],
+        ))
     }
 
     /// Every check, then the engine's signing hash of the signing
@@ -825,7 +916,12 @@ impl<S: SigScheme> Spend<S> {
         S::message(self, SigningHash::new(self.checked(kit)?))
     }
 
-    fn context<'a>(&self, kit: &Kit<'_>, signature: &S::Signature, m: Word) -> Result<TxContext<'a>> {
+    fn context<'a>(
+        &self,
+        kit: &Kit<'_>,
+        signature: &S::Signature,
+        m: Word,
+    ) -> Result<TxContext<'a>> {
         let arguments = S::arguments(self, signature, m)?;
         // The runtime hands over the transaction before any witness is in
         // it. Its signing hash must be the `m` that was signed.
@@ -841,21 +937,35 @@ impl<S: SigScheme> Spend<S> {
             context = match part {
                 Part::Account if self.close => self.account.enter_closing(context, index)?,
                 Part::Account => self.account.enter(context, &self.next_account()?, index)?,
-                Part::Beside(other) => self.beside[other].account.enter(context, &self.beside[other].next_account()?, index)?,
+                Part::Beside(other) => self.beside[other].account.enter(
+                    context,
+                    &self.beside[other].next_account()?,
+                    index,
+                )?,
                 Part::Policy(at) => {
                     let policy = &self.path[at];
                     let created = policy.successor_output(index);
-                    context.input(policy.coin.outpoint, policy.coin.utxo.clone(), policy.unlock.clone(), 0).output(
-                        created.script_public_key,
-                        created.covenant,
-                        created.value,
-                    )
+                    context
+                        .input(
+                            policy.coin.outpoint,
+                            policy.coin.utxo.clone(),
+                            policy.unlock.clone(),
+                            0,
+                        )
+                        .output(created.script_public_key, created.covenant, created.value)
                 }
             };
         }
         let signer = self.signer.coin();
         context = context
-            .actor_input(S::ACTOR, S::artifact(self.signer.state()), call, signer.outpoint, signer.utxo.clone(), 0)
+            .actor_input(
+                S::ACTOR,
+                S::artifact(self.signer.state()),
+                call,
+                signer.outpoint,
+                signer.utxo.clone(),
+                0,
+            )
             .actor_output(
                 S::ACTOR,
                 S::artifact(&self.next),
@@ -870,11 +980,19 @@ impl<S: SigScheme> Spend<S> {
                 context = kit.address_input(context, beside.account.id, coin)?;
             }
         }
-        context = Transfer::append_inputs(context, kit, self.account.id, &self.transfers, self.token_layout())?;
+        context = Transfer::append_inputs(
+            context,
+            kit,
+            self.account.id,
+            &self.transfers,
+            self.token_layout(),
+        )?;
         for output in &self.outputs {
-            context = context.output(output.script_public_key.clone(), output.covenant, output.value);
+            context =
+                context.output(output.script_public_key.clone(), output.covenant, output.value);
         }
-        let mut context = Transfer::append_outputs(context, kit, &self.transfers, self.token_layout())?;
+        let mut context =
+            Transfer::append_outputs(context, kit, &self.transfers, self.token_layout())?;
         context.outputs = self.ordered(std::mem::take(&mut context.outputs))?;
         Ok(context)
     }

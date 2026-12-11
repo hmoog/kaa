@@ -3,13 +3,12 @@
 //! This is local execution with covenant rules on. It is not acceptance by
 //! a node: mempool policy and relay are not exercised here.
 
+use kaa_devkit_argent::engine;
 use kaspa_consensus_core::{
     mass::ScriptUnits,
     tx::{Transaction, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
-
-use kaa_devkit_argent::engine;
 
 use crate::Budget;
 
@@ -23,7 +22,11 @@ pub fn execute_input(
     let limit = match budget {
         Budget::Committed => match tx.inputs.get(index) {
             Some(input) => input.compute_commit.allowed_script_units(),
-            None => return Err(TxScriptError::InvalidState("one spent UTXO entry is required per input".into())),
+            None => {
+                return Err(TxScriptError::InvalidState(
+                    "one spent UTXO entry is required per input".into(),
+                ));
+            }
         },
         Budget::Unlimited => ScriptUnits(u64::MAX),
     };
@@ -31,7 +34,11 @@ pub fn execute_input(
 }
 
 /// Run one input with no budget limit and return its result.
-pub fn run(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> std::result::Result<u64, TxScriptError> {
+pub fn run(
+    tx: &Transaction,
+    entries: &[UtxoEntry],
+    index: usize,
+) -> std::result::Result<u64, TxScriptError> {
     execute_input(tx, entries, index, Budget::Unlimited)
 }
 

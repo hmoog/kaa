@@ -3,19 +3,19 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{CovenantBinding, Transaction, UtxoEntry},
-};
-
 use kaa_devkit_argent::{
     Coin, Kit,
     engine::commit_storage_mass,
     kcc20::{TokenCoin, TokenState},
 };
+use kaspa_consensus_core::{
+    Hash,
+    tx::{CovenantBinding, Transaction, UtxoEntry},
+};
 
 use crate::{
-    EXTENSION, FEE, KAS, MINT_LIMIT, TOKEN_SOMPI, assert_accepted, ordinary_coin, ordinary_unlock, token, token_coin, x_only,
+    EXTENSION, FEE, KAS, MINT_LIMIT, TOKEN_SOMPI, assert_accepted, ordinary_coin, ordinary_unlock,
+    token, token_coin, x_only,
 };
 
 /// A token of the reference program: its public minter and what is left of
@@ -52,7 +52,13 @@ impl Minter {
         let seed = format!("{}::TokenSeed", Self::app());
         let context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-            .actor_genesis_output(0, "launch::token", Self::actor().as_str(), Self::state(supply), KAS)
+            .actor_genesis_output(
+                0,
+                "launch::token",
+                Self::actor().as_str(),
+                Self::state(supply),
+                KAS,
+            )
             .actor_genesis_output(
                 0,
                 "launch::token",
@@ -75,7 +81,12 @@ impl Minter {
 
     /// The minting transaction and its spent entries. The new token output
     /// is output 1.
-    pub fn mint_tx(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> (Transaction, Vec<UtxoEntry>) {
+    pub fn mint_tx(
+        &mut self,
+        kit: &Kit<'_>,
+        tag: u8,
+        state: TokenState,
+    ) -> (Transaction, Vec<UtxoEntry>) {
         let funding = ordinary_coin(tag, TOKEN_SOMPI + FEE);
         let left = self.remaining - state.amount;
         let binding = CovenantBinding::new(0, self.token_id);

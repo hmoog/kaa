@@ -24,25 +24,20 @@
 //! On one local filesystem that honors file locks and durable writes, with
 //! one copy of the file:
 //!
-//! * One message per key. A signature is returned only after a record that
-//!   binds its key to the exact message has been written and `sync_all` has
-//!   returned. A bound key never signs another message. Asking again for
-//!   the same message returns the identical signature. No function frees a
-//!   record.
-//! * No key for a transaction that did not run. [`Wallet::authorize`]
-//!   checks the spend, signs in memory, and runs the complete transaction
-//!   in the script engine under its committed budgets, the mass limits and
-//!   the default relay fee floor. Only then is the key bound and the
-//!   signature returned. A spend that fails
-//!   any of that leaves the key free, and the signature made for it is
+//! * One message per key. A signature is returned only after a record that binds its key to the
+//!   exact message has been written and `sync_all` has returned. A bound key never signs another
+//!   message. Asking again for the same message returns the identical signature. No function frees
+//!   a record.
+//! * No key for a transaction that did not run. [`Wallet::authorize`] checks the spend, signs in
+//!   memory, and runs the complete transaction in the script engine under its committed budgets,
+//!   the mass limits and the default relay fee floor. Only then is the key bound and the signature
+//!   returned. A spend that fails any of that leaves the key free, and the signature made for it is
 //!   dropped without leaving the process.
-//! * Chain order. A key signs only after the key before it has signed. The
-//!   guard a key opens comes to exist on chain through its predecessor's
-//!   signature alone, so a request that skips ahead describes a
-//!   sigscheme that cannot be live.
-//! * Fail closed. A record that does not verify under the file's keyed tag
-//!   never signs again, whatever it held. A damaged header or guard table
-//!   refuses to open.
+//! * Chain order. A key signs only after the key before it has signed. The guard a key opens comes
+//!   to exist on chain through its predecessor's signature alone, so a request that skips ahead
+//!   describes a sigscheme that cannot be live.
+//! * Fail closed. A record that does not verify under the file's keyed tag never signs again,
+//!   whatever it held. A damaged header or guard table refuses to open.
 //!
 //! # What is not
 //!
@@ -52,32 +47,25 @@
 //! key. A local file cannot detect either, and it does not solve
 //! filesystem rollback or synchronization between devices.
 //!
-//! * The master secret is stored unencrypted, and is not wiped from memory.
-//!   Anyone who can read the file derives every key. On Unix the file is
-//!   created with mode 0600. Encrypt and control access at the storage
-//!   layer.
-//! * The engine runs against the UTXO entries the caller supplies. Nothing
-//!   here talks to a node, so the journal cannot know that an input exists
-//!   or is unspent. A key bound to a transaction that never confirms is
-//!   used up, and the chain stops there: there is no skip branch, and
-//!   kaspa-ots-chain has none either. The fee of a signed transaction
-//!   cannot be raised: not by signing again, and not by anybody else,
-//!   because the signature covers the whole transaction.
-//! * Only the last key of a chain can install the head of another chain:
-//!   the sigscheme's script takes a foreign guard from no other key. The
-//!   journal checks that the replacement is nonzero and not a guard of its
-//!   own. It cannot check that a fresh journal for it exists, is unused and
+//! * The master secret is stored unencrypted, and is not wiped from memory. Anyone who can read the
+//!   file derives every key. On Unix the file is created with mode 0600. Encrypt and control access
+//!   at the storage layer.
+//! * The engine runs against the UTXO entries the caller supplies. Nothing here talks to a node, so
+//!   the journal cannot know that an input exists or is unspent. A key bound to a transaction that
+//!   never confirms is used up, and the chain stops there: there is no skip branch, and
+//!   kaspa-ots-chain has none either. The fee of a signed transaction cannot be raised: not by
+//!   signing again, and not by anybody else, because the signature covers the whole transaction.
+//! * Only the last key of a chain can install the head of another chain: the sigscheme's script
+//!   takes a foreign guard from no other key. The journal checks that the replacement is nonzero
+//!   and not a guard of its own. It cannot check that a fresh journal for it exists, is unused and
 //!   is yours. A wrong replacement freezes the sigscheme.
-//! * A crash while a record is being written can leave that slot damaged.
-//!   No signature was released for it, and none ever will be. If it was
-//!   the next key, the sigscheme's guard waits for a key that never
-//!   signs, and no later key fits that guard: the chain stops.
-//! * A stopped chain freezes an account that names this sigscheme
-//!   directly: nothing else can spend the account. An account that names
-//!   a recovery policy (kaa-policy-recovery) with this sigscheme for its
-//!   spend path has a second way: whatever that policy names for its
-//!   recovery path replaces this one, and the account and its address
-//!   stay.
+//! * A crash while a record is being written can leave that slot damaged. No signature was released
+//!   for it, and none ever will be. If it was the next key, the sigscheme's guard waits for a key
+//!   that never signs, and no later key fits that guard: the chain stops.
+//! * A stopped chain freezes an account that names this sigscheme directly: nothing else can spend
+//!   the account. An account that names a recovery policy (kaa-policy-recovery) with this sigscheme
+//!   for its spend path has a second way: whatever that policy names for its recovery path replaces
+//!   this one, and the account and its address stay.
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
@@ -175,7 +163,8 @@ impl Wallet {
     /// Refuses to overwrite an existing file.
     pub fn create(path: &Path, slots: u32) -> Result<Self> {
         let mut master = ZERO;
-        getrandom::getrandom(&mut master).map_err(|error| format!("operating system random source: {error}"))?;
+        getrandom::getrandom(&mut master)
+            .map_err(|error| format!("operating system random source: {error}"))?;
         Self::create_with_master(path, slots, master)
     }
 
@@ -213,7 +202,10 @@ impl Wallet {
         file.sync_all()?;
         #[cfg(unix)]
         {
-            let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            let parent = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
             File::open(parent)?.sync_all()?;
         }
         let guards = table.as_chunks::<32>().0.to_vec();
@@ -304,7 +296,9 @@ impl Wallet {
         self.file.seek(SeekFrom::Start(self.offset(slot)))?;
         let mut stored = [0; RECORD_BYTES];
         self.file.read_exact(&mut stored)?;
-        let damaged = || -> Box<dyn std::error::Error> { "damaged reservation; this slot cannot sign".into() };
+        let damaged = || -> Box<dyn std::error::Error> {
+            "damaged reservation; this slot cannot sign".into()
+        };
         let binding = match stored[0] {
             0 => None,
             1 => {
@@ -331,13 +325,20 @@ impl Wallet {
             Some(bound) if bound.message != *message => return Err(BOUND.into()),
             Some(_) => {}
             None => {
-                let plan_len = u32::try_from(plan.len()).ok().filter(|len| *len <= MAX_PLAN_BYTES).ok_or("stored spend too large")?;
+                let plan_len = u32::try_from(plan.len())
+                    .ok()
+                    .filter(|len| *len <= MAX_PLAN_BYTES)
+                    .ok_or("stored spend too large")?;
                 // The stored spend goes to the end of the file first. A crash here
                 // leaves unreferenced bytes and a free slot.
                 let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_bytes());
                 self.file.seek(SeekFrom::Start(plan_offset))?;
                 self.file.write_all(plan)?;
-                self.file.write_all(&keyed(&self.master, PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]))?;
+                self.file.write_all(&keyed(
+                    &self.master,
+                    PLAN_DOMAIN,
+                    &[&slot.to_le_bytes(), plan],
+                ))?;
                 self.file.sync_all()?;
                 let binding = Binding { message: *message, plan_offset, plan_len };
                 self.file.seek(SeekFrom::Start(self.offset(slot)))?;
@@ -383,7 +384,10 @@ impl Wallet {
                 return Err(NOT_NEW.into());
             }
         } else if previous != self.predecessor(slot) {
-            return Err("successor is not this chain's next guard; only the last key can install another".into());
+            return Err(
+                "successor is not this chain's next guard; only the last key can install another"
+                    .into(),
+            );
         }
         Ok(())
     }

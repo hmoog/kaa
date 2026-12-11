@@ -4,10 +4,9 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
+use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, Signer, SigningHash, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
-
-use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, Signer, SigningHash, Word};
 
 use crate::{Keypair, SCHNORR, SIGNATURE_BYTES, SchnorrState, Spend};
 
@@ -56,8 +55,14 @@ impl Schnorr {
     /// The signature script that spends a controller holding `state` with
     /// `signature` and leaves it holding `next_key`. This is the direct
     /// form of what [`Spend`] builds through the Argent runtime.
-    pub fn unlock(kit: &Kit<'_>, state: &SchnorrState, signature: &[u8; SIGNATURE_BYTES], next_key: Word) -> Result<Vec<u8>> {
-        let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
+    pub fn unlock(
+        kit: &Kit<'_>,
+        state: &SchnorrState,
+        signature: &[u8; SIGNATURE_BYTES],
+        next_key: Word,
+    ) -> Result<Vec<u8>> {
+        let args =
+            [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
         kit.unlock(SCHNORR, state.artifact(), "authorize", &args)
     }
 }
@@ -71,7 +76,10 @@ impl SigScheme for Schnorr {
 
     /// The next key must be a key: [`crate::SchnorrState::check`].
     fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
-        spend.next.check().map_err(|_| "the next key is not an x-only public key of secp256k1".into())
+        spend
+            .next
+            .check()
+            .map_err(|_| "the next key is not an x-only public key of secp256k1".into())
     }
 
     fn message(_spend: &Spend, m: SigningHash) -> Result<SigningHash> {
@@ -79,7 +87,11 @@ impl SigScheme for Schnorr {
     }
 
     /// The signature and the next key.
-    fn arguments(spend: &Spend, signature: &[u8; SIGNATURE_BYTES], _m: Word) -> Result<Vec<ArgValue>> {
+    fn arguments(
+        spend: &Spend,
+        signature: &[u8; SIGNATURE_BYTES],
+        _m: Word,
+    ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next.key])
     }
 }
@@ -91,6 +103,8 @@ impl Signer for Schnorr {
     /// same key and the same signing hash always give the same 64 bytes.
     /// The script appends the hash type byte itself.
     fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; SIGNATURE_BYTES]> {
-        Ok(secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair).serialize())
+        Ok(secp256k1::SECP256K1
+            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair)
+            .serialize())
     }
 }

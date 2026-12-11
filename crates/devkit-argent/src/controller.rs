@@ -83,8 +83,12 @@ pub trait Controller: Sized {
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
-        let tx = kit.launch(funding, unlock, Self::ACTOR, Self::artifact(initial), reserve, change)?;
-        let id = tx.outputs[0].covenant.map(|binding| binding.covenant_id).ok_or("the opening binds no output")?;
+        let tx =
+            kit.launch(funding, unlock, Self::ACTOR, Self::artifact(initial), reserve, change)?;
+        let id = tx.outputs[0]
+            .covenant
+            .map(|binding| binding.covenant_id)
+            .ok_or("the opening binds no output")?;
         Self::check_state(initial, id)?;
         Ok(tx)
     }

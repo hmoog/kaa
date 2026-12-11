@@ -2,11 +2,12 @@
 //! and spend it.
 
 use argent_runtime::{InputSigScript, TxContext};
+use kaa_account::Account;
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput};
 
-use kaa_account::Account;
-
-use crate::{AccountCoin, Coin, Kit, Result, SigScheme, Spend, account_coin::check_names_a_controller};
+use crate::{
+    AccountCoin, Coin, Kit, Result, SigScheme, Spend, account_coin::check_names_a_controller,
+};
 
 /// Where [`AccountExt::begin`] puts the account, the controller it names and
 /// the account's successor. The account's script enforces less: the
@@ -47,7 +48,12 @@ pub trait AccountExt {
     /// The caller appends the controller the account names right after it,
     /// as input `index + 1`; [`AccountCoin::check_paired`] checks the finished
     /// transaction.
-    fn enter<'a>(&self, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>>;
+    fn enter<'a>(
+        &self,
+        context: TxContext<'a>,
+        next: &Account,
+        index: usize,
+    ) -> Result<TxContext<'a>>;
 
     /// Append the account to `context` as input `index`, closing: it names
     /// zero next and has no successor. Refused unless `context` holds
@@ -83,7 +89,12 @@ impl AccountExt for AccountCoin {
         append(self, TxContext::new(), next, ACCOUNT_INPUT)
     }
 
-    fn enter<'a>(&self, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
+    fn enter<'a>(
+        &self,
+        context: TxContext<'a>,
+        next: &Account,
+        index: usize,
+    ) -> Result<TxContext<'a>> {
         check_entering(&context, index)?;
         append(self, context, next, index)
     }
@@ -109,14 +120,23 @@ impl AccountExt for AccountCoin {
 /// Refused unless `context` holds `index` inputs already.
 fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
     if context.inputs.len() != index {
-        return Err(format!("the account enters at input {index}, and the transaction holds {} inputs", context.inputs.len()).into());
+        return Err(format!(
+            "the account enters at input {index}, and the transaction holds {} inputs",
+            context.inputs.len()
+        )
+        .into());
     }
     Ok(())
 }
 
 /// The account as input `index` of `context`, and its successor holding
 /// `next`, bound to that input, as the next output.
-fn append<'a>(account: &AccountCoin, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
+fn append<'a>(
+    account: &AccountCoin,
+    context: TxContext<'a>,
+    next: &Account,
+    index: usize,
+) -> Result<TxContext<'a>> {
     check_names_a_controller(next)?;
     let mut updated = account.account;
     let unlock = updated.update_controller(next.controller);

@@ -28,12 +28,19 @@ use crate::{Coin, Result};
 /// defined in this crate.
 ///
 /// The transaction may carry ordinary change at any index.
-pub fn verify_singleton_genesis(tx: &Transaction, script: &ScriptPublicKey, what: &str) -> Result<(Hash, Coin)> {
+pub fn verify_singleton_genesis(
+    tx: &Transaction,
+    script: &ScriptPublicKey,
+    what: &str,
+) -> Result<(Hash, Coin)> {
     if tx.version != TX_VERSION_TOCCATA || tx.is_coinbase() {
         return Err("expected an ordinary Toccata funding transaction".into());
     }
-    let mut bound =
-        tx.outputs.iter().enumerate().filter_map(|(index, output)| output.covenant.map(|binding| (index, output, binding)));
+    let mut bound = tx
+        .outputs
+        .iter()
+        .enumerate()
+        .filter_map(|(index, output)| output.covenant.map(|binding| (index, output, binding)));
     let (index, output, binding) = bound.next().ok_or("missing genesis covenant output")?;
     if bound.next().is_some() {
         return Err(format!("{what} genesis requires exactly one bound output").into());
@@ -44,9 +51,13 @@ pub fn verify_singleton_genesis(tx: &Transaction, script: &ScriptPublicKey, what
     if output.script_public_key != *script {
         return Err(format!("genesis output is not the trusted {what} with this state").into());
     }
-    let input = tx.inputs.get(usize::from(binding.authorizing_input)).ok_or("genesis references a missing funding input")?;
+    let input = tx
+        .inputs
+        .get(usize::from(binding.authorizing_input))
+        .ok_or("genesis references a missing funding input")?;
     let index = u32::try_from(index)?;
-    if binding.covenant_id != covenant_id(input.previous_outpoint, std::iter::once((index, output))) {
+    if binding.covenant_id != covenant_id(input.previous_outpoint, std::iter::once((index, output)))
+    {
         return Err("covenant ID does not commit to this singleton genesis".into());
     }
     if tx.id() != tx_hash::id(tx) {

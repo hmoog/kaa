@@ -43,10 +43,15 @@ const TOKEN_FEE: u64 = 3 * FEE;
 fn token() -> &'static Token {
     static BUILT: OnceLock<Token> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
+        let reference =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
         let out = tempfile::tempdir().unwrap();
-        compile_token(&reference.join("fixtures/public-mint/kcc20.json"), &reference.join("contracts/public_mint.ag"), out.path())
-            .unwrap()
+        compile_token(
+            &reference.join("fixtures/public-mint/kcc20.json"),
+            &reference.join("contracts/public_mint.ag"),
+            out.path(),
+        )
+        .unwrap()
     })
 }
 
@@ -101,7 +106,13 @@ impl Minter {
         let seed = format!("{}::TokenSeed", Self::app());
         let context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-            .actor_genesis_output(0, "launch::token", Self::actor().as_str(), Self::state(supply), KAS)
+            .actor_genesis_output(
+                0,
+                "launch::token",
+                Self::actor().as_str(),
+                Self::state(supply),
+                KAS,
+            )
             .actor_genesis_output(
                 0,
                 "launch::token",
@@ -158,14 +169,22 @@ fn one_signature_moves_kas_and_tokens() {
     let account = open_account_naming(&kit, 0x82, controller.id);
     let coin = deposit(&kit, account.id, 0x83, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x84);
-    let at_address = minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
+    let at_address =
+        minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
     let by_id = minter.mint(&kit, 0x86, TokenState::held_by(account.id, 200, EXTENSION));
 
     let kept = TokenState::held_by(account.id, 100, EXTENSION);
     let left = 10 * KAS - 4 * KAS - TOKEN_FEE;
     let outputs = vec![pay(4 * KAS), change(&kit, account.id, left)];
-    let transfer = Transfer { inputs: vec![at_address, by_id], outputs: vec![to(key_held(Key(0xb2), 600)), to(kept)] };
-    let plan = account.spend(controller, Key(0x82).state()).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
+    let transfer = Transfer {
+        inputs: vec![at_address, by_id],
+        outputs: vec![to(key_held(Key(0xb2), 600)), to(kept)],
+    };
+    let plan = account
+        .spend(controller, Key(0x82).state())
+        .coins(vec![coin])
+        .outputs(outputs)
+        .transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &Key(0x81).secret()).unwrap()).unwrap();
     assert_accepted(&tx, &plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
@@ -178,7 +197,11 @@ fn one_signature_moves_kas_and_tokens() {
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
     let outputs = vec![change(&kit, account.id, left - TOKEN_FEE)];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(Key(0xb2), 100))] };
-    let next = account.spend(controller, Key(0x83).state()).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
+    let next = account
+        .spend(controller, Key(0x83).state())
+        .coins(vec![coin])
+        .outputs(outputs)
+        .transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &Key(0x82).secret()).unwrap()).unwrap();
     assert_accepted(&tx, &next.entries());
 }
@@ -205,10 +228,17 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
     let next = Key(0x92).state();
     let transfer = Transfer {
         inputs: vec![held],
-        outputs: vec![to(key_held(Key(0xb2), 300)), to(TokenState::held_by(account.id, 200, EXTENSION))],
+        outputs: vec![
+            to(key_held(Key(0xb2), 300)),
+            to(TokenState::held_by(account.id, 200, EXTENSION)),
+        ],
     };
     let outputs = vec![change(&kit, account.id, 10 * KAS - TOKEN_FEE - TOKEN_SOMPI)];
-    let plan = account.spend(controller.clone(), next).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
+    let plan = account
+        .spend(controller.clone(), next)
+        .coins(vec![coin])
+        .outputs(outputs)
+        .transfers(vec![transfer]);
     let (first, second) = (plan.first_free() + 1, plan.first_free() + 2);
     let leader = plan.first_free() + 1;
     let entries = plan.entries();
@@ -217,10 +247,14 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
         let at = |builder: usize| order.iter().position(|place| *place == builder).unwrap();
         let ordered = plan.clone().output_order(order.clone());
         if at(first) < at(second) {
-            let tx = ordered.prove(&kit, &ordered.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
+            let tx =
+                ordered.prove(&kit, &ordered.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
             assert_accepted(&tx, &entries);
             for builder in [first, second] {
-                assert_eq!(tx.outputs[at(builder)].covenant, Some(CovenantBinding::new(leader as u16, minter.token_id)));
+                assert_eq!(
+                    tx.outputs[at(builder)].covenant,
+                    Some(CovenantBinding::new(leader as u16, minter.token_id))
+                );
             }
             kept += 1;
         } else {
@@ -232,9 +266,18 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
             let mut swapped = order.clone();
             swapped.swap(at(first), at(second));
             let other = plan.clone().output_order(swapped);
-            let mut tx = other.prove(&kit, &other.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
+            let mut tx =
+                other.prove(&kit, &other.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
             tx.outputs.swap(at(first), at(second));
-            sign_controller(&kit, &mut tx, &entries, AT_CONTROLLER, &controller.state, Key(0x91), &next);
+            sign_controller(
+                &kit,
+                &mut tx,
+                &entries,
+                AT_CONTROLLER,
+                &controller.state,
+                Key(0x91),
+                &next,
+            );
             assert_refused_by(&tx, &entries, &[leader]);
             refused += 1;
         }

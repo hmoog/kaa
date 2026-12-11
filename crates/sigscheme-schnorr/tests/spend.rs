@@ -9,14 +9,15 @@
 mod common;
 
 use common::*;
+use kaa_devkit_argent::spend::signing_hash;
+use kaa_sigscheme_schnorr::{
+    AccountCoin, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend,
+};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{CovenantBinding, PopulatedTransaction, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
-
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_sigscheme_schnorr::{AccountCoin, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
 
 #[test]
 fn the_controller_is_opened_as_one_output_that_holds_its_key() {
@@ -46,12 +47,23 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     // A second bound output in the same opening is refused.
     let mut doubled = tx.clone();
     let first = doubled.outputs[0].clone();
-    doubled.outputs.push(TransactionOutput::with_covenant(first.value, first.script_public_key, first.covenant));
+    doubled.outputs.push(TransactionOutput::with_covenant(
+        first.value,
+        first.script_public_key,
+        first.covenant,
+    ));
     doubled.finalize();
     assert!(Schnorr::verify_genesis(&doubled, &kit, &state).is_err());
 
     // The account's opening is no opening of a controller.
-    let account = AccountCoin::genesis(&kit, &funding, ordinary_unlock(), &kit.account(controller.id).unwrap(), RESERVE, &[]);
+    let account = AccountCoin::genesis(
+        &kit,
+        &funding,
+        ordinary_unlock(),
+        &kit.account(controller.id).unwrap(),
+        RESERVE,
+        &[],
+    );
     assert!(Schnorr::verify_genesis(&account.unwrap(), &kit, &state).is_err());
 }
 
@@ -63,7 +75,15 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     let kit = kit();
     let controller = open_controller(&kit, 0x13, public(0x13));
     let state = kit.account(controller.id).unwrap();
-    let tx = AccountCoin::genesis(&kit, &funding(0x13, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let tx = AccountCoin::genesis(
+        &kit,
+        &funding(0x13, 3, RESERVE + FEE),
+        ordinary_unlock(),
+        &state,
+        RESERVE,
+        &[],
+    )
+    .unwrap();
     let account = AccountCoin::verify_genesis(&tx, &kit.account(controller.id).unwrap()).unwrap();
     controller.check_named_by(&kit, &account).unwrap();
     let second = open_account_naming(&kit, 0x14, controller.id);
@@ -91,7 +111,9 @@ fn an_account_pays_by_one_schnorr_signature() {
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     assert_accepted(&tx, &entries);
 
-    let witness = Schnorr::unlock(kit, &scene.controller.state, &signature, scene.controller.state.key).unwrap();
+    let witness =
+        Schnorr::unlock(kit, &scene.controller.state, &signature, scene.controller.state.key)
+            .unwrap();
     assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, witness);
 
     let (account, controller) = plan.successors(&tx).unwrap();
@@ -114,20 +136,33 @@ fn a_spend_may_close_the_account_for_good() {
     // the account to give.
     let scene = scene(0x19);
     let kit = &scene.kit;
-    let plan = scene.plan(scene.controller.state.key, vec![paid_out(RESERVE + DEPOSIT - FEE)]).close(true);
-    assert_eq!((plan.signer_index(), plan.first_free(), plan.first_output(), plan.output_count()), (AT_CONTROLLER, AT_COIN, 1, 2));
+    let plan =
+        scene.plan(scene.controller.state.key, vec![paid_out(RESERVE + DEPOSIT - FEE)]).close(true);
+    assert_eq!(
+        (plan.signer_index(), plan.first_free(), plan.first_output(), plan.output_count()),
+        (AT_CONTROLLER, AT_COIN, 1, 2)
+    );
     let (tx, entries) = scene.signed(&plan);
     assert_accepted(&tx, &entries);
     assert_eq!(tx.outputs.len(), 2);
     scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
-    assert_eq!(tx.outputs[plan.output_index(plan.first_output()).unwrap()].value, RESERVE + DEPOSIT - FEE);
+    assert_eq!(
+        tx.outputs[plan.output_index(plan.first_output()).unwrap()].value,
+        RESERVE + DEPOSIT - FEE
+    );
     let controller = plan.signer.successor(&plan.next, &tx, AT_CONTROLLER).unwrap();
     assert_eq!(controller.state, scene.controller.state);
-    assert_eq!(plan.next_account().unwrap_err().to_string(), "the spend closes the account: it holds nothing afterwards");
+    assert_eq!(
+        plan.next_account().unwrap_err().to_string(),
+        "the spend closes the account: it holds nothing afterwards"
+    );
     assert!(plan.successors(&tx).is_err());
 
     let named = plan.clone().next_controller(Some(scene.controller.id));
-    assert_eq!(named.check(kit).unwrap_err().to_string(), "a spend that closes the account names no controller for it");
+    assert_eq!(
+        named.check(kit).unwrap_err().to_string(),
+        "a spend that closes the account names no controller for it"
+    );
 }
 
 #[test]
@@ -141,7 +176,10 @@ fn signing_is_deterministic_and_the_hash_survives_assembly() {
     let plan = scene.payment();
     assert_eq!(plan.sign(kit, &scene.owner).unwrap(), plan.sign(kit, &scene.owner).unwrap());
     let m = plan.signing_hash(kit).unwrap();
-    assert_eq!(m, signing_hash(&plan.unsigned(kit).unwrap(), &plan.entries(), AT_CONTROLLER).unwrap());
+    assert_eq!(
+        m,
+        signing_hash(&plan.unsigned(kit).unwrap(), &plan.entries(), AT_CONTROLLER).unwrap()
+    );
     let (tx, entries) = scene.signed(&plan);
     assert!(tx.inputs.iter().all(|input| !input.signature_script.is_empty()));
     assert!(tx.storage_mass() > 0);
@@ -163,7 +201,10 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
     let stranger = deposit(kit, other_account(&scene).id, 0x1a, DEPOSIT);
     assert!(Spend { coins: vec![stranger], ..plan.clone() }.signing_hash(kit).is_err());
     // A controller that is not the output it claims to be.
-    let claimed = kaa_sigscheme_schnorr::Schnorr { state: SchnorrState { key: public(0x1b) }, ..plan.signer.clone() };
+    let claimed = kaa_sigscheme_schnorr::Schnorr {
+        state: SchnorrState { key: public(0x1b) },
+        ..plan.signer.clone()
+    };
     assert!(Spend { signer: claimed, ..plan.clone() }.signing_hash(kit).is_err());
 
     // A signature by another key, or over another plan, is refused when
@@ -234,7 +275,10 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let signature = next.sign(kit, &scene.owner).unwrap();
     let tx = next.prove(kit, &signature).unwrap();
     assert_accepted(&tx, &next.entries());
-    assert_eq!(tx.outputs[AT_CONTROLLER].covenant, Some(CovenantBinding::new(AT_CONTROLLER as u16, scene.controller.id)));
+    assert_eq!(
+        tx.outputs[AT_CONTROLLER].covenant,
+        Some(CovenantBinding::new(AT_CONTROLLER as u16, scene.controller.id))
+    );
 }
 
 #[test]
@@ -249,19 +293,23 @@ fn the_witness_holds_the_signature_the_next_key_and_the_script() {
     let signature = plan.sign(&scene.kit, &scene.owner).unwrap();
     let (tx, _) = (plan.assemble(&scene.kit, &signature).unwrap(), plan.entries());
     let witness = &tx.inputs[AT_CONTROLLER].signature_script;
-    let pushes: Vec<Vec<u8>> = parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(witness)
-        .map(|opcode| {
-            let opcode = opcode.unwrap();
-            assert!(opcode.is_push_opcode());
-            opcode.get_data().to_vec()
-        })
-        .collect();
+    let pushes: Vec<Vec<u8>> =
+        parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(witness)
+            .map(|opcode| {
+                let opcode = opcode.unwrap();
+                assert!(opcode.is_push_opcode());
+                opcode.get_data().to_vec()
+            })
+            .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
     assert_eq!(lengths, [64, 32, 4, 137]);
     assert_eq!(pushes[0], signature);
     assert_eq!(pushes[1], public(0x0f));
     assert_eq!(pay_to_script_hash_script(&pushes[3]), scene.controller.coin.utxo.script_public_key);
-    assert_eq!(pushes[3].windows(32).filter(|window| *window == scene.controller.state.key).count(), 1);
+    assert_eq!(
+        pushes[3].windows(32).filter(|window| *window == scene.controller.state.key).count(),
+        1
+    );
     assert_eq!(witness.len(), 242);
 }
 

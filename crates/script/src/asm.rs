@@ -1,8 +1,8 @@
 //! Script code written as what it does.
 
 use kaspa_txscript::opcodes::codes::{
-    Op0, Op1, Op1Negate, OpAdd, OpBlake2b, OpCat, OpData32, OpDup, OpElse, OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex,
-    OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
+    Op0, Op1, Op1Negate, OpAdd, OpBlake2b, OpCat, OpData32, OpDup, OpElse, OpEndIf, OpEqual, OpIf,
+    OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
 };
 
 use crate::Assembled;
@@ -22,7 +22,11 @@ use crate::Assembled;
 ///
 /// const CODE: &[Asm] = &[
 ///     Block { label: 0, body: &[Ops(&[OpDup])] },
-///     If { condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }], then: &[Num(32)], otherwise: &[Push(&[])] },
+///     If {
+///         condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
+///         then: &[Num(32)],
+///         otherwise: &[Push(&[])],
+///     },
 /// ];
 /// const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 ///
@@ -78,7 +82,9 @@ impl Asm {
                 }
                 Asm::Block { body, .. } => Asm::len(body),
                 // `OpIf`, `OpElse` and `OpEndIf`.
-                Asm::If { condition, then, otherwise } => Asm::len(condition) + Asm::len(then) + Asm::len(otherwise) + 3,
+                Asm::If { condition, then, otherwise } => {
+                    Asm::len(condition) + Asm::len(then) + Asm::len(otherwise) + 3
+                }
                 Asm::AsPush => Asm::len(Asm::AS_PUSH),
                 Asm::PayToScriptHash => Asm::len(Asm::PAY_TO_SCRIPT_HASH),
                 Asm::SignatureScriptTail(len) => Asm::len(&Asm::signature_script_tail(len)),
@@ -99,7 +105,9 @@ impl Asm {
         let mut blocks = [const { 0..0 }; L];
         let mut label = 0;
         while label < L {
-            let Some((start, end)) = placed[label] else { panic!("every label stands in the code") };
+            let Some((start, end)) = placed[label] else {
+                panic!("every label stands in the code")
+            };
             blocks[label] = start..end;
             label += 1;
         }
@@ -108,7 +116,12 @@ impl Asm {
 
     /// Writes `code` into `bytes` from `end` on, notes in `placed` where
     /// each labeled block stands, and gives where the code ends.
-    const fn write(code: &[Asm], bytes: &mut [u8], placed: &mut [Option<(usize, usize)>], mut end: usize) -> usize {
+    const fn write(
+        code: &[Asm],
+        bytes: &mut [u8],
+        placed: &mut [Option<(usize, usize)>],
+        mut end: usize,
+    ) -> usize {
         let mut at = 0;
         while at < code.len() {
             end = match code[at] {
@@ -132,7 +145,9 @@ impl Asm {
                 }
                 Asm::AsPush => Asm::write(Asm::AS_PUSH, bytes, placed, end),
                 Asm::PayToScriptHash => Asm::write(Asm::PAY_TO_SCRIPT_HASH, bytes, placed, end),
-                Asm::SignatureScriptTail(len) => Asm::write(&Asm::signature_script_tail(len), bytes, placed, end),
+                Asm::SignatureScriptTail(len) => {
+                    Asm::write(&Asm::signature_script_tail(len), bytes, placed, end)
+                }
             };
             at += 1;
         }
@@ -185,7 +200,10 @@ impl Asm {
             &[small @ 1..=16] => Asm::write_bytes(&[Op1 + small - 1], bytes, end),
             [0x81] => Asm::write_bytes(&[Op1Negate], bytes, end),
             _ => {
-                assert!(data.len() <= 75, "a push here is at most 75 bytes, which its length opcode pushes");
+                assert!(
+                    data.len() <= 75,
+                    "a push here is at most 75 bytes, which its length opcode pushes"
+                );
                 let end = Asm::write_bytes(&[data.len() as u8], bytes, end);
                 Asm::write_bytes(data, bytes, end)
             }

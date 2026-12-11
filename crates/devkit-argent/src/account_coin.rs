@@ -1,13 +1,12 @@
 //! An opened account: its ID, its coin and its script, and the checks of a
 //! transaction that spends it.
 
+use kaa_account::Account;
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, UtxoEntry},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
-
-use kaa_account::Account;
 
 use crate::{Coin, Result, genesis::verify_singleton_genesis};
 
@@ -61,7 +60,10 @@ impl AccountCoin {
     /// one-time-signature sigscheme's does, needs this to hold.
     pub fn check_input(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
-            return Err(format!("the witness points at input {index}, and the account it acts for is not there").into());
+            return Err(format!(
+                "the witness points at input {index}, and the account it acts for is not there"
+            )
+            .into());
         }
         Ok(())
     }
@@ -76,22 +78,35 @@ impl AccountCoin {
     /// Refused as well: two of `accounts` that name one controller. A
     /// controller is one input, and it stands right after one account only,
     /// so the scripts refuse that transaction in every order of its inputs.
-    pub fn check_paired(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&AccountCoin]) -> Result<Vec<usize>> {
+    pub fn check_paired(
+        tx: &Transaction,
+        entries: &[UtxoEntry],
+        accounts: &[&AccountCoin],
+    ) -> Result<Vec<usize>> {
         check_entries(tx, entries)?;
         for (at, account) in accounts.iter().enumerate() {
-            if accounts[..at].iter().any(|other| other.account.controller == account.account.controller) {
+            if accounts[..at]
+                .iter()
+                .any(|other| other.account.controller == account.account.controller)
+            {
                 return Err("two accounts in one transaction name one controller".into());
             }
         }
         let mut indexes = Vec::with_capacity(accounts.len());
         for account in accounts {
-            let mut spent = tx.inputs.iter().enumerate().filter(|(_, input)| input.previous_outpoint == account.coin.outpoint);
+            let mut spent = tx
+                .inputs
+                .iter()
+                .enumerate()
+                .filter(|(_, input)| input.previous_outpoint == account.coin.outpoint);
             let index = match (spent.next(), spent.next()) {
                 (Some((index, _)), None) => index,
                 (None, _) => return Err("the account is not an input of this transaction".into()),
                 (Some(_), Some(_)) => return Err("the account is spent twice".into()),
             };
-            if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(account.account.controller) {
+            if entries.get(index + 1).and_then(|entry| entry.covenant_id)
+                != Some(account.account.controller)
+            {
                 return Err(format!("the input right after the account at input {index} is not the controller it names").into());
             }
             Coin::continued_at(&tx.outputs, index, account.id, "account")?;
@@ -105,13 +120,27 @@ impl AccountCoin {
     /// after it carries the covenant ID it names, and no output carries the
     /// account ID. Checking here gives a reason instead of a failed
     /// execution.
-    pub fn check_closed(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
+    pub fn check_closed(
+        &self,
+        tx: &Transaction,
+        entries: &[UtxoEntry],
+        index: usize,
+    ) -> Result<()> {
         check_entries(tx, entries)?;
         self.check_input(tx, index)?;
-        if entries.get(index + 1).and_then(|entry| entry.covenant_id) != Some(self.account.controller) {
-            return Err(format!("the input right after the account at input {index} is not the controller it names").into());
+        if entries.get(index + 1).and_then(|entry| entry.covenant_id)
+            != Some(self.account.controller)
+        {
+            return Err(format!(
+                "the input right after the account at input {index} is not the controller it names"
+            )
+            .into());
         }
-        if tx.outputs.iter().any(|output| output.covenant.is_some_and(|binding| binding.covenant_id == self.id)) {
+        if tx
+            .outputs
+            .iter()
+            .any(|output| output.covenant.is_some_and(|binding| binding.covenant_id == self.id))
+        {
             return Err("a closed account does not come back, and an output carries its ID".into());
         }
         Ok(())
@@ -137,7 +166,11 @@ impl AccountCoin {
     /// leaves it holding `next`: its successor is the output bound to that
     /// input, wherever it stands.
     pub fn successor(&self, next: &Account, tx: &Transaction, index: usize) -> Result<AccountCoin> {
-        Ok(AccountCoin { id: self.id, coin: Coin::continued(tx, index, self.id, "account")?, account: *next })
+        Ok(AccountCoin {
+            id: self.id,
+            coin: Coin::continued(tx, index, self.id, "account")?,
+            account: *next,
+        })
     }
 }
 

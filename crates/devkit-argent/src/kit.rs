@@ -7,17 +7,16 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{
-    Artifact, ArtifactBundle, ArtifactValue, InputSigScript, TxBuilder, TxContext, artifact_app_alias, covenant_engine_flags,
-    materialize_redeem_script,
+    Artifact, ArtifactBundle, ArtifactValue, InputSigScript, TxBuilder, TxContext,
+    artifact_app_alias, covenant_engine_flags, materialize_redeem_script,
 };
+use kaa_account::{Account, Address};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 use kaspa_txscript::{pay_to_script_hash_signature_script_with_flags, script_class::ScriptClass};
 use silverscript_abi::encode_entry_sig_script;
-
-use kaa_account::{Account, Address};
 
 use crate::{
     Coin, Result, Word,
@@ -69,8 +68,10 @@ fn entry_witness(
     args: &[ArtifactValue],
 ) -> Result<Vec<u8>> {
     let abi = &artifact.sil_abi;
-    let compiled = abi.contracts.get(contract).ok_or_else(|| format!("missing contract {contract}"))?;
-    let signature = compiled.entry(entry).ok_or_else(|| format!("missing entry {contract}.{entry}"))?;
+    let compiled =
+        abi.contracts.get(contract).ok_or_else(|| format!("missing contract {contract}"))?;
+    let signature =
+        compiled.entry(entry).ok_or_else(|| format!("missing entry {contract}.{entry}"))?;
     // The runtime resolves a state layout in a bundle's first artifact only.
     let own = TxBuilder::from_bundle(&ArtifactBundle::new(artifact)?)?;
     let physical = own.materialize_actor_state(contract, state)?;
@@ -90,7 +91,8 @@ impl<'a> Kit<'a> {
     /// KCC-20 programs. A token program is somebody else's app: nothing of
     /// the account is compiled with it.
     pub fn holding(others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Self> {
-        let apps: Vec<&'a Artifact> = others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
+        let apps: Vec<&'a Artifact> =
+            others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
         let builder = match apps.split_first() {
             None => None,
             Some((first, rest)) => {
@@ -101,7 +103,13 @@ impl<'a> Kit<'a> {
                 Some(TxBuilder::from_bundle(&bundle)?)
             }
         };
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_template: Account::default(), address_template: Address::default() })
+        Ok(Kit {
+            builder,
+            apps,
+            tokens: tokens.to_vec(),
+            account_template: Account::default(),
+            address_template: Address::default(),
+        })
     }
 }
 
@@ -142,7 +150,11 @@ impl Kit<'_> {
         let script = self.address(account_id)?.script_public_key();
         for coin in coins {
             if coin.utxo.covenant_id.is_some() || coin.utxo.script_public_key != script {
-                return Err(format!("input {} is not an unbound coin at this account's address", coin.outpoint).into());
+                return Err(format!(
+                    "input {} is not an unbound coin at this account's address",
+                    coin.outpoint
+                )
+                .into());
             }
         }
         Ok(())
@@ -155,7 +167,11 @@ impl Kit<'_> {
 
     /// The P2SH script of an output of `actor` holding `state`. `actor` is
     /// qualified by its app unless it is the account.
-    pub fn actor_script(&self, actor: &str, state: BTreeMap<String, ArtifactValue>) -> Result<ScriptPublicKey> {
+    pub fn actor_script(
+        &self,
+        actor: &str,
+        state: BTreeMap<String, ArtifactValue>,
+    ) -> Result<ScriptPublicKey> {
         Ok(self.genesis_output(actor, state, 1)?.script_public_key)
     }
 
@@ -163,15 +179,29 @@ impl Kit<'_> {
     /// `state` through `entry` with `args`: the entry's witness, with the
     /// actor's app, which must be one of this kit's. `actor` is qualified
     /// by its app unless it is the account.
-    pub fn unlock(&self, actor: &str, state: BTreeMap<String, ArtifactValue>, entry: &str, args: &[ArtifactValue]) -> Result<Vec<u8>> {
+    pub fn unlock(
+        &self,
+        actor: &str,
+        state: BTreeMap<String, ArtifactValue>,
+        entry: &str,
+        args: &[ArtifactValue],
+    ) -> Result<Vec<u8>> {
         let (app, contract) = actor.split_once("::").unwrap_or(("", actor));
         let artifact = match app {
-            "" => return Err(format!("{actor} names no app: the account's witness comes from its Account").into()),
+            "" => {
+                return Err(format!(
+                    "{actor} names no app: the account's witness comes from its Account"
+                )
+                .into());
+            }
             app => self
                 .apps
                 .iter()
                 .copied()
-                .find(|artifact| artifact_app_alias(&artifact.app) == app && artifact.sil_abi.contracts.contains_key(contract))
+                .find(|artifact| {
+                    artifact_app_alias(&artifact.app) == app
+                        && artifact.sil_abi.contracts.contains_key(contract)
+                })
                 .ok_or_else(|| format!("no app of this kit holds {actor}"))?,
         };
         entry_witness(artifact, contract, state, entry, args)
@@ -179,8 +209,18 @@ impl Kit<'_> {
 
     /// Append a coin at the address of `account_id` as the next input, with
     /// sequence zero.
-    pub fn address_input<'a>(&self, context: TxContext<'a>, account_id: Hash, coin: &Coin) -> Result<TxContext<'a>> {
-        Ok(context.input(coin.outpoint, coin.utxo.clone(), self.address(account_id)?.signature_script(), 0))
+    pub fn address_input<'a>(
+        &self,
+        context: TxContext<'a>,
+        account_id: Hash,
+        coin: &Coin,
+    ) -> Result<TxContext<'a>> {
+        Ok(context.input(
+            coin.outpoint,
+            coin.utxo.clone(),
+            self.address(account_id)?.signature_script(),
+            0,
+        ))
     }
 
     /// Fund one new output of `actor` holding `state`: the first output of
@@ -199,13 +239,9 @@ impl Kit<'_> {
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
-        let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), unlock, 0).actor_genesis_output(
-            0,
-            "launch::singleton",
-            actor,
-            state,
-            reserve,
-        );
+        let context = TxContext::new()
+            .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
+            .actor_genesis_output(0, "launch::singleton", actor, state, reserve);
         self.launched(context, funding, change)
     }
 
@@ -219,16 +255,18 @@ impl Kit<'_> {
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
-        let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), unlock, 0).genesis_output(
-            0,
-            "launch::singleton",
-            script,
-            reserve,
-        );
+        let context = TxContext::new()
+            .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
+            .genesis_output(0, "launch::singleton", script, reserve);
         self.launched(context, funding, change)
     }
 
-    fn launched(&self, mut context: TxContext<'_>, funding: &Coin, change: &[TransactionOutput]) -> Result<Transaction> {
+    fn launched(
+        &self,
+        mut context: TxContext<'_>,
+        funding: &Coin,
+        change: &[TransactionOutput],
+    ) -> Result<Transaction> {
         for output in change {
             if output.covenant.is_some() {
                 return Err("this output cannot belong to a covenant".into());
@@ -249,7 +287,10 @@ impl Kit<'_> {
                 return Ok(token);
             }
         }
-        Err(format!("input {} is not an output of a token program this kit knows, holding the stated state", coin.coin.outpoint)
-            .into())
+        Err(format!(
+            "input {} is not an output of a token program this kit knows, holding the stated state",
+            coin.coin.outpoint
+        )
+        .into())
     }
 }

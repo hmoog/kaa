@@ -58,8 +58,7 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_argent::{AccountCoin, Result};
+use kaa_devkit_argent::{AccountCoin, Controller, Result};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts};
 use kaspa_consensus_core::{
     Hash,
@@ -109,15 +108,22 @@ const RECOVERY_RULE: Cut = Cut {
     compiled: "require(OpCovInputCount(recovery) > 0);",
 };
 const PIN_TEXT: &str = "require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);";
-const PIN: Cut = Cut { text: PIN_TEXT, count: 1, entry: "spend", replacement: "", compiled: PIN_TEXT };
+const PIN: Cut =
+    Cut { text: PIN_TEXT, count: 1, entry: "spend", replacement: "", compiled: PIN_TEXT };
 
 /// The value rule stands once in each entry. The compiler insists that an
 /// entry mentions the value of what it emits, so the rule is replaced and
 /// not just removed.
 const VALUE_TEXT: &str = "require(next.value == self.value);";
-const VALUE_COMPILED: &str = "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);";
-const VALUE_IN_SPEND: Cut =
-    Cut { text: VALUE_TEXT, count: 2, entry: "spend", replacement: "unrestricted(next.value);", compiled: VALUE_COMPILED };
+const VALUE_COMPILED: &str =
+    "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);";
+const VALUE_IN_SPEND: Cut = Cut {
+    text: VALUE_TEXT,
+    count: 2,
+    entry: "spend",
+    replacement: "unrestricted(next.value);",
+    compiled: VALUE_COMPILED,
+};
 const VALUE_IN_RECOVER: Cut = Cut { entry: "recover", ..VALUE_IN_SPEND };
 
 /// Every `require` of the source.
@@ -133,17 +139,32 @@ impl Cut {
     fn place(&self, source: &str) -> Result<usize> {
         let found: Vec<usize> = source.match_indices(self.text).map(|(at, _)| at).collect();
         if found.len() != self.count {
-            return Err(format!("{SOURCE} holds `{}` {} times, not {}", self.text, found.len(), self.count).into());
+            return Err(format!(
+                "{SOURCE} holds `{}` {} times, not {}",
+                self.text,
+                found.len(),
+                self.count
+            )
+            .into());
         }
         // The entry a place belongs to is the last one declared before it.
         let entry_of = |at: usize| {
             let before = &source[..at];
-            before.rfind(ENTRY).map(|start| before[start + ENTRY.len()..].split('(').next().unwrap_or_default())
+            before
+                .rfind(ENTRY)
+                .map(|start| before[start + ENTRY.len()..].split('(').next().unwrap_or_default())
         };
-        let here: Vec<usize> = found.into_iter().filter(|at| entry_of(*at) == Some(self.entry)).collect();
+        let here: Vec<usize> =
+            found.into_iter().filter(|at| entry_of(*at) == Some(self.entry)).collect();
         match here[..] {
             [at] => Ok(at),
-            _ => Err(format!("entry `{}` of {SOURCE} holds `{}` {} times, not once", self.entry, self.text, here.len()).into()),
+            _ => Err(format!(
+                "entry `{}` of {SOURCE} holds `{}` {} times, not once",
+                self.entry,
+                self.text,
+                here.len()
+            )
+            .into()),
         }
     }
 
@@ -158,17 +179,24 @@ impl Cut {
     /// a cut cannot silently do more.
     fn assert_cuts_one_line(&self, copy: &str) {
         let (shipped, copy) = (entries_of(shipped_silverscript()), entries_of(copy));
-        assert_eq!(shipped.keys().collect::<Vec<_>>(), copy.keys().collect::<Vec<_>>(), "the copy without {self} has other entries");
+        assert_eq!(
+            shipped.keys().collect::<Vec<_>>(),
+            copy.keys().collect::<Vec<_>>(),
+            "the copy without {self} has other entries"
+        );
         for (entry, lines) in &shipped {
             let mut expected = lines.clone();
             if entry == self.entry {
-                let at = expected
-                    .iter()
-                    .position(|line| line == self.compiled)
-                    .unwrap_or_else(|| panic!("the shipped entry `{entry}` does not hold `{}`", self.compiled));
+                let at =
+                    expected.iter().position(|line| line == self.compiled).unwrap_or_else(|| {
+                        panic!("the shipped entry `{entry}` does not hold `{}`", self.compiled)
+                    });
                 expected.remove(at);
             }
-            assert_eq!(copy[entry], expected, "the copy without {self} differs in entry `{entry}` by more than that line");
+            assert_eq!(
+                copy[entry], expected,
+                "the copy without {self} differs in entry `{entry}` by more than that line"
+            );
         }
     }
 }
@@ -209,14 +237,22 @@ fn shipped_silverscript() -> &'static str {
 fn weakened(cut: &Cut) -> Kit<'static> {
     assert!(SOURCES.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
-    let copy = Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { cut.apply(&source) } else { Ok(source) })
-        .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
+    let copy = Scripts::compile_edited(work.path(), |name, source| {
+        if name == SOURCE { cut.apply(&source) } else { Ok(source) }
+    })
+    .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
     cut.assert_cuts_one_line(&silverscript(work.path()));
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same names give another output script.
-    let names = RecoverableState { spend: Hash::from_bytes([1; 32]), recovery: Recovery::Controller(Hash::from_bytes([2; 32])) };
-    assert_ne!(Recoverable::script(&weak, &names).unwrap(), Recoverable::script(&kit(), &names).unwrap());
+    let names = RecoverableState {
+        spend: Hash::from_bytes([1; 32]),
+        recovery: Recovery::Controller(Hash::from_bytes([2; 32])),
+    };
+    assert_ne!(
+        Recoverable::script(&weak, &names).unwrap(),
+        Recoverable::script(&kit(), &names).unwrap()
+    );
     weak
 }
 
@@ -233,10 +269,16 @@ fn every_require_of_the_source_is_in_the_table() {
     // Shows: the cuts of this file are all the `require`s of
     // `policy.ag`, each at a place of its own. A rule added to the source
     // fails here until it has a case.
-    let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE)).unwrap();
+    let source =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE))
+            .unwrap();
     let rules = source.lines().filter(|line| line.trim_start().starts_with("require(")).count();
     assert_eq!(rules, CUTS.len());
-    assert_eq!(source.matches("require(").count(), CUTS.len(), "a `require` stands where this file does not look");
+    assert_eq!(
+        source.matches("require(").count(),
+        CUTS.len(),
+        "a `require` stands where this file does not look"
+    );
     let mut places: Vec<usize> = CUTS.iter().map(|cut| cut.place(&source).unwrap()).collect();
     places.sort();
     places.dedup();
@@ -275,7 +317,10 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     // path to the recovery controller. The transaction is a coin that
     // pays the fee and the controller on its recovery path, coming back
     // with two names a stranger picked.
-    let theirs = |scene: &Scene| RecoverableState { spend: scene.unnamed.id, recovery: Recovery::Controller(scene.unnamed.id) };
+    let theirs = |scene: &Scene| RecoverableState {
+        spend: scene.unnamed.id,
+        recovery: Recovery::Controller(scene.unnamed.id),
+    };
     let takeover = |scene: &Scene| scene.recovery(&theirs(scene), None).build();
     let (shipped, weak) = shipped_and_without(&RECOVERY_RULE);
     let (tx, entries) = takeover(&shipped);
@@ -286,7 +331,10 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     // From there on the stranger's output opens both paths of the copy,
     // and the coin at the account's address leaves beside it.
     let names = theirs(&weak);
-    let taken = Scene { controller: weak.controller.successor(&names, &tx, AT_CONTROLLER).unwrap(), ..weak };
+    let taken = Scene {
+        controller: weak.controller.successor(&names, &tx, AT_CONTROLLER).unwrap(),
+        ..weak
+    };
     let (tx, entries) = taken.payment(Some(&taken.unnamed)).build();
     assert_accepted(&tx, &entries);
 }
@@ -377,14 +425,17 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     })
     .unwrap();
     let copy: &'static Scripts = Box::leak(Box::new(refusing_input_0));
-    let (shipped_bytes, copy_bytes) = (scripts().script_bytes().unwrap(), copy.script_bytes().unwrap());
+    let (shipped_bytes, copy_bytes) =
+        (scripts().script_bytes().unwrap(), copy.script_bytes().unwrap());
     println!("recovery policy: shipped {shipped_bytes} bytes, refusing input 0 {copy_bytes} bytes");
     assert!(copy_bytes < shipped_bytes);
 
     let accepted = |scripts: &'static Scripts, fifth: Fifth| {
         let ots = keys::ots_scripts();
-        let kits =
-            keys::Kits { rec: scripts.kit(&[&ots.ots, open_fixture()]).unwrap(), ots: ots.kit(&[&scripts.recoverable]).unwrap() };
+        let kits = keys::Kits {
+            rec: scripts.kit(&[&ots.ots, open_fixture()]).unwrap(),
+            ots: ots.kit(&[&scripts.recoverable]).unwrap(),
+        };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
         let second_keys = keys::Keys::open(&kits, 0x92);
@@ -392,15 +443,20 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let first_keys = keys::Keys::open(&kits, 0x91);
         let first = open_recoverable(kit, 0x91, first_keys.id(), Recovery::Controller(second.id));
         let account = open_account_naming(kit, 0x91, first.id);
-        let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(second.id) };
+        let next =
+            RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(second.id) };
         let fixture = Fixture::open(kit, 0x95);
         let part = |which: usize, at: usize| match which {
             0 => (
                 Extra::account(&account, account.account.controller),
                 back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, at),
             ),
-            1 => (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at)),
-            2 => (Extra::spending(kit, &second), recoverable_output(kit, &second, &second.state, at)),
+            1 => {
+                (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at))
+            }
+            2 => {
+                (Extra::spending(kit, &second), recoverable_output(kit, &second, &second.state, at))
+            }
             3 => second_keys.by_hand(&kits, at),
             _ if fifth == Fifth::Coin => payer(),
             _ => (fixture.input(), fixture.output(at)),
@@ -409,7 +465,10 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let mut accepted = vec![];
         for order in orders(parts) {
             let place = |which: usize| order.iter().position(|part| *part == which).unwrap();
-            let (mut tx, entries) = Layout::paired(order.iter().enumerate().map(|(at, which)| part(*which, at)).collect()).build();
+            let (mut tx, entries) = Layout::paired(
+                order.iter().enumerate().map(|(at, which)| part(*which, at)).collect(),
+            )
+            .build();
             second_keys.sign_exactly(&kits, &mut tx, &entries, place(3), place(0));
             if (0..entries.len()).all(|index| run(&tx, &entries, index).is_ok()) {
                 accepted.push(order.clone());
@@ -458,13 +517,18 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
         // Parts: 0 the decoy, 1 the account's real successor, 2 the
         // controller's, 3 the fixture's, 4 the change.
         let parts = [
-            TransactionOutput::new(account.coin.utxo.amount, account.coin.utxo.script_public_key.clone()),
+            TransactionOutput::new(
+                account.coin.utxo.amount,
+                account.coin.utxo.script_public_key.clone(),
+            ),
             back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT),
             scene.controller_out(),
             scene.spender.output(AT_NAMED),
             pay(3 * KAS - RESERVE - FEE),
         ];
-        for order in [[0, 2, 3, 1, 4], [1, 2, 3, 0, 4], [0, 2, 3, 4, 1], [2, 3, 1, 4, 0], [3, 1, 0, 2, 4]] {
+        for order in
+            [[0, 2, 3, 1, 4], [1, 2, 3, 0, 4], [0, 2, 3, 4, 1], [2, 3, 1, 4, 0], [3, 1, 0, 2, 4]]
+        {
             let outputs = order.iter().map(|part| parts[*part].clone()).collect();
             let (tx, entries) = Layout { inputs: inputs.clone(), outputs }.build();
             let real_at = order.iter().position(|part| *part == 1).unwrap();
@@ -474,7 +538,11 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
             } else {
                 assert_accepted(&tx, &entries);
                 policy.check_laid_in(&tx, &entries, AT_CONTROLLER).unwrap();
-                assert_eq!(account.successor(&state, &tx, AT_ACCOUNT).unwrap().coin.outpoint.index as usize, real_at);
+                assert_eq!(
+                    account.successor(&state, &tx, AT_ACCOUNT).unwrap().coin.outpoint.index
+                        as usize,
+                    real_at
+                );
             }
         }
     }
@@ -532,10 +600,20 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
     for cut in [&VALUE_IN_SPEND, &VALUE_IN_RECOVER] {
         let bare = Cut { replacement: "", ..*cut };
         let work = tempfile::tempdir().unwrap();
-        let compiled =
-            Scripts::compile_edited(work.path(), |name, source| if name == SOURCE { bare.apply(&source) } else { Ok(source) });
-        let error = compiled.err().expect("an entry that does not mention its successor's value compiled").to_string();
-        assert!(error.contains(&format!("entry `Policy::{}` must reference output value `next.value`", cut.entry)), "{error}");
+        let compiled = Scripts::compile_edited(work.path(), |name, source| {
+            if name == SOURCE { bare.apply(&source) } else { Ok(source) }
+        });
+        let error = compiled
+            .err()
+            .expect("an entry that does not mention its successor's value compiled")
+            .to_string();
+        assert!(
+            error.contains(&format!(
+                "entry `Policy::{}` must reference output value `next.value`",
+                cut.entry
+            )),
+            "{error}"
+        );
     }
 }
 
@@ -562,21 +640,31 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     // refused as they are with the successor at the controller's index.
     // This is a list of attempts, not a proof.
     let misplaced_spend = |scene: &Scene| misplaced(scene.payment(Some(&scene.spender)));
-    let misplaced_recovery = |scene: &Scene| misplaced(scene.recovery(&scene.renamed(scene.unnamed.id), Some(&scene.recoverer)));
+    let misplaced_recovery = |scene: &Scene| {
+        misplaced(scene.recovery(&scene.renamed(scene.unnamed.id), Some(&scene.recoverer)))
+    };
     let scene = scene();
     let names = scene.controller.state;
     let (tx, entries) = misplaced_spend(&scene).build();
     assert_accepted(&tx, &entries);
-    assert_eq!(scene.controller.successor(&names, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index as usize, AT_NAMED);
+    assert_eq!(
+        scene.controller.successor(&names, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index
+            as usize,
+        AT_NAMED
+    );
     let next = scene.renamed(scene.unnamed.id);
     let (tx, entries) = misplaced_recovery(&scene).build();
     assert_accepted(&tx, &entries);
-    assert_eq!(scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index as usize, AT_NAMED);
+    assert_eq!(
+        scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index as usize,
+        AT_NAMED
+    );
 
     // On the spend path.
     let mut renamed = misplaced_spend(&scene);
     let other = RecoverableState { recovery: Recovery::Controller(scene.unnamed.id), ..names };
-    renamed.outputs[AT_NAMED] = recoverable_output(&scene.kit, &scene.controller, &other, AT_CONTROLLER);
+    renamed.outputs[AT_NAMED] =
+        recoverable_output(&scene.kit, &scene.controller, &other, AT_CONTROLLER);
     let mut lowered = misplaced_spend(&scene);
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[3].value += KAS;
@@ -593,7 +681,8 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     // On the recovery path: other names than the witness gives, a lower
     // value and a missing recovery controller.
     let mut renamed = misplaced_recovery(&scene);
-    renamed.outputs[AT_NAMED] = recoverable_output(&scene.kit, &scene.controller, &names, AT_CONTROLLER);
+    renamed.outputs[AT_NAMED] =
+        recoverable_output(&scene.kit, &scene.controller, &names, AT_CONTROLLER);
     let mut lowered = misplaced_recovery(&scene);
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[0].value += KAS;

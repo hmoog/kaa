@@ -25,7 +25,9 @@ mod scripts;
 pub mod spend;
 
 pub use kaa_account::{Account, Address};
-pub use kaa_devkit_argent::{AccountCoin, Beside, Coin, Controller, Kit, Policy, Result, SigScheme, Signer, Word};
+pub use kaa_devkit_argent::{
+    AccountCoin, Beside, Coin, Controller, Kit, Policy, Result, SigScheme, Signer, Word,
+};
 pub use schnorr::Schnorr;
 pub use schnorr_state::SchnorrState;
 pub use scripts::{SCHNORR, SOURCES, Scripts};

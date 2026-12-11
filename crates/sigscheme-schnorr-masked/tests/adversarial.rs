@@ -21,7 +21,9 @@ use kaa_sigscheme_schnorr_masked::Word;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
-        sighash_type::{SIG_HASH_ALL, SIG_HASH_ANY_ONE_CAN_PAY, SIG_HASH_NONE, SIG_HASH_SINGLE, SigHashType},
+        sighash_type::{
+            SIG_HASH_ALL, SIG_HASH_ANY_ONE_CAN_PAY, SIG_HASH_NONE, SIG_HASH_SINGLE, SigHashType,
+        },
     },
     tx::{PopulatedTransaction, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
@@ -68,17 +70,33 @@ impl Paid {
     fn with_signature(&self, tx: &Transaction, signature: &[u8]) -> Transaction {
         let scene = &self.scene;
         let mut tx = tx.clone();
-        tx.inputs[AT_CONTROLLER].signature_script =
-            witness_with_signature(&scene.kit, &scene.signer.state, &scene.key.public(), signature, &scene.next.state());
+        tx.inputs[AT_CONTROLLER].signature_script = witness_with_signature(
+            &scene.kit,
+            &scene.signer.state,
+            &scene.key.public(),
+            signature,
+            &scene.next.state(),
+        );
         tx.finalize();
         tx
     }
 }
 
 /// The engine's signing hash of input `index` of `tx` under `hash_type`.
-fn hash_under(tx: &Transaction, entries: &[UtxoEntry], index: usize, hash_type: SigHashType) -> Word {
+fn hash_under(
+    tx: &Transaction,
+    entries: &[UtxoEntry],
+    index: usize,
+    hash_type: SigHashType,
+) -> Word {
     let reused = SigHashReusedValuesUnsync::new();
-    calc_schnorr_signature_hash(&PopulatedTransaction::new(tx, entries.to_vec()), index, hash_type, &reused).as_bytes()
+    calc_schnorr_signature_hash(
+        &PopulatedTransaction::new(tx, entries.to_vec()),
+        index,
+        hash_type,
+        &reused,
+    )
+    .as_bytes()
 }
 
 #[test]
@@ -96,7 +114,15 @@ fn an_output_redirected_after_signing_is_refused() {
     // refuses above is the signature, not the layout.
     let mut owned = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
     let scene = &paid.scene;
-    sign_controller(&scene.kit, &mut owned, &paid.entries, AT_CONTROLLER, &scene.signer.state, scene.key, &scene.next.state());
+    sign_controller(
+        &scene.kit,
+        &mut owned,
+        &paid.entries,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        scene.key,
+        &scene.next.state(),
+    );
     assert_accepted(&owned, &paid.entries);
 }
 
@@ -216,11 +242,19 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let scene = &paid.scene;
     let second = open_account_naming(&scene.kit, 0x65, scene.signer.id);
     let coin = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
-    let plan = plan(&second, &scene.signer, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)]);
+    let plan = plan(
+        &second,
+        &scene.signer,
+        scene.next,
+        vec![coin],
+        vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)],
+    );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
     tx.inputs[AT_ACCOUNT].signature_script = second.account.recreate();
-    tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script = scene.kit.address(second.id).unwrap().signature_script();
+    tx.inputs[AT_CONTROLLER].signature_script =
+        paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
+    tx.inputs[FIRST_FREE].signature_script =
+        scene.kit.address(second.id).unwrap().signature_script();
     tx.finalize();
     let entries = plan.entries();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -242,11 +276,19 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     assert_eq!(twin.state, scene.signer.state);
     let account = open_account_naming(&scene.kit, 0x68, twin.id);
     let coin = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
-    let plan = plan(&account, &twin, scene.next, vec![coin], vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)]);
+    let plan = plan(
+        &account,
+        &twin,
+        scene.next,
+        vec![coin],
+        vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)],
+    );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
     tx.inputs[AT_ACCOUNT].signature_script = account.account.recreate();
-    tx.inputs[AT_CONTROLLER].signature_script = paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script = scene.kit.address(account.id).unwrap().signature_script();
+    tx.inputs[AT_CONTROLLER].signature_script =
+        paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
+    tx.inputs[FIRST_FREE].signature_script =
+        scene.kit.address(account.id).unwrap().signature_script();
     tx.finalize();
     assert_refused_by(&tx, &plan.entries(), &[AT_CONTROLLER]);
 }
@@ -263,8 +305,14 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     // What a weaker type would give away: under "none" the hash leaves the
     // outputs out, so a redirected payment has the same hash.
     let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
-    assert_eq!(hash_under(tx, entries, AT_CONTROLLER, SIG_HASH_NONE), hash_under(&redirected, entries, AT_CONTROLLER, SIG_HASH_NONE));
-    assert_ne!(hash_under(tx, entries, AT_CONTROLLER, SIG_HASH_ALL), hash_under(&redirected, entries, AT_CONTROLLER, SIG_HASH_ALL));
+    assert_eq!(
+        hash_under(tx, entries, AT_CONTROLLER, SIG_HASH_NONE),
+        hash_under(&redirected, entries, AT_CONTROLLER, SIG_HASH_NONE)
+    );
+    assert_ne!(
+        hash_under(tx, entries, AT_CONTROLLER, SIG_HASH_ALL),
+        hash_under(&redirected, entries, AT_CONTROLLER, SIG_HASH_ALL)
+    );
 
     let any = SIG_HASH_ANY_ONE_CAN_PAY.to_u8();
     for byte in [
@@ -281,7 +329,10 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
         let bare = paid.with_signature(&redirected, &signature);
         assert_refused_by(&bare, entries, &[AT_CONTROLLER]);
         let typed = paid.with_signature(&redirected, &[&signature[..], &[byte]].concat());
-        assert!(matches!(run(&typed, entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)), "type {byte:#04x}");
+        assert!(
+            matches!(run(&typed, entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
+            "type {byte:#04x}"
+        );
         assert_refused_by(&typed, entries, &[AT_CONTROLLER]);
     }
 }
@@ -300,7 +351,11 @@ fn signatures_of_the_wrong_length_are_refused() {
     for wrong in [&[][..], &signature[..63], &typed[..], &doubled[..]] {
         let tx = paid.with_signature(&paid.tx, wrong);
         let result = run(&tx, &paid.entries, AT_CONTROLLER);
-        assert!(matches!(result, Err(TxScriptError::VerifyError)), "{} bytes: {result:?}", wrong.len());
+        assert!(
+            matches!(result, Err(TxScriptError::VerifyError)),
+            "{} bytes: {result:?}",
+            wrong.len()
+        );
         assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
     }
 }
@@ -346,10 +401,20 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
     layout.outputs.truncate(FIRST_FREE);
     layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
     let (mut competing, entries) = layout.build();
-    sign_controller(&scene.kit, &mut competing, &entries, AT_CONTROLLER, &scene.signer.state, scene.key, &theirs);
+    sign_controller(
+        &scene.kit,
+        &mut competing,
+        &entries,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        scene.key,
+        &theirs,
+    );
     assert_accepted(&competing, &entries);
     // Both spend the same outputs.
-    let spent = |tx: &Transaction| tx.inputs.iter().map(|input| input.previous_outpoint).collect::<Vec<_>>();
+    let spent = |tx: &Transaction| {
+        tx.inputs.iter().map(|input| input.previous_outpoint).collect::<Vec<_>>()
+    };
     assert_eq!(spent(&competing), spent(&paid.tx));
     assert_eq!(entries, paid.entries);
 }

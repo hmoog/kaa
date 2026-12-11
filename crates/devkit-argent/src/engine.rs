@@ -10,7 +10,9 @@ use kaspa_consensus_core::{
     mass::{ContextualMasses, Mass, MassCalculator, ScriptUnits},
     tx::{PopulatedTransaction, Transaction, UtxoEntry},
 };
-use kaspa_txscript::{EngineCtx, EngineFlags, TxScriptEngine, caches::Cache, covenants::CovenantsContext};
+use kaspa_txscript::{
+    EngineCtx, EngineFlags, TxScriptEngine, caches::Cache, covenants::CovenantsContext,
+};
 use kaspa_txscript_errors::TxScriptError;
 
 use crate::Result;
@@ -39,7 +41,9 @@ pub fn execute_input(
     limit: ScriptUnits,
 ) -> std::result::Result<u64, TxScriptError> {
     if tx.inputs.len() != entries.len() || index >= entries.len() {
-        return Err(TxScriptError::InvalidState("one spent UTXO entry is required per input".into()));
+        return Err(TxScriptError::InvalidState(
+            "one spent UTXO entry is required per input".into(),
+        ));
     }
     let cache = Cache::new(0);
     let reused = SigHashReusedValuesUnsync::new();
@@ -61,8 +65,20 @@ pub fn execute_input(
 
 /// Execute every input under the budget committed in the transaction, as a
 /// node enforces it, and return the units each used.
-pub fn execute(tx: &Transaction, entries: &[UtxoEntry]) -> std::result::Result<Vec<u64>, TxScriptError> {
-    (0..entries.len()).map(|index| execute_input(tx, entries, index, tx.inputs[index].compute_commit.allowed_script_units())).collect()
+pub fn execute(
+    tx: &Transaction,
+    entries: &[UtxoEntry],
+) -> std::result::Result<Vec<u64>, TxScriptError> {
+    (0..entries.len())
+        .map(|index| {
+            execute_input(
+                tx,
+                entries,
+                index,
+                tx.inputs[index].compute_commit.allowed_script_units(),
+            )
+        })
+        .collect()
 }
 
 /// The default relay floor of `tx` under mainnet parameters: 100 sompi per
@@ -70,7 +86,10 @@ pub fn execute(tx: &Transaction, entries: &[UtxoEntry]) -> std::result::Result<V
 /// included.
 pub fn relay_fee_floor(tx: &Transaction) -> u64 {
     let calculator = MassCalculator::new_with_consensus_params(&MAINNET_PARAMS);
-    let masses = Mass::new(calculator.calc_non_contextual_masses(tx), ContextualMasses::new(tx.storage_mass()));
+    let masses = Mass::new(
+        calculator.calc_non_contextual_masses(tx),
+        ContextualMasses::new(tx.storage_mass()),
+    );
     masses.normalized_max(&MAINNET_PARAMS.block_mass_limits.cofactors()) * 100
 }
 
@@ -85,7 +104,10 @@ pub fn check_relay(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
     let paid = spent.checked_sub(created).ok_or("outputs exceed inputs")?;
     let floor = relay_fee_floor(tx);
     if paid < floor {
-        return Err(format!("fee of {paid} sompi is below the default relay floor of {floor} sompi").into());
+        return Err(format!(
+            "fee of {paid} sompi is below the default relay floor of {floor} sompi"
+        )
+        .into());
     }
     Ok(())
 }

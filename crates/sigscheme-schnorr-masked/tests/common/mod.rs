@@ -8,27 +8,30 @@
 
 use std::sync::OnceLock;
 
+/// What the devkit adds to an account: its opening, its place in a
+/// transaction, and the spend builder.
+pub use kaa_devkit_argent::AccountExt;
+use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
+/// What every crate's tests share: the engine runner, test keys and coins,
+/// deposits, and the reference token.
+pub use kaa_devkit_tests::*;
+use kaa_sigscheme_schnorr_masked::{
+    Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
+    SchnorrMaskedState, Scripts, Spend, Word, commitment, public_key,
+};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
+    tx::{
+        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
+        TransactionOutput, UtxoEntry,
+    },
 };
-use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
+use kaspa_txscript::{
+    covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder,
+};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
-
-use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-use kaa_sigscheme_schnorr_masked::{
-    Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked, SchnorrMaskedState, Scripts, Spend, Word, commitment,
-    public_key,
-};
-
-/// What the devkit adds to an account: its opening, its place in a
-/// transaction, and the spend builder.
-pub use kaa_devkit_argent::AccountExt;
-/// What every crate's tests share: the engine runner, test keys and coins,
-/// deposits, and the reference token.
-pub use kaa_devkit_tests::*;
 
 /// Where each stands in a spend of an account that names the controller
 /// directly, as an input and as an output. The account's script fixes
@@ -90,8 +93,11 @@ impl Key {
     /// that show what the script does with a signature over something
     /// else.
     pub fn sign(self, m: &Word) -> [u8; 64] {
-        let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &self.secret()).unwrap();
-        secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair).serialize()
+        let keypair =
+            secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &self.secret()).unwrap();
+        secp256k1::SECP256K1
+            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair)
+            .serialize()
     }
 
     /// What a witness carries: the public key and [`Key::sign`] of `m`.
@@ -107,14 +113,17 @@ impl Key {
 /// The x coordinate of the secp256k1 generator. Its secret key is 1, so
 /// anybody signs for it.
 const GENERATOR: [u8; 32] = [
-    0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d,
-    0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
+    0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b, 0x07,
+    0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
 ];
 
 /// The script that pays to the Schnorr key `key`: the key, then a
 /// signature check.
 pub fn pay_to_key(key: &Word) -> ScriptPublicKey {
-    ScriptPublicKey::from_vec(0, ScriptBuilder::new().add_data(key).unwrap().add_op(OpCheckSig).unwrap().drain())
+    ScriptPublicKey::from_vec(
+        0,
+        ScriptBuilder::new().add_data(key).unwrap().add_op(OpCheckSig).unwrap().drain(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -124,7 +133,15 @@ pub fn pay_to_key(key: &Word) -> ScriptPublicKey {
 /// The transaction that opens a controller holding `state`, funded by
 /// output 1 of the pretended transaction `tag`.
 pub fn controller_opening(kit: &Kit<'_>, tag: u8, state: &SchnorrMaskedState) -> Transaction {
-    SchnorrMasked::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), state, RESERVE, &[]).unwrap()
+    SchnorrMasked::genesis(
+        kit,
+        &funding(tag, 1, RESERVE + FEE),
+        ordinary_unlock(),
+        state,
+        RESERVE,
+        &[],
+    )
+    .unwrap()
 }
 
 /// Fund a controller that holds the commitment to `key` and return it
@@ -138,7 +155,15 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Key) -> SchnorrMasked {
 /// verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
     let state = kit.account(controller).unwrap();
-    let tx = AccountCoin::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let tx = AccountCoin::genesis(
+        kit,
+        &funding(tag, 3, RESERVE + FEE),
+        ordinary_unlock(),
+        &state,
+        RESERVE,
+        &[],
+    )
+    .unwrap();
     AccountCoin::verify_genesis(&tx, &kit.account(controller).unwrap()).unwrap()
 }
 
@@ -158,7 +183,13 @@ pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput 
 
 /// A spend of `account` signed by `signer`, which the account names
 /// directly. The account comes back as it is.
-pub fn plan(account: &AccountCoin, signer: &SchnorrMasked, next: Key, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
+pub fn plan(
+    account: &AccountCoin,
+    signer: &SchnorrMasked,
+    next: Key,
+    coins: Vec<Coin>,
+    outputs: Vec<TransactionOutput>,
+) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![],
@@ -261,12 +292,21 @@ impl Extra {
 /// What comes back for `coin`: the same value under `script`, in the
 /// lineage `id`, admitted by input `input`.
 pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
-    TransactionOutput::with_covenant(coin.utxo.amount, script, Some(CovenantBinding::new(input as u16, id)))
+    TransactionOutput::with_covenant(
+        coin.utxo.amount,
+        script,
+        Some(CovenantBinding::new(input as u16, id)),
+    )
 }
 
 /// The successor of `controller` holding `state`, admitted by input
 /// `input`.
-pub fn controller_output(kit: &Kit<'_>, controller: &SchnorrMasked, state: &SchnorrMaskedState, input: usize) -> TransactionOutput {
+pub fn controller_output(
+    kit: &Kit<'_>,
+    controller: &SchnorrMasked,
+    state: &SchnorrMaskedState,
+    input: usize,
+) -> TransactionOutput {
     back(&controller.coin, SchnorrMasked::script(kit, state).unwrap(), controller.id, input)
 }
 
@@ -284,9 +324,24 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
     let entries: Vec<UtxoEntry> = inputs.iter().map(|input| input.coin.utxo.clone()).collect();
     let spent = inputs
         .iter()
-        .map(|input| TransactionInput::new_with_compute_budget(input.coin.outpoint, input.unlock.clone(), 0, 0))
+        .map(|input| {
+            TransactionInput::new_with_compute_budget(
+                input.coin.outpoint,
+                input.unlock.clone(),
+                0,
+                0,
+            )
+        })
         .collect();
-    let mut tx = Transaction::new(TX_VERSION_TOCCATA, spent, outputs.to_vec(), 0, SUBNETWORK_ID_NATIVE, 0, vec![]);
+    let mut tx = Transaction::new(
+        TX_VERSION_TOCCATA,
+        spent,
+        outputs.to_vec(),
+        0,
+        SUBNETWORK_ID_NATIVE,
+        0,
+        vec![],
+    );
     sign_ordinary_inputs(&mut tx, &entries);
     (tx, entries)
 }
@@ -294,7 +349,9 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
 /// Sign every ordinary coin of `tx` whose witness is empty.
 pub fn sign_ordinary_inputs(tx: &mut Transaction, entries: &[UtxoEntry]) {
     for (index, entry) in entries.iter().enumerate() {
-        if entry.script_public_key == ordinary_script() && tx.inputs[index].signature_script.is_empty() {
+        if entry.script_public_key == ordinary_script()
+            && tx.inputs[index].signature_script.is_empty()
+        {
             sign_ordinary(tx, entries, index);
         }
     }
@@ -311,8 +368,13 @@ pub fn put_controller_witness(
     signature: &[u8; 64],
     next: &SchnorrMaskedState,
 ) {
-    tx.inputs[index].signature_script =
-        SchnorrMasked::unlock(kit, state, &MaskedSignature { key: *key, signature: *signature }, next).unwrap();
+    tx.inputs[index].signature_script = SchnorrMasked::unlock(
+        kit,
+        state,
+        &MaskedSignature { key: *key, signature: *signature },
+        next,
+    )
+    .unwrap();
     tx.finalize();
 }
 
@@ -327,9 +389,17 @@ pub fn witness_with_signature(
     next: &SchnorrMaskedState,
 ) -> Vec<u8> {
     const STAND_IN: [u8; 64] = [0x5a; 64];
-    let encoded = SchnorrMasked::unlock(kit, state, &MaskedSignature { key: *key, signature: STAND_IN }, next).unwrap();
+    let encoded = SchnorrMasked::unlock(
+        kit,
+        state,
+        &MaskedSignature { key: *key, signature: STAND_IN },
+        next,
+    )
+    .unwrap();
     let pushed = [&[64u8][..], &STAND_IN].concat();
-    let at: Vec<usize> = (0..encoded.len() - pushed.len()).filter(|at| encoded[*at..].starts_with(&pushed)).collect();
+    let at: Vec<usize> = (0..encoded.len() - pushed.len())
+        .filter(|at| encoded[*at..].starts_with(&pushed))
+        .collect();
     assert_eq!(at.len(), 1, "the stand-in is pushed once");
     // An empty push is OP_0, a push of 1 to 75 bytes is its length and the
     // bytes, and up to 255 bytes OP_PUSHDATA1, the length and the bytes.
@@ -414,7 +484,9 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMaskedState) -> Layout {
 /// starts one. A transaction that is not well bound runs no script at all,
 /// so its failure says nothing about any script.
 pub fn well_bound(tx: &Transaction, entries: &[UtxoEntry]) -> Result<(), String> {
-    CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec())).map(|_| ()).map_err(|error| error.to_string())
+    CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 /// Assert that input `index` is rejected by its own script: a failed
@@ -448,7 +520,10 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
 /// scripts and that every other input passes. This is how a test says
 /// which script refuses a transaction.
 pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[usize]) {
-    assert!(!refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()), "name the inputs that refuse");
+    assert!(
+        !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
+        "name the inputs that refuse"
+    );
     for index in 0..entries.len() {
         if refusing.contains(&index) {
             assert_rejected(tx, entries, index);
