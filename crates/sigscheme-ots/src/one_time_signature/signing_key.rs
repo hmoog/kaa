@@ -1,8 +1,5 @@
 //! The key that makes one-time signatures: a seed and the chains it
 //! starts.
-//!
-//! Part of the copy of kaspa-ots-chain that `src/one_time_signature.rs`
-//! describes, and outside KAA's license with it.
 
 use kaa_account::Word;
 

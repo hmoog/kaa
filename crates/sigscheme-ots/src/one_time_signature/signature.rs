@@ -1,7 +1,4 @@
 //! A one-time signature.
-//!
-//! Part of the copy of kaspa-ots-chain that `src/one_time_signature.rs`
-//! describes, and outside KAA's license with it.
 
 use kaa_account::Word;
 

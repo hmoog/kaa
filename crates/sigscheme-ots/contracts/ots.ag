@@ -1,12 +1,10 @@
 // The verifier of the one-time signature, and every tagged hash of this
 // crate that a script computes.
 //
-// A copy of kaspa-ots-chain's contracts/ots.ag at commit 1ceab42
-// (github.com/michaelsutton/kaspa-ots-chain). That project carries no
-// license, so this file is not under KAA's. Its docs/cryptography.md
-// describes the structure, and src/one_time_signature.rs of this crate
-// is the signer.
-// What differs:
+// It follows kaspa-ots-chain's contracts/ots.ag at commit 1ceab42
+// (github.com/michaelsutton/kaspa-ots-chain), whose docs/cryptography.md
+// describes the structure. src/one_time_signature.rs of this crate is the
+// signer. What differs:
 //
 // - The tags. kaspa-ots-chain tags each hash with a string. Here each
 //   has one byte of this crate's own, the byte src/one_time_signature.rs
