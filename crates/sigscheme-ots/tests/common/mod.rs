@@ -149,7 +149,7 @@ pub struct Extra {
 
 impl Extra {
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address(account_id).unwrap().unlock(), coin }
+        Self { unlock: kit.address(account_id).unwrap().signature_script(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -289,7 +289,10 @@ impl Raw {
     /// Build the transaction with this witness for the controller.
     pub fn build_with(&self, kit: &Kit<'_>, signature: &Signature, m: Word, helper: &[u8]) -> Transaction {
         let mut inputs = vec![
-            Extra { coin: self.account.coin.clone(), unlock: self.account.account.update(self.next_controller).unwrap().unlock },
+            Extra {
+                coin: self.account.coin.clone(),
+                unlock: self.account.account.update(self.next_controller).unwrap().signature_script,
+            },
             Extra {
                 coin: self.signer.coin.clone(),
                 unlock: Ots::unlock_with_helper(kit, &self.signer.state, AT_ACCOUNT, self.previous, signature, m, helper).unwrap(),

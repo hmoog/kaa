@@ -51,9 +51,9 @@ impl Address {
     }
 
     /// The signature script that spends a coin at the address: the push of
-    /// the script, and nothing else. It holds no secret, as the script only
-    /// looks for the account among the inputs.
-    pub fn unlock(&self) -> Vec<u8> {
+    /// the script, and nothing else. It holds no signature and no secret,
+    /// as the script only looks for the account among the inputs.
+    pub fn signature_script(&self) -> Vec<u8> {
         pay_to_script_hash_signature_script(self.redeem_script(), vec![]).expect("the address script fits one push")
     }
 

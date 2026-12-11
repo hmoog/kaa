@@ -439,7 +439,7 @@ fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: account.account.update(next.controller).unwrap().unlock,
+        unlock: account.account.update(next.controller).unwrap().signature_script,
         script: next.script_public_key(),
         holds_input_before: false,
         asks_for: None,

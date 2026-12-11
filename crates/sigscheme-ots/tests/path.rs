@@ -459,7 +459,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
     let mut inputs = vec![
-        Extra { coin: account.coin.clone(), unlock: account.account.update(account.account.controller).unwrap().unlock },
+        Extra { coin: account.coin.clone(), unlock: account.account.update(account.account.controller).unwrap().signature_script },
         Extra { coin: astray.coin.clone(), unlock: astray.policy().unlock },
         Extra {
             coin: signer.coin.clone(),

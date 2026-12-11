@@ -9,6 +9,7 @@ pub struct AccountUpdate {
     /// the account's successor holds.
     pub successor: Account,
     /// The signature script that spends the account and leaves that
-    /// successor.
-    pub unlock: Vec<u8>,
+    /// successor. It holds no signature: the controller right after the
+    /// account authorizes the spend.
+    pub signature_script: Vec<u8>,
 }

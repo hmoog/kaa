@@ -242,11 +242,11 @@ pub struct Extra {
 impl Extra {
     /// The account, coming back naming `next_controller`.
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
-        Self { unlock: account.account.update(next_controller).unwrap().unlock, coin: account.coin.clone() }
+        Self { unlock: account.account.update(next_controller).unwrap().signature_script, coin: account.coin.clone() }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address(account_id).unwrap().unlock(), coin }
+        Self { unlock: kit.address(account_id).unwrap().signature_script(), coin }
     }
 
     /// A coin with no witness yet: a controller whose witness is written

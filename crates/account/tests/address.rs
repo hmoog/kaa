@@ -366,9 +366,9 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     // witness is rebuilt here from public values by a function that takes
     // no key.
     assert_eq!(tx.inputs.len(), 3);
-    assert_eq!(tx.inputs[0].signature_script, account.account.update(account.account.controller).unwrap().unlock);
+    assert_eq!(tx.inputs[0].signature_script, account.account.update(account.account.controller).unwrap().signature_script);
     assert_eq!(tx.inputs[1].signature_script, controller.unlock());
-    assert_eq!(tx.inputs[2].signature_script, kit.address(account.id).unwrap().unlock());
+    assert_eq!(tx.inputs[2].signature_script, kit.address(account.id).unwrap().signature_script());
 
     // The same somebody can take the account along: it comes back naming a
     // controller of theirs.

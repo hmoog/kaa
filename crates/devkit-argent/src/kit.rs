@@ -171,7 +171,7 @@ impl Kit<'_> {
     /// Append a coin at the address of `account_id` as the next input, with
     /// sequence zero.
     pub fn address_input<'a>(&self, context: TxContext<'a>, account_id: Hash, coin: &Coin) -> Result<TxContext<'a>> {
-        Ok(context.input(coin.outpoint, coin.utxo.clone(), self.address(account_id)?.unlock(), 0))
+        Ok(context.input(coin.outpoint, coin.utxo.clone(), self.address(account_id)?.signature_script(), 0))
     }
 
     /// Fund one new output of `actor` holding `state`: the first output of

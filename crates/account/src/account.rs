@@ -62,14 +62,14 @@ impl Account {
         if controller == Hash::default() {
             return Err(Error::ZeroController);
         }
-        Ok(AccountUpdate { successor: Account { controller, ..*self }, unlock: self.unlock(Some(controller)) })
+        Ok(AccountUpdate { successor: Account { controller, ..*self }, signature_script: self.signature_script(Some(controller)) })
     }
 
     /// The signature script that spends the account for the last time: it
     /// names no controller next, and the account closes. It does not come
     /// back, and its value goes wherever its controller approves.
     pub fn close(&self) -> Vec<u8> {
-        self.unlock(None)
+        self.signature_script(None)
     }
 
     /// The signature script that spends the account naming `next` as its
@@ -77,7 +77,7 @@ impl Account {
     /// script reads: the 32 bytes of the controller, or an empty push, which
     /// reads as false and takes the branch that closes. Then the script
     /// itself, as P2SH asks.
-    fn unlock(&self, next: Option<Hash>) -> Vec<u8> {
+    fn signature_script(&self, next: Option<Hash>) -> Vec<u8> {
         let witness = match next {
             Some(controller) => [&[OpData32][..], &controller.as_bytes()].concat(),
             None => vec![OpFalse],
