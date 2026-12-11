@@ -7,43 +7,31 @@
 
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
-use argent_runtime::{Artifact, ArtifactValue, BuilderError, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_account::{
-    Account, AccountState, Coin, Framework, Kit, Output, Word,
-    framework::entry_witness,
-    genesis::verify_singleton_genesis,
-    kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    vm::{Budget, commit_storage_mass, execute_input},
+use argent_runtime::{Artifact, ArtifactValue, BuilderError, EntryCall, TxContext, args, state};
+use kaa_account::{Account, AccountState, Coin, Framework, Word, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::{
+    Kit, Output,
+    engine::commit_storage_mass,
+    kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
 };
-use kaspa_addresses::{Address, Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
-    hashing::sighash_type::SIG_HASH_ALL,
-    sign::sign_input,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, MutableTransaction, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
-        TransactionOutpoint, TransactionOutput, UtxoEntry,
-    },
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::pay_to_address_script;
 use kaspa_txscript_errors::TxScriptError;
 
-pub const KAS: u64 = 100_000_000;
-/// What the account and a controller each hold. Storage mass penalizes
-/// small outputs, and a spend recreates both.
-pub const RESERVE: u64 = 2 * KAS;
-pub const FEE: u64 = 5_000_000;
+/// What the devkit adds to an account: its opening, its place in a
+/// transaction, and the spend builder.
+pub use kaa_devkit_argent::AccountExt;
+/// What every crate's tests share: the engine runner, test keys and coins,
+/// deposits, and the reference token.
+pub use kaa_devkit_tests::*;
 
 /// The open controller's actor, qualified by its app.
 pub const OPEN: &str = "kaa_open_type::Open";
 const OPEN_CONTRACT: &str = "Open";
-
-pub fn framework() -> &'static Framework {
-    static BUILT: OnceLock<Framework> = OnceLock::new();
-    BUILT.get_or_init(Framework::standard)
-}
 
 /// The open controller's script, compiled as an app of its own.
 pub fn open_type() -> &'static Artifact {
@@ -56,48 +44,12 @@ pub fn open_type() -> &'static Artifact {
 }
 
 pub fn kit() -> Kit<'static> {
-    framework().kit(&[open_type()]).unwrap()
+    Kit::new(framework(), &[open_type()]).unwrap()
 }
 
 /// A kit over a weakened copy of the framework and the open controller.
 pub fn kit_of(framework: &'static Framework) -> Kit<'static> {
-    framework.kit(&[open_type()]).unwrap()
-}
-
-/// The script of the well-known secp256k1 generator key. Anyone can spend it.
-pub fn ordinary_script() -> ScriptPublicKey {
-    let key = hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
-    pay_to_address_script(&Address::new(Prefix::Testnet, Version::PubKey, &key))
-}
-
-/// A second ordinary script, distinct from [`ordinary_script`].
-pub fn other_script() -> ScriptPublicKey {
-    let key = hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5").unwrap();
-    pay_to_address_script(&Address::new(Prefix::Testnet, Version::PubKey, &key))
-}
-
-/// Output `index` of the pretended transaction `tag`, locked to
-/// [`ordinary_script`].
-pub fn funding(tag: u8, index: u32, value: u64) -> Coin {
-    Coin {
-        outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), index),
-        utxo: UtxoEntry::new(value, ordinary_script(), 1, false, None),
-    }
-}
-
-pub fn ordinary_coin(tag: u8, value: u64) -> Coin {
-    funding(tag, 0, value)
-}
-
-pub fn ordinary_unlock() -> InputSigScript<'static> {
-    InputSigScript::with_transaction(generator_signs)
-}
-
-/// Sign input `index` with the generator key, over the whole transaction.
-pub fn generator_signs(tx: &MutableTransaction<Transaction>, index: usize) -> Vec<u8> {
-    let mut secret = [0; 32];
-    secret[31] = 1;
-    sign_input(&tx.as_verifiable(), index, &secret, SIG_HASH_ALL)
+    Kit::new(framework, &[open_type()]).unwrap()
 }
 
 /// The live output of one open controller.
@@ -148,32 +100,13 @@ pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction 
 /// Fund an account that names `controller`, already open, and return it
 /// verified.
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
-    Account::verify_genesis(&account_genesis(kit, tag, controller), kit, &AccountState::naming(controller)).unwrap()
+    Account::verify_genesis(&account_genesis(kit, tag, controller), kit.framework(), &AccountState::naming(controller)).unwrap()
 }
 
 /// Fund an open controller and the account that names it.
 pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Account, Controller) {
     let controller = open_controller(kit, tag);
     (open_account_naming(kit, tag, controller.id), controller)
-}
-
-/// Pay `value` to the account's receive script from an ordinary wallet and
-/// return the transaction and what it spent.
-pub fn deposit_tx(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
-    let funding = ordinary_coin(tag, value + FEE);
-    let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address_script(account_id).unwrap(),
-        None,
-        value,
-    );
-    let mut tx = kit.build(&context).unwrap();
-    commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
-    (tx, funding.utxo)
-}
-
-/// Deposit `value` and return the resulting coin.
-pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
-    Coin::from_output(&deposit_tx(kit, account_id, tag, value).0, 0).unwrap()
 }
 
 pub fn pay(value: u64) -> Output {
@@ -219,7 +152,7 @@ pub struct Extra {
 
 impl Extra {
     pub fn account(kit: &Kit<'_>, account: &Account, next_controller: Word) -> Self {
-        Self { unlock: Account::unlock(kit, &account.state, next_controller).unwrap(), coin: account.coin.clone() }
+        Self { unlock: Account::unlock(kit.framework(), &account.state, next_controller).unwrap(), coin: account.coin.clone() }
     }
 
     pub fn controller(controller: &Controller) -> Self {
@@ -227,7 +160,7 @@ impl Extra {
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.address_unlock(account_id).unwrap(), coin }
+        Self { unlock: kit.framework().address_unlock(account_id).unwrap(), coin }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -258,7 +191,11 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
 /// The account's successor as an output: bound to input `input` under the
 /// account ID, holding `state` and `value`.
 pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState, value: u64, input: u16) -> TransactionOutput {
-    TransactionOutput::with_covenant(value, Account::script(kit, state).unwrap(), Some(CovenantBinding::new(input, account.id)))
+    TransactionOutput::with_covenant(
+        value,
+        Account::script(kit.framework(), state).unwrap(),
+        Some(CovenantBinding::new(input, account.id)),
+    )
 }
 
 /// The controller's successor as an output, bound to input `input`.
@@ -287,20 +224,6 @@ pub fn honest(
     (inputs, created)
 }
 
-/// Sign input `index`, which spends [`ordinary_script`], over the whole transaction.
-pub fn sign_ordinary(tx: &mut Transaction, entries: &[UtxoEntry], index: usize) {
-    let mut secret = [0; 32];
-    secret[31] = 1;
-    let script = sign_input(&PopulatedTransaction::new(tx, entries.to_vec()), index, &secret, SIG_HASH_ALL);
-    tx.inputs[index].signature_script = script;
-    tx.finalize();
-}
-
-/// Run one input with no budget limit and return its result.
-pub fn run(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<u64, TxScriptError> {
-    execute_input(tx, entries, index, Budget::Unlimited)
-}
-
 /// Assert that input `index` is rejected by its own script: a failed
 /// `require`, a broken covenant rule, or a read of an input or output the
 /// transaction does not have.
@@ -321,173 +244,15 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     }
 }
 
-/// Assert that every input passes.
-pub fn assert_accepted(tx: &Transaction, entries: &[UtxoEntry]) {
-    for index in 0..entries.len() {
-        if let Err(error) = run(tx, entries, index) {
-            panic!("input {index} failed: {error}");
-        }
-    }
-}
-
-/// Assert that input `index` passes.
-pub fn assert_passes(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    if let Err(error) = run(tx, entries, index) {
-        panic!("input {index} failed: {error}");
-    }
-}
-
 // ---------------------------------------------------------------------------
 // KCC-20. The token program is the reference implementation's: its source,
 // read from its checkout under `upstream/` and used as it is.
 // ---------------------------------------------------------------------------
 
-/// The checkout of the KCC-20 reference implementation.
-pub fn reference() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference")
-}
-
-/// The reference token's KCC-20 configuration file.
-pub fn token_configuration() -> std::path::PathBuf {
-    reference().join("fixtures/public-mint/kcc20.json")
-}
-
-/// The reference token, recompiled from its source into `out` and accepted
-/// only if the result is the program it publishes.
-pub fn rebuild_token(out: &Path) -> Token {
-    Token::rebuild(&token_configuration(), &reference().join("contracts/public_mint.ag"), out).unwrap()
-}
-
-pub fn token() -> &'static Token {
-    static BUILT: OnceLock<Token> = OnceLock::new();
-    // The artifact is held in memory, as the framework's are.
-    BUILT.get_or_init(|| rebuild_token(tempfile::tempdir().unwrap().path()))
-}
-
 /// The kit of a wallet that also knows the token program. The controllers
 /// are still open controllers.
 pub fn token_kit() -> Kit<'static> {
-    framework().kit_holding(&[open_type()], &[token()]).unwrap()
-}
-
-/// Sompi a fixture token output carries.
-pub const TOKEN_SOMPI: u64 = KAS;
-/// The extension commitment of the fixture token.
-pub const EXTENSION: Word = [0; 32];
-/// The most tokens the fixture minter issues at once.
-pub const MINT_LIMIT: u64 = 1_000_000;
-
-/// The x-only public key of `secret`.
-pub fn x_only(secret: &[u8; 32]) -> Word {
-    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret).unwrap().x_only_public_key().0.serialize()
-}
-
-/// `amount` tokens owned by the key of `secret`, closed to borrowed receive.
-pub fn key_held(secret: &[u8; 32], amount: u64) -> TokenState {
-    TokenState {
-        amount,
-        owner: x_only(secret),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
-        borrow_guard: [0; 32],
-        extension_commitment: EXTENSION,
-    }
-}
-
-/// A token output holding `state` and the fixture's sompi.
-pub fn to(state: TokenState) -> TokenOutput {
-    TokenOutput { state, value: TOKEN_SOMPI }
-}
-
-/// What a KCC-20 key owner's witness carries: a signature by `secret` over
-/// the whole transaction, then the signature-hash type.
-pub fn transaction_signature(tx: &MutableTransaction<Transaction>, index: usize, secret: &[u8; 32]) -> Vec<u8> {
-    let script = sign_input(&tx.as_verifiable(), index, secret, SIG_HASH_ALL);
-    assert_eq!((script.len(), script[0]), (66, 65), "expected one push of a signature and its type");
-    script[1..].to_vec()
-}
-
-/// A token of the reference program: its public minter and what is left of
-/// the supply.
-pub struct Minter {
-    pub token_id: Hash,
-    coin: Coin,
-    remaining: u64,
-}
-
-impl Minter {
-    fn app() -> &'static str {
-        token().actor().split("::").next().unwrap()
-    }
-
-    fn actor() -> String {
-        format!("{}::PublicMint", Self::app())
-    }
-
-    fn state(remaining: u64) -> BTreeMap<String, ArtifactValue> {
-        state! {
-            remaining: remaining as i64,
-            mint_amount: MINT_LIMIT as i64,
-            owner: x_only(&[0x4d; 32]),
-            extension_commitment: EXTENSION
-        }
-    }
-
-    /// Launch a token as the reference describes: a minter holding the
-    /// whole supply as its allowance and a seed, in one genesis group.
-    pub fn launch(kit: &Kit<'_>, tag: u8) -> Self {
-        let supply = 21 * MINT_LIMIT;
-        let funding = ordinary_coin(tag, 2 * KAS + FEE);
-        let seed = format!("{}::TokenSeed", Self::app());
-        let context = TxContext::new()
-            .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-            .actor_genesis_output(0, "launch::token", Self::actor().as_str(), Self::state(supply), KAS)
-            .actor_genesis_output(
-                0,
-                "launch::token",
-                seed.as_str(),
-                state! { owner: x_only(&[0x4d; 32]), extension_commitment: EXTENSION },
-                KAS,
-            );
-        let mut tx = kit.build(&context).unwrap();
-        commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
-        let coin = Coin::from_output(&tx, 0).unwrap();
-        Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
-    }
-
-    /// Mint `state.amount` tokens into a new output holding `state`. Anyone
-    /// can: the minter is public and asks nobody.
-    pub fn mint(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> TokenCoin {
-        let (tx, _) = self.mint_tx(kit, tag, state);
-        token_coin(&tx, 1, state)
-    }
-
-    /// The minting transaction and its spent entries. The new token output
-    /// is output 1.
-    pub fn mint_tx(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> (Transaction, Vec<UtxoEntry>) {
-        let funding = ordinary_coin(tag, TOKEN_SOMPI + FEE);
-        let left = self.remaining - state.amount;
-        let binding = CovenantBinding::new(0, self.token_id);
-        let context = TxContext::new()
-            .actor_input(
-                Self::actor().as_str(),
-                Self::state(self.remaining),
-                EntryCall::new("mint").args(args![state.artifact().unwrap()]),
-                self.coin.outpoint,
-                self.coin.utxo.clone(),
-                0,
-            )
-            .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-            .actor_output(Self::actor().as_str(), Self::state(left), binding, self.coin.utxo.amount)
-            .actor_output(token().actor(), state.artifact().unwrap(), binding, TOKEN_SOMPI);
-        let mut tx = kit.build(&context).unwrap();
-        let entries = vec![self.coin.utxo.clone(), funding.utxo];
-        commit_storage_mass(&mut tx, &entries).unwrap();
-        assert_accepted(&tx, &entries);
-        self.coin = Coin::from_output(&tx, 0).unwrap();
-        self.remaining = left;
-        (tx, entries)
-    }
+    Kit::holding(framework(), &[open_type()], &[token()]).unwrap()
 }
 
 /// An ordinary KCC-20 transfer by a key holder: `from` is spent with a
@@ -512,11 +277,6 @@ pub fn key_transfer(kit: &Kit<'_>, from: &TokenCoin, secret: &[u8; 32], to: &[To
     let entries = vec![from.coin.utxo.clone(), funding.utxo];
     commit_storage_mass(&mut tx, &entries).unwrap();
     (tx, entries)
-}
-
-/// The token output `index` of `tx`, holding `state`.
-pub fn token_coin(tx: &Transaction, index: u32, state: TokenState) -> TokenCoin {
-    TokenCoin { coin: Coin::from_output(tx, index).unwrap(), state }
 }
 
 /// Where [`token_spend`] puts the token inputs behind `coins` coins, and

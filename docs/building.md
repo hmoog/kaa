@@ -13,8 +13,8 @@ alone.
 Walkthroughs:
 
 ```sh
-cargo run -p kaa-sigscheme-ots --bin demo            # open, receive, pay KAS and tokens, change controller
-cargo run -p kaa-sigscheme-ots --bin bench           # transaction sizes and mass
+cargo run -p kaa-sigscheme-ots --example demo        # open, receive, pay KAS and tokens, change controller
+cargo run -p kaa-sigscheme-ots --example bench       # transaction sizes and mass
 cargo run -p kaa-policy-recovery --example chain     # three levels of recovery, two repairs
 ```
 

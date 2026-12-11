@@ -1,13 +1,15 @@
 # kaa-account
 
 The framework itself: the two scripts every account runs, written by
-hand, and the Rust library a wallet builds transactions with. The [root
+hand, and what a wallet derives from them. The [root
 README](../../README.md#how-it-works) tells the story: an asset requires
 its account, the account requires its controller, and the controller
 decides. This crate holds the account and the address, fixed for the
-life of every account, and no controller. Sigschemes and policies are
-crates of their own, and [docs/controllers.md](docs/controllers.md) says
-what one owes the framework.
+life of every account, and nothing else: no controller, and no
+transaction builder. Sigschemes and policies are crates of their own,
+and [docs/controllers.md](docs/controllers.md) says what one owes the
+framework. Transactions are built with
+[kaa-devkit-argent](../devkit-argent/README.md).
 
 ## How it works
 
@@ -61,7 +63,7 @@ the account ID and has one rule: the transaction has an input that
 carries that covenant ID. The address is the ordinary P2SH
 address of that script: the hash of a fixed script with the account ID
 in it. A coin is an ordinary output there with no covenant binding, the
-only kind the library counts as a coin (`Kit::check_coins`). Any wallet
+only kind the library counts as a coin (`Framework::check_coins`). Any wallet
 pays the address, and a payment touches nothing of the account.
 
 One rule is enough. Once the opening is checked, the account's lineage
@@ -72,7 +74,7 @@ guarantee.
 
 The address depends on the account ID alone. It stays when the account
 comes to name another controller. Anyone who has the account ID derives
-it (`Kit::receive_address`). The reverse does not work: the address is a
+it (`Framework::receive_address`). The reverse does not work: the address is a
 hash. A sender of KAS needs the address, or the account ID if its wallet
 derives the address. A sender of tokens names the account ID as the
 owner, or the script hash in the address if that is all it has:
@@ -108,8 +110,9 @@ No independent review of the listings has been done.
 
 A wallet opens an account from funds it already holds. The controller
 is opened first, because the account needs its covenant ID. Then one
-funding transaction (`Account::genesis`) spends any output the wallet
-can unlock and creates the account, and change if any. The account is
+funding transaction (`Account::genesis` of
+[kaa-devkit-argent](../devkit-argent/README.md)) spends any output the
+wallet can unlock and creates the account, and change if any. The account is
 one output holding the account script with that ID, bound to a new
 covenant ID that consensus derives from the funding outpoint and the
 output. That covenant ID is the account ID. The wallet then moves its
@@ -171,77 +174,27 @@ payment. In general:
 
 ## Using it
 
-The library knows the two scripts and no controller. It does not talk
-to a node: callers supply outpoints and UTXO entries they have verified
-on their network. A wallet keeps the account and its controller as
-`Spend::successors` returns them after each spend. Their outputs are
-P2SH, so the chain shows the state an output holds only once it is
-spent.
+The crate knows the two scripts and no controller, and builds no
+transaction. It does not talk to a node: callers supply outpoints and
+UTXO entries they have verified on their network.
 
 | Item | What it is |
 | --- | --- |
-| `Framework` | The two scripts, as templates with one 32-byte slot each ([`scripts`](src/scripts.rs)). `Framework::standard` gives them, `kit` and `kit_holding` make a kit. |
-| `Kit` | A transaction builder over the framework, the apps of the controllers in use (their compiled Argent programs), and token programs. It derives the address (`address_script`, `receive_address`), checks coins (`check_coins`) and opens new lineages (`launch`, `launch_script`). |
-| `Account`, `AccountState` | An account's live output and what it holds. `genesis` and `verify_genesis` open it and check the opening. `next` gives its state after a spend and refuses zero and the account's own ID. `spend` starts a spend. `check_closed` checks a transaction that closes it. |
-| `Coin`, `Output` | An outpoint with its UTXO entry, and an output to create. `Coin::continued` finds a successor by its binding. |
-| `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
-| `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
-| `Policy` | A policy as its crate hands it to a sigscheme's: its output, the witness that spends it, the script of its successor, and what it asks for and names. A policy checks no signature, so its witness is complete before anything is signed. |
-| `Spend` | The spend builder every sigscheme signs with: one transaction of an account. |
-| `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend. |
-| `vm::Measurement` | Runs every input in Rusty Kaspa's script engine and measures size, mass and the relay fee floor. |
+| `Framework` | The two scripts, as templates with one 32-byte slot each ([`scripts`](src/scripts.rs)). `Framework::standard` gives them. It derives the address (`address_script`, `receive_address`, `address_commitment`), the witness of a coin (`address_unlock`), and checks coins (`check_coins`). |
+| `Account`, `AccountState` | An account's live output and what it holds. `script`, `unlock` and `unlock_closing` give its script and witnesses. `verify_genesis` checks its opening and gives the account ID, `check` a live output. `next` gives its state after a spend and refuses zero and the account's own ID. `check_paired` and `check_closed` check a transaction that spends or closes it. |
+| `Coin` | An outpoint with its UTXO entry. `Coin::continued` finds a successor by its binding. |
+| `genesis::verify_singleton_genesis` | A lineage starts as one output of the expected script. Every check of an opening rests on it. |
 
-A wallet follows this flow:
+[kaa-devkit-argent](../devkit-argent/README.md) builds the transactions:
+the opening of an account and of its controllers, payments, a change of
+controller and the close, and token transfers.
 
-1. **Open.** The controller's crate opens the controller and verifies
-   it (`Controller::genesis`, `Controller::verify_genesis`).
-   `Account::genesis` opens the account that names it, and
-   `Account::verify_genesis` checks the opening and gives the account ID.
-2. **Receive.** `Kit::receive_address` gives the address. Payments arrive
-   as coins, which `Kit::check_coins` confirms. Tokens arrive as outputs
-   owned by the account ID (`kcc20::TokenState::held_by`).
-3. **Pay.** `Account::spend` starts a `Spend` with the sigscheme that
-   signs and what it holds afterwards. The caller adds the policies
-   between the account and the sigscheme (`path`), coins, outputs, token
-   transfers, lock time and, if it likes, another order of the outputs
-   (`output_order`). `message` gives what the key signs, `assemble` or
-   `prove` the transaction with the signature, and `successors` the
-   account and the sigscheme afterwards.
-4. **Change the controller.** `Spend::next_controller` makes the account
-   come back naming another controller. The current controller approves
-   that like any other part of the spend.
-5. **Close.** `Spend::close` closes the account. Its controller approves
-   that too, and the spend takes the account's reserve and coins
-   wherever its outputs say.
-
-```rust
-let framework = Framework::standard();
-let kit = framework.kit(&[&sigscheme_app])?;      // the compiled apps of the controllers in use
-let naming = AccountState::naming(controller.id());
-// `funding` is any output the wallet can unlock, and `unlock` unlocks it.
-let opening = Account::genesis(&kit, &funding, unlock, &naming, reserve, &[])?;
-let account = Account::verify_genesis(&opening, &kit, &naming)?;
-let address = kit.receive_address(account.id, Prefix::Mainnet)?;
-
-let spend = account.spend(controller, next_state).coins(coins).outputs(payments);
-let signature = spend.sign(&kit, &key)?;          // or sign spend.message(&kit)? elsewhere
-let tx = spend.prove(&kit, &signature)?;          // runs every input, checks the relay fee
-let (account, controller) = spend.successors(&tx)?;
-```
-
-The [Schnorr sigscheme](../sigscheme-schnorr/README.md) shows the whole
-flow with a real controller, from its opening on.
-
-In a payment the builder lays the account out at input 0, the policies of the path
-after it and the sigscheme behind them, then the coins and the token
-inputs. Further accounts that the same signature covers
-(`Spend::beside`) stand right before the policy each names. A spend that
-changes a policy, a [repair](../../README.md#example-the-recovery-policy),
-says so with `Spend::repair`, and the [recovery
-policy](../policy-recovery/README.md) shows how a repair is laid out.
-Every check runs before a signing hash leaves the builder, so before any
-key signs: [docs/security.md](docs/security.md#what-the-library-refuses)
-lists each refusal.
+**Only the standard scripts.** A build of this crate makes no other
+`Framework` than `Framework::standard`. The tests take one rule out of a
+script to show what it stops, and the functions that do that exist only
+with the feature `test-hooks`, which only
+[kaa-devkit-tests](../devkit-tests/README.md) turns on. A wallet never
+enables it.
 
 ## What it costs
 
@@ -267,11 +220,7 @@ on it. A token transfer costs what the token's program costs:
 - **Two accounts that name one controller never act in one
   transaction**, because each needs it at the input right after itself.
   Behind policies, one sigscheme can sign for several accounts in one
-  spend when the caller names each (`Spend::beside`).
-- **One signer per spend in the library.** The spend builder signs with
-  one sigscheme. It covers several accounts only when that one signature
-  covers them all. A transaction in which several sigschemes sign is
-  built by hand.
+  spend.
 - **The opening is checked off chain.** Nothing on chain ties an account
   ID to a genuine account.
 - **A fixed reserve.** The account keeps the value it was opened with
@@ -287,22 +236,20 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`src/scripts.rs`](src/scripts.rs) | The account script and the address script, opcode by opcode, in blocks with a map of each script at the top, each rule a block of its own. |
-| [`src/framework.rs`](src/framework.rs) | `Framework`, `Kit`, `Account`, `AccountState`, `Coin`, `Output`, `Policy`. |
-| [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
-| [`src/spend.rs`](src/spend.rs) | The `Spend` builder, `SigScheme`, `Signer`, `Beside`, and the engine's signing hash and fee of a transaction. |
+| [`src/framework.rs`](src/framework.rs) | `Framework`: the two scripts, and the address derived from them. |
+| [`src/account.rs`](src/account.rs) | `Account` and `AccountState`: the account's script, witnesses, the check of its opening, and the checks of a transaction that spends it. |
+| [`src/coin.rs`](src/coin.rs) | `Coin`, and the successor of a lineage by its binding. |
 | [`src/genesis.rs`](src/genesis.rs) | `verify_singleton_genesis`: a lineage starts as one output of the expected script. Every check of an opening rests on it. |
-| [`src/kcc20.rs`](src/kcc20.rs) | KCC-20 tokens held by an account. |
-| [`src/vm.rs`](src/vm.rs) | Runs inputs in Rusty Kaspa's script engine and measures transactions. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |
-| [`tests/checks.rs`](tests/checks.rs) | What the library refuses before anything is signed. |
+| [`tests/checks.rs`](tests/checks.rs) | What the library refuses before anything is signed: the account's checks and the devkit's. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed from a copy of the scripts, and what then gets through. Closing, and a copy of the account outside every covenant. |
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
 | [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 34 bytes, and the address as the hash of the template with the account ID in it. |
-| [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures. Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
+| [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures, beside those every crate shares in [kaa-devkit-tests](../devkit-tests/README.md). Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |
 | [`docs/security.md`](docs/security.md) | What the framework guarantees, the evidence, the assumptions, and what is not verified. |

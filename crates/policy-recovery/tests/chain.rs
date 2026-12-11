@@ -34,7 +34,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountState, Coin, Controller};
+use kaa_account::{Account, AccountState, Coin};
+use kaa_devkit_argent::Controller;
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -110,7 +111,7 @@ fn staying(kit: &Kit<'_>, account: &Account) -> (Extra, TransactionOutput) {
 /// `coin` of `account` as an input, and its value back at the account's
 /// address less the fee.
 fn paying_the_fee(kit: &Kit<'_>, account: &Account, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address_script(account.id).unwrap());
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.framework().address_script(account.id).unwrap());
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -464,7 +465,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     let moved = |at: usize| {
         (
             Extra::account(kit, &scene.account, elsewhere.controller),
-            back(&scene.account.coin, Account::script(kit, &elsewhere).unwrap(), scene.account.id, at),
+            back(&scene.account.coin, Account::script(kit.framework(), &elsewhere).unwrap(), scene.account.id, at),
         )
     };
 

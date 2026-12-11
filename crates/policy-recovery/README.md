@@ -98,14 +98,14 @@ move the account.
 
 The library knows no sigscheme. A signing library assembles every
 transaction with the spend builder of
-[kaa-account](../account/README.md), and this crate hands the recovery
-policy to that builder as a kaa-account `Policy`.
+[kaa-devkit-argent](../devkit-argent/README.md), and this crate hands the
+recovery policy to that builder as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `Scripts` | The compiled script. `Scripts::kit` makes a kaa-account `Kit` that also holds the apps of the controllers in the slots. |
+| `Scripts` | The compiled script. `Scripts::kit` makes a `Kit` of kaa-devkit-argent that also holds the apps of the controllers in the slots. |
 | `RecoverableState`, `Recovery` | The two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. |
-| `Recoverable` | The live output of a recovery policy, a kaa-account `Controller`. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. |
+| `Recoverable` | The live output of a recovery policy, a `Controller` of kaa-devkit-argent. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. |
 | `Recoverable::spend_policy` | The recovery policy on its spend path, for a payment. |
 | `Recoverable::recovery_policy` | The recovery policy on its recovery path, coming back holding new names, for a repair. |
 | `Recoverable::unlock_spend`, `Recoverable::unlock_recovery` | The two witnesses, for a transaction built by hand. |

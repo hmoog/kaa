@@ -29,10 +29,11 @@ mod common;
 use argent_runtime::covenant_engine_flags;
 use common::*;
 use kaa_account::{
-    Account, AccountState, Coin, Framework, Kit,
+    Account, AccountState, Coin, Framework,
     genesis::verify_singleton_genesis,
     scripts::{AccountRule, AddressRule},
 };
+use kaa_devkit_argent::Kit;
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -88,7 +89,7 @@ fn taken(value: u64) -> TransactionOutput {
 
 /// The account spent with `pushes` for a witness, whatever they are.
 fn account_pushing(kit: &Kit<'_>, account: &Account, pushes: Vec<u8>) -> Extra {
-    let redeem = kit.framework().account.redeem(&account.state.controller);
+    let redeem = kit.framework().account().redeem(&account.state.controller);
     Extra {
         unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(),
         coin: account.coin.clone(),
@@ -97,7 +98,7 @@ fn account_pushing(kit: &Kit<'_>, account: &Account, pushes: Vec<u8>) -> Extra {
 
 /// The account spent for the last time: it names zero next.
 fn closing(kit: &Kit<'_>, account: &Account) -> Extra {
-    Extra { unlock: Account::unlock_closing(kit, &account.state).unwrap(), coin: account.coin.clone() }
+    Extra { unlock: Account::unlock_closing(kit.framework(), &account.state).unwrap(), coin: account.coin.clone() }
 }
 
 /// A script anybody can spend: P2SH of a script that pushes true.
@@ -214,9 +215,9 @@ fn an_account_never_comes_to_name_zero() {
     // is robbed by that. Whoever relies on an account checks how it began,
     // and the library's check refuses this one.
     let kit = kit();
-    let script = Account::script(&kit, &zero).unwrap();
+    let script = Account::script(kit.framework(), &zero).unwrap();
     let funded = kit.launch_script(&funding(0x55, 3, RESERVE + FEE), ordinary_unlock(), script.clone(), RESERVE, &[]).unwrap();
-    assert!(Account::verify_genesis(&funded, &kit, &AccountState::naming(Hash::default())).is_err());
+    assert!(Account::verify_genesis(&funded, kit.framework(), &AccountState::naming(Hash::default())).is_err());
     let (id, coin) = verify_singleton_genesis(&funded, &script, "account").unwrap();
     let open = Account { id, coin, state: zero };
     let theirs = open_controller(&kit, 0x56);
@@ -273,14 +274,14 @@ fn the_controller_named_next_is_32_bytes() {
 /// bytes, then code that drops them and pushes the tail that follows as
 /// data. The tail is the account's script after its slot.
 fn too_long(kit: &Kit<'_>) -> Vec<u8> {
-    let tail = kit.framework().account.len() - 33;
+    let tail = kit.framework().account().len() - 33;
     [&[0x77; 32][..], &[OpDrop, u8::try_from(tail).unwrap()]].concat()
 }
 
 /// The successor's script when the account named `next`: the push of
 /// `next` as 32 bytes, then `next` and the account's tail.
 fn successor_redeem(kit: &Kit<'_>, account: &Account, next: &[u8]) -> Vec<u8> {
-    let redeem = kit.framework().account.redeem(&account.state.controller);
+    let redeem = kit.framework().account().redeem(&account.state.controller);
     [&[32u8][..], next, &redeem[33..]].concat()
 }
 
@@ -504,18 +505,18 @@ fn every_rule_is_a_block_of_its_own() {
     let address = [AddressRule::AccountIsSpent];
     let id = [0x55; 32];
     let standard = Framework::standard();
-    let mut seen = vec![standard.account.redeem(&id)];
+    let mut seen = vec![standard.account().redeem(&id)];
     for rule in account {
         let weak = Framework::weakened(Some(rule), None);
-        assert!(!seen.contains(&weak.account.redeem(&id)), "{rule:?}");
-        assert_eq!(weak.address, standard.address, "{rule:?}");
-        seen.push(weak.account.redeem(&id));
+        assert!(!seen.contains(&weak.account().redeem(&id)), "{rule:?}");
+        assert_eq!(weak.address(), standard.address(), "{rule:?}");
+        seen.push(weak.account().redeem(&id));
     }
-    let mut seen = vec![standard.address.redeem(&id)];
+    let mut seen = vec![standard.address().redeem(&id)];
     for rule in address {
         let weak = Framework::weakened(None, Some(rule));
-        assert!(!seen.contains(&weak.address.redeem(&id)), "{rule:?}");
-        assert_eq!(weak.account, standard.account, "{rule:?}");
-        seen.push(weak.address.redeem(&id));
+        assert!(!seen.contains(&weak.address().redeem(&id)), "{rule:?}");
+        assert_eq!(weak.account(), standard.account(), "{rule:?}");
+        seen.push(weak.address().redeem(&id));
     }
 }

@@ -48,20 +48,21 @@ choice of each spend, not a rule. The script does not judge `next_key`
 
 ## Using it
 
-The crate builds on kaa-account's spend builder and adds the script,
+The crate builds on the spend builder of
+[kaa-devkit-argent](../devkit-argent/README.md) and adds the script,
 the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Scripts` | The compiled script. `Scripts::compile` builds it, and `kit` puts it into a kaa-account `Kit` beside the framework and the scripts of any policy the account goes through. `kit_holding` adds KCC-20 token programs. |
+| `Scripts` | The compiled script. `Scripts::compile` builds it, and `kit` puts it into a `Kit` of kaa-devkit-argent beside the framework and the scripts of any policy the account goes through. `kit_holding` adds KCC-20 token programs. |
 | `SchnorrState` | What the sigscheme holds: the key. `SchnorrState::of_key` takes it from a `secp256k1::Keypair`. |
-| `Schnorr` | One live Schnorr sigscheme, as kaa-account's `Controller`: `genesis` opens one, `verify_genesis` checks an opening, `successor` reads it after a spend. |
-| `Spend` | `kaa_account::Spend<Schnorr>`: one spend of an account that this sigscheme signs. |
+| `Schnorr` | One live Schnorr sigscheme, as a `Controller` of kaa-devkit-argent: `genesis` opens one, `verify_genesis` checks an opening, `successor` reads it after a spend. |
+| `Spend` | `kaa_devkit_argent::Spend<Schnorr>`: one spend of an account that this sigscheme signs. |
 
 A wallet follows this flow:
 
 1. **Open.** `Schnorr::genesis` opens the sigscheme and
-   `Schnorr::verify_genesis` checks the opening. Then kaa-account opens
+   `Schnorr::verify_genesis` checks the opening. Then the devkit opens
    the account that names its covenant ID (`Account::genesis` with
    `AccountState::naming`) and checks it (`Account::verify_genesis`).
 2. **Pay.** `account.spend(controller, next)` starts a `Spend`, where
@@ -143,7 +144,7 @@ assumed and what is not verified.
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-schnorr --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | `Scripts`, `SchnorrState` and `Schnorr`. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`, and what the sigscheme adds to kaa-account's builder: its signature, its witness and its check of the next key. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next key. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, a payment, the witness and the library's checks. |
 | [`tests/refusals.rs`](tests/refusals.rs) | A signed payment cannot be changed, and no other signature takes its place. |
 | [`tests/binding.rs`](tests/binding.rs) | The signature binds the account without the script reading it. |

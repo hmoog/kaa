@@ -36,9 +36,12 @@ mod common;
 use argent_runtime::{EntryCall, TxContext};
 use common::*;
 use kaa_account::{
-    Account, Coin, Framework, Kit, Output, Prefix,
-    kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    Account, Coin, Framework, Prefix,
     scripts::{AccountRule, AddressRule},
+};
+use kaa_devkit_argent::{
+    Kit, Output,
+    kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaspa_addresses::Version;
 use kaspa_consensus_core::{
@@ -67,7 +70,7 @@ const PAID: usize = 3;
 
 /// An ordinary payment to the account's own address.
 fn change(kit: &Kit<'_>, account: Hash, value: u64) -> Output {
-    Output::unbound(value, kit.address_script(account).unwrap())
+    Output::unbound(value, kit.framework().address_script(account).unwrap())
 }
 
 /// What is left of one 10 KAS coin after the fee when `tokens` moves beside
@@ -178,7 +181,7 @@ fn the_token_is_the_published_reference_program() {
     // are the ones this compiler produces. An interface receipt never
     // reaches the chain and a script does, which is why the source is
     // compiled again and the scripts are what is compared.
-    let error = framework().kit_holding(&[open_type()], &[&published]).err().unwrap().to_string();
+    let error = Kit::holding(framework(), &[open_type()], &[&published]).err().unwrap().to_string();
     assert!(error.contains("fingerprint mismatch"), "{error}");
 
     // A source that compiles to anything else is not that token.
@@ -191,7 +194,7 @@ fn the_token_is_the_published_reference_program() {
         assert_eq!(edited != source, name == "kcc20.ag");
         std::fs::write(sources.join(name), edited).unwrap();
     }
-    let error = Token::rebuild(&token_configuration(), &sources.join("public_mint.ag"), &directory.path().join("out"));
+    let error = compile_token(&token_configuration(), &sources.join("public_mint.ag"), &directory.path().join("out"));
     assert!(error.err().unwrap().to_string().contains("other than the published one"));
 
     // A configuration that names entrypoints the program does not have, or
@@ -221,7 +224,7 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     let id = scene.id();
     // Neither the account, nor its controller, nor one of its coins is in a
     // deposit.
-    let receive_script = kit.address_script(id).unwrap();
+    let receive_script = kit.framework().address_script(id).unwrap();
     let ours = [id, scene.controller.id];
     let untouched = |entries: &[UtxoEntry]| {
         entries
@@ -234,10 +237,10 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     // the address and nothing else.
     let at_address = TokenState::held_at(&kit, id, 300, EXTENSION).unwrap();
     assert_eq!(at_address.owner_scheme, kcc20::OWNER_P2SH);
-    let address = kit.receive_address(id, Prefix::Testnet).unwrap();
+    let address = kit.framework().receive_address(id, Prefix::Testnet).unwrap();
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(address.payload.as_slice(), at_address.owner);
-    assert_eq!(kit.address_commitment(id).unwrap(), at_address.owner);
+    assert_eq!(kit.framework().address_commitment(id).unwrap(), at_address.owner);
     // The covenant-ID form names the account ID, under `covenant-id/v1`.
     let by_id = TokenState::held_by(id, 200, EXTENSION);
     assert_eq!((by_id.owner_scheme, by_id.owner), (kcc20::OWNER_COVENANT_ID, id.as_bytes()));
@@ -615,7 +618,7 @@ fn a_token_does_not_move_without_its_account() {
     // own.
     let (thief, thiefs_controller) = open_account(&kit, 0x91);
     let thiefs_coin = deposit(&kit, thief.id, 0x92, 10 * KAS);
-    let thiefs_change = TransactionOutput::new(10 * KAS - TOKEN_SOMPI - TOKEN_FEE, kit.address_script(thief.id).unwrap());
+    let thiefs_change = TransactionOutput::new(10 * KAS - TOKEN_SOMPI - TOKEN_FEE, kit.framework().address_script(thief.id).unwrap());
     // That account's own transaction with `loot` behind it.
     let beside = |loot: &Loot, coin: Coin, coin_of: Hash| {
         let (mut inputs, mut outputs) = honest(&kit, &thief, &thiefs_controller, &[], std::slice::from_ref(&thiefs_change));
@@ -736,7 +739,7 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     let (tx, entries) = with_a_coin_alone(&token_kit());
     assert_rejected(&tx, &entries, ADDRESS);
     let copy = Framework::weakened(None, Some(AddressRule::AccountIsSpent));
-    let (tx, entries) = with_a_coin_alone(&copy.kit_holding(&[open_type()], &[token()]).unwrap());
+    let (tx, entries) = with_a_coin_alone(&Kit::holding(&copy, &[open_type()], &[token()]).unwrap());
     assert_accepted(&tx, &entries);
 
     // Tokens held by covenant ID, the account, and right after it a
@@ -759,7 +762,7 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     let (tx, entries) = beside_another_controller(&token_kit());
     assert_rejected(&tx, &entries, ACCOUNT);
     let copy = Framework::weakened(Some(AccountRule::ControllerRightAfter), None);
-    let (tx, entries) = beside_another_controller(&copy.kit_holding(&[open_type()], &[token()]).unwrap());
+    let (tx, entries) = beside_another_controller(&Kit::holding(&copy, &[open_type()], &[token()]).unwrap());
     assert_accepted(&tx, &entries);
 }
 
@@ -856,7 +859,7 @@ fn the_token_keeps_its_own_rules() {
     let directory = tempfile::tempdir().unwrap();
     let mut lenient = rebuild_token(directory.path());
     lenient.max_outputs = 4;
-    let lenient_kit = framework().kit_holding(&[open_type()], &[&lenient]).unwrap();
+    let lenient_kit = Kit::holding(framework(), &[open_type()], &[&lenient]).unwrap();
     Transfer::check_all(&lenient_kit, id, std::slice::from_ref(&four), true).unwrap();
     assert_eq!(refused_input(scene.laid_out(&lenient_kit, &four)), TOKEN);
 

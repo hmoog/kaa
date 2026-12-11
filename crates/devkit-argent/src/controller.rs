@@ -22,7 +22,9 @@ use kaspa_consensus_core::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{Account, Coin, Kit, Output, Result, genesis::verify_singleton_genesis};
+use kaa_account::{Account, Coin, Result, genesis::verify_singleton_genesis};
+
+use crate::{Kit, Output};
 
 /// The live output of one controller.
 ///

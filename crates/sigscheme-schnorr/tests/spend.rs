@@ -9,7 +9,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{Output, spend::signing_hash};
+use kaa_devkit_argent::{Output, spend::signing_hash};
 use kaa_sigscheme_schnorr::{Account, AccountState, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -63,7 +63,7 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     let controller = open_controller(&kit, 0x13, public(0x13));
     let state = kaa_account::AccountState::naming(controller.id);
     let tx = Account::genesis(&kit, &funding(0x13, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    let account = Account::verify_genesis(&tx, &kit, &AccountState::naming(controller.id)).unwrap();
+    let account = Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller.id)).unwrap();
     controller.check_named_by(&kit, &account).unwrap();
     let second = open_account_naming(&kit, 0x14, controller.id);
     controller.check_named_by(&kit, &second).unwrap();
@@ -222,7 +222,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
     let change = kaa_account::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
-    kit.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
+    kit.framework().check_coins(account.id, std::slice::from_ref(&change)).unwrap();
     let next = Spend {
         account,
         signer: controller,

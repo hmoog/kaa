@@ -2,12 +2,13 @@
 //! sigscheme: a payment, or whatever else the policies between the account
 //! and this sigscheme let its key do.
 //!
-//! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
+//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. This file says what
 //! is this sigscheme's own: the message its key signs, the arguments of
 //! its witness, and what it refuses beyond the builder's checks.
 
 use argent_runtime::{ArgValue, args};
-use kaa_account::{Kit, Result, SigScheme, SigningHash, Word, kcc20::Transfer};
+use kaa_account::{Result, Word};
+use kaa_devkit_argent::{Kit, SigScheme, SigningHash, kcc20::Transfer};
 
 use crate::{
     message::{SpendMessage, helper_signature},
@@ -20,7 +21,7 @@ use crate::{
 /// the guard the sigscheme holds afterwards: the commitment to the key
 /// that signs next, or the head of a fresh chain when this signature uses
 /// a chain's last key. The wallet chooses it.
-pub type Spend = kaa_account::Spend<Ots>;
+pub type Spend = kaa_devkit_argent::Spend<Ots>;
 
 impl SigScheme for Ots {
     type Message = SpendMessage;

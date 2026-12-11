@@ -217,8 +217,8 @@ the gas, the payload and the lock time) are fixed the same way.
 
 ### In the library
 
-kaa-account's spend builder computes `m` with the engine's own function
-(`spend::signing_hash`), at the input of the sigscheme
+The spend builder of kaa-devkit-argent computes `m` with the engine's
+own function (`spend::signing_hash`), at the input of the sigscheme
 (`Spend::signer_index`), over the transaction without witnesses, compute
 budgets and storage mass commitment (`Spend::unsigned`). The hash covers
 none of the three, so the assembled transaction has the same `m`.

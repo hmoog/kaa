@@ -36,7 +36,9 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::{Policy, framework::entry_witness, genesis::verify_singleton_genesis};
+use kaa_account::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::Policy;
+use kaa_devkit_tests::entry_witness;
 use kaa_sigscheme_ots::{Account, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
@@ -457,7 +459,10 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     assert!(plan.assemble(&kit, &signature).is_err());
     let layout = Raw::honest(&kit, &Spend { path: vec![], ..plan.clone() });
     let mut inputs = vec![
-        Extra { coin: account.coin.clone(), unlock: Account::unlock(&kit, &account.state, account.state.controller).unwrap() },
+        Extra {
+            coin: account.coin.clone(),
+            unlock: Account::unlock(kit.framework(), &account.state, account.state.controller).unwrap(),
+        },
         Extra { coin: astray.coin.clone(), unlock: astray.policy().unlock },
         Extra {
             coin: signer.coin.clone(),

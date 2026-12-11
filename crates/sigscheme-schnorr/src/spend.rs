@@ -2,19 +2,20 @@
 //! or whatever else the controllers between the account and this one let
 //! its key do.
 //!
-//! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
+//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. This file says what
 //! is this controller's own: its key signs the engine's signing hash of
 //! its input, and its witness carries the signature and the next key.
 
 use argent_runtime::{ArgValue, args};
-use kaa_account::{Kit, Result, SigScheme, Signer, SigningHash, Word};
+use kaa_account::{Result, Word};
+use kaa_devkit_argent::{Kit, SigScheme, Signer, SigningHash};
 
 use crate::{Keypair, SIGNATURE_BYTES, Schnorr};
 
 /// One spend of an account that a Schnorr sigscheme signs: kaa-account's
 /// builder with this controller as the sigscheme. `next` holds the key the
 /// controller holds afterwards. It may be the key it holds now.
-pub type Spend = kaa_account::Spend<Schnorr>;
+pub type Spend = kaa_devkit_argent::Spend<Schnorr>;
 
 impl SigScheme for Schnorr {
     /// The engine's signing hash of the controller's input, hash type

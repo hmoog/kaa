@@ -20,7 +20,9 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::{Account, AccountState, Coin, Kit, framework::entry_witness, genesis::verify_singleton_genesis};
+use kaa_account::{Account, AccountState, Coin, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_tests::entry_witness;
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -41,7 +43,7 @@ fn policy_app() -> &'static Artifact {
 }
 
 fn policy_kit() -> Kit<'static> {
-    framework().kit(&[open_type(), policy_app()]).unwrap()
+    Kit::new(framework(), &[open_type(), policy_app()]).unwrap()
 }
 
 /// What a policy holds: the two controllers it names.

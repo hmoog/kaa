@@ -13,7 +13,8 @@ of KCC-2, and one of them is a covenant ID: the token moves only in a
 transaction with an input of that covenant. The account ID is a covenant
 ID, so an account is such an owner as it is. The token knows nothing
 about accounts, and the account's two scripts know nothing about tokens:
-tokens are library code only ([`src/kcc20.rs`](../src/kcc20.rs)).
+tokens are library code only, in kaa-devkit-argent
+([`src/kcc20.rs`](../../devkit-argent/src/kcc20.rs)).
 
 The token checks no signature for the account. It asks for the account,
 the account asks for its controller, and the controller authenticates
@@ -42,7 +43,7 @@ for the account, and nothing stands between them.
 
 **The address form is for a sender who has only the address.** A token
 wallet given an address writes the script hash in it as the owner, and
-nothing can stop that deposit. `Kit::address_commitment` gives the 32
+nothing can stop that deposit. `Framework::address_commitment` gives the 32
 bytes such an output names, and the account moves it. The price: a spend
 that moves such tokens needs one of the account's coins at the address
 among its inputs, for the token to point at. Any coin does, of any size,
@@ -102,7 +103,7 @@ that changes that order.
 
 | To | Use |
 | --- | --- |
-| Make a kit that knows the token program | `Framework::kit_holding` |
+| Make a kit that knows the token program | `Kit::holding` |
 | Learn early what the scripts would refuse | `Transfer::check_all` |
 | Refuse inputs and kept outputs open to borrowing | `Transfer::check_closed_to_borrowing` |
 | Move tokens in a spend | `Spend::transfers` |
@@ -116,8 +117,9 @@ the program for a token from a source it trusts, and
 `Transfer::check_all` compares each token input's script with the one
 that program gives for the stated state. `Token::load` reads the
 artifact a token publishes, as it is, and compiles nothing.
-`Token::rebuild` compiles the token's source and uses the result only if
-every script in it is the published one, byte for byte. It compares
+`Token::with_artifact` takes the token's program compiled from its
+source, and uses it only if every script in it is the published one,
+byte for byte. It compares
 scripts, which reach the chain, not the artifact's interface
 fingerprint, which the pinned Argent runtime does not accept for the
 reference token.

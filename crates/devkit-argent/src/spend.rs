@@ -1,7 +1,7 @@
 //! One transaction of an account, signed by a sigscheme: the spend builder
 //! every signing library of this workspace shares.
 //!
-//! A [`Spend`] is started from the account ([`Account::spend`]) with the
+//! A [`Spend`] is started from the account ([`AccountExt::spend`]) with the
 //! sigscheme that signs and what that sigscheme holds afterwards. The
 //! caller adds the policies between the account and the sigscheme, the
 //! repair switch, further accounts the same signature covers, the coins,
@@ -34,10 +34,12 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use kaa_account::{Account, AccountState, Coin, Result, Word};
+
 use crate::{
-    Account, AccountState, Coin, Controller, Kit, Output, Policy, Result, Word,
+    AccountExt, Controller, Kit, Output, Policy,
+    engine::{check_relay, commit_storage_mass},
     kcc20::{self, Transfer},
-    vm::{Measurement, commit_storage_mass},
 };
 
 /// The engine's signing hash of input `index` of `tx`, with hash type
@@ -314,7 +316,7 @@ enum Part {
 impl<S: SigScheme> Spend<S> {
     /// A spend of `account` that `signer` signs and leaves holding `next`,
     /// with no path, no coins, no outputs, no transfers and lock time 0.
-    /// [`Account::spend`] starts the same.
+    /// [`AccountExt::spend`] starts the same.
     pub fn new(account: Account, signer: S, next: S::State) -> Self {
         Self {
             account,
@@ -561,7 +563,7 @@ impl<S: SigScheme> Spend<S> {
     /// asks for, and [`Spend::assemble`] runs it.
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
         self.check_output_order()?;
-        self.account.check(kit)?;
+        self.account.check(kit.framework())?;
         self.check_close()?;
         self.signer.check(kit)?;
         let mut seen = vec![self.account.id, self.signer.id()];
@@ -589,9 +591,9 @@ impl<S: SigScheme> Spend<S> {
         self.check_ways()?;
         self.check_names()?;
         self.check_outputs(kit)?;
-        kit.check_coins(self.account.id, &self.coins)?;
+        kit.framework().check_coins(self.account.id, &self.coins)?;
         for beside in &self.beside {
-            kit.check_coins(beside.account.id, &beside.coins)?;
+            kit.framework().check_coins(beside.account.id, &beside.coins)?;
         }
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
         S::check_spend(self, kit)
@@ -620,7 +622,7 @@ impl<S: SigScheme> Spend<S> {
     fn check_beside(&self, kit: &Kit<'_>, seen: &mut Vec<Hash>) -> Result<()> {
         let mut named = vec![Hash::from_bytes(self.account.state.controller)];
         for beside in &self.beside {
-            beside.account.check(kit)?;
+            beside.account.check(kit.framework())?;
             beside.next()?;
             if seen.contains(&beside.account.id) {
                 return Err("an account stands in the spend once".into());
@@ -645,7 +647,8 @@ impl<S: SigScheme> Spend<S> {
     /// names none can never be spent beside it.
     fn check_no_other_account(&self, kit: &Kit<'_>) -> Result<()> {
         let controllers: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
-        let scripts = controllers.iter().map(|id| Account::script(kit, &AccountState::naming(*id))).collect::<Result<Vec<_>>>()?;
+        let scripts =
+            controllers.iter().map(|id| Account::script(kit.framework(), &AccountState::naming(*id))).collect::<Result<Vec<_>>>()?;
         for (policy, index) in self.path.iter().zip(self.policy_indexes()) {
             if scripts.contains(&policy.coin.utxo.script_public_key) {
                 return Err(format!("input {index} is an account, and the spend does not name it").into());
@@ -723,7 +726,7 @@ impl<S: SigScheme> Spend<S> {
     /// receive script of account ID zero, which no account has.
     fn check_outputs(&self, kit: &Kit<'_>) -> Result<()> {
         let lineages: Vec<Hash> = self.inputs().iter().filter_map(|coin| coin.utxo.covenant_id).collect();
-        let nobody = kit.framework().address.script(&[0u8; 32]);
+        let nobody = kit.framework().address().script(&[0u8; 32]);
         for output in &self.outputs {
             if output.covenant.is_some_and(|binding| lineages.contains(&binding.covenant_id)) {
                 return Err("an output continues the lineage of an input: the builder makes every successor itself".into());
@@ -1011,7 +1014,7 @@ impl<S: SigScheme> Spend<S> {
     /// library's own arithmetic, not a node's.
     pub fn prove(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction> {
         let transaction = self.assemble(kit, signature)?;
-        Measurement::take(&transaction, &self.entries())?.check_relay_fee()?;
+        check_relay(&transaction, &self.entries())?;
         Ok(transaction)
     }
 }

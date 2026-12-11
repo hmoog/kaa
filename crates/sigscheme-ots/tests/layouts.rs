@@ -19,7 +19,7 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::framework::entry_witness;
+use kaa_devkit_tests::entry_witness;
 use kaa_sigscheme_ots::{Account, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word, message::helper_signature};
 use kaspa_consensus_core::{
     Hash,
@@ -107,10 +107,10 @@ fn opened(kit: &Kit<'_>, tag: u8) -> (Account, Signer, kaa_account::Coin) {
 
 /// The account as it is, and its successor at output `at`.
 fn kept(kit: &Kit<'_>, account: &Account, at: usize) -> (Extra, TransactionOutput) {
-    let unlock = Account::unlock(kit, &account.state, account.state.controller).unwrap();
+    let unlock = Account::unlock(kit.framework(), &account.state, account.state.controller).unwrap();
     let output = TransactionOutput::with_covenant(
         account.coin.utxo.amount,
-        Account::script(kit, &account.state).unwrap(),
+        Account::script(kit.framework(), &account.state).unwrap(),
         Some(CovenantBinding::new(at as u16, account.id)),
     );
     (Extra { coin: account.coin.clone(), unlock }, output)

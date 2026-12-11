@@ -9,12 +9,12 @@
 //! It is a sigscheme: it names no other controller and does not know who
 //! names it. An account names it directly, or a policy does. A [`Spend`]
 //! takes the policies between the account and this sigscheme as a path of
-//! [`Policy`](kaa_account::Policy)s, which the crate of each makes. This
+//! [`Policy`](kaa_devkit_argent::Policy)s, which the crate of each makes. This
 //! crate knows no policy.
 //!
 //! This crate holds the script, its output and opening, the signature, and
 //! what this controller adds to kaa-account's spend builder
-//! ([`kaa_account::SigScheme`] and [`kaa_account::Signer`]). It holds no
+//! ([`kaa_devkit_argent::SigScheme`] and [`kaa_devkit_argent::Signer`]). It holds no
 //! key: keys come from the caller.
 //!
 //! Experimental research code. See `README.md`.
@@ -24,8 +24,10 @@ pub mod spend;
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
-pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Kit, Output, Policy, Result, SigScheme, Signer, Word};
-use kaa_account::{Framework, kcc20::Token};
+use kaa_account::Framework;
+pub use kaa_account::{Account, AccountState, Coin, Result, Word};
+use kaa_devkit_argent::kcc20::Token;
+pub use kaa_devkit_argent::{Beside, Controller, Kit, Output, Policy, SigScheme, Signer};
 use kaspa_consensus_core::Hash;
 /// The key a spend signs with: a key pair of the `secp256k1` crate.
 pub use secp256k1::Keypair;
@@ -63,7 +65,7 @@ impl Scripts {
 
     /// Compile the contracts in the directory `sources`, laid out as
     /// `contracts/` is.
-    pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
+    fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self { schnorr: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
     }
 
@@ -71,6 +73,9 @@ impl Scripts {
     /// `edit`, and compile the copy. Tests use this to remove one rule and
     /// show what it stops. A copy is another script: whatever is opened
     /// with it is not a controller of this crate.
+    ///
+    /// Only with the feature `test-hooks`, which only the tests turn on.
+    #[cfg(feature = "test-hooks")]
     pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
         let contracts = work.join("contracts");
         std::fs::create_dir_all(&contracts)?;
@@ -98,7 +103,7 @@ impl Scripts {
     pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
         let mut apps = self.apps();
         apps.extend_from_slice(others);
-        framework.kit_holding(&apps, tokens)
+        Kit::holding(framework, &apps, tokens)
     }
 
     /// Compiled size of the script, with its state left blank.

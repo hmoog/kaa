@@ -289,7 +289,9 @@ script the transaction's hash.
 
 | Folder | Crate | What it is |
 | --- | --- | --- |
-| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account and address scripts, and the library wallets build transactions with. |
+| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account and address scripts, and what a wallet derives from them. |
+| [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
+| [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |
 | [`crates/sigscheme-ots`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | Example sigscheme: hash-based one-time signatures. |
 | [`crates/sigscheme-schnorr`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | Example sigscheme: a Schnorr key. |
 | [`crates/sigscheme-schnorr-masked`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | Example sigscheme: a Schnorr key behind a hash. |
@@ -297,7 +299,8 @@ script the transaction's hash.
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
-Every library depends on `kaa-account` alone. The account and the
+Every library depends on `kaa-account` and `kaa-devkit-argent`, and on
+no other crate here. The account and the
 address are written by hand, opcode by opcode, because every payment
 reveals both and pays for their size
 ([kaa-account](crates/account/README.md#written-by-hand)). The

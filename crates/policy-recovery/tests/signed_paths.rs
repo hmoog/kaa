@@ -43,7 +43,8 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, Coin, Controller, Policy};
+use kaa_account::{Account, Coin};
+use kaa_devkit_argent::{Controller, Policy};
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::{Beside, OtsState, Spend, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
@@ -212,7 +213,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         renamed(RecoverableState { recovery: Recovery::Controller(unnamed), ..controller.state }),
         renamed(RecoverableState { spend: other.id(), recovery: Recovery::Controller(unnamed) }),
         ordinary_script(),
-        kits.rec.address_script(scene.account.id).unwrap(),
+        kits.rec.framework().address_script(scene.account.id).unwrap(),
     ] {
         let policy = Policy { script, ..agreeing(kits, controller) };
         let plan = scene.paying(&scene.spending, vec![policy]);
@@ -365,8 +366,8 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     let kits = kits();
     let id = kaspa_consensus_core::Hash::from_bytes([0x5a; 32]);
     let account = kaa_account::AccountState::naming(id);
-    assert_eq!(Account::script(&kits.rec, &account).unwrap(), Account::script(&kits.ots, &account).unwrap());
-    assert_eq!(kits.rec.address_script(id).unwrap(), kits.ots.address_script(id).unwrap());
+    assert_eq!(Account::script(kits.rec.framework(), &account).unwrap(), Account::script(kits.ots.framework(), &account).unwrap());
+    assert_eq!(kits.rec.framework().address_script(id).unwrap(), kits.ots.framework().address_script(id).unwrap());
 
     // The recovery policy's script does not change with what stands in
     // its slots: it is the same without the signing scheme in the kit, and

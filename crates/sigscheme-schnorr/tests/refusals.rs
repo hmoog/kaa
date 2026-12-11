@@ -12,7 +12,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{Coin, spend::signing_hash};
+use kaa_account::Coin;
+use kaa_devkit_argent::spend::signing_hash;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -258,7 +259,7 @@ trait Unbound {
     fn into_unbound(self) -> kaspa_consensus_core::tx::TransactionOutput;
 }
 
-impl Unbound for kaa_account::Output {
+impl Unbound for kaa_devkit_argent::Output {
     fn into_unbound(self) -> kaspa_consensus_core::tx::TransactionOutput {
         kaspa_consensus_core::tx::TransactionOutput::with_covenant(self.value, self.script, self.covenant)
     }

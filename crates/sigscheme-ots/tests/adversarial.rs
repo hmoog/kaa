@@ -177,7 +177,7 @@ fn the_change_cannot_be_sent_elsewhere() {
     scene.refuses(|tx| tx.outputs[CHANGE].script_public_key = attacker_script());
     // Another account's receive script is still a replacement.
     let (other, _) = open_account(&scene.kit, 0x7a, Chain::new(0x50, 1).head());
-    let foreign = scene.kit.address_script(other.id).unwrap();
+    let foreign = scene.kit.framework().address_script(other.id).unwrap();
     scene.refuses(|tx| tx.outputs[CHANGE].script_public_key = foreign);
 }
 
@@ -308,7 +308,7 @@ fn only_the_key_changes_the_accounts_successor() {
     // follows whatever the controller beside it approves. The controller
     // refuses, because the owner signed output 0 like every other output.
     // Nobody who holds the signed spend can point the account elsewhere.
-    raw.outputs[AT_ACCOUNT].script_public_key = Account::script(kit, &AccountState::naming(elsewhere.id)).unwrap();
+    raw.outputs[AT_ACCOUNT].script_public_key = Account::script(kit.framework(), &AccountState::naming(elsewhere.id)).unwrap();
     let tx = raw.build(kit, &scene.signature);
     run(&tx, &raw.entries(), AT_ACCOUNT).unwrap();
     assert_rejected(&tx, &raw.entries(), AT_OTS);
@@ -345,7 +345,7 @@ fn the_controllers_successor_cannot_be_changed() {
     scene.refuses_layout(|raw| raw.previous = other);
     // The successor is no controller at all.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = attacker_script());
-    let address_script = kit.address_script(scene.account.id).unwrap();
+    let address_script = kit.framework().address_script(scene.account.id).unwrap();
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = address_script);
 }
 
@@ -729,10 +729,11 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     // A second account that names the same controller. Nothing in a script
     // forbids it: an account names whatever its opener chose.
     let second = open_account_naming(kit, 0x7d, scene.signer.id);
-    let front = Extra { coin: second.coin.clone(), unlock: Account::unlock(kit, &second.state, second.state.controller).unwrap() };
+    let front =
+        Extra { coin: second.coin.clone(), unlock: Account::unlock(kit.framework(), &second.state, second.state.controller).unwrap() };
     let first = TransactionOutput::with_covenant(
         RESERVE,
-        Account::script(kit, &second.state).unwrap(),
+        Account::script(kit.framework(), &second.state).unwrap(),
         Some(CovenantBinding::new(AT_ACCOUNT as u16, second.id)),
     );
 

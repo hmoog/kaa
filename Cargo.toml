@@ -1,6 +1,6 @@
 # KAA: Kaspa Account Abstraction, on Kaspa's covenants. Experimental research code.
 #
-# One workspace, six packages under crates/. A package is named after its
+# One workspace, eight packages under crates/. A package is named after its
 # folder: kaa-account is crates/account/, kaa-sigscheme-ots is
 # crates/sigscheme-ots/.
 #
@@ -8,7 +8,15 @@
 # members of this workspace. Argent is a path dependency.
 [workspace]
 resolver = "3"
-members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recovery", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
+members = [
+    "crates/account",
+    "crates/devkit-argent",
+    "crates/devkit-tests",
+    "crates/sigscheme-ots",
+    "crates/policy-recovery",
+    "crates/sigscheme-schnorr",
+    "crates/sigscheme-schnorr-masked",
+]
 exclude = ["upstream"]
 
 [workspace.package]
@@ -22,6 +30,8 @@ license = "0BSD"
 
 [workspace.dependencies]
 kaa-account = { path = "crates/account" }
+kaa-devkit-argent = { path = "crates/devkit-argent" }
+kaa-devkit-tests = { path = "crates/devkit-tests" }
 kaa-sigscheme-ots = { path = "crates/sigscheme-ots" }
 kaa-policy-recovery = { path = "crates/policy-recovery" }
 

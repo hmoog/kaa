@@ -24,7 +24,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{AccountState, Coin, Controller};
+use kaa_account::{AccountState, Coin};
+use kaa_devkit_argent::Controller;
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 

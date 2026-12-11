@@ -10,11 +10,11 @@
 //! everything the account does. Or a policy names it, and then it signs
 //! whatever that policy lets it. This crate knows no policy. A [`Spend`]
 //! takes the policies between the account and this sigscheme as a path of
-//! [`Policy`](kaa_account::Policy)s, which the crate of each makes.
+//! [`Policy`](kaa_devkit_argent::Policy)s, which the crate of each makes.
 //!
 //! This crate holds the script, the bytes a signature covers, what this
 //! sigscheme adds to kaa-account's spend builder
-//! ([`kaa_account::SigScheme`]) and a signing journal for the keys.
+//! ([`kaa_devkit_argent::SigScheme`]) and a signing journal for the keys.
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.
 
@@ -24,7 +24,8 @@ pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
-pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Kit, Output, Policy, Result, SigScheme, Word, kcc20};
+pub use kaa_account::{Account, AccountState, Coin, Result, Word};
+pub use kaa_devkit_argent::{Beside, Controller, Kit, Output, Policy, SigScheme, kcc20};
 pub use message::{MessageBytes, MessageError, SpendMessage};
 pub use ots::{Signature, SigningKey, link};
 pub use scripts::{OTS, Ots, OtsState, Scripts};

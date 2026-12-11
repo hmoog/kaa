@@ -9,11 +9,9 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_account::{
-    Framework,
-    framework::CONTROLLER_INPUT,
-    vm::{Measurement, commit_storage_mass},
-};
+use kaa_account::Framework;
+use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT, engine::commit_storage_mass};
+use kaa_devkit_tests::{Measurement, compile_token};
 use kaa_sigscheme_ots::{
     Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Output, Result, Scripts, SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
@@ -130,7 +128,7 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
 
     let account_coin = funding(tag, 3, reserve + FEE);
     let account_tx = Account::genesis(kit, &account_coin, ordinary_unlock(), &AccountState::naming(signer.id), reserve, &[])?;
-    let account = Account::verify_genesis(&account_tx, kit, &AccountState::naming(signer.id))?;
+    let account = Account::verify_genesis(&account_tx, kit.framework(), &AccountState::naming(signer.id))?;
 
     Ok(Opened {
         account,
@@ -148,7 +146,7 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, index: u32, value: u64) -> Result<(Transaction, UtxoEntry)> {
     let coin = funding(tag, index, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address_script(account)?,
+        kit.framework().address_script(account)?,
         None,
         value,
     );
@@ -169,7 +167,7 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
     let share = paid / payees as u64;
     let kept = DEPOSIT * count as u64 - share * payees as u64;
     let mut outputs = vec![Output::unbound(share, ordinary_script()); payees];
-    outputs.push(Output::unbound(kept - FEE, kit.address_script(opened.account.id)?));
+    outputs.push(Output::unbound(kept - FEE, kit.framework().address_script(opened.account.id)?));
     Ok(Spend {
         account: opened.account.clone(),
         path: vec![],
@@ -354,7 +352,7 @@ fn token_spend(
         // The coin pays for a token output more than came in and takes back
         // the sompi of one less.
         let value = DEPOSIT + sompi * inputs.len() as u64 - sompi * outputs.len() as u64 - FEE;
-        (vec![coin], vec![Output::unbound(value, kit.address_script(account)?)])
+        (vec![coin], vec![Output::unbound(value, kit.framework().address_script(account)?)])
     } else {
         outputs[0].value -= FEE;
         (vec![], vec![])
@@ -507,7 +505,7 @@ fn main() -> Result<()> {
         TOKEN_SOMPI / KAS
     );
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
-    let token = Token::rebuild(
+    let token = compile_token(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),
         &build.path().join("token"),

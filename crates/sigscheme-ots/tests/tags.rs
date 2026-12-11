@@ -25,7 +25,8 @@ use std::{collections::BTreeMap, fs, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::{framework::entry_witness, genesis::verify_singleton_genesis};
+use kaa_account::genesis::verify_singleton_genesis;
+use kaa_devkit_tests::entry_witness;
 use kaa_sigscheme_ots::{Kit, Word, link, ots::spend_digest};
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 

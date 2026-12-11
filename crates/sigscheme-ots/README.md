@@ -56,12 +56,13 @@ signature leaves it.
 
 ## Using it
 
-The library adds this sigscheme to kaa-account's spend builder.
+The library adds this sigscheme to the spend builder of
+[kaa-devkit-argent](../devkit-argent/README.md).
 
 | Item | What it is |
 | --- | --- |
 | `Scripts` | The compiled script. `Scripts::kit` makes the kit a wallet builds transactions with. |
-| `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a kaa-account `Controller`: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. |
+| `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. |
 | `Spend` | One transaction of an account that this sigscheme signs, started with `Account::spend`. |
 | `Wallet` | The signing journal of one key chain. |
 
@@ -98,7 +99,7 @@ A wallet follows this flow:
    pays out its reserve with its coins. Nothing paid to the address
    afterwards can leave.
 
-`cargo run -p kaa-sigscheme-ots --bin demo` walks through all of this
+`cargo run -p kaa-sigscheme-ots --example demo` walks through all of this
 offline: the two openings, two payments received, a payment, tokens
 received and paid, and the account handed to a second key chain.
 
@@ -106,7 +107,7 @@ received and paid, and the account handed to a second key chain.
 
 The reference payment: the account names the sigscheme directly, and one
 coin of 100 KAS pays 60 KAS to a payee, with the rest less the fee back
-at the address as change. `cargo run -p kaa-sigscheme-ots --bin bench`
+at the address as change. `cargo run -p kaa-sigscheme-ots --example bench`
 prints it.
 
 | The reference payment | Measured |
@@ -159,9 +160,9 @@ assumed and what is not verified.
 | [`src/ots.rs`](src/ots.rs) | The one-time signature: signer, verifier and tags. |
 | [`src/message.rs`](src/message.rs) | The signed message and the helper signature. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`, `Ots` and `OtsState`: compiling, opening and spending the sigscheme. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`, and what this sigscheme adds to kaa-account's spend builder. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`, and what this sigscheme adds to the devkit's spend builder. |
 | [`src/wallet.rs`](src/wallet.rs) | `Wallet`, the signing journal. |
-| [`src/bin/`](src/bin) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
+| [`examples/`](examples) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
 | [`tests/spend.rs`](tests/spend.rs) | The life of an account: open, receive, pay, renew the keys, change the controller. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A signed spend, changed after signing, and signatures that do not take its place. |
 | [`tests/replay.rs`](tests/replay.rs) | One signature for one transaction, one account and one guard, and keys in chain order. |

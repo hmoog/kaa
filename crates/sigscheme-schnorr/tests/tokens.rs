@@ -21,9 +21,9 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use common::*;
-use kaa_account::{
+use kaa_devkit_argent::{
+    engine::commit_storage_mass,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    vm::commit_storage_mass,
 };
 use kaa_sigscheme_schnorr::{Coin, Kit, Output, Word};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
@@ -45,7 +45,7 @@ fn token() -> &'static Token {
     BUILT.get_or_init(|| {
         let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
         let out = tempfile::tempdir().unwrap();
-        Token::rebuild(&reference.join("fixtures/public-mint/kcc20.json"), &reference.join("contracts/public_mint.ag"), out.path())
+        compile_token(&reference.join("fixtures/public-mint/kcc20.json"), &reference.join("contracts/public_mint.ag"), out.path())
             .unwrap()
     })
 }
@@ -163,7 +163,7 @@ fn one_signature_moves_kas_and_tokens() {
 
     let kept = TokenState::held_by(account.id, 100, EXTENSION);
     let change = DEPOSIT - 4 * KAS - TOKEN_FEE;
-    let outputs = vec![paid_out(4 * KAS), Output::unbound(change, kit.address_script(account.id).unwrap())];
+    let outputs = vec![paid_out(4 * KAS), Output::unbound(change, kit.framework().address_script(account.id).unwrap())];
     let transfer = Transfer { inputs: vec![at_address, by_id], outputs: vec![to(key_held(0xb2, 600)), to(kept)] };
     let plan = account.spend(controller.clone(), controller.state).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &owner).unwrap()).unwrap();
@@ -176,7 +176,7 @@ fn one_signature_moves_kas_and_tokens() {
     let (account, controller) = plan.successors(&tx).unwrap();
     let coin = Coin::from_output(&tx, 3).unwrap();
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
-    let outputs = vec![Output::unbound(change - TOKEN_FEE, kit.address_script(account.id).unwrap())];
+    let outputs = vec![Output::unbound(change - TOKEN_FEE, kit.framework().address_script(account.id).unwrap())];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(0xb2, 100))] };
     let next = account.spend(controller.clone(), controller.state).coins(vec![coin]).outputs(outputs).transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &owner).unwrap()).unwrap();

@@ -16,10 +16,12 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
-use kaa_account::{
-    Framework, Prefix,
-    vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
+use kaa_account::{Framework, Prefix};
+use kaa_devkit_argent::{
+    AccountExt,
+    engine::{commit_storage_mass, execute},
 };
+use kaa_devkit_tests::{Budget, Measurement, compile_token, execute_input};
 use kaa_sigscheme_ots::{
     Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Output, Result, Scripts, Spend, Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
@@ -102,7 +104,7 @@ fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<Ots> {
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address_script(account)?,
+        kit.framework().address_script(account)?,
         None,
         value,
     );
@@ -222,7 +224,7 @@ fn main() -> Result<()> {
     // The token program is somebody else's. Its source is compiled here and
     // taken only if the result is the program its checkout publishes.
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
-    let token = Token::rebuild(
+    let token = compile_token(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),
         &work.path().join("token"),
@@ -247,8 +249,8 @@ fn main() -> Result<()> {
     step(4, "Open the account that names the sigscheme, and verify it");
     let state = AccountState::naming(signer.id);
     let opening = Account::genesis(&kit, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    let account: Account = Account::verify_genesis(&opening, &kit, &AccountState::naming(signer.id))?;
-    let address = kit.receive_address(account.id, Prefix::Testnet)?;
+    let account: Account = Account::verify_genesis(&opening, kit.framework(), &AccountState::naming(signer.id))?;
+    let address = kit.framework().receive_address(account.id, Prefix::Testnet)?;
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
@@ -270,7 +272,10 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![first, second],
-        outputs: vec![Output::unbound(120 * KAS, ordinary_script()), Output::unbound(30 * KAS - FEE, kit.address_script(account.id)?)],
+        outputs: vec![
+            Output::unbound(120 * KAS, ordinary_script()),
+            Output::unbound(30 * KAS - FEE, kit.framework().address_script(account.id)?),
+        ],
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
@@ -296,7 +301,7 @@ fn main() -> Result<()> {
     let (next_account, next_signer) = plan.successors(&payment)?;
     // Each check compares the output in the transaction with the script
     // of the state it is said to hold.
-    next_account.check(&kit)?;
+    next_account.check(kit.framework())?;
     next_signer.check_named_by(&kit, &next_account)?;
     println!("   Two outputs come back. Output 0 is the account as it was: {}", as_it_was(&account.coin, &next_account.coin));
     println!(
@@ -332,7 +337,7 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change],
-        outputs: vec![Output::unbound(5 * KAS, ordinary_script()), Output::unbound(back, kit.address_script(account.id)?)],
+        outputs: vec![Output::unbound(5 * KAS, ordinary_script()), Output::unbound(back, kit.framework().address_script(account.id)?)],
         transfers: vec![Transfer {
             inputs: vec![tokens],
             outputs: vec![
@@ -371,7 +376,7 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change.clone()],
-        outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.address_script(account.id)?)],
+        outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.framework().address_script(account.id)?)],
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
@@ -382,7 +387,7 @@ fn main() -> Result<()> {
     let (moved, left_behind) = plan.successors(&handed)?;
     second_signer.check_named_by(&kit, &moved)?;
     println!("   The account names the second sigscheme now. Its ID stayed: {}", moved.id == account.id);
-    println!("   Its address stayed: {}", kit.receive_address(moved.id, Prefix::Testnet)? == address);
+    println!("   Its address stayed: {}", kit.framework().receive_address(moved.id, Prefix::Testnet)? == address);
     println!("   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys.");
     let change = Coin::from_output(&handed, plan.first_free() as u32)?;
     let pay = |signer: &Ots, previous: Word| -> Result<Spend> {
@@ -397,7 +402,7 @@ fn main() -> Result<()> {
             coins: vec![change.clone()],
             outputs: vec![
                 Output::unbound(KAS, ordinary_script()),
-                Output::unbound(change.utxo.amount - KAS - FEE, kit.address_script(moved.id)?),
+                Output::unbound(change.utxo.amount - KAS - FEE, kit.framework().address_script(moved.id)?),
             ],
             transfers: vec![],
             lock_time: 0,

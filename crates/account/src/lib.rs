@@ -7,28 +7,26 @@
 //! proven, belongs to the controller: a sigscheme or a policy that somebody
 //! else wrote.
 //!
-//! This crate holds the two scripts that are fixed for the life of an
-//! account, the derivations a wallet needs for them, and the parts a
-//! controller's own crate builds transactions from: the kit, the
-//! [`Controller`] trait every controller implements, the [`Policy`] a
-//! policy's crate hands out, and the [`Spend`] builder every sigscheme
-//! signs with. It knows no controller.
+//! This crate is the account and nothing more: its two scripts, which are
+//! fixed for the life of an account ([`scripts`]), what an account holds,
+//! its witnesses, its address, the check of its opening ([`genesis`]), and
+//! the checks of a transaction that spends it. It knows no controller and
+//! builds no transaction. The crate `kaa-devkit-argent` builds transactions of an
+//! account with the controllers' crates.
 //!
-//! Experimental research code. See `README.md` and `docs/controllers.md`.
+//! Experimental research code. See `README.md`.
 
-pub mod controller;
-pub mod framework;
+mod account;
+mod coin;
+mod framework;
 pub mod genesis;
-pub mod kcc20;
 pub mod scripts;
-pub mod spend;
-pub mod vm;
 
-pub use controller::Controller;
-pub use framework::{Account, AccountState, Coin, Framework, Kit, Output, Policy};
-/// What [`Kit::receive_address`] takes and returns.
+pub use account::{Account, AccountState};
+pub use coin::Coin;
+pub use framework::Framework;
+/// What [`Framework::receive_address`] takes and returns.
 pub use kaspa_addresses::{Address, Prefix};
-pub use spend::{Beside, SigScheme, Signer, SigningHash, Spend, TransactionChanged};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

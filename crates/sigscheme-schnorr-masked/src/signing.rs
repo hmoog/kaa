@@ -4,7 +4,8 @@
 //! and checks the same signature with `OpCheckSig`. `README.md` gives
 //! the bytes.
 
-use kaa_account::{SigningHash, Word};
+use kaa_account::Word;
+use kaa_devkit_argent::SigningHash;
 
 /// The tag of the commitment, the one tag of this crate: one byte,
 /// spelled here and in [`commitment`] only. In script, `key_commitment` of

@@ -43,7 +43,8 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_account::{Result, spend::signing_hash};
+use kaa_account::Result;
+use kaa_devkit_argent::spend::signing_hash;
 use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Output, SOURCES, SchnorrMasked, Scripts, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 

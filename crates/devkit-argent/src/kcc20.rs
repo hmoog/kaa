@@ -20,8 +20,8 @@
 //! Deposits are ordinary KCC-20 transfers and never touch the account.
 //!
 //! The token program is not ours. [`Token::load`] reads the program artifact
-//! a token publishes, and [`Token::rebuild`] recompiles its source and takes
-//! the result only if it is the published program byte for byte. The
+//! a token publishes, and [`Token::with_artifact`] takes one compiled from
+//! its source only if it is the published program byte for byte. The
 //! token's own script enforces its own rules: amounts, schemes, limits.
 //! This module lays a transfer out inside a transaction of the account and
 //! tells a signer early what the scripts would refuse.
@@ -35,7 +35,9 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Coin, Kit, Output, Result, Word};
+use kaa_account::{Coin, Result, Word};
+
+use crate::{Kit, Output};
 
 /// KCC-2 authority schemes, as KCC-20 numbers a token's owner.
 pub const OWNER_P2PK_SCHNORR: u8 = 0x00;
@@ -88,7 +90,7 @@ impl TokenState {
     /// inputs.
     pub fn held_at(kit: &Kit<'_>, account: Hash, amount: u64, extension_commitment: Word) -> Result<Self> {
         Ok(Self {
-            owner: kit.address_commitment(account)?,
+            owner: kit.framework().address_commitment(account)?,
             owner_scheme: OWNER_P2SH,
             ..Self::held_by(account, amount, extension_commitment)
         })
@@ -120,7 +122,7 @@ enum Hold {
 fn hold(kit: &Kit<'_>, account: Hash, state: &TokenState) -> Result<Option<Hold>> {
     Ok(match state.owner_scheme {
         OWNER_COVENANT_ID if state.owner == account.as_bytes() => Some(Hold::Account),
-        OWNER_P2SH if state.owner == kit.address_commitment(account)? => Some(Hold::Address),
+        OWNER_P2SH if state.owner == kit.framework().address_commitment(account)? => Some(Hold::Address),
         _ => None,
     })
 }
@@ -198,23 +200,21 @@ impl Token {
         })
     }
 
-    /// Read a token's KCC-20 configuration file, compile the token program
-    /// from `source` into `out`, and use the compiled artifact if its
-    /// scripts are the published ones byte for byte.
+    /// This token with `artifact` in place of the published program
+    /// artifact, if its scripts are the published ones byte for byte: for
+    /// a caller that compiled the token's source itself.
     ///
     /// An artifact carries interface receipts in the format of the Argent
     /// that built it, and the runtime recomputes them before it builds a
     /// transaction. A token published with another Argent revision can
-    /// therefore fail that check although its scripts are exactly what this
-    /// compiler produces. The receipts never reach the chain. The scripts
-    /// do, so they are what is compared here.
-    pub fn rebuild(configuration: &Path, source: &Path, out: &Path) -> Result<Self> {
-        let published = Self::load(configuration)?;
-        let built = argent::build_file(source, out)?;
-        if built.app != published.artifact.app {
-            return Err(format!("the source is app `{}`, the published artifact `{}`", built.app, published.artifact.app).into());
+    /// therefore fail that check although its scripts are exactly what a
+    /// current compiler produces. The receipts never reach the chain. The
+    /// scripts do, so they are what is compared here.
+    pub fn with_artifact(self, artifact: Artifact) -> Result<Self> {
+        if artifact.app != self.artifact.app {
+            return Err(format!("the source is app `{}`, the published artifact `{}`", artifact.app, self.artifact.app).into());
         }
-        let (ours, theirs) = (&built.sil_abi.contracts, &published.artifact.sil_abi.contracts);
+        let (ours, theirs) = (&artifact.sil_abi.contracts, &self.artifact.sil_abi.contracts);
         if !ours.keys().eq(theirs.keys()) {
             return Err("the source and the published artifact do not have the same contracts".into());
         }
@@ -223,7 +223,7 @@ impl Token {
                 return Err(format!("contract `{name}` compiles to a script other than the published one").into());
             }
         }
-        Ok(Self { artifact: built, ..published })
+        Ok(Self { artifact, ..self })
     }
 
     /// The name the runtime resolves the token actor by.

@@ -68,7 +68,9 @@ written in Argent, rest on what the compiler writes as well.
 
 Each test takes one rule out of a copy of the scripts, and builds the
 transactions that rule stops: the real scripts refuse them, and the copy
-accepts every input. Several end in a theft on the copy: an output under
+accepts every input. The copies come from functions that exist only with
+the feature `test-hooks`, which only the tests turn on: no other build
+can make one. Several end in a theft on the copy: an output under
 the account ID that anybody can spend releases every coin at the address.
 
 | Property | Test |
@@ -86,9 +88,11 @@ the account ID that anybody can spend releases every coin at the address.
 
 ### What the library refuses
 
-The library checks the same layouts before anything is signed, so that
+The libraries check the same layouts before anything is signed, so that
 a mistake in code that builds a transaction is refused with a reason
-before a key is used. These are rules of the library, not of a script.
+before a key is used: kaa-account's checks, and those of the spend
+builder in [kaa-devkit-argent](../../devkit-argent/README.md). These are
+rules of the libraries, not of a script.
 
 | Property | Test |
 | --- | --- |
@@ -98,8 +102,8 @@ before a key is used. These are rules of the library, not of a script.
 | `Policy::check_laid_in` refuses a policy that holds the input before it behind an input that does not come back with its script, and a policy with no successor, two, or one bound to another input. | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
 | `Account::next` refuses zero and the account's own ID. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `Account::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
-| `Kit::address_script` and everything built on it refuse account ID zero. | `the_receive_address_depends_on_the_account_id_alone` |
-| `Kit::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
+| `Framework::address_script` and everything built on it refuse account ID zero. | `the_receive_address_depends_on_the_account_id_alone` |
+| `Framework::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 
 The spend builder has no sigscheme of its own, so its refusals are
 tested through the sigschemes, in the crates named. Each refusal comes

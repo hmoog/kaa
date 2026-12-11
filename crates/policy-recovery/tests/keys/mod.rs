@@ -12,7 +12,8 @@
 
 use std::sync::OnceLock;
 
-use kaa_account::{Account, Coin, Controller, Output, Policy, Word, spend::signing_hash};
+use kaa_account::{Account, Coin, Word};
+use kaa_devkit_argent::{Controller, Output, Policy, spend::signing_hash};
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
 use kaspa_consensus_core::{
@@ -231,7 +232,7 @@ impl Keys {
 
 /// `value` at the account's receive address.
 pub fn to_the_account(kits: &Kits, account: &Account, value: u64) -> Output {
-    Output::unbound(value, kits.rec.address_script(account.id).unwrap())
+    Output::unbound(value, kits.rec.framework().address_script(account.id).unwrap())
 }
 
 /// `value` to whoever built the transaction.

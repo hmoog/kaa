@@ -31,7 +31,8 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::{Account, AccountState, Beside, Coin, Policy};
+use kaa_account::{Account, AccountState, Coin};
+use kaa_devkit_argent::{Beside, Policy};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
@@ -205,13 +206,16 @@ fn sweep(
 /// naming `elsewhere`.
 fn account_at(kit: &Kit<'_>, account: &Account, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
     let state = if moved { AccountState::naming(elsewhere) } else { account.state };
-    (Extra::account(kit, account, state.controller), back(&account.coin, Account::script(kit, &state).unwrap(), account.id, at))
+    (
+        Extra::account(kit, account, state.controller),
+        back(&account.coin, Account::script(kit.framework(), &state).unwrap(), account.id, at),
+    )
 }
 
 /// The coin at the account's address, and its value less the fee back at
 /// the account's address.
 fn coin_back(kit: &Kit<'_>, account: &Account, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.address_script(account.id).unwrap());
+    let change = TransactionOutput::new(coin.utxo.amount - FEE, kit.framework().address_script(account.id).unwrap());
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -437,8 +441,8 @@ fn as_policy(kit: &Kit<'_>, account: &Account, next: &AccountState) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: Account::unlock(kit, &account.state, next.controller).unwrap(),
-        script: Account::script(kit, next).unwrap(),
+        unlock: Account::unlock(kit.framework(), &account.state, next.controller).unwrap(),
+        script: Account::script(kit.framework(), next).unwrap(),
         holds_input_before: false,
         asks_for: None,
         names: vec![],
@@ -476,7 +480,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
             agreeing(&first_controller, 1),
             (
                 Extra::account(kit, &second, second_state.controller),
-                back(&second.coin, Account::script(kit, second_state).unwrap(), second.id, 2),
+                back(&second.coin, Account::script(kit.framework(), second_state).unwrap(), second.id, 2),
             ),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),

@@ -21,9 +21,9 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use common::*;
-use kaa_account::{
+use kaa_devkit_argent::{
+    engine::commit_storage_mass,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    vm::commit_storage_mass,
 };
 use kaa_sigscheme_schnorr_masked::{Coin, Kit, Word};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
@@ -45,7 +45,7 @@ fn token() -> &'static Token {
     BUILT.get_or_init(|| {
         let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
         let out = tempfile::tempdir().unwrap();
-        Token::rebuild(&reference.join("fixtures/public-mint/kcc20.json"), &reference.join("contracts/public_mint.ag"), out.path())
+        compile_token(&reference.join("fixtures/public-mint/kcc20.json"), &reference.join("contracts/public_mint.ag"), out.path())
             .unwrap()
     })
 }

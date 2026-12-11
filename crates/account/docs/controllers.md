@@ -233,7 +233,7 @@ opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
 refuse some mistakes before anything is signed: `Account::next` refuses
-zero and the account's own ID, `Kit::address_script` refuses account ID
+zero and the account's own ID, `Framework::address_script` refuses account ID
 zero, and the spend builder refuses an account that comes back naming an
 account of the spend, a changed policy that names one, and an output to
 a script the engine's `is_unspendable` names or to the address of
@@ -243,14 +243,16 @@ freezes the account for good. A controller that can approve a close
 (`Spend::close`) can end the account the same way, and that is the
 point of closing.
 
-## Building one with this crate
+## Building one with the devkit
 
-A controller's crate depends on `kaa-account` and compiles its own app.
+A controller's crate depends on `kaa-account` and
+[kaa-devkit-argent](../../devkit-argent/README.md), and compiles its own
+app.
 
 ```rust
 let framework = Framework::standard();                         // the account and the address
 let mine = argent::build_file("contracts/mine.ag", build_dir)?; // the controller's own app
-let kit = framework.kit(&[&mine])?;                            // one builder over all three
+let kit = Kit::new(&framework, &[&mine])?;                     // one builder over all three
 ```
 
 An actor in a kit is named `<app in snake case>::<Actor>`.
@@ -264,9 +266,11 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Find a successor | `Coin::continued`: the one output bound to an input under its covenant ID, at any index. |
 | Build a transaction by hand | `Account::begin` or `Account::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `Account::check_paired` on the result before signing. |
 | Commit to the account's successor | `Account::created` |
-| Add coins and tokens | `Kit::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
-| Run and measure | `vm::execute`, `vm::Measurement` |
-| Build what the runtime refuses, in a test | `framework::entry_witness` |
+| Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
+| Run in the script engine | `engine::execute`, and `Spend::prove` for the whole check |
+| Measure, in a test or a benchmark | `Measurement` of kaa-devkit-tests |
+| Build what the runtime refuses, in a test | `entry_witness` of kaa-devkit-tests |
+| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Scripts::compile_edited` |
 
 ## Testing one
 

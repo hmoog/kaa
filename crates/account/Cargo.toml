@@ -7,20 +7,27 @@ publish.workspace = true
 license.workspace = true
 description = "Experimental account abstraction framework for Kaspa covenants: an account that names its controller"
 
+[features]
+# The hooks that take one rule out of a script, for the tests that show
+# what each rule stops. Only the tests turn it on.
+test-hooks = []
+
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-argent.workspace = true
-argent-runtime.workspace = true
 kaspa-addresses.workspace = true
 kaspa-consensus-core.workspace = true
 kaspa-txscript.workspace = true
-kaspa-txscript-errors.workspace = true
 serde.workspace = true
-serde_json.workspace = true
-silverscript-abi.workspace = true
 
 [dev-dependencies]
+# The compiler, for the test fixtures in tests/contracts/.
+argent.workspace = true
+argent-runtime.workspace = true
 hex.workspace = true
+kaa-devkit-argent.workspace = true
+kaa-devkit-tests.workspace = true
+kaspa-txscript-errors.workspace = true
 # Test keys only: the token fixtures need a key holder's public key.
 secp256k1.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true

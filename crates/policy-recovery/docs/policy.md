@@ -139,7 +139,7 @@ No script fixes the policy's input index or the index of its successor.
 Each successor is the one output bound to its input, and outputs stand
 in any order the caller gives.
 
-**In a payment**, as the spend builder of kaa-account lays it out:
+**In a payment**, as the spend builder of kaa-devkit-argent lays it out:
 
 | Input | What stands there | Comes back |
 | ---: | --- | --- |

@@ -9,7 +9,8 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
-use kaa_account::{Coin, Controller, Framework, Kit, Result, Word, kcc20::Token};
+use kaa_account::{Coin, Framework, Result, Word};
+use kaa_devkit_argent::{Controller, Kit, kcc20::Token};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
@@ -43,13 +44,16 @@ impl Scripts {
 
     /// Compile the contracts in the directory `sources`, laid out as
     /// `contracts/` is.
-    pub fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
+    fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
         Ok(Self { ots: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
     }
 
     /// Copy the contract sources into `work` after passing each through
     /// `edit`, and compile the copy. Tests use this to remove one rule and
     /// show what it stops.
+    ///
+    /// Only with the feature `test-hooks`, which only the tests turn on.
+    #[cfg(feature = "test-hooks")]
     pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
         let contracts = work.join("contracts");
         std::fs::create_dir_all(&contracts)?;
@@ -77,7 +81,7 @@ impl Scripts {
     pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
         let mut apps = self.apps();
         apps.extend_from_slice(others);
-        framework.kit_holding(&apps, tokens)
+        Kit::holding(framework, &apps, tokens)
     }
 
     /// Compiled size of the script, with its state left blank.
@@ -172,12 +176,28 @@ impl Ots {
         signature: &Signature,
         m: Word,
     ) -> Result<Vec<u8>> {
-        Self::unlock_with_helper(kit, state, account_input, previous, signature, m, &helper_signature(&m))
+        Self::unlock_presenting(kit, state, account_input, previous, signature, m, &helper_signature(&m))
     }
 
     /// As [`Ots::unlock`], with `helper` in the place of the helper
-    /// signature. Tests use it to present a wrong one.
+    /// signature. Tests use it to present a wrong one. Only with the
+    /// feature `test-hooks`, which only the tests turn on.
+    #[cfg(feature = "test-hooks")]
     pub fn unlock_with_helper(
+        kit: &Kit<'_>,
+        state: &OtsState,
+        account_input: usize,
+        previous: Word,
+        signature: &Signature,
+        m: Word,
+        helper: &[u8],
+    ) -> Result<Vec<u8>> {
+        Self::unlock_presenting(kit, state, account_input, previous, signature, m, helper)
+    }
+
+    /// The witness of [`Ots::unlock`], presenting `helper` as the helper
+    /// signature.
+    fn unlock_presenting(
         kit: &Kit<'_>,
         state: &OtsState,
         account_input: usize,

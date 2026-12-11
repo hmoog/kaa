@@ -13,33 +13,25 @@
 
 use std::sync::OnceLock;
 
-use argent_runtime::{InputSigScript, TxContext};
-use kaa_account::{
-    Account, AccountState, Coin, Framework, Output, Word,
-    framework::CONTROLLER_INPUT,
-    spend::signing_hash,
-    vm::{Budget, commit_storage_mass, execute_input},
-};
+use kaa_account::{Account, AccountState, Coin, Word};
+use kaa_devkit_argent::{CONTROLLER_INPUT, Output, spend::signing_hash};
 use kaa_sigscheme_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
-    hashing::sighash_type::SIG_HASH_ALL,
-    sign::sign_input,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, MutableTransaction, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
-        TransactionOutpoint, TransactionOutput, UtxoEntry,
-    },
+    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
-pub const KAS: u64 = 100_000_000;
-/// What the account and the controller each hold in the tests. Storage
-/// mass penalizes small outputs.
-pub const RESERVE: u64 = 2 * KAS;
-pub const FEE: u64 = 5_000_000;
+/// What the devkit adds to an account: its opening, its place in a
+/// transaction, and the spend builder.
+pub use kaa_devkit_argent::AccountExt;
+/// What every crate's tests share: the engine runner, test keys and coins,
+/// deposits, and the reference token.
+pub use kaa_devkit_tests::*;
+
 /// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;
 
@@ -57,11 +49,6 @@ pub const AT_CHANGE: usize = 3;
 // ---------------------------------------------------------------------------
 // Scripts and keys
 // ---------------------------------------------------------------------------
-
-pub fn framework() -> &'static Framework {
-    static BUILT: OnceLock<Framework> = OnceLock::new();
-    BUILT.get_or_init(Framework::standard)
-}
 
 /// The script of this crate, as shipped.
 pub fn scripts() -> &'static Scripts {
@@ -113,46 +100,10 @@ fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
     ScriptPublicKey::from_vec(0, ScriptBuilder::new().add_data(key).unwrap().add_op(OpCheckSig).unwrap().drain())
 }
 
-/// The script of the generator key. Anybody can spend it.
-pub fn ordinary_script() -> ScriptPublicKey {
-    pay_to_key(&GENERATOR)
-}
-
 /// A second ordinary script, distinct from [`ordinary_script`]: where a
 /// stranger sends what they redirect.
 pub fn other_script() -> ScriptPublicKey {
     pay_to_key(&DOUBLE)
-}
-
-/// Output `index` of the pretended transaction `tag`, locked to
-/// [`ordinary_script`]. The helpers below fund each kind of output from an
-/// index of its own, so one tag serves one output of each kind.
-pub fn funding(tag: u8, index: u32, value: u64) -> Coin {
-    Coin {
-        outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), index),
-        utxo: UtxoEntry::new(value, ordinary_script(), 1, false, None),
-    }
-}
-
-pub fn ordinary_unlock() -> InputSigScript<'static> {
-    InputSigScript::with_transaction(generator_signs)
-}
-
-/// Sign input `index` with the generator key, over the whole transaction.
-pub fn generator_signs(tx: &MutableTransaction<Transaction>, index: usize) -> Vec<u8> {
-    let mut secret = [0; 32];
-    secret[31] = 1;
-    sign_input(&tx.as_verifiable(), index, &secret, SIG_HASH_ALL)
-}
-
-/// Sign input `index`, which spends [`ordinary_script`], over the whole
-/// transaction as it stands.
-pub fn sign_ordinary(tx: &mut Transaction, entries: &[UtxoEntry], index: usize) {
-    let mut secret = [0; 32];
-    secret[31] = 1;
-    let script = sign_input(&PopulatedTransaction::new(tx, entries.to_vec()), index, &secret, SIG_HASH_ALL);
-    tx.inputs[index].signature_script = script;
-    tx.finalize();
 }
 
 /// `value` to whoever built the transaction.
@@ -176,21 +127,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
 pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account {
     let state = AccountState::naming(controller);
     let tx = Account::genesis(kit, &funding(tag, 3, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[]).unwrap();
-    Account::verify_genesis(&tx, kit, &AccountState::naming(controller)).unwrap()
-}
-
-/// Pay `value` to the account's receive script from an ordinary wallet and
-/// return the resulting coin.
-pub fn deposit(kit: &Kit<'_>, account_id: Hash, tag: u8, value: u64) -> Coin {
-    let funding = funding(tag, 0, value + FEE);
-    let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0).output(
-        kit.address_script(account_id).unwrap(),
-        None,
-        value,
-    );
-    let mut tx = kit.build(&context).unwrap();
-    commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
-    Coin::from_output(&tx, 0).unwrap()
+    Account::verify_genesis(&tx, kit.framework(), &AccountState::naming(controller)).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -248,7 +185,7 @@ impl Scene {
     /// the rest, less the fee, back at the account's address. The key
     /// stays.
     pub fn payment(&self) -> Spend {
-        let change = Output::unbound(DEPOSIT - 6 * KAS - FEE, self.kit.address_script(self.account.id).unwrap());
+        let change = Output::unbound(DEPOSIT - 6 * KAS - FEE, self.kit.framework().address_script(self.account.id).unwrap());
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
 
@@ -279,7 +216,7 @@ pub fn controller_output(kit: &Kit<'_>, controller: &Schnorr, next_key: Word, in
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(kit: &Kit<'_>, account: &Account, state: &AccountState) -> TransactionOutput {
-    back(&account.coin, Account::script(kit, state).unwrap(), account.id, AT_ACCOUNT)
+    back(&account.coin, Account::script(kit.framework(), state).unwrap(), account.id, AT_ACCOUNT)
 }
 
 /// A transaction of `coins`, with no witness yet, and `outputs`.
@@ -345,10 +282,10 @@ pub fn put_framework_witnesses(
     ordinary: &[usize],
 ) {
     if let Some((account, next_controller)) = account {
-        tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(kit, &account.state, next_controller).unwrap();
+        tx.inputs[AT_ACCOUNT].signature_script = Account::unlock(kit.framework(), &account.state, next_controller).unwrap();
     }
     for (index, account_id) in coins {
-        tx.inputs[*index].signature_script = kit.address_unlock(*account_id).unwrap();
+        tx.inputs[*index].signature_script = kit.framework().address_unlock(*account_id).unwrap();
     }
     tx.finalize();
     for index in ordinary {
@@ -360,11 +297,6 @@ pub fn put_framework_witnesses(
 // Running a transaction
 // ---------------------------------------------------------------------------
 
-/// Run one input with no budget limit and return its result.
-pub fn run(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<u64, TxScriptError> {
-    execute_input(tx, entries, index, Budget::Unlimited)
-}
-
 /// Assert that the covenant bindings of the transaction are well formed:
 /// every bound output continues the covenant of the input that admits it,
 /// or starts one. A transaction that fails here runs no script at all, so
@@ -372,20 +304,6 @@ pub fn run(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<u64,
 pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
     if let Err(error) = CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec())) {
         panic!("the transaction is not well bound, so no script runs: {error}");
-    }
-}
-
-/// Assert that input `index` passes.
-pub fn assert_passes(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    if let Err(error) = run(tx, entries, index) {
-        panic!("input {index} failed: {error}");
-    }
-}
-
-/// Assert that every input passes.
-pub fn assert_accepted(tx: &Transaction, entries: &[UtxoEntry]) {
-    for index in 0..entries.len() {
-        assert_passes(tx, entries, index);
     }
 }
 

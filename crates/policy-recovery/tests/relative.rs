@@ -43,12 +43,9 @@ use std::sync::OnceLock;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::{
-    Account, AccountState, Coin, Controller, Framework, Word,
-    framework::entry_witness,
-    scripts::{self, AccountRule},
-    spend::signing_hash,
-};
+use kaa_account::{Account, AccountState, Coin, Framework, Word, scripts::AccountRule};
+use kaa_devkit_argent::{Controller, spend::signing_hash};
+use kaa_devkit_tests::entry_witness;
 use kaa_policy_recovery::{Recoverable, Recovery, Scripts};
 use kaa_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature};
 use kaspa_consensus_core::{
@@ -98,14 +95,11 @@ fn copies() -> &'static Copies {
         let directory = tempfile::tempdir().unwrap();
         // The account that asks for its controller anywhere among the
         // inputs, and may come to name zero.
-        let framework = Framework {
-            account: scripts::account_edited(|rule, block| match rule {
-                AccountRule::ControllerRightAfter => vec![OpCovInputCount, OpVerify],
-                AccountRule::ZeroCloses => vec![Op1, OpIf],
-                _ => block,
-            }),
-            address: scripts::address(),
-        };
+        let framework = Framework::edited(|rule, block| match rule {
+            AccountRule::ControllerRightAfter => vec![OpCovInputCount, OpVerify],
+            AccountRule::ZeroCloses => vec![Op1, OpIf],
+            _ => block,
+        });
         let recoverable = |folder: &str, edits: &'static [(&str, &str)]| {
             Scripts::compile_edited(&directory.path().join(folder), |name, source| {
                 Ok(if name == "policy.ag" { edited(source, edits) } else { source })
@@ -250,7 +244,7 @@ impl Signer {
 
 /// The account coming back holding `state`, admitted by input `index`.
 fn account_back(kits: &Kits, account: &Account, state: &AccountState, index: usize) -> TransactionOutput {
-    back(&account.coin, Account::script(&kits.rec, state).unwrap(), account.id, index)
+    back(&account.coin, Account::script(kits.rec.framework(), state).unwrap(), account.id, index)
 }
 
 /// The account as it is.
@@ -378,7 +372,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     let (tx, entries) = scene.signed(moved, 2, 1);
     assert_accepted(&tx, &entries);
     let account = account_after(&scene.account, theirs.id(), &tx, 1);
-    let named = Account::script(&kits.rec, &AccountState::naming(theirs.id())).unwrap();
+    let named = Account::script(kits.rec.framework(), &AccountState::naming(theirs.id())).unwrap();
     assert_eq!(Coin::continued(&tx, 1, scene.account.id, "account").unwrap().utxo.script_public_key, named);
     assert_eq!(tx.outputs[0].script_public_key, scene.controller.coin.utxo.script_public_key);
 
@@ -534,7 +528,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let moved = |at: usize| {
         (
             Extra::account(kit, &account, theirs.id().as_bytes()),
-            back(&account.coin, Account::script(kit, &AccountState::naming(theirs.id())).unwrap(), account.id, at),
+            back(&account.coin, Account::script(kit.framework(), &AccountState::naming(theirs.id())).unwrap(), account.id, at),
         )
     };
     let kept = |at: usize| (Extra::spending(kit, &controller), recoverable_output(kit, &controller, &controller.state, at));
@@ -601,7 +595,7 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     // signing, or the second account moved to another controller, and
     // the controller refuses.
     let mut paid_elsewhere = tx.clone();
-    paid_elsewhere.outputs[4].script_public_key = kits.rec.address_script(second.id).unwrap();
+    paid_elsewhere.outputs[4].script_public_key = kits.rec.framework().address_script(second.id).unwrap();
     paid_elsewhere.finalize();
     assert_refused_by(&paid_elsewhere, &entries, &[2]);
     let mut moved = layout.clone();

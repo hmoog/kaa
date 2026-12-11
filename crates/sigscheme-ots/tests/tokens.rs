@@ -25,7 +25,7 @@
 mod common;
 
 use common::*;
-use kaa_account::vm::Measurement;
+use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{
     Account, Coin, Kit, Ots, OtsState, Output, Spend,
     kcc20::{self, TokenCoin, TokenState, Transfer},
@@ -169,11 +169,11 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that knows the address and nothing else pays to it. The
     // script hash in it is the token output's owner, under the KCC-2
     // scheme `p2sh/v1`. The account holds and moves such tokens as well.
-    let address = kit.receive_address(account, Prefix::Testnet).unwrap();
+    let address = kit.framework().receive_address(account, Prefix::Testnet).unwrap();
     let at_address = scene.address(&kit, 300);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!((at_address.owner_scheme, &at_address.owner[..]), (kcc20::OWNER_P2SH, address.payload.as_slice()));
-    assert_eq!(&kit.address_script(account).unwrap().script()[2..34], &at_address.owner);
+    assert_eq!(&kit.framework().address_script(account).unwrap().script()[2..34], &at_address.owner);
 
     // An ordinary KCC-20 transfer by a key holder, to both. Neither the
     // account nor its controller is in the transaction, and no key of the

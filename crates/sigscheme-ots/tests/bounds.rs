@@ -24,7 +24,7 @@
 mod common;
 
 use common::*;
-use kaa_account::vm::Measurement;
+use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{Account, Coin, Kit, Ots, Output, Spend};
 
 /// `count` deposits that together hold `total`.

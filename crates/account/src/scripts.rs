@@ -9,8 +9,9 @@
 //! Each script is a short run of blocks, and each block below has a comment
 //! that says what it checks and what it does to the stack. A stack is
 //! written bottom first: `[next, i]` has `i` on top. Every rule is a block
-//! of its own, so that a test can take one out ([`account_without`],
-//! [`address_without`]) and show what it stops.
+//! of its own, so that a test can take one out and show what it stops:
+//! `account_without` and `address_without`, built only with the feature
+//! `test-hooks`.
 //!
 //! The account's script, block by block. Its witness pushes `next`, the
 //! controller the account names next:
@@ -158,18 +159,26 @@ const SUCCESSOR_HOLDS_IT: &[u8] = &[OpSwap, OpTxOutputSpk, OpEqual];
 /// [`AccountRule::ClosedForGood`].
 const CLOSED_FOR_GOOD: &[u8] = &[OpDrop, OpTxInputIndex, OpAuthOutputCount, OpNot];
 
-/// The account's script: [`account_without`] with nothing taken out.
+/// The account's script.
+///
+/// A next controller that reads as false, zero, closes the account: it is
+/// spent with its controller for the last time and does not come back. So
+/// the account never comes to name zero, and whatever the controller
+/// approves, the account's value included, leaves.
 pub fn account() -> Template {
-    account_without(None)
+    assemble(|_, block| block)
 }
 
 /// The account's script without `rule`, for a test that shows what the
-/// rule stops. In its place stands what keeps the rest working.
+/// rule stops. In its place stands what keeps the rest working. Only with
+/// the feature `test-hooks`.
+#[cfg(feature = "test-hooks")]
 pub fn account_without(rule: Option<AccountRule>) -> Template {
-    account_edited(|which, block| if Some(which) == rule { weakened(which) } else { block })
+    assemble(|which, block| if Some(which) == rule { weakened(which) } else { block })
 }
 
 /// What stands in place of `rule` in [`account_without`].
+#[cfg(feature = "test-hooks")]
 fn weakened(rule: AccountRule) -> Vec<u8> {
     match rule {
         // The controller is left on the stack, and dropped.
@@ -186,13 +195,15 @@ fn weakened(rule: AccountRule) -> Vec<u8> {
 }
 
 /// The account's script with each rule's block passed through `edit`, for
-/// a test that puts another rule in its place.
-///
-/// A next controller that reads as false, zero, closes the account: it is
-/// spent with its controller for the last time and does not come back. So
-/// the account never comes to name zero, and whatever the controller
-/// approves, the account's value included, leaves.
+/// a test that puts another rule in its place. Only with the feature
+/// `test-hooks`.
+#[cfg(feature = "test-hooks")]
 pub fn account_edited(edit: impl Fn(AccountRule, Vec<u8>) -> Vec<u8>) -> Template {
+    assemble(edit)
+}
+
+/// The account's blocks in order, each rule's passed through `edit`.
+fn assemble(edit: impl Fn(AccountRule, Vec<u8>) -> Vec<u8>) -> Template {
     use AccountRule::*;
     let rule = |which: AccountRule, block: &[u8]| edit(which, block.to_vec());
     let after = |tail: u8| -> Vec<u8> {
@@ -239,13 +250,15 @@ pub enum AddressRule {
 /// only the account carries its ID. Rule [`AddressRule::AccountIsSpent`].
 const ACCOUNT_IS_SPENT: &[u8] = &[OpCovInputCount];
 
-/// The address script: [`address_without`] with nothing taken out.
+/// The address script. It runs on an empty stack: its witness is the
+/// script alone.
 pub fn address() -> Template {
-    address_without(None)
+    Template { before: vec![OpData32], after: ACCOUNT_IS_SPENT.to_vec() }
 }
 
 /// The address script without `rule`, for a test that shows what the rule
-/// stops. It runs on an empty stack: its witness is the script alone.
+/// stops. Only with the feature `test-hooks`.
+#[cfg(feature = "test-hooks")]
 pub fn address_without(rule: Option<AddressRule>) -> Template {
     let after = match rule {
         // `[account ID]` is left, and the script must end true.

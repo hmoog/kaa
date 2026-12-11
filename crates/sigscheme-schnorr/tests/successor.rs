@@ -12,7 +12,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{Coin, Output, Word};
+use kaa_account::{Coin, Word};
+use kaa_devkit_argent::Output;
 use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::Transaction;
 use kaspa_txscript_errors::TxScriptError;
@@ -23,7 +24,7 @@ use kaspa_txscript_errors::TxScriptError;
 fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = Output::unbound(change.utxo.amount - KAS - FEE, scene.kit.address_script(account.id).unwrap());
+    let rest = Output::unbound(change.utxo.amount - KAS - FEE, scene.kit.framework().address_script(account.id).unwrap());
     Spend {
         account,
         signer,

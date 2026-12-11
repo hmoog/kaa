@@ -126,13 +126,16 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     let kit = kit();
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
-    assert_eq!(kit.address_script(id).unwrap(), pay_to_script_hash_script(&redeem));
-    assert_eq!(kit.address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
-    assert_eq!(kit.framework().address.script(&id.as_bytes()), pay_to_script_hash_script(&redeem));
+    assert_eq!(kit.framework().address_script(id).unwrap(), pay_to_script_hash_script(&redeem));
+    assert_eq!(kit.framework().address_commitment(id).unwrap()[..], pay_to_script_hash_script(&redeem).script()[2..34]);
+    assert_eq!(kit.framework().address().script(&id.as_bytes()), pay_to_script_hash_script(&redeem));
     // And the account's script is the account template with the
     // controller in it.
     let state = AccountState::naming(Hash::from_bytes([0x4d; 32]));
-    assert_eq!(kaa_account::Account::script(&kit, &state).unwrap(), pay_to_script_hash_script(&account_listing(&state.controller)));
+    assert_eq!(
+        kaa_account::Account::script(kit.framework(), &state).unwrap(),
+        pay_to_script_hash_script(&account_listing(&state.controller))
+    );
 }
 
 #[test]

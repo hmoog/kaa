@@ -24,7 +24,8 @@ mod common;
 use std::sync::OnceLock;
 
 use common::*;
-use kaa_account::{spend::signing_hash, vm::Measurement};
+use kaa_devkit_argent::spend::signing_hash;
+use kaa_devkit_tests::Measurement;
 use kaa_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Output, Policy, SchnorrMasked, SchnorrMaskedState, Spend};
 

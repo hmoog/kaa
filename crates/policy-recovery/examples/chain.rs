@@ -20,10 +20,12 @@
 use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_account::{
-    Account, AccountState, Coin, Controller, Framework, Output, Policy, Prefix, Result, Word,
-    vm::{Budget, Measurement, commit_storage_mass, execute, execute_input},
+use kaa_account::{Account, AccountState, Coin, Framework, Prefix, Result, Word};
+use kaa_devkit_argent::{
+    AccountExt, Controller, Output, Policy,
+    engine::{commit_storage_mass, execute},
 };
+use kaa_devkit_tests::{Budget, Measurement, execute_input};
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaspa_consensus_core::{
@@ -127,7 +129,7 @@ impl Keys {
     /// one `coin` comes back at the account's address, less `paid` and the
     /// fee.
     fn plan(&self, kits: &Kits<'_>, account: &Account, path: Vec<Policy>, coin: &Coin, paid: u64) -> Result<Spend> {
-        let mut outputs = vec![Output::unbound(coin.utxo.amount - paid - FEE, kits.ots.address_script(account.id)?)];
+        let mut outputs = vec![Output::unbound(coin.utxo.amount - paid - FEE, kits.ots.framework().address_script(account.id)?)];
         if paid > 0 {
             outputs.insert(0, Output::unbound(paid, ordinary_script()));
         }
@@ -174,7 +176,7 @@ fn open_recoverable(kits: &Kits<'_>, tag: u8, spend: Hash, recovery: Recovery) -
 fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let coin = funding(tag, value + FEE);
     let context = TxContext::new().input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0).output(
-        kits.rec.address_script(account)?,
+        kits.rec.framework().address_script(account)?,
         None,
         value,
     );
@@ -224,8 +226,8 @@ fn main() -> Result<()> {
     let mut first = Keys::open(&kits, work, 0x11)?;
     let state = AccountState::naming(first.id());
     let opening = Account::genesis(&kits.rec, &funding(0x61, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])?;
-    let account = Account::verify_genesis(&opening, &kits.rec, &AccountState::naming(first.id()))?;
-    let address = kits.rec.receive_address(account.id, Prefix::Testnet)?;
+    let account = Account::verify_genesis(&opening, kits.rec.framework(), &AccountState::naming(first.id()))?;
+    let address = kits.rec.framework().receive_address(account.id, Prefix::Testnet)?;
     println!("   sigscheme S1, one-time signatures, ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
@@ -261,7 +263,7 @@ fn main() -> Result<()> {
     let (account, coin) = (plan.successors(&moved)?.0, change(&moved)?);
     level1.check_named_by(&kits.rec, &account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
-        kits.rec.receive_address(account.id, Prefix::Testnet)? == address
+        kits.rec.framework().receive_address(account.id, Prefix::Testnet)? == address
     });
 
     step(5, "Pay through level 1");

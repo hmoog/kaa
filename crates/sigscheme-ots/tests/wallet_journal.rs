@@ -15,7 +15,8 @@ use std::{
 };
 
 use common::*;
-use kaa_account::vm::{Measurement, execute};
+use kaa_devkit_argent::engine::execute;
+use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{
     Account, AccountState, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
     message::MESSAGE_BYTES,
@@ -617,7 +618,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     let honest = Raw::honest(&kit, &stays);
     let mut layout = honest.clone();
     layout.next_controller = target.id.as_bytes();
-    layout.outputs[AT_ACCOUNT].script_public_key = Account::script(&kit, &AccountState::naming(target.id)).unwrap();
+    layout.outputs[AT_ACCOUNT].script_public_key = Account::script(kit.framework(), &AccountState::naming(target.id)).unwrap();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 

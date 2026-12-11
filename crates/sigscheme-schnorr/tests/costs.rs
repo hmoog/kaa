@@ -1,6 +1,6 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
-//! The payment is the one `crates/sigscheme-ots/src/bin/bench.rs` measures for
+//! The payment is the one `crates/sigscheme-ots/examples/bench.rs` measures for
 //! the one-time-signature sigscheme, with this controller in its place: the
 //! account and the controller hold 20 KAS each, the account holds one coin
 //! of 100 KAS, 60 KAS go to a payee and the rest, less a fee of 5,000,000
@@ -20,10 +20,8 @@
 mod common;
 
 use common::*;
-use kaa_account::{
-    Output,
-    vm::{Measurement, commit_storage_mass},
-};
+use kaa_devkit_argent::{Output, engine::commit_storage_mass};
+use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_schnorr::{Account, Controller, Schnorr, SchnorrState, Spend};
 
 const RESERVE_20: u64 = 20 * KAS;
@@ -84,7 +82,7 @@ fn what_the_reference_payment_costs() {
     let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = kaa_account::AccountState::naming(controller.id);
     let account_tx = Account::genesis(&kit, &account_coin, ordinary_unlock(), &account_state, RESERVE_20, &[]).unwrap();
-    let account = Account::verify_genesis(&account_tx, &kit, &account_state).unwrap();
+    let account = Account::verify_genesis(&account_tx, kit.framework(), &account_state).unwrap();
     let coin = deposit(&kit, account.id, 0x62, COIN_100);
 
     let plan = Spend {
@@ -98,7 +96,7 @@ fn what_the_reference_payment_costs() {
         coins: vec![coin],
         outputs: vec![
             Output::unbound(60 * KAS, ordinary_script()),
-            Output::unbound(COIN_100 - 60 * KAS - FEE, kit.address_script(account.id).unwrap()),
+            Output::unbound(COIN_100 - 60 * KAS - FEE, kit.framework().address_script(account.id).unwrap()),
         ],
         transfers: vec![],
         lock_time: 0,

@@ -7,6 +7,11 @@ publish.workspace = true
 license.workspace = true
 description = "Experimental sigscheme for kaa-account: it holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
 
+[features]
+# The hooks that compile a copy of the scripts with one rule taken out, for
+# the tests that show what each rule stops. Only the tests turn it on.
+test-hooks = []
+
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 argent.workspace = true
@@ -14,12 +19,16 @@ argent-runtime.workspace = true
 # The commitment to a key: see src/signing.rs.
 blake3.workspace = true
 kaa-account.workspace = true
+kaa-devkit-argent.workspace = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signatures over the engine's signing hash: see src/signing.rs.
 secp256k1.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+# This crate with its test hooks, for its own tests.
+kaa-sigscheme-schnorr-masked = { path = ".", features = ["test-hooks"] }
+kaa-devkit-tests.workspace = true
 hex.workspace = true
 # The policy in front of this controller in tests/composition.rs. The
 # library itself knows no policy.

@@ -8,11 +8,11 @@
 mod common;
 
 use common::*;
-use kaa_account::{
+use kaa_devkit_argent::{
     Output,
     kcc20::{TokenState, Transfer},
-    vm::Measurement,
 };
+use kaa_devkit_tests::Measurement;
 
 #[test]
 fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller() {
@@ -70,7 +70,7 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
             .iter()
             .fold((0, 0), |(spent, created), transfer| (spent + transfer.inputs.len(), created + transfer.outputs.len()));
         let back = 10 * KAS - fee + spent as u64 * TOKEN_SOMPI - created as u64 * TOKEN_SOMPI;
-        let change = Output::unbound(back, kit.address_script(account.id).unwrap());
+        let change = Output::unbound(back, kit.framework().address_script(account.id).unwrap());
         let (tx, entries) = token_spend(&kit, &account, &controller, std::slice::from_ref(&coin), &[change], transfers);
         Measurement::take(&tx, &entries).unwrap()
     };

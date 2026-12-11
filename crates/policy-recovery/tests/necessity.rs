@@ -58,7 +58,8 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_account::{Account, AccountState, Controller, Result};
+use kaa_account::{Account, AccountState, Result};
+use kaa_devkit_argent::Controller;
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts};
 use kaspa_consensus_core::{
     Hash,
@@ -460,7 +461,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
         // controller's, 3 the fixture's, 4 the change.
         let parts = [
             TransactionOutput::new(account.coin.utxo.amount, account.coin.utxo.script_public_key.clone()),
-            back(&account.coin, Account::script(kit, &state).unwrap(), account.id, AT_ACCOUNT),
+            back(&account.coin, Account::script(kit.framework(), &state).unwrap(), account.id, AT_ACCOUNT),
             scene.controller_out(),
             scene.spender.output(AT_NAMED),
             pay(3 * KAS - RESERVE - FEE),

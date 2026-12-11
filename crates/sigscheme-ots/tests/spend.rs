@@ -5,10 +5,9 @@
 mod common;
 
 use common::*;
-use kaa_account::{
-    spend::fee,
-    vm::{Measurement, execute},
-};
+use kaa_devkit_argent::engine::execute;
+use kaa_devkit_argent::spend::fee;
+use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{Coin, Controller, MessageBytes, Ots, OtsState, Output, Spend, SpendMessage, ots::verify};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
@@ -44,7 +43,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
     // Both come back: the account unchanged, the controller one key on.
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
-    next_account.check(&kit).unwrap();
+    next_account.check(kit.framework()).unwrap();
     assert_eq!(next_account.state, account.state);
     assert_eq!(next_signer.state, OtsState { guard: chain.after(0) });
     next_signer.check_named_by(&kit, &next_account).unwrap();
@@ -236,7 +235,7 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     for script in [
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[0x4c])),
-        kit.framework().address.script(&[0u8; 32]),
+        kit.framework().address().script(&[0u8; 32]),
     ] {
         let plan = paying(Output::unbound(KAS, script));
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), burnt);

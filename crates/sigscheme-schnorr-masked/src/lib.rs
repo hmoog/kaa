@@ -17,11 +17,11 @@
 //! It is a sigscheme: it names no other controller and does not know who
 //! names it. An account names it directly, or a policy does. A [`Spend`]
 //! takes the policies between the account and this sigscheme as a path of
-//! [`Policy`](kaa_account::Policy)s, which the crate of each makes.
+//! [`Policy`](kaa_devkit_argent::Policy)s, which the crate of each makes.
 //!
 //! This crate holds the script, the commitment and the signature, and what
 //! this controller adds to kaa-account's spend builder
-//! ([`kaa_account::SigScheme`] and [`kaa_account::Signer`]). Keys come from
+//! ([`kaa_devkit_argent::SigScheme`] and [`kaa_devkit_argent::Signer`]). Keys come from
 //! the caller. It fetches nothing and stores nothing.
 //!
 //! Experimental research code. See `README.md`.
@@ -30,7 +30,8 @@ pub mod scripts;
 pub mod signing;
 pub mod spend;
 
-pub use kaa_account::{Account, AccountState, Beside, Coin, Controller, Kit, Output, Policy, Result, SigScheme, Signer, Word};
+pub use kaa_account::{Account, AccountState, Coin, Result, Word};
+pub use kaa_devkit_argent::{Beside, Controller, Kit, Output, Policy, SigScheme, Signer};
 pub use scripts::{SCHNORR_MASKED, SOURCES, SchnorrMasked, SchnorrMaskedState, Scripts};
 pub use signing::{MaskedSignature, SigningError, commitment, public_key};
 pub use spend::Spend;

@@ -13,12 +13,10 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_account::{
-    framework::entry_witness,
-    genesis::verify_singleton_genesis,
-    spend::signing_hash,
-    vm::{Measurement, execute},
-};
+use kaa_account::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::{engine::execute, spend::signing_hash};
+use kaa_devkit_tests::Measurement;
+use kaa_devkit_tests::entry_witness;
 use kaa_sigscheme_schnorr_masked::{
     Account, AccountState, Coin, Controller, Kit, Output, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
 };
@@ -114,7 +112,7 @@ fn an_account_that_names_the_controller_is_opened_and_verified() {
     // the library tells a controller the account names from one it does
     // not.
     let scene = scene();
-    scene.account.check(&scene.kit).unwrap();
+    scene.account.check(scene.kit.framework()).unwrap();
     assert_eq!(scene.account.state, AccountState::naming(scene.signer.id));
     scene.signer.check_named_by(&scene.kit, &scene.account).unwrap();
     let other = open_controller(&scene.kit, 0x60, Key(0x11));
@@ -146,7 +144,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     assert_eq!(signer.coin.utxo.amount, scene.signer.coin.utxo.amount);
     signer.check_named_by(&scene.kit, &account).unwrap();
     assert_eq!(tx.outputs[FIRST_FREE].value, 6 * KAS);
-    assert_eq!(tx.outputs[FIRST_FREE + 1].script_public_key, scene.kit.address_script(scene.account.id).unwrap());
+    assert_eq!(tx.outputs[FIRST_FREE + 1].script_public_key, scene.kit.framework().address_script(scene.account.id).unwrap());
 }
 
 #[test]

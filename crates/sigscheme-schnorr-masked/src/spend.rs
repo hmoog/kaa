@@ -2,13 +2,14 @@
 //! payment, or whatever else the controllers between the account and this
 //! one let its key do.
 //!
-//! The builder is kaa-account's [`kaa_account::Spend`]. This file says what
+//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. This file says what
 //! is this controller's own: its key signs the engine's signing hash of
 //! its input, and its witness carries the key, the signature and the next
 //! commitment.
 
 use argent_runtime::{ArgValue, args};
-use kaa_account::{Kit, Result, SigScheme, Signer, SigningHash, Word};
+use kaa_account::{Result, Word};
+use kaa_devkit_argent::{Kit, SigScheme, Signer, SigningHash};
 
 use crate::{scripts::SchnorrMasked, signing::MaskedSignature};
 
@@ -18,7 +19,7 @@ use crate::{scripts::SchnorrMasked, signing::MaskedSignature};
 /// [`crate::commitment`] of the key that signs next. The script refuses the
 /// current one. It cannot tell an older one, so a wallet must never give
 /// the commitment of a key that has already signed.
-pub type Spend = kaa_account::Spend<SchnorrMasked>;
+pub type Spend = kaa_devkit_argent::Spend<SchnorrMasked>;
 
 impl SigScheme for SchnorrMasked {
     /// The engine's signing hash of the controller's input, hash type
