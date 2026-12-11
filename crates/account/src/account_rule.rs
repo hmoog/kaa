@@ -51,8 +51,9 @@ pub enum AccountRule {
 }
 
 impl AccountRule {
-    /// The number of rules.
-    pub(crate) const COUNT: usize = 7;
+    /// The number of rules: the last one's label, plus one. The assembler
+    /// refuses a count that does not match the labels in the code.
+    pub(crate) const COUNT: usize = AccountRule::NoSuccessor as usize + 1;
 
     /// The rule's code, as the standard code holds it.
     pub const fn code(self) -> &'static [u8] {
