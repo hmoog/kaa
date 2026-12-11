@@ -2,12 +2,10 @@
 
 use std::ops::Range;
 
+use kaa_script::Asm;
 use kaspa_txscript::opcodes::codes::{Op0, OpAuthOutputIdx, OpTxInputIndex};
 
-use crate::{
-    AccountRule::{self, *},
-    part::Part,
-};
+use crate::AccountRule::{self, *};
 
 /// The account's code: its rules, laid out as the script runs them, with
 /// the one branch on the next controller. The same for every standard
@@ -62,27 +60,27 @@ impl AccountCode {
     }
 
     /// The code as the script runs it.
-    const LAYOUT: &'static [Part] = &[
-        ControllerRightAfter.part(),
-        Part::If {
-            condition: &[NextIsNonzero.part()],
+    const LAYOUT: &'static [Asm] = &[
+        ControllerRightAfter.asm(),
+        Asm::If {
+            condition: &[NextIsNonzero.asm()],
             then: &[
-                NextIs32Bytes.part(),
-                OneSuccessor.part(),
+                NextIs32Bytes.asm(),
+                OneSuccessor.asm(),
                 // [next] -> [next, i]: the index among the outputs of the one
                 // the account's input authorizes, which the two rules after
                 // it read.
-                Part::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
-                ValueIsKept.part(),
-                SuccessorNamesNext.part(),
+                Asm::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
+                ValueIsKept.asm(),
+                SuccessorNamesNext.asm(),
             ],
-            otherwise: &[NoSuccessor.part()],
+            otherwise: &[NoSuccessor.asm()],
         },
     ];
 
     /// The layout written out, and where each rule's code stands in it:
     /// every rule stands once.
-    const WRITTEN: ([u8; AccountCode::LEN], [(usize, usize); AccountRule::COUNT]) = Part::write_out(AccountCode::LAYOUT);
+    const WRITTEN: ([u8; AccountCode::LEN], [(usize, usize); AccountRule::COUNT]) = Asm::assemble(AccountCode::LAYOUT);
 }
 
 const _: () = assert!(AccountCode::LEN < 0x80, "the code's length fits the one byte that SuccessorNamesNext holds it in");

@@ -28,7 +28,6 @@ mod account_rule;
 mod address;
 mod address_code;
 mod address_rule;
-mod part;
 
 pub use account::Account;
 pub use account_code::AccountCode;

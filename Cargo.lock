@@ -1909,6 +1909,7 @@ dependencies = [
  "hex",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
+ "kaa-script",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1967,6 +1968,13 @@ dependencies = [
  "kaspa-txscript-errors",
  "serde",
  "tempfile",
+]
+
+[[package]]
+name = "kaa-script"
+version = "0.1.0"
+dependencies = [
+ "kaspa-txscript",
 ]
 
 [[package]]

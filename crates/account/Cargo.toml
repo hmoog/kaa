@@ -9,6 +9,7 @@ description = "Experimental account abstraction framework for Kaspa covenants: t
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
+kaa-script.workspace = true
 kaspa-addresses.workspace = true
 kaspa-consensus-core.workspace = true
 kaspa-txscript.workspace = true

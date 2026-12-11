@@ -252,9 +252,8 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`src/account.rs`](src/account.rs) | `Account`: the controller and the code, the script they make, and the signature scripts that recreate it, change its controller and close it. |
-| [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the layout of the account's rules, an `if` on the next controller with the rules of each branch, written out at compile time, and a map of the code with each part's effect on the stack. |
-| [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in parts: opcodes, pushes and numbers. |
-| [`src/part.rs`](src/part.rs) | `Part`: what the account's code is written in, opcodes, pushes, numbers, labeled blocks and branches, and the `const fn` that writes them out at compile time and notes where each block stands. It knows nothing of accounts: each rule is a block labeled with its place. Its pushes and numbers are checked against Kaspa's `ScriptBuilder`. |
+| [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the layout of the account's rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-script](../script/README.md), and a map of the code with each rule's effect on the stack. |
+| [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in kaa-script's `Asm`: opcodes, pushes and numbers. Each rule is a block labeled with its place among the rules. |
 | [`src/address.rs`](src/address.rs), [`src/address_code.rs`](src/address_code.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address`, `AddressCode` and `AddressRule`: the same for the address. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |

@@ -9,6 +9,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/script",
     "crates/account",
     "crates/devkit-argent",
     "crates/devkit-tests",
@@ -29,6 +30,7 @@ publish = false
 license = "0BSD"
 
 [workspace.dependencies]
+kaa-script = { path = "crates/script" }
 kaa-account = { path = "crates/account" }
 kaa-devkit-argent = { path = "crates/devkit-argent" }
 kaa-devkit-tests = { path = "crates/devkit-tests" }

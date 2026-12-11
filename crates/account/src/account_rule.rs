@@ -1,11 +1,9 @@
 //! The rules of the account's script, each with its code.
 
+use kaa_script::Asm::{self, Num, Ops, Push};
 use kaspa_txscript::opcodes::codes::*;
 
-use crate::{
-    AccountCode,
-    part::Part::{self, Num, Ops, Push},
-};
+use crate::AccountCode;
 
 /// A rule of the account's script. Each is one run of code
 /// ([`AccountRule::code`]) in the account's code ([`AccountCode`]), so that
@@ -63,13 +61,13 @@ impl AccountRule {
 
     /// The rule's code as a block of the account's code, labeled with the
     /// rule's place among the rules.
-    pub(crate) const fn part(self) -> Part {
-        Part::Block { label: self as usize, parts: self.parts() }
+    pub(crate) const fn asm(self) -> Asm {
+        Asm::Block { label: self as usize, body: self.body() }
     }
 
-    /// The rule's code, written in parts.
+    /// The rule's code, written as what it does.
     #[rustfmt::skip]
-    const fn parts(self) -> &'static [Part] {
+    const fn body(self) -> &'static [Asm] {
         match self {
             AccountRule::ControllerRightAfter => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
             AccountRule::NextIsNonzero => &[Ops(&[OpIfDup])],

@@ -1,0 +1,71 @@
+# kaa-script
+
+Kaspa script code written as what it does. A script written by hand is
+a run of bytes, and its reader has to tell opcodes from pushed data and
+find where each check begins. `Asm` writes the code as opcodes, pushes,
+numbers, labeled blocks and branches, and assembles it into bytes at
+compile time. It knows nothing of what the code is for:
+[kaa-account](../account/README.md) writes the account's script in it.
+
+## How it works
+
+`Asm` has five forms:
+
+| Form | What it writes |
+| --- | --- |
+| `Ops(&[..])` | The opcodes, as they are. |
+| `Push(&[..])` | The shortest push of the bytes, the one Kaspa's `ScriptBuilder::add_data` writes: `Op0` for nothing, `Op1` to `Op16` and `Op1Negate` for the single bytes they push, and otherwise the length as the opcode, then the bytes. At most 75 bytes. |
+| `Num(n)` | The push of a number as the script engine reads numbers, the one `ScriptBuilder::add_i64` writes. |
+| `Block { label, body }` | The code of `body`, noted under `label`. |
+| `If { condition, then, otherwise }` | The code of `condition`, `OpIf`, `then`, `OpElse`, `otherwise`, `OpEndIf`. |
+
+`Asm::assemble::<N, L>(code)` is a `const fn`. It writes `code` out
+into exactly `N` bytes, and gives where the block of each of the `L`
+labels stands, `(start, end)`. Every label below `L` stands exactly once.
+In a `const`, the code is assembled when the crate is built, and a
+mistake stops the build: code shorter or longer than `N` bytes, a label
+missing, or a label used twice.
+
+The labels are what makes a script's checks findable. kaa-account labels
+each rule's block with the rule's place among its rules: the bytes of a
+rule are where its block stands, and a test puts other code in that
+block to show what the rule stops.
+
+## Using it
+
+```rust
+use kaa_script::Asm::{self, Block, If, Num, Ops, Push};
+use kaspa_txscript::opcodes::codes::*;
+
+const CODE: &[Asm] = &[
+    Block { label: 0, body: &[Ops(&[OpDup])] },
+    If {
+        condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
+        then: &[Num(32)],
+        otherwise: &[Push(&[])],
+    },
+];
+const WRITTEN: ([u8; Asm::len(CODE)], [(usize, usize); 2]) = Asm::assemble(CODE);
+// WRITTEN.0 is OpDup OpNot OpIf OpData1 32 OpElse Op0 OpEndIf, and
+// WRITTEN.1 is [(0, 1), (1, 2)].
+```
+
+## Limits
+
+- **An assembler and nothing more.** It does not track the stack: what
+  each part leaves on it is for the code's comments and tests to say.
+- **Pushes of at most 75 bytes.** Longer data needs `OpPushData1` and
+  its length, written as `Ops`.
+- **Labels are numbers.** A script names them, as kaa-account does with
+  `rule as usize`, and gives their count as `L`.
+- **Stable Rust only.** A `const fn` cannot call a trait method, so the
+  code is a tree of `Asm` values, and a script turns its own items into
+  blocks with a `const fn` of its own.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| [`src/asm.rs`](src/asm.rs) | `Asm`, `Asm::assemble` and `Asm::len`. |
+| [`tests/asm.rs`](tests/asm.rs) | Every push and number against Kaspa's `ScriptBuilder`, a branch with its blocks, and the code `assemble` refuses. |
+| [`docs/security.md`](docs/security.md) | What the assembler guarantees, and the evidence. |

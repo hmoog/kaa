@@ -2,7 +2,9 @@
 
 use std::ops::Range;
 
-use crate::AddressRule;
+use kaa_script::Asm;
+
+use crate::AddressRule::{self, *};
 
 /// The address's code: its one rule. The same for every standard address
 /// ([`AddressCode::STANDARD`]).
@@ -28,7 +30,7 @@ impl AddressCode {
     pub const LEN: usize = 1;
 
     /// The code of every standard address.
-    pub const STANDARD: AddressCode = AddressCode([AddressRule::AccountIsSpent.code()[0]]);
+    pub const STANDARD: AddressCode = AddressCode(AddressCode::WRITTEN.0);
 
     /// Whether this is the standard code.
     pub fn is_standard(&self) -> bool {
@@ -36,9 +38,15 @@ impl AddressCode {
     }
 
     /// Where the code of `rule` stands.
-    pub fn block(rule: AddressRule) -> Range<usize> {
-        match rule {
-            AddressRule::AccountIsSpent => 0..AddressCode::LEN,
-        }
+    pub const fn block(rule: AddressRule) -> Range<usize> {
+        let (start, end) = AddressCode::WRITTEN.1[rule as usize];
+        start..end
     }
+
+    /// The code as the script runs it.
+    const LAYOUT: &'static [Asm] = &[AccountIsSpent.asm()];
+
+    /// The layout written out, and where each rule's code stands in it:
+    /// every rule stands once.
+    const WRITTEN: ([u8; AddressCode::LEN], [(usize, usize); AddressRule::COUNT]) = Asm::assemble(AddressCode::LAYOUT);
 }
