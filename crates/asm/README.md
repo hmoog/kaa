@@ -1,4 +1,4 @@
-# kaa-script
+# kaa-asm
 
 Kaspa script code written as what it does. A script written by hand is
 a run of bytes, and its reader has to tell opcodes from pushed data and
@@ -40,7 +40,7 @@ block to show what the rule stops.
 ## Using it
 
 ```rust
-use kaa_script::{
+use kaa_asm::{
     Asm::{self, Block, If, Num, Ops, Push},
     Assembled,
 };

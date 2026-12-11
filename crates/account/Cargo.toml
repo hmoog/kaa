@@ -9,7 +9,7 @@ version.workspace      = true
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-kaa-script.workspace           = true
+kaa-asm.workspace              = true
 kaspa-addresses.workspace      = true
 kaspa-consensus-core.workspace = true
 kaspa-hashes.workspace         = true

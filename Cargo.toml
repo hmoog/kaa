@@ -9,7 +9,7 @@
 [workspace]
 exclude = ["upstream"]
 members = [
-  "crates/script",
+  "crates/asm",
   "crates/account",
   "crates/devkit-argent",
   "crates/devkit-tests",
@@ -31,10 +31,10 @@ resolver = "3"
 
   [workspace.dependencies]
   kaa-account         = { path = "crates/account" }
+  kaa-asm             = { path = "crates/asm" }
   kaa-devkit-argent   = { path = "crates/devkit-argent" }
   kaa-devkit-tests    = { path = "crates/devkit-tests" }
   kaa-policy-recovery = { path = "crates/policy-recovery" }
-  kaa-script          = { path = "crates/script" }
   kaa-sigscheme-ots   = { path = "crates/sigscheme-ots" }
 
   argent         = { path = "upstream/argent" }

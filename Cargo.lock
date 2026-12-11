@@ -1907,9 +1907,9 @@ dependencies = [
  "argent",
  "argent-runtime",
  "hex",
+ "kaa-asm",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
- "kaa-script",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-hashes",
@@ -1919,6 +1919,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "zerocopy",
+]
+
+[[package]]
+name = "kaa-asm"
+version = "0.1.0"
+dependencies = [
+ "kaspa-consensus-core",
+ "kaspa-txscript",
 ]
 
 [[package]]
@@ -1970,14 +1978,6 @@ dependencies = [
  "kaspa-txscript-errors",
  "serde",
  "tempfile",
-]
-
-[[package]]
-name = "kaa-script"
-version = "0.1.0"
-dependencies = [
- "kaspa-consensus-core",
- "kaspa-txscript",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use kaa_script::Asm::{self, Ops};
+use kaa_asm::Asm::{self, Ops};
 use kaspa_txscript::opcodes::codes::OpCovInputCount;
 
 use crate::Address;

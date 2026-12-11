@@ -2,7 +2,7 @@
 
 use std::{mem::offset_of, ops::Range};
 
-use kaa_script::Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail};
+use kaa_asm::Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail};
 use kaspa_txscript::opcodes::codes::*;
 
 use crate::Account;

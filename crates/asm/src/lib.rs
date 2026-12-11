@@ -1,4 +1,4 @@
-//! kaa-script: Kaspa script code written as what it does.
+//! kaa-asm: Kaspa script code written as what it does.
 //!
 //! A script written by hand is a run of bytes, and a reader has to tell opcodes from pushed data.
 //! [`Asm`] writes it as opcodes, pushes, numbers, labeled blocks, branches and three Kaspa idioms

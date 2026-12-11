@@ -13,7 +13,7 @@ use crate::Assembled;
 /// again.
 ///
 /// ```
-/// use kaa_script::{
+/// use kaa_asm::{
 ///     Asm::{self, Block, If, Num, Ops, Push},
 ///     Assembled,
 /// };

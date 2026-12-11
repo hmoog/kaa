@@ -2,7 +2,7 @@
 
 use std::mem::offset_of;
 
-use kaa_script::{Asm, Assembled};
+use kaa_asm::{Asm, Assembled};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{

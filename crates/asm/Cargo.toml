@@ -2,7 +2,7 @@
 description            = "Kaspa script code written as what it does, and assembled at compile time"
 edition.workspace      = true
 license.workspace      = true
-name                   = "kaa-script"
+name                   = "kaa-asm"
 publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true

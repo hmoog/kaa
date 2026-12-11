@@ -36,7 +36,7 @@
 
 use std::mem::offset_of;
 
-use kaa_script::{Asm, Assembled};
+use kaa_asm::{Asm, Assembled};
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{
     opcodes::codes::{Op0, OpAuthOutputIdx, OpData32, OpFalse, OpTxInputIndex},
