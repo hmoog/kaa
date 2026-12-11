@@ -19,16 +19,20 @@ pub enum AccountRule {
     /// `[next, controller] -> [next]`. The input right after the account
     /// carries the covenant ID of the controller it names.
     ControllerRightAfter,
-    /// `[next] -> [next, next]`: a copy of `next` for the account's one
-    /// branch to read ([`AccountCode`]). A next controller that reads as
-    /// true goes on to be named. One that reads as false takes the `else`
-    /// branch and closes the account: an empty push, or bytes that are all
-    /// zero, or all zero but a last `0x80` (negative zero). Without this
-    /// rule, every next controller goes on, zero too.
+    /// `[next] -> [next, next]` when `next` reads as true, and `[next]`
+    /// when it reads as false: the account's one branch ([`AccountCode`])
+    /// takes the top item. A next controller that reads as true goes on to
+    /// be named. One that reads as false is taken by the branch, which goes
+    /// to `else` and closes the account: an empty push, or bytes that are
+    /// all zero, or all zero but a last `0x80` (negative zero). Without
+    /// this rule, every next controller goes on, zero too.
     NextIsNonzero,
-    /// `[next] -> [next]`. The next controller is 32 bytes: in the
-    /// successor's script it is a 32-byte push, and a longer one would run
-    /// into the code after it.
+    /// `[next] -> [next]`. The next controller is 32 bytes. The
+    /// successor's script pushes it with the opcode its length makes
+    /// ([`AccountRule::SuccessorNamesNext`]), `OpData32` for 32 bytes.
+    /// Another length names no controller and freezes the account, and some
+    /// make an opcode that is no push: 97 bytes make `OpNop`, and the bytes
+    /// run as code.
     NextIs32Bytes,
     /// `[next] -> [next]`. The account's input authorizes exactly one
     /// output: its successor.
@@ -40,8 +44,9 @@ pub enum AccountRule {
     /// script naming `next`: the same code, with `next` in the slot. The
     /// rule builds that script, hashes it into a P2SH script, and compares.
     SuccessorNamesNext,
-    /// `[next] -> [true or false]`, in the branch for zero. Closed, the
-    /// account authorizes no output: it does not come back.
+    /// `[] -> [true or false]`, in the branch for zero, which took the
+    /// zero. Closed, the account authorizes no output: it does not come
+    /// back.
     ClosedForGood,
 }
 
@@ -58,7 +63,7 @@ impl AccountRule {
     pub(crate) const fn parts(self) -> &'static [Part] {
         match self {
             AccountRule::ControllerRightAfter => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
-            AccountRule::NextIsNonzero => &[Ops(&[OpDup])],
+            AccountRule::NextIsNonzero => &[Ops(&[OpIfDup])],
             AccountRule::NextIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
             AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
@@ -69,7 +74,9 @@ impl AccountRule {
                 &[
                     // [next, i] -> [i, OpData32 || next]: the slot of the
                     // successor's script, a 32-byte push of the next controller.
-                    Ops(&[OpSwap]), Push(&[OpData32]), Ops(&[OpSwap, OpCat]),
+                    // `OpSize` pushes 32, whose one byte is `OpData32`:
+                    // NextIs32Bytes made sure of the size.
+                    Ops(&[OpSwap, OpSize, OpSwap, OpCat]),
                     // [i, slot] -> [i, successor's script]: appends the
                     // account's code, the last `tail` bytes of its own signature
                     // script. In P2SH the last push of a signature script is the
@@ -86,7 +93,7 @@ impl AccountRule {
                     Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
                 ]
             },
-            AccountRule::ClosedForGood => &[Ops(&[OpDrop, OpTxInputIndex, OpAuthOutputCount, OpNot])],
+            AccountRule::ClosedForGood => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpNot])],
         }
     }
 }

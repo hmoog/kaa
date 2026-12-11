@@ -51,7 +51,7 @@ that name another crate use that crate's controllers.
 | The address depends on the account ID alone and stays when the account comes to name another controller. | `the_receive_address_depends_on_the_account_id_alone` |
 | A deposit is an ordinary payment that touches neither the account nor its controller. | `a_deposit_is_an_ordinary_payment` |
 | Under an open controller anybody moves a coin anywhere. | `with_an_open_controller_anybody_moves_a_coin_anywhere` |
-| The two scripts are the listings in the tests, opcode by opcode, 90 and 34 bytes, and the address is the hash of the address script with the account ID in it. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it` |
+| The two scripts are the listings in the tests, opcode by opcode, 88 and 34 bytes, and the address is the hash of the address script with the account ID in it. An update's witness, 123 bytes, is the next controller and the account's script as it was, and a close's, 91 bytes, an empty push and that script. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it`, `an_update_spends_the_account_as_it_was` |
 | Code put in place of a rule is padded with `OpNop` to the rule's block: the script keeps its length, its successors and a kit's accounts carry the same code, `is_standard` tells it apart, and longer code is refused. The default script is the standard one with zero in the slot. | `code_in_place_of_a_rule_keeps_the_length_and_is_seen`, `code_longer_than_the_rule_is_refused`, `the_default_is_the_standard_script_with_zero_in_the_slot` |
 
 ### What the engine and the compiler guarantee
@@ -81,7 +81,7 @@ the account ID that anybody can spend releases every coin at the address.
 | Without the address's rule that an input carries the account ID, a coin leaves alone. | `a_coin_at_the_address_leaves_only_beside_its_account` |
 | Without the rule that the controller stands right after the account, the account follows anything, and a coin leaves with no controller in the transaction. | `the_account_follows_only_the_controller_it_names` |
 | Without the rule that zero closes, the account is made to name zero and then follows any ordinary coin right after it. | `an_account_never_comes_to_name_zero` |
-| Without the rule that the next controller is 32 bytes, a longer name turns the successor into a script anybody spends, and the coins at the address go with it. | `the_controller_named_next_is_32_bytes` |
+| Without the rule that the next controller is 32 bytes, a name of 97 bytes, whose length makes `OpNop`, runs as code and turns the successor into a script anybody spends, and the coins at the address go with it. | `the_controller_named_next_is_32_bytes` |
 | Without the rule of one successor, a second output under the account ID that anybody spends takes the coins at the address. An account with no successor is refused without the rule as well. | `the_account_comes_back_as_one_output` |
 | Without the rule on the successor's value, the account's reserve is drained or changed. | `the_account_keeps_its_value` |
 | Without the rule on the successor's script, the one output under the account ID is a script anybody spends, and the coins at the address go with it. | `the_account_comes_back_as_an_account` |

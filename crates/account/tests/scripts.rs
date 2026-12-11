@@ -25,8 +25,9 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         Op1Add,
         OpInputCovenantId,
         OpEqualVerify,
-        // Zero, or anything else that reads as false, closes the account.
-        OpDup,
+        // Zero, or anything else that reads as false, is taken by the
+        // branch and closes the account.
+        OpIfDup,
         OpIf,
         // The next controller is 32 bytes.
         OpSize,
@@ -47,11 +48,11 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxInputAmount,
         OpNumEqualVerify,
         // That output holds this script, naming the next controller:
-        // the push of it, then the last 57 bytes of this input's
-        // signature script, which end with this script's tail.
+        // the push of it, with the opcode its size makes, then the last 55
+        // bytes of this input's signature script, which end with this
+        // script's tail.
         OpSwap,
-        OpData1,
-        32,
+        OpSize,
         OpSwap,
         OpCat,
         OpTxInputIndex,
@@ -59,7 +60,7 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxInputScriptSigLen,
         OpDup,
         OpData1,
-        0x80 | 57,
+        0x80 | 55,
         OpAdd,
         OpSwap,
         OpTxInputScriptSigSubstr,
@@ -80,7 +81,6 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpEqual,
         OpElse,
         // Closed, it authorizes no output.
-        OpDrop,
         OpTxInputIndex,
         OpAuthOutputCount,
         OpNot,
@@ -105,9 +105,9 @@ fn the_account_script_is_this_listing() {
     let controller = Hash::from_bytes([0x5a; 32]);
     let account = Account::new(controller);
     assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
-    assert_eq!(account.redeem_script().len(), 90);
-    // The code after the controller is the 57 bytes the script reads back.
-    assert_eq!(AccountCode::LEN, 57);
+    assert_eq!(account.redeem_script().len(), 88);
+    // The code after the controller is the 55 bytes the script reads back.
+    assert_eq!(AccountCode::LEN, 55);
     assert_eq!(account.redeem_script()[33..], AccountCode::STANDARD.0);
     assert_eq!(account.script_public_key(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
     assert_eq!(account.controller, controller);
@@ -167,12 +167,12 @@ fn an_update_spends_the_account_as_it_was() {
     let signature_script = account.update(next);
     assert_eq!(account, Account::new(next));
     let spent = account_listing(&first.as_bytes());
-    assert_eq!(signature_script, [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 90], &spent].concat());
-    assert_eq!(signature_script.len(), 125);
+    assert_eq!(signature_script, [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 88], &spent].concat());
+    assert_eq!(signature_script.len(), 123);
     // The close pushes an empty item, which reads as zero, then the script.
     let closing = account.close();
-    assert_eq!(closing, [&[OpFalse][..], &[OpPushData1, 90], &account_listing(&next.as_bytes())].concat());
-    assert_eq!(closing.len(), 93);
+    assert_eq!(closing, [&[OpFalse][..], &[OpPushData1, 88], &account_listing(&next.as_bytes())].concat());
+    assert_eq!(closing.len(), 91);
 }
 
 #[test]

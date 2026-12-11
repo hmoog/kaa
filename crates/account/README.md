@@ -16,7 +16,7 @@ framework. Transactions are built with
 ### The account
 
 [`src/account_code.rs`](src/account_code.rs) and
-[`src/account_rule.rs`](src/account_rule.rs), 90 bytes. The account's state is one
+[`src/account_rule.rs`](src/account_rule.rs), 88 bytes. The account's state is one
 covenant ID, that of its controller, held in its script. Its witness (the
 data in the spending input's signature script, before the script itself)
 gives the controller the account names next. The outputs that carry one
@@ -29,7 +29,7 @@ The account's rules:
 | --- | --- |
 | The input right after the account carries the covenant ID it names. | The account follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
 | A next controller of zero closes the account, and a closed account authorizes no output. | Zero is the covenant ID every ordinary coin reads as, and an ordinary coin can stand right after the account: an account naming zero would follow any coin. So zero closes it, and it never comes to name zero. |
-| Otherwise, the next controller is 32 bytes. | The successor's script is that name followed by the account's own code. A longer name would run into the code, and could make the successor a script anybody spends. |
+| Otherwise, the next controller is 32 bytes. | The successor's script is that name, pushed with the opcode its length makes, followed by the account's own code. Another length names no controller, and some make an opcode that is no push: the name then runs as code, and could make the successor a script anybody spends. |
 | The account comes back as exactly one output, bound to its input under the account ID. | The lineage stays one output, so "an input with the account ID" always means the account. |
 | That successor keeps the account's value. | Nobody drains the account's reserve or pads it. |
 | That successor holds the account script with the next controller. | The lineage stays an account. |
@@ -41,9 +41,9 @@ by that controller or, if it is a policy, by what it names. The
 successor may stand at any output. A script finds it as the first output
 the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and
 kaa-devkit-argent with `Coin::continued`. The account checks its successor's
-script by building it: the push of the next controller, then the rest of
-its own script, which it reads back from the end of its own signature
-script, hashed into a P2SH script.
+script by building it: the push of the next controller, whose opcode is
+its size, then the rest of its own script, which it reads back from the
+end of its own signature script, hashed into a P2SH script.
 
 **Closing.** Beside its controller the account can close: its witness
 names zero, and it has no successor. Its reserve goes wherever the
@@ -88,8 +88,8 @@ deliberate exception: every other script here is written in Argent, and
 the pinned compiler is the source of truth for it. A payment reveals
 both scripts, so every payment pays for their size. Compiled from
 Argent, the account was 147 bytes with a witness of 187, and the address
-59 bytes with a coin's witness of 65. Written by hand, they are 90 and
-34 bytes, with witnesses of 125 and 35: a payment of one coin is 92
+59 bytes with a coin's witness of 65. Written by hand, they are 88 and
+34 bytes, with witnesses of 123 and 35: a payment of one coin is 94
 bytes smaller.
 
 Writing by hand gives up the compiler's checks, among them its rule
@@ -215,14 +215,14 @@ only accounts with the standard code.
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, at input 0 | 125 | 794 |
+| The account, at input 0 | 123 | 783 |
 | Each coin | 35 | 102 |
 
 Script units are what Rusty Kaspa's script engine meters when it runs an
 input, and each input commits a budget of them. Each further coin adds
 89 bytes to the transaction. These numbers are the same under every
 controller, and `tests/costs.rs` pins them. At input 1, where a repair
-puts it, the account runs 802 units. What the controller adds depends
+puts it, the account runs 791 units. What the controller adds depends
 on it. A token transfer costs what the token's program costs:
 [docs/tokens.md](docs/tokens.md#what-it-costs).
 
@@ -263,7 +263,7 @@ assumed and what is not verified.
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
-| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 90 and 34 bytes, the address as the hash of the address script with the account ID in it, and code put in place of a rule. |
+| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 88 and 34 bytes, the address as the hash of the address script with the account ID in it, and code put in place of a rule. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures, beside those every crate shares in [kaa-devkit-tests](../devkit-tests/README.md). Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

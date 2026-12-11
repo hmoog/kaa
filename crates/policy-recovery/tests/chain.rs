@@ -603,7 +603,7 @@ fn what_the_controller_costs() {
     // layout changed: read the change, then record the new number here
     // and wherever a document quotes it.
     assert_eq!(bytes, 237);
-    assert_eq!((through.bytes, direct.bytes), (1103, 718));
+    assert_eq!((through.bytes, direct.bytes), (1101, 716));
     assert_eq!((through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]), (244, 310));
-    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (934, 1555, 2006, 1319));
+    assert_eq!((one_level.bytes, second_repairs_first.bytes, third_repairs_both.bytes, lower.bytes), (934, 1553, 2004, 1319));
 }

@@ -15,14 +15,14 @@ use crate::{
 ///
 /// ```text
 /// ControllerRightAfter        [next, controller]   -> [next]
-/// if NextIsNonzero            [next]               -> [next]; zero takes `else`
+/// if NextIsNonzero            [next]               -> [next], or [] for zero, to `else`
 ///     NextIs32Bytes           [next]               -> [next]
 ///     OneSuccessor            [next]               -> [next]
 ///     (find the successor)    [next]               -> [next, i]
 ///     ValueIsKept             [next, i]            -> [next, i]
 ///     SuccessorNamesNext      [next, i]            -> [true or false]
 /// else
-///     ClosedForGood           [next]               -> [true or false]
+///     ClosedForGood           []                   -> [true or false]
 /// ```
 ///
 /// A next controller of zero closes the account: it is spent with its
@@ -45,7 +45,7 @@ impl Default for AccountCode {
 impl AccountCode {
     /// The length of the code. [`AccountRule::SuccessorNamesNext`] holds it,
     /// and the layout below adds up to it.
-    pub const LEN: usize = 57;
+    pub const LEN: usize = 55;
 
     /// The code of every standard account.
     pub const STANDARD: AccountCode = AccountCode(AccountCode::WRITTEN.0);

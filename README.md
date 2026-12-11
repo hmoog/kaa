@@ -220,12 +220,12 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 937 | 340,700 |
-| the masked Schnorr sigscheme | 3 | 996 | 346,600 |
-| the one-time-signature sigscheme | 3 | 9,452 | 1,890,400 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,837 | 1,967,400 |
+| the Schnorr sigscheme | 3 | 935 | 340,500 |
+| the masked Schnorr sigscheme | 3 | 994 | 346,400 |
+| the one-time-signature sigscheme | 3 | 9,450 | 1,890,000 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,835 | 1,967,000 |
 
-Every row carries the account's witness, 125 bytes, each coin's, 35,
+Every row carries the account's witness, 123 bytes, each coin's, 35,
 and 535 bytes of outpoints, outputs and framing. The rest is the
 controller's: a witness of 242 bytes for the Schnorr sigscheme, 301 for
 the masked one and 8,757 for the one-time-signature sigscheme, and 385

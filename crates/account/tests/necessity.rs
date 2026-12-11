@@ -37,7 +37,7 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{
-    opcodes::codes::{Op1, OpDrop},
+    opcodes::codes::{Op1, OpDrop, OpNop, OpPushData1},
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
@@ -225,20 +225,22 @@ fn an_account_never_comes_to_name_zero() {
 
 #[test]
 fn the_controller_named_next_is_32_bytes() {
-    // The account's successor is the push of the next controller and the
-    // account's own tail. A next controller longer than 32 bytes runs into
-    // that script: its 33rd byte on is code. Here it drops the push and
-    // turns the tail into data, and the successor is a script anybody can
-    // spend. A controller would have to check every name it is handed, and
-    // a policy that names its next controller from a witness would hand
-    // this through. With the rule, the account comes back an account,
-    // whatever its controller approves.
+    // The account's successor pushes the next controller with the opcode
+    // its length makes, then holds the account's own code. A length of 97
+    // bytes makes `OpNop`, no push, and the next controller's bytes run as
+    // code. Here they push filler and drop it, then turn the account's code
+    // into data, and the successor is a script anybody can spend. (Another
+    // length up to 75 bytes is pushed as data and names no controller: it
+    // freezes the account.) A controller would have to check every name it
+    // is handed, and a policy that names its next controller from a witness
+    // would hand this through. With the rule, the account comes back an
+    // account, whatever its controller approves.
     let weak = without(AccountRule::NextIs32Bytes);
     let attack = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x31);
         let next = too_long();
         let script = pay_to_script_hash_script(&successor_redeem(&account, &next));
-        let pushes = [&[u8::try_from(next.len()).unwrap()][..], &next[..]].concat();
+        let pushes = [&[OpPushData1, u8::try_from(next.len()).unwrap()][..], &next[..]].concat();
         let (tx, entries) = raw(
             &[account_pushing(&account, pushes), Extra::controller(&controller)],
             &[
@@ -265,18 +267,21 @@ fn the_controller_named_next_is_32_bytes() {
     assert_accepted(&tx, &entries);
 }
 
-/// A next controller of 34 bytes for the account's script: 32
-/// bytes, then code that drops them and pushes the tail that follows as
-/// data. The tail is the account's script after its slot.
+/// A next controller of 97 bytes for the account's script, whose length
+/// makes `OpNop`, so that its bytes run as code: a push of filler, which it
+/// drops, then the push of the account's code that follows, as data.
 fn too_long() -> Vec<u8> {
-    let tail = AccountCode::LEN;
-    [&[0x77; 32][..], &[OpDrop, u8::try_from(tail).unwrap()]].concat()
+    let len = usize::from(OpNop);
+    let filler = len - 4;
+    let code = u8::try_from(AccountCode::LEN).unwrap();
+    [&[OpPushData1, u8::try_from(filler).unwrap()][..], &vec![0x77; filler], &[OpDrop, code]].concat()
 }
 
-/// The successor's script when the account named `next`: the push of
-/// `next` as 32 bytes, then `next` and the account's tail.
+/// The successor's script when the account named `next`: `next` pushed
+/// with the one byte its length makes as a number, as `OpSize` pushes it,
+/// then `next` and the account's code.
 fn successor_redeem(account: &AccountCoin, next: &[u8]) -> Vec<u8> {
-    [&[32u8][..], next, &account.account.code.0].concat()
+    [&[u8::try_from(next.len()).unwrap()][..], next, &account.account.code.0].concat()
 }
 
 #[test]
