@@ -12,7 +12,10 @@ description = "Experimental account abstraction framework for Kaspa covenants: t
 kaa-script.workspace = true
 kaspa-addresses.workspace = true
 kaspa-consensus-core.workspace = true
+kaspa-hashes.workspace = true
 kaspa-txscript.workspace = true
+# An account and an address are their bytes: read and written in place.
+zerocopy.workspace = true
 
 [dev-dependencies]
 # The compiler, for the test fixtures in tests/contracts/.

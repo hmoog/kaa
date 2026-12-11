@@ -1,6 +1,6 @@
 //! The rules of the account's script, each with its code.
 
-use std::ops::Range;
+use std::{mem::offset_of, ops::Range};
 
 use kaa_script::Asm::{self, Num, Ops, Push};
 use kaspa_txscript::opcodes::codes::*;
@@ -18,7 +18,7 @@ use crate::Account;
 pub enum AccountRule {
     /// `[next, controller] -> [next]`. The input right after the account
     /// carries the covenant ID of the controller it names.
-    ControllerRightAfter,
+    ControllerFollowsAccount,
     /// `[next] -> [next, next]` when `next` reads as true, and `[next]`
     /// when it reads as false: the account's one branch ([`Account`])
     /// takes the top item. A next controller that reads as true goes on to
@@ -54,15 +54,15 @@ impl AccountRule {
     /// The number of rules.
     pub(crate) const COUNT: usize = 7;
 
-    /// The rule's code, as the account's script holds it.
+    /// The rule's code, as the standard code holds it.
     pub const fn code(self) -> &'static [u8] {
         let block = self.block();
-        const { &Account::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
+        const { &Account::CODE.bytes }.split_at(block.end).0.split_at(block.start).1
     }
 
-    /// Where the rule's code stands in the account's script.
+    /// Where the rule's code stands in the account's code ([`Account::code`]).
     pub const fn block(self) -> Range<usize> {
-        Account::STANDARD.block(self as usize)
+        Account::CODE.block(self as usize)
     }
 
     /// The rule's code as a block of the account's script, labeled with the
@@ -75,15 +75,15 @@ impl AccountRule {
     #[rustfmt::skip]
     const fn body(self) -> &'static [Asm] {
         match self {
-            AccountRule::ControllerRightAfter => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
+            AccountRule::ControllerFollowsAccount => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
             AccountRule::NextIsNonzero => &[Ops(&[OpIfDup])],
             AccountRule::NextIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
             AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
             AccountRule::SuccessorNamesNext => const {
-                // The length of the account's code after its slot, which the
-                // rule reads back from the end of its own signature script.
-                let tail = (Account::LEN - Account::CONTROLLER.end) as i64;
+                // The length of the account's code, which the rule reads
+                // back from the end of its own signature script.
+                let tail = (size_of::<Account>() - offset_of!(Account, code)) as i64;
                 &[
                     // [next, i] -> [i, OpData32 || next]: the slot of the
                     // successor's script, a 32-byte push of the next controller.

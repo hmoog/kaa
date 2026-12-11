@@ -77,7 +77,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     // kaa-account builds the script for zero, as it builds any. A coin
     // paid there is not released by an ordinary coin, whose covenant ID
     // reads as zero, and not by an account.
-    let redeem = Address::default().redeem_script.to_vec();
+    let redeem = Address::default().redeem_script().to_vec();
     let nowhere = Address::default().script_public_key();
     let nobody = Coin { outpoint: ordinary_coin(0x16, 0).outpoint, utxo: UtxoEntry::new(5 * KAS, nowhere, 0, false, None) };
     let stuck = Extra { unlock: pay_to_script_hash_signature_script(redeem, vec![]).unwrap(), coin: nobody };
@@ -166,7 +166,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
         ..account.clone()
     };
     let (tx, entries) = raw(
-        &[Extra::account(&copy, copy.account.controller()), Extra::controller(&controller), held.clone()],
+        &[Extra::account(&copy, copy.account.controller), Extra::controller(&controller), held.clone()],
         &[
             TransactionOutput::new(RESERVE, copy.coin.utxo.script_public_key.clone()),
             controller_output(&kit, &controller, 1),
@@ -240,7 +240,7 @@ fn one_account_input_releases_many_coins_anywhere_behind_the_controller() {
     // account behind it, with its controller right after it.
     let coin = Extra::address(&kit, account.id, coins[2].clone());
     let (tx, entries) = raw(
-        &[coin.clone(), Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
+        &[coin.clone(), Extra::account(&account, account.account.controller), Extra::controller(&controller)],
         &[taken(3 * KAS - FEE), account_output(&account, &account.account, RESERVE, 1), controller_output(&kit, &controller, 2)],
     );
     assert_accepted(&tx, &entries);
@@ -249,7 +249,7 @@ fn one_account_input_releases_many_coins_anywhere_behind_the_controller() {
     // and passes. The account is what refuses: its controller is not right
     // after it.
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller()), coin, Extra::controller(&controller)],
+        &[Extra::account(&account, account.account.controller), coin, Extra::controller(&controller)],
         &[account_output(&account, &account.account, RESERVE, 0), taken(3 * KAS - FEE), controller_output(&kit, &controller, 2)],
     );
     assert_passes(&tx, &entries, 1);

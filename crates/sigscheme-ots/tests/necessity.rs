@@ -173,10 +173,10 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
         .unwrap_or_else(|error| panic!("the weakened script does not compile: {error}"));
     let account_rule = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
         for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {
-            assert_eq!(cut.from, "ControllerRightAfter", "the one rule of the account a case takes out");
+            assert_eq!(cut.from, "ControllerFollowsAccount", "the one rule of the account a case takes out");
             applied.set(applied.get() + 1);
         }
-        AccountRule::ControllerRightAfter
+        AccountRule::ControllerFollowsAccount
     });
     assert_eq!(applied.get(), cuts.len(), "a cut names a file that is no contract source");
     let weak: &'static Weak = Box::leak(Box::new(Weak { ots, account_rule, removed: cuts.iter().map(|cut| cut.from).collect() }));
@@ -865,7 +865,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // The second controller in the place of the first, behind the first
     // account. Two inputs refuse. The account does: it names one
     // controller and asks for that ID at the input right after it (the
-    // rule `ControllerRightAfter` of kaa-account's scripts). The
+    // rule `ControllerFollowsAccount` of kaa-account's scripts). The
     // controller does: the signing hash covers the first controller's
     // outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
@@ -894,7 +894,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // payment is the one the owner signed. What moves is the wrong
     // controller: the second gives up a key nobody used for it, and the
     // first still waits for a key that has signed.
-    let naming = cut(ACCOUNT, "ControllerRightAfter");
+    let naming = cut(ACCOUNT, "ControllerFollowsAccount");
     necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| shown_to_a_twin(kit, fields, [0, 1]));
 }
 

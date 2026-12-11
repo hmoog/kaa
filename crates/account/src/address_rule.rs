@@ -24,15 +24,15 @@ impl AddressRule {
     /// The number of rules.
     pub(crate) const COUNT: usize = 1;
 
-    /// The rule's code, as the address's code holds it.
+    /// The rule's code, as the standard code holds it.
     pub const fn code(self) -> &'static [u8] {
         let block = self.block();
-        const { &Address::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
+        const { &Address::CODE.bytes }.split_at(block.end).0.split_at(block.start).1
     }
 
-    /// Where the rule's code stands in the address script.
+    /// Where the rule's code stands in the address's code ([`Address::code`]).
     pub const fn block(self) -> Range<usize> {
-        Address::STANDARD.block(self as usize)
+        Address::CODE.block(self as usize)
     }
 
     /// The rule's code as a block of the address script, labeled with the

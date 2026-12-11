@@ -29,7 +29,7 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
     let entries = plan.entries();
     let next = plan.next_account().unwrap();
     let coins: Vec<(usize, _)> = (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
-    put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller())), &coins, &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller)), &coins, &[]);
     put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next.key);
     (tx, entries)
 }
@@ -101,7 +101,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
         kit,
         &mut tx,
         &entries,
-        Some((&scene.account, scene.account.account.controller())),
+        Some((&scene.account, scene.account.account.controller)),
         &[(AT_COIN, scene.account.id)],
         &[],
     );
@@ -128,7 +128,7 @@ fn only_the_key_changes_the_accounts_successor() {
     renamed.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     renamed.finalize();
     assert_refused_by(&renamed, &entries, &[AT_ACCOUNT, AT_CONTROLLER]);
-    put_framework_witnesses(kit, &mut renamed, &entries, Some((&scene.account, moved.controller())), &[], &[]);
+    put_framework_witnesses(kit, &mut renamed, &entries, Some((&scene.account, moved.controller)), &[], &[]);
     assert_refused_by(&renamed, &entries, &[AT_CONTROLLER]);
 
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
@@ -157,7 +157,7 @@ fn only_the_key_changes_the_accounts_successor() {
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
-    put_framework_witnesses(kit, &mut tx, &entries, Some((&account, account.account.controller())), &[(AT_COIN, account.id)], &[]);
+    put_framework_witnesses(kit, &mut tx, &entries, Some((&account, account.account.controller)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &controller, &scene.owner, controller.state.key);
     assert_refused_by(&tx, &entries, &[AT_ACCOUNT]);
 }

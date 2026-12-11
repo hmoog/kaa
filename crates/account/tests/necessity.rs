@@ -144,7 +144,7 @@ fn the_account_follows_only_the_controller_it_names() {
     // anywhere among the inputs, cannot be shown with an open controller:
     // a policy reads the input right before its own as the account it
     // serves. The tests of kaa-policy-recovery show what that holds.
-    admits(&without(AccountRule::ControllerRightAfter), |kit| {
+    admits(&without(AccountRule::ControllerFollowsAccount), |kit| {
         let (account, _) = open_account(kit, 0x21);
         let coin = deposit(kit, account.id, 0x22, 5 * KAS);
         let theirs = open_controller(kit, 0x23);
@@ -273,7 +273,7 @@ fn the_controller_named_next_is_32_bytes() {
 fn too_long() -> Vec<u8> {
     let len = usize::from(OpNop);
     let filler = len - 4;
-    let code = u8::try_from(Account::LEN - Account::CONTROLLER.end).unwrap();
+    let code = u8::try_from(Account::default().code.len()).unwrap();
     [&[OpPushData1, u8::try_from(filler).unwrap()][..], &vec![0x77; filler], &[OpDrop, code]].concat()
 }
 
@@ -281,7 +281,7 @@ fn too_long() -> Vec<u8> {
 /// with the one byte its length makes as a number, as `OpSize` pushes it,
 /// then `next` and the account's code.
 fn successor_redeem(account: &AccountCoin, next: &[u8]) -> Vec<u8> {
-    [&[u8::try_from(next.len()).unwrap()][..], next, &account.account.redeem_script[Account::CONTROLLER.end..]].concat()
+    [&[u8::try_from(next.len()).unwrap()][..], next, &account.account.code].concat()
 }
 
 #[test]
@@ -503,7 +503,7 @@ fn every_rule_is_a_block_of_its_own() {
     // Each rule taken out leaves another script: no rule is empty, and no
     // two share a byte.
     use AccountRule::*;
-    let rules = [ControllerRightAfter, NextIsNonzero, NextIs32Bytes, NoSuccessor, OneSuccessor, ValueIsKept, SuccessorNamesNext];
+    let rules = [ControllerFollowsAccount, NextIsNonzero, NextIs32Bytes, NoSuccessor, OneSuccessor, ValueIsKept, SuccessorNamesNext];
     let id = Hash::from_bytes([0x55; 32]);
     let standard = Account::new(id);
     let mut seen = vec![standard];

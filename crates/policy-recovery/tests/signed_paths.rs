@@ -132,7 +132,7 @@ fn without_the_controller_that_signs_the_account_is_not_spent() {
     let scene = pair(0x11);
     let kit = &scene.kits.rec;
     let inputs = [
-        Extra::account(&scene.account, scene.account.account.controller()),
+        Extra::account(&scene.account, scene.account.account.controller),
         Extra::spending(kit, &scene.controller),
         Extra::address(kit, scene.account.id, scene.coin.clone()),
     ];

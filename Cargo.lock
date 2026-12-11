@@ -1912,11 +1912,13 @@ dependencies = [
  "kaa-script",
  "kaspa-addresses",
  "kaspa-consensus-core",
+ "kaspa-hashes",
  "kaspa-txscript",
  "kaspa-txscript-errors",
  "secp256k1",
  "serde_json",
  "tempfile",
+ "zerocopy",
 ]
 
 [[package]]

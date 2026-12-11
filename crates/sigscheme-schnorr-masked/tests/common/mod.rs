@@ -397,7 +397,7 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMaskedState) -> Layout {
     outputs[AT_CONTROLLER] = controller_output(&scene.kit, &scene.signer, next, AT_CONTROLLER);
     Layout {
         inputs: vec![
-            Extra::account(&scene.account, scene.account.account.controller()),
+            Extra::account(&scene.account, scene.account.account.controller),
             Extra::unsigned(scene.signer.coin.clone()),
             Extra::address(&scene.kit, scene.account.id, scene.coin.clone()),
         ],

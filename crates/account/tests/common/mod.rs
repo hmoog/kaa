@@ -196,7 +196,7 @@ pub fn account_output(account: &AccountCoin, next: &Account, value: u64, input: 
 
 /// The account spent with `pushes` for a witness, whatever they are.
 pub fn account_pushing(account: &AccountCoin, pushes: Vec<u8>) -> Extra {
-    let redeem = account.account.redeem_script.to_vec();
+    let redeem = account.account.redeem_script().to_vec();
     Extra {
         unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(),
         coin: account.coin.clone(),
@@ -211,7 +211,7 @@ pub fn naming(next: Hash) -> Vec<u8> {
 /// The account of `kit` naming zero, which its script never lets it come
 /// to name.
 pub fn zero_account(kit: &Kit<'_>) -> Account {
-    kit.account_template.with_controller(Hash::default())
+    Account { controller: Hash::default(), ..kit.account_template }
 }
 
 /// An account naming zero as an output under `id`, bound to input `input`,
@@ -222,7 +222,7 @@ pub fn zero_output(kit: &Kit<'_>, id: Hash, input: u16) -> TransactionOutput {
 
 /// `coin`, an account in `kit` naming zero, spent with `pushes`.
 pub fn zero_pushing(kit: &Kit<'_>, coin: Coin, pushes: Vec<u8>) -> Extra {
-    let redeem = zero_account(kit).redeem_script.to_vec();
+    let redeem = zero_account(kit).redeem_script().to_vec();
     Extra { unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(), coin }
 }
 
@@ -244,7 +244,7 @@ pub fn honest(
     coins: &[Coin],
     outputs: &[TransactionOutput],
 ) -> (Vec<Extra>, Vec<TransactionOutput>) {
-    let mut inputs = vec![Extra::account(account, account.account.controller()), Extra::controller(controller)];
+    let mut inputs = vec![Extra::account(account, account.account.controller), Extra::controller(controller)];
     inputs.extend(coins.iter().map(|coin| Extra::address(kit, account.id, coin.clone())));
     let mut created =
         vec![account_output(account, &account.account, account.coin.utxo.amount, 0), controller_output(kit, controller, 1)];

@@ -222,7 +222,7 @@ impl Raw {
         extras.extend(Transfer::coins(&plan.transfers).zip(witnesses).map(|(coin, unlock)| Extra { coin: coin.clone(), unlock }));
         Self {
             account: plan.account.clone(),
-            next_controller: plan.next_account().unwrap().controller(),
+            next_controller: plan.next_account().unwrap().controller,
             signer: plan.signer.clone(),
             previous: plan.next.guard,
             extras,

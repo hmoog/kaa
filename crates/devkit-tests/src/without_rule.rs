@@ -7,7 +7,7 @@ use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
 
 /// An account or an address, or a kit's, with other code in place of one
-/// rule. The code stands at the start of the rule's block in the script
+/// rule. The code stands at the start of the rule's block in its code
 /// ([`AccountRule::block`], [`AddressRule::block`]), and `OpNop` fills the
 /// rest, so the script keeps its length, and an account's successors carry
 /// the same code.
@@ -25,7 +25,7 @@ pub trait WithoutRule<Rule> {
 
 impl WithoutRule<AccountRule> for Account {
     fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
-        put(&mut self.redeem_script[rule.block()], code);
+        put(&mut self.code[rule.block()], code);
         self
     }
 
@@ -36,7 +36,7 @@ impl WithoutRule<AccountRule> for Account {
 
 impl WithoutRule<AddressRule> for Address {
     fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
-        put(&mut self.redeem_script[rule.block()], code);
+        put(&mut self.code[rule.block()], code);
         self
     }
 
@@ -80,7 +80,7 @@ fn put(block: &mut [u8], code: &[u8]) {
 fn account_stand_in(rule: AccountRule) -> &'static [u8] {
     match rule {
         // The controller is left on the stack, and dropped.
-        AccountRule::ControllerRightAfter => &[OpDrop],
+        AccountRule::ControllerFollowsAccount => &[OpDrop],
         // Every next controller takes the branch that names it.
         AccountRule::NextIsNonzero => &[Op1],
         // `[next, i]` is left, and the script must end true.

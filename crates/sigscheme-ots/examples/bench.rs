@@ -407,8 +407,8 @@ fn main() -> Result<()> {
 
     println!("## Scripts\n");
     println!("| Script | Bytes |\n| --- | ---: |");
-    println!("| Account (kaa-account) | {} |", Account::LEN);
-    println!("| Address (kaa-account) | {} |", Address::LEN);
+    println!("| Account (kaa-account) | {} |", size_of::<Account>());
+    println!("| Address (kaa-account) | {} |", size_of::<Address>());
     println!("| One-time-signature sigscheme (kaa-sigscheme-ots) | {} |", thousands(ots.script_bytes()? as u64));
     println!("| Vault (kaspa-ots-chain, measured there) | {} |", thousands(UPSTREAM_VAULT_SCRIPT as u64));
 

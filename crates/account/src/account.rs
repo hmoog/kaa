@@ -1,6 +1,6 @@
 //! The account: one output that names its controller.
 
-use std::ops::Range;
+use std::mem::offset_of;
 
 use kaa_script::{Asm, Assembled};
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
@@ -8,6 +8,7 @@ use kaspa_txscript::{
     opcodes::codes::{Op0, OpAuthOutputIdx, OpData32, OpFalse, OpTxInputIndex},
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::AccountRule::{self, *};
 
@@ -16,8 +17,8 @@ use crate::AccountRule::{self, *};
 /// on the next controller:
 ///
 /// ```text
-/// (the controller's slot)     [next]               -> [next, controller]
-/// ControllerRightAfter        [next, controller]   -> [next]
+/// (push the controller)       [next]               -> [next, controller]
+/// ControllerFollowsAccount    [next, controller]   -> [next]
 /// if NextIsNonzero            [next]               -> [next], or [] for zero, to `else`
 ///     NextIs32Bytes           [next]               -> [next]
 ///     OneSuccessor            [next]               -> [next]
@@ -40,8 +41,15 @@ use crate::AccountRule::{self, *};
 /// to the script, so the script exists before the ID does. The account's
 /// address is what takes the ID ([`crate::Address`]).
 ///
-/// The account is its script and nothing else: its controller is read from
-/// the script's slot ([`Account::CONTROLLER`]) and written there.
+/// The account is its script and nothing else, field by field: the push of
+/// the controller, the controller, and the code of the rules, which is all
+/// that is assembled ([`Account::CODE`]). It is plain
+/// bytes, of the script's size, with an alignment of one and no padding on
+/// every target, as zerocopy's derives check. So bytes are read as an
+/// account in place, at any offset: `FromBytes::ref_from_suffix` reads the
+/// account at the end of its signature script. [`Account::redeem_script`]
+/// is the account's own bytes.
+///
 /// [`Account::new`] gives the standard account naming a controller, and
 /// [`Account::default`] the standard one naming zero, which no account
 /// comes to hold. The bytes are open: a test puts other code in place of a
@@ -52,35 +60,30 @@ use crate::AccountRule::{self, *};
 /// ID, as the script does. The wallet layer, kaa-devkit-argent, refuses an
 /// account that names zero, which follows any ordinary coin as its
 /// controller, or names itself.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
 pub struct Account {
-    /// The account's script. Its output holds the P2SH hash of these bytes,
-    /// and a spend reveals them.
-    pub redeem_script: [u8; Account::LEN],
+    /// `OpData32`, which pushes the controller.
+    pub push: u8,
+    /// The covenant ID of the controller the account names.
+    pub controller: Hash,
+    /// The code of the rules ([`Account::CODE`] in a standard account),
+    /// which the script holds the length of
+    /// ([`AccountRule::SuccessorNamesNext`]).
+    pub code: [u8; 55],
 }
 
 impl Default for Account {
     /// The standard account naming zero.
     fn default() -> Self {
-        Account { redeem_script: Account::STANDARD.bytes }
+        Account { push: OpData32, controller: Hash::default(), code: Account::CODE.bytes }
     }
 }
 
 impl Account {
-    /// The length of the account's script.
-    pub const LEN: usize = 88;
-
-    /// Where the controller stands in the script: the 32 bytes that its
-    /// first push, `OpData32`, pushes.
-    pub const CONTROLLER: Range<usize> = 1..33;
-
-    /// The script of every standard account, naming zero, and where each
-    /// rule stands in it.
-    pub const STANDARD: Assembled<{ Account::LEN }, { AccountRule::COUNT }> = Asm::assemble(&[
-        // The controller's slot.
-        Asm::Push(&[0; 32]),
-        ControllerRightAfter.asm(),
+    /// The code of every standard account, and where each rule stands in it.
+    pub const CODE: Assembled<{ size_of::<Account>() - offset_of!(Account, code) }, { AccountRule::COUNT }> = Asm::assemble(&[
+        ControllerFollowsAccount.asm(),
         Asm::If {
             condition: &[NextIsNonzero.asm()],
             then: &[
@@ -99,25 +102,19 @@ impl Account {
 
     /// The standard account naming `controller`.
     pub fn new(controller: Hash) -> Self {
-        Account::default().with_controller(controller)
+        Account { controller, ..Account::default() }
     }
 
-    /// The covenant ID of the controller the account names.
-    pub fn controller(&self) -> Hash {
-        Hash::from_slice(&self.redeem_script[Account::CONTROLLER])
-    }
-
-    /// The same account naming `controller`: the same code, with
-    /// `controller` in the slot.
-    pub fn with_controller(mut self, controller: Hash) -> Self {
-        self.redeem_script[Account::CONTROLLER].copy_from_slice(&controller.as_bytes());
-        self
+    /// The account's script: its bytes. Its output holds the P2SH hash of
+    /// them, and a spend reveals them.
+    pub fn redeem_script(&self) -> &[u8] {
+        self.as_bytes()
     }
 
     /// What the account's output holds: the P2SH script public key, the
     /// hash of [`Account::redeem_script`].
     pub fn script_public_key(&self) -> ScriptPublicKey {
-        pay_to_script_hash_script(&self.redeem_script)
+        pay_to_script_hash_script(self.redeem_script())
     }
 
     /// The signature script that spends the account and recreates it as it
@@ -128,7 +125,7 @@ impl Account {
     /// only looks for the output it names, right after it among the inputs.
     /// So do those of [`Account::update_controller`] and [`Account::close`].
     pub fn recreate(&self) -> Vec<u8> {
-        self.signature_script(Some(self.controller()))
+        self.signature_script(Some(self.controller))
     }
 
     /// Names `controller` from now on, its code unchanged, and gives the
@@ -146,7 +143,7 @@ impl Account {
     /// kaa-devkit-argent refuses both.
     pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
-        *self = self.with_controller(controller);
+        self.controller = controller;
         signature_script
     }
 
@@ -171,12 +168,11 @@ impl Account {
             Some(controller) => [&[OpData32][..], &controller.as_bytes()].concat(),
             None => vec![OpFalse],
         };
-        pay_to_script_hash_signature_script(self.redeem_script.to_vec(), witness).expect("the account's script fits one push")
+        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), witness).expect("the account's script fits one push")
     }
 }
 
 const _: () = {
-    assert!(Account::STANDARD.bytes[0] == OpData32, "the script opens with the push of the controller");
-    let code = Account::LEN - Account::CONTROLLER.end;
-    assert!(code < 0x80, "the code after the slot fits the one byte that SuccessorNamesNext holds its length in");
+    let code = size_of::<Account>() - offset_of!(Account, code);
+    assert!(code < 0x80, "the code fits the one byte that SuccessorNamesNext holds its length in");
 };

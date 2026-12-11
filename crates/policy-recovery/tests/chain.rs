@@ -105,7 +105,7 @@ fn chained() -> Chained {
 
 /// `account` at input 0, coming back as it is.
 fn staying(account: &AccountCoin) -> (Extra, TransactionOutput) {
-    (Extra::account(account, account.account.controller()), account_output(account, &account.account))
+    (Extra::account(account, account.account.controller), account_output(account, &account.account))
 }
 
 /// `coin` of `account` as an input, and its value back at the account's
@@ -464,7 +464,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     let names = scene.first.controller.state;
     let moved = |at: usize| {
         (
-            Extra::account(&scene.account, elsewhere.controller()),
+            Extra::account(&scene.account, elsewhere.controller),
             back(&scene.account.coin, elsewhere.script_public_key(), scene.account.id, at),
         )
     };
@@ -492,7 +492,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
         let (tx, entries) = layout.build();
         assert_accepted(&tx, &entries);
         let moved = scene.account.successor(&elsewhere, &tx, at).unwrap();
-        assert_eq!(moved.account.controller(), away.id);
+        assert_eq!(moved.account.controller, away.id);
     }
 
     // What the account holds is not held in place either. The same

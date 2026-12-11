@@ -110,7 +110,7 @@ impl Kit<'_> {
     /// template ([`Kit::account_template`]) with `controller` in its slot.
     /// Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
-        let account = self.account_template.with_controller(controller);
+        let account = Account { controller, ..self.account_template };
         check_names_a_controller(&account)?;
         Ok(account)
     }
@@ -122,7 +122,7 @@ impl Kit<'_> {
         if account_id == Hash::default() {
             return Err("an address needs a nonzero account ID".into());
         }
-        Ok(self.address_template.with_account_id(account_id))
+        Ok(Address { account_id, ..self.address_template })
     }
 
     /// The script hash inside the address of `account_id`: what a KCC-2

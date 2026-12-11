@@ -207,7 +207,7 @@ fn sweep(
 /// naming `elsewhere`.
 fn account_at(kit: &Kit<'_>, account: &AccountCoin, elsewhere: Hash, at: usize, moved: bool) -> (Extra, TransactionOutput) {
     let state = if moved { kit.account(elsewhere).unwrap() } else { account.account };
-    (Extra::account(account, state.controller()), back(&account.coin, state.script_public_key(), account.id, at))
+    (Extra::account(account, state.controller), back(&account.coin, state.script_public_key(), account.id, at))
 }
 
 /// The coin at the account's address, and its value less the fee back at
@@ -440,7 +440,7 @@ fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: updated.update_controller(next.controller()),
+        unlock: updated.update_controller(next.controller),
         script: next.script_public_key(),
         holds_input_before: false,
         asks_for: None,
@@ -477,7 +477,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
         Layout::paired(vec![
             account_at(kit, &first, first.id, 0, false),
             agreeing(&first_controller, 1),
-            (Extra::account(&second, second_state.controller()), back(&second.coin, second_state.script_public_key(), second.id, 2)),
+            (Extra::account(&second, second_state.controller), back(&second.coin, second_state.script_public_key(), second.id, 2)),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),
             (Extra::address(kit, first.id, first_coin.clone()), pay(10 * KAS - FEE)),
@@ -552,7 +552,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
     let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx, 2).unwrap();
-    assert_eq!(moved.account.controller(), theirs.id());
+    assert_eq!(moved.account.controller, theirs.id());
 
     // The signing library builds it only when the caller names both
     // accounts. Without the second account, the second controller on its

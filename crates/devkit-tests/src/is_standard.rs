@@ -14,12 +14,12 @@ pub trait IsStandard {
 
 impl IsStandard for Account {
     fn is_standard(&self) -> bool {
-        *self == Account::new(self.controller())
+        *self == Account::new(self.controller)
     }
 }
 
 impl IsStandard for Address {
     fn is_standard(&self) -> bool {
-        *self == Address::new(self.account_id())
+        *self == Address::new(self.account_id)
     }
 }
