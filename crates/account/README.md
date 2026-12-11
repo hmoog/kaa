@@ -180,7 +180,7 @@ does not talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account's script, naming a controller, in its open bytes `redeem`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to this script, so the script comes first. `controller` reads the slot, and `script` is the P2SH script of its output. `with_controller(controller)` is the same script naming another controller: what its successor holds. `update(next)` is the signature script that spends it and leaves that successor, and `close` the one that closes it. `new`, `with_controller` and `update` refuse zero. `Account::default()` is the standard script with zero in the slot, which no account comes to hold. |
+| `Account` | The account's script, naming a controller, in its open bytes `redeem`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to this script, so the script comes first. `controller` reads the slot, and `script` is the P2SH script of its output. `update(controller)` gives an `AccountUpdate`: its `successor`, the same script naming that controller, and its `unlock`, the signature script that spends the account and leaves that successor. `close` is the signature script that closes it. `new` and `update` refuse zero. `Account::default()` is the standard script with zero in the slot, which no account comes to hold. |
 | `Address` | The address script of an account ID, in its open bytes `redeem`. `Address::new(account_id)` refuses zero, and `Address::default()` has zero in the slot: the address of no account. `script` is the P2SH script coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `unlock` the signature script that spends a coin there. |
 | `Account::CODE`, `Address::CODE` | The code after the slot, the same for every standard script. `SLOT` is where the slot stands, and `LEN` the length of the script. |
 | `AccountRule`, `AddressRule` | The rules of each script. `block` is where a rule stands in the code. |
@@ -190,7 +190,7 @@ does not talk to a node.
 let account = Account::new(controller_id)?;  // the script of the opening output
 // Consensus derives account_id from the opening.
 let address = Address::new(account_id)?.p2sh(Prefix::Mainnet);
-let unlock = account.update(next_controller)?;  // the witness that moves the account
+let update = account.update(next_controller)?;  // update.unlock spends it, update.successor is what comes back
 ```
 
 [kaa-devkit-argent](../devkit-argent/README.md) builds the transactions:

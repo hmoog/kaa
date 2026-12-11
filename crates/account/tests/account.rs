@@ -255,7 +255,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     // open controller says nothing.
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     assert_accepted(&tx, &entries);
-    let moved = account.successor(&account.account.with_controller(second.id).unwrap(), &tx, 0).unwrap();
+    let moved = account.successor(&account.account.update(second.id).unwrap().successor, &tx, 0).unwrap();
     moved.check().unwrap();
     assert_eq!(moved.id, account.id);
 
@@ -284,7 +284,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
         &[zero_output(&kit, account.id, 0), controller_output(&kit, &first, 1)],
     );
     assert_rejected(&tx, &entries, 0);
-    assert!(account.with_controller(Hash::default()).is_err());
+    assert!(account.update(Hash::default()).is_err());
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn an_account_that_names_itself_is_frozen() {
     let coin = deposit(&kit, account.id, 0x72, 5 * KAS);
 
     // The library refuses to build it.
-    assert_eq!(account.with_controller(account.id).unwrap_err().to_string(), "an account does not name itself");
+    assert_eq!(account.update(account.id).unwrap_err().to_string(), "an account does not name itself");
 
     // The script does not: the account's own ID is a nonzero ID like any
     // other.

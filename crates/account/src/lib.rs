@@ -22,7 +22,7 @@ mod account;
 mod address;
 mod error;
 
-pub use account::{Account, AccountRule};
+pub use account::{Account, AccountRule, AccountUpdate};
 pub use address::{Address, AddressRule};
 pub use error::Error;
 /// The network of an address, which [`Address::p2sh`] takes.

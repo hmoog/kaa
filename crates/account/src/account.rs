@@ -40,8 +40,10 @@ use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script, pay_to_script
 use crate::Error;
 
 mod account_rule;
+mod account_update;
 
 pub use account_rule::AccountRule;
+pub use account_update::AccountUpdate;
 
 /// The account's script, naming a controller: its bytes, with the covenant
 /// ID of the controller in the slot.
@@ -68,7 +70,7 @@ pub struct Account {
 
 impl Default for Account {
     /// The standard script with zero in the slot. No account comes to hold
-    /// it: zero closes the account, and [`Account::with_controller`] refuses it.
+    /// it: zero closes the account, and [`Account::update`] refuses it.
     fn default() -> Self {
         Self { redeem: Account::EMPTY }
     }
@@ -100,28 +102,20 @@ impl Account {
         pay_to_script_hash_script(&self.redeem)
     }
 
-    /// The account naming `controller` instead, its code unchanged: what
-    /// its successor holds after [`Account::update`]. Refused for zero,
-    /// which closes the account ([`Account::close`]).
-    pub fn with_controller(mut self, controller: Hash) -> Result<Self, Error> {
-        if controller == Hash::default() {
-            return Err(Error::ZeroController);
-        }
-        self.redeem[Self::SLOT].copy_from_slice(&controller.as_bytes());
-        Ok(self)
-    }
-
-    /// The signature script that spends the account and leaves its
-    /// successor naming `next` ([`Account::with_controller`]). It holds no secret:
-    /// the account only looks for the output it names, right after it among
-    /// the inputs.
+    /// The account updated to name `controller` next: the account its
+    /// successor holds, its code unchanged, and the signature script that
+    /// spends this account and leaves that successor. Refused for zero,
+    /// which closes the account instead ([`Account::close`]).
     ///
-    /// The script accepts the account's own ID as `next`. An account that
-    /// names itself can never be spent again, and only a caller that knows
-    /// the ID can refuse that.
-    pub fn update(&self, next: Hash) -> Result<Vec<u8>, Error> {
-        self.with_controller(next)?;
-        Ok(self.signature_script([&[OpData32][..], &next.as_bytes()].concat()))
+    /// The signature script holds no secret: the account only looks for
+    /// the output it names, right after it among the inputs. It accepts
+    /// the account's own ID as `controller`. An account that names itself
+    /// can never be spent again, and only a caller that knows the ID can
+    /// refuse that.
+    pub fn update(&self, controller: Hash) -> Result<AccountUpdate, Error> {
+        let successor = self.with_controller(controller)?;
+        let unlock = self.signature_script([&[OpData32][..], &controller.as_bytes()].concat());
+        Ok(AccountUpdate { successor, unlock })
     }
 
     /// The signature script that spends the account for the last time: it
@@ -135,6 +129,16 @@ impl Account {
     /// [`Account::CODE`].
     pub fn is_standard(&self) -> bool {
         self.redeem[Self::SLOT.end..] == Account::CODE
+    }
+
+    /// The account naming `controller` instead, its code unchanged.
+    /// Refused for zero.
+    fn with_controller(mut self, controller: Hash) -> Result<Self, Error> {
+        if controller == Hash::default() {
+            return Err(Error::ZeroController);
+        }
+        self.redeem[Self::SLOT].copy_from_slice(&controller.as_bytes());
+        Ok(self)
     }
 
     /// The push of the script after `pushes`.

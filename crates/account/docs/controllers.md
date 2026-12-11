@@ -232,7 +232,7 @@ counts as an input of covenant zero, and the path that names it never
 opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
-refuse some mistakes before anything is signed: `AccountCoin::with_controller` refuses
+refuse some mistakes before anything is signed: `AccountCoin::update` refuses
 zero and the account's own ID, `Address::new` refuses account ID
 zero, and the spend builder refuses an account that comes back naming an
 account of the spend, a changed policy that names one, and an output to

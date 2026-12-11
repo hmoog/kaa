@@ -51,7 +51,7 @@ impl Beside {
     /// What it holds after the spend.
     pub fn next_account(&self) -> Result<Account> {
         match self.next_controller {
-            Some(controller) => self.account.with_controller(controller),
+            Some(controller) => Ok(self.account.update(controller)?.successor),
             None => Ok(self.account.account),
         }
     }

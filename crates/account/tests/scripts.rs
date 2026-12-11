@@ -146,7 +146,7 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
 #[test]
 fn zero_names_no_account_and_no_address() {
     assert_eq!(Account::new(Hash::default()), Err(Error::ZeroController));
-    assert_eq!(Account::new(Hash::from_bytes([1; 32])).unwrap().with_controller(Hash::default()), Err(Error::ZeroController));
+    assert_eq!(Account::new(Hash::from_bytes([1; 32])).unwrap().update(Hash::default()), Err(Error::ZeroController));
     assert_eq!(Address::new(Hash::default()), Err(Error::ZeroAccountId));
 }
 
@@ -160,7 +160,7 @@ fn the_default_is_the_standard_script_with_zero_in_the_slot() {
     assert_eq!(Address::default().redeem, address_listing(&[0; 32])[..]);
     assert_eq!(Address::default().account_id(), Hash::default());
     let controller = Hash::from_bytes([0x60; 32]);
-    assert_eq!(Account::default().with_controller(controller), Account::new(controller));
+    assert_eq!(Account::default().update(controller).unwrap().successor, Account::new(controller).unwrap());
 }
 
 #[test]
@@ -179,9 +179,9 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     assert_eq!(edited.redeem[at + block.len()..], account.redeem[at + block.len()..]);
     // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
-    assert_eq!(edited.with_controller(next).unwrap().redeem[Account::SLOT.end..], edited.redeem[Account::SLOT.end..]);
+    assert_eq!(edited.update(next).unwrap().successor.redeem[Account::SLOT.end..], edited.redeem[Account::SLOT.end..]);
     let kit = kit().replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
-    assert_eq!(kit.account(next).unwrap(), edited.with_controller(next).unwrap());
+    assert_eq!(kit.account(next).unwrap(), edited.update(next).unwrap().successor);
     // The address likewise.
     let address = Address::new(Hash::from_bytes([0x63; 32])).unwrap().without_rule(AddressRule::AccountIsSpent);
     assert!(!address.is_standard());

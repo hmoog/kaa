@@ -124,7 +124,7 @@ pub fn spend(
     coins: &[Coin],
     outputs: &[TransactionOutput],
 ) -> (Transaction, Vec<UtxoEntry>) {
-    let next = next_controller.map_or(Ok(account.account), |controller| account.with_controller(controller)).unwrap();
+    let next = next_controller.map_or(account.account, |controller| account.update(controller).unwrap().successor);
     let mut context = account
         .begin(&next)
         .unwrap()
@@ -151,7 +151,7 @@ pub struct Extra {
 
 impl Extra {
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
-        Self { unlock: account.account.update(next_controller).unwrap(), coin: account.coin.clone() }
+        Self { unlock: account.account.update(next_controller).unwrap().unlock, coin: account.coin.clone() }
     }
 
     pub fn controller(controller: &Controller) -> Self {
