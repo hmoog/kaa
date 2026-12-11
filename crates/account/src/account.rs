@@ -114,15 +114,14 @@ impl Account {
     /// refuse that.
     pub fn update(&self, controller: Hash) -> Result<AccountUpdate, Error> {
         let successor = self.with_controller(controller)?;
-        let unlock = self.signature_script([&[OpData32][..], &controller.as_bytes()].concat());
-        Ok(AccountUpdate { successor, unlock })
+        Ok(AccountUpdate { successor, unlock: self.unlock(Some(controller)) })
     }
 
     /// The signature script that spends the account for the last time: it
-    /// names zero next, and the account closes. It does not come back, and
-    /// its value goes wherever its controller approves.
+    /// names no controller next, and the account closes. It does not come
+    /// back, and its value goes wherever its controller approves.
     pub fn close(&self) -> Vec<u8> {
-        self.signature_script(vec![OpFalse])
+        self.unlock(None)
     }
 
     /// Whether its code after the slot is the standard code,
@@ -141,9 +140,17 @@ impl Account {
         Ok(self)
     }
 
-    /// The push of the script after `pushes`.
-    fn signature_script(&self, pushes: Vec<u8>) -> Vec<u8> {
-        pay_to_script_hash_signature_script(self.redeem.to_vec(), pushes).expect("the account's script fits one push")
+    /// The signature script that spends the account naming `next` as its
+    /// next controller, `None` to close it. The witness is the one push the
+    /// script reads: the 32 bytes of the controller, or an empty push, which
+    /// reads as false and takes the branch that closes. Then the script
+    /// itself, as P2SH asks.
+    fn unlock(&self, next: Option<Hash>) -> Vec<u8> {
+        let witness = match next {
+            Some(controller) => [&[OpData32][..], &controller.as_bytes()].concat(),
+            None => vec![OpFalse],
+        };
+        pay_to_script_hash_signature_script(self.redeem.to_vec(), witness).expect("the account's script fits one push")
     }
 }
 
