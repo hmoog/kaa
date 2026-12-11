@@ -25,18 +25,19 @@
 mod common;
 
 use common::*;
-use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_ots::{
-    Account, Coin, Kit, Ots, OtsState, Output, Spend,
-    kcc20::{self, TokenCoin, TokenState, Transfer},
-    wallet::Wallet,
-};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
+
+use kaa_devkit_tests::Measurement;
+use kaa_sigscheme_ots::{
+    Account, Coin, Kit, Ots, OtsState, Spend,
+    kcc20::{self, TokenCoin, TokenState, Transfer},
+    wallet::Wallet,
+};
 
 /// Public fixture secrets. Never keys to anything.
 const ALICE: [u8; 32] = [0xa1; 32];
@@ -110,7 +111,7 @@ impl Scene {
     }
 
     /// A spend of `coins` to `outputs`, for the chain's first key to sign.
-    fn spending(&self, coins: Vec<Coin>, outputs: Vec<Output>) -> Spend {
+    fn spending(&self, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
         spend(&self.account, &self.signer, self.chain.after(0), coins, outputs)
     }
 

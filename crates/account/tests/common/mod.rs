@@ -8,12 +8,6 @@
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, BuilderError, EntryCall, TxContext, args, state};
-use kaa_account::{Account, AccountState, Coin, Framework, Word, genesis::verify_singleton_genesis};
-use kaa_devkit_argent::{
-    Kit, Output,
-    engine::commit_storage_mass,
-    kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
-};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -21,6 +15,13 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
+
+use kaa_account::{Account, AccountState, Coin, Framework, Word, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::{
+    Kit,
+    engine::commit_storage_mass,
+    kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
+};
 
 /// What the devkit adds to an account: its opening, its place in a
 /// transaction, and the spend builder.
@@ -109,8 +110,8 @@ pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Account, Controller) {
     (open_account_naming(kit, tag, controller.id), controller)
 }
 
-pub fn pay(value: u64) -> Output {
-    Output::unbound(value, ordinary_script())
+pub fn pay(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, ordinary_script())
 }
 
 /// A transaction of `account` beside `controller`, built through the Argent
@@ -123,7 +124,7 @@ pub fn spend(
     controller: &Controller,
     next_controller: Option<Hash>,
     coins: &[Coin],
-    outputs: &[Output],
+    outputs: &[TransactionOutput],
 ) -> (Transaction, Vec<UtxoEntry>) {
     let next = account.next(next_controller).unwrap();
     let mut context = account
@@ -135,7 +136,7 @@ pub fn spend(
         context = kit.address_input(context, account.id, coin).unwrap();
     }
     for output in outputs {
-        context = context.output(output.script.clone(), output.covenant, output.value);
+        context = context.output(output.script_public_key.clone(), output.covenant, output.value);
     }
     let mut tx = kit.build(&context).unwrap();
     let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin].into_iter().chain(coins).map(|coin| coin.utxo.clone()).collect();
@@ -298,7 +299,7 @@ pub fn try_token_spend(
     account: &Account,
     controller: &Controller,
     coins: &[Coin],
-    outputs: &[Output],
+    outputs: &[TransactionOutput],
     transfers: &[Transfer],
     layout: Layout,
 ) -> Result<(Transaction, Vec<UtxoEntry>), BuilderError> {
@@ -313,7 +314,7 @@ pub fn try_token_spend(
     }
     context = Transfer::append_inputs(context, kit, account.id, transfers, layout).unwrap();
     for output in outputs {
-        context = context.output(output.script.clone(), output.covenant, output.value);
+        context = context.output(output.script_public_key.clone(), output.covenant, output.value);
     }
     context = Transfer::append_outputs(context, kit, transfers, layout).unwrap();
     let mut tx = kit.build(&context)?;
@@ -333,7 +334,7 @@ pub fn token_spend(
     account: &Account,
     controller: &Controller,
     coins: &[Coin],
-    outputs: &[Output],
+    outputs: &[TransactionOutput],
     transfers: &[Transfer],
 ) -> (Transaction, Vec<UtxoEntry>) {
     try_token_spend(kit, account, controller, coins, outputs, transfers, token_layout(coins.len())).unwrap()

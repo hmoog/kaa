@@ -18,13 +18,13 @@ use std::{collections::BTreeMap, fmt::Debug};
 use argent_runtime::{ArtifactValue, InputSigScript};
 use kaspa_consensus_core::{
     Hash,
-    tx::{ScriptPublicKey, Transaction},
+    tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 use serde::{Serialize, de::DeserializeOwned};
 
 use kaa_account::{Account, Coin, Result, genesis::verify_singleton_genesis};
 
-use crate::{Kit, Output};
+use crate::Kit;
 
 /// The live output of one controller.
 ///
@@ -83,7 +83,7 @@ pub trait Controller: Sized {
         unlock: InputSigScript<'_>,
         initial: &Self::State,
         reserve: u64,
-        change: &[Output],
+        change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let tx = kit.launch(funding, unlock, Self::ACTOR, Self::artifact(initial), reserve, change)?;
         let id = tx.outputs[0].covenant.map(|binding| binding.covenant_id).ok_or("the opening binds no output")?;

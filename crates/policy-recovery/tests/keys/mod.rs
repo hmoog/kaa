@@ -12,14 +12,15 @@
 
 use std::sync::OnceLock;
 
-use kaa_account::{Account, Coin, Word};
-use kaa_devkit_argent::{Controller, Output, Policy, spend::signing_hash};
-use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
+
+use kaa_account::{Account, Coin, Word};
+use kaa_devkit_argent::{Controller, Policy, spend::signing_hash};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link};
 
 use crate::common::*;
 
@@ -123,7 +124,7 @@ impl Keys {
     /// The plan says it is a repair whenever a policy comes back changed.
     /// The signing library refuses a changed policy otherwise, and most
     /// tests here ask what the scripts do, not the library.
-    pub fn plan(&self, account: &Account, path: Vec<Policy>, coins: Vec<Coin>, outputs: Vec<Output>) -> Spend {
+    pub fn plan(&self, account: &Account, path: Vec<Policy>, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
         Spend {
             account: account.clone(),
             repair: path.iter().any(Policy::changed),
@@ -231,13 +232,13 @@ impl Keys {
 }
 
 /// `value` at the account's receive address.
-pub fn to_the_account(kits: &Kits, account: &Account, value: u64) -> Output {
-    Output::unbound(value, kits.rec.framework().address_script(account.id).unwrap())
+pub fn to_the_account(kits: &Kits, account: &Account, value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, kits.rec.framework().address_script(account.id).unwrap())
 }
 
 /// `value` to whoever built the transaction.
-pub fn paid_out(value: u64) -> Output {
-    Output::unbound(value, ordinary_script())
+pub fn paid_out(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, ordinary_script())
 }
 
 /// A recovery policy that names `spend` and `recovery`, opened and

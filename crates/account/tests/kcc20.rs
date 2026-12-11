@@ -34,20 +34,22 @@
 mod common;
 
 use argent_runtime::{EntryCall, TxContext};
-use common::*;
-use kaa_account::{
-    Account, Coin, Framework, Prefix,
-    scripts::{AccountRule, AddressRule},
-};
-use kaa_devkit_argent::{
-    Kit, Output,
-    kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-};
 use kaspa_addresses::Version;
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
 };
+
+use kaa_account::{
+    Account, Coin, Framework, Prefix,
+    scripts::{AccountRule, AddressRule},
+};
+use kaa_devkit_argent::{
+    Kit,
+    kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+};
+
+use common::*;
 
 /// Public fixture secrets. Never keys to anything.
 const ALICE: [u8; 32] = [0xa1; 32];
@@ -69,8 +71,8 @@ const TOKEN: usize = 3;
 const PAID: usize = 3;
 
 /// An ordinary payment to the account's own address.
-fn change(kit: &Kit<'_>, account: Hash, value: u64) -> Output {
-    Output::unbound(value, kit.framework().address_script(account).unwrap())
+fn change(kit: &Kit<'_>, account: Hash, value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, kit.framework().address_script(account).unwrap())
 }
 
 /// What is left of one 10 KAS coin after the fee when `tokens` moves beside
@@ -468,7 +470,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
     let layout = Layout { first_input: 4, coin: Some(3) };
     context = Transfer::append_inputs(context, &kit, id, &transfers, layout).unwrap();
     let back = change(&kit, id, 10 * KAS - TOKEN_FEE);
-    context = context.output(back.script, back.covenant, back.value);
+    context = context.output(back.script_public_key, back.covenant, back.value);
     context = Transfer::append_outputs(context, &kit, &transfers, layout).unwrap();
     let tx = kit.build(&context).unwrap();
     let entries: Vec<UtxoEntry> = [&payer, &scene.account.coin, &controller.coin, &scene.coin]
@@ -562,7 +564,10 @@ fn two_tokens_move_in_one_transaction() {
     // What a controller signs for them is what the transaction holds.
     let created = Transfer::created(&kit, &transfers, token_layout(1)).unwrap();
     for (output, created) in tx.outputs[3..].iter().zip(&created) {
-        assert_eq!((output.value, &output.script_public_key, output.covenant), (created.value, &created.script, created.covenant));
+        assert_eq!(
+            (output.value, &output.script_public_key, output.covenant),
+            (created.value, &created.script_public_key, created.covenant)
+        );
     }
 
     // One token cannot be split over two transfers: its rules run once.
@@ -805,7 +810,7 @@ fn under_an_open_controller_anybody_moves_the_tokens() {
     // controller settles, by authenticating every output of the
     // transaction.
     let tokens = transfer(vec![held], vec![key_held(&THIEF, 500)]);
-    let taken = Output::unbound(10 * KAS - TOKEN_FEE, other_script());
+    let taken = TransactionOutput::new(10 * KAS - TOKEN_FEE, other_script());
     let (tx, entries) = token_spend(
         &kit,
         &scene.account,

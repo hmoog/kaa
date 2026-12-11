@@ -23,11 +23,14 @@ mod common;
 
 use std::sync::OnceLock;
 
-use common::*;
+use kaspa_consensus_core::tx::TransactionOutput;
+
 use kaa_devkit_argent::spend::signing_hash;
 use kaa_devkit_tests::Measurement;
 use kaa_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Output, Policy, SchnorrMasked, SchnorrMaskedState, Spend};
+use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Policy, SchnorrMasked, SchnorrMaskedState, Spend};
+
+use common::*;
 
 fn recovery_scripts() -> &'static recovery::Scripts {
     static BUILT: OnceLock<recovery::Scripts> = OnceLock::new();
@@ -76,7 +79,14 @@ fn scene() -> Scene {
 
 /// A spend of `coin` with `policy` between the account and `signer`, which
 /// installs the commitment of `next`.
-fn through(account: &Account, policy: Policy, signer: &SchnorrMasked, next: Key, coin: Coin, outputs: Vec<Output>) -> Spend {
+fn through(
+    account: &Account,
+    policy: Policy,
+    signer: &SchnorrMasked,
+    next: Key,
+    coin: Coin,
+    outputs: Vec<TransactionOutput>,
+) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![policy],
@@ -96,7 +106,7 @@ fn through(account: &Account, policy: Policy, signer: &SchnorrMasked, next: Key,
 
 /// A payment of 6 KAS from `coin` with the rest less the fee back at the
 /// account's address.
-fn payment_outputs(kit: &Kit<'_>, account: &Account, coin: &Coin) -> Vec<Output> {
+fn payment_outputs(kit: &Kit<'_>, account: &Account, coin: &Coin) -> Vec<TransactionOutput> {
     vec![pay(6 * KAS), change(kit, account.id, coin.utxo.amount - 6 * KAS - FEE)]
 }
 

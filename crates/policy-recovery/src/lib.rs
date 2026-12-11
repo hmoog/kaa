@@ -29,7 +29,7 @@ mod recovery;
 mod scripts;
 
 pub use kaa_account::{Account, AccountState, Coin, Result, Word};
-pub use kaa_devkit_argent::{Controller, Kit, Output, Policy};
+pub use kaa_devkit_argent::{Controller, Kit, Policy};
 pub use recoverable::Recoverable;
 pub use recoverable_state::RecoverableState;
 pub use recovery::Recovery;

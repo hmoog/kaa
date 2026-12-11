@@ -16,6 +16,13 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
+use kaspa_consensus_core::{
+    Hash,
+    hashing::sighash_type::SIG_HASH_ALL,
+    sign::sign_input,
+    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
+};
+
 use kaa_account::{Framework, Prefix};
 use kaa_devkit_argent::{
     AccountExt,
@@ -23,14 +30,8 @@ use kaa_devkit_argent::{
 };
 use kaa_devkit_tests::{Budget, Measurement, compile_token, execute_input};
 use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Output, Result, Scripts, Spend, Wallet, Word,
+    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend, Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-};
-use kaspa_consensus_core::{
-    Hash,
-    hashing::sighash_type::SIG_HASH_ALL,
-    sign::sign_input,
-    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
 };
 
 const KAS: u64 = 100_000_000;
@@ -273,8 +274,8 @@ fn main() -> Result<()> {
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![first, second],
         outputs: vec![
-            Output::unbound(120 * KAS, ordinary_script()),
-            Output::unbound(30 * KAS - FEE, kit.framework().address_script(account.id)?),
+            TransactionOutput::new(120 * KAS, ordinary_script()),
+            TransactionOutput::new(30 * KAS - FEE, kit.framework().address_script(account.id)?),
         ],
         transfers: vec![],
         lock_time: 0,
@@ -337,7 +338,10 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change],
-        outputs: vec![Output::unbound(5 * KAS, ordinary_script()), Output::unbound(back, kit.framework().address_script(account.id)?)],
+        outputs: vec![
+            TransactionOutput::new(5 * KAS, ordinary_script()),
+            TransactionOutput::new(back, kit.framework().address_script(account.id)?),
+        ],
         transfers: vec![Transfer {
             inputs: vec![tokens],
             outputs: vec![
@@ -376,7 +380,7 @@ fn main() -> Result<()> {
         close: false,
         next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
         coins: vec![change.clone()],
-        outputs: vec![Output::unbound(change.utxo.amount - FEE, kit.framework().address_script(account.id)?)],
+        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, kit.framework().address_script(account.id)?)],
         transfers: vec![],
         lock_time: 0,
         beside: vec![],
@@ -401,8 +405,8 @@ fn main() -> Result<()> {
             next: OtsState { guard: previous },
             coins: vec![change.clone()],
             outputs: vec![
-                Output::unbound(KAS, ordinary_script()),
-                Output::unbound(change.utxo.amount - KAS - FEE, kit.framework().address_script(moved.id)?),
+                TransactionOutput::new(KAS, ordinary_script()),
+                TransactionOutput::new(change.utxo.amount - KAS - FEE, kit.framework().address_script(moved.id)?),
             ],
             transfers: vec![],
             lock_time: 0,

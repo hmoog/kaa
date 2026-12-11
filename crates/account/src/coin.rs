@@ -17,7 +17,7 @@ pub struct Coin {
 }
 
 impl Coin {
-    /// Output `index` of `tx`, with whatever covenant ID it carries.
+    /// TransactionOutput `index` of `tx`, with whatever covenant ID it carries.
     pub fn from_output(tx: &Transaction, index: u32) -> Result<Self> {
         let output = tx.outputs.get(index as usize).ok_or("missing transaction output")?;
         Ok(Self {

@@ -20,7 +20,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Output, engine::commit_storage_mass};
+use kaspa_consensus_core::tx::TransactionOutput;
+
+use kaa_devkit_argent::engine::commit_storage_mass;
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_schnorr::{Account, Controller, Schnorr, SchnorrState, Spend};
 
@@ -95,8 +97,8 @@ fn what_the_reference_payment_costs() {
         next: SchnorrState { key: state.key },
         coins: vec![coin],
         outputs: vec![
-            Output::unbound(60 * KAS, ordinary_script()),
-            Output::unbound(COIN_100 - 60 * KAS - FEE, kit.framework().address_script(account.id).unwrap()),
+            TransactionOutput::new(60 * KAS, ordinary_script()),
+            TransactionOutput::new(COIN_100 - 60 * KAS - FEE, kit.framework().address_script(account.id).unwrap()),
         ],
         transfers: vec![],
         lock_time: 0,

@@ -46,8 +46,6 @@ mod common;
 
 use std::{fs, path::Path};
 
-use common::*;
-use kaa_account::{AccountState, Coin};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -55,6 +53,10 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{opcodes::codes, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+
+use kaa_account::{AccountState, Coin};
+
+use common::*;
 
 // ---------------------------------------------------------------------------
 // Probes: plain scripts that ask the engine what an input authorized
@@ -458,5 +460,5 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
 /// A payment of `value` to an ordinary script, as an output.
 fn paid(value: u64) -> TransactionOutput {
     let output = pay(value);
-    TransactionOutput::with_covenant(output.value, output.script, output.covenant)
+    TransactionOutput::with_covenant(output.value, output.script_public_key, output.covenant)
 }

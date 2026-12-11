@@ -20,14 +20,6 @@
 use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_account::{Account, AccountState, Coin, Framework, Prefix, Result, Word};
-use kaa_devkit_argent::{
-    AccountExt, Controller, Output, Policy,
-    engine::{commit_storage_mass, execute},
-};
-use kaa_devkit_tests::{Budget, Measurement, execute_input};
-use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
-use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -39,6 +31,15 @@ use kaspa_consensus_core::{
         TransactionOutpoint, TransactionOutput, UtxoEntry,
     },
 };
+
+use kaa_account::{Account, AccountState, Coin, Framework, Prefix, Result, Word};
+use kaa_devkit_argent::{
+    AccountExt, Controller, Policy,
+    engine::{commit_storage_mass, execute},
+};
+use kaa_devkit_tests::{Budget, Measurement, execute_input};
+use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
+use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 
 const KAS: u64 = 100_000_000;
 /// What the account and each controller hold. Storage mass penalizes
@@ -129,9 +130,10 @@ impl Keys {
     /// one `coin` comes back at the account's address, less `paid` and the
     /// fee.
     fn plan(&self, kits: &Kits<'_>, account: &Account, path: Vec<Policy>, coin: &Coin, paid: u64) -> Result<Spend> {
-        let mut outputs = vec![Output::unbound(coin.utxo.amount - paid - FEE, kits.ots.framework().address_script(account.id)?)];
+        let mut outputs =
+            vec![TransactionOutput::new(coin.utxo.amount - paid - FEE, kits.ots.framework().address_script(account.id)?)];
         if paid > 0 {
-            outputs.insert(0, Output::unbound(paid, ordinary_script()));
+            outputs.insert(0, TransactionOutput::new(paid, ordinary_script()));
         }
         Ok(Spend {
             account: account.clone(),

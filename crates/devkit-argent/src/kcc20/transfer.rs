@@ -1,13 +1,16 @@
 //! The tokens one spend moves.
 
 use argent_runtime::{EntryCall, TxContext, args};
-use kaspa_consensus_core::{Hash, tx::CovenantBinding};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{CovenantBinding, TransactionOutput},
+};
 use serde::{Deserialize, Serialize};
 
 use kaa_account::{Coin, Result};
 
 use crate::{
-    Kit, Output,
+    Kit,
     kcc20::{BORROW_DISABLED, BORROW_HASH_CHAIN, Hold, Layout, PATH_NORMAL, TokenCoin, TokenOutput, hold},
 };
 
@@ -104,12 +107,18 @@ impl Transfer {
 
     /// The token outputs as the transaction creates them. The leader
     /// admits every one of them to the token's lineage.
-    fn created_at(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<Output>> {
+    fn created_at(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<TransactionOutput>> {
         let token = kit.token_of(&self.inputs[0])?;
         let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
         self.outputs
             .iter()
-            .map(|output| Ok(Output { value: output.value, script: token.script(kit, &output.state)?, covenant: Some(binding) }))
+            .map(|output| {
+                Ok(TransactionOutput {
+                    value: output.value,
+                    script_public_key: token.script(kit, &output.state)?,
+                    covenant: Some(binding),
+                })
+            })
             .collect()
     }
 
@@ -216,7 +225,7 @@ impl Transfer {
 
     /// The token outputs as the transaction creates them, in output order. A
     /// controller that signs outputs signs these.
-    pub fn created(kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<Vec<Output>> {
+    pub fn created(kit: &Kit<'_>, transfers: &[Transfer], layout: Layout) -> Result<Vec<TransactionOutput>> {
         let mut outputs = Vec::new();
         for (leader, transfer) in Self::leaders(transfers, layout.first_input) {
             outputs.extend(transfer.created_at(kit, leader)?);

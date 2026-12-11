@@ -4,13 +4,6 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, TxContext, args};
-use kaa_devkit_argent::{engine::commit_storage_mass, spend::signing_hash};
-use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Output, Scripts, Signature, SigningKey, Spend, Word,
-    kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
-    link,
-    message::helper_signature,
-};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -19,6 +12,14 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::covenants::CovenantsContext;
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+
+use kaa_devkit_argent::{engine::commit_storage_mass, spend::signing_hash};
+use kaa_sigscheme_ots::{
+    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
+    kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
+    link,
+    message::helper_signature,
+};
 
 /// What the devkit adds to an account: its opening, its place in a
 /// transaction, and the spend builder.
@@ -100,18 +101,18 @@ pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Account, Ots) {
     (open_account_naming(kit, tag, signer.id), signer)
 }
 
-pub fn pay(value: u64) -> Output {
-    Output::unbound(value, ordinary_script())
+pub fn pay(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, ordinary_script())
 }
 
 /// `value` back at the account's receive address.
-pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> Output {
-    Output::unbound(value, kit.framework().address_script(account_id).unwrap())
+pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, kit.framework().address_script(account_id).unwrap())
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as
 /// it is.
-pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, outputs: Vec<Output>) -> Spend {
+pub fn spend(account: &Account, signer: &Ots, previous: Word, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![],
@@ -214,12 +215,7 @@ impl Raw {
         ];
         // The outputs of the spend's own choosing, then the token outputs.
         let tokens = Transfer::created(kit, &plan.transfers, token_layout(plan.coins.len())).unwrap();
-        outputs.extend(
-            plan.outputs
-                .iter()
-                .chain(&tokens)
-                .map(|output| TransactionOutput::with_covenant(output.value, output.script.clone(), output.covenant)),
-        );
+        outputs.extend(plan.outputs.iter().chain(&tokens).cloned());
         // The coins, then the token inputs.
         let mut extras: Vec<Extra> = plan.coins.iter().map(|coin| Extra::address(kit, account, coin.clone())).collect();
         let witnesses = token_witnesses(&plan.transfers, plan.coins.len());
@@ -425,7 +421,7 @@ pub fn key_transfer_with(
     secret: &[u8; 32],
     to: &[TokenOutput],
     tag: u8,
-    also: &[Output],
+    also: &[TransactionOutput],
 ) -> (Transaction, Vec<UtxoEntry>) {
     let created: u64 = to.iter().map(|output| output.value).chain(also.iter().map(|output| output.value)).sum();
     let funding = ordinary_coin(tag, created + FEE);
@@ -443,7 +439,7 @@ pub fn key_transfer_with(
         context = context.actor_output(token().actor(), output.state.artifact().unwrap(), binding, output.value);
     }
     for output in also {
-        context = context.output(output.script.clone(), None, output.value);
+        context = context.output(output.script_public_key.clone(), None, output.value);
     }
     let mut tx = kit.build(&context).unwrap();
     let entries = vec![from.coin.utxo.clone(), funding.utxo];

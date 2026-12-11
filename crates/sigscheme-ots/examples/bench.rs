@@ -9,19 +9,20 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_account::Framework;
-use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT, engine::commit_storage_mass};
-use kaa_devkit_tests::{Measurement, compile_token};
-use kaa_sigscheme_ots::{
-    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Output, Result, Scripts, SigningKey, Spend, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    link,
-};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,
     sign::sign_input,
-    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
+    tx::{CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
+};
+
+use kaa_account::Framework;
+use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT, engine::commit_storage_mass};
+use kaa_devkit_tests::{Measurement, compile_token};
+use kaa_sigscheme_ots::{
+    Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, SigningKey, Spend, Word,
+    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    link,
 };
 
 const KAS: u64 = 100_000_000;
@@ -166,8 +167,8 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
     let paid = 60 * KAS * count as u64;
     let share = paid / payees as u64;
     let kept = DEPOSIT * count as u64 - share * payees as u64;
-    let mut outputs = vec![Output::unbound(share, ordinary_script()); payees];
-    outputs.push(Output::unbound(kept - FEE, kit.framework().address_script(opened.account.id)?));
+    let mut outputs = vec![TransactionOutput::new(share, ordinary_script()); payees];
+    outputs.push(TransactionOutput::new(kept - FEE, kit.framework().address_script(opened.account.id)?));
     Ok(Spend {
         account: opened.account.clone(),
         path: vec![],
@@ -352,7 +353,7 @@ fn token_spend(
         // The coin pays for a token output more than came in and takes back
         // the sompi of one less.
         let value = DEPOSIT + sompi * inputs.len() as u64 - sompi * outputs.len() as u64 - FEE;
-        (vec![coin], vec![Output::unbound(value, kit.framework().address_script(account)?)])
+        (vec![coin], vec![TransactionOutput::new(value, kit.framework().address_script(account)?)])
     } else {
         outputs[0].value -= FEE;
         (vec![], vec![])

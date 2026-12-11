@@ -95,17 +95,19 @@ use std::{
 };
 
 use argent_runtime::TxBuilder;
-use common::*;
+use kaspa_consensus_core::{
+    Hash,
+    tx::{CovenantBinding, GenesisCovenantGroup, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
+};
+
 use kaa_account::Framework;
 use kaa_sigscheme_ots::{
     Account, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link,
     message::helper_signature,
     one_time_signature::{TARGET_SUM, digits_of},
 };
-use kaspa_consensus_core::{
-    Hash,
-    tx::{CovenantBinding, GenesisCovenantGroup, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
-};
+
+use common::*;
 
 // ---------------------------------------------------------------------------
 // Weakened builds
@@ -473,13 +475,7 @@ fn the_one_time_key_must_open_the_guard() {
         let (_, account, signer, coin) = funded(kit);
         let stranger = Chain::new(0xc0, 1);
         let theirs = Chain::new(0xd0, 2);
-        let plan = spend(
-            &account,
-            &signer,
-            theirs.head(),
-            vec![coin],
-            vec![kaa_sigscheme_ots::Output::unbound(10 * KAS - FEE, other_script())],
-        );
+        let plan = spend(&account, &signer, theirs.head(), vec![coin], vec![TransactionOutput::new(10 * KAS - FEE, other_script())]);
         let layout = Raw::honest(kit, &plan);
         (layout.owner_signed(kit, stranger.key(0)), layout.entries(), AT_OTS)
     });

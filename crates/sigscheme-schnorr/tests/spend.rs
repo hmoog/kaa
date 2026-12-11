@@ -9,13 +9,14 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Output, spend::signing_hash};
-use kaa_sigscheme_schnorr::{Account, AccountState, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{CovenantBinding, PopulatedTransaction, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
+
+use kaa_devkit_argent::spend::signing_hash;
+use kaa_sigscheme_schnorr::{Account, AccountState, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend};
 
 #[test]
 fn the_controller_is_opened_as_one_output_that_holds_its_key() {
@@ -227,7 +228,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
         account,
         signer: controller,
         coins: vec![change.clone()],
-        outputs: vec![Output::unbound(change.utxo.amount - FEE, ordinary_script())],
+        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, ordinary_script())],
         ..plan
     };
     let signature = next.sign(kit, &scene.owner).unwrap();

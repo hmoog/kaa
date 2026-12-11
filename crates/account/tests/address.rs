@@ -9,14 +9,15 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountState, Coin};
-use kaa_devkit_argent::{Kit, Output};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::pay_to_address_script;
+
+use kaa_account::{Account, AccountState, Coin};
+use kaa_devkit_argent::Kit;
 
 /// An output that pays `value` to somebody who is not in the test.
 fn taken(value: u64) -> TransactionOutput {
@@ -350,8 +351,14 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     // Somebody who holds no key writes this transaction: the account, its
     // controller and the coin go in, and the coin comes out at a script of
     // their choosing. The fee comes out of the coin too.
-    let (tx, entries) =
-        spend(&kit, &account, &controller, None, std::slice::from_ref(&coin), &[Output::unbound(5 * KAS - FEE, other_script())]);
+    let (tx, entries) = spend(
+        &kit,
+        &account,
+        &controller,
+        None,
+        std::slice::from_ref(&coin),
+        &[TransactionOutput::new(5 * KAS - FEE, other_script())],
+    );
     assert_accepted(&tx, &entries);
 
     // There is no signature in it. No input is an ordinary coin, and each
@@ -366,7 +373,7 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     // controller of theirs.
     let theirs = open_controller(&kit, 0x73);
     let (tx, entries) =
-        spend(&kit, &account, &controller, Some(theirs.id), &[coin], &[Output::unbound(5 * KAS - FEE, other_script())]);
+        spend(&kit, &account, &controller, Some(theirs.id), &[coin], &[TransactionOutput::new(5 * KAS - FEE, other_script())]);
     assert_accepted(&tx, &entries);
 
     // This is not a defect of the account or of the coin. It is the trust

@@ -14,7 +14,8 @@ use std::{
     sync::OnceLock,
 };
 
-use common::*;
+use kaspa_consensus_core::tx::{Transaction, UtxoEntry};
+
 use kaa_devkit_argent::engine::execute;
 use kaa_devkit_tests::Measurement;
 use kaa_sigscheme_ots::{
@@ -22,7 +23,8 @@ use kaa_sigscheme_ots::{
     message::MESSAGE_BYTES,
     wallet::{MAX_SLOTS, SlotStatus, Wallet},
 };
-use kaspa_consensus_core::tx::{Transaction, UtxoEntry};
+
+use common::*;
 
 /// A public test master. A journal made from it protects nothing.
 const MASTER: Word = [0xa7; 32];
@@ -66,7 +68,7 @@ fn funded_with(fixture: Fixture, wallet: Wallet) -> Funded {
     let previous = wallet.previous(wallet.head(), None).unwrap_or(wallet.head());
     let to_payee = spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
     let mut to_other = to_payee.clone();
-    to_other.outputs[0].script = other_script();
+    to_other.outputs[0].script_public_key = other_script();
     (fixture, kit, account, signer, to_payee, to_other)
 }
 

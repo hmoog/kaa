@@ -12,19 +12,20 @@ mod common;
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
-use common::*;
-use kaa_account::genesis::verify_singleton_genesis;
-use kaa_devkit_argent::{engine::execute, spend::signing_hash};
-use kaa_devkit_tests::Measurement;
-use kaa_devkit_tests::entry_witness;
-use kaa_sigscheme_schnorr_masked::{
-    Account, AccountState, Coin, Controller, Kit, Output, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
-};
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
     tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
+
+use kaa_account::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::{engine::execute, spend::signing_hash};
+use kaa_devkit_tests::{Measurement, entry_witness};
+use kaa_sigscheme_schnorr_masked::{
+    Account, AccountState, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
+};
+
+use common::*;
 
 #[test]
 fn the_controller_genesis_is_one_output_of_this_script() {
@@ -220,7 +221,7 @@ fn the_installing_witness_carries_the_commitment_and_the_spending_witness_the_ke
     assert!(!contains(witness, &first.public()));
 }
 
-/// Output `index` of `tx` as a coin.
+/// TransactionOutput `index` of `tx` as a coin.
 fn coin_of(tx: &Transaction, index: usize) -> Coin {
     Coin::from_output(tx, index as u32).unwrap()
 }
@@ -538,9 +539,9 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
     let started = |at: u32| {
         let script = other_script();
         let id = covenant_id(scene.coin.outpoint, std::iter::once((at, &TransactionOutput::new(KAS, script.clone()))));
-        Output { value: KAS, script, covenant: Some(CovenantBinding::new(FIRST_FREE as u16, id)) }
+        TransactionOutput { value: KAS, script_public_key: script, covenant: Some(CovenantBinding::new(FIRST_FREE as u16, id)) }
     };
-    let with = |output: Output| {
+    let with = |output: TransactionOutput| {
         let outputs = vec![pay(5 * KAS), change(kit, scene.account.id, 4 * KAS - FEE), output];
         plan(&scene.account, &scene.signer, scene.next, vec![scene.coin.clone()], outputs)
     };

@@ -44,18 +44,19 @@ mod common;
 use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
-use common::*;
-use kaa_account::Result;
-use kaa_devkit_argent::Output;
-use kaa_devkit_tests::entry_witness;
-use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
         sighash_type::SIG_HASH_NONE,
     },
-    tx::{PopulatedTransaction, Transaction, UtxoEntry},
+    tx::{PopulatedTransaction, Transaction, TransactionOutput, UtxoEntry},
 };
+
+use kaa_account::Result;
+use kaa_devkit_tests::entry_witness;
+use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend};
+
+use common::*;
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
@@ -170,7 +171,7 @@ fn every_require_of_the_source_is_in_the_table() {
 /// the signature stands. Anybody can build it.
 fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
-    let plan = Spend { outputs: vec![Output::unbound(DEPOSIT - FEE, other_script())], ..scene.plan(public(0x5f), vec![]) };
+    let plan = Spend { outputs: vec![TransactionOutput::new(DEPOSIT - FEE, other_script())], ..scene.plan(public(0x5f), vec![]) };
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let account = &scene.account;

@@ -35,7 +35,7 @@ mod signing_error;
 pub mod spend;
 
 pub use kaa_account::{Account, AccountState, Coin, Result, Word};
-pub use kaa_devkit_argent::{Beside, Controller, Kit, Output, Policy, SigScheme, Signer};
+pub use kaa_devkit_argent::{Beside, Controller, Kit, Policy, SigScheme, Signer};
 pub use masked_signature::MaskedSignature;
 pub use schnorr_masked::SchnorrMasked;
 pub use schnorr_masked_state::SchnorrMaskedState;

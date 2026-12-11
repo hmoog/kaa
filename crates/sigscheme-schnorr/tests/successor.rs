@@ -12,11 +12,11 @@
 mod common;
 
 use common::*;
-use kaa_account::{Coin, Word};
-use kaa_devkit_argent::Output;
-use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
-use kaspa_consensus_core::tx::Transaction;
+use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
+
+use kaa_account::{Coin, Word};
+use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the
 /// change at the account's address, the rest back there less the fee, and
@@ -24,7 +24,7 @@ use kaspa_txscript_errors::TxScriptError;
 fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = Output::unbound(change.utxo.amount - KAS - FEE, scene.kit.framework().address_script(account.id).unwrap());
+    let rest = TransactionOutput::new(change.utxo.amount - KAS - FEE, scene.kit.framework().address_script(account.id).unwrap());
     Spend {
         account,
         signer,

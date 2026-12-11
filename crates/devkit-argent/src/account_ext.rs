@@ -2,11 +2,11 @@
 //! and spend it.
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
+use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput};
 
 use kaa_account::{Account, AccountState, Coin, Result};
 
-use crate::{Kit, Output, SigScheme, Spend};
+use crate::{Kit, SigScheme, Spend};
 
 /// Where [`AccountExt::begin`] puts the account, the controller it names and
 /// the account's successor. The account's script enforces less: the
@@ -31,7 +31,7 @@ pub trait AccountExt {
         unlock: InputSigScript<'_>,
         initial: &AccountState,
         reserve: u64,
-        change: &[Output],
+        change: &[TransactionOutput],
     ) -> Result<Transaction>;
 
     /// Start a transaction of this account: the account as input 0 and its
@@ -57,7 +57,7 @@ pub trait AccountExt {
     /// The account's successor for an account spent at input `index`, bound
     /// to that input, as a controller that signs outputs commits to it. It
     /// may stand at any output.
-    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output>;
+    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<TransactionOutput>;
 
     /// Start a spend of this account that `signer` signs and leaves
     /// holding `next`: the builder [`Spend`]. With nothing more it pays
@@ -72,7 +72,7 @@ impl AccountExt for Account {
         unlock: InputSigScript<'_>,
         initial: &AccountState,
         reserve: u64,
-        change: &[Output],
+        change: &[TransactionOutput],
     ) -> Result<Transaction> {
         initial.check()?;
         kit.launch_script(funding, unlock, Account::script(kit.framework(), initial)?, reserve, change)
@@ -93,10 +93,10 @@ impl AccountExt for Account {
         Ok(context.input(self.coin.outpoint, self.coin.utxo.clone(), unlock, 0))
     }
 
-    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output> {
-        Ok(Output {
+    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<TransactionOutput> {
+        Ok(TransactionOutput {
             value: self.coin.utxo.amount,
-            script: Account::script(kit.framework(), next)?,
+            script_public_key: Account::script(kit.framework(), next)?,
             covenant: Some(CovenantBinding::new(index as u16, self.id)),
         })
     }

@@ -12,7 +12,7 @@ use argent_runtime::{
 };
 use kaspa_consensus_core::{
     Hash,
-    tx::{ScriptPublicKey, Transaction},
+    tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 use silverscript_abi::encode_entry_sig_script;
@@ -20,7 +20,6 @@ use silverscript_abi::encode_entry_sig_script;
 use kaa_account::{Coin, Framework, Result};
 
 use crate::{
-    Output,
     engine::commit_storage_mass,
     kcc20::{Token, TokenCoin},
 };
@@ -153,7 +152,7 @@ impl Kit<'_> {
         actor: &str,
         state: BTreeMap<String, ArtifactValue>,
         reserve: u64,
-        change: &[Output],
+        change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), unlock, 0).actor_genesis_output(
             0,
@@ -173,7 +172,7 @@ impl Kit<'_> {
         unlock: InputSigScript<'_>,
         script: ScriptPublicKey,
         reserve: u64,
-        change: &[Output],
+        change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let context = TxContext::new().input(funding.outpoint, funding.utxo.clone(), unlock, 0).genesis_output(
             0,
@@ -184,9 +183,12 @@ impl Kit<'_> {
         self.launched(context, funding, change)
     }
 
-    fn launched(&self, mut context: TxContext<'_>, funding: &Coin, change: &[Output]) -> Result<Transaction> {
+    fn launched(&self, mut context: TxContext<'_>, funding: &Coin, change: &[TransactionOutput]) -> Result<Transaction> {
         for output in change {
-            context = context.output(output.script.clone(), output.unbound_binding()?, output.value);
+            if output.covenant.is_some() {
+                return Err("this output cannot belong to a covenant".into());
+            }
+            context = context.output(output.script_public_key.clone(), None, output.value);
         }
         let mut tx = self.build(&context)?;
         commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo))?;

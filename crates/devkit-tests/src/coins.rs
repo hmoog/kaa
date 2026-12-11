@@ -41,7 +41,7 @@ pub fn other_script() -> ScriptPublicKey {
     pay_to_address_script(&Address::new(Prefix::Testnet, Version::PubKey, &key))
 }
 
-/// Output `index` of the pretended transaction `tag`, locked to
+/// TransactionOutput `index` of the pretended transaction `tag`, locked to
 /// [`ordinary_script`].
 pub fn funding(tag: u8, index: u32, value: u64) -> Coin {
     Coin {

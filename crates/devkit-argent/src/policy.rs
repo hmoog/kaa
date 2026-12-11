@@ -2,13 +2,11 @@
 
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, ScriptPublicKey, Transaction, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use serde::{Deserialize, Serialize};
 
 use kaa_account::{Coin, Result};
-
-use crate::Output;
 
 /// A controller on the path from the account to the sigscheme that decides:
 /// the account names it, or the policy before it does, and it names what
@@ -61,10 +59,10 @@ impl Policy {
     /// The successor of the policy spent at input `index`, bound to that
     /// input, as a sigscheme that signs outputs commits to it. It may
     /// stand at any output.
-    pub fn created(&self, index: usize) -> Output {
-        Output {
+    pub fn created(&self, index: usize) -> TransactionOutput {
+        TransactionOutput {
             value: self.coin.utxo.amount,
-            script: self.script.clone(),
+            script_public_key: self.script.clone(),
             covenant: Some(CovenantBinding::new(index as u16, self.id)),
         }
     }

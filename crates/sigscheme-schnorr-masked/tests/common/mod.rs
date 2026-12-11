@@ -8,11 +8,6 @@
 
 use std::sync::OnceLock;
 
-use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-use kaa_sigscheme_schnorr_masked::{
-    Account, AccountState, Coin, Controller, Kit, MaskedSignature, Output, SchnorrMasked, SchnorrMaskedState, Scripts, Spend, Word,
-    commitment, public_key,
-};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -21,6 +16,12 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+
+use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
+use kaa_sigscheme_schnorr_masked::{
+    Account, AccountState, Coin, Controller, Kit, MaskedSignature, SchnorrMasked, SchnorrMaskedState, Scripts, Spend, Word,
+    commitment, public_key,
+};
 
 /// What the devkit adds to an account: its opening, its place in a
 /// transaction, and the spend builder.
@@ -142,13 +143,13 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> Account 
 }
 
 /// `value` to the payee of the tests.
-pub fn pay(value: u64) -> Output {
-    Output::unbound(value, ordinary_script())
+pub fn pay(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, ordinary_script())
 }
 
 /// `value` back at the account's receive address.
-pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> Output {
-    Output::unbound(value, kit.framework().address_script(account_id).unwrap())
+pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, kit.framework().address_script(account_id).unwrap())
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +158,7 @@ pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> Output {
 
 /// A spend of `account` signed by `signer`, which the account names
 /// directly. The account comes back as it is.
-pub fn plan(account: &Account, signer: &SchnorrMasked, next: Key, coins: Vec<Coin>, outputs: Vec<Output>) -> Spend {
+pub fn plan(account: &Account, signer: &SchnorrMasked, next: Key, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
     Spend {
         account: account.clone(),
         path: vec![],

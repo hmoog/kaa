@@ -16,11 +16,12 @@
 mod common;
 
 use common::*;
-use kaa_sigscheme_ots::{Account, Controller, Ots, OtsState, SpendMessage, message::MessageError};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutpoint},
 };
+
+use kaa_sigscheme_ots::{Account, Controller, Ots, OtsState, SpendMessage, message::MessageError};
 
 /// The outpoints a layout spends, in order.
 fn outpoints(raw: &Raw) -> Vec<TransactionOutpoint> {
@@ -204,7 +205,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     // leaves the controller holding the same guard.
     let to = |script| {
         let mut plan = spend(&account, &signer, chain.after(0), vec![deposits[0].clone()], vec![pay(10 * KAS - FEE)]);
-        plan.outputs[0].script = script;
+        plan.outputs[0].script_public_key = script;
         plan
     };
     let (planned, happened) = (to(ordinary_script()), to(other_script()));
@@ -363,7 +364,7 @@ fn the_script_accepts_two_transactions_under_one_key() {
     let mut plans = Vec::new();
     for script in [ordinary_script(), other_script()] {
         let mut plan = spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
-        plan.outputs[0].script = script;
+        plan.outputs[0].script_public_key = script;
         plans.push(plan);
     }
     let signatures: Vec<_> = plans.iter().map(|plan| signature(&kit, plan, chain.key(0))).collect();

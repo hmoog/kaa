@@ -12,8 +12,6 @@
 mod common;
 
 use common::*;
-use kaa_account::Coin;
-use kaa_devkit_argent::spend::signing_hash;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -22,6 +20,9 @@ use kaspa_consensus_core::{
     tx::{PopulatedTransaction, Transaction, TransactionInput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
+
+use kaa_account::Coin;
+use kaa_devkit_argent::spend::signing_hash;
 
 /// The owner's payment, signed and assembled, with what it spends.
 fn signed(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
@@ -223,7 +224,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
         tx.inputs.push(TransactionInput::new_with_compute_budget(theirs.outpoint, vec![], 0, 0));
         entries.push(theirs.utxo.clone());
         if with_output {
-            tx.outputs.push(paid_out(KAS - FEE).into_unbound());
+            tx.outputs.push(paid_out(KAS - FEE));
         }
         tx.finalize();
         let last = entries.len() - 1;
@@ -234,7 +235,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
         let (tx, entries) = appended(with_output);
         assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     }
-    let out_of_fee = changed(&tx, |tx| tx.outputs.push(paid_out(FEE / 2).into_unbound()));
+    let out_of_fee = changed(&tx, |tx| tx.outputs.push(paid_out(FEE / 2)));
     assert_refused_by(&out_of_fee, &entries, &[AT_CONTROLLER]);
 
     // The coin left out: the payee gets what is left. The account and the
@@ -252,15 +253,4 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     let mut swapped_entries = entries.clone();
     swapped_entries[AT_COIN] = other.utxo.clone();
     assert_refused_by(&swapped, &swapped_entries, &[AT_CONTROLLER]);
-}
-
-/// An ordinary output in the form a transaction holds it.
-trait Unbound {
-    fn into_unbound(self) -> kaspa_consensus_core::tx::TransactionOutput;
-}
-
-impl Unbound for kaa_devkit_argent::Output {
-    fn into_unbound(self) -> kaspa_consensus_core::tx::TransactionOutput {
-        kaspa_consensus_core::tx::TransactionOutput::with_covenant(self.value, self.script, self.covenant)
-    }
 }

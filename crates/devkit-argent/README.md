@@ -29,7 +29,6 @@ once it is spent.
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
 | `Policy` | A policy as its crate hands it to a sigscheme's: its output, the witness that spends it, the script of its successor, and what it asks for and names. A policy checks no signature, so its witness is complete before anything is signed. |
-| `Output` | An output to create. |
 | `Spend` | The spend builder every sigscheme signs with: one transaction of an account. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](../account/docs/tokens.md)). |
 | `engine` | Commits a transaction's storage mass, runs every input in Rusty Kaspa's script engine under its committed budget, and checks the fee against the default relay floor. |
@@ -114,7 +113,7 @@ acceptance by a node: mempool policy and relay are not exercised.
 | [`src/kit.rs`](src/kit.rs) | `Kit`. |
 | [`src/account_ext.rs`](src/account_ext.rs) | `AccountExt`, and where the builder lays out an account. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
-| [`src/policy.rs`](src/policy.rs), [`src/output.rs`](src/output.rs) | `Policy` and `Output`. |
+| [`src/policy.rs`](src/policy.rs) | `Policy`. |
 | [`src/spend.rs`](src/spend.rs) | The `Spend` builder, and the engine's signing hash and fee of a transaction. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs), [`src/signer.rs`](src/signer.rs) | The `SigScheme` and `Signer` traits. |
 | [`src/beside.rs`](src/beside.rs), [`src/signing_hash.rs`](src/signing_hash.rs), [`src/transaction_changed.rs`](src/transaction_changed.rs) | `Beside`, `SigningHash` and `TransactionChanged`. |

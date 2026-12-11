@@ -24,8 +24,10 @@
 mod common;
 
 use common::*;
+use kaspa_consensus_core::tx::TransactionOutput;
+
 use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_ots::{Account, Coin, Kit, Ots, Output, Spend};
+use kaa_sigscheme_ots::{Account, Coin, Kit, Ots, Spend};
 
 /// `count` deposits that together hold `total`.
 fn deposits(kit: &Kit<'_>, account: &Account, count: usize, total: u64) -> Vec<Coin> {
@@ -34,10 +36,10 @@ fn deposits(kit: &Kit<'_>, account: &Account, count: usize, total: u64) -> Vec<C
 
 /// `count` payments that together take everything `coins` hold but the
 /// fixtures' fee.
-fn payments(coins: &[Coin], count: usize) -> Vec<Output> {
+fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
     let total: u64 = coins.iter().map(|coin| coin.utxo.amount).sum::<u64>() - FEE;
     let each = total / count as u64;
-    let mut outputs: Vec<Output> = (0..count).map(|_| pay(each)).collect();
+    let mut outputs: Vec<TransactionOutput> = (0..count).map(|_| pay(each)).collect();
     outputs[0].value += total - each * count as u64;
     outputs
 }

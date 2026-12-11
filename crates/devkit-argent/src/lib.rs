@@ -18,7 +18,6 @@ mod controller;
 pub mod engine;
 pub mod kcc20;
 mod kit;
-mod output;
 mod policy;
 mod sig_scheme;
 mod signer;
@@ -30,7 +29,6 @@ pub use account_ext::{ACCOUNT_INPUT, ACCOUNT_OUTPUT, AccountExt, CONTROLLER_INPU
 pub use beside::Beside;
 pub use controller::Controller;
 pub use kit::Kit;
-pub use output::Output;
 pub use policy::Policy;
 pub use sig_scheme::SigScheme;
 pub use signer::Signer;

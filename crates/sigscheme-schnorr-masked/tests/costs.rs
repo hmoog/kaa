@@ -16,9 +16,11 @@
 mod common;
 
 use common::*;
+use kaspa_consensus_core::tx::TransactionOutput;
+
 use kaa_devkit_argent::engine::commit_storage_mass;
 use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_schnorr_masked::{Account, AccountState, Coin, Controller, Output, SchnorrMasked};
+use kaa_sigscheme_schnorr_masked::{Account, AccountState, Coin, Controller, SchnorrMasked};
 
 const RESERVE_20: u64 = 20 * KAS;
 const DEPOSIT: u64 = 100 * KAS;
@@ -65,7 +67,7 @@ fn what_the_reference_payment_costs() {
     let account = Account::verify_genesis(&account_opening, kit.framework(), &AccountState::naming(signer.id)).unwrap();
     let coin = deposit(&kit, account.id, 0x21, DEPOSIT);
 
-    let outputs = vec![pay(PAID), Output::unbound(DEPOSIT - PAID - FEE, kit.framework().address_script(account.id).unwrap())];
+    let outputs = vec![pay(PAID), TransactionOutput::new(DEPOSIT - PAID - FEE, kit.framework().address_script(account.id).unwrap())];
     let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
     let tx = plan.prove(&kit, &key.signed(&m)).unwrap();

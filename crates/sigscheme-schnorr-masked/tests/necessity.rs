@@ -42,11 +42,13 @@ mod common;
 
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
-use common::*;
+use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+
 use kaa_account::Result;
 use kaa_devkit_argent::spend::signing_hash;
-use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, Output, SOURCES, SchnorrMasked, Scripts, Spend};
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+use kaa_sigscheme_schnorr_masked::{Account, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend};
+
+use common::*;
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
@@ -286,7 +288,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
 
 /// A spend of `coin` by `account` and `signer` as they stand, to `outputs`,
 /// installing the commitment of a third key.
-fn plan_of(account: &Account, signer: &SchnorrMasked, coin: Coin, outputs: Vec<Output>) -> Spend {
+fn plan_of(account: &Account, signer: &SchnorrMasked, coin: Coin, outputs: Vec<TransactionOutput>) -> Spend {
     plan(account, signer, Key(0x13), vec![coin], outputs)
 }
 

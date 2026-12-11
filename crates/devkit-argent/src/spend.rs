@@ -37,14 +37,16 @@ use serde::{Deserialize, Serialize};
 use kaa_account::{Account, AccountState, Coin, Result, Word};
 
 use crate::{
-    AccountExt, Beside, Kit, Output, Policy, SigScheme, Signer, SigningHash, TransactionChanged,
+    AccountExt, Beside, Kit, Policy, SigScheme, Signer, SigningHash, TransactionChanged,
     engine::{check_relay, commit_storage_mass},
     kcc20::{self, Transfer},
 };
 
 mod part;
+mod stored_output;
 
 use part::Part;
+use stored_output::StoredOutput;
 
 /// The engine's signing hash of input `index` of `tx`, with hash type
 /// "all": what `OpCheckSig` checks a signature against.
@@ -173,8 +175,8 @@ pub struct Spend<S: SigScheme> {
     #[serde(default)]
     pub coins: Vec<Coin>,
     /// The outputs after the signing controller's successor, in order.
-    #[serde(default)]
-    pub outputs: Vec<Output>,
+    #[serde(default, serialize_with = "StoredOutput::write", deserialize_with = "StoredOutput::read")]
+    pub outputs: Vec<TransactionOutput>,
     /// KCC-20 transfers of tokens the account holds, at most one per token.
     /// Their inputs follow the coins and their outputs follow `outputs`,
     /// and the signature covers them like every other input and output.
@@ -252,7 +254,7 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// The outputs after the successors.
-    pub fn outputs(mut self, outputs: Vec<Output>) -> Self {
+    pub fn outputs(mut self, outputs: Vec<TransactionOutput>) -> Self {
         self.outputs = outputs;
         self
     }
@@ -617,9 +619,9 @@ impl<S: SigScheme> Spend<S> {
             if output.covenant.is_some_and(|binding| lineages.contains(&binding.covenant_id)) {
                 return Err("an output continues the lineage of an input: the builder makes every successor itself".into());
             }
-            let burnt = output.script.version() == 0
-                && is_unspendable::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(output.script.script());
-            if burnt || output.script == nobody {
+            let burnt = output.script_public_key.version() == 0
+                && is_unspendable::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(output.script_public_key.script());
+            if burnt || output.script_public_key == nobody {
                 return Err("an output pays to a script that no transaction can spend".into());
             }
         }
@@ -689,10 +691,10 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// The signing controller's successor, as the signature commits to it.
-    fn signer_created(&self, kit: &Kit<'_>) -> Result<Output> {
-        Ok(Output {
+    fn signer_created(&self, kit: &Kit<'_>) -> Result<TransactionOutput> {
+        Ok(TransactionOutput {
             value: self.signer.coin().utxo.amount,
-            script: S::script(kit, &self.next)?,
+            script_public_key: S::script(kit, &self.next)?,
             covenant: Some(CovenantBinding::new(self.signer_index() as u16, self.signer.id())),
         })
     }
@@ -771,7 +773,7 @@ impl<S: SigScheme> Spend<S> {
     /// Every output in order: in the builder's order the successors first,
     /// then `outputs`, then the token outputs, and then put in
     /// [`Spend::output_order`].
-    fn created(&self, kit: &Kit<'_>) -> Result<Vec<Output>> {
+    fn created(&self, kit: &Kit<'_>) -> Result<Vec<TransactionOutput>> {
         let mut outputs = Vec::new();
         for (index, part) in self.parts().into_iter().enumerate() {
             outputs.push(match part {
@@ -793,11 +795,7 @@ impl<S: SigScheme> Spend<S> {
     pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
         let inputs =
             self.inputs().into_iter().map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0)).collect();
-        let outputs = self
-            .created(kit)?
-            .into_iter()
-            .map(|output| TransactionOutput::with_covenant(output.value, output.script, output.covenant))
-            .collect();
+        let outputs = self.created(kit)?;
         Ok(Transaction::new(TX_VERSION_TOCCATA, inputs, outputs, self.lock_time, SUBNETWORK_ID_NATIVE, 0, vec![]))
     }
 
@@ -845,7 +843,7 @@ impl<S: SigScheme> Spend<S> {
                     let policy = &self.path[at];
                     let created = policy.created(index);
                     context.input(policy.coin.outpoint, policy.coin.utxo.clone(), policy.unlock.clone(), 0).output(
-                        created.script,
+                        created.script_public_key,
                         created.covenant,
                         created.value,
                     )
@@ -871,7 +869,7 @@ impl<S: SigScheme> Spend<S> {
         }
         context = Transfer::append_inputs(context, kit, self.account.id, &self.transfers, self.token_layout())?;
         for output in &self.outputs {
-            context = context.output(output.script.clone(), output.covenant, output.value);
+            context = context.output(output.script_public_key.clone(), output.covenant, output.value);
         }
         let mut context = Transfer::append_outputs(context, kit, &self.transfers, self.token_layout())?;
         context.outputs = self.ordered(std::mem::take(&mut context.outputs))?;

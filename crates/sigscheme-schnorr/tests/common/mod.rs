@@ -13,9 +13,6 @@
 
 use std::sync::OnceLock;
 
-use kaa_account::{Account, AccountState, Coin, Word};
-use kaa_devkit_argent::{CONTROLLER_INPUT, Output, spend::signing_hash};
-use kaa_sigscheme_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -24,6 +21,10 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+
+use kaa_account::{Account, AccountState, Coin, Word};
+use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
+use kaa_sigscheme_schnorr::{Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend};
 
 /// What the devkit adds to an account: its opening, its place in a
 /// transaction, and the spend builder.
@@ -107,8 +108,8 @@ pub fn other_script() -> ScriptPublicKey {
 }
 
 /// `value` to whoever built the transaction.
-pub fn paid_out(value: u64) -> Output {
-    Output::unbound(value, ordinary_script())
+pub fn paid_out(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, ordinary_script())
 }
 
 // ---------------------------------------------------------------------------
@@ -163,7 +164,7 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
 impl Scene {
     /// A spend of the coin at the account's address to `outputs`, with no
     /// path. The controller comes back holding `next_key`.
-    pub fn plan(&self, next_key: Word, outputs: Vec<Output>) -> Spend {
+    pub fn plan(&self, next_key: Word, outputs: Vec<TransactionOutput>) -> Spend {
         Spend {
             account: self.account.clone(),
             path: vec![],
@@ -185,7 +186,7 @@ impl Scene {
     /// the rest, less the fee, back at the account's address. The key
     /// stays.
     pub fn payment(&self) -> Spend {
-        let change = Output::unbound(DEPOSIT - 6 * KAS - FEE, self.kit.framework().address_script(self.account.id).unwrap());
+        let change = TransactionOutput::new(DEPOSIT - 6 * KAS - FEE, self.kit.framework().address_script(self.account.id).unwrap());
         self.plan(self.controller.state.key, vec![paid_out(6 * KAS), change])
     }
 
