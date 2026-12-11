@@ -30,14 +30,15 @@ use crate::AccountCode;
 pub struct Account {
     /// The covenant ID of the controller it names.
     pub controller: Hash,
-    /// Its code: [`AccountCode::STANDARD`] in a standard account.
+    /// Its code: the bytes of [`AccountCode::STANDARD`] in a standard
+    /// account.
     pub code: AccountCode,
 }
 
 impl Account {
     /// The standard account naming `controller`.
     pub fn new(controller: Hash) -> Self {
-        Account { controller, code: AccountCode::STANDARD }
+        Account { controller, code: AccountCode::default() }
     }
 
     /// The account's script: `OpData32`, the controller, and the code. The

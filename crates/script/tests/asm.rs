@@ -5,7 +5,10 @@
 //! place, and all of them are assembled once at compile time. The block of
 //! each then holds exactly what `ScriptBuilder` writes for it.
 
-use kaa_script::Asm::{self, Block, If, Num, Ops, Push};
+use kaa_script::{
+    Asm::{self, Block, If, Num, Ops, Push},
+    Assembled,
+};
 use kaspa_txscript::{
     opcodes::codes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot},
     script_builder::ScriptBuilder,
@@ -97,20 +100,20 @@ const fn blocks<const L: usize>(parts: &'static [Asm; L]) -> [Asm; L] {
 #[test]
 fn a_push_is_the_one_kaspa_writes() {
     static CODE: [Asm; PUSHES] = blocks(&PUSH);
-    static WRITTEN: ([u8; Asm::len(&CODE)], [(usize, usize); PUSHES]) = Asm::assemble(&CODE);
-    for (at, &(start, end)) in WRITTEN.1.iter().enumerate() {
+    static ASSEMBLED: Assembled<{ Asm::len(&CODE) }, PUSHES> = Asm::assemble(&CODE);
+    for (at, block) in ASSEMBLED.blocks.iter().enumerate() {
         let data = pushed(at);
-        assert_eq!(WRITTEN.0[start..end], ScriptBuilder::new().add_data(data).unwrap().drain(), "{data:02x?}");
+        assert_eq!(ASSEMBLED.bytes[block.clone()], ScriptBuilder::new().add_data(data).unwrap().drain(), "{data:02x?}");
     }
 }
 
 #[test]
 fn a_number_is_the_one_kaspa_writes() {
     static CODE: [Asm; NUMBERS] = blocks(&NUM);
-    static WRITTEN: ([u8; Asm::len(&CODE)], [(usize, usize); NUMBERS]) = Asm::assemble(&CODE);
-    for (at, &(start, end)) in WRITTEN.1.iter().enumerate() {
+    static ASSEMBLED: Assembled<{ Asm::len(&CODE) }, NUMBERS> = Asm::assemble(&CODE);
+    for (at, block) in ASSEMBLED.blocks.iter().enumerate() {
         let number = NUMBER[at];
-        assert_eq!(WRITTEN.0[start..end], ScriptBuilder::new().add_i64(number).unwrap().drain(), "{number}");
+        assert_eq!(ASSEMBLED.bytes[block.clone()], ScriptBuilder::new().add_i64(number).unwrap().drain(), "{number}");
     }
 }
 
@@ -124,10 +127,10 @@ const BRANCH: &[Asm] = &[
 
 #[test]
 fn a_branch_and_its_blocks_stand_where_they_are_written() {
-    const WRITTEN: ([u8; 8], [(usize, usize); 3]) = Asm::assemble(BRANCH);
+    const ASSEMBLED: Assembled<8, 3> = Asm::assemble(BRANCH);
     assert_eq!(Asm::len(BRANCH), 8);
-    assert_eq!(WRITTEN.0, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
-    assert_eq!(WRITTEN.1, [(0, 1), (1, 2), (0, 0)]);
+    assert_eq!(ASSEMBLED.bytes, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
+    assert_eq!(ASSEMBLED.blocks, [0..1, 1..2, 0..0]);
 }
 
 #[test]

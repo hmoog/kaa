@@ -508,10 +508,10 @@ fn every_rule_is_a_block_of_its_own() {
     let standard = Account::new(id);
     let mut seen = vec![standard];
     for (at, rule) in rules.into_iter().enumerate() {
-        let block = AccountCode::block(rule);
+        let block = rule.block();
         assert!(!block.is_empty(), "{rule:?}");
         for other in &rules[..at] {
-            let taken = AccountCode::block(*other);
+            let taken = other.block();
             assert!(block.end <= taken.start || taken.end <= block.start, "{rule:?} and {other:?}");
         }
         let weak = standard.without_rule(rule);

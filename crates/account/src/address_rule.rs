@@ -1,5 +1,7 @@
 //! The rule of the address script, with its code.
 
+use std::ops::Range;
+
 use kaa_script::Asm::{self, Ops};
 use kaspa_txscript::opcodes::codes::OpCovInputCount;
 
@@ -22,11 +24,15 @@ impl AddressRule {
     /// The number of rules.
     pub(crate) const COUNT: usize = 1;
 
-    /// The rule's code, as the address's code holds it
-    /// ([`AddressCode::block`]).
+    /// The rule's code, as the address's code holds it.
     pub const fn code(self) -> &'static [u8] {
-        let block = AddressCode::block(self);
-        const { &AddressCode::STANDARD.0 }.split_at(block.end).0.split_at(block.start).1
+        let block = self.block();
+        const { &AddressCode::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
+    }
+
+    /// Where the rule's code stands in the standard code.
+    pub const fn block(self) -> Range<usize> {
+        AddressCode::STANDARD.block(self as usize)
     }
 
     /// The rule's code as a block of the address's code, labeled with the

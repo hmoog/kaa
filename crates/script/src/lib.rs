@@ -11,5 +11,7 @@
 //! Experimental research code. See `README.md`.
 
 mod asm;
+mod assembled;
 
 pub use asm::Asm;
+pub use assembled::Assembled;

@@ -2,24 +2,28 @@
 
 use kaspa_txscript::opcodes::codes::{Op0, Op1, Op1Negate, OpElse, OpEndIf, OpIf};
 
+use crate::Assembled;
+
 /// Script code written as what it does: opcodes, pushes, numbers, labeled
 /// blocks and branches. [`Asm::assemble`] writes it out into bytes at
 /// compile time, and notes where each labeled block stands, so that whoever
 /// writes the code can find each of its runs again.
 ///
 /// ```
-/// use kaa_script::Asm::{self, Block, If, Num, Ops, Push};
+/// use kaa_script::{
+///     Asm::{self, Block, If, Num, Ops, Push},
+///     Assembled,
+/// };
 /// use kaspa_txscript::opcodes::codes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot};
 ///
 /// const CODE: &[Asm] = &[
 ///     Block { label: 0, body: &[Ops(&[OpDup])] },
 ///     If { condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }], then: &[Num(32)], otherwise: &[Push(&[])] },
 /// ];
-/// const LEN: usize = Asm::len(CODE);
-/// const WRITTEN: ([u8; LEN], [(usize, usize); 2]) = Asm::assemble(CODE);
+/// const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 ///
-/// assert_eq!(WRITTEN.0, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
-/// assert_eq!(WRITTEN.1, [(0, 1), (1, 2)]);
+/// assert_eq!(ASSEMBLED.bytes, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
+/// assert_eq!(ASSEMBLED.blocks, [0..1, 1..2]);
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Asm {
@@ -63,21 +67,21 @@ impl Asm {
     }
 
     /// `code` written out, exactly `N` bytes, and where the block of each
-    /// of the `L` labels stands in them, `(start, end)`. Every label below
-    /// `L` stands exactly once. In a `const`, a mistake stops the build.
-    pub const fn assemble<const N: usize, const L: usize>(code: &[Asm]) -> ([u8; N], [(usize, usize); L]) {
+    /// of the `L` labels stands in them. Every label below `L` stands
+    /// exactly once. In a `const`, a mistake stops the build.
+    pub const fn assemble<const N: usize, const L: usize>(code: &[Asm]) -> Assembled<N, L> {
         let mut bytes = [0; N];
         let mut placed = [None; L];
         let end = Asm::write(code, &mut bytes, &mut placed, 0);
         assert!(end == N, "the code is shorter than its bytes");
-        let mut blocks = [(0, 0); L];
+        let mut blocks = [const { 0..0 }; L];
         let mut label = 0;
         while label < L {
-            let Some(block) = placed[label] else { panic!("every label stands in the code") };
-            blocks[label] = block;
+            let Some((start, end)) = placed[label] else { panic!("every label stands in the code") };
+            blocks[label] = start..end;
             label += 1;
         }
-        (bytes, blocks)
+        Assembled { bytes, blocks }
     }
 
     /// Writes `code` into `bytes` from `end` on, notes in `placed` where

@@ -1,8 +1,6 @@
 //! The account's code: what its script holds after the controller.
 
-use std::ops::Range;
-
-use kaa_script::Asm;
+use kaa_script::{Asm, Assembled};
 use kaspa_txscript::opcodes::codes::{Op0, OpAuthOutputIdx, OpTxInputIndex};
 
 use crate::AccountRule::{self, *};
@@ -29,14 +27,14 @@ use crate::AccountRule::{self, *};
 /// account's value included, leaves.
 ///
 /// The bytes are open: a test puts other code in place of a rule
-/// ([`AccountCode::block`]) to show what it stops.
+/// ([`AccountRule::block`]) to show what it stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AccountCode(pub [u8; AccountCode::LEN]);
 
 impl Default for AccountCode {
     /// The standard code.
     fn default() -> Self {
-        AccountCode::STANDARD
+        AccountCode(AccountCode::STANDARD.bytes)
     }
 }
 
@@ -45,22 +43,9 @@ impl AccountCode {
     /// and the layout below adds up to it.
     pub const LEN: usize = 55;
 
-    /// The code of every standard account.
-    pub const STANDARD: AccountCode = AccountCode(AccountCode::WRITTEN.0);
-
-    /// Whether this is the standard code.
-    pub fn is_standard(&self) -> bool {
-        *self == AccountCode::STANDARD
-    }
-
-    /// Where the code of `rule` stands.
-    pub const fn block(rule: AccountRule) -> Range<usize> {
-        let (start, end) = AccountCode::WRITTEN.1[rule as usize];
-        start..end
-    }
-
-    /// The code as the script runs it.
-    const LAYOUT: &'static [Asm] = &[
+    /// The code of every standard account, the rules laid out as the
+    /// script runs them, and where each rule stands in it.
+    pub const STANDARD: Assembled<{ AccountCode::LEN }, { AccountRule::COUNT }> = Asm::assemble(&[
         ControllerRightAfter.asm(),
         Asm::If {
             condition: &[NextIsNonzero.asm()],
@@ -76,11 +61,12 @@ impl AccountCode {
             ],
             otherwise: &[NoSuccessor.asm()],
         },
-    ];
+    ]);
 
-    /// The layout written out, and where each rule's code stands in it:
-    /// every rule stands once.
-    const WRITTEN: ([u8; AccountCode::LEN], [(usize, usize); AccountRule::COUNT]) = Asm::assemble(AccountCode::LAYOUT);
+    /// Whether this is the standard code.
+    pub fn is_standard(&self) -> bool {
+        self.0 == AccountCode::STANDARD.bytes
+    }
 }
 
 const _: () = assert!(AccountCode::LEN < 0x80, "the code's length fits the one byte that SuccessorNamesNext holds it in");

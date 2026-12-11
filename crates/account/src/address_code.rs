@@ -1,8 +1,6 @@
 //! The address's code: what its script holds after the account ID.
 
-use std::ops::Range;
-
-use kaa_script::Asm;
+use kaa_script::{Asm, Assembled};
 
 use crate::AddressRule::{self, *};
 
@@ -14,14 +12,14 @@ use crate::AddressRule::{self, *};
 /// ```
 ///
 /// The bytes are open: a test puts other code in place of the rule
-/// ([`AddressCode::block`]) to show what it stops.
+/// ([`AddressRule::block`]) to show what it stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddressCode(pub [u8; AddressCode::LEN]);
 
 impl Default for AddressCode {
     /// The standard code.
     fn default() -> Self {
-        AddressCode::STANDARD
+        AddressCode(AddressCode::STANDARD.bytes)
     }
 }
 
@@ -29,24 +27,12 @@ impl AddressCode {
     /// The length of the code.
     pub const LEN: usize = 1;
 
-    /// The code of every standard address.
-    pub const STANDARD: AddressCode = AddressCode(AddressCode::WRITTEN.0);
+    /// The code of every standard address, and where its rule stands in
+    /// it.
+    pub const STANDARD: Assembled<{ AddressCode::LEN }, { AddressRule::COUNT }> = Asm::assemble(&[AccountIsSpent.asm()]);
 
     /// Whether this is the standard code.
     pub fn is_standard(&self) -> bool {
-        *self == AddressCode::STANDARD
+        self.0 == AddressCode::STANDARD.bytes
     }
-
-    /// Where the code of `rule` stands.
-    pub const fn block(rule: AddressRule) -> Range<usize> {
-        let (start, end) = AddressCode::WRITTEN.1[rule as usize];
-        start..end
-    }
-
-    /// The code as the script runs it.
-    const LAYOUT: &'static [Asm] = &[AccountIsSpent.asm()];
-
-    /// The layout written out, and where each rule's code stands in it:
-    /// every rule stands once.
-    const WRITTEN: ([u8; AddressCode::LEN], [(usize, usize); AddressRule::COUNT]) = Asm::assemble(AddressCode::LAYOUT);
 }

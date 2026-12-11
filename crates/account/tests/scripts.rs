@@ -108,7 +108,7 @@ fn the_account_script_is_this_listing() {
     assert_eq!(account.redeem_script().len(), 88);
     // The code after the controller is the 55 bytes the script reads back.
     assert_eq!(AccountCode::LEN, 55);
-    assert_eq!(account.redeem_script()[33..], AccountCode::STANDARD.0);
+    assert_eq!(account.redeem_script()[33..], AccountCode::STANDARD.bytes);
     assert_eq!(account.script_public_key(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
     assert_eq!(account.controller, controller);
     assert!(account.code.is_standard());
@@ -120,7 +120,7 @@ fn the_address_script_is_this_listing() {
     let address = Address::new(id);
     assert_eq!(address.redeem_script(), address_listing(&id.as_bytes()));
     assert_eq!(address.redeem_script().len(), 34);
-    assert_eq!(address.redeem_script()[33..], AddressCode::STANDARD.0);
+    assert_eq!(address.redeem_script()[33..], AddressCode::STANDARD.bytes);
     assert_eq!(address.account_id, id);
     assert!(address.code.is_standard());
 }
@@ -199,7 +199,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // block, so the code keeps its length, and with it the length the
     // account's script holds of its own code.
     let account = Account::new(Hash::from_bytes([0x61; 32]));
-    let block = AccountCode::block(AccountRule::ControllerRightAfter);
+    let block = AccountRule::ControllerRightAfter.block();
     assert_eq!(AccountRule::ControllerRightAfter.code(), [OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify]);
     let edited = account.replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
     assert!(!edited.code.is_standard());
@@ -223,6 +223,6 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
 #[test]
 #[should_panic(expected = "the code is longer than the block of the rule it stands in")]
 fn code_longer_than_the_rule_is_refused() {
-    let block = AccountCode::block(AccountRule::ControllerRightAfter);
+    let block = AccountRule::ControllerRightAfter.block();
     let _ = Account::default().replacing(AccountRule::ControllerRightAfter, &vec![OpNop; block.len() + 1]);
 }

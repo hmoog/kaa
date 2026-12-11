@@ -100,7 +100,7 @@ impl<'a> Kit<'a> {
                 Some(TxBuilder::from_bundle(&bundle)?)
             }
         };
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: AccountCode::STANDARD, address_code: AddressCode::STANDARD })
+        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: AccountCode::default(), address_code: AddressCode::default() })
     }
 }
 

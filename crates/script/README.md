@@ -19,9 +19,11 @@ compile time. It knows nothing of what the code is for:
 | `Block { label, body }` | The code of `body`, noted under `label`. |
 | `If { condition, then, otherwise }` | The code of `condition`, `OpIf`, `then`, `OpElse`, `otherwise`, `OpEndIf`. |
 
-`Asm::assemble::<N, L>(code)` is a `const fn`. It writes `code` out
-into exactly `N` bytes, and gives where the block of each of the `L`
-labels stands, `(start, end)`. Every label below `L` stands exactly once.
+`Asm::assemble::<N, L>(code)` is a `const fn`. It gives `Assembled`:
+`bytes`, the code written out into exactly `N` bytes, and `blocks`,
+where the block of each of the `L` labels stands. Every label below `L`
+stands exactly once. `Asm::len(code)` is how many bytes the code
+assembles to, for `N`.
 In a `const`, the code is assembled when the crate is built, and a
 mistake stops the build: code shorter or longer than `N` bytes, a label
 missing, or a label used twice.
@@ -34,7 +36,10 @@ block to show what the rule stops.
 ## Using it
 
 ```rust
-use kaa_script::Asm::{self, Block, If, Num, Ops, Push};
+use kaa_script::{
+    Asm::{self, Block, If, Num, Ops, Push},
+    Assembled,
+};
 use kaspa_txscript::opcodes::codes::*;
 
 const CODE: &[Asm] = &[
@@ -45,9 +50,9 @@ const CODE: &[Asm] = &[
         otherwise: &[Push(&[])],
     },
 ];
-const WRITTEN: ([u8; Asm::len(CODE)], [(usize, usize); 2]) = Asm::assemble(CODE);
-// WRITTEN.0 is OpDup OpNot OpIf OpData1 32 OpElse Op0 OpEndIf, and
-// WRITTEN.1 is [(0, 1), (1, 2)].
+const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
+// ASSEMBLED.bytes is OpDup OpNot OpIf OpData1 32 OpElse Op0 OpEndIf, and
+// ASSEMBLED.blocks is [0..1, 1..2].
 ```
 
 ## Limits
@@ -67,5 +72,6 @@ const WRITTEN: ([u8; Asm::len(CODE)], [(usize, usize); 2]) = Asm::assemble(CODE)
 | Path | What it holds |
 | --- | --- |
 | [`src/asm.rs`](src/asm.rs) | `Asm`, `Asm::assemble` and `Asm::len`. |
+| [`src/assembled.rs`](src/assembled.rs) | `Assembled`: the bytes and where each block stands. |
 | [`tests/asm.rs`](tests/asm.rs) | Every push and number against Kaspa's `ScriptBuilder`, a branch with its blocks, and the code `assemble` refuses. |
 | [`docs/security.md`](docs/security.md) | What the assembler guarantees, and the evidence. |

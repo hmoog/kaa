@@ -8,8 +8,8 @@ use kaa_devkit_argent::Kit;
 
 /// An account's or an address's code, or that of an account, an address
 /// or a kit, with other code in place of one rule. The code stands at the
-/// start of the rule's block ([`AccountCode::block`],
-/// [`AddressCode::block`]), and `OpNop` fills the rest, so the code keeps
+/// start of the rule's block ([`AccountRule::block`],
+/// [`AddressRule::block`]), and `OpNop` fills the rest, so the code keeps
 /// its length, and an account's successors carry the same code.
 pub trait WithoutRule<Rule> {
     /// `code` in place of `rule`. Panics for code longer than the rule's
@@ -25,7 +25,7 @@ pub trait WithoutRule<Rule> {
 
 impl WithoutRule<AccountRule> for AccountCode {
     fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
-        put(&mut self.0[AccountCode::block(rule)], code);
+        put(&mut self.0[rule.block()], code);
         self
     }
 
@@ -36,7 +36,7 @@ impl WithoutRule<AccountRule> for AccountCode {
 
 impl WithoutRule<AddressRule> for AddressCode {
     fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
-        put(&mut self.0[AddressCode::block(rule)], code);
+        put(&mut self.0[rule.block()], code);
         self
     }
 

@@ -25,14 +25,15 @@ use crate::AddressCode;
 pub struct Address {
     /// The account ID.
     pub account_id: Hash,
-    /// Its code: [`AddressCode::STANDARD`] in a standard address.
+    /// Its code: the bytes of [`AddressCode::STANDARD`] in a standard
+    /// address.
     pub code: AddressCode,
 }
 
 impl Address {
     /// The standard address of `account_id`.
     pub fn new(account_id: Hash) -> Self {
-        Address { account_id, code: AddressCode::STANDARD }
+        Address { account_id, code: AddressCode::default() }
     }
 
     /// The address script: `OpData32`, the account ID, and the code. The

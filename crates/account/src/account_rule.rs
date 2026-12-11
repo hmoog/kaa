@@ -1,5 +1,7 @@
 //! The rules of the account's script, each with its code.
 
+use std::ops::Range;
+
 use kaa_script::Asm::{self, Num, Ops, Push};
 use kaspa_txscript::opcodes::codes::*;
 
@@ -52,11 +54,15 @@ impl AccountRule {
     /// The number of rules.
     pub(crate) const COUNT: usize = 7;
 
-    /// The rule's code, as the account's code holds it
-    /// ([`AccountCode::block`]).
+    /// The rule's code, as the account's code holds it.
     pub const fn code(self) -> &'static [u8] {
-        let block = AccountCode::block(self);
-        const { &AccountCode::STANDARD.0 }.split_at(block.end).0.split_at(block.start).1
+        let block = self.block();
+        const { &AccountCode::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
+    }
+
+    /// Where the rule's code stands in the standard code.
+    pub const fn block(self) -> Range<usize> {
+        AccountCode::STANDARD.block(self as usize)
     }
 
     /// The rule's code as a block of the account's code, labeled with the
