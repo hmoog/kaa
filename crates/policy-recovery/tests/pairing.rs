@@ -436,10 +436,11 @@ fn a_level_on_its_spend_path_keeps_itself_wherever_it_stands() {
 /// `next`: what a caller who does not name the account would do to put
 /// it in a transaction.
 fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
+    let mut updated = account.account;
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: account.account.update(next.controller).unwrap().signature_script,
+        unlock: updated.update(next.controller).unwrap(),
         script: next.script_public_key(),
         holds_input_before: false,
         asks_for: None,
@@ -550,7 +551,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     .build();
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
-    let moved = second.successor(&second.account.update(theirs.id()).unwrap().successor, &tx, 2).unwrap();
+    let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx, 2).unwrap();
     assert_eq!(moved.account.controller, theirs.id());
 
     // The signing library builds it only when the caller names both

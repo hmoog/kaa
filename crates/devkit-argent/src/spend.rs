@@ -394,7 +394,7 @@ impl<S: SigScheme> Spend<S> {
             return Err("the spend closes the account: it holds nothing afterwards".into());
         }
         match self.next_controller {
-            Some(controller) => Ok(self.account.update(controller)?.successor),
+            Some(controller) => self.account.next_account(controller),
             None => Ok(self.account.account),
         }
     }

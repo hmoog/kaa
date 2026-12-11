@@ -7,7 +7,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
-use kaa_account::{Account, AccountUpdate, Error};
+use kaa_account::{Account, Error};
 
 use crate::{Coin, Result, genesis::verify_singleton_genesis};
 
@@ -117,17 +117,18 @@ impl AccountCoin {
         Ok(())
     }
 
-    /// The account updated to name `controller` next
-    /// ([`Account::update`]): what its successor holds, and the signature
-    /// script that leaves it.
+    /// The account it holds next when it names `controller` from then on
+    /// ([`Account::update`]), its code unchanged: what its successor holds.
     ///
     /// The script would accept the account's own ID. An account that names
     /// itself can never be spent again, so this refuses it, and zero.
-    pub fn update(&self, controller: Hash) -> Result<AccountUpdate> {
+    pub fn next_account(&self, controller: Hash) -> Result<Account> {
         if controller == self.id {
             return Err("an account does not name itself".into());
         }
-        Ok(self.account.update(controller)?)
+        let mut next = self.account;
+        next.update(controller)?;
+        Ok(next)
     }
 
     /// The account after a transaction that spent it at input `index` and

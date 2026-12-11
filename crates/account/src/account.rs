@@ -6,7 +6,7 @@ use kaspa_txscript::{
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
-use crate::{AccountCode, AccountUpdate, Error};
+use crate::{AccountCode, Error};
 
 /// An account: the controller it names, and its code.
 ///
@@ -33,7 +33,9 @@ pub struct Account {
 impl Account {
     /// The standard account naming `controller`. Refused for zero.
     pub fn new(controller: Hash) -> Result<Self, Error> {
-        Ok(Self::default().update(controller)?.successor)
+        let mut account = Self::default();
+        account.update(controller)?;
+        Ok(account)
     }
 
     /// The account's script: `OpData32`, the controller, and the code. The
@@ -48,27 +50,37 @@ impl Account {
         pay_to_script_hash_script(&self.redeem_script())
     }
 
-    /// The account updated to name `controller` next: the account its
-    /// successor holds, its code unchanged, and the signature script that
-    /// spends this account and leaves that successor. Refused for zero,
-    /// which closes the account instead ([`Account::close`]).
+    /// Names `controller` from now on, its code unchanged, and gives the
+    /// signature script that spends the account as it was and leaves it as
+    /// it is now: its successor. Refused for zero, which closes the account
+    /// instead ([`Account::close`]), and the account is left as it was.
     ///
-    /// The signature script holds no secret: the account only looks for
-    /// the output it names, right after it among the inputs. It accepts
-    /// the account's own ID as `controller`. An account that names itself
-    /// can never be spent again, and only a caller that knows the ID can
-    /// refuse that.
-    pub fn update(&self, controller: Hash) -> Result<AccountUpdate, Error> {
+    /// The chain changes only when the transaction confirms, and it may
+    /// not. So a wallet updates a copy (`Account` is `Copy`) and keeps the
+    /// account it holds until then.
+    ///
+    /// The signature script holds no signature and no secret: the account
+    /// only looks for the output it names, right after it among the inputs.
+    /// It accepts the account's own ID as `controller`. An account that
+    /// names itself can never be spent again, and only a caller that knows
+    /// the ID can refuse that.
+    pub fn update(&mut self, controller: Hash) -> Result<Vec<u8>, Error> {
         if controller == Hash::default() {
             return Err(Error::ZeroController);
         }
-        Ok(AccountUpdate { successor: Account { controller, ..*self }, signature_script: self.signature_script(Some(controller)) })
+        let signature_script = self.signature_script(Some(controller));
+        self.controller = controller;
+        Ok(signature_script)
     }
 
     /// The signature script that spends the account for the last time: it
     /// names no controller next, and the account closes. It does not come
     /// back, and its value goes wherever its controller approves.
-    pub fn close(&self) -> Vec<u8> {
+    ///
+    /// It takes the account, as nothing comes after it. `Account` is
+    /// `Copy`, so a wallet keeps its own copy until the transaction
+    /// confirms.
+    pub fn close(self) -> Vec<u8> {
         self.signature_script(None)
     }
 

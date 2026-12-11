@@ -284,7 +284,8 @@ pub fn put_framework_witnesses(
     ordinary: &[usize],
 ) {
     if let Some((account, next_controller)) = account {
-        tx.inputs[AT_ACCOUNT].signature_script = account.account.update(next_controller).unwrap().signature_script;
+        let mut updated = account.account;
+        tx.inputs[AT_ACCOUNT].signature_script = updated.update(next_controller).unwrap();
     }
     for (index, account_id) in coins {
         tx.inputs[*index].signature_script = kit.address(*account_id).unwrap().signature_script();

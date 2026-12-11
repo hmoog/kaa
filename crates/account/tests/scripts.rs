@@ -154,6 +154,28 @@ fn zero_names_no_account_and_no_address() {
 }
 
 #[test]
+fn an_update_spends_the_account_as_it_was() {
+    // The signature script pushes the next controller, then the account's
+    // script as it was: the script of the output it spends. Afterwards the
+    // account names the next controller.
+    let first = Hash::from_bytes([0x64; 32]);
+    let next = Hash::from_bytes([0x65; 32]);
+    let mut account = Account::new(first).unwrap();
+    let signature_script = account.update(next).unwrap();
+    assert_eq!(account, Account::new(next).unwrap());
+    let spent = account_listing(&first.as_bytes());
+    assert_eq!(signature_script, [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 90], &spent].concat());
+    assert_eq!(signature_script.len(), 125);
+    // Refused, it leaves the account as it was.
+    assert_eq!(account.update(Hash::default()), Err(Error::ZeroController));
+    assert_eq!(account, Account::new(next).unwrap());
+    // The close pushes an empty item, which reads as zero, then the script.
+    let closing = account.close();
+    assert_eq!(closing, [&[OpFalse][..], &[OpPushData1, 90], &account_listing(&next.as_bytes())].concat());
+    assert_eq!(closing.len(), 93);
+}
+
+#[test]
 fn the_default_is_the_standard_script_with_zero_in_the_slot() {
     // An account and an address with zero in the slot, which no account
     // comes to hold, and nothing else changed. The openings refuse it.
@@ -163,7 +185,9 @@ fn the_default_is_the_standard_script_with_zero_in_the_slot() {
     assert_eq!(Address::default().redeem_script(), address_listing(&[0; 32]));
     assert_eq!(Address::default().account_id, Hash::default());
     let controller = Hash::from_bytes([0x60; 32]);
-    assert_eq!(Account::default().update(controller).unwrap().successor, Account::new(controller).unwrap());
+    let mut account = Account::default();
+    account.update(controller).unwrap();
+    assert_eq!(account, Account::new(controller).unwrap());
 }
 
 #[test]
@@ -182,9 +206,11 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     assert_eq!(edited.redeem_script().len(), account.redeem_script().len());
     // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
-    assert_eq!(edited.update(next).unwrap().successor.code, edited.code);
+    let mut successor = edited;
+    successor.update(next).unwrap();
+    assert_eq!(successor.code, edited.code);
     let kit = kit().replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
-    assert_eq!(kit.account(next).unwrap(), edited.update(next).unwrap().successor);
+    assert_eq!(kit.account(next).unwrap(), successor);
     // The address likewise.
     let address = Address::new(Hash::from_bytes([0x63; 32])).unwrap().without_rule(AddressRule::AccountIsSpent);
     assert!(!address.code.is_standard());

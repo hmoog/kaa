@@ -22,7 +22,6 @@
 mod account;
 mod account_code;
 mod account_rule;
-mod account_update;
 mod address;
 mod address_code;
 mod address_rule;
@@ -31,7 +30,6 @@ mod error;
 pub use account::Account;
 pub use account_code::AccountCode;
 pub use account_rule::AccountRule;
-pub use account_update::AccountUpdate;
 pub use address::Address;
 pub use address_code::AddressCode;
 pub use address_rule::AddressRule;

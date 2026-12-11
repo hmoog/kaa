@@ -242,7 +242,8 @@ pub struct Extra {
 impl Extra {
     /// The account, coming back naming `next_controller`.
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
-        Self { unlock: account.account.update(next_controller).unwrap().signature_script, coin: account.coin.clone() }
+        let mut updated = account.account;
+        Self { unlock: updated.update(next_controller).unwrap(), coin: account.coin.clone() }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {

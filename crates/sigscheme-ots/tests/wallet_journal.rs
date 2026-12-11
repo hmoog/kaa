@@ -387,7 +387,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize(&kit, &theirs), "not an unbound coin at this account's address");
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
-    misdescribed.account.account = misdescribed.account.account.update(Hash::from_bytes([0x55; 32])).unwrap().successor;
+    misdescribed.account.account.update(Hash::from_bytes([0x55; 32])).unwrap();
     refused(wallet.authorize(&kit, &misdescribed), "account UTXO does not hold");
     let mut misdescribed = plan.clone();
     misdescribed.signer.id = account.id;

@@ -181,7 +181,7 @@ talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. `update(controller)` gives an `AccountUpdate`: its `successor`, the same account naming that controller, and its `signature_script`, which spends the account and leaves that successor. `close` is the signature script that closes it. `new` and `update` refuse zero. `Account::default()` names zero, which no account comes to hold. |
+| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. `update(controller)` makes the account name that controller, its code unchanged, and gives the signature script that spends the account as it was and leaves it as it is now: its successor. `close` takes the account and gives the signature script that closes it. `new` and `update` refuse zero. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
 | `Address` | The address: `account_id` and `code`. `Address::new(account_id)` refuses zero, and `Address::default()` is the address of no account. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
 | `AccountCode`, `AddressCode` | The code: the rules in order, and between them the pieces that belong to no rule. `STANDARD` is the code of every standard script, `is_standard` tells it apart, and `block(rule)` is where a rule stands. |
 | `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, and its code (`code`). |
@@ -191,7 +191,8 @@ talk to a node.
 let account = Account::new(controller_id)?;  // the script of the opening output
 // Consensus derives account_id from the opening.
 let address = Address::new(account_id)?.p2sh(Prefix::Mainnet);
-let update = account.update(next_controller)?;  // update.signature_script spends it, update.successor is what comes back
+let mut successor = account;
+let signature_script = successor.update(next_controller)?;  // spends account, leaves successor
 ```
 
 [kaa-devkit-argent](../devkit-argent/README.md) builds the transactions:
@@ -252,7 +253,6 @@ assumed and what is not verified.
 | [`src/account.rs`](src/account.rs) | `Account`: the controller and the code, the script they make, and its update and close. |
 | [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the account's rules in order, with the pieces between them, and a map of the code with each piece's effect on the stack. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code opcode by opcode. |
-| [`src/account_update.rs`](src/account_update.rs) | `AccountUpdate`: the successor and the signature script an update gives. |
 | [`src/address.rs`](src/address.rs), [`src/address_code.rs`](src/address_code.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address`, `AddressCode` and `AddressRule`: the same for the address. |
 | [`src/error.rs`](src/error.rs) | `Error`. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
