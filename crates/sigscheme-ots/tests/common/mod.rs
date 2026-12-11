@@ -204,7 +204,7 @@ impl Raw {
         let mut outputs = vec![
             TransactionOutput::with_covenant(
                 plan.account.coin.utxo.amount,
-                plan.account_next().unwrap().script(),
+                plan.next_account().unwrap().script(),
                 Some(CovenantBinding::new(AT_ACCOUNT as u16, account)),
             ),
             TransactionOutput::with_covenant(
@@ -222,7 +222,7 @@ impl Raw {
         extras.extend(Transfer::coins(&plan.transfers).zip(witnesses).map(|(coin, unlock)| Extra { coin: coin.clone(), unlock }));
         Self {
             account: plan.account.clone(),
-            next_controller: plan.account_next().unwrap().controller(),
+            next_controller: plan.next_account().unwrap().controller(),
             signer: plan.signer.clone(),
             previous: plan.next.guard,
             extras,

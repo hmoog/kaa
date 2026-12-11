@@ -17,7 +17,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{pay_to_script_hash_signature_script_with_flags, script_class::ScriptClass};
 use silverscript_abi::encode_entry_sig_script;
 
-use kaa_account::{Account, AccountRule, Address, AddressRule, Error};
+use kaa_account::{Account, Address};
 
 use crate::{
     Coin, Result, Word,
@@ -34,16 +34,18 @@ use crate::{
 /// [`crate::Controller`].
 ///
 /// The account and its address belong to no app: their scripts are
-/// kaa-account's ([`Kit::account`], [`Kit::address`]). A kit for a test
-/// that shows what a rule of them stops puts other code in place of the
-/// rule in every account it opens or address it pays
-/// ([`Kit::with_account_code`], [`Kit::with_address_code`]).
+/// kaa-account's ([`Kit::account`], [`Kit::address`]).
 pub struct Kit<'a> {
     builder: Option<TxBuilder<'a>>,
     apps: Vec<&'a Artifact>,
     tokens: Vec<&'a Token>,
-    account_code: Vec<(AccountRule, Vec<u8>)>,
-    address_code: Vec<(AddressRule, Vec<u8>)>,
+    /// The code after the slot of every account the kit opens and spends:
+    /// [`Account::CODE`]. A test that shows what a rule stops puts other
+    /// code in place of the rule here.
+    pub account_code: [u8; Account::CODE.len()],
+    /// The code after the slot of every address the kit pays and spends:
+    /// [`Address::CODE`], unless a test puts other code here.
+    pub address_code: [u8; Address::CODE.len()],
 }
 
 impl<'a> std::ops::Deref for Kit<'a> {
@@ -97,50 +99,24 @@ impl<'a> Kit<'a> {
                 Some(TxBuilder::from_bundle(&bundle)?)
             }
         };
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: vec![], address_code: vec![] })
-    }
-
-    /// The kit with `code` in place of the block of `rule` in every account
-    /// it opens ([`Account::replacing`]): for a test that shows what the
-    /// rule stops.
-    pub fn with_account_code(mut self, rule: AccountRule, code: &[u8]) -> Result<Self> {
-        if code.len() > rule.block().len() {
-            return Err(Error::CodeTooLong.into());
-        }
-        self.account_code.push((rule, code.to_vec()));
-        Ok(self)
-    }
-
-    /// The kit with `code` in place of the block of `rule` in every address
-    /// it pays or spends ([`Address::replacing`]): for a test that shows
-    /// what the rule stops.
-    pub fn with_address_code(mut self, rule: AddressRule, code: &[u8]) -> Result<Self> {
-        if code.len() > rule.block().len() {
-            return Err(Error::CodeTooLong.into());
-        }
-        self.address_code.push((rule, code.to_vec()));
-        Ok(self)
+        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: Account::CODE, address_code: Address::CODE })
     }
 }
 
 impl Kit<'_> {
     /// The account naming `controller` that this kit opens: the standard
-    /// one, unless the kit puts other code in place of a rule.
+    /// one, with the kit's code ([`Kit::account_code`]). Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
         let mut account = Account::new(controller)?;
-        for (rule, code) in &self.account_code {
-            account = account.replacing(*rule, code)?;
-        }
+        account.redeem[Account::SLOT.end..].copy_from_slice(&self.account_code);
         Ok(account)
     }
 
-    /// The address of `account_id` that this kit pays and spends: the
-    /// standard one, unless the kit puts other code in place of its rule.
+    /// The address of `account_id` that this kit pays and spends, with the
+    /// kit's code ([`Kit::address_code`]). Refused for zero.
     pub fn address(&self, account_id: Hash) -> Result<Address> {
         let mut address = Address::new(account_id)?;
-        for (rule, code) in &self.address_code {
-            address = address.replacing(*rule, code)?;
-        }
+        address.redeem[Address::SLOT.end..].copy_from_slice(&self.address_code);
         Ok(address)
     }
 

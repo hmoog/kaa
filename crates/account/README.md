@@ -180,11 +180,11 @@ does not talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account's script, naming a controller. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to this script, so the script comes first. `controller`, `redeem_script` and `script`, the P2SH script of its output, read it. `naming(next)` is what its successor holds, `update(next)` the signature script that spends it and leaves that successor, and `close` the one that closes it. `new`, `naming` and `update` refuse zero. |
-| `Address` | The address script of an account ID. `Address::new(account_id)` refuses zero. `script` is the P2SH script coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `unlock` the signature script that spends a coin there. |
-| `Account::CODE`, `Address::CODE` | The code after the slot, the same for every standard script. `SLOT` is where the slot stands. |
+| `Account` | The account's script, naming a controller, in its open bytes `redeem`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to this script, so the script comes first. `controller` reads the slot, and `script` is the P2SH script of its output. `with_controller(controller)` is the same script naming another controller: what its successor holds. `update(next)` is the signature script that spends it and leaves that successor, and `close` the one that closes it. `new`, `with_controller` and `update` refuse zero. `Account::default()` is the standard script with zero in the slot, which no account comes to hold. |
+| `Address` | The address script of an account ID, in its open bytes `redeem`. `Address::new(account_id)` refuses zero, and `Address::default()` has zero in the slot: the address of no account. `script` is the P2SH script coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `unlock` the signature script that spends a coin there. |
+| `Account::CODE`, `Address::CODE` | The code after the slot, the same for every standard script. `SLOT` is where the slot stands, and `LEN` the length of the script. |
 | `AccountRule`, `AddressRule` | The rules of each script. `block` is where a rule stands in the code. |
-| `Error` | Zero where a covenant ID is due, and code longer than the rule it stands in for. |
+| `Error` | Zero where a covenant ID is due. |
 
 ```rust
 let account = Account::new(controller_id)?;  // the script of the opening output
@@ -198,15 +198,16 @@ the opening of an account and of its controllers, payments, a change of
 controller and the close, and token transfers. `AccountCoin` there is an
 account's live output, and checks its opening.
 
-**Other code in place of a rule.** `replacing(rule, code)` puts other
-code in place of one rule's block, padded with `OpNop` to the block's
-length, so the script keeps its length and its successors carry the same
-code. `with_empty_slot` puts zero in the slot, which the standard script
-never comes to hold. Both are for tests that show what a rule stops, and
-[kaa-devkit-tests](../devkit-tests/README.md) builds `without_rule` on
-them. Such a script is another script: opened, it is another account ID.
-`is_standard` tells whether the code is `CODE`, and kaa-devkit-argent
-stores only accounts whose code is.
+**The bytes are open.** A test that shows what a rule stops puts other
+code in its place, and a test of zero writes zero into the slot:
+`without_rule` of [kaa-devkit-tests](../devkit-tests/README.md) pads the
+code with `OpNop` to the rule's block, so the script keeps its length and
+its successors carry the same code. Such a script is another script:
+opened, it is another account ID. So nothing in the type holds an
+account to the standard script or to a nonzero controller. A wallet
+holds it there: `is_standard` tells whether the code is `CODE`, and the
+openings and checks of kaa-devkit-argent refuse an account that names
+zero and store only accounts with the standard code.
 
 ## What it costs
 

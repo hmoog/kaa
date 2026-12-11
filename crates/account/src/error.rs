@@ -11,8 +11,6 @@ pub enum Error {
     /// The address of account ID zero. No account has that ID, and a coin
     /// paid there is released by nothing.
     ZeroAccountId,
-    /// Code longer than the block of the rule it would stand in.
-    CodeTooLong,
 }
 
 impl fmt::Display for Error {
@@ -20,7 +18,6 @@ impl fmt::Display for Error {
         f.write_str(match self {
             Error::ZeroController => "an account names a nonzero controller: zero closes it",
             Error::ZeroAccountId => "an address needs a nonzero account ID",
-            Error::CodeTooLong => "the code is longer than the block of the rule it stands in",
         })
     }
 }

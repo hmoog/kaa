@@ -9,7 +9,8 @@
 //! that says what it checks and what it does to the stack. A stack is
 //! written bottom first: `[next, i]` has `i` on top. Every rule is a block
 //! of its own ([`AccountRule::block`]), so that a test can put other code in
-//! its place and show what the rule stops ([`Account::replacing`]).
+//! its place, in the bytes [`Account::redeem`], and show what the rule
+//! stops.
 //!
 //! The account's script, block by block. Its witness pushes `next`, the
 //! controller the account names next:
@@ -51,13 +52,26 @@ pub use account_rule::AccountRule;
 /// before the ID does. The account's address is what takes the ID
 /// ([`crate::Address`]).
 ///
-/// [`Account::new`] gives the standard script. [`Account::replacing`] puts
-/// other code in place of one rule and [`Account::with_empty_slot`] zero in
-/// the slot, for a test that shows what the rule stops, and
-/// [`Account::is_standard`] tells the code apart.
+/// [`Account::new`] gives the standard script naming a controller, and
+/// [`Account::default`] the standard script with zero in the slot, which
+/// no account comes to hold. The bytes are open: a test puts other code in
+/// place of a rule, or zero in the slot, to show what the rule stops.
+/// [`Account::is_standard`] tells whether the code is the standard code,
+/// and the openings of kaa-devkit-argent refuse zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Account {
-    redeem: [u8; Account::LEN],
+    /// The script: `OpData32`, the slot ([`Account::SLOT`]), and the code
+    /// ([`Account::CODE`] in a standard account). The hash of
+    /// [`Account::script`] covers these bytes.
+    pub redeem: [u8; Account::LEN],
+}
+
+impl Default for Account {
+    /// The standard script with zero in the slot. No account comes to hold
+    /// it: zero closes the account, and [`Account::with_controller`] refuses it.
+    fn default() -> Self {
+        Self { redeem: Account::EMPTY }
+    }
 }
 
 impl Account {
@@ -68,9 +82,12 @@ impl Account {
     /// The code after the slot: the same for every standard account.
     pub const CODE: [u8; Account::CODE_LEN] = Account::concat(&Account::BLOCKS);
 
+    /// The length of the script.
+    pub const LEN: usize = Account::SLOT.end + Account::CODE_LEN;
+
     /// The standard account naming `controller`. Refused for zero.
     pub fn new(controller: Hash) -> Result<Self, Error> {
-        Self { redeem: Account::EMPTY }.naming(controller)
+        Self::default().with_controller(controller)
     }
 
     /// The controller it names: the covenant ID in its slot.
@@ -78,29 +95,24 @@ impl Account {
         Hash::from_slice(&self.redeem[Self::SLOT])
     }
 
-    /// The script: the bytes the hash of [`Account::script`] covers.
-    pub fn redeem_script(&self) -> &[u8] {
-        &self.redeem
-    }
-
     /// The P2SH script of the account's output.
     pub fn script(&self) -> ScriptPublicKey {
         pay_to_script_hash_script(&self.redeem)
     }
 
-    /// The account naming `next` instead, its code unchanged: what its
-    /// successor holds after [`Account::update`]. Refused for zero, which
-    /// closes the account ([`Account::close`]).
-    pub fn naming(mut self, next: Hash) -> Result<Self, Error> {
-        if next == Hash::default() {
+    /// The account naming `controller` instead, its code unchanged: what
+    /// its successor holds after [`Account::update`]. Refused for zero,
+    /// which closes the account ([`Account::close`]).
+    pub fn with_controller(mut self, controller: Hash) -> Result<Self, Error> {
+        if controller == Hash::default() {
             return Err(Error::ZeroController);
         }
-        self.redeem[Self::SLOT].copy_from_slice(&next.as_bytes());
+        self.redeem[Self::SLOT].copy_from_slice(&controller.as_bytes());
         Ok(self)
     }
 
     /// The signature script that spends the account and leaves its
-    /// successor naming `next` ([`Account::naming`]). It holds no secret:
+    /// successor naming `next` ([`Account::with_controller`]). It holds no secret:
     /// the account only looks for the output it names, right after it among
     /// the inputs.
     ///
@@ -108,7 +120,7 @@ impl Account {
     /// names itself can never be spent again, and only a caller that knows
     /// the ID can refuse that.
     pub fn update(&self, next: Hash) -> Result<Vec<u8>, Error> {
-        self.naming(next)?;
+        self.with_controller(next)?;
         Ok(self.signature_script([&[OpData32][..], &next.as_bytes()].concat()))
     }
 
@@ -119,35 +131,10 @@ impl Account {
         self.signature_script(vec![OpFalse])
     }
 
-    /// The account with zero in its slot. The standard script never comes to
-    /// hold it: zero closes the account, and [`Account::naming`] refuses
-    /// it. An account whose script lets it name zero does, for a test that
-    /// shows what then happens.
-    pub fn with_empty_slot(mut self) -> Self {
-        self.redeem[Self::SLOT].fill(0);
-        self
-    }
-
     /// Whether its code after the slot is the standard code,
     /// [`Account::CODE`].
     pub fn is_standard(&self) -> bool {
         self.redeem[Self::SLOT.end..] == Account::CODE
-    }
-
-    /// The account with `code` in place of the block of `rule`
-    /// ([`AccountRule::block`]), padded with `OpNop` to the block's length.
-    /// The length stays, and with it the length the script holds of its own
-    /// code, so its successors carry the same code. For a test that shows
-    /// what the rule stops. Refused for code longer than the block.
-    pub fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Result<Self, Error> {
-        let block = rule.block();
-        if code.len() > block.len() {
-            return Err(Error::CodeTooLong);
-        }
-        let at = Self::SLOT.end + block.start;
-        self.redeem[at..at + block.len()].fill(OpNop);
-        self.redeem[at..at + code.len()].copy_from_slice(code);
-        Ok(self)
     }
 
     /// The push of the script after `pushes`.
@@ -253,9 +240,6 @@ impl Account {
 
     /// The blocks as the script holds them.
     const BLOCKS: [(Option<AccountRule>, &'static [u8]); 13] = Account::blocks(&Account::own_code(Account::CODE_LEN as u8));
-
-    /// The length of the script.
-    const LEN: usize = Account::SLOT.end + Account::CODE_LEN;
 
     /// The standard script with zero in its slot.
     const EMPTY: [u8; Account::LEN] = {

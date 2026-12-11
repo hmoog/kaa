@@ -272,7 +272,7 @@ fn too_long() -> Vec<u8> {
 /// The successor's script when the account named `next`: the push of
 /// `next` as 32 bytes, then `next` and the account's tail.
 fn successor_redeem(account: &AccountCoin, next: &[u8]) -> Vec<u8> {
-    let redeem = account.account.redeem_script().to_vec();
+    let redeem = account.account.redeem.to_vec();
     [&[32u8][..], next, &redeem[Account::SLOT.end..]].concat()
 }
 
@@ -505,7 +505,7 @@ fn every_rule_is_a_block_of_its_own() {
         }
         let weak = standard.without_rule(rule);
         assert!(!weak.is_standard() && !seen.contains(&weak), "{rule:?}");
-        assert_eq!(weak.redeem_script().len(), standard.redeem_script().len(), "{rule:?}");
+        assert_eq!(weak.redeem.len(), standard.redeem.len(), "{rule:?}");
         seen.push(weak);
     }
     let standard = Address::new(id).unwrap();

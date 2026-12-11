@@ -14,9 +14,7 @@ use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::{
-    opcodes::codes::OpData32, pay_to_address_script, pay_to_script_hash_script, pay_to_script_hash_signature_script,
-};
+use kaspa_txscript::{pay_to_address_script, pay_to_script_hash_signature_script};
 
 use kaa_account::Address;
 use kaa_devkit_argent::Kit;
@@ -60,7 +58,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     let second = open_controller(&kit, 0x14);
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     assert_accepted(&tx, &entries);
-    let moved = account.successor(&account.account.naming(second.id).unwrap(), &tx, 0).unwrap();
+    let moved = account.successor(&account.account.with_controller(second.id).unwrap(), &tx, 0).unwrap();
     assert_eq!(moved.id, account.id);
     assert_ne!(moved.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
     assert_eq!(kit.address(moved.id).unwrap().p2sh(Prefix::Testnet), address);
@@ -80,8 +78,8 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     // The script itself can be built for zero, past the library. A coin
     // paid there is not released by an ordinary coin, whose covenant ID
     // reads as zero, and not by an account.
-    let redeem = [&[OpData32][..], &[0; 32], &Address::CODE].concat();
-    let nowhere = pay_to_script_hash_script(&redeem);
+    let redeem = Address::default().redeem.to_vec();
+    let nowhere = Address::default().script();
     let nobody = Coin { outpoint: ordinary_coin(0x16, 0).outpoint, utxo: UtxoEntry::new(5 * KAS, nowhere, 0, false, None) };
     let stuck = Extra { unlock: pay_to_script_hash_signature_script(redeem, vec![]).unwrap(), coin: nobody };
     let (tx, entries) = raw(&[Extra::ordinary(ordinary_coin(0x17, KAS)), stuck.clone()], &[taken(6 * KAS - FEE)]);

@@ -9,10 +9,7 @@ use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},
 };
-use kaspa_txscript::{
-    opcodes::codes::{OpData32, OpReturn},
-    pay_to_script_hash_script,
-};
+use kaspa_txscript::opcodes::codes::OpReturn;
 
 use kaa_devkit_argent::{engine::execute, spend::fee};
 use kaa_devkit_tests::Measurement;
@@ -242,7 +239,7 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     for script in [
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[0x4c])),
-        pay_to_script_hash_script(&[&[OpData32][..], &[0; 32], &Address::CODE].concat()),
+        Address::default().script(),
     ] {
         let plan = paying(TransactionOutput::new(KAS, script));
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), burnt);

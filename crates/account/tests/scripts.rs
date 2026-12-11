@@ -104,11 +104,11 @@ fn address_listing(account_id: &[u8; 32]) -> Vec<u8> {
 fn the_account_script_is_this_listing() {
     let controller = Hash::from_bytes([0x5a; 32]);
     let account = Account::new(controller).unwrap();
-    assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
-    assert_eq!(account.redeem_script().len(), 90);
+    assert_eq!(account.redeem[..], account_listing(&controller.as_bytes()));
+    assert_eq!(account.redeem.len(), 90);
     // The code after the slot is the 57 bytes the script reads back.
     assert_eq!(Account::CODE.len(), 57);
-    assert_eq!(account.redeem_script()[Account::SLOT.end..], Account::CODE);
+    assert_eq!(account.redeem[Account::SLOT.end..], Account::CODE);
     assert_eq!(account.script(), pay_to_script_hash_script(&account_listing(&controller.as_bytes())));
     assert_eq!(account.controller(), controller);
     assert!(account.is_standard());
@@ -118,9 +118,9 @@ fn the_account_script_is_this_listing() {
 fn the_address_script_is_this_listing() {
     let id = Hash::from_bytes([0xa5; 32]);
     let address = Address::new(id).unwrap();
-    assert_eq!(address.redeem_script(), address_listing(&id.as_bytes()));
-    assert_eq!(address.redeem_script().len(), 34);
-    assert_eq!(address.redeem_script()[Address::SLOT.end..], Address::CODE);
+    assert_eq!(address.redeem[..], address_listing(&id.as_bytes()));
+    assert_eq!(address.redeem.len(), 34);
+    assert_eq!(address.redeem[Address::SLOT.end..], Address::CODE);
     assert_eq!(address.account_id(), id);
     assert!(address.is_standard());
 }
@@ -146,8 +146,21 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
 #[test]
 fn zero_names_no_account_and_no_address() {
     assert_eq!(Account::new(Hash::default()), Err(Error::ZeroController));
-    assert_eq!(Account::new(Hash::from_bytes([1; 32])).unwrap().naming(Hash::default()), Err(Error::ZeroController));
+    assert_eq!(Account::new(Hash::from_bytes([1; 32])).unwrap().with_controller(Hash::default()), Err(Error::ZeroController));
     assert_eq!(Address::new(Hash::default()), Err(Error::ZeroAccountId));
+}
+
+#[test]
+fn the_default_is_the_standard_script_with_zero_in_the_slot() {
+    // An account and an address with zero in the slot, which no account
+    // comes to hold, and nothing else changed. The openings refuse it.
+    assert_eq!(Account::default().redeem, account_listing(&[0; 32])[..]);
+    assert_eq!(Account::default().controller(), Hash::default());
+    assert!(Account::default().is_standard());
+    assert_eq!(Address::default().redeem, address_listing(&[0; 32])[..]);
+    assert_eq!(Address::default().account_id(), Hash::default());
+    let controller = Hash::from_bytes([0x60; 32]);
+    assert_eq!(Account::default().with_controller(controller), Account::new(controller));
 }
 
 #[test]
@@ -158,17 +171,26 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     let account = Account::new(Hash::from_bytes([0x61; 32])).unwrap();
     let block = AccountRule::ControllerRightAfter.block();
     let at = Account::SLOT.end + block.start;
-    let edited = account.replacing(AccountRule::ControllerRightAfter, &[OpDrop]).unwrap();
+    let edited = account.replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
     assert!(!edited.is_standard());
-    assert_eq!(edited.redeem_script().len(), account.redeem_script().len());
-    assert_eq!(edited.redeem_script()[at], OpDrop);
-    assert!(edited.redeem_script()[at + 1..at + block.len()].iter().all(|byte| *byte == OpNop));
-    // Its successor carries the same code.
+    assert_eq!(edited.redeem[at], OpDrop);
+    assert!(edited.redeem[at + 1..at + block.len()].iter().all(|byte| *byte == OpNop));
+    assert_eq!(edited.redeem[..at], account.redeem[..at]);
+    assert_eq!(edited.redeem[at + block.len()..], account.redeem[at + block.len()..]);
+    // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
-    assert_eq!(edited.naming(next).unwrap().redeem_script()[Account::SLOT.end..], edited.redeem_script()[Account::SLOT.end..]);
-    // Code longer than the block is refused.
-    let long = vec![OpNop; block.len() + 1];
-    assert_eq!(account.replacing(AccountRule::ControllerRightAfter, &long), Err(Error::CodeTooLong));
-    let address = Address::new(Hash::from_bytes([0x63; 32])).unwrap();
-    assert_eq!(address.replacing(AddressRule::AccountIsSpent, &[OpNop, OpNop]), Err(Error::CodeTooLong));
+    assert_eq!(edited.with_controller(next).unwrap().redeem[Account::SLOT.end..], edited.redeem[Account::SLOT.end..]);
+    let kit = kit().replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
+    assert_eq!(kit.account(next).unwrap(), edited.with_controller(next).unwrap());
+    // The address likewise.
+    let address = Address::new(Hash::from_bytes([0x63; 32])).unwrap().without_rule(AddressRule::AccountIsSpent);
+    assert!(!address.is_standard());
+    assert_eq!(address.redeem[Address::SLOT.end..], [OpNop]);
+}
+
+#[test]
+#[should_panic(expected = "the code is longer than the block of the rule it stands in")]
+fn code_longer_than_the_rule_is_refused() {
+    let block = AccountRule::ControllerRightAfter.block();
+    let _ = Account::default().replacing(AccountRule::ControllerRightAfter, &vec![OpNop; block.len() + 1]);
 }

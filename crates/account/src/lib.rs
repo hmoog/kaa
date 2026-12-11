@@ -10,8 +10,9 @@
 //! This crate is the two scripts and nothing more. From the covenant ID of
 //! a controller it gives the account's script and the witnesses that spend
 //! it ([`Account`]). From an account ID it gives the address script, its
-//! witness and the address ([`Address`]). Each type holds its script's
-//! bytes, written opcode by opcode in its own module. It builds no
+//! witness and the address ([`Address`]). Each holds its script's bytes,
+//! open to the caller, and its code is written opcode by opcode in its own
+//! module. It builds no
 //! transaction and checks none: the crate `kaa-devkit-argent` does, with
 //! the controllers' crates.
 //!

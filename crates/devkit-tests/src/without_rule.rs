@@ -1,41 +1,75 @@
-//! A script without one of its rules, for a test that shows what the rule
-//! stops.
+//! A script with other code in place of one of its rules, for a test that
+//! shows what the rule stops.
 
-use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpIf};
+use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpIf, OpNop};
 
 use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
 
 /// An account's or an address's script, or the scripts a kit opens and
-/// pays, without one rule. In place of the rule stands the least code that
-/// keeps the rest working, padded with `OpNop` to the rule's length
-/// ([`Account::replacing`], [`Address::replacing`]).
+/// pays, with other code in place of one rule. The code stands at the
+/// start of the rule's block ([`AccountRule::block`],
+/// [`AddressRule::block`]), and `OpNop` fills the rest, so the script keeps
+/// its length, and an account's successors carry the same code.
 pub trait WithoutRule<Rule> {
+    /// `code` in place of `rule`. Panics for code longer than the rule's
+    /// block.
+    fn replacing(self, rule: Rule, code: &[u8]) -> Self;
+
+    /// `rule` taken out: in its place stands the least code that keeps the
+    /// rest working.
     fn without_rule(self, rule: Rule) -> Self;
 }
 
 impl WithoutRule<AccountRule> for Account {
+    fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
+        put(&mut self.redeem[Account::SLOT.end..][rule.block()], code);
+        self
+    }
+
     fn without_rule(self, rule: AccountRule) -> Self {
-        self.replacing(rule, account_stand_in(rule)).expect("a stand-in fits its rule's block")
+        self.replacing(rule, account_stand_in(rule))
     }
 }
 
 impl WithoutRule<AddressRule> for Address {
+    fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
+        put(&mut self.redeem[Address::SLOT.end..][rule.block()], code);
+        self
+    }
+
     fn without_rule(self, rule: AddressRule) -> Self {
-        self.replacing(rule, address_stand_in(rule)).expect("a stand-in fits its rule's block")
+        self.replacing(rule, address_stand_in(rule))
     }
 }
 
 impl WithoutRule<AccountRule> for Kit<'_> {
+    fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
+        put(&mut self.account_code[rule.block()], code);
+        self
+    }
+
     fn without_rule(self, rule: AccountRule) -> Self {
-        self.with_account_code(rule, account_stand_in(rule)).expect("a stand-in fits its rule's block")
+        self.replacing(rule, account_stand_in(rule))
     }
 }
 
 impl WithoutRule<AddressRule> for Kit<'_> {
-    fn without_rule(self, rule: AddressRule) -> Self {
-        self.with_address_code(rule, address_stand_in(rule)).expect("a stand-in fits its rule's block")
+    fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
+        put(&mut self.address_code[rule.block()], code);
+        self
     }
+
+    fn without_rule(self, rule: AddressRule) -> Self {
+        self.replacing(rule, address_stand_in(rule))
+    }
+}
+
+/// `code` at the start of `block`, and `OpNop` in the rest of it.
+fn put(block: &mut [u8], code: &[u8]) {
+    assert!(code.len() <= block.len(), "the code is longer than the block of the rule it stands in");
+    block.fill(OpNop);
+    block[..code.len()].copy_from_slice(code);
 }
 
 /// What stands in place of `rule` in the account's script.

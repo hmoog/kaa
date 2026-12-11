@@ -46,7 +46,7 @@ use common::*;
 use kaa_account::{Account, AccountRule};
 use kaa_devkit_argent::{AccountCoin, Coin, Word};
 use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_tests::entry_witness;
+use kaa_devkit_tests::{WithoutRule, entry_witness};
 use kaa_policy_recovery::{Recoverable, Recovery, Scripts};
 use kaa_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature};
 use kaspa_consensus_core::{
@@ -133,10 +133,7 @@ fn variant_kits() -> Kits {
 /// `kit` over the account that asks for its controller anywhere among the
 /// inputs, and may come to name zero.
 fn asking_anywhere(kit: Kit<'static>) -> Kit<'static> {
-    kit.with_account_code(AccountRule::ControllerRightAfter, &[OpCovInputCount, OpVerify])
-        .unwrap()
-        .with_account_code(AccountRule::ZeroCloses, &[Op1, OpIf])
-        .unwrap()
+    kit.replacing(AccountRule::ControllerRightAfter, &[OpCovInputCount, OpVerify]).replacing(AccountRule::ZeroCloses, &[Op1, OpIf])
 }
 
 fn kits_with(recoverable: &'static Scripts, indexed: bool) -> Kits {
@@ -260,13 +257,16 @@ fn account_kept(account: &AccountCoin, index: usize) -> (Extra, TransactionOutpu
 /// the copy of the account here lets it come to name zero.
 fn account_moved(account: &AccountCoin, next: Hash, index: usize) -> (Extra, TransactionOutput) {
     let witness = [&[OpData32][..], &next.as_bytes()].concat();
-    let unlock = pay_to_script_hash_signature_script(account.account.redeem_script().to_vec(), witness).unwrap();
+    let unlock = pay_to_script_hash_signature_script(account.account.redeem.to_vec(), witness).unwrap();
     (Extra { unlock, coin: account.coin.clone() }, account_back(account, &successor(account, next), index))
 }
 
-/// The account naming `next`, its code as it is.
+/// The account naming `next`, its code as it is. The account refuses to
+/// name zero, so zero is written into its slot here.
 fn successor(account: &AccountCoin, next: Hash) -> Account {
-    if next == Hash::default() { account.account.with_empty_slot() } else { account.account.naming(next).unwrap() }
+    let mut successor = account.account;
+    successor.redeem[Account::SLOT].copy_from_slice(&next.as_bytes());
+    successor
 }
 
 /// The account after `tx` confirmed with its successor at output `index`.

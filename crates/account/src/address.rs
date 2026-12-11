@@ -6,7 +6,8 @@
 //! ([`Address::CODE`]). Its output carries the P2SH hash of the script, so
 //! an address is a pure function of an account ID. The code is one block,
 //! its one rule ([`AddressRule::block`]), so that a test can put other code
-//! in its place and show what the rule stops ([`Address::replacing`]).
+//! in its place, in the bytes [`Address::redeem`], and show what the rule
+//! stops.
 //!
 //! The address script:
 //!
@@ -21,7 +22,7 @@ use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{
     extract_script_pub_key_address,
-    opcodes::codes::{OpCovInputCount, OpData32, OpNop},
+    opcodes::codes::{OpCovInputCount, OpData32},
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
@@ -35,12 +36,25 @@ pub use address_rule::AddressRule;
 /// slot. A coin at the address is an ordinary unbound output with
 /// [`Address::script`], and is spent only beside the account.
 ///
-/// [`Address::new`] gives the standard script. [`Address::replacing`] puts
-/// other code in place of its rule, for a test that shows what the rule
-/// stops, and [`Address::is_standard`] tells the two apart.
+/// [`Address::new`] gives the standard script of an account ID, and
+/// [`Address::default`] the one with zero in the slot, the address of no
+/// account. The bytes are open: a test puts other code in place of the
+/// rule to show what it stops, and [`Address::is_standard`] tells whether
+/// the code is the standard code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Address {
-    redeem: [u8; Address::LEN],
+    /// The script: `OpData32`, the slot ([`Address::SLOT`]), and the code
+    /// ([`Address::CODE`] in a standard address).
+    pub redeem: [u8; Address::LEN],
+}
+
+impl Default for Address {
+    /// The address script with zero in its slot: the address of no account.
+    /// Zero is the covenant ID every ordinary coin reads as, so a coin paid
+    /// there is released by no spend.
+    fn default() -> Self {
+        Self { redeem: Address::EMPTY }
+    }
 }
 
 impl Address {
@@ -52,25 +66,23 @@ impl Address {
     /// runs on an empty stack: its witness is the script alone.
     pub const CODE: [u8; 1] = Address::ACCOUNT_IS_SPENT;
 
+    /// The length of the script.
+    pub const LEN: usize = Address::SLOT.end + Address::CODE.len();
+
     /// The standard address of `account_id`. Refused for zero: no account
     /// has that ID, and a coin paid there is released by nothing.
     pub fn new(account_id: Hash) -> Result<Self, Error> {
         if account_id == Hash::default() {
             return Err(Error::ZeroAccountId);
         }
-        let mut redeem = Address::EMPTY;
-        redeem[Self::SLOT].copy_from_slice(&account_id.as_bytes());
-        Ok(Self { redeem })
+        let mut address = Self::default();
+        address.redeem[Self::SLOT].copy_from_slice(&account_id.as_bytes());
+        Ok(address)
     }
 
     /// The account ID in its slot.
     pub fn account_id(&self) -> Hash {
         Hash::from_slice(&self.redeem[Self::SLOT])
-    }
-
-    /// The script: the bytes the hash of [`Address::script`] covers.
-    pub fn redeem_script(&self) -> &[u8] {
-        &self.redeem
     }
 
     /// The P2SH script a payment to the account pays to.
@@ -92,33 +104,10 @@ impl Address {
         extract_script_pub_key_address(&self.script(), prefix).expect("a P2SH script has an address")
     }
 
-    /// The address script with zero in its slot: the address of no account.
-    /// Zero is the covenant ID every ordinary coin reads as, so a coin paid
-    /// there is one that no spend can release, for a test that shows it.
-    pub fn with_empty_slot(mut self) -> Self {
-        self.redeem[Self::SLOT].fill(0);
-        self
-    }
-
     /// Whether its code after the slot is the standard code,
     /// [`Address::CODE`].
     pub fn is_standard(&self) -> bool {
         self.redeem[Self::SLOT.end..] == Address::CODE
-    }
-
-    /// The address with `code` in place of the block of `rule`
-    /// ([`AddressRule::block`]), padded with `OpNop` to the block's length.
-    /// For a test that shows what the rule stops. Refused for code longer
-    /// than the block.
-    pub fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Result<Self, Error> {
-        let block = rule.block();
-        if code.len() > block.len() {
-            return Err(Error::CodeTooLong);
-        }
-        let at = Self::SLOT.end + block.start;
-        self.redeem[at..at + block.len()].fill(OpNop);
-        self.redeem[at..at + code.len()].copy_from_slice(code);
-        Ok(self)
     }
 }
 
@@ -127,9 +116,6 @@ impl Address {
     /// `[account ID] -> [inputs that carry it]`. True when there is one, and
     /// only the account carries its ID. Rule [`AddressRule::AccountIsSpent`].
     const ACCOUNT_IS_SPENT: [u8; 1] = [OpCovInputCount];
-
-    /// The length of the script.
-    const LEN: usize = Address::SLOT.end + Address::CODE.len();
 
     /// The standard script with zero in its slot.
     const EMPTY: [u8; Address::LEN] = {

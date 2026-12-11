@@ -6,7 +6,7 @@ use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput};
 
 use kaa_account::Account;
 
-use crate::{AccountCoin, Coin, Kit, Result, SigScheme, Spend};
+use crate::{AccountCoin, Coin, Kit, Result, SigScheme, Spend, account_coin::check_names_a_controller};
 
 /// Where [`AccountExt::begin`] puts the account, the controller it names and
 /// the account's successor. The account's script enforces less: the
@@ -58,7 +58,7 @@ pub trait AccountExt {
     /// The account's successor for an account spent at input `index`, bound
     /// to that input, as a controller that signs outputs commits to it. It
     /// may stand at any output.
-    fn created(&self, next: &Account, index: usize) -> TransactionOutput;
+    fn successor_output(&self, next: &Account, index: usize) -> TransactionOutput;
 
     /// Start a spend of this account that `signer` signs and leaves
     /// holding `next`: the builder [`Spend`]. With nothing more it pays
@@ -75,6 +75,7 @@ impl AccountExt for AccountCoin {
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
+        check_names_a_controller(initial)?;
         kit.launch_script(funding, unlock, initial.script(), reserve, change)
     }
 
@@ -92,7 +93,7 @@ impl AccountExt for AccountCoin {
         Ok(context.input(self.coin.outpoint, self.coin.utxo.clone(), self.account.close(), 0))
     }
 
-    fn created(&self, next: &Account, index: usize) -> TransactionOutput {
+    fn successor_output(&self, next: &Account, index: usize) -> TransactionOutput {
         TransactionOutput {
             value: self.coin.utxo.amount,
             script_public_key: next.script(),

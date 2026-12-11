@@ -52,7 +52,7 @@ that name another crate use that crate's controllers.
 | A deposit is an ordinary payment that touches neither the account nor its controller. | `a_deposit_is_an_ordinary_payment` |
 | Under an open controller anybody moves a coin anywhere. | `with_an_open_controller_anybody_moves_a_coin_anywhere` |
 | The two scripts are the listings in the tests, opcode by opcode, 90 and 34 bytes, and the address is the hash of the address script with the account ID in it. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it` |
-| Code put in place of a rule is padded with `OpNop` to the rule's block: the script keeps its length, its successors carry the same code, `is_standard` tells it apart, and longer code is refused. | `code_in_place_of_a_rule_keeps_the_length_and_is_seen` |
+| Code put in place of a rule is padded with `OpNop` to the rule's block: the script keeps its length, its successors and a kit's accounts carry the same code, `is_standard` tells it apart, and longer code is refused. The default script is the standard one with zero in the slot. | `code_in_place_of_a_rule_keeps_the_length_and_is_seen`, `code_longer_than_the_rule_is_refused`, `the_default_is_the_standard_script_with_zero_in_the_slot` |
 
 ### What the engine and the compiler guarantee
 
@@ -70,8 +70,8 @@ written in Argent, rest on what the compiler writes as well.
 Each test takes one rule out of a copy of the scripts, and builds the
 transactions that rule stops: the real scripts refuse them, and the copy
 accepts every input. A copy puts code that does nothing of the rule in
-place of its block, padded with `OpNop` (`Account::replacing`, and
-`without_rule` of kaa-devkit-tests). Any build can make one: a copy is
+place of its block, padded with `OpNop`, in the open bytes of the script
+(`without_rule` of kaa-devkit-tests). Any build can make one: a copy is
 another script, opened it is another account ID, and `is_standard` tells
 it apart. Several end in a theft on the copy: an output under
 the account ID that anybody can spend releases every coin at the address.
@@ -103,9 +103,9 @@ rules of the libraries, not of a script.
 | `AccountCoin::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` |
 | `AccountCoin::enter` refuses an index the account does not stand at. | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
 | `Policy::check_laid_in` refuses a policy that holds the input before it behind an input that does not come back with its script, and a policy with no successor, two, or one bound to another input. | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
-| `AccountCoin::next` refuses zero and the account's own ID. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
+| `AccountCoin::with_controller` refuses zero and the account's own ID, and `AccountCoin::verify_genesis` and `AccountCoin::check` an account that names zero. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `AccountCoin::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
-| `Address::new` and everything built on it refuse account ID zero, and `Account::new` and `Account::naming` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `zero_names_no_account_and_no_address` |
+| `Address::new` and everything built on it refuse account ID zero, and `Account::new` and `Account::with_controller` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `zero_names_no_account_and_no_address` |
 | `Kit::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 
 The spend builder has no sigscheme of its own, so its refusals are

@@ -27,7 +27,7 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
     let kit = &scene.kit;
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
-    let next = plan.account_next().unwrap();
+    let next = plan.next_account().unwrap();
     let coins: Vec<(usize, _)> = (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
     put_framework_witnesses(kit, &mut tx, &entries, Some((&plan.account, next.controller())), &coins, &[]);
     put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next.key);

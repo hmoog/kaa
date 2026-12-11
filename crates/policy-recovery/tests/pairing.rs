@@ -550,7 +550,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     .build();
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
     assert_accepted(&tx, &entries);
-    let moved = second.successor(&second.account.naming(theirs.id()).unwrap(), &tx, 2).unwrap();
+    let moved = second.successor(&second.account.with_controller(theirs.id()).unwrap(), &tx, 2).unwrap();
     assert_eq!(moved.account.controller(), theirs.id());
 
     // The signing library builds it only when the caller names both

@@ -172,7 +172,7 @@ impl Keys {
     pub fn built_with(&self, kits: &Kits, plan: &Spend, signature: &Signature) -> (Transaction, Vec<UtxoEntry>) {
         assert!(plan.transfers.is_empty() && plan.lock_time == 0, "built by hand without tokens and without a lock time");
         let kit = &kits.ots;
-        let next = plan.account_next().unwrap();
+        let next = plan.next_account().unwrap();
         // Each input where the signing library puts it.
         let mut inputs = vec![None; plan.signer_index()];
         inputs[plan.account_index()] = Some(Extra::account(&plan.account, next.controller()));
@@ -180,7 +180,7 @@ impl Keys {
             inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
         }
         for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
-            inputs[at] = Some(Extra::account(&beside.account, beside.next().unwrap().controller()));
+            inputs[at] = Some(Extra::account(&beside.account, beside.next_account().unwrap().controller()));
         }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });

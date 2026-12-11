@@ -123,7 +123,7 @@ fn a_spend_may_close_the_account_for_good() {
     assert_eq!(tx.outputs[plan.output_index(plan.first_output()).unwrap()].value, RESERVE + DEPOSIT - FEE);
     let controller = plan.signer.successor(&plan.next, &tx, AT_CONTROLLER).unwrap();
     assert_eq!(controller.state, scene.controller.state);
-    assert_eq!(plan.account_next().unwrap_err().to_string(), "the spend closes the account: it holds nothing afterwards");
+    assert_eq!(plan.next_account().unwrap_err().to_string(), "the spend closes the account: it holds nothing afterwards");
     assert!(plan.successors(&tx).is_err());
 
     let named = plan.clone().next_controller(Some(scene.controller.id));

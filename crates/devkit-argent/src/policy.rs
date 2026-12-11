@@ -59,7 +59,7 @@ impl Policy {
     /// The successor of the policy spent at input `index`, bound to that
     /// input, as a sigscheme that signs outputs commits to it. It may
     /// stand at any output.
-    pub fn created(&self, index: usize) -> TransactionOutput {
+    pub fn successor_output(&self, index: usize) -> TransactionOutput {
         TransactionOutput {
             value: self.coin.utxo.amount,
             script_public_key: self.script.clone(),

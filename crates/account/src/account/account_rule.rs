@@ -26,7 +26,7 @@ pub enum AccountRule {
 
 impl AccountRule {
     /// Where the rule's block stands in [`Account::CODE`]: one run of
-    /// bytes, which [`Account::replacing`] writes over.
+    /// bytes, after [`Account::SLOT`] in [`Account::redeem`].
     pub fn block(self) -> Range<usize> {
         let (mut at, mut block) = (0, None::<Range<usize>>);
         for (rule, bytes) in Account::BLOCKS {

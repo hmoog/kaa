@@ -7,7 +7,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
-use kaa_account::Account;
+use kaa_account::{Account, Error};
 
 use crate::{Coin, Result, genesis::verify_singleton_genesis};
 
@@ -39,6 +39,7 @@ impl AccountCoin {
     /// ID. Anyone can fund another genuine account that names the same
     /// controller.
     pub fn verify_genesis(tx: &Transaction, account: &Account) -> Result<Self> {
+        check_names_a_controller(account)?;
         let (id, coin) = verify_singleton_genesis(tx, &account.script(), "account")?;
         Ok(AccountCoin { id, coin, account: *account })
     }
@@ -52,7 +53,7 @@ impl AccountCoin {
         if utxo.script_public_key != self.account.script() {
             return Err("account UTXO does not hold the stated controller".into());
         }
-        Ok(())
+        check_names_a_controller(&self.account)
     }
 
     /// Whether the account stands at input `index` of `tx`. A controller
@@ -116,19 +117,16 @@ impl AccountCoin {
         Ok(())
     }
 
-    /// The account's script after a transaction that points it at
-    /// `next_controller`, or leaves it as it is.
+    /// The account's script naming `controller`: what its successor holds
+    /// when a spend points it there.
     ///
     /// The script would accept the account's own ID. An account that names
     /// itself can never be spent again, so this refuses it, and zero.
-    pub fn next(&self, next_controller: Option<Hash>) -> Result<Account> {
-        let Some(next) = next_controller else {
-            return Ok(self.account);
-        };
-        if next == self.id {
+    pub fn with_controller(&self, controller: Hash) -> Result<Account> {
+        if controller == self.id {
             return Err("an account does not name itself".into());
         }
-        Ok(self.account.naming(next)?)
+        Ok(self.account.with_controller(controller)?)
     }
 
     /// The account after a transaction that spent it at input `index` and
@@ -141,6 +139,16 @@ impl AccountCoin {
 
 /// Stored by the controller it names. An account with edited code is not
 /// stored: it exists only in a test.
+/// Whether `account` names a controller. Its bytes are open, and zero in
+/// the slot, as [`Account::default`] holds, is an account that follows any
+/// ordinary coin.
+pub(crate) fn check_names_a_controller(account: &Account) -> Result<()> {
+    if account.controller() == Hash::default() {
+        return Err(Error::ZeroController.into());
+    }
+    Ok(())
+}
+
 impl Serialize for AccountCoin {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         if !self.account.is_standard() {

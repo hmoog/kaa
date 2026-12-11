@@ -124,7 +124,7 @@ pub fn spend(
     coins: &[Coin],
     outputs: &[TransactionOutput],
 ) -> (Transaction, Vec<UtxoEntry>) {
-    let next = account.next(next_controller).unwrap();
+    let next = next_controller.map_or(Ok(account.account), |controller| account.with_controller(controller)).unwrap();
     let mut context = account
         .begin(&next)
         .unwrap()
@@ -195,7 +195,7 @@ pub fn account_output(account: &AccountCoin, next: &Account, value: u64, input: 
 
 /// The account spent with `pushes` for a witness, whatever they are.
 pub fn account_pushing(account: &AccountCoin, pushes: Vec<u8>) -> Extra {
-    let redeem = account.account.redeem_script().to_vec();
+    let redeem = account.account.redeem.to_vec();
     Extra {
         unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(),
         coin: account.coin.clone(),
@@ -210,7 +210,9 @@ pub fn naming(next: Hash) -> Vec<u8> {
 /// The account of `kit` naming zero, which its script never lets it come
 /// to name.
 pub fn zero_account(kit: &Kit<'_>) -> Account {
-    kit.account(Hash::from_bytes([1; 32])).unwrap().with_empty_slot()
+    let mut account = Account::default();
+    account.redeem[Account::SLOT.end..].copy_from_slice(&kit.account_code);
+    account
 }
 
 /// An account naming zero as an output under `id`, bound to input `input`,
@@ -221,7 +223,7 @@ pub fn zero_output(kit: &Kit<'_>, id: Hash, input: u16) -> TransactionOutput {
 
 /// `coin`, an account in `kit` naming zero, spent with `pushes`.
 pub fn zero_pushing(kit: &Kit<'_>, coin: Coin, pushes: Vec<u8>) -> Extra {
-    let redeem = zero_account(kit).redeem_script().to_vec();
+    let redeem = zero_account(kit).redeem.to_vec();
     Extra { unlock: pay_to_script_hash_signature_script_with_flags(redeem, pushes, covenant_engine_flags()).unwrap(), coin }
 }
 
@@ -329,7 +331,7 @@ pub fn try_token_spend(
     transfers: &[Transfer],
     layout: Layout,
 ) -> Result<(Transaction, Vec<UtxoEntry>), BuilderError> {
-    let next = account.next(None).unwrap();
+    let next = account.account;
     let mut context = account
         .begin(&next)
         .unwrap()
