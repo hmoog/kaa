@@ -51,6 +51,9 @@ pub enum AccountRule {
 }
 
 impl AccountRule {
+    /// The number of rules.
+    pub(crate) const COUNT: usize = 7;
+
     /// The rule's code, as the account's code holds it
     /// ([`AccountCode::block`]).
     pub const fn code(self) -> &'static [u8] {
@@ -58,9 +61,15 @@ impl AccountRule {
         const { &AccountCode::STANDARD.0 }.split_at(block.end).0.split_at(block.start).1
     }
 
+    /// The rule's code as a block of the account's code, labeled with the
+    /// rule's place among the rules.
+    pub(crate) const fn part(self) -> Part {
+        Part::Block { label: self as usize, parts: self.parts() }
+    }
+
     /// The rule's code, written in parts.
     #[rustfmt::skip]
-    pub(crate) const fn parts(self) -> &'static [Part] {
+    const fn parts(self) -> &'static [Part] {
         match self {
             AccountRule::ControllerRightAfter => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
             AccountRule::NextIsNonzero => &[Ops(&[OpIfDup])],

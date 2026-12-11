@@ -6,7 +6,7 @@ use kaspa_txscript::opcodes::codes::{Op0, OpAuthOutputIdx, OpTxInputIndex};
 
 use crate::{
     AccountRule::{self, *},
-    part::{Blocks, Part, RULES},
+    part::Part,
 };
 
 /// The account's code: its rules, laid out as the script runs them, with
@@ -63,33 +63,26 @@ impl AccountCode {
 
     /// The code as the script runs it.
     const LAYOUT: &'static [Part] = &[
-        Part::Rule(ControllerRightAfter),
+        ControllerRightAfter.part(),
         Part::If {
-            condition: NextIsNonzero,
+            condition: &[NextIsNonzero.part()],
             then: &[
-                Part::Rule(NextIs32Bytes),
-                Part::Rule(OneSuccessor),
+                NextIs32Bytes.part(),
+                OneSuccessor.part(),
                 // [next] -> [next, i]: the index among the outputs of the one
                 // the account's input authorizes, which the two rules after
                 // it read.
                 Part::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
-                Part::Rule(ValueIsKept),
-                Part::Rule(SuccessorNamesNext),
+                ValueIsKept.part(),
+                SuccessorNamesNext.part(),
             ],
-            otherwise: &[Part::Rule(NoSuccessor)],
+            otherwise: &[NoSuccessor.part()],
         },
     ];
 
-    /// The layout written out, and where each rule's code stands in it.
-    const WRITTEN: ([u8; AccountCode::LEN], Blocks) = {
-        let (code, blocks) = Part::write_out(AccountCode::LAYOUT);
-        let mut rule = 0;
-        while rule < RULES {
-            assert!(blocks[rule].0 < blocks[rule].1, "every rule of the account stands in its layout");
-            rule += 1;
-        }
-        (code, blocks)
-    };
+    /// The layout written out, and where each rule's code stands in it:
+    /// every rule stands once.
+    const WRITTEN: ([u8; AccountCode::LEN], [(usize, usize); AccountRule::COUNT]) = Part::write_out(AccountCode::LAYOUT);
 }
 
 const _: () = assert!(AccountCode::LEN < 0x80, "the code's length fits the one byte that SuccessorNamesNext holds it in");
