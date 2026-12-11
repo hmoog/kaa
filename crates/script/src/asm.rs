@@ -1,11 +1,15 @@
 //! Script code written as what it does.
 
-use kaspa_txscript::opcodes::codes::{Op0, Op1, Op1Negate, OpElse, OpEndIf, OpIf};
+use kaspa_txscript::opcodes::codes::{
+    Op0, Op1, Op1Negate, OpAdd, OpBlake2b, OpCat, OpData32, OpDup, OpElse, OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex,
+    OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
+};
 
 use crate::Assembled;
 
 /// Script code written as what it does: opcodes, pushes, numbers, labeled
-/// blocks and branches. [`Asm::assemble`] writes it out into bytes at
+/// blocks and branches, and three Kaspa idioms built in. [`Asm::assemble`]
+/// writes it out into bytes at
 /// compile time, and notes where each labeled block stands, so that whoever
 /// writes the code can find each of its runs again.
 ///
@@ -43,6 +47,21 @@ pub enum Asm {
     /// code of `otherwise`, and `OpEndIf`. `OpIf` takes `then` when the
     /// item the condition leaves on top reads as true.
     If { condition: &'static [Asm], then: &'static [Asm], otherwise: &'static [Asm] },
+    /// `[data] -> [push]`: the push of the data, as script bytes: its
+    /// length, then the data. `OpSize` pushes the length as a number, whose
+    /// one byte, for 1 to 75 bytes, is the opcode that pushes that many.
+    /// Only for data of 1 to 75 bytes, which the script checks itself.
+    AsPush,
+    /// `[script] -> [script public key]`: the script public key of an
+    /// output that pays to the script's hash, as `OpTxOutputSpk` pushes an
+    /// output's: the version, 0, in two bytes, then `OpBlake2b`, a 32-byte
+    /// push of the script's hash, and `OpEqual`. What Kaspa's
+    /// `pay_to_script_hash_script` gives for the script.
+    PayToScriptHash,
+    /// `[] -> [bytes]`: the last `len` bytes of this input's signature
+    /// script. In P2SH the last push of a signature script is the script it
+    /// runs, so these bytes end the running script itself.
+    SignatureScriptTail(usize),
 }
 
 impl Asm {
@@ -60,6 +79,9 @@ impl Asm {
                 Asm::Block { body, .. } => Asm::len(body),
                 // `OpIf`, `OpElse` and `OpEndIf`.
                 Asm::If { condition, then, otherwise } => Asm::len(condition) + Asm::len(then) + Asm::len(otherwise) + 3,
+                Asm::AsPush => Asm::len(Asm::AS_PUSH),
+                Asm::PayToScriptHash => Asm::len(Asm::PAY_TO_SCRIPT_HASH),
+                Asm::SignatureScriptTail(len) => Asm::len(&Asm::signature_script_tail(len)),
             };
             at += 1;
         }
@@ -108,10 +130,40 @@ impl Asm {
                     let end = Asm::write(otherwise, bytes, placed, end);
                     Asm::write_bytes(&[OpEndIf], bytes, end)
                 }
+                Asm::AsPush => Asm::write(Asm::AS_PUSH, bytes, placed, end),
+                Asm::PayToScriptHash => Asm::write(Asm::PAY_TO_SCRIPT_HASH, bytes, placed, end),
+                Asm::SignatureScriptTail(len) => Asm::write(&Asm::signature_script_tail(len), bytes, placed, end),
             };
             at += 1;
         }
         end
+    }
+
+    /// What [`Asm::AsPush`] writes. `[data] -> [data, length] -> [length,
+    /// data] -> [length || data]`.
+    const AS_PUSH: &[Asm] = &[Asm::Ops(&[OpSize, OpSwap, OpCat])];
+
+    /// What [`Asm::PayToScriptHash`] writes. `[script] -> [hash] -> [hash,
+    /// head] -> [head || hash] -> [head || hash, OpEqual] -> [script public
+    /// key]`, where the head is the version and the first two opcodes.
+    const PAY_TO_SCRIPT_HASH: &[Asm] = &[
+        Asm::Ops(&[OpBlake2b]),
+        Asm::Push(&[0, 0, OpBlake2b, OpData32]),
+        Asm::Ops(&[OpSwap, OpCat]),
+        Asm::Push(&[OpEqual]),
+        Asm::Ops(&[OpCat]),
+    ];
+
+    /// What [`Asm::SignatureScriptTail`] writes. `[] -> [i, i] -> [i, end,
+    /// end] -> [i, end, end - len] -> [i, end - len, end] -> [bytes]`, where
+    /// `i` is this input and `end` its signature script's length, and
+    /// `OpTxInputScriptSigSubstr` takes the bytes from `end - len` to `end`.
+    const fn signature_script_tail(len: usize) -> [Asm; 3] {
+        [
+            Asm::Ops(&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup]),
+            Asm::Num(-(len as i64)),
+            Asm::Ops(&[OpAdd, OpSwap, OpTxInputScriptSigSubstr]),
+        ]
     }
 
     /// The length of the shortest push of `data`: one opcode for nothing

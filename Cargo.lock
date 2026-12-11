@@ -1976,6 +1976,7 @@ dependencies = [
 name = "kaa-script"
 version = "0.1.0"
 dependencies = [
+ "kaspa-consensus-core",
  "kaspa-txscript",
 ]
 

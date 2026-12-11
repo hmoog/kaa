@@ -3,13 +3,14 @@
 Kaspa script code written as what it does. A script written by hand is
 a run of bytes, and its reader has to tell opcodes from pushed data and
 find where each check begins. `Asm` writes the code as opcodes, pushes,
-numbers, labeled blocks and branches, and assembles it into bytes at
-compile time. It knows nothing of what the code is for:
-[kaa-account](../account/README.md) writes the account's script in it.
+numbers, labeled blocks, branches and three Kaspa idioms built in, and
+assembles it into bytes at compile time. It knows nothing of what the
+code is for: [kaa-account](../account/README.md) writes the account's
+script in it.
 
 ## How it works
 
-`Asm` has five forms:
+`Asm` has eight forms:
 
 | Form | What it writes |
 | --- | --- |
@@ -18,6 +19,9 @@ compile time. It knows nothing of what the code is for:
 | `Num(n)` | The push of a number as the script engine reads numbers, the one `ScriptBuilder::add_i64` writes. |
 | `Block { label, body }` | The code of `body`, noted under `label`. |
 | `If { condition, then, otherwise }` | The code of `condition`, `OpIf`, `then`, `OpElse`, `otherwise`, `OpEndIf`. |
+| `AsPush` | `[data] -> [push]`: the push of the data as script bytes, its length then the data, for 1 to 75 bytes, which the script checks itself. A script builds a script with a value in it with it. |
+| `PayToScriptHash` | `[script] -> [script public key]`: the script public key of an output that pays to the script's hash, as `OpTxOutputSpk` pushes it, the one Kaspa's `pay_to_script_hash_script` gives. A script checks with it that an output holds a script it built. |
+| `SignatureScriptTail(len)` | `[] -> [bytes]`: the last `len` bytes of this input's signature script. In P2SH those end the running script itself, so a script reads its own code with it. |
 
 `Asm::assemble::<N, L>(code)` is a `const fn`. It gives `Assembled`:
 `bytes`, the code written out into exactly `N` bytes, and `blocks`,
@@ -57,8 +61,10 @@ const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 
 ## Limits
 
-- **An assembler and nothing more.** It does not track the stack: what
-  each part leaves on it is for the code's comments and tests to say.
+- **An assembler, with three built-ins.** It does not track the stack:
+  what each part leaves on it is for the code's comments and tests to
+  say. The built-ins are Kaspa idioms, each with its effect on the stack
+  in its documentation, and are written out like any other code.
 - **Pushes of at most 75 bytes.** Longer data needs `OpPushData1` and
   its length, written as `Ops`.
 - **Labels are numbers.** A script names them, as kaa-account does with
@@ -73,5 +79,5 @@ const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 | --- | --- |
 | [`src/asm.rs`](src/asm.rs) | `Asm`, `Asm::assemble` and `Asm::len`. |
 | [`src/assembled.rs`](src/assembled.rs) | `Assembled`: the bytes and where each block stands. |
-| [`tests/asm.rs`](tests/asm.rs) | Every push and number against Kaspa's `ScriptBuilder`, a branch with its blocks, and the code `assemble` refuses. |
+| [`tests/asm.rs`](tests/asm.rs) | Every push and number against Kaspa's `ScriptBuilder`, a branch with its blocks, the built-ins, run in Kaspa's script engine where they run without a transaction, and the code `assemble` refuses. |
 | [`docs/security.md`](docs/security.md) | What the assembler guarantees, and the evidence. |

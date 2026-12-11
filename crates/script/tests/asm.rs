@@ -3,14 +3,23 @@
 //!
 //! Each push and number below is a block of its own, labeled with its
 //! place, and all of them are assembled once at compile time. The block of
-//! each then holds exactly what `ScriptBuilder` writes for it.
+//! each then holds exactly what `ScriptBuilder` writes for it. The
+//! built-ins are held to their listings, and Kaspa's script engine runs
+//! those it runs without a transaction.
 
 use kaa_script::{
-    Asm::{self, Block, If, Num, Ops, Push},
+    Asm::{self, AsPush, Block, If, Num, Ops, PayToScriptHash, Push, SignatureScriptTail},
     Assembled,
 };
+use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{
-    opcodes::codes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot},
+    EngineFlags, TxScriptEngine,
+    caches::Cache,
+    opcodes::codes::{
+        Op0, OpAdd, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse, OpEndIf, OpEqual, OpIf, OpNot, OpSize, OpSwap,
+        OpTrue, OpTxInputIndex, OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
+    },
+    pay_to_script_hash_script,
     script_builder::ScriptBuilder,
 };
 
@@ -131,6 +140,68 @@ fn a_branch_and_its_blocks_stand_where_they_are_written() {
     assert_eq!(Asm::len(BRANCH), 8);
     assert_eq!(ASSEMBLED.bytes, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
     assert_eq!(ASSEMBLED.blocks, [0..1, 1..2, 0..0]);
+}
+
+/// Whether `script` runs to true in Kaspa's script engine, alone, with no
+/// transaction.
+fn runs(script: &[u8]) -> bool {
+    let (cache, reused) = (Cache::new(0), SigHashReusedValuesUnsync::new());
+    TxScriptEngine::<PopulatedTransaction, _>::from_script(script, &reused, &cache, EngineFlags::default()).execute().is_ok()
+}
+
+/// The push of `data`, as Kaspa's `ScriptBuilder` writes it.
+fn push(data: &[u8]) -> Vec<u8> {
+    ScriptBuilder::new().add_data(data).unwrap().drain()
+}
+
+#[test]
+fn as_push_makes_the_push_of_1_to_75_bytes() {
+    const CODE: &[Asm] = &[AsPush];
+    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.bytes, [OpSize, OpSwap, OpCat]);
+    for len in 1..=75 {
+        let data = &FILLER[..len];
+        // The engine turns the data into its push, which is the one
+        // `ScriptBuilder` writes, and which pushes the data when it runs.
+        let made = [&push(data)[..], &ASSEMBLED.bytes, &push(&push(data)), &[OpEqual]].concat();
+        assert!(runs(&made), "{len}");
+        assert!(runs(&[&push(data)[..], &push(data), &[OpEqual]].concat()), "{len}");
+    }
+    // Empty data has no length byte: a limit the script checks itself.
+    assert!(!runs(&[&push(&[])[..], &ASSEMBLED.bytes, &push(&push(&[])), &[OpEqual]].concat()));
+}
+
+#[test]
+fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
+    const CODE: &[Asm] = &[PayToScriptHash];
+    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.bytes, [OpBlake2b, OpData4, 0, 0, OpBlake2b, OpData32, OpSwap, OpCat, OpData1, OpEqual, OpCat]);
+    // Kaspa's script public key of a script, as `OpTxOutputSpk` pushes it:
+    // the version in two bytes, big-endian, then the script. The engine
+    // makes exactly that from the script.
+    for script in [&[OpTrue][..], &FILLER] {
+        let spk = pay_to_script_hash_script(script);
+        let pushed = [&spk.version().to_be_bytes()[..], spk.script()].concat();
+        assert!(runs(&[&push(script)[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()));
+        // Another script makes another one.
+        assert!(!runs(&[&push(&[OpEqual])[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()));
+    }
+}
+
+#[test]
+fn a_signature_script_tail_reads_back_from_the_end() {
+    // This input, its signature script's length twice, the length taken
+    // from one, and the bytes between: the number as Kaspa writes it.
+    let listing = |len: usize| {
+        let number = ScriptBuilder::new().add_i64(-(len as i64)).unwrap().drain();
+        [&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup][..], &number, &[OpAdd, OpSwap, OpTxInputScriptSigSubstr]].concat()
+    };
+    for len in [1, 16, 17, 55, 127, 128, 255, 256, 70_000] {
+        assert_eq!(Asm::len(&[SignatureScriptTail(len)]), listing(len).len(), "{len}");
+    }
+    const CODE: &[Asm] = &[SignatureScriptTail(55), SignatureScriptTail(200)];
+    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.bytes[..], [listing(55), listing(200)].concat());
 }
 
 #[test]

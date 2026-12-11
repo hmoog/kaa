@@ -2,7 +2,7 @@
 
 use std::{mem::offset_of, ops::Range};
 
-use kaa_script::Asm::{self, Num, Ops, Push};
+use kaa_script::Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail};
 use kaspa_txscript::opcodes::codes::*;
 
 use crate::Account;
@@ -82,27 +82,19 @@ impl AccountRule {
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
             AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
             AccountRule::SuccessorNamesNext => const {
-                // The length of the account's code, which the rule reads
-                // back from the end of its own signature script.
-                let tail = (size_of::<Account>() - offset_of!(Account, code)) as i64;
+                let code = size_of::<Account>() - offset_of!(Account, code);
                 &[
-                    // [next, i] -> [i, OpData32 || next]: the slot of the
-                    // successor's script, a 32-byte push of the next controller.
-                    // `OpSize` pushes 32, whose one byte is `OpData32`:
-                    // NextIs32Bytes made sure of the size.
-                    Ops(&[OpSwap, OpSize, OpSwap, OpCat]),
-                    // [i, slot] -> [i, successor's script]: appends the
-                    // account's code, the last `tail` bytes of its own signature
-                    // script. In P2SH the last push of a signature script is the
-                    // script it runs, whose hash the input's output holds, so
-                    // those bytes are this script's own and nobody else's.
-                    Ops(&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup]), Num(-tail), Ops(&[OpAdd, OpSwap]),
-                    Ops(&[OpTxInputScriptSigSubstr, OpCat]),
-                    // [i, script] -> [i, its P2SH script]: the script public key
-                    // of an output that holds `script`, as `OpTxOutputSpk` gives
-                    // it: version 0, `OpBlake2b`, a 32-byte push of the script's
-                    // hash, `OpEqual`.
-                    Ops(&[OpBlake2b]), Push(&[0, 0, OpBlake2b, OpData32]), Ops(&[OpSwap, OpCat]), Push(&[OpEqual]), Ops(&[OpCat]),
+                    // [next, i] -> [i, slot]: the slot of the successor's
+                    // script, the push of the next controller. NextIs32Bytes
+                    // made sure of its size, 32 bytes, which `AsPush` takes.
+                    Ops(&[OpSwap]), AsPush,
+                    // [i, slot] -> [i, successor's script]: the slot, then the
+                    // account's code, the end of its own signature script.
+                    // That is the script the input runs, whose hash its output
+                    // holds, so the code is the account's own.
+                    SignatureScriptTail(code), Ops(&[OpCat]),
+                    // [i, script] -> [i, P2SH script]
+                    PayToScriptHash,
                     // [i, P2SH script] -> [true or false]: the successor holds it.
                     Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
                 ]
