@@ -1,7 +1,7 @@
 //! A script with other code in place of one of its rules, for a test that
 //! shows what the rule stops.
 
-use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpIf, OpNop};
+use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpNop};
 
 use kaa_account::{Account, AccountCode, AccountRule, Address, AddressCode, AddressRule};
 use kaa_devkit_argent::Kit;
@@ -102,9 +102,9 @@ fn account_stand_in(rule: AccountRule) -> &'static [u8] {
         // The controller is left on the stack, and dropped.
         AccountRule::ControllerRightAfter => &[OpDrop],
         // Every next controller takes the branch that names it.
-        AccountRule::ZeroCloses => &[Op1, OpIf],
+        AccountRule::NextIsNonzero => &[Op1],
         // `[next, i]` is left, and the script must end true.
-        AccountRule::SuccessorScript => &[OpDrop, OpDrop, Op1],
+        AccountRule::SuccessorNamesNext => &[OpDrop, OpDrop, Op1],
         // `[zero]` is left, and the script must end true.
         AccountRule::ClosedForGood => &[OpDrop, Op1],
         // The block changes nothing on the stack.

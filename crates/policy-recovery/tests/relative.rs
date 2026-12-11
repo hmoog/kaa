@@ -54,7 +54,7 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{
-    opcodes::codes::{Op1, OpCovInputCount, OpData32, OpIf, OpVerify},
+    opcodes::codes::{Op1, OpCovInputCount, OpData32, OpVerify},
     pay_to_script_hash_signature_script,
 };
 use keys::{Chain, Keys};
@@ -133,7 +133,7 @@ fn variant_kits() -> Kits {
 /// `kit` over the account that asks for its controller anywhere among the
 /// inputs, and may come to name zero.
 fn asking_anywhere(kit: Kit<'static>) -> Kit<'static> {
-    kit.replacing(AccountRule::ControllerRightAfter, &[OpCovInputCount, OpVerify]).replacing(AccountRule::ZeroCloses, &[Op1, OpIf])
+    kit.replacing(AccountRule::ControllerRightAfter, &[OpCovInputCount, OpVerify]).replacing(AccountRule::NextIsNonzero, &[Op1])
 }
 
 fn kits_with(recoverable: &'static Scripts, indexed: bool) -> Kits {

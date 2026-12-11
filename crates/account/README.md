@@ -183,7 +183,7 @@ talk to a node.
 | --- | --- |
 | `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. `update(controller)` makes the account name that controller, its code unchanged, and gives the signature script that spends the account as it was and leaves it as it is now: its successor. `close` takes the account and gives the signature script that closes it. Both take any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
 | `Address` | The address: `account_id` and `code`. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
-| `AccountCode`, `AddressCode` | The code: the rules in order, and between them the pieces that belong to no rule. `STANDARD` is the code of every standard script, `is_standard` tells it apart, and `block(rule)` is where a rule stands. |
+| `AccountCode`, `AddressCode` | The code: the rules laid out as the script runs them, the account's with its one branch on the next controller, and the code that belongs to no rule. `STANDARD` is the code of every standard script, `is_standard` tells it apart, and `block(rule)` is where a rule stands. |
 | `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, and its code (`code`). |
 
 ```rust
@@ -251,8 +251,9 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`src/account.rs`](src/account.rs) | `Account`: the controller and the code, the script they make, and its update and close. |
-| [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the account's rules in order, with the pieces between them, and a map of the code with each piece's effect on the stack. |
-| [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code opcode by opcode. |
+| [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the layout of the account's rules, an `if` on the next controller with the rules of each branch, written out at compile time, and a map of the code with each part's effect on the stack. |
+| [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in parts: opcodes, pushes and numbers. |
+| [`src/part.rs`](src/part.rs) | `Part`: what the account's code is written in, opcodes, pushes, numbers, rules and the branch, and the `const fn` that writes them out at compile time. Its pushes and numbers are checked against Kaspa's `ScriptBuilder`. |
 | [`src/address.rs`](src/address.rs), [`src/address_code.rs`](src/address_code.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address`, `AddressCode` and `AddressRule`: the same for the address. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |

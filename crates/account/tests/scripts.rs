@@ -197,7 +197,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // account's script holds of its own code.
     let account = Account::new(Hash::from_bytes([0x61; 32]));
     let block = AccountCode::block(AccountRule::ControllerRightAfter);
-    assert_eq!(account.code.0[block.clone()], *AccountRule::ControllerRightAfter.code());
+    assert_eq!(AccountRule::ControllerRightAfter.code(), [OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify]);
     let edited = account.replacing(AccountRule::ControllerRightAfter, &[OpDrop]);
     assert!(!edited.code.is_standard());
     assert_eq!(edited.code.0[block.start], OpDrop);

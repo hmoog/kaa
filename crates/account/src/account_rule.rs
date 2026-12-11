@@ -2,7 +2,10 @@
 
 use kaspa_txscript::opcodes::codes::*;
 
-use crate::AccountCode;
+use crate::{
+    AccountCode,
+    part::Part::{self, Num, Ops, Push},
+};
 
 /// A rule of the account's script. Each is one run of code
 /// ([`AccountRule::code`]) in the account's code ([`AccountCode`]), so that
@@ -16,11 +19,13 @@ pub enum AccountRule {
     /// `[next, controller] -> [next]`. The input right after the account
     /// carries the covenant ID of the controller it names.
     ControllerRightAfter,
-    /// `[next] -> [next]`, and the branch to take. A next controller that
-    /// reads as false, an empty push or 32 zero bytes, takes the branch
-    /// after `OpElse` and closes the account. Any other goes on. Without
-    /// this rule, zero is named like any other controller.
-    ZeroCloses,
+    /// `[next] -> [next, next]`: a copy of `next` for the account's one
+    /// branch to read ([`AccountCode`]). A next controller that reads as
+    /// true goes on to be named. One that reads as false takes the `else`
+    /// branch and closes the account: an empty push, or bytes that are all
+    /// zero, or all zero but a last `0x80` (negative zero). Without this
+    /// rule, every next controller goes on, zero too.
+    NextIsNonzero,
     /// `[next] -> [next]`. The next controller is 32 bytes: in the
     /// successor's script it is a 32-byte push, and a longer one would run
     /// into the code after it.
@@ -32,53 +37,56 @@ pub enum AccountRule {
     /// account's value.
     ValueIsKept,
     /// `[next, i] -> [true or false]`. The successor holds the account's
-    /// script naming `next`: the rule builds that script, hashes it into a
-    /// P2SH script, and compares.
-    SuccessorScript,
+    /// script naming `next`: the same code, with `next` in the slot. The
+    /// rule builds that script, hashes it into a P2SH script, and compares.
+    SuccessorNamesNext,
     /// `[next] -> [true or false]`, in the branch for zero. Closed, the
     /// account authorizes no output: it does not come back.
     ClosedForGood,
 }
 
 impl AccountRule {
-    /// The rule's code, as the account's code holds it.
+    /// The rule's code, as the account's code holds it
+    /// ([`AccountCode::block`]).
     pub const fn code(self) -> &'static [u8] {
-        match self {
-            AccountRule::ControllerRightAfter => &[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify],
-            AccountRule::ZeroCloses => &[OpDup, OpIf],
-            AccountRule::NextIs32Bytes => &[OpSize, OpData1, 32, OpNumEqualVerify],
-            AccountRule::OneSuccessor => &[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify],
-            AccountRule::ValueIsKept => &[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify],
-            AccountRule::SuccessorScript => &AccountRule::SUCCESSOR_SCRIPT,
-            AccountRule::ClosedForGood => &[OpDrop, OpTxInputIndex, OpAuthOutputCount, OpNot],
-        }
+        let block = AccountCode::block(self);
+        const { &AccountCode::STANDARD.0 }.split_at(block.end).0.split_at(block.start).1
     }
 
-    /// The code of [`AccountRule::SuccessorScript`]. It holds the length of
-    /// the account's code, which it reads back from the end of its own
-    /// signature script.
+    /// The rule's code, written in parts.
     #[rustfmt::skip]
-    const SUCCESSOR_SCRIPT: [u8; 29] = {
-        let tail = AccountCode::LEN as u8;
-        [
-            // [next, i] -> [i, 0x20 || next]: the slot of the successor's
-            // script, `OpData32` followed by the next controller.
-            OpSwap, OpData1, 32, OpSwap, OpCat,
-            // [i, 0x20 || next] -> [i, successor's script]: appends the
-            // account's code, `tail` bytes from the end of its own signature
-            // script. In P2SH the last push of a signature script is the
-            // script it runs, whose hash the input's output holds, so those
-            // bytes are this script's own and nobody else's. `0x80 | tail`
-            // is `-tail` as a number of the script engine.
-            OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup, OpData1, 0x80 | tail, OpAdd, OpSwap,
-            OpTxInputScriptSigSubstr, OpCat,
-            // [i, script] -> [i, its P2SH script]: the script public key of
-            // an output that holds `script`, as `OpTxOutputSpk` gives it:
-            // version 0 (`00 00`), `OpBlake2b` (`aa`), a 32-byte push
-            // (`20`), the script's hash, `OpEqual` (`87`).
-            OpBlake2b, OpData4, 0x00, 0x00, 0xaa, 0x20, OpSwap, OpCat, OpData1, 0x87, OpCat,
-            // [i, P2SH script] -> [true or false]: the successor holds it.
-            OpSwap, OpTxOutputSpk, OpEqual,
-        ]
-    };
+    pub(crate) const fn parts(self) -> &'static [Part] {
+        match self {
+            AccountRule::ControllerRightAfter => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
+            AccountRule::NextIsNonzero => &[Ops(&[OpDup])],
+            AccountRule::NextIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
+            AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
+            AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
+            AccountRule::SuccessorNamesNext => const {
+                // The length of the account's code, which the rule reads back
+                // from the end of its own signature script.
+                let tail = AccountCode::LEN as i64;
+                &[
+                    // [next, i] -> [i, OpData32 || next]: the slot of the
+                    // successor's script, a 32-byte push of the next controller.
+                    Ops(&[OpSwap]), Push(&[OpData32]), Ops(&[OpSwap, OpCat]),
+                    // [i, slot] -> [i, successor's script]: appends the
+                    // account's code, the last `tail` bytes of its own signature
+                    // script. In P2SH the last push of a signature script is the
+                    // script it runs, whose hash the input's output holds, so
+                    // those bytes are this script's own and nobody else's.
+                    Ops(&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup]), Num(-tail), Ops(&[OpAdd, OpSwap]),
+                    Ops(&[OpTxInputScriptSigSubstr, OpCat]),
+                    // [i, script] -> [i, its P2SH script]: the script public key
+                    // of an output that holds `script`, as `OpTxOutputSpk` gives
+                    // it: version 0, `OpBlake2b`, a 32-byte push of the script's
+                    // hash, `OpEqual`.
+                    Ops(&[OpBlake2b]), Push(&[0, 0, OpBlake2b, OpData32]), Ops(&[OpSwap, OpCat]), Push(&[OpEqual]), Ops(&[OpCat]),
+                    // [i, P2SH script] -> [true or false]: the successor holds it.
+                    Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
+                ]
+            },
+            AccountRule::ClosedForGood => &[Ops(&[OpDrop, OpTxInputIndex, OpAuthOutputCount, OpNot])],
+        }
+    }
 }

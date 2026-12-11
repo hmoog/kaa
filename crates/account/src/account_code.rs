@@ -2,25 +2,27 @@
 
 use std::ops::Range;
 
-use kaspa_txscript::opcodes::codes::{Op0, OpAuthOutputIdx, OpElse, OpEndIf, OpTxInputIndex};
+use kaspa_txscript::opcodes::codes::{Op0, OpAuthOutputIdx, OpTxInputIndex};
 
-use crate::AccountRule::{self, *};
+use crate::{
+    AccountRule::{self, *},
+    part::{Blocks, Part, RULES},
+};
 
-/// The account's code: its rules in order, and between them the three
-/// pieces that belong to no rule. The same for every standard account
-/// ([`AccountCode::STANDARD`]).
+/// The account's code: its rules, laid out as the script runs them, with
+/// the one branch on the next controller. The same for every standard
+/// account ([`AccountCode::STANDARD`]).
 ///
 /// ```text
-/// ControllerRightAfter      [next, controller]   -> [next]
-/// ZeroCloses                [next]               -> [next]; zero goes to OpElse
-///     NextIs32Bytes         [next]               -> [next]
-///     OneSuccessor          [next]               -> [next]
-///     (find the successor)  [next]               -> [next, i]
-///     ValueIsKept           [next, i]            -> [next, i]
-///     SuccessorScript       [next, i]            -> [true or false]
-/// OpElse
-///     ClosedForGood         [next]               -> [true or false]
-/// OpEndIf
+/// ControllerRightAfter        [next, controller]   -> [next]
+/// if NextIsNonzero            [next]               -> [next]; zero takes `else`
+///     NextIs32Bytes           [next]               -> [next]
+///     OneSuccessor            [next]               -> [next]
+///     (find the successor)    [next]               -> [next, i]
+///     ValueIsKept             [next, i]            -> [next, i]
+///     SuccessorNamesNext      [next, i]            -> [true or false]
+/// else
+///     ClosedForGood           [next]               -> [true or false]
 /// ```
 ///
 /// A next controller of zero closes the account: it is spent with its
@@ -41,12 +43,12 @@ impl Default for AccountCode {
 }
 
 impl AccountCode {
-    /// The length of the code. [`AccountRule::SuccessorScript`] holds it,
-    /// and the pieces below add up to it.
+    /// The length of the code. [`AccountRule::SuccessorNamesNext`] holds it,
+    /// and the layout below adds up to it.
     pub const LEN: usize = 57;
 
     /// The code of every standard account.
-    pub const STANDARD: AccountCode = AccountCode(AccountCode::concat());
+    pub const STANDARD: AccountCode = AccountCode(AccountCode::WRITTEN.0);
 
     /// Whether this is the standard code.
     pub fn is_standard(&self) -> bool {
@@ -54,52 +56,40 @@ impl AccountCode {
     }
 
     /// Where the code of `rule` stands.
-    pub fn block(rule: AccountRule) -> Range<usize> {
-        let mut at = 0;
-        for (piece, code) in AccountCode::PIECES {
-            if piece == Some(rule) {
-                return at..at + code.len();
-            }
-            at += code.len();
-        }
-        unreachable!("every rule of the account has a block")
+    pub const fn block(rule: AccountRule) -> Range<usize> {
+        let (start, end) = AccountCode::WRITTEN.1[rule as usize];
+        start..end
     }
 
-    /// The code in order: each rule's code, and the pieces that belong to
-    /// no rule.
-    const PIECES: [(Option<AccountRule>, &'static [u8]); 10] = [
-        (Some(ControllerRightAfter), ControllerRightAfter.code()),
-        (Some(ZeroCloses), ZeroCloses.code()),
-        (Some(NextIs32Bytes), NextIs32Bytes.code()),
-        (Some(OneSuccessor), OneSuccessor.code()),
-        // [next] -> [next, i]: the index among the outputs of the one the
-        // account's input authorizes, which the two rules after it read.
-        (None, &[OpTxInputIndex, Op0, OpAuthOutputIdx]),
-        (Some(ValueIsKept), ValueIsKept.code()),
-        (Some(SuccessorScript), SuccessorScript.code()),
-        (None, &[OpElse]),
-        (Some(ClosedForGood), ClosedForGood.code()),
-        (None, &[OpEndIf]),
+    /// The code as the script runs it.
+    const LAYOUT: &'static [Part] = &[
+        Part::Rule(ControllerRightAfter),
+        Part::If {
+            condition: NextIsNonzero,
+            then: &[
+                Part::Rule(NextIs32Bytes),
+                Part::Rule(OneSuccessor),
+                // [next] -> [next, i]: the index among the outputs of the one
+                // the account's input authorizes, which the two rules after
+                // it read.
+                Part::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
+                Part::Rule(ValueIsKept),
+                Part::Rule(SuccessorNamesNext),
+            ],
+            otherwise: &[Part::Rule(ClosedForGood)],
+        },
     ];
 
-    /// The pieces one after another.
-    const fn concat() -> [u8; AccountCode::LEN] {
-        let mut code = [0; AccountCode::LEN];
-        let (mut end, mut piece) = (0, 0);
-        while piece < AccountCode::PIECES.len() {
-            let bytes = AccountCode::PIECES[piece].1;
-            let mut at = 0;
-            while at < bytes.len() {
-                assert!(end < AccountCode::LEN, "the pieces are longer than the code");
-                code[end] = bytes[at];
-                end += 1;
-                at += 1;
-            }
-            piece += 1;
+    /// The layout written out, and where each rule's code stands in it.
+    const WRITTEN: ([u8; AccountCode::LEN], Blocks) = {
+        let (code, blocks) = Part::write_out(AccountCode::LAYOUT);
+        let mut rule = 0;
+        while rule < RULES {
+            assert!(blocks[rule].0 < blocks[rule].1, "every rule of the account stands in its layout");
+            rule += 1;
         }
-        assert!(end == AccountCode::LEN, "the pieces are shorter than the code");
-        code
-    }
+        (code, blocks)
+    };
 }
 
-const _: () = assert!(AccountCode::LEN < 0x80, "the code's length fits the one byte that SuccessorScript holds it in");
+const _: () = assert!(AccountCode::LEN < 0x80, "the code's length fits the one byte that SuccessorNamesNext holds it in");

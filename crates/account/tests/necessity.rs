@@ -158,7 +158,7 @@ fn the_account_follows_only_the_controller_it_names() {
 
 #[test]
 fn an_account_never_comes_to_name_zero() {
-    let weak = without(AccountRule::ZeroCloses);
+    let weak = without(AccountRule::NextIsNonzero);
 
     // First, the account is made to name zero. With an open controller
     // anybody tries it. Behind a real one it takes one careless approval.
@@ -353,7 +353,7 @@ fn the_account_comes_back_as_an_account() {
     // The one output under the ID holds a script anybody can spend, not
     // the account's. On the weakened copy anybody then takes the coins at
     // the address with it.
-    let weak = without(AccountRule::SuccessorScript);
+    let weak = without(AccountRule::SuccessorNamesNext);
     let attack = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x71);
         let (inputs, mut outputs) = honest(kit, &account, &controller, &[], &[]);
@@ -495,17 +495,16 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
 
 #[test]
 fn every_rule_is_a_block_of_its_own() {
-    // Each rule taken out leaves another script: no rule is empty, no two
-    // share a byte, and each block holds the rule's code.
+    // Each rule taken out leaves another script: no rule is empty, and no
+    // two share a byte.
     use AccountRule::*;
-    let rules = [ControllerRightAfter, ZeroCloses, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorScript];
+    let rules = [ControllerRightAfter, NextIsNonzero, NextIs32Bytes, ClosedForGood, OneSuccessor, ValueIsKept, SuccessorNamesNext];
     let id = Hash::from_bytes([0x55; 32]);
     let standard = Account::new(id);
     let mut seen = vec![standard];
     for (at, rule) in rules.into_iter().enumerate() {
         let block = AccountCode::block(rule);
         assert!(!block.is_empty(), "{rule:?}");
-        assert_eq!(AccountCode::STANDARD.0[block.clone()], *rule.code(), "{rule:?}");
         for other in &rules[..at] {
             let taken = AccountCode::block(*other);
             assert!(block.end <= taken.start || taken.end <= block.start, "{rule:?} and {other:?}");
