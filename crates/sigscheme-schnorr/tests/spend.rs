@@ -255,7 +255,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let plan = scene.payment();
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
-    let change = kaa_devkit_argent::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
+    let change = kaa_devkit_wallet::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
     kit.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
     let next = Spend {
         account,

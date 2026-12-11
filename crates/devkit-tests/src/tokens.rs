@@ -6,10 +6,8 @@ use std::{
     sync::OnceLock,
 };
 
-use kaa_devkit_argent::{
-    Coin, Result, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState},
-};
+use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState};
+use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::{
     hashing::sighash_type::SIG_HASH_ALL,
     sign::sign_input,

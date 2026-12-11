@@ -3,9 +3,10 @@
 use std::path::Path;
 
 use argent_runtime::{Artifact, artifact_app_alias};
+use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::tx::ScriptPublicKey;
 
-use crate::{Kit, Result, kcc20::TokenState};
+use crate::{Kit, kcc20::TokenState};
 
 mod configuration;
 mod entrypoints;

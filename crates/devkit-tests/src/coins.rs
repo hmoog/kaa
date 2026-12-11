@@ -2,7 +2,8 @@
 //! is a public test value.
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_devkit_argent::{Coin, Kit, engine::commit_storage_mass};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{Coin, engine::commit_storage_mass};
 use kaspa_addresses::{Address, Prefix, Version};
 use kaspa_consensus_core::{
     Hash,

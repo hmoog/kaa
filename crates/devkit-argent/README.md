@@ -7,7 +7,10 @@ This crate opens accounts and controllers and checks their openings,
 lays them out in a transaction, checks a transaction before anything is
 signed, signs through a sigscheme, moves tokens, and runs the finished
 transaction in Rusty Kaspa's script engine before it hands it out. It
-knows no controller.
+knows no controller. What a wallet holds of an account and checks, the
+account's live output, coins, the check of an opening, a policy and the
+run in the script engine, is [kaa-devkit-wallet](../devkit-wallet/README.md),
+which needs no Argent; this crate builds on it.
 
 Every part of it is written in Argent's terms: a controller's state is
 handed over as Argent values, and transactions are built with the Argent
@@ -26,15 +29,11 @@ once it is spent.
 | Item | What it is |
 | --- | --- |
 | `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It gives an account's script and an address (`account`, `address`, `address_commitment`) from `account_template` and `address_template`, the standard account and address unless a test puts other code there, checks coins (`check_coins`), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
-| `AccountCoin` | An account's live output: its account ID, its coin, and the `Account` of kaa-account it holds. `verify_genesis` checks its opening and gives the account ID, `check` a live output, and both refuse an account that names zero. `next_account(controller)` is the account it holds next when it names that controller, through `Account::update_controller`, and also refuses the account's own ID. `check_paired` and `check_closed` check a transaction that spends or closes it. It is stored with serde, and only with the standard code. |
-| `AccountExt` | What the kit adds to an `AccountCoin`: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `successor_output` gives its successor's output, and `spend` starts a spend. |
-| `Coin`, `genesis::verify_singleton_genesis` | An outpoint with its UTXO entry, and `Coin::continued` finds a successor by its binding. A lineage starts as one output of the expected script: every check of an opening rests on it. |
+| `AccountExt` | What the kit adds to an `AccountCoin` of kaa-devkit-wallet: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `successor_output` gives its successor's output, and `spend` starts a spend. |
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
-| `Policy` | A policy as its crate hands it to a sigscheme's: its output, the witness that spends it, the script of its successor, and what it asks for and names. A policy checks no signature, so its witness is complete before anything is signed. |
 | `Spend` | The spend builder every sigscheme signs with: one transaction of an account. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](../account/docs/tokens.md)). |
-| `engine` | Commits a transaction's storage mass, runs every input in Rusty Kaspa's script engine under its committed budget, and checks the fee against the default relay floor. |
 
 A wallet follows this flow:
 
@@ -93,7 +92,8 @@ list each refusal.
 
 `Spend::prove` runs every input of the finished transaction in Rusty
 Kaspa's script engine, under the budget the transaction commits, and
-checks that the fee reaches the default relay floor (`engine`). A wallet
+checks that the fee reaches the default relay floor (`engine` of
+kaa-devkit-wallet). A wallet
 whose sigscheme signs once, as the one-time-signature sigscheme's does,
 relies on it: it releases a signature only for a transaction that
 passed. This is local execution with covenant rules on. It is not
@@ -114,14 +114,9 @@ acceptance by a node: mempool policy and relay are not exercised.
 | Path | What it holds |
 | --- | --- |
 | [`src/kit.rs`](src/kit.rs) | `Kit`. |
-| [`src/account_coin.rs`](src/account_coin.rs), [`src/account_coin/`](src/account_coin) | `AccountCoin`, and the form it is stored in. |
 | [`src/account_ext.rs`](src/account_ext.rs) | `AccountExt`, and where the builder lays out an account. |
-| [`src/coin.rs`](src/coin.rs), [`src/genesis.rs`](src/genesis.rs) | `Coin`, and `verify_singleton_genesis`. |
-| [`src/result.rs`](src/result.rs), [`src/word.rs`](src/word.rs) | `Result` and `Word`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
-| [`src/policy.rs`](src/policy.rs) | `Policy`. |
 | [`src/spend.rs`](src/spend.rs) | The `Spend` builder, and the engine's signing hash and fee of a transaction. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs), [`src/signer.rs`](src/signer.rs) | The `SigScheme` and `Signer` traits. |
-| [`src/beside.rs`](src/beside.rs), [`src/signing_hash.rs`](src/signing_hash.rs), [`src/transaction_changed.rs`](src/transaction_changed.rs) | `Beside`, `SigningHash` and `TransactionChanged`. |
+| [`src/signing_hash.rs`](src/signing_hash.rs), [`src/transaction_changed.rs`](src/transaction_changed.rs) | `SigningHash` and `TransactionChanged`. |
 | [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |
-| [`src/engine.rs`](src/engine.rs) | The storage mass a transaction commits, and the run of its inputs in Rusty Kaspa's script engine. |

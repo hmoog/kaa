@@ -19,9 +19,10 @@ use crate::{Coin, Result};
 /// covenant ID consensus derives for a lineage that starts with it alone. Returns that ID and the
 /// output. `what` names the lineage in errors.
 ///
-/// [`crate::AccountCoin::verify_genesis`] and [`crate::Controller::verify_genesis`] rest on it:
-/// "this controller runs script T" means exactly that its opening passed here with T. It stays a
-/// function: it asks a transaction a question, and a transaction is not defined in this crate.
+/// [`crate::AccountCoin::verify_genesis`] and kaa-devkit-argent's `Controller::verify_genesis` rest
+/// on it: "this controller runs script T" means exactly that its opening passed here with T. It
+/// stays a function: it asks a transaction a question, and a transaction is not defined in this
+/// crate.
 ///
 /// The transaction may carry ordinary change at any index.
 pub fn verify_singleton_genesis(

@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
+use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Kit, Result, Word,
+    Kit,
     kcc20::{BORROW_DISABLED, OWNER_COVENANT_ID, OWNER_P2SH},
 };
 

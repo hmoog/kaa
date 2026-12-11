@@ -1,0 +1,16 @@
+[package]
+description            = "Experimental wallet kit for kaa-account: what a wallet holds of an account and checks before it signs, without the Argent runtime"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-devkit-wallet"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+kaa-account.workspace           = true
+kaspa-consensus-core.workspace  = true
+kaspa-txscript.workspace        = true
+kaspa-txscript-errors.workspace = true
+serde.workspace                 = true

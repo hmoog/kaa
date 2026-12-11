@@ -293,6 +293,7 @@ script the transaction's hash.
 | [`crates/asm`](crates/asm/README.md) | `kaa-asm` | Kaspa script code written as what it does and assembled at compile time, in which the account is written. |
 | [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
 | [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |
+| [`crates/devkit-wallet`](crates/devkit-wallet/README.md) | `kaa-devkit-wallet` | What a wallet holds of an account and checks before it signs, without Argent. |
 | [`crates/sigscheme-ots`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | Example sigscheme: hash-based one-time signatures. |
 | [`crates/sigscheme-schnorr`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | Example sigscheme: a Schnorr key. |
 | [`crates/sigscheme-schnorr-masked`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | Example sigscheme: a Schnorr key behind a hash. |
@@ -301,10 +302,10 @@ script the transaction's hash.
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
 In every crate each type has a file of its own, named after it:
-`AccountCoin` is in `crates/devkit-argent/src/account_coin.rs`.
+`AccountCoin` is in `crates/devkit-wallet/src/account_coin.rs`.
 
-Every library depends on `kaa-account` and `kaa-devkit-argent`, and on
-no other crate here. The account and the address are written by hand,
+Every library depends on `kaa-account`, `kaa-devkit-wallet` and
+`kaa-devkit-argent`, and on no other crate here. The account and the address are written by hand,
 opcode by opcode, because every payment reveals both and pays for their
 size ([kaa-account](crates/account/README.md#written-by-hand)), and
 `kaa-asm` assembles the account's code. The

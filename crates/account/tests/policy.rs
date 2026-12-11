@@ -19,8 +19,9 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::{AccountCoin, Coin, Kit, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::Kit;
 use kaa_devkit_tests::entry_witness;
+use kaa_devkit_wallet::{AccountCoin, Coin, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,

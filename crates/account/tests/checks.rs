@@ -13,7 +13,7 @@ mod common;
 
 use argent_runtime::TxContext;
 use common::*;
-use kaa_devkit_argent::{AccountCoin, Policy};
+use kaa_devkit_wallet::{AccountCoin, Policy};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 fn coin(tag: u8) -> Extra {

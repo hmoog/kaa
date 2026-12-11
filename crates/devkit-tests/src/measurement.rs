@@ -1,6 +1,6 @@
 //! What a transaction costs: its size, its mass and its relay fee floor.
 
-use kaa_devkit_argent::{
+use kaa_devkit_wallet::{
     Result,
     engine::{self, relay_fee_floor},
 };

@@ -39,8 +39,8 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
 use common::*;
-use kaa_devkit_argent::Result;
 use kaa_devkit_tests::entry_witness;
+use kaa_devkit_wallet::Result;
 use kaa_sigscheme_schnorr::{Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend};
 use kaspa_consensus_core::{
     hashing::{

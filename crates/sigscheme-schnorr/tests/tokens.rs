@@ -16,10 +16,8 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use common::*;
-use kaa_devkit_argent::{
-    engine::commit_storage_mass,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-};
+use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer};
+use kaa_devkit_wallet::engine::commit_storage_mass;
 use kaa_sigscheme_schnorr::{Coin, Kit, Word};
 use kaspa_consensus_core::{
     Hash,

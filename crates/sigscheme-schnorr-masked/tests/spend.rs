@@ -11,8 +11,9 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::{engine::execute, genesis::verify_singleton_genesis, spend::signing_hash};
+use kaa_devkit_argent::spend::signing_hash;
 use kaa_devkit_tests::{Measurement, entry_witness};
+use kaa_devkit_wallet::{engine::execute, genesis::verify_singleton_genesis};
 use kaa_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
 };

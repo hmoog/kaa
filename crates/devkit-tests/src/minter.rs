@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use kaa_devkit_argent::{
-    Coin, Kit,
-    engine::commit_storage_mass,
+    Kit,
     kcc20::{TokenCoin, TokenState},
 };
+use kaa_devkit_wallet::{Coin, engine::commit_storage_mass};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, UtxoEntry},

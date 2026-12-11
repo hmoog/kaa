@@ -10,6 +10,9 @@ use argent_runtime::{
     artifact_app_alias, covenant_engine_flags, materialize_redeem_script,
 };
 use kaa_account::{Account, Address};
+use kaa_devkit_wallet::{
+    Coin, Result, Word, check_names_a_controller, engine::commit_storage_mass,
+};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
@@ -17,12 +20,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{pay_to_script_hash_signature_script_with_flags, script_class::ScriptClass};
 use silverscript_abi::encode_entry_sig_script;
 
-use crate::{
-    Coin, Result, Word,
-    account_coin::check_names_a_controller,
-    engine::commit_storage_mass,
-    kcc20::{Token, TokenCoin},
-};
+use crate::kcc20::{Token, TokenCoin};
 
 /// A transaction builder over the apps it was given: sigschemes, policies and token programs. Every
 /// library of this workspace takes the same kit. It derives the script of an output of any of its
@@ -217,7 +215,8 @@ impl Kit<'_> {
     /// `funding` is input 0 and authorizes it, and it is output 0. `change` outputs follow it.
     ///
     /// This is how an account is opened, and how a controller's crate opens a controller. Whoever
-    /// relies on the result checks it with [`crate::genesis::verify_singleton_genesis`].
+    /// relies on the result checks it with
+    /// [`kaa_devkit_wallet::genesis::verify_singleton_genesis`].
     pub fn launch(
         &self,
         funding: &Coin,

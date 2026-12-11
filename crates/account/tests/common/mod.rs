@@ -15,14 +15,15 @@ use kaa_account::Account;
 /// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::{
-    AccountCoin, Coin, Kit, Word,
-    engine::commit_storage_mass,
-    genesis::verify_singleton_genesis,
+    Kit,
     kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_devkit_tests::*;
+use kaa_devkit_wallet::{
+    AccountCoin, Coin, Word, engine::commit_storage_mass, genesis::verify_singleton_genesis,
+};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

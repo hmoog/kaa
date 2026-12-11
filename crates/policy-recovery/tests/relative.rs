@@ -35,8 +35,9 @@ use std::sync::OnceLock;
 use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_account::{Account, AccountRule};
-use kaa_devkit_argent::{AccountCoin, Coin, Controller, Word, spend::signing_hash};
+use kaa_devkit_argent::{Controller, spend::signing_hash};
 use kaa_devkit_tests::{WithoutRule, entry_witness};
+use kaa_devkit_wallet::{AccountCoin, Coin, Word};
 use kaa_policy_recovery::{Recoverable, Recovery, Scripts};
 use kaa_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature};
 use kaspa_consensus_core::{
@@ -300,7 +301,7 @@ fn successor(account: &AccountCoin, next: Hash) -> Account {
 fn account_after(account: &AccountCoin, next: Hash, tx: &Transaction, index: usize) -> AccountCoin {
     AccountCoin {
         id: account.id,
-        coin: kaa_devkit_argent::Coin::from_output(tx, index as u32).unwrap(),
+        coin: kaa_devkit_wallet::Coin::from_output(tx, index as u32).unwrap(),
         account: successor(account, next),
     }
 }
@@ -317,7 +318,7 @@ struct Behind {
     rescue: Signer,
     controller: Recoverable,
     account: AccountCoin,
-    coin: kaa_devkit_argent::Coin,
+    coin: kaa_devkit_wallet::Coin,
 }
 
 fn behind(kits: Kits, tag: u8) -> Behind {

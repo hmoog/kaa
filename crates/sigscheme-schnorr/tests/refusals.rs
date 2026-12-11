@@ -9,7 +9,8 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Coin, spend::signing_hash};
+use kaa_devkit_argent::spend::signing_hash;
+use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},

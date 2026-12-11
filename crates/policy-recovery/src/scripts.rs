@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use argent_runtime::Artifact;
-use kaa_devkit_argent::{Kit, Result, kcc20::Token};
+use kaa_devkit_argent::{Kit, kcc20::Token};
+use kaa_devkit_wallet::Result;
 
 /// The actor, qualified by its app.
 pub const RECOVERABLE: &str = "kaa_policy_recovery::Policy";

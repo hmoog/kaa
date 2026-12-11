@@ -2,7 +2,7 @@
 
 use std::fmt::Debug;
 
-use crate::Word;
+use kaa_devkit_wallet::Word;
 
 /// The engine's signing hash of the sigscheme's input in a spend that passed every check of
 /// [`crate::Spend`]. Only a spend makes one, so a library that signs nothing but this signs nothing

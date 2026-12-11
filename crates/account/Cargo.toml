@@ -24,6 +24,7 @@ argent-runtime.workspace        = true
 hex.workspace                   = true
 kaa-devkit-argent.workspace     = true
 kaa-devkit-tests.workspace      = true
+kaa-devkit-wallet.workspace     = true
 kaspa-txscript-errors.workspace = true
 # Test keys only: the token fixtures need a key holder's public key.
 secp256k1.workspace  = true

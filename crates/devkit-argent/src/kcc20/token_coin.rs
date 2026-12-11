@@ -1,9 +1,10 @@
 //! A token output a spend consumes.
 
+use kaa_devkit_wallet::{Coin, Result};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{Coin, Result, kcc20::TokenState};
+use crate::kcc20::TokenState;
 
 /// A token output and the state it holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

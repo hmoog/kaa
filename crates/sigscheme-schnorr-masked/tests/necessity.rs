@@ -38,7 +38,8 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{Result, spend::signing_hash};
+use kaa_devkit_argent::spend::signing_hash;
+use kaa_devkit_wallet::Result;
 use kaa_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend,
 };

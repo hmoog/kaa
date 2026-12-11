@@ -1,6 +1,6 @@
 //! The key that makes one-time signatures: a seed and the chains it starts.
 
-use kaa_devkit_argent::Word;
+use kaa_devkit_wallet::Word;
 
 use crate::{
     Signature,

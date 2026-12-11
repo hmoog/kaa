@@ -21,9 +21,10 @@
 //! module lays a transfer out inside a transaction of the account and tells a signer early what the
 //! scripts would refuse.
 
+use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::Hash;
 
-use crate::{Kit, Result};
+use crate::Kit;
 
 mod hold;
 mod layout;

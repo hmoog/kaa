@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Coin, Controller, Kit, Result, SigScheme, Signer, SigningHash, Word};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 

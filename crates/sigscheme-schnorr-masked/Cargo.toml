@@ -20,6 +20,7 @@ argent-runtime.workspace = true
 blake3.workspace               = true
 kaa-account.workspace          = true
 kaa-devkit-argent.workspace    = true
+kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signatures over the engine's signing hash: see src/signing.rs.
 secp256k1.workspace = true

@@ -8,7 +8,8 @@ mod common;
 
 use common::*;
 use kaa_account::Address;
-use kaa_devkit_argent::{AccountCoin, Coin, Kit};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{AccountCoin, Coin};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,

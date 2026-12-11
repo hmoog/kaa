@@ -50,7 +50,8 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{AccountCoin, Controller, Result};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{AccountCoin, Result};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts};
 use kaspa_consensus_core::{
     Hash,

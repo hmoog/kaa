@@ -2,11 +2,10 @@
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_account::Account;
+use kaa_devkit_wallet::{AccountCoin, Coin, Result, check_names_a_controller};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput};
 
-use crate::{
-    AccountCoin, Coin, Kit, Result, SigScheme, Spend, account_coin::check_names_a_controller,
-};
+use crate::{Kit, SigScheme, Spend};
 
 /// Where [`AccountExt::begin`] puts the account, the controller it names and the account's
 /// successor. The account's script enforces less: the account stands at any input, its successor at

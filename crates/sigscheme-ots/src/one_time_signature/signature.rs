@@ -1,6 +1,6 @@
 //! A one-time signature.
 
-use kaa_devkit_argent::Word;
+use kaa_devkit_wallet::Word;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {

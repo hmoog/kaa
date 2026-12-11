@@ -167,10 +167,13 @@ impl AccountCoin {
     }
 }
 
-/// Stored by the controller it names. An account with edited code is not stored: it exists only in
-/// a test. Whether `account` names a controller. Its bytes are open, and zero in the slot, as
-/// [`Account::default`] holds, is an account that follows any ordinary coin.
-pub(crate) fn check_names_a_controller(account: &Account) -> Result<()> {
+/// Whether `account` names a controller, refused for zero. Its bytes are open, and zero in the
+/// slot, as [`Account::default`] holds, is an account that follows any ordinary coin as its
+/// controller.
+///
+/// It stays a function, as kaa-account guards nothing: an account is defined there, and this asks
+/// it a question.
+pub fn check_names_a_controller(account: &Account) -> Result<()> {
     if account.controller == Hash::default() {
         return Err("an account names a nonzero controller: zero closes it".into());
     }

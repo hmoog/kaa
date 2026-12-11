@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
-use kaa_devkit_argent::Result;
+use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 

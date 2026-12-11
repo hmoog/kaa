@@ -19,11 +19,12 @@ use kaa_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::{AccountCoin, Coin, Controller, Word, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::Controller;
 use kaa_devkit_tests::entry_witness;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_devkit_tests::*;
+use kaa_devkit_wallet::{AccountCoin, Coin, Word, genesis::verify_singleton_genesis};
 use kaa_policy_recovery::{
     BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
 };

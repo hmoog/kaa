@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
-use kaa_devkit_argent::{Result, Word};
+use kaa_devkit_wallet::{Result, Word};
 use serde::{Deserialize, Serialize};
 
 /// What a one-time-signature sigscheme holds: the guard of its key chain.

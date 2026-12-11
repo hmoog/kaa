@@ -22,7 +22,8 @@ mod common;
 
 use common::*;
 use kaa_account::{Account, AccountRule, Address, AddressRule};
-use kaa_devkit_argent::{AccountCoin, Coin, Kit, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{AccountCoin, Coin, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,

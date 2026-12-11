@@ -3,9 +3,10 @@
 use std::fmt::Debug;
 
 use argent_runtime::ArgValue;
+use kaa_devkit_wallet::{Result, Word};
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{Controller, Kit, Result, SigningHash, Spend, Word};
+use crate::{Controller, Kit, SigningHash, Spend};
 
 /// A controller that checks a signature and names no other controller, and signs a spend: the one
 /// the account's path ends in. Its crate says what its key signs, what its witness carries, and

@@ -8,18 +8,19 @@
 //! a live output, whether an account names it, and its successor. A wallet can treat controllers
 //! alike through it. What a controller does beyond that, a policy's witnesses or a sigscheme's
 //! signature, stays in its crate: a sigscheme implements [`crate::SigScheme`] for the spend
-//! builder, and a policy's crate fills a [`crate::Policy`].
+//! builder, and a policy's crate fills a [`kaa_devkit_wallet::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 
 use argent_runtime::{ArtifactValue, InputSigScript};
+use kaa_devkit_wallet::{AccountCoin, Coin, Result, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{AccountCoin, Coin, Kit, Result, genesis::verify_singleton_genesis};
+use crate::Kit;
 
 /// The live output of one controller.
 ///

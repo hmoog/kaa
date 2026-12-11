@@ -3,7 +3,7 @@
 //! `contracts/sigscheme.ag` computes the same commitment from its witness and checks the same
 //! signature with `OpCheckSig`. `README.md` gives the bytes.
 
-use kaa_devkit_argent::Word;
+use kaa_devkit_wallet::Word;
 
 use crate::SigningError;
 

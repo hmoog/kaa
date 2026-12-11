@@ -1910,6 +1910,7 @@ dependencies = [
  "kaa-asm",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
+ "kaa-devkit-wallet",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-hashes",
@@ -1935,9 +1936,9 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-account",
+ "kaa-devkit-wallet",
  "kaspa-consensus-core",
  "kaspa-txscript",
- "kaspa-txscript-errors",
  "serde",
  "serde_json",
  "silverscript-abi",
@@ -1952,6 +1953,7 @@ dependencies = [
  "hex",
  "kaa-account",
  "kaa-devkit-argent",
+ "kaa-devkit-wallet",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1963,6 +1965,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaa-devkit-wallet"
+version = "0.1.0"
+dependencies = [
+ "kaa-account",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "kaspa-txscript-errors",
+ "serde",
+]
+
+[[package]]
 name = "kaa-policy-recovery"
 version = "0.1.0"
 dependencies = [
@@ -1971,6 +1984,7 @@ dependencies = [
  "kaa-account",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
+ "kaa-devkit-wallet",
  "kaa-policy-recovery",
  "kaa-sigscheme-ots",
  "kaspa-consensus-core",
@@ -1992,6 +2006,7 @@ dependencies = [
  "kaa-account",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
+ "kaa-devkit-wallet",
  "kaa-sigscheme-ots",
  "kaspa-addresses",
  "kaspa-consensus-core",
@@ -2012,6 +2027,7 @@ dependencies = [
  "kaa-account",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
+ "kaa-devkit-wallet",
  "kaa-policy-recovery",
  "kaa-sigscheme-schnorr",
  "kaspa-consensus-core",
@@ -2033,6 +2049,7 @@ dependencies = [
  "kaa-account",
  "kaa-devkit-argent",
  "kaa-devkit-tests",
+ "kaa-devkit-wallet",
  "kaa-policy-recovery",
  "kaa-sigscheme-schnorr-masked",
  "kaspa-consensus-core",

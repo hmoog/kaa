@@ -1,6 +1,7 @@
 //! The tokens one spend moves.
 
 use argent_runtime::{EntryCall, TxContext, args};
+use kaa_devkit_wallet::{Coin, Result};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput},
@@ -8,7 +9,7 @@ use kaspa_consensus_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Coin, Kit, Result,
+    Kit,
     kcc20::{
         BORROW_DISABLED, BORROW_HASH_CHAIN, Hold, Layout, PATH_NORMAL, TokenCoin, TokenOutput, hold,
     },

@@ -39,7 +39,7 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_devkit_argent::Coin;
+use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,

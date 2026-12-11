@@ -29,8 +29,8 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::{Policy, genesis::verify_singleton_genesis};
 use kaa_devkit_tests::entry_witness;
+use kaa_devkit_wallet::{Policy, genesis::verify_singleton_genesis};
 use kaa_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer,
 };

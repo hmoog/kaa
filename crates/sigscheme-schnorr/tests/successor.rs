@@ -11,7 +11,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Coin, Word};
+use kaa_devkit_wallet::{Coin, Word};
 use kaa_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;

@@ -5,7 +5,7 @@
 //! introspection. The encodings here must match it exactly. `docs/protocol.md` specifies each
 //! field.
 
-use kaa_devkit_argent::Word;
+use kaa_devkit_wallet::Word;
 
 mod message_bytes;
 mod message_error;

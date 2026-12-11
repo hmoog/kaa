@@ -31,9 +31,10 @@ use argent_runtime::{EntryCall, TxContext};
 use common::*;
 use kaa_account::{AccountRule, AddressRule, Prefix};
 use kaa_devkit_argent::{
-    AccountCoin, Coin, Kit,
+    Kit,
     kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaa_devkit_wallet::{AccountCoin, Coin};
 use kaspa_addresses::Version;
 use kaspa_consensus_core::{
     Hash,

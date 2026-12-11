@@ -14,8 +14,8 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::engine::commit_storage_mass;
 use kaa_devkit_tests::Measurement;
+use kaa_devkit_wallet::engine::commit_storage_mass;
 use kaa_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
 use kaspa_consensus_core::tx::TransactionOutput;
 

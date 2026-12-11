@@ -30,9 +30,8 @@ mod signing_error;
 pub mod spend;
 
 pub use kaa_account::{Account, Address};
-pub use kaa_devkit_argent::{
-    AccountCoin, Beside, Coin, Controller, Kit, Policy, Result, SigScheme, Signer, Word,
-};
+pub use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer};
+pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use masked_signature::MaskedSignature;
 pub use schnorr_masked::SchnorrMasked;
 pub use schnorr_masked_state::SchnorrMaskedState;

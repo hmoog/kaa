@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Formats the Rust and TOML files of the workspace: the eight packages under crates/ and the
+# Formats the Rust and TOML files of the workspace: the nine packages under crates/ and the
 # TOML files git tracks. The projects under upstream/ are git submodules at pinned commits and
 # no members of the workspace, so they are left alone.
 #

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
-use kaa_devkit_argent::{Result, Word};
+use kaa_devkit_wallet::{Result, Word};
 use serde::{Deserialize, Serialize};
 
 use crate::Keypair;

@@ -16,6 +16,7 @@ hex.workspace            = true
 # The account's rules, which `WithoutRule` takes out.
 kaa-account.workspace           = true
 kaa-devkit-argent.workspace     = true
+kaa-devkit-wallet.workspace     = true
 kaspa-addresses.workspace       = true
 kaspa-consensus-core.workspace  = true
 kaspa-txscript.workspace        = true

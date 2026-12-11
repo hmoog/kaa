@@ -40,7 +40,7 @@ controller right after it decides, and the successor is authenticated
 by that controller or, if it is a policy, by what it names. The
 successor may stand at any output. A script finds it as the first output
 the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and
-kaa-devkit-argent with `Coin::continued`. The account checks its successor's
+kaa-devkit-wallet with `Coin::continued`. The account checks its successor's
 script by building it: the push of the next controller, whose opcode is
 its size, then the rest of its own script, which it reads back from the
 end of its own signature script, hashed into a P2SH script.

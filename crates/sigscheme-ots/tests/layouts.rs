@@ -114,7 +114,7 @@ impl Signer {
 }
 
 /// An account that names a fresh controller of its own, and one coin of 10 KAS.
-fn opened(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Signer, kaa_devkit_argent::Coin) {
+fn opened(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Signer, kaa_devkit_wallet::Coin) {
     let chain = Chain::new(tag, 2);
     let (account, controller) = open_account(kit, tag, chain.head());
     let coin = deposit(kit, account.id, tag, 10 * KAS);
@@ -136,7 +136,7 @@ fn kept(account: &AccountCoin, at: usize) -> (Extra, TransactionOutput) {
 fn paid(
     kit: &Kit<'_>,
     account: &AccountCoin,
-    coin: &kaa_devkit_argent::Coin,
+    coin: &kaa_devkit_wallet::Coin,
 ) -> (Extra, TransactionOutput) {
     (
         Extra::address(kit, account.id, coin.clone()),

@@ -20,6 +20,7 @@ blake3.workspace                = true
 getrandom.workspace             = true
 kaa-account.workspace           = true
 kaa-devkit-argent.workspace     = true
+kaa-devkit-wallet.workspace     = true
 kaspa-consensus-core.workspace  = true
 kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true

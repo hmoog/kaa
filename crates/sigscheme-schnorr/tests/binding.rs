@@ -13,7 +13,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{AccountCoin, Coin};
+use kaa_devkit_wallet::{AccountCoin, Coin};
 use kaa_sigscheme_schnorr::{Controller, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
