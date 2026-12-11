@@ -306,7 +306,7 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     let elsewhere = |scene: &Scene| scene.kit.account(scene.unnamed.id).unwrap();
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
-        layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller);
+        layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller());
         layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere(scene));
         layout.build()
     };
@@ -396,7 +396,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let fixture = Fixture::open(kit, 0x95);
         let part = |which: usize, at: usize| match which {
             0 => (
-                Extra::account(&account, account.account.controller),
+                Extra::account(&account, account.account.controller()),
                 back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, at),
             ),
             1 => (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at)),
@@ -450,7 +450,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
     for (state, moved) in [(elsewhere, true), (account.account, false)] {
         let payer = ordinary_coin(0xe1, 3 * KAS);
         let inputs = vec![
-            Extra::account(account, state.controller),
+            Extra::account(account, state.controller()),
             Extra::spending(kit, &scene.controller),
             scene.spender.input(),
             Extra::ordinary(payer),
@@ -582,7 +582,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
     let elsewhere = scene.kit.account(scene.unnamed.id).unwrap();
-    moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
+    moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller());
     moving.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, lowered, moving, unseen] {

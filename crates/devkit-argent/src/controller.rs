@@ -115,7 +115,7 @@ pub trait Controller: Sized {
     /// As [`Controller::check`], and whether `account` names it.
     fn check_named_by(&self, kit: &Kit<'_>, account: &AccountCoin) -> Result<()> {
         self.check(kit)?;
-        if account.account.controller != self.id() {
+        if account.account.controller() != self.id() {
             return Err("the account does not name this controller".into());
         }
         Ok(())

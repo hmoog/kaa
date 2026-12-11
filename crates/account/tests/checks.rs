@@ -39,7 +39,7 @@ fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
     let (account, controller) = open_account(&kit, 0x91);
     let kept = |at: u16| account_output(&account, &account.account, RESERVE, at);
     let at = |extra: Extra| extra;
-    let me = || Extra::account(&account, account.account.controller);
+    let me = || Extra::account(&account, account.account.controller());
 
     // Behind a coin, with its controller right after it: the library
     // finds it at input 1, and the scripts accept.
@@ -94,7 +94,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let kit = kit();
     let (first, controller) = open_account(&kit, 0xa1);
     let second = open_account_naming(&kit, 0xa2, controller.id);
-    let one = |account: &AccountCoin| Extra::account(account, account.account.controller);
+    let one = |account: &AccountCoin| Extra::account(account, account.account.controller());
 
     // Each account right before the one controller, in turn. The library
     // refuses both orders before looking at the layout, and the scripts
@@ -165,7 +165,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
 
     // The account comes back as it was: the policy may hold it.
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller), Extra::controller(&controller)],
+        &[Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
         &[account_output(&account, &account.account, RESERVE, 0), controller_output(&kit, &controller, 1)],
     );
     policy(true).check_laid_in(&tx, &entries, 1).unwrap();
@@ -175,7 +175,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
     // this transaction. The spend path of a recovery policy is the
     // script that asks, and its tests show the refusal there.
     let (tx, entries) = raw(
-        &[Extra::account(&account, moved.controller), Extra::controller(&controller)],
+        &[Extra::account(&account, moved.controller()), Extra::controller(&controller)],
         &[account_output(&account, &moved, RESERVE, 0), controller_output(&kit, &controller, 1)],
     );
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
@@ -205,13 +205,13 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
     // Behind the account with no successor of the account, or with the
     // account's successor bound to the policy's input.
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller), Extra::controller(&controller)],
+        &[Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
         &[change(), controller_output(&kit, &controller, 1)],
     );
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
     assert!(error.contains("the policy at input 1 holds the input before it, and that input authorizes no output"), "{error}");
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller), Extra::controller(&controller)],
+        &[Extra::account(&account, account.account.controller()), Extra::controller(&controller)],
         &[account_output(&account, &account.account, RESERVE, 1), controller_output(&kit, &controller, 1)],
     );
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();

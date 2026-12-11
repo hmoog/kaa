@@ -1,56 +1,123 @@
 //! The account: one output that names its controller.
 
+use std::ops::Range;
+
+use kaa_script::{Asm, Assembled};
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{
-    opcodes::codes::{OpData32, OpFalse},
+    opcodes::codes::{Op0, OpAuthOutputIdx, OpData32, OpFalse, OpTxInputIndex},
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
-use crate::AccountCode;
+use crate::AccountRule::{self, *};
 
-/// An account: the controller it names, and its code.
+/// An account: its script, which pushes the covenant ID of the controller
+/// it names, then runs its rules ([`AccountRule`]), laid out with one branch
+/// on the next controller:
 ///
-/// An account is a covenant ID, carried by one output that holds the
-/// account's script ([`Account::redeem_script`]): a push of the
-/// controller's covenant ID, then the code. The ID is not part of it.
-/// Consensus derives the ID from the account's opening, which commits to
-/// the script, so the script exists before the ID does. The account's
+/// ```text
+/// (the controller's slot)     [next]               -> [next, controller]
+/// ControllerRightAfter        [next, controller]   -> [next]
+/// if NextIsNonzero            [next]               -> [next], or [] for zero, to `else`
+///     NextIs32Bytes           [next]               -> [next]
+///     OneSuccessor            [next]               -> [next]
+///     (find the successor)    [next]               -> [next, i]
+///     ValueIsKept             [next, i]            -> [next, i]
+///     SuccessorNamesNext      [next, i]            -> [true or false]
+/// else
+///     NoSuccessor             []                   -> [true or false]
+/// ```
+///
+/// The witness pushes `next`, the controller the account names next. A next
+/// controller of zero closes the account: it is spent with its controller
+/// for the last time and does not come back. So the account never comes to
+/// name zero, and whatever the controller approves, the account's value
+/// included, leaves.
+///
+/// An account is a covenant ID, carried by one output that holds the hash
+/// of this script ([`Account::script_public_key`]). The ID is not part of
+/// it. Consensus derives the ID from the account's opening, which commits
+/// to the script, so the script exists before the ID does. The account's
 /// address is what takes the ID ([`crate::Address`]).
 ///
+/// The account is its script and nothing else: its controller is read from
+/// the script's slot ([`Account::CONTROLLER`]) and written there.
 /// [`Account::new`] gives the standard account naming a controller, and
 /// [`Account::default`] the standard one naming zero, which no account
-/// comes to hold. The fields are open: a test puts other code in place of
-/// a rule, or names zero, to show what the account's script stops.
+/// comes to hold. The bytes are open: a test puts other code in place of a
+/// rule ([`AccountRule::block`]), or names zero, to show what the script
+/// stops.
 ///
 /// The crate writes the scripts and guards nothing: it takes any covenant
 /// ID, as the script does. The wallet layer, kaa-devkit-argent, refuses an
 /// account that names zero, which follows any ordinary coin as its
 /// controller, or names itself.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Account {
-    /// The covenant ID of the controller it names.
-    pub controller: Hash,
-    /// Its code: the bytes of [`AccountCode::STANDARD`] in a standard
-    /// account.
-    pub code: AccountCode,
+    /// The account's script. Its output holds the P2SH hash of these bytes,
+    /// and a spend reveals them.
+    pub redeem_script: [u8; Account::LEN],
+}
+
+impl Default for Account {
+    /// The standard account naming zero.
+    fn default() -> Self {
+        Account { redeem_script: Account::STANDARD.bytes }
+    }
 }
 
 impl Account {
+    /// The length of the account's script.
+    pub const LEN: usize = 88;
+
+    /// Where the controller stands in the script: the 32 bytes that its
+    /// first push, `OpData32`, pushes.
+    pub const CONTROLLER: Range<usize> = 1..33;
+
+    /// The script of every standard account, naming zero, and where each
+    /// rule stands in it.
+    pub const STANDARD: Assembled<{ Account::LEN }, { AccountRule::COUNT }> = Asm::assemble(&[
+        // The controller's slot.
+        Asm::Push(&[0; 32]),
+        ControllerRightAfter.asm(),
+        Asm::If {
+            condition: &[NextIsNonzero.asm()],
+            then: &[
+                NextIs32Bytes.asm(),
+                OneSuccessor.asm(),
+                // [next] -> [next, i]: the index among the outputs of the one
+                // the account's input authorizes, which the two rules after
+                // it read.
+                Asm::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
+                ValueIsKept.asm(),
+                SuccessorNamesNext.asm(),
+            ],
+            otherwise: &[NoSuccessor.asm()],
+        },
+    ]);
+
     /// The standard account naming `controller`.
     pub fn new(controller: Hash) -> Self {
-        Account { controller, code: AccountCode::default() }
+        Account::default().with_controller(controller)
     }
 
-    /// The account's script: `OpData32`, the controller, and the code. The
-    /// hash in [`Account::script_public_key`] covers these bytes.
-    pub fn redeem_script(&self) -> Vec<u8> {
-        [&[OpData32][..], &self.controller.as_bytes(), &self.code.0].concat()
+    /// The covenant ID of the controller the account names.
+    pub fn controller(&self) -> Hash {
+        Hash::from_slice(&self.redeem_script[Account::CONTROLLER])
+    }
+
+    /// The same account naming `controller`: the same code, with
+    /// `controller` in the slot.
+    pub fn with_controller(mut self, controller: Hash) -> Self {
+        self.redeem_script[Account::CONTROLLER].copy_from_slice(&controller.as_bytes());
+        self
     }
 
     /// What the account's output holds: the P2SH script public key, the
     /// hash of [`Account::redeem_script`].
     pub fn script_public_key(&self) -> ScriptPublicKey {
-        pay_to_script_hash_script(&self.redeem_script())
+        pay_to_script_hash_script(&self.redeem_script)
     }
 
     /// The signature script that spends the account and recreates it as it
@@ -61,7 +128,7 @@ impl Account {
     /// only looks for the output it names, right after it among the inputs.
     /// So do those of [`Account::update_controller`] and [`Account::close`].
     pub fn recreate(&self) -> Vec<u8> {
-        self.signature_script(Some(self.controller))
+        self.signature_script(Some(self.controller()))
     }
 
     /// Names `controller` from now on, its code unchanged, and gives the
@@ -79,7 +146,7 @@ impl Account {
     /// kaa-devkit-argent refuses both.
     pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
-        self.controller = controller;
+        *self = self.with_controller(controller);
         signature_script
     }
 
@@ -104,6 +171,12 @@ impl Account {
             Some(controller) => [&[OpData32][..], &controller.as_bytes()].concat(),
             None => vec![OpFalse],
         };
-        pay_to_script_hash_signature_script(self.redeem_script(), witness).expect("the account's script fits one push")
+        pay_to_script_hash_signature_script(self.redeem_script.to_vec(), witness).expect("the account's script fits one push")
     }
 }
+
+const _: () = {
+    assert!(Account::STANDARD.bytes[0] == OpData32, "the script opens with the push of the controller");
+    let code = Account::LEN - Account::CONTROLLER.end;
+    assert!(code < 0x80, "the code after the slot fits the one byte that SuccessorNamesNext holds its length in");
+};

@@ -684,7 +684,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let tx = handed.prove(&kit, &signature(&kit, &handed, fresh.key(0))).unwrap();
     assert_accepted(&tx, &handed.entries());
     let (moved, left_behind) = handed.successors(&tx).unwrap();
-    assert_eq!((moved.id, moved.account.controller), (account, other.id));
+    assert_eq!((moved.id, moved.account.controller()), (account, other.id));
 
     // The tokens it kept name the account ID, and the ID is what it was.
     // Who signs for them has changed. The chain that signed the move has

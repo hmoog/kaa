@@ -28,7 +28,7 @@
 mod common;
 
 use common::*;
-use kaa_account::{Account, AccountCode, AccountRule, Address, AddressRule};
+use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
 use kaa_devkit_argent::{AccountCoin, Coin, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
@@ -273,7 +273,7 @@ fn the_controller_named_next_is_32_bytes() {
 fn too_long() -> Vec<u8> {
     let len = usize::from(OpNop);
     let filler = len - 4;
-    let code = u8::try_from(AccountCode::LEN).unwrap();
+    let code = u8::try_from(Account::LEN - Account::CONTROLLER.end).unwrap();
     [&[OpPushData1, u8::try_from(filler).unwrap()][..], &vec![0x77; filler], &[OpDrop, code]].concat()
 }
 
@@ -281,7 +281,7 @@ fn too_long() -> Vec<u8> {
 /// with the one byte its length makes as a number, as `OpSize` pushes it,
 /// then `next` and the account's code.
 fn successor_redeem(account: &AccountCoin, next: &[u8]) -> Vec<u8> {
-    [&[u8::try_from(next.len()).unwrap()][..], next, &account.account.code.0].concat()
+    [&[u8::try_from(next.len()).unwrap()][..], next, &account.account.redeem_script[Account::CONTROLLER.end..]].concat()
 }
 
 #[test]
@@ -515,11 +515,10 @@ fn every_rule_is_a_block_of_its_own() {
             assert!(block.end <= taken.start || taken.end <= block.start, "{rule:?} and {other:?}");
         }
         let weak = standard.without_rule(rule);
-        assert!(!weak.code.is_standard() && !seen.contains(&weak), "{rule:?}");
-        assert_eq!(weak.redeem_script().len(), standard.redeem_script().len(), "{rule:?}");
+        assert!(!weak.is_standard() && !seen.contains(&weak), "{rule:?}");
         seen.push(weak);
     }
     let standard = Address::new(id);
     let weak = standard.without_rule(AddressRule::AccountIsSpent);
-    assert!(!weak.code.is_standard() && weak != standard);
+    assert!(!weak.is_standard() && weak != standard);
 }

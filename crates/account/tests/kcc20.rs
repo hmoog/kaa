@@ -676,8 +676,11 @@ fn a_token_does_not_move_without_its_account() {
     // 5. The victim's account output itself, beside the thief's controller.
     //    The token sees its account. The account does not see the
     //    controller it names.
-    let inputs =
-        [Extra::account(&scene.account, scene.account.account.controller), Extra::controller(&thiefs_controller), by_id.token.clone()];
+    let inputs = [
+        Extra::account(&scene.account, scene.account.account.controller()),
+        Extra::controller(&thiefs_controller),
+        by_id.token.clone(),
+    ];
     let mut outputs = vec![
         account_output(&scene.account, &scene.account.account, scene.account.coin.utxo.amount, 0),
         controller_output(&kit, &thiefs_controller, 1),
@@ -689,7 +692,7 @@ fn a_token_does_not_move_without_its_account() {
     assert_rejected(&stolen, &entries, ACCOUNT);
     // And with no controller at all: the token sits where the controller
     // belongs.
-    let inputs = [Extra::account(&scene.account, scene.account.account.controller), by_id.token.clone()];
+    let inputs = [Extra::account(&scene.account, scene.account.account.controller()), by_id.token.clone()];
     let mut outputs = vec![account_output(&scene.account, &scene.account.account, scene.account.coin.utxo.amount, 0)];
     outputs.extend(by_id.admitted_by(1, token_id));
     let (stolen, entries) = raw(&inputs, &outputs);
@@ -747,8 +750,9 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
         let held = scene.by_id(kit, 0x74, 500);
         let held = loot(kit, &scene, held);
         let other = open_controller(kit, 0x91);
-        assert_ne!(other.id, scene.account.account.controller);
-        let inputs = [Extra::account(&scene.account, scene.account.account.controller), Extra::controller(&other), held.token.clone()];
+        assert_ne!(other.id, scene.account.account.controller());
+        let inputs =
+            [Extra::account(&scene.account, scene.account.account.controller()), Extra::controller(&other), held.token.clone()];
         let mut outputs = vec![
             account_output(&scene.account, &scene.account.account, scene.account.coin.utxo.amount, 0),
             controller_output(kit, &other, 1),

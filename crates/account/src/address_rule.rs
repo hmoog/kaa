@@ -5,10 +5,10 @@ use std::ops::Range;
 use kaa_script::Asm::{self, Ops};
 use kaspa_txscript::opcodes::codes::OpCovInputCount;
 
-use crate::AddressCode;
+use crate::Address;
 
-/// The rule of the address script. It is the address's whole code
-/// ([`crate::AddressCode`]), so that a test can put other code in its place
+/// The rule of the address script. It is the address's whole code after
+/// its slot ([`Address`]), so that a test can put other code in its place
 /// and show what the rule stops.
 ///
 /// The script pushes the account ID and runs on nothing else: a coin's
@@ -27,15 +27,15 @@ impl AddressRule {
     /// The rule's code, as the address's code holds it.
     pub const fn code(self) -> &'static [u8] {
         let block = self.block();
-        const { &AddressCode::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
+        const { &Address::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
     }
 
-    /// Where the rule's code stands in the standard code.
+    /// Where the rule's code stands in the address script.
     pub const fn block(self) -> Range<usize> {
-        AddressCode::STANDARD.block(self as usize)
+        Address::STANDARD.block(self as usize)
     }
 
-    /// The rule's code as a block of the address's code, labeled with the
+    /// The rule's code as a block of the address script, labeled with the
     /// rule's place among the rules.
     pub(crate) const fn asm(self) -> Asm {
         Asm::Block { label: self as usize, body: self.body() }

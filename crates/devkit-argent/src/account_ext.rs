@@ -119,7 +119,7 @@ fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
 fn append<'a>(account: &AccountCoin, context: TxContext<'a>, next: &Account, index: usize) -> Result<TxContext<'a>> {
     check_names_a_controller(next)?;
     let mut updated = account.account;
-    let unlock = updated.update_controller(next.controller);
+    let unlock = updated.update_controller(next.controller());
     Ok(context.input(account.coin.outpoint, account.coin.utxo.clone(), unlock, 0).output(
         next.script_public_key(),
         Some(CovenantBinding::new(index as u16, account.id)),

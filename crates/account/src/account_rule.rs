@@ -5,11 +5,11 @@ use std::ops::Range;
 use kaa_script::Asm::{self, Num, Ops, Push};
 use kaspa_txscript::opcodes::codes::*;
 
-use crate::AccountCode;
+use crate::Account;
 
 /// A rule of the account's script. Each is one run of code
-/// ([`AccountRule::code`]) in the account's code ([`AccountCode`]), so that
-/// a test can put other code in its place and show what the rule stops.
+/// ([`AccountRule::code`]) in the account's script ([`Account`]), so that a
+/// test can put other code in its place and show what the rule stops.
 ///
 /// The account's witness pushes `next`, the controller it names next, and
 /// its script pushes the controller it names now. Each rule says what it
@@ -20,7 +20,7 @@ pub enum AccountRule {
     /// carries the covenant ID of the controller it names.
     ControllerRightAfter,
     /// `[next] -> [next, next]` when `next` reads as true, and `[next]`
-    /// when it reads as false: the account's one branch ([`AccountCode`])
+    /// when it reads as false: the account's one branch ([`Account`])
     /// takes the top item. A next controller that reads as true goes on to
     /// be named. One that reads as false is taken by the branch, which goes
     /// to `else` and closes the account: an empty push, or bytes that are
@@ -54,18 +54,18 @@ impl AccountRule {
     /// The number of rules.
     pub(crate) const COUNT: usize = 7;
 
-    /// The rule's code, as the account's code holds it.
+    /// The rule's code, as the account's script holds it.
     pub const fn code(self) -> &'static [u8] {
         let block = self.block();
-        const { &AccountCode::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
+        const { &Account::STANDARD.bytes }.split_at(block.end).0.split_at(block.start).1
     }
 
-    /// Where the rule's code stands in the standard code.
+    /// Where the rule's code stands in the account's script.
     pub const fn block(self) -> Range<usize> {
-        AccountCode::STANDARD.block(self as usize)
+        Account::STANDARD.block(self as usize)
     }
 
-    /// The rule's code as a block of the account's code, labeled with the
+    /// The rule's code as a block of the account's script, labeled with the
     /// rule's place among the rules.
     pub(crate) const fn asm(self) -> Asm {
         Asm::Block { label: self as usize, body: self.body() }
@@ -81,9 +81,9 @@ impl AccountRule {
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
             AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
             AccountRule::SuccessorNamesNext => const {
-                // The length of the account's code, which the rule reads back
-                // from the end of its own signature script.
-                let tail = AccountCode::LEN as i64;
+                // The length of the account's code after its slot, which the
+                // rule reads back from the end of its own signature script.
+                let tail = (Account::LEN - Account::CONTROLLER.end) as i64;
                 &[
                     // [next, i] -> [i, OpData32 || next]: the slot of the
                     // successor's script, a 32-byte push of the next controller.

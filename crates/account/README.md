@@ -15,9 +15,9 @@ framework. Transactions are built with
 
 ### The account
 
-[`src/account_code.rs`](src/account_code.rs) and
+[`src/account.rs`](src/account.rs) and
 [`src/account_rule.rs`](src/account_rule.rs), 88 bytes. The account's state is one
-covenant ID, that of its controller, held in its script. Its witness (the
+covenant ID, that of its controller, held in the slot of its script. Its witness (the
 data in the spending input's signature script, before the script itself)
 gives the controller the account names next. The outputs that carry one
 covenant ID, each the successor of the one before, are a **lineage**. An
@@ -59,8 +59,8 @@ Each rule is tested by removing it from a copy of the script:
 
 ### The address
 
-[`src/address_code.rs`](src/address_code.rs), 34 bytes. The address script holds
-the account ID and has one rule: the transaction has an input that
+[`src/address.rs`](src/address.rs), 34 bytes. The address script holds
+the account ID in its slot and has one rule: the transaction has an input that
 carries that covenant ID. The address is the ordinary P2SH
 address of that script: the hash of a fixed script with the account ID
 in it. A coin is an ordinary output there with no covenant binding, the
@@ -181,10 +181,9 @@ talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: `controller`, the covenant ID it names, and `code`. `Account::new(controller)` gives the standard one. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `redeem_script` is that script, and `script_public_key` what its output holds, the P2SH hash of it. Each of three methods gives the signature script that spends the account. `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` takes the account, which does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
-| `Address` | The address: `account_id` and `code`. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
-| `AccountCode`, `AddressCode` | The code: the rules laid out as the script runs them, the account's with its one branch on the next controller, and the code that belongs to no rule. `STANDARD` is the code of every standard script, assembled by [kaa-script](../script/README.md): its `bytes`, and where each rule stands. `is_standard` tells it apart. |
-| `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, its code (`code`), and where that stands in the standard code (`block`). |
+| `Account` | The account: its script, `redeem_script`, 88 bytes, and nothing else. `controller()` reads the covenant ID it names from the script's slot (`CONTROLLER`), and `with_controller` writes another there. `Account::new(controller)` gives the standard one: `STANDARD` with the controller in its slot. `STANDARD` is the script of every standard account, assembled at compile time by [kaa-script](../script/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `script_public_key` is what its output holds, the P2SH hash of the script. Each of three methods gives the signature script that spends the account. `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` takes the account, which does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
+| `Address` | The address: its script, `redeem_script`, 34 bytes. `account_id()` reads the account ID from the slot (`ACCOUNT_ID`), and `with_account_id` writes another there. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
+| `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, its code (`code`), and where that stands in the script (`block`). |
 
 ```rust
 let account = Account::new(controller_id);  // the script of the opening output
@@ -200,17 +199,17 @@ the opening of an account and of its controllers, payments, a change of
 controller and the close, and token transfers. `AccountCoin` there is an
 account's live output, and checks its opening.
 
-**The fields are open.** A test that shows what a rule stops puts other
+**The bytes are open.** A test that shows what a rule stops puts other
 code in its place, and a test of zero names zero: `without_rule` of
 [kaa-devkit-tests](../devkit-tests/README.md) pads the code with `OpNop`
-to the rule's block, so the code keeps its length and the account's
+to the rule's block, so the script keeps its length and the account's
 successors carry the same code. Such a script is another script: opened,
 it is another account ID. So nothing in `Account` holds an account to
-the standard code or to a nonzero controller, and the crate refuses
-nothing. A wallet holds it there: `AccountCode::is_standard` tells the
-standard code apart, and kaa-devkit-argent refuses zero as a controller
-and as an account ID, refuses an account that names itself, and stores
-only accounts with the standard code.
+the standard script or to a nonzero controller, and the crate refuses
+nothing. Every account the crate makes is standard. A wallet holds it
+there: kaa-devkit-argent refuses zero as a controller and as an account
+ID, refuses an account that names itself, and stores only standard
+accounts. `IsStandard` of kaa-devkit-tests tells an edited copy apart.
 
 ## What it costs
 
@@ -251,10 +250,9 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/account.rs`](src/account.rs) | `Account`: the controller and the code, the script they make, and the signature scripts that recreate it, change its controller and close it. |
-| [`src/account_code.rs`](src/account_code.rs) | `AccountCode`: the layout of the account's rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-script](../script/README.md), and a map of the code with each rule's effect on the stack. |
+| [`src/account.rs`](src/account.rs) | `Account`: its script, with the controller in its slot, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-script](../script/README.md), a map of the script with each rule's effect on the stack, and the signature scripts that recreate the account, change its controller and close it. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in kaa-script's `Asm`: opcodes, pushes and numbers. Each rule is a block labeled with its place among the rules. |
-| [`src/address.rs`](src/address.rs), [`src/address_code.rs`](src/address_code.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address`, `AddressCode` and `AddressRule`: the same for the address. |
+| [`src/address.rs`](src/address.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address` and `AddressRule`: the same for the address. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |

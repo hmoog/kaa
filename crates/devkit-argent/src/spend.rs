@@ -306,7 +306,7 @@ impl<S: SigScheme> Spend<S> {
         for (at, policy) in self.path.iter().enumerate() {
             let group = if self.leads(at, policy) { &mut front } else { &mut behind };
             for (other, beside) in self.beside.iter().enumerate() {
-                if beside.account.account.controller == policy.id && !placed[other] {
+                if beside.account.account.controller() == policy.id && !placed[other] {
                     placed[other] = true;
                     group.push(Part::Beside(other));
                 }
@@ -471,7 +471,7 @@ impl<S: SigScheme> Spend<S> {
             seen.push(policy.id);
         }
         let named = self.path.first().map_or(self.signer.id(), |policy| policy.id);
-        if self.account.account.controller != named {
+        if self.account.account.controller() != named {
             return Err(match self.path.is_empty() {
                 true => "the account does not name this controller".into(),
                 false => "the account does not name the first controller of the path".into(),
@@ -511,7 +511,7 @@ impl<S: SigScheme> Spend<S> {
     /// the spend once, and names a policy of the path that no other account
     /// of the spend names.
     fn check_beside(&self, seen: &mut Vec<Hash>) -> Result<()> {
-        let mut named = vec![self.account.account.controller];
+        let mut named = vec![self.account.account.controller()];
         for beside in &self.beside {
             beside.account.check()?;
             beside.next_account()?;
@@ -519,7 +519,7 @@ impl<S: SigScheme> Spend<S> {
                 return Err("an account stands in the spend once".into());
             }
             seen.push(beside.account.id);
-            let controller = beside.account.account.controller;
+            let controller = beside.account.account.controller();
             if !self.path.iter().any(|policy| policy.id == controller) {
                 return Err("a further account names no policy of the path".into());
             }
@@ -559,7 +559,7 @@ impl<S: SigScheme> Spend<S> {
         let mut reached = vec![false; self.path.len()];
         let starts = std::iter::once(&self.account).chain(self.beside.iter().map(|beside| &beside.account));
         for start in starts {
-            let mut at = self.path.iter().position(|policy| policy.id == start.account.controller);
+            let mut at = self.path.iter().position(|policy| policy.id == start.account.controller());
             let mut walked = 0;
             while let Some(here) = at {
                 if walked > self.path.len() {
@@ -596,7 +596,7 @@ impl<S: SigScheme> Spend<S> {
         let own = if self.close { None } else { Some(self.next_account()?) };
         let next = own.into_iter().chain(self.beside.iter().map(Beside::next_account).collect::<Result<Vec<_>>>()?);
         for account in next {
-            if accounts.contains(&account.controller) {
+            if accounts.contains(&account.controller()) {
                 return Err("an account comes back naming an account of the spend".into());
             }
         }

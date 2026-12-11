@@ -17,7 +17,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{pay_to_script_hash_signature_script_with_flags, script_class::ScriptClass};
 use silverscript_abi::encode_entry_sig_script;
 
-use kaa_account::{Account, AccountCode, Address, AddressCode};
+use kaa_account::{Account, Address};
 
 use crate::{
     Coin, Result, Word,
@@ -40,13 +40,14 @@ pub struct Kit<'a> {
     builder: Option<TxBuilder<'a>>,
     apps: Vec<&'a Artifact>,
     tokens: Vec<&'a Token>,
-    /// The code of every account the kit opens and spends: the standard
-    /// code, unless a test that shows what a rule stops puts other code in
-    /// place of the rule here.
-    pub account_code: AccountCode,
-    /// The code of every address the kit pays and spends: the standard
-    /// code, unless a test puts other code here.
-    pub address_code: AddressCode,
+    /// What every account the kit opens and spends is, but for the
+    /// controller in its slot: the standard account, unless a test that
+    /// shows what a rule stops puts other code in place of the rule here.
+    pub account_template: Account,
+    /// What every address the kit pays and spends is, but for the account
+    /// ID in its slot: the standard address, unless a test puts other code
+    /// here.
+    pub address_template: Address,
 }
 
 impl<'a> std::ops::Deref for Kit<'a> {
@@ -100,26 +101,28 @@ impl<'a> Kit<'a> {
                 Some(TxBuilder::from_bundle(&bundle)?)
             }
         };
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_code: AccountCode::default(), address_code: AddressCode::default() })
+        Ok(Kit { builder, apps, tokens: tokens.to_vec(), account_template: Account::default(), address_template: Address::default() })
     }
 }
 
 impl Kit<'_> {
-    /// The account naming `controller` that this kit opens: the standard
-    /// one, with the kit's code ([`Kit::account_code`]). Refused for zero.
+    /// The account naming `controller` that this kit opens: the kit's
+    /// template ([`Kit::account_template`]) with `controller` in its slot.
+    /// Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
-        let account = Account { controller, code: self.account_code };
+        let account = self.account_template.with_controller(controller);
         check_names_a_controller(&account)?;
         Ok(account)
     }
 
-    /// The address of `account_id` that this kit pays and spends, with the
-    /// kit's code ([`Kit::address_code`]). Refused for zero.
+    /// The address of `account_id` that this kit pays and spends: the kit's
+    /// template ([`Kit::address_template`]) with `account_id` in its slot.
+    /// Refused for zero.
     pub fn address(&self, account_id: Hash) -> Result<Address> {
         if account_id == Hash::default() {
             return Err("an address needs a nonzero account ID".into());
         }
-        Ok(Address { account_id, code: self.address_code })
+        Ok(self.address_template.with_account_id(account_id))
     }
 
     /// The script hash inside the address of `account_id`: what a KCC-2

@@ -52,7 +52,7 @@ that name another crate use that crate's controllers.
 | A deposit is an ordinary payment that touches neither the account nor its controller. | `a_deposit_is_an_ordinary_payment` |
 | Under an open controller anybody moves a coin anywhere. | `with_an_open_controller_anybody_moves_a_coin_anywhere` |
 | The two scripts are the listings in the tests, opcode by opcode, 88 and 34 bytes, and the address is the hash of the address script with the account ID in it. The witness that recreates the account or changes its controller, 123 bytes, is the controller it names next and its script as it was, and the one that closes it, 91 bytes, an empty push and that script. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it`, `each_signature_script_spends_the_account_as_it_was` |
-| Code put in place of a rule is padded with `OpNop` to the rule's block: the script keeps its length, its successors and a kit's accounts carry the same code, `is_standard` tells it apart, and longer code is refused. The default script is the standard one with zero in the slot. | `code_in_place_of_a_rule_keeps_the_length_and_is_seen`, `code_longer_than_the_rule_is_refused`, `the_default_is_the_standard_script_with_zero_in_the_slot` |
+| Code put in place of a rule is padded with `OpNop` to the rule's block: the script keeps its length, its successors and a kit's accounts carry the same code, `IsStandard` tells it apart, and longer code is refused. The default script is the standard one with zero in the slot. | `code_in_place_of_a_rule_keeps_the_length_and_is_seen`, `code_longer_than_the_rule_is_refused`, `the_default_is_the_standard_script_with_zero_in_the_slot` |
 
 ### What the engine and the compiler guarantee
 
@@ -72,8 +72,8 @@ transactions that rule stops: the real scripts refuse them, and the copy
 accepts every input. A copy puts code that does nothing of the rule in
 place of its block, padded with `OpNop`, in the open bytes of the script
 (`without_rule` of kaa-devkit-tests). Any build can make one: a copy is
-another script, opened it is another account ID, and `is_standard` tells
-it apart. Several end in a theft on the copy: an output under
+another script, opened it is another account ID, and `IsStandard` of
+kaa-devkit-tests tells it apart. Several end in a theft on the copy: an output under
 the account ID that anybody can spend releases every coin at the address.
 
 | Property | Test |

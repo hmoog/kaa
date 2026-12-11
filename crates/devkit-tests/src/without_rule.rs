@@ -3,14 +3,14 @@
 
 use kaspa_txscript::opcodes::codes::{Op1, OpDrop, OpNop};
 
-use kaa_account::{Account, AccountCode, AccountRule, Address, AddressCode, AddressRule};
+use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
 
-/// An account's or an address's code, or that of an account, an address
-/// or a kit, with other code in place of one rule. The code stands at the
-/// start of the rule's block ([`AccountRule::block`],
-/// [`AddressRule::block`]), and `OpNop` fills the rest, so the code keeps
-/// its length, and an account's successors carry the same code.
+/// An account or an address, or a kit's, with other code in place of one
+/// rule. The code stands at the start of the rule's block in the script
+/// ([`AccountRule::block`], [`AddressRule::block`]), and `OpNop` fills the
+/// rest, so the script keeps its length, and an account's successors carry
+/// the same code.
 pub trait WithoutRule<Rule> {
     /// `code` in place of `rule`. Panics for code longer than the rule's
     /// block.
@@ -23,9 +23,9 @@ pub trait WithoutRule<Rule> {
         Self: Sized;
 }
 
-impl WithoutRule<AccountRule> for AccountCode {
+impl WithoutRule<AccountRule> for Account {
     fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
-        put(&mut self.0[rule.block()], code);
+        put(&mut self.redeem_script[rule.block()], code);
         self
     }
 
@@ -34,9 +34,9 @@ impl WithoutRule<AccountRule> for AccountCode {
     }
 }
 
-impl WithoutRule<AddressRule> for AddressCode {
+impl WithoutRule<AddressRule> for Address {
     fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
-        put(&mut self.0[rule.block()], code);
+        put(&mut self.redeem_script[rule.block()], code);
         self
     }
 
@@ -45,46 +45,26 @@ impl WithoutRule<AddressRule> for AddressCode {
     }
 }
 
-impl WithoutRule<AccountRule> for Account {
-    fn replacing(self, rule: AccountRule, code: &[u8]) -> Self {
-        Account { code: self.code.replacing(rule, code), ..self }
-    }
-
-    fn without_rule(self, rule: AccountRule) -> Self {
-        Account { code: self.code.without_rule(rule), ..self }
-    }
-}
-
-impl WithoutRule<AddressRule> for Address {
-    fn replacing(self, rule: AddressRule, code: &[u8]) -> Self {
-        Address { code: self.code.replacing(rule, code), ..self }
-    }
-
-    fn without_rule(self, rule: AddressRule) -> Self {
-        Address { code: self.code.without_rule(rule), ..self }
-    }
-}
-
 impl WithoutRule<AccountRule> for Kit<'_> {
     fn replacing(mut self, rule: AccountRule, code: &[u8]) -> Self {
-        self.account_code = self.account_code.replacing(rule, code);
+        self.account_template = self.account_template.replacing(rule, code);
         self
     }
 
     fn without_rule(mut self, rule: AccountRule) -> Self {
-        self.account_code = self.account_code.without_rule(rule);
+        self.account_template = self.account_template.without_rule(rule);
         self
     }
 }
 
 impl WithoutRule<AddressRule> for Kit<'_> {
     fn replacing(mut self, rule: AddressRule, code: &[u8]) -> Self {
-        self.address_code = self.address_code.replacing(rule, code);
+        self.address_template = self.address_template.replacing(rule, code);
         self
     }
 
     fn without_rule(mut self, rule: AddressRule) -> Self {
-        self.address_code = self.address_code.without_rule(rule);
+        self.address_template = self.address_template.without_rule(rule);
         self
     }
 }

@@ -191,7 +191,7 @@ fn the_key_points_the_account_at_another_controller() {
     assert_accepted(&tx, &plan.entries());
     let (moved, left_behind) = plan.successors(&tx).unwrap();
     assert_eq!(moved.id, account.id);
-    assert_eq!(moved.account.controller, other.id);
+    assert_eq!(moved.account.controller(), other.id);
     other.check_named_by(&kit, &moved).unwrap();
     assert!(left_behind.check_named_by(&kit, &moved).is_err());
 

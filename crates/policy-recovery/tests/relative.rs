@@ -250,21 +250,21 @@ fn account_back(account: &AccountCoin, state: &Account, index: usize) -> Transac
 
 /// The account as it is.
 fn account_kept(account: &AccountCoin, index: usize) -> (Extra, TransactionOutput) {
-    (Extra::account(account, account.account.controller), account_back(account, &account.account, index))
+    (Extra::account(account, account.account.controller()), account_back(account, &account.account, index))
 }
 
 /// The account coming back naming `next`, its code as it is. Zero too:
 /// the copy of the account here lets it come to name zero.
 fn account_moved(account: &AccountCoin, next: Hash, index: usize) -> (Extra, TransactionOutput) {
     let witness = [&[OpData32][..], &next.as_bytes()].concat();
-    let unlock = pay_to_script_hash_signature_script(account.account.redeem_script(), witness).unwrap();
+    let unlock = pay_to_script_hash_signature_script(account.account.redeem_script.to_vec(), witness).unwrap();
     (Extra { unlock, coin: account.coin.clone() }, account_back(account, &successor(account, next), index))
 }
 
 /// The account naming `next`, its code as it is: zero too, which
 /// `AccountCoin::next_account` refuses.
 fn successor(account: &AccountCoin, next: Hash) -> Account {
-    Account { controller: next, ..account.account }
+    account.account.with_controller(next)
 }
 
 /// The account after `tx` confirmed with its successor at output `index`.
@@ -518,7 +518,7 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
         1,
     );
     assert_accepted(&tx, &entries);
-    assert_eq!(account_after(&scene.account, theirs.id(), &tx, 1).account.controller, theirs.id());
+    assert_eq!(account_after(&scene.account, theirs.id(), &tx, 1).account.controller(), theirs.id());
 }
 
 #[test]

@@ -134,7 +134,7 @@ fn the_successors_cannot_be_changed() {
     let moved = scene.kit.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         let mut updated = scene.account.account;
-        tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(moved.controller);
+        tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(moved.controller());
         tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     });
     assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);

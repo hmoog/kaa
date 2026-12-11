@@ -287,7 +287,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     assert!(next_plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
     let mut layout = Layout {
         inputs: vec![
-            Extra::account(&account, account.account.controller),
+            Extra::account(&account, account.account.controller()),
             Extra::unsigned(signer.coin.clone()),
             Extra::address(&scene.kit, account.id, next_plan.coins[0].clone()),
         ],
@@ -485,7 +485,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         let mut parts = vec![];
         for (at, which) in pairs.into_iter().enumerate() {
             let (account, signer) = (&accounts[which], &signers[which]);
-            inputs.push(Extra::account(account, account.account.controller));
+            inputs.push(Extra::account(account, account.account.controller()));
             inputs.push(Extra::unsigned(signer.coin.clone()));
             parts.push(back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, 2 * at));
             parts.push(controller_output(&kit, signer, &next[which], 2 * at + 1));
