@@ -21,6 +21,26 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join("contracts").join(name)).unwrap()
 }
 
+/// Every Rust file under `src/` but `except`, by its path in the crate.
+fn sources_but(except: &str) -> Vec<String> {
+    fn walk(dir: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                out.push(path.strip_prefix(root()).unwrap().to_str().unwrap().to_string());
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&root().join("src"), &mut files);
+    assert!(files.iter().any(|file| file == except) && files.iter().any(|file| file == "src/lib.rs"), "{files:?}");
+    files.retain(|file| file != except);
+    files.sort();
+    files
+}
+
 /// The shipped script, and the Silverscript the compiler wrote for it.
 struct Built {
     scripts: Scripts,
@@ -237,8 +257,8 @@ fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_sc
     assert_eq!(spelled.len(), 1);
     let function = lines[..spelled[0]].iter().rev().find(|line| line.starts_with("pub fn ") || line.starts_with("fn ")).unwrap();
     assert!(function.starts_with("pub fn commitment("), "{function}");
-    for name in ["src/lib.rs", "src/scripts.rs", "src/spend.rs"] {
-        assert_eq!(fs::read_to_string(root().join(name)).unwrap().matches(": u8 = ").count(), 0, "{name}");
+    for name in sources_but("src/signing.rs") {
+        assert_eq!(fs::read_to_string(root().join(&name)).unwrap().matches(": u8 = ").count(), 0, "{name}");
     }
 
     let commitment = read("commitment.ag");

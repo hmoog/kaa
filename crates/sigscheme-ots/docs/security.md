@@ -131,7 +131,7 @@ between, which names one output and has no rule about the account.
 | Property | Test |
 | --- | --- |
 | The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and the verifier is `ots.ag`, which the script imports. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_verifier_is_imported_from_its_own_file` |
-| Every tag is a private one-byte constant of `src/ots.rs`, no two alike, spelled once in Rust. The three a script computes (the digest, the guard, the public key) are also spelled once in `ots.ag`, and `sigscheme.ag` writes those three out. For each of the three, the Rust function, the Argent function and the script's own expression give the same bytes. | `every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script`, `each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script` |
+| Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The three a script computes (the digest, the guard, the public key) are also spelled once in `ots.ag`, and `sigscheme.ag` writes those three out. For each of the three, the Rust function, the Argent function and the script's own expression give the same bytes. | `every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script`, `each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script` |
 
 ### Each rule is necessary
 

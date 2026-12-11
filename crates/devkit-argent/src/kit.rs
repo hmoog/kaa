@@ -10,30 +10,20 @@ use argent_runtime::{
     Artifact, ArtifactBundle, ArtifactValue, InputSigScript, TxBuilder, TxContext, artifact_app_alias, covenant_engine_flags,
     materialize_redeem_script,
 };
-use kaa_account::{Account, AccountState, Coin, Framework, Result};
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, ScriptPublicKey, Transaction, UtxoEntry},
+    tx::{ScriptPublicKey, Transaction},
 };
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
-use serde::{Deserialize, Serialize};
 use silverscript_abi::encode_entry_sig_script;
 
-use crate::{
-    engine::commit_storage_mass,
-    kcc20::Token,
-    spend::{SigScheme, Spend},
-};
+use kaa_account::{Coin, Framework, Result};
 
-/// Where [`AccountExt::begin`] puts the account, the controller it names and
-/// the account's successor. The account's script enforces less: the
-/// account stands at any input, its successor at any output, bound to the
-/// account's input, and the controller it names at the input right after
-/// it. These three are the library's layout for one account, with the
-/// account in front.
-pub const ACCOUNT_INPUT: usize = 0;
-pub const CONTROLLER_INPUT: usize = ACCOUNT_INPUT + 1;
-pub const ACCOUNT_OUTPUT: usize = ACCOUNT_INPUT;
+use crate::{
+    Output,
+    engine::commit_storage_mass,
+    kcc20::{Token, TokenCoin},
+};
 
 /// A transaction builder over the framework and the apps it was given:
 /// sigschemes, policies and token programs. Every library of this
@@ -59,164 +49,6 @@ impl<'a> std::ops::Deref for Kit<'a> {
     fn deref(&self) -> &Self::Target {
         self.builder.as_ref().expect("a kit given no app builds no transaction")
     }
-}
-
-/// One output of a transaction as its creator describes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Output {
-    /// Sompi.
-    pub value: u64,
-    pub script: ScriptPublicKey,
-    /// The covenant the output belongs to, and the input that admits it.
-    /// `None` for an ordinary output.
-    #[serde(default)]
-    pub covenant: Option<CovenantBinding>,
-}
-
-impl Output {
-    /// An output that belongs to no covenant.
-    pub const fn unbound(value: u64, script: ScriptPublicKey) -> Self {
-        Self { value, script, covenant: None }
-    }
-
-    /// The covenant ID the output carries: zero for none.
-    pub fn covenant_id(&self) -> Hash {
-        self.covenant.map(|binding| binding.covenant_id).unwrap_or_default()
-    }
-
-    /// `None`, for an output that must belong to no covenant.
-    pub fn unbound_binding(&self) -> Result<Option<CovenantBinding>> {
-        match self.covenant {
-            None => Ok(None),
-            Some(_) => Err("this output cannot belong to a covenant".into()),
-        }
-    }
-}
-
-/// A controller on the path from the account to the sigscheme that decides:
-/// the account names it, or the policy before it does, and it names what
-/// follows. A sigscheme is a controller that checks a signature and names
-/// no other controller.
-///
-/// A policy checks no signature. It asks for the output it names among the
-/// inputs. So the script that spends it is complete before anything is
-/// signed, and the library of a sigscheme can lay a policy into the
-/// transaction it signs without knowing the policy's script. The policy's
-/// own crate makes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Policy {
-    /// Its covenant ID: what the account or the policy before it names.
-    pub id: Hash,
-    pub coin: Coin,
-    /// The complete signature script that spends it.
-    pub unlock: Vec<u8>,
-    /// The script of its successor. The successor is bound to the input
-    /// the policy is spent at, may stand at any output, and keeps the
-    /// policy's value.
-    pub script: ScriptPublicKey,
-    /// Whether the policy's script asks that the input right before it come
-    /// back as it was: that the first output that input authorizes, as the
-    /// script engine finds it by its binding, hold the script of that
-    /// input. The spend path of a recovery policy asks it, so that the
-    /// account it serves, which stands there, stays. An input before it
-    /// that authorizes no output, such as a coin outside every covenant,
-    /// does not come back in that sense, and the script refuses it. At
-    /// input 0 the script asks nothing. A library that lays the policy in
-    /// refuses a layout that breaks it: see [`Policy::check_laid_in`].
-    #[serde(default)]
-    pub holds_input_before: bool,
-    /// The controller the policy's script asks for among the inputs, as the
-    /// policy's library knows it: the next policy on the way to the
-    /// controller that signs, or that controller. `None` if its library
-    /// does not say. A spend refuses a policy that asks for a controller
-    /// the spend does not hold, and a policy on no account's way.
-    #[serde(default)]
-    pub asks_for: Option<Hash>,
-    /// The covenant IDs the policy's successor names, as the policy's
-    /// library knows them. A spend refuses a policy that comes back changed
-    /// and names an account of the spend.
-    #[serde(default)]
-    pub names: Vec<Hash>,
-}
-
-impl Policy {
-    /// The successor of the policy spent at input `index`, bound to that
-    /// input, as a sigscheme that signs outputs commits to it. It may
-    /// stand at any output.
-    pub fn created(&self, index: usize) -> Output {
-        Output {
-            value: self.coin.utxo.amount,
-            script: self.script.clone(),
-            covenant: Some(CovenantBinding::new(index as u16, self.id)),
-        }
-    }
-
-    /// Whether the policy comes back under another script than it has: its
-    /// state changes. A policy that comes back as it was leaves its
-    /// controller exactly as the transaction found it. One that changes
-    /// does something lasting to a controller, and whoever signs should
-    /// be told so: this is all the library of a sigscheme can read off a
-    /// policy it does not know.
-    pub fn changed(&self) -> bool {
-        self.script != self.coin.utxo.script_public_key
-    }
-
-    /// The policy's output after a transaction that spent it at input
-    /// `index`: the output bound to that input, wherever it stands.
-    pub fn successor(&self, tx: &Transaction, index: usize) -> Result<Coin> {
-        Coin::continued(tx, index, self.id, "policy")
-    }
-
-    /// Whether `tx`, which spends `entries` in input order, lays the policy
-    /// in at input `index` as its script asks: the policy is that input,
-    /// one output is its successor, bound to that input wherever it
-    /// stands, and a policy that holds the input before it stands at
-    /// input 0 or behind a covenant input whose first authorized output
-    /// holds the script that input had.
-    pub fn check_laid_in(&self, tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<()> {
-        check_entries(tx, entries)?;
-        if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
-            return Err(format!("input {index} is not the policy laid in there").into());
-        }
-        Coin::continued_at(&tx.outputs, index, self.id, "policy")?;
-        if self.holds_input_before && index > 0 {
-            let before = &entries[index - 1];
-            let Some(id) = before.covenant_id else {
-                return Err(format!(
-                    "the policy at input {index} holds the input before it, and that input belongs to no covenant, so it authorizes no output"
-                )
-                .into());
-            };
-            // The first output the input before authorizes, as the engine
-            // finds it: bound to that input under the ID it carries.
-            let first = tx.outputs.iter().find(|output| output.covenant == Some(CovenantBinding::new((index - 1) as u16, id)));
-            match first {
-                None => {
-                    return Err(
-                        format!("the policy at input {index} holds the input before it, and that input authorizes no output").into()
-                    );
-                }
-                Some(output) if output.script_public_key != before.script_public_key => {
-                    return Err(format!(
-                        "the policy at input {index} holds the input before it, and that input does not come back with its script"
-                    )
-                    .into());
-                }
-                Some(_) => {}
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Whether `entries` are the UTXO entries of `tx`, one per input.
-fn check_entries(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
-    if entries.len() != tx.inputs.len() {
-        return Err("every input needs its UTXO entry, in input order".into());
-    }
-    Ok(())
 }
 
 /// The signature script that spends an output of `contract` in `artifact`,
@@ -284,7 +116,7 @@ impl Kit<'_> {
     }
 
     /// The signature script that spends an output of `actor` holding
-    /// `state` through `entry` with `args`: [`entry_witness`] with the
+    /// `state` through `entry` with `args`: the entry's witness, with the
     /// actor's app, which must be one of this kit's. `actor` is qualified
     /// by its app unless it is the account.
     pub fn unlock(&self, actor: &str, state: BTreeMap<String, ArtifactValue>, entry: &str, args: &[ArtifactValue]) -> Result<Vec<u8>> {
@@ -362,109 +194,15 @@ impl Kit<'_> {
     }
 }
 
-/// What the kit adds to an [`Account`]: its opening, its place in a
-/// transaction the Argent runtime builds, and the spend builder.
-pub trait AccountExt {
-    /// Fund a new account that names a controller already open: `funding`
-    /// is input 0 and authorizes it, and it is output 0. `change` outputs
-    /// follow it. Open and verify the controller first: the account needs
-    /// its covenant ID, and is exactly as sound as the output behind it.
-    fn genesis(
-        kit: &Kit<'_>,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &AccountState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction>;
-
-    /// Start a transaction of this account: the account as input 0 and its
-    /// successor, holding `next`, as output 0. The caller appends the
-    /// controller the account names as input 1, and whatever else the
-    /// transaction holds.
-    fn begin<'a>(&self, kit: &Kit<'_>, next: &AccountState) -> Result<TxContext<'a>>;
-
-    /// Append the account to `context` as input `index`, and its successor,
-    /// holding `next` and bound to that input, as the next output, wherever
-    /// that stands. Refused unless `context` holds `index` inputs already.
-    /// The caller appends the controller the account names right after it,
-    /// as input `index + 1`; [`Account::check_paired`] checks the finished
-    /// transaction.
-    fn enter<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>>;
-
-    /// Append the account to `context` as input `index`, closing: it names
-    /// zero next and has no successor. Refused unless `context` holds
-    /// `index` inputs already. The caller appends the controller the account
-    /// names right after it, as input `index + 1`.
-    fn enter_closing<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>>;
-
-    /// The account's successor for an account spent at input `index`, bound
-    /// to that input, as a controller that signs outputs commits to it. It
-    /// may stand at any output.
-    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output>;
-
-    /// Start a spend of this account that `signer` signs and leaves
-    /// holding `next`: the builder [`Spend`]. With nothing more it pays
-    /// nothing and changes nothing but the signer.
-    fn spend<S: SigScheme>(&self, signer: S, next: S::State) -> Spend<S>;
-}
-
-impl AccountExt for Account {
-    fn genesis(
-        kit: &Kit<'_>,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        initial: &AccountState,
-        reserve: u64,
-        change: &[Output],
-    ) -> Result<Transaction> {
-        initial.check()?;
-        kit.launch_script(funding, unlock, Account::script(kit.framework(), initial)?, reserve, change)
+impl Kit<'_> {
+    /// The registered token program that produced `coin`'s script.
+    pub(crate) fn token_of(&self, coin: &TokenCoin) -> Result<&Token> {
+        for token in self.tokens() {
+            if token.script(self, &coin.state)? == coin.coin.utxo.script_public_key {
+                return Ok(token);
+            }
+        }
+        Err(format!("input {} is not an output of a token program this kit knows, holding the stated state", coin.coin.outpoint)
+            .into())
     }
-
-    fn begin<'a>(&self, kit: &Kit<'_>, next: &AccountState) -> Result<TxContext<'a>> {
-        append(self, kit, TxContext::new(), next, ACCOUNT_INPUT)
-    }
-
-    fn enter<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
-        check_entering(&context, index)?;
-        append(self, kit, context, next, index)
-    }
-
-    fn enter_closing<'a>(&self, kit: &Kit<'_>, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>> {
-        check_entering(&context, index)?;
-        let unlock = Account::unlock_closing(kit.framework(), &self.state)?;
-        Ok(context.input(self.coin.outpoint, self.coin.utxo.clone(), unlock, 0))
-    }
-
-    fn created(&self, kit: &Kit<'_>, next: &AccountState, index: usize) -> Result<Output> {
-        Ok(Output {
-            value: self.coin.utxo.amount,
-            script: Account::script(kit.framework(), next)?,
-            covenant: Some(CovenantBinding::new(index as u16, self.id)),
-        })
-    }
-
-    fn spend<S: SigScheme>(&self, signer: S, next: S::State) -> Spend<S> {
-        Spend::new(self.clone(), signer, next)
-    }
-}
-
-/// Refused unless `context` holds `index` inputs already.
-fn check_entering(context: &TxContext<'_>, index: usize) -> Result<()> {
-    if context.inputs.len() != index {
-        return Err(format!("the account enters at input {index}, and the transaction holds {} inputs", context.inputs.len()).into());
-    }
-    Ok(())
-}
-
-/// The account as input `index` of `context`, and its successor holding
-/// `next`, bound to that input, as the next output.
-fn append<'a>(account: &Account, kit: &Kit<'_>, context: TxContext<'a>, next: &AccountState, index: usize) -> Result<TxContext<'a>> {
-    let unlock = Account::unlock(kit.framework(), &account.state, next.controller)?;
-    Ok(context.input(account.coin.outpoint, account.coin.utxo.clone(), unlock, 0).output(
-        Account::script(kit.framework(), next)?,
-        Some(CovenantBinding::new(index as u16, account.id)),
-        account.coin.utxo.amount,
-    ))
 }

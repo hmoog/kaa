@@ -236,10 +236,13 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`src/scripts.rs`](src/scripts.rs) | The account script and the address script, opcode by opcode, in blocks with a map of each script at the top, each rule a block of its own. |
+| [`src/scripts/`](src/scripts) | `Template`, a script with one 32-byte slot, and `AccountRule` and `AddressRule`, the rules of each script. |
 | [`src/framework.rs`](src/framework.rs) | `Framework`: the two scripts, and the address derived from them. |
-| [`src/account.rs`](src/account.rs) | `Account` and `AccountState`: the account's script, witnesses, the check of its opening, and the checks of a transaction that spends it. |
+| [`src/account.rs`](src/account.rs) | `Account`: the account's script, witnesses, the check of its opening, and the checks of a transaction that spends it. |
+| [`src/account_state.rs`](src/account_state.rs) | `AccountState`: what an account output holds. |
 | [`src/coin.rs`](src/coin.rs) | `Coin`, and the successor of a lineage by its binding. |
 | [`src/genesis.rs`](src/genesis.rs) | `verify_singleton_genesis`: a lineage starts as one output of the expected script. Every check of an opening rests on it. |
+| [`src/result.rs`](src/result.rs), [`src/word.rs`](src/word.rs) | `Result` and `Word`. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |

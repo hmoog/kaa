@@ -127,9 +127,11 @@ assumed and what is not verified.
 | [`contracts/commitment.ag`](contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-schnorr-masked --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/scripts.rs`](src/scripts.rs) | `Scripts`, `SchnorrMaskedState` and `SchnorrMasked`. |
-| [`src/signing.rs`](src/signing.rs) | `commitment`, `public_key` and `MaskedSignature`, the only place in Rust that spells the tag. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next commitment. |
+| [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
+| [`src/schnorr_masked.rs`](src/schnorr_masked.rs), [`src/schnorr_masked_state.rs`](src/schnorr_masked_state.rs) | `SchnorrMasked` and `SchnorrMaskedState`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next commitment. |
+| [`src/signing.rs`](src/signing.rs) | `commitment` and `public_key`, the only place in Rust that spells the tag. |
+| [`src/masked_signature.rs`](src/masked_signature.rs), [`src/signing_error.rs`](src/signing_error.rs) | `MaskedSignature` and `SigningError`. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |

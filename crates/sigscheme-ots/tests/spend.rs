@@ -8,7 +8,7 @@ use common::*;
 use kaa_devkit_argent::engine::execute;
 use kaa_devkit_argent::spend::fee;
 use kaa_devkit_tests::Measurement;
-use kaa_sigscheme_ots::{Coin, Controller, MessageBytes, Ots, OtsState, Output, Spend, SpendMessage, ots::verify};
+use kaa_sigscheme_ots::{Coin, Controller, MessageBytes, Ots, OtsState, Output, Spend, SpendMessage, one_time_signature::verify};
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},

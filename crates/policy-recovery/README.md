@@ -206,7 +206,10 @@ assumed and what is not verified.
 | --- | --- |
 | [`contracts/policy.ag`](contracts/policy.ag) | The script. |
 | [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-policy-recovery --test generated` rewrites it. |
-| [`src/lib.rs`](src/lib.rs) | The library. |
+| [`src/lib.rs`](src/lib.rs) | What the crate exports. |
+| [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
+| [`src/recoverable.rs`](src/recoverable.rs), [`src/recoverable_state.rs`](src/recoverable_state.rs) | `Recoverable` and `RecoverableState`. |
+| [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each `require` of the script removed in a compiled copy. |

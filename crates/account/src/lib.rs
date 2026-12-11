@@ -17,18 +17,19 @@
 //! Experimental research code. See `README.md`.
 
 mod account;
+mod account_state;
 mod coin;
 mod framework;
 pub mod genesis;
+mod result;
 pub mod scripts;
+mod word;
 
-pub use account::{Account, AccountState};
+pub use account::Account;
+pub use account_state::AccountState;
 pub use coin::Coin;
 pub use framework::Framework;
 /// What [`Framework::receive_address`] takes and returns.
 pub use kaspa_addresses::{Address, Prefix};
-
-pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-
-/// 32 bytes as a script holds them: a covenant ID, a hash or a key.
-pub type Word = [u8; 32];
+pub use result::Result;
+pub use word::Word;

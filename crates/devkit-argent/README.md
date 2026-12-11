@@ -111,8 +111,12 @@ acceptance by a node: mempool policy and relay are not exercised.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/kit.rs`](src/kit.rs) | `Kit`, `AccountExt`, `Output`, `Policy`, and where the builder lays out an account. |
+| [`src/kit.rs`](src/kit.rs) | `Kit`. |
+| [`src/account_ext.rs`](src/account_ext.rs) | `AccountExt`, and where the builder lays out an account. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
-| [`src/spend.rs`](src/spend.rs) | The `Spend` builder, `SigScheme`, `Signer`, `Beside`, and the engine's signing hash and fee of a transaction. |
-| [`src/kcc20.rs`](src/kcc20.rs) | KCC-20 tokens held by an account. |
+| [`src/policy.rs`](src/policy.rs), [`src/output.rs`](src/output.rs) | `Policy` and `Output`. |
+| [`src/spend.rs`](src/spend.rs) | The `Spend` builder, and the engine's signing hash and fee of a transaction. |
+| [`src/sig_scheme.rs`](src/sig_scheme.rs), [`src/signer.rs`](src/signer.rs) | The `SigScheme` and `Signer` traits. |
+| [`src/beside.rs`](src/beside.rs), [`src/signing_hash.rs`](src/signing_hash.rs), [`src/transaction_changed.rs`](src/transaction_changed.rs) | `Beside`, `SigningHash` and `TransactionChanged`. |
+| [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |
 | [`src/engine.rs`](src/engine.rs) | The storage mass a transaction commits, and the run of its inputs in Rusty Kaspa's script engine. |

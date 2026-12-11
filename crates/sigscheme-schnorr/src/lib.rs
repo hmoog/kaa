@@ -9,7 +9,7 @@
 //! It is a sigscheme: it names no other controller and does not know who
 //! names it. An account names it directly, or a policy does. A [`Spend`]
 //! takes the policies between the account and this sigscheme as a path of
-//! [`Policy`](kaa_devkit_argent::Policy)s, which the crate of each makes. This
+//! [`Policy`]s, which the crate of each makes. This
 //! crate knows no policy.
 //!
 //! This crate holds the script, its output and opening, the signature, and
@@ -19,182 +19,20 @@
 //!
 //! Experimental research code. See `README.md`.
 
+mod schnorr;
+mod schnorr_state;
+mod scripts;
 pub mod spend;
 
-use std::{collections::BTreeMap, path::Path};
-
-use argent_runtime::{Artifact, ArtifactValue, state};
-use kaa_account::Framework;
 pub use kaa_account::{Account, AccountState, Coin, Result, Word};
-use kaa_devkit_argent::kcc20::Token;
 pub use kaa_devkit_argent::{Beside, Controller, Kit, Output, Policy, SigScheme, Signer};
-use kaspa_consensus_core::Hash;
+pub use schnorr::Schnorr;
+pub use schnorr_state::SchnorrState;
+pub use scripts::{SCHNORR, SOURCES, Scripts};
 /// The key a spend signs with: a key pair of the `secp256k1` crate.
 pub use secp256k1::Keypair;
-use serde::{Deserialize, Serialize};
-
 pub use spend::Spend;
-
-/// The actor, qualified by its app.
-pub const SCHNORR: &str = "kaa_sigscheme_schnorr::SigScheme";
-const SCHNORR_CONTRACT: &str = "SigScheme";
-
-/// Every contract source of this crate, relative to `contracts/`.
-pub const SOURCES: [&str; 1] = ["sigscheme.ag"];
 
 /// The bytes of a signature in the witness: BIP-340, without a hash type
 /// byte. The script appends the byte for "all" itself.
 pub const SIGNATURE_BYTES: usize = 64;
-
-fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-}
-
-/// The compiled script of this crate: one app with one actor.
-pub struct Scripts {
-    /// The Schnorr sigscheme.
-    pub schnorr: Artifact,
-}
-
-impl Scripts {
-    /// Compile `contracts/`. The compiler writes the artifact and its
-    /// generated Silverscript under `out`.
-    pub fn compile(out: &Path) -> Result<Self> {
-        Self::compile_from(&root().join("contracts"), out)
-    }
-
-    /// Compile the contracts in the directory `sources`, laid out as
-    /// `contracts/` is.
-    fn compile_from(sources: &Path, out: &Path) -> Result<Self> {
-        Ok(Self { schnorr: argent::build_file(sources.join("sigscheme.ag"), out.join("sigscheme"))? })
-    }
-
-    /// Copy the contract sources into `work` after passing each through
-    /// `edit`, and compile the copy. Tests use this to remove one rule and
-    /// show what it stops. A copy is another script: whatever is opened
-    /// with it is not a controller of this crate.
-    ///
-    /// Only with the feature `test-hooks`, which only the tests turn on.
-    #[cfg(feature = "test-hooks")]
-    pub fn compile_edited(work: &Path, edit: impl Fn(&str, String) -> Result<String>) -> Result<Self> {
-        let contracts = work.join("contracts");
-        std::fs::create_dir_all(&contracts)?;
-        for name in SOURCES {
-            let source = std::fs::read_to_string(root().join("contracts").join(name))?;
-            std::fs::write(contracts.join(name), edit(name, source)?)?;
-        }
-        Self::compile_from(&contracts, &work.join("build"))
-    }
-
-    /// The apps of this crate, for a kit that somebody else assembles.
-    pub fn apps(&self) -> Vec<&Artifact> {
-        vec![&self.schnorr]
-    }
-
-    /// A kit over the framework, this script and the given apps: the
-    /// controllers that stand between an account and this one, and
-    /// whatever else a transaction of the account may contain.
-    pub fn kit<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact]) -> Result<Kit<'a>> {
-        self.kit_holding(framework, others, &[])
-    }
-
-    /// As [`Scripts::kit`], for a wallet that also moves tokens of these
-    /// KCC-20 programs.
-    pub fn kit_holding<'a>(&'a self, framework: &'a Framework, others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Kit<'a>> {
-        let mut apps = self.apps();
-        apps.extend_from_slice(others);
-        Kit::holding(framework, &apps, tokens)
-    }
-
-    /// Compiled size of the script, with its state left blank.
-    pub fn script_bytes(&self) -> Result<usize> {
-        Ok(self.schnorr.sil_abi.contracts.get(SCHNORR_CONTRACT).ok_or("missing SigScheme contract")?.compiled.bytecode.len())
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The Schnorr sigscheme
-// ---------------------------------------------------------------------------
-
-/// What a Schnorr sigscheme holds: the key that signs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SchnorrState {
-    /// An x-only public key, as BIP-340 and the script engine take it.
-    /// The script holds whatever 32 bytes it is given: 32 bytes that are
-    /// no key on the curve are installed like a key, and nothing signs
-    /// for them. This crate refuses them ([`SchnorrState::check`]).
-    pub key: Word,
-}
-
-impl SchnorrState {
-    /// The state that holds the x-only public key of `keypair`.
-    pub fn of_key(keypair: &Keypair) -> Self {
-        Self { key: keypair.x_only_public_key().0.serialize() }
-    }
-
-    /// Whether the key is an x-only public key of secp256k1. The script
-    /// holds any 32 bytes, and no signature verifies under 32 bytes that
-    /// are no key: a controller holding them never signs again.
-    pub fn check(&self) -> Result<()> {
-        secp256k1::XOnlyPublicKey::from_slice(&self.key).map_err(|_| "the key is not an x-only public key of secp256k1")?;
-        Ok(())
-    }
-
-    /// The state as the Argent runtime takes it, for code that builds a
-    /// transaction with this controller in it.
-    pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
-        state! { key: self.key }
-    }
-}
-
-/// The live output of one Schnorr sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Schnorr {
-    /// Its covenant ID: what an account or a policy names.
-    pub id: Hash,
-    pub coin: Coin,
-    pub state: SchnorrState,
-}
-
-impl Controller for Schnorr {
-    type State = SchnorrState;
-    const ACTOR: &'static str = SCHNORR;
-    const WHAT: &'static str = "Schnorr sigscheme";
-
-    fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
-        Self { id, coin, state }
-    }
-
-    fn id(&self) -> Hash {
-        self.id
-    }
-
-    fn coin(&self) -> &Coin {
-        &self.coin
-    }
-
-    fn state(&self) -> &SchnorrState {
-        &self.state
-    }
-
-    fn artifact(state: &SchnorrState) -> BTreeMap<String, ArtifactValue> {
-        state.artifact()
-    }
-
-    /// [`SchnorrState::check`].
-    fn check_state(state: &SchnorrState, _id: Hash) -> Result<()> {
-        state.check()
-    }
-}
-
-impl Schnorr {
-    /// The signature script that spends a controller holding `state` with
-    /// `signature` and leaves it holding `next_key`. This is the direct
-    /// form of what [`Spend`] builds through the Argent runtime.
-    pub fn unlock(kit: &Kit<'_>, state: &SchnorrState, signature: &[u8; SIGNATURE_BYTES], next_key: Word) -> Result<Vec<u8>> {
-        let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-        kit.unlock(SCHNORR, state.artifact(), "authorize", &args)
-    }
-}

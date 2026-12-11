@@ -1,9 +1,10 @@
 // A test fixture: the tagged hashes of this crate that a script
 // computes, each through its own function in contracts/ots.ag, compared
 // with bytes handed in. Each entry passes only if the function gives
-// exactly those bytes. tests/tags.rs hands in what the library, src/ots.rs,
-// computes for the same input. So an entry that passes shows that the Rust
-// and the Argent function of one tagged hash give the same bytes.
+// exactly those bytes. tests/tags.rs hands in what the library,
+// src/one_time_signature.rs, computes for the same input. So an entry
+// that passes shows that the Rust and the Argent function of one tagged
+// hash give the same bytes.
 //
 // It comes back as it is.
 // This is a test fixture, not a shipped script.

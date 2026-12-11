@@ -25,7 +25,7 @@ use common::*;
 use kaa_sigscheme_ots::{
     Account, AccountState, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, SpendMessage, Word,
     message::helper_signature,
-    ots::{digits_of, spend_digest},
+    one_time_signature::{digits_of, spend_digest},
 };
 use kaspa_consensus_core::{
     Hash,

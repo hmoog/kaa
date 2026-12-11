@@ -299,6 +299,9 @@ script the transaction's hash.
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
+In every crate each type has a file of its own, named after it:
+`AccountState` is in `src/account_state.rs`.
+
 Every library depends on `kaa-account` and `kaa-devkit-argent`, and on
 no other crate here. The account and the
 address are written by hand, opcode by opcode, because every payment
@@ -316,7 +319,9 @@ no conditions. Two parts are excepted:
 
 - `upstream/` holds other projects as submodules, under their own
   licenses.
-- The one-time signature and its verifier, `crates/sigscheme-ots/src/ots.rs`,
+- The one-time signature and its verifier,
+  `crates/sigscheme-ots/src/one_time_signature.rs` and the files under
+  `crates/sigscheme-ots/src/one_time_signature/`,
   `crates/sigscheme-ots/contracts/ots.ag` and the verifier that
   `contracts/sigscheme.ag` and its generated script write out, are
   copies of [kaspa-ots-chain](https://github.com/michaelsutton/kaspa-ots-chain),

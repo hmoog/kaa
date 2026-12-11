@@ -85,14 +85,20 @@ use std::{
     path::Path,
 };
 
-use kaspa_consensus_core::tx::Transaction;
-
 use crate::{
     Kit, Result, Word,
     message::{MESSAGE_BYTES, MessageBytes},
-    ots::{Signature, SigningKey, link},
+    one_time_signature::{Signature, SigningKey, link},
     spend::Spend,
 };
+
+mod authorized;
+mod binding;
+mod slot_status;
+
+pub use authorized::Authorized;
+use binding::Binding;
+pub use slot_status::SlotStatus;
 
 /// The file starts with the crate's name and the version of its format.
 /// A file of any other format is not read.
@@ -137,14 +143,6 @@ fn table_tag(master: &Word, count: u32, table: &[u8]) -> Word {
     keyed(master, TABLE_DOMAIN, &[MAGIC, &count.to_le_bytes(), table])
 }
 
-/// What a slot is bound to once its signature may have left the process.
-#[derive(Clone, PartialEq, Eq)]
-struct Binding {
-    message: MessageBytes,
-    plan_offset: u64,
-    plan_len: u32,
-}
-
 fn record(master: &Word, slot: u32, binding: Option<&Binding>) -> [u8; RECORD_BYTES] {
     let mut out = [0; RECORD_BYTES];
     if let Some(binding) = binding {
@@ -157,24 +155,6 @@ fn record(master: &Word, slot: u32, binding: Option<&Binding>) -> [u8; RECORD_BY
     let tag = keyed(master, RECORD_DOMAIN, &[&slot.to_le_bytes(), &out[..RECORD_BODY]]);
     out[RECORD_BODY..].copy_from_slice(&tag);
     out
-}
-
-/// Where a guard sits in the chain and whether its key is already committed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SlotStatus {
-    /// Slots count down from the head. Slot 1 holds the last key.
-    pub slot: u32,
-    /// A signature for this slot may exist outside the wallet.
-    pub bound: bool,
-    /// The last key of the chain. It can only install a replacement.
-    pub terminal: bool,
-}
-
-/// A released signature and the transaction it was proven against.
-#[derive(Clone, Debug)]
-pub struct Authorized {
-    pub signature: Signature,
-    pub transaction: Transaction,
 }
 
 pub struct Wallet {

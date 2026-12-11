@@ -7,10 +7,16 @@
 
 use kaa_account::Word;
 
+mod message_bytes;
+mod message_error;
+mod spend_message;
+
+pub use message_bytes::MessageBytes;
+pub use message_error::MessageError;
+pub use spend_message::SpendMessage;
+
 /// Five 32-byte words.
 pub const MESSAGE_BYTES: usize = 5 * 32;
-/// One signed message.
-pub type MessageBytes = [u8; MESSAGE_BYTES];
 
 /// The private key of the helper key: 1. It is public by design and
 /// approves nothing. Anyone can sign with it. A helper signature only
@@ -29,25 +35,6 @@ pub const HELPER_PUBLIC_KEY: Word = [
     0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98,
 ];
 
-/// Why [`SpendMessage::bytes`] refuses a message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MessageError {
-    ZeroWord(&'static str),
-    /// The guard would stay in place. A one-time key signs once.
-    GuardUnchanged,
-}
-
-impl std::fmt::Display for MessageError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::ZeroWord(name) => write!(f, "{name} must be nonzero"),
-            Self::GuardUnchanged => write!(f, "a one-time guard cannot stay in place"),
-        }
-    }
-}
-
-impl std::error::Error for MessageError {}
-
 /// The helper signature over `m`: BIP-340 by [`HELPER_SECRET`], without
 /// auxiliary randomness, so the same `m` always gives the same 64 bytes.
 /// The script appends the hash type byte itself. It stays a function: the
@@ -56,58 +43,4 @@ impl std::error::Error for MessageError {}
 pub fn helper_signature(m: &Word) -> [u8; 64] {
     let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &HELPER_SECRET).expect("1 is a valid secret key");
     secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair).serialize()
-}
-
-/// The message one signature covers. Fixed length, so it needs no framing.
-///
-/// It names the sigscheme that signs, the account it acts for, the guard
-/// the key opens, the guard the sigscheme holds afterwards and the
-/// engine's signing hash of the sigscheme's input. That hash covers the
-/// account and every policy between the account and this sigscheme too:
-/// their outpoints as inputs and their successors, scripts included, as
-/// outputs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpendMessage {
-    /// The covenant ID of the sigscheme that signs.
-    pub controller_id: Word,
-    /// The account's covenant ID.
-    pub account_id: Word,
-    pub guard: Word,
-    /// The guard the sigscheme's successor will hold.
-    pub previous: Word,
-    /// The engine's signing hash of the sigscheme's input, hash type
-    /// "all": the `m` of the witness (kaa-account's `spend::signing_hash`).
-    pub sighash: Word,
-}
-
-impl SpendMessage {
-    /// `controller || account || guard || previous || m`
-    ///
-    /// The message holds no tag. The key signs
-    /// `BLAKE3(SPEND || salt || these bytes)`, [`crate::ots::spend_digest`],
-    /// with this crate's one-byte spend tag, and
-    /// [`crate::ots::SigningKey::sign`] computes it.
-    pub fn bytes(&self) -> Result<[u8; MESSAGE_BYTES], MessageError> {
-        for (word, name) in [
-            (&self.controller_id, "controller ID"),
-            (&self.account_id, "account ID"),
-            (&self.guard, "guard"),
-            (&self.previous, "successor guard"),
-        ] {
-            if *word == [0; 32] {
-                return Err(MessageError::ZeroWord(name));
-            }
-        }
-        if self.previous == self.guard {
-            return Err(MessageError::GuardUnchanged);
-        }
-        let mut bytes = [0; MESSAGE_BYTES];
-        let mut at = 0;
-        for part in [&self.controller_id, &self.account_id, &self.guard, &self.previous, &self.sighash] {
-            bytes[at..at + part.len()].copy_from_slice(part);
-            at += part.len();
-        }
-        debug_assert_eq!(at, MESSAGE_BYTES);
-        Ok(bytes)
-    }
 }

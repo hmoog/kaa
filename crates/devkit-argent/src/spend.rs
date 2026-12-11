@@ -20,7 +20,7 @@
 
 use std::fmt::Debug;
 
-use argent_runtime::{ArgValue, EntryCall, TxContext};
+use argent_runtime::{EntryCall, TxContext};
 use kaspa_consensus_core::{
     Hash,
     constants::{MAX_SOMPI, TX_VERSION_TOCCATA},
@@ -32,15 +32,19 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
 
 use kaa_account::{Account, AccountState, Coin, Result, Word};
 
 use crate::{
-    AccountExt, Controller, Kit, Output, Policy,
+    AccountExt, Beside, Kit, Output, Policy, SigScheme, Signer, SigningHash, TransactionChanged,
     engine::{check_relay, commit_storage_mass},
     kcc20::{self, Transfer},
 };
+
+mod part;
+
+use part::Part;
 
 /// The engine's signing hash of input `index` of `tx`, with hash type
 /// "all": what `OpCheckSig` checks a signature against.
@@ -85,69 +89,6 @@ pub fn fee(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {
     let spent = total(entries.iter().map(|entry| entry.amount))?;
     let created = total(tx.outputs.iter().map(|output| output.value))?;
     spent.checked_sub(created).ok_or_else(|| "outputs exceed inputs".into())
-}
-
-/// The transaction being assembled is not the one whose signing hash was
-/// signed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TransactionChanged;
-
-impl std::fmt::Display for TransactionChanged {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the transaction differs from the one signed")
-    }
-}
-
-impl std::error::Error for TransactionChanged {}
-
-/// The engine's signing hash of the sigscheme's input in a spend that
-/// passed every check of [`Spend`]. Only a spend makes one, so a library
-/// that signs nothing but this signs nothing the builder has not checked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SigningHash(Word);
-
-impl SigningHash {
-    /// The 32 bytes a signature is made over.
-    pub fn bytes(&self) -> Word {
-        self.0
-    }
-}
-
-/// A controller that checks a signature and names no other controller,
-/// and signs a spend: the one the account's path ends in. Its crate says what its key signs, what its
-/// witness carries, and what it refuses beyond the builder's own checks.
-pub trait SigScheme: Controller + Clone + Debug + PartialEq + Eq + Serialize + DeserializeOwned {
-    /// What its key signs for a spend.
-    type Message;
-
-    /// What its witness carries of a signature.
-    type Signature;
-
-    /// The entry of its script that a spend calls.
-    const ENTRY: &'static str;
-
-    /// What the sigscheme refuses in `spend` beyond what the builder
-    /// checks: its own successor, and inputs its key cannot afford. The
-    /// builder runs it before anything is signed.
-    fn check_spend(spend: &Spend<Self>, kit: &Kit<'_>) -> Result<()>;
-
-    /// What its key signs for `spend`, whose signing hash is `m`.
-    fn message(spend: &Spend<Self>, m: SigningHash) -> Result<Self::Message>;
-
-    /// The arguments of [`SigScheme::ENTRY`] for `spend`, carrying
-    /// `signature` over the message whose signing hash is `m`.
-    fn arguments(spend: &Spend<Self>, signature: &Self::Signature, m: Word) -> Result<Vec<ArgValue>>;
-}
-
-/// A sigscheme whose key the caller holds and signs with directly. The
-/// one-time-signature sigscheme is none: its keys sign through a journal
-/// that binds each key to one message.
-pub trait Signer: SigScheme {
-    /// The key, as the caller holds it.
-    type Key: ?Sized;
-
-    /// `message` signed by `key`.
-    fn sign(key: &Self::Key, message: &Self::Message) -> Result<Self::Signature>;
 }
 
 /// One spend: the account, the controllers between it and the one that
@@ -256,61 +197,6 @@ pub struct Spend<S: SigScheme> {
     /// an order that changes it.
     #[serde(default)]
     pub output_order: Vec<usize>,
-}
-
-/// A further account the caller names for a spend. It stands in the
-/// transaction right before the policy of the path it names, and the coins
-/// at its address follow the spend's own. The key that signs signs for it
-/// as well: one signature covers the whole transaction.
-///
-/// Name one when one key signs for several accounts at once: two accounts
-/// whose controllers name one sigscheme, or an account whose controller
-/// names the sigscheme for recovery and is repaired in a spend of
-/// another account.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Beside {
-    pub account: Account,
-    /// The controller it names afterwards. `None` leaves it as it is.
-    #[serde(default)]
-    pub next_controller: Option<Hash>,
-    /// The coins at its address the spend takes.
-    #[serde(default)]
-    pub coins: Vec<Coin>,
-}
-
-impl Beside {
-    /// `account`, left as it is, with no coins.
-    pub fn new(account: Account) -> Self {
-        Self { account, next_controller: None, coins: vec![] }
-    }
-
-    /// The controller it names afterwards, if that changes.
-    pub fn next_controller(mut self, next_controller: Option<Hash>) -> Self {
-        self.next_controller = next_controller;
-        self
-    }
-
-    /// The coins at its address the spend takes.
-    pub fn coins(mut self, coins: Vec<Coin>) -> Self {
-        self.coins = coins;
-        self
-    }
-
-    /// What it holds after the spend.
-    pub fn next(&self) -> Result<AccountState> {
-        self.account.next(self.next_controller)
-    }
-}
-
-/// What stands before the signing controller, in input order: the
-/// spend's account, a further account, or a policy of the path, each by its
-/// place in the spend.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Part {
-    Account,
-    Beside(usize),
-    Policy(usize),
 }
 
 impl<S: SigScheme> Spend<S> {
@@ -935,7 +821,7 @@ impl<S: SigScheme> Spend<S> {
     /// What the signing controller's key signs for this spend, after every
     /// check.
     pub fn message(&self, kit: &Kit<'_>) -> Result<S::Message> {
-        S::message(self, SigningHash(self.checked(kit)?))
+        S::message(self, SigningHash::new(self.checked(kit)?))
     }
 
     fn context<'a>(&self, kit: &Kit<'_>, signature: &S::Signature, m: Word) -> Result<TxContext<'a>> {

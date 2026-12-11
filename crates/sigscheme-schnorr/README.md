@@ -143,8 +143,10 @@ assumed and what is not verified.
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-schnorr --test generated` rewrites it. |
-| [`src/lib.rs`](src/lib.rs) | `Scripts`, `SchnorrState` and `Schnorr`. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next key. |
+| [`src/lib.rs`](src/lib.rs) | What the crate exports. |
+| [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
+| [`src/schnorr.rs`](src/schnorr.rs), [`src/schnorr_state.rs`](src/schnorr_state.rs) | `Schnorr` and `SchnorrState`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next key. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, a payment, the witness and the library's checks. |
 | [`tests/refusals.rs`](tests/refusals.rs) | A signed payment cannot be changed, and no other signature takes its place. |
 | [`tests/binding.rs`](tests/binding.rs) | The signature binds the account without the script reading it. |

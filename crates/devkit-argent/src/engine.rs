@@ -4,7 +4,6 @@
 //! This is local execution with covenant rules on. It is not acceptance by
 //! a node: mempool policy and relay are not exercised here.
 
-use kaa_account::Result;
 use kaspa_consensus_core::{
     config::params::MAINNET_PARAMS,
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -13,6 +12,8 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{EngineCtx, EngineFlags, TxScriptEngine, caches::Cache, covenants::CovenantsContext};
 use kaspa_txscript_errors::TxScriptError;
+
+use kaa_account::Result;
 
 /// Compute and commit the contextual storage mass, then finalize the ID.
 pub fn commit_storage_mass(tx: &mut Transaction, entries: &[UtxoEntry]) -> Result<()> {

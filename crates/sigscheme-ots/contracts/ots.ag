@@ -4,15 +4,16 @@
 // A copy of kaspa-ots-chain's contracts/ots.ag at commit 1ceab42
 // (github.com/michaelsutton/kaspa-ots-chain). That project carries no
 // license, so this file is not under KAA's. Its docs/cryptography.md
-// describes the structure, and src/ots.rs of this crate is the signer.
+// describes the structure, and src/one_time_signature.rs of this crate
+// is the signer.
 // What differs:
 //
 // - The tags. kaspa-ots-chain tags each hash with a string. Here each
-//   has one byte of this crate's own, the byte src/ots.rs uses for the
-//   same hash, spelled in the one function of this file that makes the
-//   hash: spend_digest for the digest a one-time key signs, link for a
-//   guard, and recover_key for the commitment to the 64 chain ends, which
-//   is the public key. Besides these functions only this crate's own
+//   has one byte of this crate's own, the byte src/one_time_signature.rs
+//   uses for the same hash, spelled in the one function of this file
+//   that makes the hash: spend_digest for the digest a one-time key
+//   signs, link for a guard, and recover_key for the commitment to the
+//   64 chain ends, which is the public key. Besides these functions only this crate's own
 //   script, sigscheme.ag, spells them: it writes the three hashes out.
 // - spend_digest and link are not in kaspa-ots-chain's ots.ag. They are
 //   here so that each tagged hash a script computes has one function

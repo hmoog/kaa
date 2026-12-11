@@ -12,12 +12,28 @@
 //!
 //! Experimental research code. See `README.md` and `docs/controllers.md`.
 
-pub mod controller;
+mod account_ext;
+mod beside;
+mod controller;
 pub mod engine;
 pub mod kcc20;
-pub mod kit;
+mod kit;
+mod output;
+mod policy;
+mod sig_scheme;
+mod signer;
+mod signing_hash;
 pub mod spend;
+mod transaction_changed;
 
+pub use account_ext::{ACCOUNT_INPUT, ACCOUNT_OUTPUT, AccountExt, CONTROLLER_INPUT};
+pub use beside::Beside;
 pub use controller::Controller;
-pub use kit::{ACCOUNT_INPUT, ACCOUNT_OUTPUT, AccountExt, CONTROLLER_INPUT, Kit, Output, Policy};
-pub use spend::{Beside, SigScheme, Signer, SigningHash, Spend, TransactionChanged};
+pub use kit::Kit;
+pub use output::Output;
+pub use policy::Policy;
+pub use sig_scheme::SigScheme;
+pub use signer::Signer;
+pub use signing_hash::SigningHash;
+pub use spend::Spend;
+pub use transaction_changed::TransactionChanged;

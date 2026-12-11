@@ -40,64 +40,19 @@
 //! ACCOUNT_IS_SPENT          [account ID]         -> [inputs that carry it]
 //! ```
 
-use kaspa_consensus_core::tx::ScriptPublicKey;
-use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
+use kaspa_txscript::opcodes::codes::*;
 
-use crate::Word;
+mod account_rule;
+mod address_rule;
+mod template;
 
-/// A script with one 32-byte slot: `before`, the slot, `after`. `before`
-/// ends with the opcode that pushes the slot.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Template {
-    before: Vec<u8>,
-    after: Vec<u8>,
-}
-
-impl Template {
-    /// The script with `slot` filled in.
-    pub fn redeem(&self, slot: &Word) -> Vec<u8> {
-        [&self.before[..], &slot[..], &self.after[..]].concat()
-    }
-
-    /// The P2SH script of an output that holds the script with `slot`.
-    pub fn script(&self, slot: &Word) -> ScriptPublicKey {
-        pay_to_script_hash_script(&self.redeem(slot))
-    }
-
-    /// The script's size in bytes.
-    pub fn len(&self) -> usize {
-        self.before.len() + 32 + self.after.len()
-    }
-
-    /// Never: a template holds at least its slot.
-    pub fn is_empty(&self) -> bool {
-        false
-    }
-}
+pub use account_rule::AccountRule;
+pub use address_rule::AddressRule;
+pub use template::Template;
 
 // ---------------------------------------------------------------------------
 // The account
 // ---------------------------------------------------------------------------
-
-/// The rules of the account's script, in the order the script holds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AccountRule {
-    /// The input right after the account carries the covenant ID it names.
-    ControllerRightAfter,
-    /// A next controller that reads as false, zero, closes the account.
-    /// Without this rule, zero is named like any other controller.
-    ZeroCloses,
-    /// The controller it names next is 32 bytes.
-    NextIs32Bytes,
-    /// The account authorizes exactly one output.
-    OneSuccessor,
-    /// That output keeps the account's value.
-    ValueIsKept,
-    /// That output holds the account's script, naming the next controller.
-    SuccessorScript,
-    /// Closed, the account authorizes no output: it does not come back.
-    ClosedForGood,
-}
 
 /// `[next, controller] -> [next]`. The input right after the account
 /// carries the covenant ID of the controller the account names. Rule
@@ -228,7 +183,7 @@ fn assemble(edit: impl Fn(AccountRule, Vec<u8>) -> Vec<u8>) -> Template {
     loop {
         let after = after(tail);
         if after.len() == tail as usize {
-            return Template { before: vec![OpData32], after };
+            return Template::new(vec![OpData32], after);
         }
         assert!(after.len() < 0x80, "the account's code after its slot fits a one-byte length");
         tail = after.len() as u8;
@@ -239,13 +194,6 @@ fn assemble(edit: impl Fn(AccountRule, Vec<u8>) -> Vec<u8>) -> Template {
 // The address
 // ---------------------------------------------------------------------------
 
-/// The rule of the address script.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AddressRule {
-    /// An input carries the account ID.
-    AccountIsSpent,
-}
-
 /// `[account ID] -> [inputs that carry it]`. True when there is one, and
 /// only the account carries its ID. Rule [`AddressRule::AccountIsSpent`].
 const ACCOUNT_IS_SPENT: &[u8] = &[OpCovInputCount];
@@ -253,7 +201,7 @@ const ACCOUNT_IS_SPENT: &[u8] = &[OpCovInputCount];
 /// The address script. It runs on an empty stack: its witness is the
 /// script alone.
 pub fn address() -> Template {
-    Template { before: vec![OpData32], after: ACCOUNT_IS_SPENT.to_vec() }
+    Template::new(vec![OpData32], ACCOUNT_IS_SPENT.to_vec())
 }
 
 /// The address script without `rule`, for a test that shows what the rule
@@ -265,5 +213,5 @@ pub fn address_without(rule: Option<AddressRule>) -> Template {
         Some(AddressRule::AccountIsSpent) => vec![OpDrop, Op1],
         None => ACCOUNT_IS_SPENT.to_vec(),
     };
-    Template { before: vec![OpData32], after }
+    Template::new(vec![OpData32], after)
 }

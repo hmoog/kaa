@@ -1,0 +1,97 @@
+//! The Schnorr sigscheme as a controller, and what it adds to the spend
+//! builder.
+
+use std::collections::BTreeMap;
+
+use argent_runtime::{ArgValue, ArtifactValue, args};
+use kaspa_consensus_core::Hash;
+use serde::{Deserialize, Serialize};
+
+use kaa_account::{Coin, Result, Word};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer, SigningHash};
+
+use crate::{Keypair, SCHNORR, SIGNATURE_BYTES, SchnorrState, Spend};
+
+/// The live output of one Schnorr sigscheme.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Schnorr {
+    /// Its covenant ID: what an account or a policy names.
+    pub id: Hash,
+    pub coin: Coin,
+    pub state: SchnorrState,
+}
+
+impl Controller for Schnorr {
+    type State = SchnorrState;
+    const ACTOR: &'static str = SCHNORR;
+    const WHAT: &'static str = "Schnorr sigscheme";
+
+    fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
+        Self { id, coin, state }
+    }
+
+    fn id(&self) -> Hash {
+        self.id
+    }
+
+    fn coin(&self) -> &Coin {
+        &self.coin
+    }
+
+    fn state(&self) -> &SchnorrState {
+        &self.state
+    }
+
+    fn artifact(state: &SchnorrState) -> BTreeMap<String, ArtifactValue> {
+        state.artifact()
+    }
+
+    /// [`SchnorrState::check`].
+    fn check_state(state: &SchnorrState, _id: Hash) -> Result<()> {
+        state.check()
+    }
+}
+
+impl Schnorr {
+    /// The signature script that spends a controller holding `state` with
+    /// `signature` and leaves it holding `next_key`. This is the direct
+    /// form of what [`Spend`] builds through the Argent runtime.
+    pub fn unlock(kit: &Kit<'_>, state: &SchnorrState, signature: &[u8; SIGNATURE_BYTES], next_key: Word) -> Result<Vec<u8>> {
+        let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
+        kit.unlock(SCHNORR, state.artifact(), "authorize", &args)
+    }
+}
+
+impl SigScheme for Schnorr {
+    /// The engine's signing hash of the controller's input, hash type
+    /// "all", which the script fixes.
+    type Message = SigningHash;
+    type Signature = [u8; SIGNATURE_BYTES];
+    const ENTRY: &'static str = "authorize";
+
+    /// The next key must be a key: [`crate::SchnorrState::check`].
+    fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
+        spend.next.check().map_err(|_| "the next key is not an x-only public key of secp256k1".into())
+    }
+
+    fn message(_spend: &Spend, m: SigningHash) -> Result<SigningHash> {
+        Ok(m)
+    }
+
+    /// The signature and the next key.
+    fn arguments(spend: &Spend, signature: &[u8; SIGNATURE_BYTES], _m: Word) -> Result<Vec<ArgValue>> {
+        Ok(args![*signature, spend.next.key])
+    }
+}
+
+impl Signer for Schnorr {
+    type Key = Keypair;
+
+    /// A BIP-340 signature by `keypair` without auxiliary randomness: the
+    /// same key and the same signing hash always give the same 64 bytes.
+    /// The script appends the hash type byte itself.
+    fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; SIGNATURE_BYTES]> {
+        Ok(secp256k1::SECP256K1.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair).serialize())
+    }
+}

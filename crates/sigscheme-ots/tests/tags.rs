@@ -1,8 +1,10 @@
 //! The tags of this crate.
 //!
 //! Each hash this crate tags carries one byte of its own: a private
-//! constant of `src/ots.rs`, spelled in the one Rust function that makes
-//! that hash and nowhere else in Rust. No two are the same. The three that
+//! constant of `src/one_time_signature.rs`, spelled in the one Rust
+//! function that makes that hash, in that file or in one of its types
+//! under `src/one_time_signature/`, and nowhere else in Rust. No other
+//! file under `src/` declares a byte constant. No two are the same. The three that
 //! a script computes have a function in `contracts/ots.ag` with the same
 //! byte, for other crates to import. This crate's own script,
 //! `contracts/sigscheme.ag`, writes the three out itself: each expression
@@ -27,7 +29,7 @@ use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
 use kaa_account::genesis::verify_singleton_genesis;
 use kaa_devkit_tests::entry_witness;
-use kaa_sigscheme_ots::{Kit, Word, link, ots::spend_digest};
+use kaa_sigscheme_ots::{Kit, Word, link, one_time_signature::spend_digest};
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
 fn root() -> &'static Path {
@@ -38,9 +40,43 @@ fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap()
 }
 
-/// Each tag of `src/ots.rs`, the Rust function that spells it, and the
-/// function of `contracts/ots.ag` that spells it, for a hash a script
-/// computes.
+/// The signature module: `src/one_time_signature.rs`, then the files of
+/// its types under `src/one_time_signature/`.
+fn signature_module() -> String {
+    let mut types: Vec<String> = fs::read_dir(root().join("src/one_time_signature"))
+        .unwrap()
+        .map(|entry| format!("src/one_time_signature/{}", entry.unwrap().file_name().to_str().unwrap()))
+        .collect();
+    types.sort();
+    assert!(!types.is_empty());
+    let mut files = vec!["src/one_time_signature.rs".to_string()];
+    files.extend(types);
+    files.iter().map(|file| read(file)).collect::<Vec<_>>().join("\n")
+}
+
+/// Every Rust file under `src/` but `except`, by its path in the crate.
+fn sources_but(except: &str) -> Vec<String> {
+    fn walk(dir: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                out.push(path.strip_prefix(root()).unwrap().to_str().unwrap().to_string());
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&root().join("src"), &mut files);
+    assert!(files.iter().any(|file| file == except) && files.iter().any(|file| file == "src/lib.rs"), "{files:?}");
+    files.retain(|file| file != except);
+    files.sort();
+    files
+}
+
+/// Each tag of `src/one_time_signature.rs`, the Rust function that spells
+/// it, and the function of `contracts/ots.ag` that spells it, for a hash a
+/// script computes.
 const TAGS: [(&str, &str, Option<&str>); 6] = [
     ("SPEND", "spend_digest", Some("spend_digest")),
     ("LINK", "link", Some("link")),
@@ -122,7 +158,7 @@ fn verifier_body(source: &str) -> String {
 
 #[test]
 fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script() {
-    let source = read("src/ots.rs");
+    let source = signature_module();
     let lines: Vec<&str> = source.lines().collect();
     let verifier = read("contracts/ots.ag");
     let verifier_lines: Vec<&str> = verifier.lines().collect();
@@ -163,8 +199,8 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
     assert_eq!(distinct.len(), bytes.len(), "{bytes:?}");
 
     // No other source of the crate declares a byte constant.
-    for file in ["src/lib.rs", "src/message.rs", "src/scripts.rs", "src/spend.rs", "src/wallet.rs"] {
-        assert_eq!(read(file).matches(": u8 = ").count(), 0, "{file}");
+    for file in sources_but("src/one_time_signature.rs") {
+        assert_eq!(read(&file).matches(": u8 = ").count(), 0, "{file}");
     }
 
     // The crate's own script writes the three hashes out instead of

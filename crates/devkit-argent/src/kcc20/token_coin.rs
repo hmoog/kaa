@@ -1,0 +1,23 @@
+//! A token output a spend consumes.
+
+use kaspa_consensus_core::Hash;
+use serde::{Deserialize, Serialize};
+
+use kaa_account::{Coin, Result};
+
+use crate::kcc20::TokenState;
+
+/// A token output and the state it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TokenCoin {
+    pub coin: Coin,
+    pub state: TokenState,
+}
+
+impl TokenCoin {
+    /// The token this output belongs to: the covenant ID of its lineage.
+    pub fn token_id(&self) -> Result<Hash> {
+        self.coin.utxo.covenant_id.filter(|id| *id != Hash::default()).ok_or_else(|| "a token output carries a covenant ID".into())
+    }
+}

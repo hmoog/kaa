@@ -4,8 +4,6 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_account::{Coin, Framework};
-use kaa_devkit_argent::{Kit, engine::commit_storage_mass};
 use kaspa_addresses::{Address, Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -14,6 +12,9 @@ use kaspa_consensus_core::{
     tx::{MutableTransaction, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
 };
 use kaspa_txscript::pay_to_address_script;
+
+use kaa_account::{Coin, Framework};
+use kaa_devkit_argent::{Kit, engine::commit_storage_mass};
 
 pub const KAS: u64 = 100_000_000;
 /// What the account and a controller each hold in the tests. Storage mass

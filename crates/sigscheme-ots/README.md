@@ -157,11 +157,12 @@ assumed and what is not verified.
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
 | [`contracts/ots.ag`](contracts/ots.ag) | The verifier of the one-time signature and each tagged hash a script computes, as functions other crates can import. |
 | [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-sigscheme-ots --test generated` rewrites it. |
-| [`src/ots.rs`](src/ots.rs) | The one-time signature: signer, verifier and tags. |
-| [`src/message.rs`](src/message.rs) | The signed message and the helper signature. |
-| [`src/scripts.rs`](src/scripts.rs) | `Scripts`, `Ots` and `OtsState`: compiling, opening and spending the sigscheme. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`, and what this sigscheme adds to the devkit's spend builder. |
-| [`src/wallet.rs`](src/wallet.rs) | `Wallet`, the signing journal. |
+| [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature: verifier and tags, and the signing key and the signature, one file each. |
+| [`src/message.rs`](src/message.rs), [`src/message/`](src/message) | The signed message, `SpendMessage`, and the helper signature. |
+| [`src/scripts.rs`](src/scripts.rs) | `Scripts`: compiling the sigscheme. |
+| [`src/ots.rs`](src/ots.rs), [`src/ots_state.rs`](src/ots_state.rs) | `Ots` and `OtsState`: opening and spending the sigscheme, and what it adds to the devkit's spend builder. |
+| [`src/spend.rs`](src/spend.rs) | `Spend`. |
+| [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |
 | [`examples/`](examples) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
 | [`tests/spend.rs`](tests/spend.rs) | The life of an account: open, receive, pay, renew the keys, change the controller. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A signed spend, changed after signing, and signatures that do not take its place. |

@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{Artifact, ArtifactBundle, ArtifactValue, TxBuilder, covenant_engine_flags, materialize_redeem_script};
-use kaa_account::Result;
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 use silverscript_abi::encode_entry_sig_script;
+
+use kaa_account::Result;
 
 /// The signature script that spends an output of `contract` in `artifact`,
 /// holding `state`, through `entry` with `args`.

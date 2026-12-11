@@ -2,7 +2,8 @@
 
 The rules and the exact bytes of the one-time-signature sigscheme. The
 script is [`contracts/sigscheme.ag`](../contracts/sigscheme.ag).
-[`src/ots.rs`](../src/ots.rs) and [`src/message.rs`](../src/message.rs)
+[`src/one_time_signature.rs`](../src/one_time_signature.rs) and
+[`src/message.rs`](../src/message.rs), with the files of their types,
 compute the same bytes off chain. `||` is concatenation, and a tag of
 this crate is one byte, written as its name in capitals ([Tags](#tags)).
 
@@ -260,17 +261,18 @@ of the calls. It imports `chain_end` and `nibble_sum` from that file.
 ## Tags
 
 Every hash this crate tags carries one byte of its own. Each tag is a
-private constant of `src/ots.rs`, spelled in the one Rust function that
-makes its hash. A hash a script computes has a function of the same name
+private constant of `src/one_time_signature.rs`, spelled in the one Rust
+function that makes its hash, in that file or in one of its types under
+`src/one_time_signature/`. A hash a script computes has a function of the same name
 in `contracts/ots.ag`, with the same byte, for other crates to import. A
 format that changes gets a new byte, and a retired byte is never used
 again. Other crates number their tags for themselves.
 
 | Tag | Byte | Hashes | Rust | Argent | kaspa-ots-chain |
 | --- | --- | --- | --- | --- | --- |
-| `SPEND` | 0x01 | the digest a key signs: `SPEND \|\| salt \|\| message` | `ots::spend_digest` | `spend_digest` | `KOC2/msg` |
-| `LINK` | 0x02 | a guard: `LINK \|\| previous \|\| pk` | `ots::link` | `link` | `KOC1/link` |
-| `KEY` | 0x03 | the public key: `KEY \|\|` the 64 chain ends | `key_hasher`, through `SigningKey::public_key` and `ots::verify` | `recover_key` | `KOC1/pk` |
+| `SPEND` | 0x01 | the digest a key signs: `SPEND \|\| salt \|\| message` | `one_time_signature::spend_digest` | `spend_digest` | `KOC2/msg` |
+| `LINK` | 0x02 | a guard: `LINK \|\| previous \|\| pk` | `one_time_signature::link` | `link` | `KOC1/link` |
+| `KEY` | 0x03 | the public key: `KEY \|\|` the 64 chain ends | `key_hasher`, through `SigningKey::public_key` and `one_time_signature::verify` | `recover_key` | `KOC1/pk` |
 | `START` | 0x04 | a chain start, keyed by the seed: `START \|\| i` | `SigningKey::start` | none | `KOC1/start` |
 | `NONCE` | 0x05 | the nonce key, keyed by the seed: `NONCE \|\| message` | `SigningKey::nonce_key` | none | `KOC1/nonce` |
 | `SALT` | 0x06 | a salt trial, keyed by the nonce key: `SALT \|\| n` | `salt` | none | `KOC1/trial` |

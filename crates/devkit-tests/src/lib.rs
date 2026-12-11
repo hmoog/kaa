@@ -13,12 +13,18 @@
 //! Every key and UTXO here is a public test value. Never use one with real
 //! funds.
 
+mod budget;
 pub mod coins;
 pub mod engine;
+mod measurement;
+mod minter;
 pub mod tokens;
 pub mod witness;
 
+pub use budget::Budget;
 pub use coins::*;
 pub use engine::*;
+pub use measurement::Measurement;
+pub use minter::Minter;
 pub use tokens::*;
 pub use witness::*;

@@ -82,8 +82,9 @@ actor SigScheme owns SigSchemeState {
         // here, each with its one-byte tag, without the cost of a function
         // call: spend_digest, recover_key and link of ots.ag. 0x01 is the
         // spend tag, 0x03 the key tag and 0x02 the link tag, the bytes of
-        // src/ots.rs. From the line that checks the proof's length to the
-        // line that hashes the chain ends, this is the body of recover_key.
+        // src/one_time_signature.rs. From the line that checks the proof's
+        // length to the line that hashes the chain ends, this is the body
+        // of recover_key.
         byte[] message = byte[](id + account + guard + previous + m);
         byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));
         require(proof.length == 2048);

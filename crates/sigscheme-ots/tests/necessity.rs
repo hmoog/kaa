@@ -100,7 +100,7 @@ use kaa_account::Framework;
 use kaa_sigscheme_ots::{
     Account, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word, link,
     message::helper_signature,
-    ots::{TARGET_SUM, digits_of},
+    one_time_signature::{TARGET_SUM, digits_of},
 };
 use kaspa_consensus_core::{
     Hash,
