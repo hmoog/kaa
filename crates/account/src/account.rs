@@ -37,13 +37,7 @@ use std::ops::Range;
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script, pay_to_script_hash_signature_script};
 
-use crate::Error;
-
-mod account_rule;
-mod account_update;
-
-pub use account_rule::AccountRule;
-pub use account_update::AccountUpdate;
+use crate::{AccountRule, AccountUpdate, Error};
 
 /// The account's script, naming a controller: its bytes, with the covenant
 /// ID of the controller in the slot.
@@ -245,7 +239,7 @@ impl Account {
     };
 
     /// The blocks as the script holds them.
-    const BLOCKS: [(Option<AccountRule>, &'static [u8]); 13] = Account::blocks(&Account::own_code(Account::CODE_LEN as u8));
+    pub(crate) const BLOCKS: [(Option<AccountRule>, &'static [u8]); 13] = Account::blocks(&Account::own_code(Account::CODE_LEN as u8));
 
     /// The standard script with zero in its slot.
     const EMPTY: [u8; Account::LEN] = {

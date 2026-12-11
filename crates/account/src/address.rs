@@ -5,7 +5,7 @@
 //! ID, and the code after it, the same for every address
 //! ([`Address::CODE`]). Its output carries the P2SH hash of the script, so
 //! an address is a pure function of an account ID. The code is one block,
-//! its one rule ([`AddressRule::block`]), so that a test can put other code
+//! its one rule ([`AddressRule::block`](crate::AddressRule::block)), so that a test can put other code
 //! in its place, in the bytes [`Address::redeem`], and show what the rule
 //! stops.
 //!
@@ -27,10 +27,6 @@ use kaspa_txscript::{
 };
 
 use crate::Error;
-
-mod address_rule;
-
-pub use address_rule::AddressRule;
 
 /// The address script of an account: its bytes, with the account ID in the
 /// slot. A coin at the address is an ordinary unbound output with
@@ -114,7 +110,7 @@ impl Address {
 /// The code.
 impl Address {
     /// `[account ID] -> [inputs that carry it]`. True when there is one, and
-    /// only the account carries its ID. Rule [`AddressRule::AccountIsSpent`].
+    /// only the account carries its ID. Rule [`AddressRule::AccountIsSpent`](crate::AddressRule::AccountIsSpent).
     const ACCOUNT_IS_SPENT: [u8; 1] = [OpCovInputCount];
 
     /// The standard script with zero in its slot.

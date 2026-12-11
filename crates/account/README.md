@@ -249,9 +249,10 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`src/account.rs`](src/account.rs) | `Account`, and the account's code opcode by opcode, in blocks with a map of the script at the top, each rule a block of its own. |
-| [`src/account/account_rule.rs`](src/account/account_rule.rs) | `AccountRule`: the account's rules, and where each stands. |
+| [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: the account's rules, and where each stands. |
+| [`src/account_update.rs`](src/account_update.rs) | `AccountUpdate`: the successor and the signature script an update gives. |
 | [`src/address.rs`](src/address.rs) | `Address`, and the address script's code. |
-| [`src/address/address_rule.rs`](src/address/address_rule.rs) | `AddressRule`: the address script's rule. |
+| [`src/address_rule.rs`](src/address_rule.rs) | `AddressRule`: the address script's rule. |
 | [`src/error.rs`](src/error.rs) | `Error`. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |

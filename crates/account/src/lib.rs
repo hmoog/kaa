@@ -19,11 +19,17 @@
 //! Experimental research code. See `README.md`.
 
 mod account;
+mod account_rule;
+mod account_update;
 mod address;
+mod address_rule;
 mod error;
 
-pub use account::{Account, AccountRule, AccountUpdate};
-pub use address::{Address, AddressRule};
+pub use account::Account;
+pub use account_rule::AccountRule;
+pub use account_update::AccountUpdate;
+pub use address::Address;
+pub use address_rule::AddressRule;
 pub use error::Error;
 /// The network of an address, which [`Address::p2sh`] takes.
 pub use kaspa_addresses::Prefix;
