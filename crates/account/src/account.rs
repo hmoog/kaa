@@ -1,13 +1,8 @@
 //! The account: one output that names its controller and is spent only beside it.
 //!
-//! An account is a covenant ID, carried by one output that holds the hash of the account's script.
-//! The ID is not in the script: consensus derives it from the account's opening, which commits to
-//! the script. The address is what takes the ID ([`crate::Address`]).
-//!
-//! The witness of each spend pushes `next`, the controller the account names next, and the script
-//! runs its rules on it, in the order [`Account::CODE`] lays them out ([`AccountRule`]).
-//!
-//! A `next` of zero closes the account: it is spent for the last time and does not come back.
+//! Its ID is the output's covenant ID, which consensus derives from the opening, so the script does
+//! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
+//! the account names next, and zero closes the account.
 
 use std::mem::offset_of;
 
@@ -24,12 +19,8 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::AccountRule::{self, *};
 
-/// An account's script, field by field: the push of the controller, the controller, and the code of
-/// the rules.
-///
-/// It is plain bytes with an alignment of one and no padding, so any bytes of its size read as an
-/// account in place. Its fields are open: an account may name zero or hold other code than
-/// [`Account::CODE`].
+/// An account's script, field by field. It is plain bytes without padding, so any bytes of its size
+/// read as an account.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
@@ -52,9 +43,8 @@ impl Default for Account {
 impl Account {
     /// The code of every standard account, and where each rule stands in it.
     ///
-    /// Beside each part is what it does to the stack, written bottom first. The witness and the
-    /// script push `[next, controller]`, and `i` is the index of the output the account's input
-    /// authorizes.
+    /// Beside each part is its effect on the stack, bottom first. `i` is the index of the output
+    /// the account's input authorizes.
     #[rustfmt::skip]
     pub const CODE: Assembled<
         { size_of::<Account>() - offset_of!(Account, code) },
@@ -102,7 +92,7 @@ impl Account {
         signature_script
     }
 
-    /// The signature script that spends the account for the last time: it names no controller next.
+    /// The signature script that spends the account for the last time.
     pub fn close(&self) -> Vec<u8> {
         self.signature_script(None)
     }
