@@ -51,7 +51,6 @@ impl AccountRule {
     const fn body(self) -> &'static [Asm] {
         match self {
             AccountRule::ControllerFollowsAccount => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
-            // Copies `next` when it reads as true, so the branch keeps it.
             AccountRule::NextIsNonzero => &[Ops(&[OpIfDup])],
             AccountRule::NextIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
