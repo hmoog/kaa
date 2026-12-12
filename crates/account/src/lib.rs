@@ -11,8 +11,8 @@
 //! covenant ID it holds, then the rules laid out as the script runs them, each written opcode by
 //! opcode beside what it checks ([`AccountRule`], [`AddressRule`]). The bytes are open to the
 //! caller, and the crate guards nothing: it takes any covenant ID, as the scripts do. It builds no
-//! transaction and checks none: the crate `kaa-devkit-argent` does, with the controllers' crates,
-//! and refuses what a wallet must not build.
+//! transaction and checks none: the crates `kaa-devkit-wallet` and `kaa-devkit-argent` do, with the
+//! controllers' crates, and refuse what a wallet must not build.
 //!
 //! Experimental research code. See `README.md`.
 

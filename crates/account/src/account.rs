@@ -1,9 +1,8 @@
-//! The account: one output that names its controller.
+//! The account: one output that names its controller and is spent only beside it.
 //!
-//! An account is a covenant ID, carried by one output that holds the hash of the account's script
-//! ([`Account::script_public_key`]). The ID is not part of the script: consensus derives it from
-//! the account's opening, which commits to the script, so the script exists before the ID does. The
-//! account's address is what takes the ID ([`crate::Address`]).
+//! An account is a covenant ID, carried by one output that holds the hash of the account's script.
+//! The ID is not in the script: consensus derives it from the account's opening, which commits to
+//! the script. The address is what takes the ID ([`crate::Address`]).
 //!
 //! The witness of each spend pushes `next`, the controller the account names next, and the script
 //! runs its rules ([`AccountRule`]) with one branch on it:
@@ -21,18 +20,7 @@
 //!     NoSuccessor             []                   -> [true or false]
 //! ```
 //!
-//! A next controller of zero closes the account: it is spent with its controller for the last time
-//! and does not come back. So the account never comes to name zero, and whatever the controller
-//! approves, the account's value included, leaves.
-//!
-//! A signature script of the account holds no signature and no secret: the account only looks for
-//! its controller, right after it among the inputs. The chain changes only when the transaction
-//! confirms, and it may not. So a wallet updates or closes a copy of the account (`Account` is
-//! `Copy`) and keeps the one it holds until then.
-//!
-//! The crate writes the scripts and guards nothing: it takes any covenant ID, as the script does.
-//! The wallet layer, kaa-devkit-wallet, refuses an account that names zero, which follows any
-//! ordinary coin as its controller, or names itself.
+//! A `next` of zero closes the account: it is spent for the last time and does not come back.
 
 use std::mem::offset_of;
 
@@ -46,18 +34,12 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::AccountRule::{self, *};
 
-/// An account, which is its script and nothing else, field by field: the push of the controller,
-/// the controller, and the code of the rules, which is all that is assembled ([`Account::CODE`]).
+/// An account's script, field by field: the push of the controller, the controller, and the code of
+/// the rules.
 ///
-/// It is plain bytes, of the script's size, with an alignment of one and no padding on every
-/// target, as zerocopy's derives check. So bytes are read as an account in place, at any offset:
-/// `FromBytes::ref_from_suffix` reads the account at the end of its signature script.
-/// [`Account::redeem_script`] is the account's own bytes.
-///
-/// [`Account::new`] gives the standard account naming a controller, and [`Account::default`] the
-/// standard one naming zero, which no account comes to hold. Every field is public, so an account
-/// need not be standard: it may name zero, or hold other code in a rule's block
-/// ([`AccountRule::block`]).
+/// It is plain bytes with an alignment of one and no padding, so any bytes of its size read as an
+/// account in place. Its fields are open: an account may name zero or hold other code than
+/// [`Account::CODE`].
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
@@ -89,8 +71,7 @@ impl Account {
             then: &[
                 NextIs32Bytes.asm(),
                 OneSuccessor.asm(),
-                // [next] -> [next, i]: the index among the outputs of the one the account's input
-                // authorizes, which the two rules after it read.
+                // [next] -> [next, i]: the index of the output the account's input authorizes.
                 Asm::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
                 ValueIsKept.asm(),
                 SuccessorNamesNext.asm(),
@@ -104,49 +85,43 @@ impl Account {
         Account { controller, ..Account::default() }
     }
 
-    /// The account's script: its bytes. Its output holds the P2SH hash of them, and a spend reveals
-    /// them.
+    /// The account's script: its bytes.
     pub fn redeem_script(&self) -> &[u8] {
         self.as_bytes()
     }
 
-    /// What the account's output holds: the P2SH script public key, the hash of
-    /// [`Account::redeem_script`].
+    /// The script public key of the account's output: the P2SH hash of [`Account::redeem_script`].
     pub fn script_public_key(&self) -> ScriptPublicKey {
         pay_to_script_hash_script(self.redeem_script())
     }
 
-    /// The signature script that spends the account and recreates it naming the same controller.
+    /// The signature script that spends the account and names the same controller next.
     pub fn recreate(&self) -> Vec<u8> {
         self.signature_script(Some(self.controller))
     }
 
-    /// Names `controller` from now on, its code unchanged, and returns the signature script that
-    /// spends the account as it was and recreates it naming `controller`, or closes it for zero, as
-    /// [`Account::close`] does. Naming the account's own ID freezes it for good.
+    /// Names `controller` and returns the signature script that spends the account as it was and
+    /// names `controller` next. Zero closes the account, and the account's own ID freezes it.
     pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
         self.controller = controller;
         signature_script
     }
 
-    /// The signature script that spends the account for the last time: it names no controller next,
-    /// so the account does not come back, and its value goes wherever its controller approves.
+    /// The signature script that spends the account for the last time: it names no controller next.
     pub fn close(&self) -> Vec<u8> {
         self.signature_script(None)
     }
 
-    /// The signature script that spends the account naming `next` as its next controller, or
-    /// closing it for `None`.
+    /// The signature script that spends the account naming `next`, or closing it for `None`.
     fn signature_script(&self, next: Option<Hash>) -> Vec<u8> {
-        // The witness, the one push the script reads: the next controller's 32 bytes, or an empty
-        // push, which reads as false and closes.
+        // The witness: the next controller, or an empty push, which reads as false.
         let witness = match next {
             Some(controller) => [&[OpData32][..], &controller.as_bytes()].concat(),
             None => vec![OpFalse],
         };
 
-        // Then the script itself, as P2SH asks.
+        // Then the script, as P2SH asks.
         pay_to_script_hash_signature_script(self.redeem_script().to_vec(), witness)
             .expect("the account's script fits one push")
     }
