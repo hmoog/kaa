@@ -11,7 +11,10 @@
 
 use std::mem::offset_of;
 
-use kaa_asm::{Asm, Assembled};
+use kaa_asm::{
+    Asm::{self, If, Ops},
+    Assembled,
+};
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{
     opcodes::codes::{Op0, OpAuthOutputIdx, OpData32, OpFalse, OpTxInputIndex},
@@ -47,25 +50,27 @@ impl Default for Account {
 }
 
 impl Account {
-    /// The code of every standard account, and where each rule stands in it. Beside each part is
-    /// what it does to the stack, written bottom first: `[next, i]` has `i` on top. It starts as
-    /// `[next, controller]`, the witness's push and then the script's.
+    /// The code of every standard account, and where each rule stands in it.
+    ///
+    /// Beside each part is what it does to the stack, written bottom first. The witness and the
+    /// script push `[next, controller]`, and `i` is the index of the output the account's input
+    /// authorizes.
+    #[rustfmt::skip]
     pub const CODE: Assembled<
         { size_of::<Account>() - offset_of!(Account, code) },
         { AccountRule::COUNT },
     > = Asm::assemble(&[
-        ControllerFollowsAccount.asm(), // [next, controller] -> [next]
-        Asm::If {
-            condition: &[NextIsNonzero.asm()], // [next] -> [next], or [] for zero
+        ControllerFollowsAccount.asm(),                       // [next, controller] -> [next]
+        If {
+            condition: &[NextIsNonzero.asm()],                // [next] -> [next], or [] for zero
             then: &[
-                NextIs32Bytes.asm(), // [next] -> [next]
-                OneSuccessor.asm(),  // [next] -> [next]
-                // [next] -> [next, i]: the index of the output the account's input authorizes.
-                Asm::Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
-                ValueIsKept.asm(),        // [next, i] -> [next, i]
-                SuccessorNamesNext.asm(), // [next, i] -> [true or false]
+                NextIs32Bytes.asm(),                          // [next] -> [next]
+                OneSuccessor.asm(),                           // [next] -> [next]
+                Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]), // [next] -> [next, i]
+                ValueIsKept.asm(),                            // [next, i] -> [next, i]
+                SuccessorNamesNext.asm(),                     // [next, i] -> [true or false]
             ],
-            otherwise: &[NoSuccessor.asm()], // [] -> [true or false]
+            otherwise: &[NoSuccessor.asm()],                  // [] -> [true or false]
         },
     ]);
 
