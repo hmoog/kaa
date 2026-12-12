@@ -1,6 +1,6 @@
 //! Code as it is assembled.
 
-use std::ops::Range;
+use core::ops::Range;
 
 /// Code assembled from [`crate::Asm`] by [`crate::Asm::assemble`]: its `N` bytes, and where the
 /// block of each of its `L` labels stands in them.

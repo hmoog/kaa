@@ -4,8 +4,9 @@ Kaspa script code written as what it does. A script written by hand is
 a run of bytes, and its reader has to tell opcodes from pushed data and
 find where each check begins. `Asm` writes the code as opcodes, pushes,
 numbers, labeled blocks, branches and four Kaspa idioms built in, and
-assembles it into bytes at compile time. It knows nothing of what the
-code is for: [kaa-account](../account/README.md) writes the account's
+assembles it into bytes at compile time. It runs without `std` and
+allocates nothing, and holds Kaspa's opcodes for that (`opcodes`). It
+knows nothing of what the code is for: [kaa-account](../account/README.md) writes the account's
 script in it.
 
 ## How it works
@@ -79,6 +80,8 @@ const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 | Path | What it holds |
 | --- | --- |
 | [`src/asm.rs`](src/asm.rs) | `Asm`, `Asm::assemble` and `Asm::len`. |
+| [`src/opcodes.rs`](src/opcodes.rs) | Kaspa's opcodes by kaspa-txscript's names and values, which `kaspa-txscript` itself holds only with `std`. |
 | [`src/assembled.rs`](src/assembled.rs) | `Assembled`: the bytes and where each block stands. |
+| [`tests/opcodes.rs`](tests/opcodes.rs) | Every opcode against kaspa-txscript's. |
 | [`tests/asm.rs`](tests/asm.rs) | Every push and number against Kaspa's `ScriptBuilder`, a branch with its blocks, the built-ins, run in Kaspa's script engine where they run without a transaction, and the code `assemble` refuses. |
 | [`docs/security.md`](docs/security.md) | What the assembler guarantees, and the evidence. |

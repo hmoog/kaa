@@ -24,6 +24,7 @@ account and the address.
 | `PayToScriptHash` is its listing. Run in Kaspa's script engine, it turns a script into Kaspa's own script public key for it, as `OpTxOutputSpk` pushes it, and another script into another one. | `pay_to_script_hash_makes_the_script_public_key_kaspa_does` |
 | `SignatureScriptTail(len)` is its listing around the number `-len`, as `ScriptBuilder::add_i64` writes it, for lengths across every width of that number. | `a_signature_script_tail_reads_back_from_the_end` |
 | `AuthorizedOutput(n)` is its listing around the number `n`, as `ScriptBuilder::add_i64` writes it, for places across every width of that number. | `an_authorized_output_is_found_by_its_place` |
+| Every opcode in `opcodes` has kaspa-txscript's value under kaspa-txscript's name, all 256 of them and the aliases `Op0` and `Op1`. | `every_opcode_has_kaspas_value` |
 | Code that is not the length asked for, a label left out, and a label used twice are refused. | `code_shorter_than_its_bytes_is_refused`, `a_label_without_its_block_is_refused`, `a_label_stands_once` |
 
 ## Not verified

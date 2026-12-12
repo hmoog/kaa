@@ -1,12 +1,13 @@
 //! Script code written as what it does.
 
-use kaspa_txscript::opcodes::codes::{
-    Op0, Op1, Op1Negate, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData32, OpDup, OpElse,
-    OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen,
-    OpTxInputScriptSigSubstr,
+use crate::{
+    Assembled,
+    opcodes::{
+        Op0, Op1, Op1Negate, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData32, OpDup, OpElse,
+        OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen,
+        OpTxInputScriptSigSubstr,
+    },
 };
-
-use crate::Assembled;
 
 /// Script code written as what it does: opcodes, pushes, numbers, labeled blocks and branches, and
 /// four Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time, and
@@ -17,8 +18,8 @@ use crate::Assembled;
 /// use kaa_asm::{
 ///     Asm::{self, Block, If, Num, Ops, Push},
 ///     Assembled,
+///     opcodes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot},
 /// };
-/// use kaspa_txscript::opcodes::codes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot};
 ///
 /// const CODE: &[Asm] = &[
 ///     Block { label: 0, body: &[Ops(&[OpDup])] },
