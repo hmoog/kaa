@@ -11,35 +11,30 @@ use crate::Account;
 /// script ([`Account`]), so that a test can put other code in its place and show what the rule
 /// stops.
 ///
-/// The account's witness pushes `next`, the controller it names next, and its script pushes the
-/// controller it names now. Each rule says what it does to the stack, written bottom first: `[next,
-/// i]` has `i` on top.
+/// [`Account::CODE`] lays the rules out and shows what each does to the stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountRule {
-    /// `[next, controller] -> [next]`. The input right after the account carries the covenant ID of
-    /// the controller it names.
+    /// The input right after the account carries the covenant ID of the controller it names.
     ControllerFollowsAccount,
-    /// `[next] -> [next, next]` when `next` reads as true, and `[next]` when it reads as false: the
-    /// account's one branch ([`Account`]) takes the top item. A next controller that reads as true
-    /// goes on to be named. One that reads as false is taken by the branch, which goes to `else`
-    /// and closes the account: an empty push, or bytes that are all zero, or all zero but a last
-    /// `0x80` (negative zero). Without this rule, every next controller goes on, zero too.
+    /// `next` is copied when it reads as true, so the account's one branch, which takes the top
+    /// item, keeps it to be named. One that reads as false goes to `else` and closes the account:
+    /// an empty push, bytes that are all zero, or all zero but a last `0x80` (negative zero).
+    /// Without this rule, every next controller goes on, zero too.
     NextIsNonzero,
-    /// `[next] -> [next]`. The next controller is 32 bytes. The successor's script pushes it with
-    /// the opcode its length makes ([`AccountRule::SuccessorNamesNext`]), `OpData32` for 32 bytes.
-    /// Another length names no controller and freezes the account, and some make an opcode that is
-    /// no push: 97 bytes make `OpNop`, and the bytes run as code.
+    /// The next controller is 32 bytes. The successor's script pushes it with the opcode its length
+    /// makes ([`AccountRule::SuccessorNamesNext`]), `OpData32` for 32 bytes. Another length names
+    /// no controller and freezes the account, and some make an opcode that is no push: 97 bytes
+    /// make `OpNop`, and the bytes run as code.
     NextIs32Bytes,
-    /// `[next] -> [next]`. The account's input authorizes exactly one output: its successor.
+    /// The account's input authorizes exactly one output: its successor.
     OneSuccessor,
-    /// `[next, i] -> [next, i]`. The successor, output `i`, keeps the account's value.
+    /// The successor, output `i`, keeps the account's value.
     ValueIsKept,
-    /// `[next, i] -> [true or false]`. The successor holds the account's script naming `next`: the
-    /// same code, with `next` in the slot. The rule builds that script, hashes it into a P2SH
-    /// script, and compares.
+    /// The successor holds the account's script naming `next`: the same code, with `next` in the
+    /// slot. The rule builds that script, hashes it into a P2SH script, and compares.
     SuccessorNamesNext,
-    /// `[] -> [true or false]`, in the branch for zero, which took the zero. The account's input
-    /// authorizes no output: closed, the account does not come back.
+    /// In the branch for zero, the account's input authorizes no output: closed, the account does
+    /// not come back.
     NoSuccessor,
 }
 

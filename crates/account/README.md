@@ -97,8 +97,8 @@ that an entry which emits a successor authorizes exactly one output.
 What stands in for them:
 
 - each rule is one block of the script, with a comment that says what
-  it checks and what it does to the stack, and a test takes exactly that
-  block out and shows what then gets through
+  it checks, and a test takes exactly that block out and shows what then
+  gets through
   ([docs/security.md](docs/security.md#each-rule-is-necessary));
 - [`tests/scripts.rs`](tests/scripts.rs) lists both scripts opcode by
   opcode, so a change to either shows up as a change to the listing;
@@ -183,7 +183,7 @@ talk to a node.
 | --- | --- |
 | `Account` | The account: its script, 88 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, and `redeem_script()` is its own bytes, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, assembled at compile time by [kaa-asm](../asm/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `script_public_key` is what its output holds, the P2SH hash of the script. Each of three methods gives the signature script that spends the account. `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` spends it for the last time: it does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
 | `Address` | The address: its script, 34 bytes, field by field as an account is: `push`, `account_id` and `code`, and `CODE` the code of every standard address. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
-| `AccountRule`, `AddressRule` | The rules, each with what it checks, what it does to the stack, its code (`code`), and where that stands in the code (`block`). |
+| `AccountRule`, `AddressRule` | The rules, each with what it checks, its code (`code`), and where that stands in the code (`block`). |
 
 ```rust
 let account = Account::new(controller_id);  // the script of the opening output
