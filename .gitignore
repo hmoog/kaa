@@ -3,6 +3,10 @@ build/
 *.wallet
 *.wallet-*
 
+# Ignore Claude's local configuration files.
+.claude
+.claude/*
+
 # An IDE's settings, no part of this repository.
 /.idea/
 
