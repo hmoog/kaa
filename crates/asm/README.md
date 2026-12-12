@@ -3,14 +3,14 @@
 Kaspa script code written as what it does. A script written by hand is
 a run of bytes, and its reader has to tell opcodes from pushed data and
 find where each check begins. `Asm` writes the code as opcodes, pushes,
-numbers, labeled blocks, branches and three Kaspa idioms built in, and
+numbers, labeled blocks, branches and four Kaspa idioms built in, and
 assembles it into bytes at compile time. It knows nothing of what the
 code is for: [kaa-account](../account/README.md) writes the account's
 script in it.
 
 ## How it works
 
-`Asm` has eight forms:
+`Asm` has nine forms:
 
 | Form | What it writes |
 | --- | --- |
@@ -22,6 +22,7 @@ script in it.
 | `AsPush` | `[data] -> [push]`: the push of the data as script bytes, its length then the data, for 1 to 75 bytes, which the script checks itself. A script builds a script with a value in it with it. |
 | `PayToScriptHash` | `[script] -> [script public key]`: the script public key of an output that pays to the script's hash, as `OpTxOutputSpk` pushes it, the one Kaspa's `pay_to_script_hash_script` gives. A script checks with it that an output holds a script it built. |
 | `SignatureScriptTail(len)` | `[] -> [bytes]`: the last `len` bytes of this input's signature script. In P2SH those end the running script itself, so a script reads its own code with it. |
+| `AuthorizedOutput(n)` | `[] -> [i]`: the index of the `n`-th output this input authorizes, counting from 0. A script finds its successor with it, as SilverScript does with `OpAuthOutputIdx(this.activeInputIndex, 0)`. |
 
 `Asm::assemble::<N, L>(code)` is a `const fn`. It gives `Assembled`:
 `bytes`, the code written out into exactly `N` bytes, and `blocks`,
@@ -61,7 +62,7 @@ const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 
 ## Limits
 
-- **An assembler, with three built-ins.** It does not track the stack:
+- **An assembler, with four built-ins.** It does not track the stack:
   what each part leaves on it is for the code's comments and tests to
   say. The built-ins are Kaspa idioms, each with its effect on the stack
   in its documentation, and are written out like any other code.

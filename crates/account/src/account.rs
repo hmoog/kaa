@@ -7,12 +7,12 @@
 use std::mem::offset_of;
 
 use kaa_asm::{
-    Asm::{self, If, Ops},
+    Asm::{self, AuthorizedOutput, If},
     Assembled,
 };
 use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
 use kaspa_txscript::{
-    opcodes::codes::{Op0, OpAuthOutputIdx, OpData32, OpFalse, OpTxInputIndex},
+    opcodes::codes::{OpData32, OpFalse},
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -52,8 +52,7 @@ impl Account {
             then: &[
                 NextIs32Bytes.asm(),
                 OneSuccessor.asm(),
-                // [next] -> [next, i]: the index of the output the account's input authorizes.
-                Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
+                AuthorizedOutput(0),
                 ValueIsKept.asm(),
                 SuccessorNamesNext.asm(),
             ],

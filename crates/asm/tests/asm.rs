@@ -6,7 +6,10 @@
 //! without a transaction.
 
 use kaa_asm::{
-    Asm::{self, AsPush, Block, If, Num, Ops, PayToScriptHash, Push, SignatureScriptTail},
+    Asm::{
+        self, AsPush, AuthorizedOutput, Block, If, Num, Ops, PayToScriptHash, Push,
+        SignatureScriptTail,
+    },
     Assembled,
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
@@ -14,9 +17,9 @@ use kaspa_txscript::{
     EngineFlags, TxScriptEngine,
     caches::Cache,
     opcodes::codes::{
-        Op0, OpAdd, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse, OpEndIf, OpEqual,
-        OpIf, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex, OpTxInputScriptSigLen,
-        OpTxInputScriptSigSubstr,
+        Op0, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse,
+        OpEndIf, OpEqual, OpIf, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex,
+        OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
     },
     pay_to_script_hash_script,
     script_builder::ScriptBuilder,
@@ -226,6 +229,21 @@ fn a_signature_script_tail_reads_back_from_the_end() {
     const CODE: &[Asm] = &[SignatureScriptTail(55), SignatureScriptTail(200)];
     const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
     assert_eq!(ASSEMBLED.bytes[..], [listing(55), listing(200)].concat());
+}
+
+#[test]
+fn an_authorized_output_is_found_by_its_place() {
+    // This input, the place as Kaspa writes the number, and the lookup.
+    let listing = |n: usize| {
+        let number = ScriptBuilder::new().add_i64(n as i64).unwrap().drain();
+        [&[OpTxInputIndex][..], &number, &[OpAuthOutputIdx]].concat()
+    };
+    for n in [0, 1, 16, 17, 127, 128, 255, 256, 70_000] {
+        assert_eq!(Asm::len(&[AuthorizedOutput(n)]), listing(n).len(), "{n}");
+    }
+    const CODE: &[Asm] = &[AuthorizedOutput(0), AuthorizedOutput(17)];
+    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.bytes[..], [listing(0), listing(17)].concat());
 }
 
 #[test]

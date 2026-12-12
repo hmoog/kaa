@@ -1,14 +1,15 @@
 //! Script code written as what it does.
 
 use kaspa_txscript::opcodes::codes::{
-    Op0, Op1, Op1Negate, OpAdd, OpBlake2b, OpCat, OpData32, OpDup, OpElse, OpEndIf, OpEqual, OpIf,
-    OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
+    Op0, Op1, Op1Negate, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData32, OpDup, OpElse,
+    OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen,
+    OpTxInputScriptSigSubstr,
 };
 
 use crate::Assembled;
 
 /// Script code written as what it does: opcodes, pushes, numbers, labeled blocks and branches, and
-/// three Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time, and
+/// four Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time, and
 /// notes where each labeled block stands, so that whoever writes the code can find each of its runs
 /// again.
 ///
@@ -60,6 +61,8 @@ pub enum Asm {
     /// push of a signature script is the script it runs, so these bytes end the running script
     /// itself.
     SignatureScriptTail(usize),
+    /// `[] -> [i]`: the index of the `n`-th output this input authorizes, counting from 0.
+    AuthorizedOutput(usize),
 }
 
 impl Asm {
@@ -82,6 +85,7 @@ impl Asm {
                 Asm::AsPush => Asm::len(Asm::AS_PUSH),
                 Asm::PayToScriptHash => Asm::len(Asm::PAY_TO_SCRIPT_HASH),
                 Asm::SignatureScriptTail(len) => Asm::len(&Asm::signature_script_tail(len)),
+                Asm::AuthorizedOutput(n) => Asm::len(&Asm::authorized_output(n)),
             };
             at += 1;
         }
@@ -141,6 +145,9 @@ impl Asm {
                 Asm::SignatureScriptTail(len) => {
                     Asm::write(&Asm::signature_script_tail(len), bytes, placed, end)
                 }
+                Asm::AuthorizedOutput(n) => {
+                    Asm::write(&Asm::authorized_output(n), bytes, placed, end)
+                }
             };
             at += 1;
         }
@@ -171,6 +178,12 @@ impl Asm {
             Asm::Num(-(len as i64)),
             Asm::Ops(&[OpAdd, OpSwap, OpTxInputScriptSigSubstr]),
         ]
+    }
+
+    /// What [`Asm::AuthorizedOutput`] writes. `[] -> [input] -> [input, n] -> [i]`, where
+    /// `OpAuthOutputIdx` takes the input's index and `n`.
+    const fn authorized_output(n: usize) -> [Asm; 3] {
+        [Asm::Ops(&[OpTxInputIndex]), Asm::Num(n as i64), Asm::Ops(&[OpAuthOutputIdx])]
     }
 
     /// The length of the shortest push of `data`: one opcode for nothing and for the single bytes
