@@ -89,8 +89,10 @@ impl Account {
         self.signature_script(Some(self.controller))
     }
 
-    /// Names `controller` and returns the signature script that spends the account as it was and
-    /// names `controller` next. Zero closes the account, and the account's own ID freezes it.
+    /// Sets the account's controller to `controller` and returns the signature script that spends
+    /// the account as it was before, naming `controller` as its next controller. For a `controller`
+    /// of zero the spend closes the account instead, and for the account's own ID it leaves the
+    /// account unspendable for good.
     pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
         let signature_script = self.signature_script(Some(controller));
         self.controller = controller;
