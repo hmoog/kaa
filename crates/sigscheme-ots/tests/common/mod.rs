@@ -11,7 +11,7 @@ use kaa_devkit_argent::spend::signing_hash;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_devkit_tests::*;
-use kaa_devkit_wallet::engine::commit_storage_mass;
+use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
 use kaa_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
     kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
@@ -164,7 +164,10 @@ pub struct Extra {
 
 impl Extra {
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
+        Self {
+            unlock: kit.framework.address(account_id).unwrap().signature_script().to_vec(),
+            coin,
+        }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.
@@ -342,7 +345,7 @@ impl Raw {
         let mut inputs = vec![
             Extra {
                 coin: self.account.coin.clone(),
-                unlock: updated.update_controller(self.next_controller),
+                unlock: updated.update_controller(self.next_controller).to_vec(),
             },
             Extra {
                 coin: self.signer.coin.clone(),

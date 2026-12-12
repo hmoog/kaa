@@ -4,20 +4,28 @@
 //! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
 //! the account names next, and zero closes the account.
 
-use std::mem::offset_of;
+use core::mem::offset_of;
 
 use kaa_asm::{
     Asm::{self, AuthorizedOutput, If},
     Assembled,
+    opcodes::{OpData32, OpFalse},
 };
-use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
-use kaspa_txscript::{
-    opcodes::codes::{OpData32, OpFalse},
-    pay_to_script_hash_script, pay_to_script_hash_signature_script,
-};
+use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::AccountRule::{self, *};
+use crate::{
+    AccountRule::{self, *},
+    p2sh,
+};
+
+/// The length of a signature script that names a controller next: the push of the controller, then
+/// the push of the script.
+const NAMING: usize = 1 + size_of::<Hash>() + 2 + size_of::<Account>();
+
+/// The length of a signature script that closes the account: an empty push, then the push of the
+/// script.
+const CLOSING: usize = 1 + 2 + size_of::<Account>();
 
 /// An account's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an account.
@@ -70,39 +78,36 @@ impl Account {
         self.as_bytes()
     }
 
-    /// The script public key of the account's output: the P2SH hash of [`Account::redeem_script`].
-    pub fn script_public_key(&self) -> ScriptPublicKey {
-        pay_to_script_hash_script(self.redeem_script())
+    /// The script public key of the account's output, of version 0: the P2SH of
+    /// [`Account::redeem_script`].
+    pub fn pay_to_script_hash(&self) -> [u8; p2sh::LEN] {
+        p2sh::pay_to_script_hash(self.redeem_script())
     }
 
     /// The signature script that spends the account and names the same controller next.
-    pub fn recreate(&self) -> Vec<u8> {
-        self.signature_script(Some(self.controller))
+    pub fn recreate(&self) -> [u8; NAMING] {
+        self.naming(self.controller)
     }
 
     /// Sets the controller to `controller` and returns the signature script that names it next.
-    pub fn update_controller(&mut self, controller: Hash) -> Vec<u8> {
+    pub fn update_controller(&mut self, controller: Hash) -> [u8; NAMING] {
         // The spend reveals the account as it was, so its script is built before the change.
-        let signature_script = self.signature_script(Some(controller));
+        let signature_script = self.naming(controller);
         self.controller = controller;
         signature_script
     }
 
     /// The signature script that spends the account for the last time.
-    pub fn close(&self) -> Vec<u8> {
-        self.signature_script(None)
+    pub fn close(&self) -> [u8; CLOSING] {
+        // The witness: an empty push, which reads as false.
+        p2sh::signature_script(&[OpFalse], self.redeem_script())
     }
 
-    /// The signature script that spends the account naming `next`, or closing it for `None`.
-    fn signature_script(&self, next: Option<Hash>) -> Vec<u8> {
-        // The witness: the next controller, or an empty push, which reads as false.
-        let witness = match next {
-            Some(controller) => [&[OpData32][..], &controller.as_bytes()].concat(),
-            None => vec![OpFalse],
-        };
-
-        // Then the script, as P2SH asks.
-        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), witness)
-            .expect("the account's script fits one push")
+    /// The signature script that spends the account naming `next`.
+    fn naming(&self, next: Hash) -> [u8; NAMING] {
+        // The witness: the push of the next controller.
+        let mut witness = [OpData32; 1 + size_of::<Hash>()];
+        witness[1..].copy_from_slice(&next.as_bytes());
+        p2sh::signature_script(&witness, self.redeem_script())
     }
 }

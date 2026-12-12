@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use kaa_devkit_argent::spend::fee;
 use kaa_devkit_tests::Measurement;
-use kaa_devkit_wallet::engine::execute;
+use kaa_devkit_wallet::{P2sh, engine::execute};
 use kaa_sigscheme_ots::{
     Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage,
     one_time_signature::verify,

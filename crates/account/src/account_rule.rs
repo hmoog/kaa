@@ -1,9 +1,11 @@
 //! The rules of the account's script, each with its code.
 
-use std::{mem::offset_of, ops::Range};
+use core::{mem::offset_of, ops::Range};
 
-use kaa_asm::Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail};
-use kaspa_txscript::opcodes::codes::*;
+use kaa_asm::{
+    Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail},
+    opcodes::*,
+};
 
 use crate::Account;
 

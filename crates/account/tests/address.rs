@@ -9,7 +9,7 @@ mod common;
 use common::*;
 use kaa_account::Address;
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,

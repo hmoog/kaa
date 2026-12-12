@@ -15,15 +15,18 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
-use kaa_account::Prefix;
 use kaa_devkit_argent::AccountExt;
 use kaa_devkit_tests::{Budget, Measurement, compile_token, execute_input};
-use kaa_devkit_wallet::engine::{commit_storage_mass, execute};
+use kaa_devkit_wallet::{
+    P2sh,
+    engine::{commit_storage_mass, execute},
+};
 use kaa_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
     Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,

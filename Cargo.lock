@@ -1969,6 +1969,7 @@ name = "kaa-devkit-wallet"
 version = "0.1.0"
 dependencies = [
  "kaa-account",
+ "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
@@ -1987,6 +1988,7 @@ dependencies = [
  "kaa-devkit-wallet",
  "kaa-policy-recovery",
  "kaa-sigscheme-ots",
+ "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",

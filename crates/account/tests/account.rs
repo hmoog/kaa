@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput},

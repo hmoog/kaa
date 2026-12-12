@@ -153,7 +153,8 @@ fn the_successors_cannot_be_changed() {
     let moved = scene.kit.framework.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         let mut updated = scene.account.account;
-        tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(moved.controller);
+        tx.inputs[AT_ACCOUNT].signature_script =
+            updated.update_controller(moved.controller).to_vec();
         tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     });
     assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);
@@ -237,11 +238,11 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
         vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = second.account.recreate();
+    tx.inputs[AT_ACCOUNT].signature_script = second.account.recreate().to_vec();
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
-        scene.kit.framework.address(second.id).unwrap().signature_script();
+        scene.kit.framework.address(second.id).unwrap().signature_script().to_vec();
     tx.finalize();
     let entries = plan.entries();
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -270,11 +271,11 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
         vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = account.account.recreate();
+    tx.inputs[AT_ACCOUNT].signature_script = account.account.recreate().to_vec();
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
-        scene.kit.framework.address(account.id).unwrap().signature_script();
+        scene.kit.framework.address(account.id).unwrap().signature_script().to_vec();
     tx.finalize();
     assert_refused_by(&tx, &plan.entries(), &[AT_CONTROLLER]);
 }

@@ -9,6 +9,7 @@ mod common;
 use common::*;
 use kaa_devkit_argent::kcc20::{TokenState, Transfer};
 use kaa_devkit_tests::Measurement;
+use kaa_devkit_wallet::P2sh;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 #[test]

@@ -17,6 +17,7 @@ mod common;
 use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_devkit_tests::entry_witness;
+use kaa_devkit_wallet::P2sh;
 use kaa_sigscheme_ots::{
     AccountCoin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word,
     message::helper_signature,
@@ -129,7 +130,7 @@ fn kept(account: &AccountCoin, at: usize) -> (Extra, TransactionOutput) {
         account.account.script_public_key(),
         Some(CovenantBinding::new(at as u16, account.id)),
     );
-    (Extra { coin: account.coin.clone(), unlock }, output)
+    (Extra { coin: account.coin.clone(), unlock: unlock.to_vec() }, output)
 }
 
 /// The coin of `account`, paid out in full less the fee.

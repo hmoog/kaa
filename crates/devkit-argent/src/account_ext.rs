@@ -2,7 +2,7 @@
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_account::Account;
-use kaa_devkit_wallet::{AccountCoin, Coin, Result, check_names_a_controller};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, check_names_a_controller};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput};
 
 use crate::{Kit, SigScheme, Spend};
@@ -91,7 +91,12 @@ impl AccountExt for AccountCoin {
 
     fn enter_closing<'a>(&self, context: TxContext<'a>, index: usize) -> Result<TxContext<'a>> {
         check_entering(&context, index)?;
-        Ok(context.input(self.coin.outpoint, self.coin.utxo.clone(), self.account.close(), 0))
+        Ok(context.input(
+            self.coin.outpoint,
+            self.coin.utxo.clone(),
+            self.account.close().to_vec(),
+            0,
+        ))
     }
 
     fn successor_output(&self, next: &Account, index: usize) -> TransactionOutput {
@@ -129,7 +134,7 @@ fn append<'a>(
 ) -> Result<TxContext<'a>> {
     check_names_a_controller(next)?;
     let mut updated = account.account;
-    let unlock = updated.update_controller(next.controller);
+    let unlock = updated.update_controller(next.controller).to_vec();
     Ok(context.input(account.coin.outpoint, account.coin.utxo.clone(), unlock, 0).output(
         next.script_public_key(),
         Some(CovenantBinding::new(index as u16, account.id)),

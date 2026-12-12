@@ -149,7 +149,7 @@ impl Kit<'_> {
         Ok(context.input(
             coin.outpoint,
             coin.utxo.clone(),
-            self.framework.address(account_id)?.signature_script(),
+            self.framework.address(account_id)?.signature_script().to_vec(),
             0,
         ))
     }

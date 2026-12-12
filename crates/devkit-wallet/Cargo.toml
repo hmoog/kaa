@@ -10,6 +10,7 @@ version.workspace      = true
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 kaa-account.workspace           = true
+kaspa-addresses.workspace       = true
 kaspa-consensus-core.workspace  = true
 kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true

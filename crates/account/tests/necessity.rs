@@ -23,7 +23,7 @@ mod common;
 use common::*;
 use kaa_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin, genesis::verify_singleton_genesis};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, genesis::verify_singleton_genesis};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -79,7 +79,7 @@ fn taken(value: u64) -> TransactionOutput {
 
 /// The account spent for the last time: it names zero next.
 fn closing(account: &AccountCoin) -> Extra {
-    Extra { unlock: account.account.close(), coin: account.coin.clone() }
+    Extra { unlock: account.account.close().to_vec(), coin: account.coin.clone() }
 }
 
 /// A script anybody can spend: P2SH of a script that pushes true.
@@ -436,7 +436,11 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
         let (account, controller) = open_account(&kit, 0x91);
         let coin = deposit(&kit, account.id, 0x92, 5 * KAS);
         let mut spent = account.account;
-        let unlock = if close { spent.close() } else { spent.update_controller(Hash::default()) };
+        let unlock = if close {
+            spent.close().to_vec()
+        } else {
+            spent.update_controller(Hash::default()).to_vec()
+        };
         let (tx, entries) = raw(
             &[
                 Extra { unlock, coin: account.coin.clone() },

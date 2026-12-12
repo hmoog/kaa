@@ -8,7 +8,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
-use crate::{Coin, Result, genesis::verify_singleton_genesis};
+use crate::{Coin, P2sh, Result, genesis::verify_singleton_genesis};
 
 mod stored_account_coin;
 

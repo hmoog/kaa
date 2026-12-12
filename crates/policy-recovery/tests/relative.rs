@@ -37,7 +37,7 @@ use common::*;
 use kaa_account::{Account, AccountRule};
 use kaa_devkit_argent::{Controller, spend::signing_hash};
 use kaa_devkit_tests::{WithoutRule, entry_witness};
-use kaa_devkit_wallet::{AccountCoin, Coin, Word};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
 use kaa_policy_recovery::{Recoverable, Recovery, Scripts};
 use kaa_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature};
 use kaspa_consensus_core::{

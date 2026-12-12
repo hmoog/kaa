@@ -29,13 +29,13 @@ mod common;
 
 use argent_runtime::{EntryCall, TxContext};
 use common::*;
-use kaa_account::{AccountRule, AddressRule, Prefix};
+use kaa_account::{AccountRule, AddressRule};
 use kaa_devkit_argent::{
     Kit,
     kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin};
-use kaspa_addresses::Version;
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
+use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},

@@ -13,6 +13,7 @@
 mod common;
 
 use common::*;
+use kaa_devkit_wallet::P2sh;
 use kaa_sigscheme_ots::{
     AccountCoin, Controller, Ots, OtsState, SpendMessage, message::MessageError,
 };

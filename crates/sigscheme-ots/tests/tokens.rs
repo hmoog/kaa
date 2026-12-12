@@ -21,6 +21,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_tests::Measurement;
+use kaa_devkit_wallet::P2sh;
 use kaa_sigscheme_ots::{
     AccountCoin, Coin, Kit, Ots, OtsState, Spend,
     kcc20::{self, TokenCoin, TokenState, Transfer},

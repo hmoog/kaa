@@ -15,7 +15,7 @@ use std::{
 
 use common::*;
 use kaa_devkit_tests::Measurement;
-use kaa_devkit_wallet::engine::execute;
+use kaa_devkit_wallet::{P2sh, engine::execute};
 use kaa_sigscheme_ots::{
     AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
     message::MESSAGE_BYTES,

@@ -26,7 +26,7 @@ mod keys;
 
 use common::*;
 use kaa_account::Account;
-use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy};
+use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
@@ -471,7 +471,7 @@ fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: updated.update_controller(next.controller),
+        unlock: updated.update_controller(next.controller).to_vec(),
         script: next.script_public_key(),
         holds_input_before: false,
         asks_for: None,

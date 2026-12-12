@@ -21,7 +21,7 @@ mod common;
 use std::sync::OnceLock;
 
 use common::*;
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaa_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::TransactionOutput;

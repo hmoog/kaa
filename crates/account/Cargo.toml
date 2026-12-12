@@ -9,11 +9,9 @@ version.workspace      = true
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-kaa-asm.workspace              = true
-kaspa-addresses.workspace      = true
-kaspa-consensus-core.workspace = true
-kaspa-hashes.workspace         = true
-kaspa-txscript.workspace       = true
+# Each crate here runs without `std`.
+kaa-asm.workspace      = true
+kaspa-hashes.workspace = true
 # An account and an address are their bytes: read and written in place.
 zerocopy.workspace = true
 
@@ -25,6 +23,9 @@ hex.workspace                   = true
 kaa-devkit-argent.workspace     = true
 kaa-devkit-tests.workspace      = true
 kaa-devkit-wallet.workspace     = true
+kaspa-addresses.workspace       = true
+kaspa-consensus-core.workspace  = true
+kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true
 # Test keys only: the token fixtures need a key holder's public key.
 secp256k1.workspace  = true

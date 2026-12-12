@@ -20,7 +20,7 @@ use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_devkit_tests::*;
-use kaa_devkit_wallet::{AccountCoin, Coin, Word};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
 use kaa_sigscheme_schnorr::{
     Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend,
 };
@@ -329,11 +329,12 @@ pub fn put_framework_witnesses(
 ) {
     if let Some((account, next_controller)) = account {
         let mut updated = account.account;
-        tx.inputs[AT_ACCOUNT].signature_script = updated.update_controller(next_controller);
+        tx.inputs[AT_ACCOUNT].signature_script =
+            updated.update_controller(next_controller).to_vec();
     }
     for (index, account_id) in coins {
         tx.inputs[*index].signature_script =
-            kit.framework.address(*account_id).unwrap().signature_script();
+            kit.framework.address(*account_id).unwrap().signature_script().to_vec();
     }
     tx.finalize();
     for index in ordinary {

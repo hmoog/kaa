@@ -9,7 +9,9 @@ life of every account, and nothing else: no controller, and no
 transaction builder. Sigschemes and policies are crates of their own,
 and [docs/controllers.md](docs/controllers.md) says what one owes the
 framework. Transactions are built with
-[kaa-devkit-argent](../devkit-argent/README.md).
+[kaa-devkit-argent](../devkit-argent/README.md). It runs without `std`
+and allocates nothing, so a zkVM runs it too: every script it writes has
+a fixed size.
 
 ## How it works
 
@@ -181,14 +183,15 @@ talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: its script, 88 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, and `redeem_script()` is its own bytes, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, assembled at compile time by [kaa-asm](../asm/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `script_public_key` is what its output holds, the P2SH hash of the script. Each of three methods gives the signature script that spends the account. `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` spends it for the last time: it does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-argent refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
-| `Address` | The address: its script, 34 bytes, field by field as an account is: `push`, `account_id` and `code`, and `CODE` the code of every standard address. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-argent refuses. `script_public_key` is what coins are paid to, `p2sh(prefix)` the address a wallet hands out, and `signature_script` what spends a coin there. |
+| `Account` | The account: its script, 88 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, and `redeem_script()` is its own bytes, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, assembled at compile time by [kaa-asm](../asm/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `pay_to_script_hash` is the script public key its output holds, of version 0: the P2SH of the script. Each of three methods gives the signature script that spends the account, an array of fixed size: 123 bytes when it names a controller next, 91 when it closes. `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` spends it for the last time: it does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-wallet refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
+| `Address` | The address: its script, 34 bytes, field by field as an account is: `push`, `account_id` and `code`, and `CODE` the code of every standard address. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-wallet refuses. `pay_to_script_hash` is what coins are paid to, and `signature_script`, 35 bytes, what spends a coin there. |
+| `P2sh` of [kaa-devkit-wallet](../devkit-wallet/README.md) | The same scripts in Kaspa's own types, which need `std`: `script_public_key()` and `p2sh(prefix)`, the address a wallet hands out. |
 | `AccountRule`, `AddressRule` | The rules, each with what it checks, its code (`code`), and where that stands in the code (`block`). |
 
 ```rust
 let account = Account::new(controller_id);  // the script of the opening output
 // Consensus derives account_id from the opening.
-let address = Address::new(account_id).p2sh(Prefix::Mainnet);
+let address = Address::new(account_id).p2sh(Prefix::Mainnet);  // kaa_devkit_wallet::P2sh
 let signature_script = account.recreate();  // a payment: the account comes back as it is
 let mut successor = account;
 let signature_script = successor.update_controller(next_controller);  // it comes back naming that controller
@@ -253,6 +256,7 @@ assumed and what is not verified.
 | [`src/account.rs`](src/account.rs) | `Account`: its script field by field, the push of the controller, the controller and the code, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-asm](../asm/README.md), and the signature scripts that recreate the account, change its controller and close it. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in kaa-asm's `Asm`: opcodes, pushes and numbers. Each rule is a block labeled with its place among the rules. |
 | [`src/address.rs`](src/address.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address` and `AddressRule`: the same for the address. |
+| [`src/p2sh.rs`](src/p2sh.rs) | The P2SH script public key and signature script, as Kaspa writes them. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |

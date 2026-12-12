@@ -289,7 +289,7 @@ script the transaction's hash.
 
 | Folder | Crate | What it is |
 | --- | --- | --- |
-| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account script and the address script, `Account` and `Address`. |
+| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
 | [`crates/asm`](crates/asm/README.md) | `kaa-asm` | Kaspa script code written as what it does and assembled at compile time, in which the account is written. |
 | [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
 | [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |

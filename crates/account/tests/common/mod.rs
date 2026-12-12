@@ -22,7 +22,7 @@ use kaa_devkit_argent::{
 /// reference token.
 pub use kaa_devkit_tests::*;
 use kaa_devkit_wallet::{
-    AccountCoin, Coin, Word, engine::commit_storage_mass, genesis::verify_singleton_genesis,
+    AccountCoin, Coin, P2sh, Word, engine::commit_storage_mass, genesis::verify_singleton_genesis,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -191,7 +191,10 @@ pub struct Extra {
 impl Extra {
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
         let mut updated = account.account;
-        Self { unlock: updated.update_controller(next_controller), coin: account.coin.clone() }
+        Self {
+            unlock: updated.update_controller(next_controller).to_vec(),
+            coin: account.coin.clone(),
+        }
     }
 
     pub fn controller(controller: &Controller) -> Self {
@@ -199,7 +202,10 @@ impl Extra {
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
+        Self {
+            unlock: kit.framework.address(account_id).unwrap().signature_script().to_vec(),
+            coin,
+        }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.

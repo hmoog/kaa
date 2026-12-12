@@ -9,6 +9,7 @@ mod common;
 
 use common::*;
 use kaa_account::{Account, AccountRule, Address, AddressRule};
+use kaa_devkit_wallet::P2sh;
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
 use zerocopy::{FromBytes, IntoBytes};
@@ -167,7 +168,7 @@ fn each_signature_script_spends_the_account_as_it_was() {
     let mut account = Account::new(first);
     // Recreated, the account names the same controller and stays as it is.
     assert_eq!(
-        account.recreate(),
+        account.recreate()[..],
         [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 88], &spent].concat()
     );
     assert_eq!(account, Account::new(first));
@@ -175,14 +176,14 @@ fn each_signature_script_spends_the_account_as_it_was() {
     let signature_script = account.update_controller(next);
     assert_eq!(account, Account::new(next));
     assert_eq!(
-        signature_script,
+        signature_script[..],
         [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 88], &spent].concat()
     );
     assert_eq!(signature_script.len(), 123);
     // The close pushes an empty item, which reads as zero, then the script.
     let closing = account.close();
     assert_eq!(
-        closing,
+        closing[..],
         [&[OpFalse][..], &[OpPushData1, 88], &account_listing(&next.as_bytes())].concat()
     );
     assert_eq!(closing.len(), 91);
@@ -205,7 +206,7 @@ fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
     assert!(Account::ref_from_bytes(&signature_script[36..]).is_err());
     // Written in place, the next controller lands in those bytes, and nothing before them changes.
     let next = Hash::from_bytes([0x67; 32]);
-    let mut bytes = signature_script.clone();
+    let mut bytes = signature_script;
     Account::mut_from_suffix(&mut bytes).unwrap().1.update_controller(next);
     assert_eq!(bytes[..35], signature_script[..35]);
     assert_eq!(*Account::ref_from_suffix(&bytes).unwrap().1, Account::new(next));

@@ -26,7 +26,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaa_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,

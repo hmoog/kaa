@@ -20,7 +20,7 @@ use std::fmt::Debug;
 use argent_runtime::{EntryCall, TxContext};
 use kaa_account::{Account, Address};
 use kaa_devkit_wallet::{
-    AccountCoin, Beside, Coin, Policy, Result, Word,
+    AccountCoin, Beside, Coin, P2sh, Policy, Result, Word,
     engine::{check_relay, commit_storage_mass},
 };
 use kaspa_consensus_core::{

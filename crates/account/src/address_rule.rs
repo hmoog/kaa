@@ -1,9 +1,11 @@
 //! The rule of the address script, with its code.
 
-use std::ops::Range;
+use core::ops::Range;
 
-use kaa_asm::Asm::{self, Ops};
-use kaspa_txscript::opcodes::codes::OpCovInputCount;
+use kaa_asm::{
+    Asm::{self, Ops},
+    opcodes::OpCovInputCount,
+};
 
 use crate::Address;
 

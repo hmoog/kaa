@@ -14,6 +14,7 @@ use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_devkit_tests::*;
+use kaa_devkit_wallet::P2sh;
 use kaa_sigscheme_schnorr_masked::{
     Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
     SchnorrMaskedState, Scripts, Spend, Word, commitment, public_key,
@@ -262,11 +263,17 @@ impl Extra {
     /// The account, coming back naming `next_controller`.
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
         let mut updated = account.account;
-        Self { unlock: updated.update_controller(next_controller), coin: account.coin.clone() }
+        Self {
+            unlock: updated.update_controller(next_controller).to_vec(),
+            coin: account.coin.clone(),
+        }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
+        Self {
+            unlock: kit.framework.address(account_id).unwrap().signature_script().to_vec(),
+            coin,
+        }
     }
 
     /// A coin with no witness yet: a controller whose witness is written once the transaction

@@ -4,7 +4,7 @@ use kaa_account::{Account, Address};
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::script_class::ScriptClass;
 
-use crate::{Coin, Result, Word, check_names_a_controller};
+use crate::{Coin, P2sh, Result, Word, check_names_a_controller};
 
 /// The account and the address a wallet opens, pays and spends, but for what stands in their slots:
 /// the standard ones, unless a test that shows what a rule stops puts other code in place of the

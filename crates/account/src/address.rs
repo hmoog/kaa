@@ -3,18 +3,19 @@
 //! A coin at the address is an ordinary output, spent only beside the account. The script holds the
 //! account ID and nothing else, so the address depends on the ID alone.
 
-use std::mem::offset_of;
+use core::mem::offset_of;
 
-use kaa_asm::{Asm, Assembled};
-use kaspa_addresses::Prefix;
-use kaspa_consensus_core::{Hash, tx::ScriptPublicKey};
-use kaspa_txscript::{
-    extract_script_pub_key_address, opcodes::codes::OpData32, pay_to_script_hash_script,
-    pay_to_script_hash_signature_script,
-};
+use kaa_asm::{Asm, Assembled, opcodes::OpData32};
+use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::AddressRule::{self, *};
+use crate::{
+    AddressRule::{self, *},
+    p2sh,
+};
+
+/// The length of the signature script that spends a coin at the address: the push of the script.
+const SPENDING: usize = 1 + size_of::<Address>();
 
 /// An address's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an address.
@@ -54,20 +55,14 @@ impl Address {
         self.as_bytes()
     }
 
-    /// The script public key of a coin at the address: the P2SH hash of [`Address::redeem_script`].
-    pub fn script_public_key(&self) -> ScriptPublicKey {
-        pay_to_script_hash_script(self.redeem_script())
+    /// The script public key of a coin at the address, of version 0: the P2SH of
+    /// [`Address::redeem_script`].
+    pub fn pay_to_script_hash(&self) -> [u8; p2sh::LEN] {
+        p2sh::pay_to_script_hash(self.redeem_script())
     }
 
     /// The signature script that spends a coin at the address: the script alone.
-    pub fn signature_script(&self) -> Vec<u8> {
-        pay_to_script_hash_signature_script(self.redeem_script().to_vec(), vec![])
-            .expect("the address script fits one push")
-    }
-
-    /// The address in Kaspa's form, on the network of `prefix`.
-    pub fn p2sh(&self, prefix: Prefix) -> kaspa_addresses::Address {
-        extract_script_pub_key_address(&self.script_public_key(), prefix)
-            .expect("a P2SH script has an address")
+    pub fn signature_script(&self) -> [u8; SPENDING] {
+        p2sh::signature_script(&[], self.redeem_script())
     }
 }

@@ -24,7 +24,7 @@ use kaa_devkit_tests::entry_witness;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_devkit_tests::*;
-use kaa_devkit_wallet::{AccountCoin, Coin, Word, genesis::verify_singleton_genesis};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word, genesis::verify_singleton_genesis};
 use kaa_policy_recovery::{
     BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
 };
@@ -247,16 +247,22 @@ impl Extra {
     /// The account, coming back naming `next_controller`.
     pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
         let mut updated = account.account;
-        Self { unlock: updated.update_controller(next_controller), coin: account.coin.clone() }
+        Self {
+            unlock: updated.update_controller(next_controller).to_vec(),
+            coin: account.coin.clone(),
+        }
     }
 
     /// The account spent for the last time: it names zero next.
     pub fn closing(account: &AccountCoin) -> Self {
-        Self { unlock: account.account.close(), coin: account.coin.clone() }
+        Self { unlock: account.account.close().to_vec(), coin: account.coin.clone() }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self { unlock: kit.framework.address(account_id).unwrap().signature_script(), coin }
+        Self {
+            unlock: kit.framework.address(account_id).unwrap().signature_script().to_vec(),
+            coin,
+        }
     }
 
     /// An ordinary coin with no witness yet. [`raw`] signs it last.

@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, path::Path};
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT};
 use kaa_devkit_tests::{Measurement, compile_token};
-use kaa_devkit_wallet::engine::commit_storage_mass;
+use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
 use kaa_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
     SigningKey, Spend, Word,

@@ -17,15 +17,16 @@
 use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_account::{Account, Address, Prefix};
+use kaa_account::{Account, Address};
 use kaa_devkit_argent::{AccountExt, Controller};
 use kaa_devkit_tests::{Budget, Measurement, execute_input};
 use kaa_devkit_wallet::{
-    AccountCoin, Coin, Policy, Result, Word,
+    AccountCoin, Coin, P2sh, Policy, Result, Word,
     engine::{commit_storage_mass, execute},
 };
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
 use kaa_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
+use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

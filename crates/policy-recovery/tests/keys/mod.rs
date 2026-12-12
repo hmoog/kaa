@@ -11,7 +11,7 @@
 use std::sync::OnceLock;
 
 use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Word};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Word};
 use kaa_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_sigscheme_ots::{
     self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
