@@ -42,25 +42,22 @@ impl Default for Account {
 
 impl Account {
     /// The code of every standard account, and where each rule stands in it.
-    ///
-    /// Beside each part is its effect on the stack, bottom first. `i` is the index of the output
-    /// the account's input authorizes.
-    #[rustfmt::skip]
     pub const CODE: Assembled<
         { size_of::<Account>() - offset_of!(Account, code) },
         { AccountRule::COUNT },
     > = Asm::assemble(&[
-        ControllerFollowsAccount.asm(),                       // [next, controller] -> [next]
+        ControllerFollowsAccount.asm(),
         If {
-            condition: &[NextIsNonzero.asm()],                // [next] -> [next], or [] for zero
+            condition: &[NextIsNonzero.asm()],
             then: &[
-                NextIs32Bytes.asm(),                          // [next] -> [next]
-                OneSuccessor.asm(),                           // [next] -> [next]
-                Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]), // [next] -> [next, i]
-                ValueIsKept.asm(),                            // [next, i] -> [next, i]
-                SuccessorNamesNext.asm(),                     // [next, i] -> [true or false]
+                NextIs32Bytes.asm(),
+                OneSuccessor.asm(),
+                // [next] -> [next, i]: the index of the output the account's input authorizes.
+                Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
+                ValueIsKept.asm(),
+                SuccessorNamesNext.asm(),
             ],
-            otherwise: &[NoSuccessor.asm()],                  // [] -> [true or false]
+            otherwise: &[NoSuccessor.asm()],
         },
     ]);
 
