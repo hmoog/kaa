@@ -19,14 +19,6 @@ use crate::{
     p2sh,
 };
 
-/// The length of a signature script that names a controller next: the push of the controller, then
-/// the push of the script.
-const NAMING: usize = 1 + size_of::<Hash>() + 2 + size_of::<Account>();
-
-/// The length of a signature script that closes the account: an empty push, then the push of the
-/// script.
-const CLOSING: usize = 1 + 2 + size_of::<Account>();
-
 /// An account's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an account.
 #[repr(C)]
@@ -68,6 +60,17 @@ impl Account {
         },
     ]);
 
+    /// The length of [`Account::pay_to_script_hash`]: `OpBlake2b`, the push of the script's hash,
+    /// `OpEqual`.
+    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::LEN;
+
+    /// The length of [`Account::recreate`] and [`Account::update_controller`]: the push of the next
+    /// controller, then the push of the script.
+    pub const NAMING_SIGNATURE_SCRIPT_LEN: usize = 1 + size_of::<Hash>() + 2 + size_of::<Self>();
+
+    /// The length of [`Account::close`]: an empty push, then the push of the script.
+    pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize = 1 + 2 + size_of::<Self>();
+
     /// The standard account naming `controller`.
     pub fn new(controller: Hash) -> Self {
         Account { controller, ..Account::default() }
@@ -80,17 +83,20 @@ impl Account {
 
     /// The script public key of the account's output, of version 0: the P2SH of
     /// [`Account::redeem_script`].
-    pub fn pay_to_script_hash(&self) -> [u8; p2sh::LEN] {
+    pub fn pay_to_script_hash(&self) -> [u8; Self::PAY_TO_SCRIPT_HASH_LEN] {
         p2sh::pay_to_script_hash(self.redeem_script())
     }
 
     /// The signature script that spends the account and names the same controller next.
-    pub fn recreate(&self) -> [u8; NAMING] {
+    pub fn recreate(&self) -> [u8; Self::NAMING_SIGNATURE_SCRIPT_LEN] {
         self.naming(self.controller)
     }
 
     /// Sets the controller to `controller` and returns the signature script that names it next.
-    pub fn update_controller(&mut self, controller: Hash) -> [u8; NAMING] {
+    pub fn update_controller(
+        &mut self,
+        controller: Hash,
+    ) -> [u8; Self::NAMING_SIGNATURE_SCRIPT_LEN] {
         // The spend reveals the account as it was, so its script is built before the change.
         let signature_script = self.naming(controller);
         self.controller = controller;
@@ -98,13 +104,13 @@ impl Account {
     }
 
     /// The signature script that spends the account for the last time.
-    pub fn close(&self) -> [u8; CLOSING] {
+    pub fn close(&self) -> [u8; Self::CLOSING_SIGNATURE_SCRIPT_LEN] {
         // The witness: an empty push, which reads as false.
         p2sh::signature_script(&[OpFalse], self.redeem_script())
     }
 
     /// The signature script that spends the account naming `next`.
-    fn naming(&self, next: Hash) -> [u8; NAMING] {
+    fn naming(&self, next: Hash) -> [u8; Self::NAMING_SIGNATURE_SCRIPT_LEN] {
         // The witness: the push of the next controller.
         let mut witness = [OpData32; 1 + size_of::<Hash>()];
         witness[1..].copy_from_slice(&next.as_bytes());

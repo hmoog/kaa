@@ -4,7 +4,7 @@
 use kaa_asm::opcodes::{OpBlake2b, OpData32, OpEqual, OpPushData1};
 use kaspa_hashes::blake2b_simd::Params;
 
-/// The length of a P2SH script public key: `OpBlake2b`, the push of a 32-byte hash, `OpEqual`.
+/// The length of a P2SH script public key.
 pub(crate) const LEN: usize = 35;
 
 /// The script public key, of version 0, that pays to the hash of `redeem_script`.

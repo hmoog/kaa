@@ -14,9 +14,6 @@ use crate::{
     p2sh,
 };
 
-/// The length of the signature script that spends a coin at the address: the push of the script.
-const SPENDING: usize = 1 + size_of::<Address>();
-
 /// An address's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an address.
 #[repr(C)]
@@ -45,6 +42,13 @@ impl Address {
         { AddressRule::COUNT },
     > = Asm::assemble(&[AccountIsSpent.asm()]);
 
+    /// The length of [`Address::pay_to_script_hash`]: `OpBlake2b`, the push of the script's hash,
+    /// `OpEqual`.
+    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::LEN;
+
+    /// The length of [`Address::signature_script`]: the push of the script.
+    pub const SIGNATURE_SCRIPT_LEN: usize = 1 + size_of::<Self>();
+
     /// The standard address of `account_id`.
     pub fn new(account_id: Hash) -> Self {
         Address { account_id, ..Address::default() }
@@ -57,12 +61,12 @@ impl Address {
 
     /// The script public key of a coin at the address, of version 0: the P2SH of
     /// [`Address::redeem_script`].
-    pub fn pay_to_script_hash(&self) -> [u8; p2sh::LEN] {
+    pub fn pay_to_script_hash(&self) -> [u8; Self::PAY_TO_SCRIPT_HASH_LEN] {
         p2sh::pay_to_script_hash(self.redeem_script())
     }
 
     /// The signature script that spends a coin at the address: the script alone.
-    pub fn signature_script(&self) -> [u8; SPENDING] {
+    pub fn signature_script(&self) -> [u8; Self::SIGNATURE_SCRIPT_LEN] {
         p2sh::signature_script(&[], self.redeem_script())
     }
 }
