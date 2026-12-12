@@ -5,20 +5,7 @@
 //! the script. The address is what takes the ID ([`crate::Address`]).
 //!
 //! The witness of each spend pushes `next`, the controller the account names next, and the script
-//! runs its rules ([`AccountRule`]) with one branch on it:
-//!
-//! ```text
-//! (push the controller)       [next]               -> [next, controller]
-//! ControllerFollowsAccount    [next, controller]   -> [next]
-//! if NextIsNonzero            [next]               -> [next], or [] for zero, to `else`
-//!     NextIs32Bytes           [next]               -> [next]
-//!     OneSuccessor            [next]               -> [next]
-//!     (find the successor)    [next]               -> [next, i]
-//!     ValueIsKept             [next, i]            -> [next, i]
-//!     SuccessorNamesNext      [next, i]            -> [true or false]
-//! else
-//!     NoSuccessor             []                   -> [true or false]
-//! ```
+//! runs its rules on it, in the order [`Account::CODE`] lays them out ([`AccountRule`]).
 //!
 //! A `next` of zero closes the account: it is spent for the last time and does not come back.
 

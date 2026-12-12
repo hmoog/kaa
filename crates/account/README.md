@@ -250,7 +250,7 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/account.rs`](src/account.rs) | `Account`: its script field by field, the push of the controller, the controller and the code, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-asm](../asm/README.md), a map of the script with each rule's effect on the stack, and the signature scripts that recreate the account, change its controller and close it. |
+| [`src/account.rs`](src/account.rs) | `Account`: its script field by field, the push of the controller, the controller and the code, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-asm](../asm/README.md), and the signature scripts that recreate the account, change its controller and close it. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in kaa-asm's `Asm`: opcodes, pushes and numbers. Each rule is a block labeled with its place among the rules. |
 | [`src/address.rs`](src/address.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address` and `AddressRule`: the same for the address. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
