@@ -13,7 +13,7 @@
 use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::Artifact;
-use kaa_example_policy_recovery::{RECOVERABLE, SOURCES, Scripts};
+use kaa_examples_policy_recovery::{RECOVERABLE, SOURCES, Scripts};
 
 /// The size of the compiled script in bytes, as `Scripts::script_bytes` counts it.
 const SCRIPT_BYTES: usize = 237;
@@ -109,9 +109,9 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     // One app, and the library qualifies the actor by it.
     assert_eq!(
         scripts.apps().iter().map(|artifact| artifact.app.as_str()).collect::<Vec<_>>(),
-        ["KaaExamplePolicyRecovery"]
+        ["KaaExamplesPolicyRecovery"]
     );
-    assert_eq!(RECOVERABLE, "kaa_example_policy_recovery::Policy");
+    assert_eq!(RECOVERABLE, "kaa_examples_policy_recovery::Policy");
 
     // The same in the source.
     let source = read("policy.ag");
@@ -125,7 +125,10 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     }
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
-    assert_eq!(source.matches("\napp KaaExamplePolicyRecovery {\n    actor Policy;\n}").count(), 1);
+    assert_eq!(
+        source.matches("\napp KaaExamplesPolicyRecovery {\n    actor Policy;\n}").count(),
+        1
+    );
     // The script imports nothing: no verifier, no helper.
     assert_eq!(source.matches("import ").count(), 0);
 

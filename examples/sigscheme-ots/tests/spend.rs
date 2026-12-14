@@ -5,12 +5,12 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::spend::fee;
-use kaa_devkit_tests::Measurement;
 use kaa_devkit_wallet::{P2sh, engine::execute};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage,
     one_time_signature::verify,
 };
+use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
     tx::{CovenantBinding, ScriptPublicKey, ScriptVec, Transaction, TransactionOutput},
@@ -58,7 +58,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
     // The change is a coin like any other deposit.
     let change_coin =
-        kaa_example_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
+        kaa_examples_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let plan =
         spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
     let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
@@ -80,11 +80,11 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 }
 
 fn signature_of(
-    kit: &kaa_example_sigscheme_ots::Kit<'_>,
-    plan: &kaa_example_sigscheme_ots::Spend,
+    kit: &kaa_examples_sigscheme_ots::Kit<'_>,
+    plan: &kaa_examples_sigscheme_ots::Spend,
     chain: &Chain,
     index: usize,
-) -> kaa_example_sigscheme_ots::Signature {
+) -> kaa_examples_sigscheme_ots::Signature {
     signature(kit, plan, chain.key(index))
 }
 
@@ -242,7 +242,7 @@ fn the_key_points_the_account_at_another_controller() {
 
     // The old chain has a key left and no account any more. The library refuses to sign with it,
     // and the account's script refuses the transaction if it is built anyway.
-    let coin = kaa_example_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
+    let coin = kaa_examples_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
     let late =
         spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
     assert_eq!(

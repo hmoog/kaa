@@ -3,7 +3,7 @@
 //! The other tests of this crate name a fixture that checks nothing wherever a recovery policy
 //! takes a spend controller or a recovery controller, so that every refusal there is the recovery
 //! policy's own. Here the slots hold sigschemes that check a signature: one-time-signature
-//! sigschemes of kaa-example-sigscheme-ots, each with a key chain of its own. So these tests show
+//! sigschemes of kaa-examples-sigscheme-ots, each with a key chain of its own. So these tests show
 //! what the two scripts enforce together.
 //!
 //! Neither library knows the other. The recovery policy hands itself out as a `Policy`, on its
@@ -35,8 +35,8 @@ mod keys;
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy};
-use kaa_example_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_example_sigscheme_ots::{Beside, OtsState, Spend, Wallet};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_examples_sigscheme_ots::{Beside, OtsState, Spend, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
 use keys::*;
 
@@ -392,7 +392,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     };
     let script = Recoverable::script(&kits.rec, &names).unwrap();
     assert_eq!(Recoverable::script(&kit(), &names).unwrap(), script);
-    let wider = kaa_example_sigscheme_ots::Scripts::compile_edited(
+    let wider = kaa_examples_sigscheme_ots::Scripts::compile_edited(
         tempfile::tempdir().unwrap().path(),
         |_, source| Ok(source.replace(" + previous + m);", " + previous + m + m);")),
     )
@@ -693,7 +693,7 @@ fn journal(
     kits: &Kits,
     directory: &std::path::Path,
     tag: u8,
-) -> (Wallet, kaa_example_sigscheme_ots::Ots) {
+) -> (Wallet, kaa_examples_sigscheme_ots::Ots) {
     let wallet =
         Wallet::create_with_master(&directory.join(format!("{tag:02x}.journal")), 4, [tag; 32])
             .unwrap();

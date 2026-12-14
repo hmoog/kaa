@@ -1,4 +1,4 @@
-"""Figures for kaa-example-sigscheme-ots: the key chain, and what one spend checks.
+"""Figures for kaa-examples-sigscheme-ots: the key chain, and what one spend checks.
 Usage: make_ots.py <out dir> (examples/sigscheme-ots/docs/images).
 
 One concept per figure. A label states a rule in words, never a script's

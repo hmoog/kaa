@@ -14,7 +14,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::spend::signing_hash;
-use kaa_example_sigscheme_schnorr_masked::Word;
+use kaa_examples_sigscheme_schnorr_masked::Word;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},

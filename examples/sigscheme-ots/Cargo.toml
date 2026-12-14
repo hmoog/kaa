@@ -1,8 +1,8 @@
 [package]
-description            = "Example one-time-signature sigscheme for kaa-account: it signs the whole transaction"
+description            = "Example one-time-signature sigscheme for kaa-core-account: it signs the whole transaction"
 edition.workspace      = true
 license.workspace      = true
-name                   = "kaa-example-sigscheme-ots"
+name                   = "kaa-examples-sigscheme-ots"
 publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true
@@ -18,7 +18,7 @@ argent.workspace                = true
 argent-runtime.workspace        = true
 blake3.workspace                = true
 getrandom.workspace             = true
-kaa-account.workspace           = true
+kaa-core-account.workspace      = true
 kaa-devkit-argent.workspace     = true
 kaa-devkit-wallet.workspace     = true
 kaspa-consensus-core.workspace  = true
@@ -31,9 +31,9 @@ serde_json.workspace = true
 
 [dev-dependencies]
 # This crate with its test hooks, for its own tests.
-kaa-example-sigscheme-ots = { path = ".", features = ["test-hooks"] }
+kaa-examples-sigscheme-ots = { path = ".", features = ["test-hooks"] }
 # hex and tempfile: the examples in examples/, bench and demo.
-hex.workspace              = true
-kaa-devkit-tests.workspace = true
-kaspa-addresses.workspace  = true
-tempfile.workspace         = true
+hex.workspace             = true
+kaa-testing.workspace     = true
+kaspa-addresses.workspace = true
+tempfile.workspace        = true

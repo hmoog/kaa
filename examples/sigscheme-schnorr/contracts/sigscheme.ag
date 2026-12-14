@@ -6,7 +6,7 @@
 // key, or the same one.
 //
 // It is a sigscheme: it names no other controller and does not know who
-// names it, an account or a policy. It owes what kaa-account's
+// names it, an account or a policy. It owes what kaa-core-account's
 // docs/controllers.md asks of every controller. The signature check
 // authenticates everything the transaction does: OpCheckSig checks the
 // signature against the engine's signing hash of this input, which with
@@ -38,6 +38,6 @@ actor SigScheme owns SigSchemeState {
     }
 }
 
-app KaaExampleSigschemeSchnorr {
+app KaaExamplesSigschemeSchnorr {
     actor SigScheme;
 }

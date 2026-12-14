@@ -1,10 +1,10 @@
-# kaa-example-policy-recovery: security
+# kaa-examples-policy-recovery: security
 
 What the recovery policy guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a
 transaction that spends its account, and the account only with the
 controller it names at the input right after it, is the framework's
-guarantee ([kaa-account](../../../crates/account/README.md)).
+guarantee ([kaa-core-account](../../../core/account/README.md)).
 
 ## What it guarantees
 
@@ -122,7 +122,7 @@ arithmetic. `paths.rs`, `chain.rs` and `necessity.rs` put a fixture that
 checks nothing in the slots, except in the test of the pin at input 0,
 so what they show is the policy's own doing. The files that sign put
 the one-time-signature sigscheme of
-[kaa-example-sigscheme-ots](../../sigscheme-ots/README.md) in the slots.
+[kaa-examples-sigscheme-ots](../../sigscheme-ots/README.md) in the slots.
 
 | Property | Test |
 | --- | --- |
@@ -165,7 +165,7 @@ These tests compile copies of the scripts with one rule cut or replaced.
 
 ## Assumptions
 
-- **The framework holds** as kaa-account documents it.
+- **The framework holds** as kaa-core-account documents it.
 - **Every opening is verified**, down to the last controller of every
   level, and each funding transaction was accepted on the intended
   network.

@@ -1,4 +1,4 @@
-# kaa-example-sigscheme-schnorr
+# kaa-examples-sigscheme-schnorr
 
 The Schnorr sigscheme is an example
 [sigscheme](../../README.md#two-kinds-of-controller) that holds one
@@ -49,7 +49,7 @@ choice of each spend, not a rule. The script does not judge `next_key`
 ## Using it
 
 The crate builds on the spend builder of
-[kaa-devkit-argent](../../crates/devkit-argent/README.md) and adds the script,
+[kaa-devkit-argent](../../devkit/argent/README.md) and adds the script,
 the key and the signature.
 
 | Item | What it is |
@@ -78,7 +78,7 @@ A wallet follows this flow:
 
 Behind policies, `path` puts them between the account and this
 sigscheme, and `repair` marks a spend that changes one of them
-([kaa-example-policy-recovery](../policy-recovery/README.md)).
+([kaa-examples-policy-recovery](../policy-recovery/README.md)).
 
 ```rust
 let kit = scripts.kit(&framework, &[])?;
@@ -112,7 +112,7 @@ and the script, each with its push, so replacing the key costs nothing
 extra. The same payment with the one-time-signature sigscheme is 9,450
 bytes. The masses use the pinned mainnet parameters, and nothing was
 submitted to a node.
-`cargo test -p kaa-example-sigscheme-schnorr --test costs -- --nocapture`
+`cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture`
 prints every number.
 
 ## Limits
@@ -142,7 +142,7 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. |
-| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-example-sigscheme-schnorr --test generated` rewrites it. |
+| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
 | [`src/schnorr.rs`](src/schnorr.rs), [`src/schnorr_state.rs`](src/schnorr_state.rs) | `Schnorr` and `SchnorrState`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next key. |
@@ -152,7 +152,7 @@ assumed and what is not verified.
 | [`tests/binding.rs`](tests/binding.rs) | The signature binds the account without the script reading it. |
 | [`tests/successor.rs`](tests/successor.rs) | The next key. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
-| [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-example-policy-recovery as a dev-dependency. |
+| [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery as a dev-dependency. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and its opcodes. |
 | [`tests/costs.rs`](tests/costs.rs) | The cost table above. |

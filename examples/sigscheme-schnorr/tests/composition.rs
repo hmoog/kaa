@@ -1,6 +1,6 @@
 //! The Schnorr sigscheme in a slot of a recovery policy.
 //!
-//! kaa-example-policy-recovery is a dev-dependency here. Its controller is a policy: it holds no
+//! kaa-examples-policy-recovery is a dev-dependency here. Its controller is a policy: it holds no
 //! key, names a spend controller and a recovery controller, and is spent only beside one of them.
 //! Its library hands it out as a `Policy`, on its spend path or on its recovery path, and this
 //! library lays the policy between the account and the Schnorr sigscheme that signs. Neither
@@ -22,8 +22,8 @@ use std::sync::OnceLock;
 
 use common::*;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
-use kaa_example_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_example_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
+use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
+use kaa_examples_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::TransactionOutput;
 
 /// Where the Schnorr sigscheme stands behind one policy.

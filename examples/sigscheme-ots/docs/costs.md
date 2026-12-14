@@ -4,7 +4,7 @@ What a transaction signed by the one-time-signature sigscheme costs.
 Every number here is printed by
 
 ```sh
-cargo run -p kaa-example-sigscheme-ots --example bench
+cargo run -p kaa-examples-sigscheme-ots --example bench
 ```
 
 unless it names another source. The bench builds synthetic funding, runs

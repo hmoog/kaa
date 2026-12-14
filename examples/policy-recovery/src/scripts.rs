@@ -7,7 +7,7 @@ use kaa_devkit_argent::{Kit, kcc20::Token};
 use kaa_devkit_wallet::Result;
 
 /// The actor, qualified by its app.
-pub const RECOVERABLE: &str = "kaa_example_policy_recovery::Policy";
+pub const RECOVERABLE: &str = "kaa_examples_policy_recovery::Policy";
 const RECOVERABLE_CONTRACT: &str = "Policy";
 
 /// Every contract source of this crate, relative to `contracts/`.

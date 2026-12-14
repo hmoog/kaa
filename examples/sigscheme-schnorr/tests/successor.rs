@@ -12,7 +12,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_wallet::{Coin, P2sh, Word};
-use kaa_example_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
 

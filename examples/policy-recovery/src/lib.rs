@@ -1,5 +1,5 @@
-//! kaa-example-policy-recovery: the recovery policy, a policy for
-//! [kaa-account](../kaa_account/index.html).
+//! kaa-examples-policy-recovery: the recovery policy, a policy for
+//! [kaa-core-account](../kaa_core_account/index.html).
 //!
 //! A recovery policy names a *spend controller* and a *recovery controller* by covenant ID, holds
 //! no key and checks no signature. Its live output is a [`Recoverable`]. It has one path for each
@@ -24,7 +24,7 @@ mod recoverable_state;
 mod recovery;
 mod scripts;
 
-pub use kaa_account::{Account, Address};
+pub use kaa_core_account::{Account, Address};
 pub use kaa_devkit_argent::{Controller, Kit};
 pub use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Result, Word};
 pub use recoverable::Recoverable;

@@ -1,4 +1,4 @@
-//! The masked Schnorr sigscheme behind a recovery policy of kaa-example-policy-recovery, in either
+//! The masked Schnorr sigscheme behind a recovery policy of kaa-examples-policy-recovery, in either
 //! of its two slots.
 //!
 //! A recovery policy holds no key. It names a spend controller and a recovery controller and is
@@ -21,11 +21,11 @@ use std::sync::OnceLock;
 
 use common::*;
 use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_tests::Measurement;
-use kaa_example_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_example_sigscheme_schnorr_masked::{
+use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
+use kaa_examples_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, Policy, SchnorrMasked, SchnorrMaskedState, Spend,
 };
+use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 fn recovery_scripts() -> &'static recovery::Scripts {

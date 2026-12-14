@@ -44,7 +44,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-          # kaa-txscript and kaa-account are also checked for it, a target without std.
+          # kaa-core-txscript and kaa-core-account are also checked for it, a target without std.
           targets: riscv32imac-unknown-none-elf
 
       - name: Cache dependencies

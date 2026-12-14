@@ -13,9 +13,9 @@ alone.
 Walkthroughs:
 
 ```sh
-cargo run -p kaa-example-sigscheme-ots --example demo        # open, receive, pay KAS and tokens, change controller
-cargo run -p kaa-example-sigscheme-ots --example bench       # transaction sizes and mass
-cargo run -p kaa-example-policy-recovery --example chain     # three levels of recovery, two repairs
+cargo run -p kaa-examples-sigscheme-ots --example demo        # open, receive, pay KAS and tokens, change controller
+cargo run -p kaa-examples-sigscheme-ots --example bench       # transaction sizes and mass
+cargo run -p kaa-examples-policy-recovery --example chain     # three levels of recovery, two repairs
 ```
 
 Every key and coin in the tests and walkthroughs is a public test value.
@@ -47,4 +47,4 @@ Versions are set once in the [workspace manifest](../Cargo.toml), and
 `Cargo.lock` is checked in. A test in each crate with an Argent script
 fails if a checked-in generated script is not what the pinned compiler
 produces. The account and the address are written by hand, and
-`crates/account/tests/scripts.rs` pins them opcode by opcode.
+`core/account/tests/scripts.rs` pins them opcode by opcode.

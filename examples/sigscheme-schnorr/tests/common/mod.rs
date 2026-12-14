@@ -12,18 +12,18 @@
 
 use std::sync::OnceLock;
 
-use kaa_account::Account;
+use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
-/// reference token.
-pub use kaa_devkit_tests::*;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
-use kaa_example_sigscheme_schnorr::{
+use kaa_examples_sigscheme_schnorr::{
     Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend,
 };
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
+pub use kaa_testing::*;
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

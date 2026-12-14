@@ -1,4 +1,4 @@
-# kaa-example-sigscheme-ots
+# kaa-examples-sigscheme-ots
 
 The one-time-signature sigscheme is an example
 [sigscheme](../../README.md#two-kinds-of-controller) whose key is a chain
@@ -57,7 +57,7 @@ signature leaves it.
 ## Using it
 
 The library adds this sigscheme to the spend builder of
-[kaa-devkit-argent](../../crates/devkit-argent/README.md).
+[kaa-devkit-argent](../../devkit/argent/README.md).
 
 | Item | What it is |
 | --- | --- |
@@ -99,7 +99,7 @@ A wallet follows this flow:
    pays out its reserve with its coins. Nothing paid to the address
    afterwards can leave.
 
-`cargo run -p kaa-example-sigscheme-ots --example demo` walks through all of this
+`cargo run -p kaa-examples-sigscheme-ots --example demo` walks through all of this
 offline: the two openings, two payments received, a payment, tokens
 received and paid, and the account handed to a second key chain.
 
@@ -107,7 +107,7 @@ received and paid, and the account handed to a second key chain.
 
 The reference payment: the account names the sigscheme directly, and one
 coin of 100 KAS pays 60 KAS to a payee, with the rest less the fee back
-at the address as change. `cargo run -p kaa-example-sigscheme-ots --example bench`
+at the address as change. `cargo run -p kaa-examples-sigscheme-ots --example bench`
 prints it.
 
 | The reference payment | Measured |
@@ -120,7 +120,7 @@ prints it.
 | Relay fee floor | 1,890,000 sompi |
 | Transactions per block, by mass alone | 26 |
 
-[kaa-account](../../crates/account/README.md#what-it-costs) says what script
+[kaa-core-account](../../core/account/README.md#what-it-costs) says what script
 units are. [Costs](docs/costs.md) has more coins, more payees, tokens,
 other reserves, and kaspa-ots-chain's published numbers.
 
@@ -156,7 +156,7 @@ assumed and what is not verified.
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
 | [`contracts/ots.ag`](contracts/ots.ag) | The verifier of the one-time signature and each tagged hash a script computes, as functions other crates can import. |
-| [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-example-sigscheme-ots --test generated` rewrites it. |
+| [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots --test generated` rewrites it. |
 | [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature: verifier and tags, and the signing key and the signature, one file each. |
 | [`src/message.rs`](src/message.rs), [`src/message/`](src/message) | The signed message, `SpendMessage`, and the helper signature. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`: compiling the sigscheme. |

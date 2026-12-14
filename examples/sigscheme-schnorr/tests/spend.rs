@@ -9,7 +9,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::spend::signing_hash;
-use kaa_example_sigscheme_schnorr::{
+use kaa_examples_sigscheme_schnorr::{
     AccountCoin, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend,
 };
 use kaspa_consensus_core::{
@@ -40,7 +40,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     assert_ne!(Schnorr::script(&kit, &other).unwrap(), Schnorr::script(&kit, &state).unwrap());
     assert!(Schnorr::verify_genesis(&tx, &kit, &other).is_err());
     assert!(controller.check(&kit).is_ok());
-    let claimed = kaa_example_sigscheme_schnorr::Schnorr { state: other, ..controller.clone() };
+    let claimed = kaa_examples_sigscheme_schnorr::Schnorr { state: other, ..controller.clone() };
     assert!(claimed.check(&kit).is_err());
 
     // A second bound output in the same opening is refused.
@@ -196,7 +196,7 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
     let stranger = deposit(kit, other_account(&scene).id, 0x1a, DEPOSIT);
     assert!(Spend { coins: vec![stranger], ..plan.clone() }.signing_hash(kit).is_err());
     // A controller that is not the output it claims to be.
-    let claimed = kaa_example_sigscheme_schnorr::Schnorr {
+    let claimed = kaa_examples_sigscheme_schnorr::Schnorr {
         state: SchnorrState { key: public(0x1b) },
         ..plan.signer.clone()
     };

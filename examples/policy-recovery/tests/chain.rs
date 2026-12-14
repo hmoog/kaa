@@ -27,7 +27,7 @@ mod common;
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
-use kaa_example_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,

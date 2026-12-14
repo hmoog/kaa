@@ -20,7 +20,7 @@ mod common;
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::Coin;
-use kaa_example_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 
 // ---------------------------------------------------------------------------

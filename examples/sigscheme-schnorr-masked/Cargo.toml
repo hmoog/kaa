@@ -1,8 +1,8 @@
 [package]
-description            = "Example sigscheme for kaa-account: it holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
+description            = "Example sigscheme for kaa-core-account: it holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
 edition.workspace      = true
 license.workspace      = true
-name                   = "kaa-example-sigscheme-schnorr-masked"
+name                   = "kaa-examples-sigscheme-schnorr-masked"
 publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true
@@ -18,7 +18,7 @@ argent.workspace         = true
 argent-runtime.workspace = true
 # The commitment to a key: see src/signing.rs.
 blake3.workspace               = true
-kaa-account.workspace          = true
+kaa-core-account.workspace     = true
 kaa-devkit-argent.workspace    = true
 kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
@@ -28,13 +28,13 @@ serde.workspace     = true
 
 [dev-dependencies]
 # This crate with its test hooks, for its own tests.
-kaa-example-sigscheme-schnorr-masked = { path = ".", features = ["test-hooks"] }
+kaa-examples-sigscheme-schnorr-masked = { path = ".", features = ["test-hooks"] }
 
-hex.workspace              = true
-kaa-devkit-tests.workspace = true
+hex.workspace         = true
+kaa-testing.workspace = true
 # The policy in front of this controller in tests/composition.rs. The
 # library itself knows no policy.
-kaa-example-policy-recovery.workspace = true
-kaspa-txscript.workspace              = true
-kaspa-txscript-errors.workspace       = true
-tempfile.workspace                    = true
+kaa-examples-policy-recovery.workspace = true
+kaspa-txscript.workspace               = true
+kaspa-txscript-errors.workspace        = true
+tempfile.workspace                     = true

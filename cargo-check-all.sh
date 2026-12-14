@@ -14,11 +14,11 @@ echo ":: checking workspace"
 cargo clippy --workspace --all-targets -- -D warnings
 
 # --- Without std ---
-# kaa-txscript and kaa-account run without `std`, for a zkVM too. A target without a standard library
+# kaa-core-txscript and kaa-core-account run without `std`, for a zkVM too. A target without a standard library
 # proves it: a dependency that needs `std` would fail to build there. Needs the target installed:
 # `rustup target add riscv32imac-unknown-none-elf`.
 echo ":: checking the crates without std"
-cargo clippy -p kaa-txscript -p kaa-account --target riscv32imac-unknown-none-elf -- -D warnings
+cargo clippy -p kaa-core-txscript -p kaa-core-account --target riscv32imac-unknown-none-elf -- -D warnings
 
 # --- Feature-gated code ---
 # The tests of the sigschemes and the policy turn on their crate's `test-hooks` feature, so the

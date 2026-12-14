@@ -1,4 +1,4 @@
-//! kaa-example-sigscheme-ots: the one-time-signature sigscheme of KAA.
+//! kaa-examples-sigscheme-ots: the one-time-signature sigscheme of KAA.
 //!
 //! An [`Ots`] holds the guard of a chain of one-time keys, and one signature of the next key covers
 //! the exact transaction. The signature scheme, its verifier and its key chain are copied from
@@ -11,8 +11,8 @@
 //! each makes.
 //!
 //! This crate holds the script, the bytes a signature covers, what this sigscheme adds to
-//! kaa-account's spend builder ([`kaa_devkit_argent::SigScheme`]) and a signing journal for the
-//! keys.
+//! kaa-core-account's spend builder ([`kaa_devkit_argent::SigScheme`]) and a signing journal for
+//! the keys.
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.
 
@@ -24,7 +24,7 @@ pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
-pub use kaa_account::{Account, Address};
+pub use kaa_core_account::{Account, Address};
 pub use kaa_devkit_argent::{Controller, Kit, SigScheme, kcc20};
 pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use message::{MessageBytes, MessageError, SpendMessage};

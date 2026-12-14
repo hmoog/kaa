@@ -71,8 +71,8 @@ owns two kinds of assets:
 Anyone pays the address with any wallet. A payment creates a coin and
 touches nothing of the account, so payments never wait for each other
 and nothing has to be collected later. Details:
-[the address](crates/account/README.md#the-address) and
-[tokens](crates/account/docs/tokens.md).
+[the address](core/account/README.md#the-address) and
+[tokens](core/account/docs/tokens.md).
 
 ### The account requires its controller
 
@@ -86,7 +86,7 @@ it closes: its controller names zero for it, and it does not come back.
 
 So every spend of an asset brings in the account, and the account brings
 in its controller. Details:
-[the account](crates/account/README.md#the-account).
+[the account](core/account/README.md#the-account).
 
 ### The controller decides
 
@@ -101,13 +101,13 @@ own opening: a script runs when its output is spent, not when it is
 created, and an account can be funded from any output. So whoever relies
 on an account ID checks the transaction that opened it, and the openings
 of the controller it names and of every controller below that
-([opening an account](crates/account/README.md#opening-an-account)).
+([opening an account](core/account/README.md#opening-an-account)).
 
 ![A payment, and which script checks what](docs/images/transaction.svg)
 
 Outputs can stand in any order: each script finds its successor by its
 binding, not by its place. Details:
-[what a controller owes the framework](crates/account/docs/controllers.md#what-a-controller-owes).
+[what a controller owes the framework](core/account/docs/controllers.md#what-a-controller-owes).
 
 ### Two kinds of controller
 
@@ -121,7 +121,7 @@ binding, not by its place. Details:
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
 
 Anyone can write and deploy a controller of either kind
-([writing a controller](crates/account/docs/controllers.md)). The
+([writing a controller](core/account/docs/controllers.md)). The
 account and the address do not change for it. This repository has three
 sigschemes and a policy as [examples](#examples).
 
@@ -209,16 +209,16 @@ The account and the address check no signature: every assumption about
 signatures lives in a controller. Each crate states what it guarantees,
 the tests that show it, what it assumes and what is not verified, in
 its `docs/security.md`, starting with
-[kaa-account's](crates/account/docs/security.md). The points to weigh
+[kaa-core-account's](core/account/docs/security.md). The points to weigh
 first:
 
 | Point | Where |
 | --- | --- |
-| Nothing on chain checks an opening. A wallet checks it, for the account and every controller it leads to. | [kaa-account](crates/account/README.md#opening-an-account) |
+| Nothing on chain checks an opening. A wallet checks it, for the account and every controller it leads to. | [kaa-core-account](core/account/README.md#opening-an-account) |
 | Every property is shown by concrete transactions in a local script engine: tested, not proven, and never run on a node. | Each crate's security document |
 
 The open questions of the framework are
-[kaa-account's](crates/account/docs/open-questions.md), among them how
+[kaa-core-account's](core/account/docs/open-questions.md), among them how
 a wallet that holds only an account ID finds the live account after a
 restore, and how a light client learns that an address belongs to a
 well-formed account.
@@ -277,7 +277,7 @@ carries only the controllers on its own path.
 So a payment never carries the recovery side: it pays only for the
 recovery policy itself, one input and 385 bytes, whatever its recovery
 controller is ([costs](#what-a-payment-costs)). Details:
-[kaa-example-policy-recovery](examples/policy-recovery/README.md).
+[kaa-examples-policy-recovery](examples/policy-recovery/README.md).
 
 ### What a payment costs
 
@@ -303,7 +303,7 @@ bytes more for a recovery policy in front of it.
 | --- | --- |
 | The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](examples/sigscheme-ots/docs/protocol.md#the-argument) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme-ots/docs/wallet.md#what-it-does-not) |
-| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-example-policy-recovery](examples/policy-recovery/README.md#limits) |
+| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-examples-policy-recovery](examples/policy-recovery/README.md#limits) |
 
 The open questions of a signature scheme start with
 [the one-time-signature sigscheme's](examples/sigscheme-ots/docs/open-questions.md):
@@ -313,31 +313,30 @@ script the transaction's hash.
 
 ## This repository
 
-The framework is the proposal: the crates under `crates/`.
+The framework is `core/` and `devkit/`: the core is what runs on chain,
+and the devkit is what wallets and controllers build with. Each crate is
+`kaa-` and its folder path.
 
 | Folder | Crate | What it is |
 | --- | --- | --- |
-| [`crates/account`](crates/account/README.md) | `kaa-account` | The account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
-| [`crates/txscript`](crates/txscript/README.md) | `kaa-txscript` | Kaspa's transaction scripts, written without `std`: the opcodes, script code written as what it does and assembled at compile time, in which the account is written, and pay to script hash. |
-| [`crates/devkit-wallet`](crates/devkit-wallet/README.md) | `kaa-devkit-wallet` | What a wallet holds of an account and checks before it signs, without Argent. |
-| [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
-| [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |
-
-`examples/` holds the [examples](#examples), each a crate named after
-its folder: `kaa-example-sigscheme-ots` is `examples/sigscheme-ots/`.
-`upstream/` holds Argent and the KCC-20 reference token, as submodules,
-and [`docs/`](docs/README.md) building, the README figures, and the
-tools that write figures and check the documents.
+| [`core/account`](core/account/README.md) | `kaa-core-account` | The account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
+| [`core/txscript`](core/txscript/README.md) | `kaa-core-txscript` | Kaspa's transaction scripts, written without `std`: the opcodes, script code written as what it does and assembled at compile time, in which the account is written, and pay to script hash. |
+| [`devkit/wallet`](devkit/wallet/README.md) | `kaa-devkit-wallet` | What a wallet holds of an account and checks before it signs, without Argent. |
+| [`devkit/argent`](devkit/argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
+| `examples/` | `kaa-examples-…` | The [examples](#examples), built on the framework. |
+| [`testing`](testing/README.md) | `kaa-testing` | What the tests, walkthroughs and benchmarks share. |
+| `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
+| [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
 In every crate each type has a file of its own, named after it:
-`AccountCoin` is in `crates/devkit-wallet/src/account_coin.rs`.
+`AccountCoin` is in `devkit/wallet/src/account_coin.rs`.
 
-The library of every example depends on `kaa-account`, `kaa-devkit-wallet` and
+The library of every example depends on `kaa-core-account`, `kaa-devkit-wallet` and
 `kaa-devkit-argent`, and on no other crate here, and no crate of the framework depends on an
 example. The account and the address are written by hand,
 opcode by opcode, because every payment reveals both and pays for their
-size ([kaa-account](crates/account/README.md#written-by-hand)), and
-`kaa-txscript` assembles the account's code and writes the P2SH of both. The
+size ([kaa-core-account](core/account/README.md#written-by-hand)), and
+`kaa-core-txscript` assembles the account's code and writes the P2SH of both. The
 controllers are written in [Argent](https://github.com/argent-lang/argent),
 which compiles them to Silverscript, checked in beside each script. The
 libraries are in Rust.

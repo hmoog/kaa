@@ -11,7 +11,7 @@ Every figure under a `docs/images/` folder is written by a generator in
 | Generator | Writes the figures of |
 | --- | --- |
 | `figures/make_overview.py` | [`docs/images/`](../images), the figures of the root README |
-| `figures/make_account.py` | [`crates/account/docs/images/`](../../crates/account/docs/images) |
+| `figures/make_account.py` | [`core/account/docs/images/`](../../core/account/docs/images) |
 | `figures/make_ots.py` | [`examples/sigscheme-ots/docs/images/`](../../examples/sigscheme-ots/docs/images) |
 | `figures/make_recovery.py` | [`examples/policy-recovery/docs/images/`](../../examples/policy-recovery/docs/images) |
 | `figures/make_masked_schnorr.py` | [`examples/sigscheme-schnorr-masked/docs/images/`](../../examples/sigscheme-schnorr-masked/docs/images) |

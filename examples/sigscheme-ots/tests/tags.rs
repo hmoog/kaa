@@ -21,9 +21,9 @@ use std::{collections::BTreeMap, fs, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_tests::entry_witness;
 use kaa_devkit_wallet::genesis::verify_singleton_genesis;
-use kaa_example_sigscheme_ots::{Kit, Word, link, one_time_signature::spend_digest};
+use kaa_examples_sigscheme_ots::{Kit, Word, link, one_time_signature::spend_digest};
+use kaa_testing::entry_witness;
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
 fn root() -> &'static Path {

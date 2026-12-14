@@ -7,7 +7,7 @@
 
 use crate::Schnorr;
 
-/// One spend of an account that a Schnorr sigscheme signs: kaa-account's builder with this
+/// One spend of an account that a Schnorr sigscheme signs: kaa-core-account's builder with this
 /// controller as the sigscheme. `next` holds the key the controller holds afterwards. It may be the
 /// key it holds now.
 pub type Spend = kaa_devkit_argent::Spend<Schnorr>;

@@ -1,4 +1,4 @@
-# kaa-example-sigscheme-schnorr-masked
+# kaa-examples-sigscheme-schnorr-masked
 
 The masked Schnorr sigscheme is an example
 [sigscheme](../../README.md#two-kinds-of-controller): the
@@ -100,7 +100,7 @@ The witness is the key, the signature, the next commitment, the entry's
 dispatch tag and the script, each with its push. The payment is 59
 bytes larger than with the Schnorr sigscheme: the revealed key with its
 push, 33 bytes, and the longer script, 26.
-`cargo test -p kaa-example-sigscheme-schnorr-masked --test costs -- --nocapture`
+`cargo test -p kaa-examples-sigscheme-schnorr-masked --test costs -- --nocapture`
 prints every number.
 
 ## Limits
@@ -125,7 +125,7 @@ assumed and what is not verified.
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. It writes the commitment out and imports nothing. |
 | [`contracts/commitment.ag`](contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
-| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-example-sigscheme-schnorr-masked --test generated` rewrites it. |
+| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
 | [`src/schnorr_masked.rs`](src/schnorr_masked.rs), [`src/schnorr_masked_state.rs`](src/schnorr_masked_state.rs) | `SchnorrMasked` and `SchnorrMaskedState`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next commitment. |
@@ -135,7 +135,7 @@ assumed and what is not verified.
 | [`tests/spend.rs`](tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
-| [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-example-policy-recovery as a dev-dependency. |
+| [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery as a dev-dependency. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size, its opcodes and the tag. |
 | [`tests/costs.rs`](tests/costs.rs) | The cost table above. |

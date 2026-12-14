@@ -4,7 +4,7 @@
 //! The subject is the script that signs: `contracts/sigscheme.ag`. In every case here the account
 //! names the sigscheme directly: the account is input 0 and the sigscheme stands right after it at
 //! input 1. A policy can stand between the two. The rules of the recovery policy are removed one by
-//! one in its own crate, `kaa-example-policy-recovery`.
+//! one in its own crate, `kaa-examples-policy-recovery`.
 //!
 //! Every case compiles a copy of the script with one rule removed, then runs one concrete
 //! transaction against both. The shipped script must refuse it and the weakened copy must accept
@@ -14,8 +14,8 @@
 //! it.
 //!
 //! "Every input" includes the account at input 0, which stands there as it is shipped. The account
-//! has rules of its own (`src/scripts.rs` in kaa-account): its successor keeps its value, and the
-//! controller it names stands right after it. A transaction that broke one of them would show
+//! has rules of its own (`src/scripts.rs` in kaa-core-account): its successor keeps its value, and
+//! the controller it names stands right after it. A transaction that broke one of them would show
 //! nothing about the sigscheme, so no transaction that a weakened copy must accept does. Two cases
 //! differ and say so. One has no account in its transaction: it is about the rule that asks for
 //! one. The other cuts a rule of the account as well. It shows what a field of the message would be
@@ -83,14 +83,14 @@ use std::{
 
 use argent_runtime::TxBuilder;
 use common::*;
-use kaa_account::AccountRule;
-use kaa_devkit_tests::WithoutRule;
-use kaa_example_sigscheme_ots::{
+use kaa_core_account::AccountRule;
+use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word,
     link,
     message::helper_signature,
     one_time_signature::{TARGET_SUM, digits_of},
 };
+use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
     tx::{
@@ -104,8 +104,8 @@ use kaspa_consensus_core::{
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The account's script, in kaa-account. One case takes a rule out of it and says so: the cut's
-/// `from` names the rule.
+/// The account's script, in kaa-core-account. One case takes a rule out of it and says so: the
+/// cut's `from` names the rule.
 const ACCOUNT: &str = "the account's script";
 
 /// One rule to take out: in `file`, the text `from` becomes `to`. The text must occur exactly once,
@@ -947,7 +947,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     build.refuses(|kit| shown_to_a_twin(kit, fields, [1, 1]));
     // The second controller in the place of the first, behind the first account. Two inputs refuse.
     // The account does: it names one controller and asks for that ID at the input right after it
-    // (the rule `ControllerFollowsAccount` of kaa-account's scripts). The controller does: the
+    // (the rule `ControllerFollowsAccount` of kaa-core-account's scripts). The controller does: the
     // signing hash covers the first controller's outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
     assert_rejected(&tx, &entries, AT_ACCOUNT);

@@ -8,16 +8,16 @@ use argent_runtime::{ArgValue, ArtifactValue, EntryCall, TxContext, args};
 /// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::spend::signing_hash;
-/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
-/// reference token.
-pub use kaa_devkit_tests::*;
 use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
     kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
     link,
     message::helper_signature,
 };
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
+pub use kaa_testing::*;
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

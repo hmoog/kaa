@@ -7,7 +7,7 @@
 //! This crate ships no policy and its library knows none. A [`Spend`] takes them as a path of
 //! [`Policy`]s: for each one its output, the script that spends it and the script of its successor,
 //! made by whoever wrote it. The tests use the fixture in `tests/contracts/pass.ag`, which names
-//! one output and asks for it among the inputs. A real one is kaa-example-policy-recovery, and the
+//! one output and asks for it among the inputs. A real one is kaa-examples-policy-recovery, and the
 //! tests of the two together are in that crate.
 //!
 //! What is shown:
@@ -29,11 +29,11 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_tests::entry_witness;
 use kaa_devkit_wallet::{Policy, genesis::verify_singleton_genesis};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer,
 };
+use kaa_testing::entry_witness;
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
@@ -307,11 +307,11 @@ fn a_token_moves_from_behind_a_policy() {
     let held = minter.mint(
         &kit,
         0x49,
-        kaa_example_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION),
+        kaa_examples_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION),
     );
     let bob = [0xb2; 32];
     let kept =
-        kaa_example_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 200, EXTENSION);
+        kaa_examples_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 200, EXTENSION);
     let mut plan = Spend {
         path: scene.path(),
         ..spend(
@@ -332,7 +332,7 @@ fn a_token_moves_from_behind_a_policy() {
     // A token held at the address points at a coin at the account's address. The first coin stands
     // one input further back behind a policy, and the token's witness follows it there.
     let scene = behind(&kit, 0x44, 1, &chain);
-    let at_address = kaa_example_sigscheme_ots::kcc20::TokenState::held_at(
+    let at_address = kaa_examples_sigscheme_ots::kcc20::TokenState::held_at(
         &kit,
         scene.account.id,
         500,

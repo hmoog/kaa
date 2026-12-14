@@ -16,12 +16,12 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_devkit_tests::entry_witness;
 use kaa_devkit_wallet::P2sh;
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     AccountCoin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word,
     message::helper_signature,
 };
+use kaa_testing::entry_witness;
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},

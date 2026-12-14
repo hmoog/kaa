@@ -40,7 +40,7 @@ use std::{fmt, fs, path::Path, sync::OnceLock};
 use common::*;
 use kaa_devkit_argent::spend::signing_hash;
 use kaa_devkit_wallet::Result;
-use kaa_example_sigscheme_schnorr_masked::{
+use kaa_examples_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend,
 };
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};

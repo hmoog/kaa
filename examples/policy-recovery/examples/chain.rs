@@ -1,6 +1,6 @@
 //! A walkthrough of an account behind a chain of recovery policies.
 //!
-//! Every spend slot holds a one-time-signature sigscheme of kaa-example-sigscheme-ots, a
+//! Every spend slot holds a one-time-signature sigscheme of kaa-examples-sigscheme-ots, a
 //! dev-dependency, each with a journal of its own. Neither library knows the other: this example
 //! composes them. Each recovery policy hands itself out as a policy, on its spend path or on its
 //! recovery path, and the signing library lays the policies between the account and the sigscheme
@@ -13,20 +13,20 @@
 //! The journals are created in a temporary directory from public demo masters: these keys protect
 //! nothing.
 //!
-//! Run it with `cargo run -p kaa-example-policy-recovery --example chain`.
+//! Run it with `cargo run -p kaa-examples-policy-recovery --example chain`.
 
 use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_account::{Account, Address};
+use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{AccountExt, Controller};
-use kaa_devkit_tests::{Budget, Measurement, execute_input};
 use kaa_devkit_wallet::{
     AccountCoin, Coin, P2sh, Policy, Result, Word,
     engine::{commit_storage_mass, execute},
 };
-use kaa_example_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
-use kaa_example_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
+use kaa_examples_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
+use kaa_testing::{Budget, Measurement, execute_input};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
@@ -236,7 +236,7 @@ fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {
 
 fn main() -> Result<()> {
     println!(
-        "kaa-example-policy-recovery walkthrough. Offline, public demo keys, nothing is submitted."
+        "kaa-examples-policy-recovery walkthrough. Offline, public demo keys, nothing is submitted."
     );
     let work = tempfile::tempdir()?;
     let work = work.path();
@@ -246,11 +246,14 @@ fn main() -> Result<()> {
     let signing = ots::Scripts::compile(&work.join("build"))?;
     let kits =
         Kits { rec: scripts.kit(&[&signing.ots])?, ots: signing.kit(&[&scripts.recoverable])? };
-    println!("   Account: {} bytes (kaa-account)", size_of::<Account>());
-    println!("   Address: {} bytes (kaa-account)", size_of::<Address>());
-    println!("   Recovery policy: {} bytes (kaa-example-policy-recovery)", scripts.script_bytes()?);
+    println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
+    println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
     println!(
-        "   One-time-signature sigscheme: {} bytes (kaa-example-sigscheme-ots)",
+        "   Recovery policy: {} bytes (kaa-examples-policy-recovery)",
+        scripts.script_bytes()?
+    );
+    println!(
+        "   One-time-signature sigscheme: {} bytes (kaa-examples-sigscheme-ots)",
         signing.script_bytes()?
     );
     println!("   None of the three libraries depends on another. This example is where they meet.");

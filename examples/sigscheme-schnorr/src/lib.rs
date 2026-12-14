@@ -1,5 +1,5 @@
-//! kaa-example-sigscheme-schnorr: the Schnorr sigscheme for
-//! [kaa-account](../kaa_account/index.html).
+//! kaa-examples-sigscheme-schnorr: the Schnorr sigscheme for
+//! [kaa-core-account](../kaa_core_account/index.html).
 //!
 //! A [`Schnorr`] holds one x-only public key. It is spent only under a BIP-340 signature by that
 //! key over the engine's signing hash of its own input, with hash type "all", and its successor
@@ -10,7 +10,7 @@
 //! sigscheme as a path of [`Policy`]s, which the crate of each makes. This crate knows no policy.
 //!
 //! This crate holds the script, its output and opening, the signature, and what this controller
-//! adds to kaa-account's spend builder ([`kaa_devkit_argent::SigScheme`] and
+//! adds to kaa-core-account's spend builder ([`kaa_devkit_argent::SigScheme`] and
 //! [`kaa_devkit_argent::Signer`]). It holds no key: keys come from the caller.
 //!
 //! Experimental research code. See `README.md`.
@@ -20,7 +20,7 @@ mod schnorr_state;
 mod scripts;
 pub mod spend;
 
-pub use kaa_account::{Account, Address};
+pub use kaa_core_account::{Account, Address};
 pub use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer};
 pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use schnorr::Schnorr;

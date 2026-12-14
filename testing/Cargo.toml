@@ -1,0 +1,28 @@
+[package]
+description            = "Test fixtures of the KAA workspace: the script engine runner, measurements, test keys and token fixtures"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-testing"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Only tests, examples and benchmarks of this workspace depend on it.
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace         = true
+argent-runtime.workspace = true
+hex.workspace            = true
+# The account's rules, which `WithoutRule` takes out.
+kaa-core-account.workspace      = true
+kaa-devkit-argent.workspace     = true
+kaa-devkit-wallet.workspace     = true
+kaspa-addresses.workspace       = true
+kaspa-consensus-core.workspace  = true
+kaspa-txscript.workspace        = true
+kaspa-txscript-errors.workspace = true
+# Test keys only.
+secp256k1.workspace        = true
+serde.workspace            = true
+silverscript-abi.workspace = true
+tempfile.workspace         = true

@@ -76,8 +76,8 @@ impl Recoverable {
     }
 
     /// This recovery policy on its spend path: spent beside its spend controller and returned as it
-    /// is. For the spend builder of kaa-account, which lays the policy in. The path asks that the
-    /// input right before it come back as it was, so the policy says so:
+    /// is. For the spend builder of kaa-core-account, which lays the policy in. The path asks that
+    /// the input right before it come back as it was, so the policy says so:
     /// [`Policy::holds_input_before`].
     pub fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy> {
         self.check(kit)?;

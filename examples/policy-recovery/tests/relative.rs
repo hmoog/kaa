@@ -34,14 +34,14 @@ use std::sync::OnceLock;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_account::{Account, AccountRule};
+use kaa_core_account::{Account, AccountRule};
 use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_tests::{WithoutRule, entry_witness};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
-use kaa_example_policy_recovery::{Recoverable, Recovery, Scripts};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_policy_recovery::{Recoverable, Recovery, Scripts};
+use kaa_examples_sigscheme_ots::{
     Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature,
 };
+use kaa_testing::{WithoutRule, entry_witness};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -463,7 +463,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     // move the account back: the recovery policy on its recovery path passes beside it, and the
     // account, which names another controller now, refuses.
     let back_home = Signer::open(kits, 0x21);
-    let next = kaa_example_policy_recovery::RecoverableState {
+    let next = kaa_examples_policy_recovery::RecoverableState {
         spend: back_home.id(),
         ..scene.controller.state
     };
@@ -571,8 +571,8 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     // spending signs exactly each transaction, for the account where it stands. In each, the
     // account and the recovery policy do not stand together as the account requires, or they do and
     // the recovery policy holds the account. The libraries refuse each layout before anything is
-    // signed: kaa-account's check of the pairing, or the check of the spend policy, which says that
-    // it holds the input before it.
+    // signed: kaa-core-account's check of the pairing, or the check of the spend policy, which says
+    // that it holds the input before it.
     let kits = keys::kits();
     let spending = Keys::open(&kits, 0x30);
     let rescue = Keys::open(&kits, 0x38);

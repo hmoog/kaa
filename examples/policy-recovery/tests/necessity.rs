@@ -38,7 +38,7 @@
 //! `a_recovery_installs_the_names_its_witness_gives` in `tests/paths.rs`.
 //!
 //! **Both slots hold a fixture that checks nothing here** (`tests/contracts/open.ag`), except in
-//! the test of the condition, whose repairs are signed by key chains of kaa-example-sigscheme-ots.
+//! the test of the condition, whose repairs are signed by key chains of kaa-examples-sigscheme-ots.
 //! Anybody can build every other transaction below, so each refusal is the recovery policy's own.
 //!
 //! Every result is an execution in Rusty Kaspa's script engine with covenant rules on. That is not
@@ -52,7 +52,9 @@ use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, P2sh, Result};
-use kaa_example_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts};
+use kaa_examples_policy_recovery::{
+    Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts,
+};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},

@@ -1,7 +1,7 @@
 //! Shared by the tests that put a real signature scheme in the slots.
 //!
-//! The scheme is kaa-example-sigscheme-ots: a controller that holds a chain of one-time keys and is
-//! spent by a signature over the whole transaction. It is a sigscheme. It names nobody and knows
+//! The scheme is kaa-examples-sigscheme-ots: a controller that holds a chain of one-time keys and
+//! is spent by a signature over the whole transaction. It is a sigscheme. It names nobody and knows
 //! nothing of this crate, and this crate's library knows nothing of it. It is a dev-dependency
 //! here: the tests compose the two, each through its own library, and that is all the wiring there
 //! is.
@@ -13,8 +13,8 @@ use std::sync::OnceLock;
 
 use kaa_devkit_argent::{Controller, spend::signing_hash};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Word};
-use kaa_example_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_examples_sigscheme_ots::{
     self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
 };
 use kaspa_consensus_core::{

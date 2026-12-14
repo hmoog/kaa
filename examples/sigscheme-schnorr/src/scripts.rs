@@ -7,7 +7,7 @@ use kaa_devkit_argent::{Kit, kcc20::Token};
 use kaa_devkit_wallet::Result;
 
 /// The actor, qualified by its app.
-pub const SCHNORR: &str = "kaa_example_sigscheme_schnorr::SigScheme";
+pub const SCHNORR: &str = "kaa_examples_sigscheme_schnorr::SigScheme";
 const SCHNORR_CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this crate, relative to `contracts/`.

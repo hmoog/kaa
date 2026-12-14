@@ -1,14 +1,14 @@
 //! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
 //! the parts its documents say it is.
 //!
-//! The recovery policy has the same checks in its own crate, `kaa-example-policy-recovery`.
+//! The recovery policy has the same checks in its own crate, `kaa-examples-policy-recovery`.
 
 mod common;
 
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     Scripts,
     message::{HELPER_PUBLIC_KEY, HELPER_SECRET},
     scripts::{OTS, SOURCES},

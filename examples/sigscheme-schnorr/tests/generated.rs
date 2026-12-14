@@ -9,7 +9,7 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_example_sigscheme_schnorr::{SCHNORR, SOURCES, Scripts};
+use kaa_examples_sigscheme_schnorr::{SCHNORR, SOURCES, Scripts};
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
@@ -71,8 +71,8 @@ fn the_app_holds_one_actor_with_one_entry() {
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["signature", "next_key"]);
-    assert_eq!(scripts().apps()[0].app, "KaaExampleSigschemeSchnorr");
-    assert_eq!(SCHNORR, "kaa_example_sigscheme_schnorr::SigScheme");
+    assert_eq!(scripts().apps()[0].app, "KaaExamplesSigschemeSchnorr");
+    assert_eq!(SCHNORR, "kaa_examples_sigscheme_schnorr::SigScheme");
 
     // The same in the source.
     let source = read("sigscheme.ag");
@@ -81,7 +81,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(
-        source.matches("\napp KaaExampleSigschemeSchnorr {\n    actor SigScheme;\n}").count(),
+        source.matches("\napp KaaExamplesSigschemeSchnorr {\n    actor SigScheme;\n}").count(),
         1
     );
     assert_eq!(source.matches("import ").count(), 0);

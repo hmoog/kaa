@@ -57,7 +57,7 @@
 //!   for it, and none ever will be. If it was the next key, the sigscheme's guard waits for a key
 //!   that never signs, and no later key fits that guard: the chain stops.
 //! * A stopped chain freezes an account that names this sigscheme directly: nothing else can spend
-//!   the account. An account that names a recovery policy (kaa-example-policy-recovery) with this
+//!   the account. An account that names a recovery policy (kaa-examples-policy-recovery) with this
 //!   sigscheme for its spend path has a second way: whatever that policy names for its recovery
 //!   path replaces this one, and the account and its address stay.
 
@@ -84,14 +84,14 @@ pub use slot_status::SlotStatus;
 
 /// The file starts with the crate's name and the version of its format. A file of any other format
 /// is not read.
-const MAGIC: &[u8] = b"kaa-example-sigscheme-ots/v1/wallet";
+const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
 // Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the crate's
 // full name and the version of the format. The slot domain also takes the slot number, so no two
 // keys of a chain, no two versions and no two crates share a seed.
-const SLOT_DOMAIN: &[u8] = b"kaa-example-sigscheme-ots/v1/wallet/slot";
-const TABLE_DOMAIN: &[u8] = b"kaa-example-sigscheme-ots/v1/wallet/table";
-const RECORD_DOMAIN: &[u8] = b"kaa-example-sigscheme-ots/v1/wallet/record";
-const PLAN_DOMAIN: &[u8] = b"kaa-example-sigscheme-ots/v1/wallet/plan";
+const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/slot";
+const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/table";
+const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/record";
+const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/plan";
 /// Magic, slot count, master, guard table tag.
 const HEADER_BYTES: u64 = MAGIC.len() as u64 + 4 + 32 + 32;
 /// Free or bound, the signed message, where its stored spend starts and how long it is.

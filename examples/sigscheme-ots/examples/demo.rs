@@ -10,22 +10,22 @@
 //! `kcc20-reference` checkout under `upstream/`.
 //!
 //! The same sigscheme behind a recovery policy, and a chain of such policies, is walked through in
-//! kaa-example-policy-recovery's example `chain`.
+//! kaa-examples-policy-recovery's example `chain`.
 
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_devkit_argent::AccountExt;
-use kaa_devkit_tests::{Budget, Measurement, compile_token, execute_input};
 use kaa_devkit_wallet::{
     P2sh,
     engine::{commit_storage_mass, execute},
 };
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
     Wallet, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaa_testing::{Budget, Measurement, compile_token, execute_input};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
@@ -240,7 +240,7 @@ fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
 
 fn main() -> Result<()> {
     println!(
-        "kaa-example-sigscheme-ots walkthrough. Offline, public demo keys, nothing is submitted."
+        "kaa-examples-sigscheme-ots walkthrough. Offline, public demo keys, nothing is submitted."
     );
     let work = tempfile::tempdir()?;
 
@@ -258,8 +258,8 @@ fn main() -> Result<()> {
         format!("the KCC-20 reference checkout is expected at {}: {error}", reference.display())
     })?;
     let kit = ots.kit_holding(&[], &[&token])?;
-    println!("   Account: {} bytes (kaa-account)", size_of::<Account>());
-    println!("   Address: {} bytes (kaa-account)", size_of::<Address>());
+    println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
+    println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
     println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
 
     step(2, "Create a signing journal with six one-time keys");
@@ -514,7 +514,7 @@ fn main() -> Result<()> {
         "\nA stopped key chain freezes an account that names its sigscheme directly: nothing else can spend it."
     );
     println!(
-        "kaa-example-policy-recovery puts the recovery policy between the account and this sigscheme."
+        "kaa-examples-policy-recovery puts the recovery policy between the account and this sigscheme."
     );
     println!("Its example `chain` walks through that, with this sigscheme at every level.");
     println!(

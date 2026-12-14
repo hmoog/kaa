@@ -14,13 +14,13 @@ use std::{
 };
 
 use common::*;
-use kaa_devkit_tests::Measurement;
 use kaa_devkit_wallet::{P2sh, engine::execute};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
     message::MESSAGE_BYTES,
     wallet::{MAX_SLOTS, SlotStatus, Wallet},
 };
+use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, UtxoEntry},
@@ -136,7 +136,7 @@ const LOCKED: &str = "locked by another signer";
 
 // The file, as src/wallet.rs lays it out.
 /// What the file starts with: the crate's name and the version of the format.
-const MAGIC: &[u8] = b"kaa-example-sigscheme-ots/v1/wallet";
+const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
 /// Where the slot count, the master and the guard table's tag start.
 const COUNT: u64 = MAGIC.len() as u64;
 const MASTER_AT: u64 = COUNT + 4;
@@ -192,7 +192,7 @@ fn a_journal_is_created_once_and_reopens_as_it_was() {
     assert_eq!(&pristine[..MAGIC.len()], MAGIC);
     assert_eq!(pristine[COUNT as usize..MASTER_AT as usize], 3u32.to_le_bytes());
     // The sizes docs/wallet.md gives: the header and one record.
-    assert_eq!((HEADER, RECORD), (103, 205));
+    assert_eq!((HEADER, RECORD), (104, 205));
     // Nothing but the header, the guard table and one record per key.
     assert_eq!(pristine.len() as u64, record_offset(3, 4));
     assert_eq!(pristine[(HEADER + 64) as usize..(HEADER + 96) as usize], head);
@@ -260,7 +260,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
 
     // One seed per slot, under a domain that carries the crate's full name and the version of the
     // format.
-    assert_eq!(domain("slot"), b"kaa-example-sigscheme-ots/v1/wallet/slot");
+    assert_eq!(domain("slot"), b"kaa-examples-sigscheme-ots/v1/wallet/slot");
     let seeds: Vec<Word> = (1..=3).map(|slot| slot_seed(&MASTER, slot)).collect();
     assert!(seeds[0] != seeds[1] && seeds[1] != seeds[2] && seeds[0] != seeds[2]);
     // The domain of the earlier format gives other seeds.
@@ -635,8 +635,9 @@ fn a_key_of_the_chain_can_move_the_account() {
     // for where the account goes, `next_controller`, and `authorize` signs a move like any other
     // spend.
     //
-    // Behind a recovery policy (kaa-example-policy-recovery) that is not so: its spend path returns
-    // the account as it was, and no key of the chain moves the account. That crate tests it.
+    // Behind a recovery policy (kaa-examples-policy-recovery) that is not so: its spend path
+    // returns the account as it was, and no key of the chain moves the account. That crate
+    // tests it.
     let (fixture, kit, account, signer, stays, _) = funded(3);
     let mut wallet = Wallet::open(&fixture.path).unwrap();
     let guard = signer.state.guard;
@@ -1054,8 +1055,8 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
     for magic in [
         &b"KOAWLT01"[..],
         b"kaa-sigscheme-ots/v1/wallet",
-        b"kaa-example-sigscheme-ots/v2/wallet",
-        b"kaa-example-sigscheme-otz/v1/wallet",
+        b"kaa-examples-sigscheme-ots/v2/wallet",
+        b"kaa-examples-sigscheme-otz/v1/wallet",
     ] {
         fs::write(&fixture.path, &pristine).unwrap();
         poke(&fixture.path, 0, magic);
@@ -1098,7 +1099,7 @@ fn no_secret_appears_in_errors_debug_output_or_stored_spends() {
     let secrets: Vec<Word> =
         [MASTER].into_iter().chain((1..=2).map(|slot| slot_seed(&MASTER, slot))).collect();
     let mut seen: Vec<String> = Vec::new();
-    fn error<T>(result: kaa_example_sigscheme_ots::Result<T>) -> String {
+    fn error<T>(result: kaa_examples_sigscheme_ots::Result<T>) -> String {
         format!(
             "{:?} / {}",
             result.as_ref().err().expect("an error"),
@@ -1213,8 +1214,8 @@ fn a_stopped_chain_stays_stopped() {
     // with no journal, the new controller passes and so does the coin. The account refuses: it asks
     // for the controller it names at the input right after it.
     //
-    // An account that names a recovery policy (kaa-example-policy-recovery) with this sigscheme for
-    // its spend path has a second way. That crate tests it.
+    // An account that names a recovery policy (kaa-examples-policy-recovery) with this sigscheme
+    // for its spend path has a second way. That crate tests it.
     const FRESH: Word = [0xa8; 32];
     let other = Fixture::new();
     let mut fresh = Wallet::create_with_master(&other.path, 3, FRESH).unwrap();

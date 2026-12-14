@@ -15,19 +15,19 @@
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, state};
-use kaa_account::Account;
+use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_tests::entry_witness;
-/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
-/// reference token.
-pub use kaa_devkit_tests::*;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word, genesis::verify_singleton_genesis};
-use kaa_example_policy_recovery::{
+use kaa_examples_policy_recovery::{
     BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
 };
+use kaa_testing::entry_witness;
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
+pub use kaa_testing::*;
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

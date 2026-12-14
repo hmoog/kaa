@@ -25,10 +25,10 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_account::Account;
+use kaa_core_account::Account;
 use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy};
-use kaa_example_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
-use kaa_example_sigscheme_ots::Spend;
+use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
+use kaa_examples_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -296,7 +296,7 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
     // of the 1,200 layouts. (All 120 orders of the outputs take ten minutes of a debug build here.
     // That a payment behind this controller passes in every order of its outputs is
     // `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` in
-    // kaa-example-sigscheme-schnorr-masked.)
+    // kaa-examples-sigscheme-schnorr-masked.)
     let scene = chained(0x10);
     let kits = &scene.kits;
     let kinds = [

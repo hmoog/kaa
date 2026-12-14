@@ -78,6 +78,6 @@ actor Policy owns PolicyState {
     }
 }
 
-app KaaExamplePolicyRecovery {
+app KaaExamplesPolicyRecovery {
     actor Policy;
 }

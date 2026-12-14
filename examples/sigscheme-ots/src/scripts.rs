@@ -7,7 +7,7 @@ use kaa_devkit_argent::{Kit, kcc20::Token};
 use kaa_devkit_wallet::Result;
 
 /// The actor, qualified by its app.
-pub const OTS: &str = "kaa_example_sigscheme_ots::SigScheme";
+pub const OTS: &str = "kaa_examples_sigscheme_ots::SigScheme";
 const OTS_CONTRACT: &str = "SigScheme";
 
 /// Every contract source of this crate, relative to `contracts/`. `sigscheme.ag` imports `ots.ag`,

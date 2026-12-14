@@ -39,11 +39,11 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
 use common::*;
-use kaa_devkit_tests::entry_witness;
 use kaa_devkit_wallet::Result;
-use kaa_example_sigscheme_schnorr::{
+use kaa_examples_sigscheme_schnorr::{
     Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend,
 };
+use kaa_testing::entry_witness;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},

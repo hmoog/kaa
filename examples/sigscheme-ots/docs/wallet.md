@@ -132,12 +132,12 @@ change and into what.
 ## File layout
 
 The file starts with the crate's name and the version of its format,
-`kaa-example-sigscheme-ots/v1/wallet`, 35 bytes of ASCII. Integers are
+`kaa-examples-sigscheme-ots/v1/wallet`, 36 bytes of ASCII. Integers are
 little-endian.
 
 | Part | Bytes | Content |
 | --- | ---: | --- |
-| Header | 103 | the name and version (35), the number of keys (4), the master (32), the tag over the guard table (32) |
+| Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the guard table (32) |
 | Guard table | 32 per key | the guard of each key. Key 1 is the last key, the highest is the head. |
 | Records | 205 per key | free or bound (1), the signed message (160), where the stored spend starts (8) and its length (4), the tag (32) |
 | Stored spends | variable | each spend as JSON, followed by its 32-byte tag |
@@ -153,10 +153,10 @@ that no two crates or versions derive the same key:
 
 | Domain | Derives |
 | --- | --- |
-| `kaa-example-sigscheme-ots/v1/wallet/slot` | the seed of one one-time key, from its number |
-| `kaa-example-sigscheme-ots/v1/wallet/table` | the tag over the guard table |
-| `kaa-example-sigscheme-ots/v1/wallet/record` | the tag over one record, with its number |
-| `kaa-example-sigscheme-ots/v1/wallet/plan` | the tag over one stored spend |
+| `kaa-examples-sigscheme-ots/v1/wallet/slot` | the seed of one one-time key, from its number |
+| `kaa-examples-sigscheme-ots/v1/wallet/table` | the tag over the guard table |
+| `kaa-examples-sigscheme-ots/v1/wallet/record` | the tag over one record, with its number |
+| `kaa-examples-sigscheme-ots/v1/wallet/plan` | the tag over one stored spend |
 
 Each file has its own master, so two journals share no key. A file of
 another format, version or crate does not open.

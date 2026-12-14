@@ -18,7 +18,7 @@ use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use common::*;
 use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer};
 use kaa_devkit_wallet::engine::commit_storage_mass;
-use kaa_example_sigscheme_schnorr_masked::{Coin, Kit, Word};
+use kaa_examples_sigscheme_schnorr_masked::{Coin, Kit, Word};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 /// Sompi a fixture token output carries.

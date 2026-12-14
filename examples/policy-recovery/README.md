@@ -1,4 +1,4 @@
-# kaa-example-policy-recovery
+# kaa-examples-policy-recovery
 
 The recovery policy is an example
 [policy](../../README.md#two-kinds-of-controller). It names a spend
@@ -71,7 +71,7 @@ that neither is written there by accident.
 An output among the inputs shows that it is there, not that its owner
 agreed to the transaction. So a sigscheme in a slot must authenticate
 everything the transaction does with what the account holds
-([what a controller owes](../../crates/account/docs/controllers.md#what-a-controller-owes)).
+([what a controller owes](../../core/account/docs/controllers.md#what-a-controller-owes)).
 A recovery policy in a slot leaves that to the controllers it names in
 turn, down to the last level.
 
@@ -98,7 +98,7 @@ move the account.
 
 The library knows no sigscheme. A signing library assembles every
 transaction with the spend builder of
-[kaa-devkit-argent](../../crates/devkit-argent/README.md), and this crate hands the
+[kaa-devkit-argent](../../devkit/argent/README.md), and this crate hands the
 recovery policy to that builder as a `Policy`.
 
 | Item | What it is |
@@ -126,14 +126,14 @@ recovery policy to that builder as a `Policy`.
    comes back changed only in a spend marked so.
 
 ```rust
-// scripts, signing: the compiled scripts of this crate and of kaa-example-sigscheme-ots
+// scripts, signing: the compiled scripts of this crate and of kaa-examples-sigscheme-ots
 // level1, level2: two levels of a chain, each a Recoverable; the account names level 1
 // next: the RecoverableState level 1 holds after the repair
 let rec = scripts.kit(&framework, &[&signing.ots])?;
 let payment = vec![level1.spend_policy(&rec)?];
 let repair = vec![level1.recovery_policy(&rec, &next)?, level2.spend_policy(&rec)?];
 
-// signer, previous: level 1's spend controller and its next guard, as in kaa-example-sigscheme-ots
+// signer, previous: level 1's spend controller and its next guard, as in kaa-examples-sigscheme-ots
 let spend = account.spend(signer, OtsState { guard: previous }).path(payment).coins(coins).outputs(outputs);
 // A repair takes `repair` as its path, is signed by level 2's spend controller, and adds `.repair(true)`.
 ```
@@ -152,10 +152,10 @@ What the libraries refuse before anything is signed:
   it. `Recoverable::recovery_policy` refuses a policy whose recovery
   path never opens.
 - The spend builder refuses what
-  [kaa-account](../../crates/account/docs/security.md#what-the-library-refuses)
+  [kaa-core-account](../../core/account/docs/security.md#what-the-library-refuses)
   lists, among it a changed policy in a spend not marked as a repair.
 
-The walkthrough `cargo run -p kaa-example-policy-recovery --example chain`
+The walkthrough `cargo run -p kaa-examples-policy-recovery --example chain`
 opens an account that names a one-time-signature sigscheme directly,
 moves it behind three levels, pays through level 1, and has level 2 and
 then level 3 repair the levels above. Every key is a public demo value,
@@ -205,7 +205,7 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`contracts/policy.ag`](contracts/policy.ag) | The script. |
-| [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-example-policy-recovery --test generated` rewrites it. |
+| [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
 | [`src/recoverable.rs`](src/recoverable.rs), [`src/recoverable_state.rs`](src/recoverable_state.rs) | `Recoverable` and `RecoverableState`. |

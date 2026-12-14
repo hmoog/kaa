@@ -1,12 +1,12 @@
-# kaa-example-sigscheme-ots: security
+# kaa-examples-sigscheme-ots: security
 
 What the one-time-signature sigscheme guarantees, the tests that show
 it, what it assumes, and what is not verified. That an asset moves only
 in a transaction that spends its account, and the account only with the
 controller it names at the input right after it, is the framework's
-guarantee ([kaa-account](../../../crates/account/README.md)). What a recovery
+guarantee ([kaa-core-account](../../../core/account/README.md)). What a recovery
 policy in front of the sigscheme adds is
-[kaa-example-policy-recovery](../../policy-recovery/README.md)'s.
+[kaa-examples-policy-recovery](../../policy-recovery/README.md)'s.
 
 ## What it guarantees
 
@@ -174,7 +174,7 @@ A row that shows something else says so.
 
 ## Assumptions
 
-- **The framework holds** as kaa-account documents it, and every policy
+- **The framework holds** as kaa-core-account documents it, and every policy
   on a path holds as its own crate documents it.
 - **Every opening is verified**, with `AccountCoin::verify_genesis`,
   `Ots::verify_genesis` and the check of every policy's crate, on a
@@ -223,7 +223,7 @@ A row that shows something else says so.
   shown.
 - **A real policy in this crate.** Paths are exercised here with a
   fixture. With the recovery policy they are exercised in
-  kaa-example-policy-recovery.
+  kaa-examples-policy-recovery.
 - **What a repair changes.** A spend that says it is a repair is signed
   for every changed policy on an account's way to the sigscheme. Nothing
   checks what their new names lead to.

@@ -20,7 +20,7 @@ pub struct SpendMessage {
     /// The guard the sigscheme's successor will hold.
     pub previous: Word,
     /// The engine's signing hash of the sigscheme's input, hash type "all": the `m` of the witness
-    /// (kaa-account's `spend::signing_hash`).
+    /// (kaa-core-account's `spend::signing_hash`).
     pub sighash: Word,
 }
 

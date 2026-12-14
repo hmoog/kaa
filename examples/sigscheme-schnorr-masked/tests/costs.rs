@@ -1,11 +1,11 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
-//! The payment is the one kaa-example-sigscheme-ots's benchmark measures
+//! The payment is the one kaa-examples-sigscheme-ots's benchmark measures
 //! (`examples/sigscheme-ots/examples/bench.rs`): the account and its controller hold 20 KAS each,
 //! one coin of 100 KAS pays 60 KAS to a payee, and 39.95 KAS go back to the account's address as
 //! change. The fee is 0.05 KAS. The account names the controller directly.
 //!
-//! `cargo test -p kaa-example-sigscheme-schnorr-masked --test costs -- --nocapture` prints the
+//! `cargo test -p kaa-examples-sigscheme-schnorr-masked --test costs -- --nocapture` prints the
 //! numbers. The test fails if one of them changes. Every key is a public test value, every
 //! signature is deterministic, and the transaction is run in Rusty Kaspa's script engine under the
 //! budgets the library commits and measured with the pinned mainnet mass parameters. That is
@@ -14,9 +14,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_tests::Measurement;
 use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_example_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
+use kaa_examples_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
+use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 const RESERVE_20: u64 = 20 * KAS;

@@ -10,14 +10,14 @@ use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT};
-use kaa_devkit_tests::{Measurement, compile_token};
 use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
     SigningKey, Spend, Word,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
     link,
 };
+use kaa_testing::{Measurement, compile_token};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,
@@ -207,7 +207,7 @@ fn sign(
     kit: &Kit<'_>,
     opened: &Opened,
     plan: &Spend,
-) -> Result<kaa_example_sigscheme_ots::Signature> {
+) -> Result<kaa_examples_sigscheme_ots::Signature> {
     Ok(SigningKey::from_seed(opened.seeds[0]).sign(&plan.message(kit)?.bytes()?))
 }
 
@@ -469,10 +469,10 @@ fn main() -> Result<()> {
 
     println!("## Scripts\n");
     println!("| Script | Bytes |\n| --- | ---: |");
-    println!("| Account (kaa-account) | {} |", size_of::<Account>());
-    println!("| Address (kaa-account) | {} |", size_of::<Address>());
+    println!("| Account (kaa-core-account) | {} |", size_of::<Account>());
+    println!("| Address (kaa-core-account) | {} |", size_of::<Address>());
     println!(
-        "| One-time-signature sigscheme (kaa-example-sigscheme-ots) | {} |",
+        "| One-time-signature sigscheme (kaa-examples-sigscheme-ots) | {} |",
         thousands(ots.script_bytes()? as u64)
     );
     println!(
@@ -548,7 +548,7 @@ fn main() -> Result<()> {
     println!("{MASS_HEAD}");
     println!(
         "{}",
-        mass_row("kaa-example-sigscheme-ots: one coin, one payee, change", &Row::from(&one_coin))
+        mass_row("kaa-examples-sigscheme-ots: one coin, one payee, change", &Row::from(&one_coin))
     );
     println!(
         "{}",

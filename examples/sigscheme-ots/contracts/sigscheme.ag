@@ -15,10 +15,10 @@
 // names it. An account can name it directly, and then it stands at the
 // input right after the account and signs everything the account does. Or
 // a policy can name it, such as the recovery policy
-// (kaa-example-policy-recovery) for its spend path or its recovery path, and
+// (kaa-examples-policy-recovery) for its spend path or its recovery path, and
 // then it stands behind that one. Whoever names it checks no
 // signature. It asks for this output among the inputs and leaves the rest
-// to this script. So this script owes what kaa-account's
+// to this script. So this script owes what kaa-core-account's
 // docs/controllers.md asks of every controller. It has one entry, which
 // signs the engine's signing hash of this input, so the whole transaction
 // is authenticated without knowing the account's address or a token, and
@@ -124,6 +124,6 @@ actor SigScheme owns SigSchemeState {
     }
 }
 
-app KaaExampleSigschemeOts {
+app KaaExamplesSigschemeOts {
     actor SigScheme;
 }

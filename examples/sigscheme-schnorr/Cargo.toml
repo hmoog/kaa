@@ -1,8 +1,8 @@
 [package]
-description            = "Example Schnorr sigscheme for kaa-account: it checks one BIP-340 signature over the whole transaction"
+description            = "Example Schnorr sigscheme for kaa-core-account: it checks one BIP-340 signature over the whole transaction"
 edition.workspace      = true
 license.workspace      = true
-name                   = "kaa-example-sigscheme-schnorr"
+name                   = "kaa-examples-sigscheme-schnorr"
 publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true
@@ -16,7 +16,7 @@ test-hooks = []
 [dependencies]
 argent.workspace               = true
 argent-runtime.workspace       = true
-kaa-account.workspace          = true
+kaa-core-account.workspace     = true
 kaa-devkit-argent.workspace    = true
 kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
@@ -26,12 +26,12 @@ serde.workspace     = true
 
 [dev-dependencies]
 # This crate with its test hooks, for its own tests.
-kaa-example-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
+kaa-examples-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
 
-kaa-devkit-tests.workspace = true
+kaa-testing.workspace = true
 # The recovery policy, for the tests that put this controller in one of
 # its slots (tests/composition.rs). The library knows no policy.
-kaa-example-policy-recovery.workspace = true
-kaspa-txscript.workspace              = true
-kaspa-txscript-errors.workspace       = true
-tempfile.workspace                    = true
+kaa-examples-policy-recovery.workspace = true
+kaspa-txscript.workspace               = true
+kaspa-txscript-errors.workspace        = true
+tempfile.workspace                     = true

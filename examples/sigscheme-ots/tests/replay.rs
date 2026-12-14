@@ -14,7 +14,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_wallet::P2sh;
-use kaa_example_sigscheme_ots::{
+use kaa_examples_sigscheme_ots::{
     AccountCoin, Controller, Ots, OtsState, SpendMessage, message::MessageError,
 };
 use kaspa_consensus_core::{

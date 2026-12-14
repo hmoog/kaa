@@ -7,19 +7,19 @@
 //! directly.
 //!
 //! The library assembles it, runs every input in Rusty Kaspa's script engine under its committed
-//! budget and commits the storage mass. The masses are kaa-account's `Measurement::take` with the
-//! pinned mainnet parameters. These are offline measurements: nothing is submitted anywhere.
+//! budget and commits the storage mass. The masses are kaa-core-account's `Measurement::take` with
+//! the pinned mainnet parameters. These are offline measurements: nothing is submitted anywhere.
 //!
-//! Run with `cargo test -p kaa-example-sigscheme-schnorr --test costs -- --nocapture` to see the
+//! Run with `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture` to see the
 //! table. The test fails if a number changes: read the change, then record the new number here and
 //! in `README.md`.
 
 mod common;
 
 use common::*;
-use kaa_devkit_tests::Measurement;
 use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_example_sigscheme_schnorr::{AccountCoin, Controller, Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{AccountCoin, Controller, Schnorr, SchnorrState, Spend};
+use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 const RESERVE_20: u64 = 20 * KAS;

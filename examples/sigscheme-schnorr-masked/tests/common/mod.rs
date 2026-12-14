@@ -11,14 +11,14 @@ use std::sync::OnceLock;
 /// builder.
 pub use kaa_devkit_argent::AccountExt;
 use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
-/// reference token.
-pub use kaa_devkit_tests::*;
 use kaa_devkit_wallet::P2sh;
-use kaa_example_sigscheme_schnorr_masked::{
+use kaa_examples_sigscheme_schnorr_masked::{
     Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
     SchnorrMaskedState, Scripts, Spend, Word, commitment, public_key,
 };
+/// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
+/// reference token.
+pub use kaa_testing::*;
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

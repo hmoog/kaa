@@ -1,7 +1,7 @@
 # Open questions
 
 What is still open for the one-time-signature sigscheme. Questions about
-the framework are kaa-account's.
+the framework are kaa-core-account's.
 
 ## 1. A transaction that never confirms
 
@@ -20,7 +20,7 @@ replace a stopped one. Other answers exist, and none is built:
 ## 2. Several payers in one transaction
 
 The framework leaves open who lays out a transaction in which several
-sigschemes sign ([kaa-account](../../../crates/account/README.md)). For one-time
+sigschemes sign ([kaa-core-account](../../../core/account/README.md)). For one-time
 keys it is harder: each payer binds a key to a transaction that confirms
 only once every other payer has signed, so a payer that signs first and
 is then left alone has used up a key.
