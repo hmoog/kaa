@@ -30,7 +30,7 @@ jobs:
         run: cargo install --locked taplo-cli
 
       - name: Format check
-        run: ./cargo-fmt-all.sh --check
+        run: ./scripts/fmt.sh --check
 
   clippy:
     name: Clippy
@@ -54,7 +54,7 @@ jobs:
           shared-key: "rust-cache"
 
       - name: Clippy
-        run: ./cargo-check-all.sh
+        run: ./scripts/check.sh
 
   test:
     name: Tests

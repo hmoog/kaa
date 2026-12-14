@@ -4,12 +4,12 @@
 # no members of the workspace, so they are left alone.
 #
 # Usage:
-#   ./cargo-fmt-all.sh           # apply formatting in place
-#   ./cargo-fmt-all.sh --check   # exit non-zero if any file would change (for CI)
+#   ./scripts/fmt.sh           # apply formatting in place
+#   ./scripts/fmt.sh --check   # exit non-zero if any file would change (for CI)
 #
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 # Parse mode.
