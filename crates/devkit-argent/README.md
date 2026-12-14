@@ -82,7 +82,7 @@ In a payment the builder lays the account out at input 0, the policies
 of the path after it and the sigscheme behind them, then the coins and
 the token inputs. Further accounts that the same signature covers
 (`Spend::beside`) stand right before the policy each names. A spend that
-changes a policy, a [repair](../../README.md#example-the-recovery-policy),
+changes a policy, a [repair](../../README.md#the-recovery-policy),
 says so with `Spend::repair`, and the [recovery
 policy](../../examples/policy-recovery/README.md) shows how a repair is laid out.
 Every check runs before a signing hash leaves the builder, so before any

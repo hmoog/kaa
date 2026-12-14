@@ -7,7 +7,7 @@ signature. Payments go through the spend controller. When the spend
 controller can sign no more, the recovery controller installs a new
 one, and the account keeps its ID, its address and everything it
 holds. The root README
-[introduces it](../../README.md#example-the-recovery-policy). This
+[introduces it](../../README.md#the-recovery-policy). This
 crate holds its script and the library that hands it to a signing
 library.
 
@@ -43,7 +43,7 @@ cannot move the account away from its recovery controller. At input 0
 nothing stands before the policy, and the pin asks for nothing.
 
 **The recovery path checks nothing else.** A transaction on it, a
-[repair](../../README.md#example-the-recovery-policy), may install any
+[repair](../../README.md#the-recovery-policy), may install any
 two names, move the account to another controller and pay out what the
 account holds. The account need not be in the transaction at all.
 Whoever can open the recovery path holds the account.
