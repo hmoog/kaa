@@ -11,12 +11,12 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_wallet::{P2sh, engine::execute, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::ArtifactExt;
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
 };
-use kaa_testing::{Measurement, entry_witness};
+use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
     tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionOutput},
@@ -69,13 +69,13 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
     let tx = kit
         .launch(&funding(0x6e, 5, RESERVE + FEE), ordinary_unlock(), ACTOR, unused(), RESERVE, &[])
         .unwrap();
-    let (id, coin) =
-        verify_singleton_genesis(&tx, &kit.actor_script(ACTOR, unused()).unwrap(), "fixture")
-            .unwrap();
+    let (id, coin) = tx
+        .verify_singleton_genesis(&kit.actor_script(ACTOR, unused()).unwrap(), "fixture")
+        .unwrap();
     let args = [ArtifactValue::Bytes(key.to_vec()), ArtifactValue::Bytes(expected.to_vec())];
-    let unlock =
-        entry_witness(key_commitment_fixture(), "Commitment", unused(), "commitment_is", &args)
-            .unwrap();
+    let unlock = key_commitment_fixture()
+        .entry_witness("Commitment", unused(), "commitment_is", &args)
+        .unwrap();
     let successor = back(&coin, coin.utxo.script_public_key.clone(), id, 0);
     let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor]);
     run(&tx, &entries, 0).is_ok()
@@ -98,7 +98,7 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
         let coin = deposit(&kit, account.id, tag + 2, 10 * KAS);
         let plan = plan(&account, &signer, Key(0x12), vec![coin], vec![pay(10 * KAS - FEE)]);
         let tx = signed(&kit, &plan, key);
-        execute(&tx, &plan.entries()).unwrap();
+        tx.execute(&plan.entries()).unwrap();
 
         assert!(key_commitment_is(&kit, &key.public(), &commitment(&key.public())));
         let mut other = commitment(&key.public());
@@ -131,9 +131,9 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let tx = plan.prove(&scene.kit, &scene.key.signed(&m)).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
-    execute(&tx, &entries).unwrap();
+    tx.execute(&entries).unwrap();
     Measurement::take(&tx, &entries).unwrap().check_relay_fee().unwrap();
-    assert_eq!(signing_hash(&tx, &entries, AT_CONTROLLER).unwrap(), m);
+    assert_eq!(tx.signing_hash(&entries, AT_CONTROLLER).unwrap(), m);
 
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(account.id, scene.account.id);
@@ -164,8 +164,8 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     );
     let entries = plan.entries();
     assert_eq!(
-        signing_hash(&tx, &entries, AT_CONTROLLER).unwrap(),
-        signing_hash(&unsigned, &entries, AT_CONTROLLER).unwrap()
+        tx.signing_hash(&entries, AT_CONTROLLER).unwrap(),
+        unsigned.signing_hash(&entries, AT_CONTROLLER).unwrap()
     );
 }
 
@@ -274,7 +274,7 @@ fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() 
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
     let script_bytes = scripts().script_bytes().unwrap();
     assert_eq!(lengths, [32, 64, 32, 4, script_bytes]);
-    let m = signing_hash(&tx, &plan.entries(), AT_CONTROLLER).unwrap();
+    let m = tx.signing_hash(&plan.entries(), AT_CONTROLLER).unwrap();
     assert_eq!(pushes[0], scene.key.public());
     assert_eq!(pushes[1], scene.key.sign(&m));
     assert_eq!(pushes[2], scene.next.commitment());
@@ -361,7 +361,7 @@ fn the_next_commitment_is_fixed_by_the_signature() {
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
     let entries = plan.entries();
-    let m = signing_hash(&tx, &entries, AT_CONTROLLER).unwrap();
+    let m = tx.signing_hash(&entries, AT_CONTROLLER).unwrap();
     let signature = scene.key.sign(&m);
     let theirs = Key(0x66);
 

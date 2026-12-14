@@ -8,7 +8,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
+use kaa_devkit_wallet::TransactionExt;
 use kaa_examples_sigscheme_schnorr::{
     AccountCoin, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend,
 };
@@ -173,12 +173,12 @@ fn signing_is_deterministic_and_the_hash_survives_assembly() {
     let m = plan.signing_hash(kit).unwrap();
     assert_eq!(
         m,
-        signing_hash(&plan.unsigned(kit).unwrap(), &plan.entries(), AT_CONTROLLER).unwrap()
+        plan.unsigned(kit).unwrap().signing_hash(&plan.entries(), AT_CONTROLLER).unwrap()
     );
     let (tx, entries) = scene.signed(&plan);
     assert!(tx.inputs.iter().all(|input| !input.signature_script.is_empty()));
     assert!(tx.storage_mass() > 0);
-    assert_eq!(signing_hash(&tx, &entries, AT_CONTROLLER).unwrap(), m);
+    assert_eq!(tx.signing_hash(&entries, AT_CONTROLLER).unwrap(), m);
 }
 
 #[test]
@@ -314,12 +314,12 @@ fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
     let scene = scene(0x0e);
     let plan = scene.payment();
     let (tx, entries) = scene.signed(&plan);
-    let signed = signing_hash(&tx, &entries, AT_CONTROLLER).unwrap();
+    let signed = tx.signing_hash(&entries, AT_CONTROLLER).unwrap();
     let mut told = entries.clone();
     told[AT_COIN].amount += KAS;
-    assert_eq!(signing_hash(&tx, &told, AT_CONTROLLER).unwrap(), signed);
+    assert_eq!(tx.signing_hash(&told, AT_CONTROLLER).unwrap(), signed);
     assert_accepted(&tx, &entries);
     let mut own = entries.clone();
     own[AT_CONTROLLER].amount += KAS;
-    assert_ne!(signing_hash(&tx, &own, AT_CONTROLLER).unwrap(), signed);
+    assert_ne!(tx.signing_hash(&own, AT_CONTROLLER).unwrap(), signed);
 }

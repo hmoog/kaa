@@ -19,11 +19,8 @@ use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
-use kaa_devkit_argent::{AccountExt, Controller};
-use kaa_devkit_wallet::{
-    AccountCoin, Coin, P2sh, Policy, Result, Word,
-    engine::{commit_storage_mass, execute},
-};
+use kaa_devkit_argent::{AccountCoinExt, Controller};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
 use kaa_examples_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaa_testing::{Budget, Measurement, execute_input};
@@ -207,8 +204,8 @@ fn deposit(kits: &Kits<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> 
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
         .output(kits.rec.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kits.rec.build(&context)?;
-    commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
-    execute(&tx, std::slice::from_ref(&coin.utxo))?;
+    tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
+    tx.execute(std::slice::from_ref(&coin.utxo))?;
     Coin::from_output(&tx, 0)
 }
 

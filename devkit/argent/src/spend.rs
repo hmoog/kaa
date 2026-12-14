@@ -1,9 +1,9 @@
 //! One transaction of an account, signed by a sigscheme: the spend builder every signing library of
 //! this workspace shares.
 //!
-//! A [`Spend`] is started from the account ([`AccountExt::spend`]) with the sigscheme that signs
-//! and what that sigscheme holds afterwards. The caller adds the policies between the account and
-//! the sigscheme, the repair switch, further accounts the same signature covers, the coins, the
+//! A [`Spend`] is started from the account ([`AccountCoinExt::spend`]) with the sigscheme that
+//! signs and what that sigscheme holds afterwards. The caller adds the policies between the account
+//! and the sigscheme, the repair switch, further accounts the same signature covers, the coins, the
 //! outputs, the token transfers and the lock time, and finishes it into an unsigned transaction, a
 //! signing hash, a message to sign, a signed and assembled transaction, or a proven one. Every
 //! check of the library runs before a signing hash leaves the builder, so before anything is
@@ -19,17 +19,11 @@ use std::fmt::Debug;
 
 use argent_runtime::{EntryCall, TxContext};
 use kaa_core_account::{Account, Address};
-use kaa_devkit_wallet::{
-    AccountCoin, Beside, Coin, P2sh, Policy, Result, Word,
-    engine::{check_relay, commit_storage_mass},
-};
+use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
-    constants::{MAX_SOMPI, TX_VERSION_TOCCATA},
-    hashing::{
-        sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
-        sighash_type::SIG_HASH_ALL,
-    },
+    constants::TX_VERSION_TOCCATA,
+    hashing::sighash::SigHashReusedValuesUnsync,
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{
         CovenantBinding, PopulatedTransaction, Transaction, TransactionInput, TransactionOutput,
@@ -40,7 +34,7 @@ use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AccountExt, Kit, SigScheme, Signer, SigningHash, TransactionChanged,
+    AccountCoinExt, Kit, SigScheme, Signer, SigningHash, TransactionChanged,
     kcc20::{self, Transfer},
 };
 
@@ -49,60 +43,6 @@ mod stored_output;
 
 use part::Part;
 use stored_output::StoredOutput;
-
-/// The engine's signing hash of input `index` of `tx`, with hash type "all": what `OpCheckSig`
-/// checks a signature against. `calc_schnorr_signature_hash` of kaspa-consensus-core with
-/// `SIG_HASH_ALL`. `entries` are the spent UTXOs in input order.
-///
-/// It does not cover the witnesses, the committed compute budgets or the storage mass, so it can be
-/// taken before they are set. It stays a function: it is a hash of a transaction, which is not
-/// defined in this crate, and it signs nothing.
-pub fn signing_hash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Result<Word> {
-    if tx.inputs.len() != entries.len() || index >= entries.len() {
-        return Err("one spent UTXO entry is required per input".into());
-    }
-    let reused = SigHashReusedValuesUnsync::new();
-    Ok(calc_schnorr_signature_hash(
-        &PopulatedTransaction::new(tx, entries.to_vec()),
-        index,
-        SIG_HASH_ALL,
-        &reused,
-    )
-    .as_bytes())
-}
-
-/// Sompi the inputs of `tx` hold beyond its outputs: the miner's fee. Refused for a transaction no
-/// node would accept: an outpoint spent twice, an amount out of range, or outputs beyond the
-/// inputs. It stays a function for the reason [`signing_hash`] does.
-pub fn fee(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {
-    fn total(values: impl Iterator<Item = u64>) -> Result<u64> {
-        let mut sum = 0u64;
-        for value in values {
-            if value == 0 || value > MAX_SOMPI {
-                return Err("an amount is zero or exceeds the Kaspa supply".into());
-            }
-            sum = sum
-                .checked_add(value)
-                .filter(|sum| *sum <= MAX_SOMPI)
-                .ok_or("an amount is zero or exceeds the Kaspa supply")?;
-        }
-        Ok(sum)
-    }
-    if tx.inputs.len() != entries.len() {
-        return Err("one spent UTXO entry is required per input".into());
-    }
-    for (index, input) in tx.inputs.iter().enumerate() {
-        if tx.inputs[..index]
-            .iter()
-            .any(|earlier| earlier.previous_outpoint == input.previous_outpoint)
-        {
-            return Err(format!("outpoint {} appears twice", input.previous_outpoint).into());
-        }
-    }
-    let spent = total(entries.iter().map(|entry| entry.amount))?;
-    let created = total(tx.outputs.iter().map(|output| output.value))?;
-    spent.checked_sub(created).ok_or_else(|| "outputs exceed inputs".into())
-}
 
 /// One spend: the account, the controllers between it and the one that signs, the controller that
 /// signs, what the account gives up, and every output after the successors.
@@ -206,7 +146,7 @@ pub struct Spend<S: SigScheme> {
 
 impl<S: SigScheme> Spend<S> {
     /// A spend of `account` that `signer` signs and leaves holding `next`, with no path, no coins,
-    /// no outputs, no transfers and lock time 0. [`AccountExt::spend`] starts the same.
+    /// no outputs, no transfers and lock time 0. [`AccountCoinExt::spend`] starts the same.
     pub fn new(account: AccountCoin, signer: S, next: S::State) -> Self {
         Self {
             account,
@@ -851,8 +791,8 @@ impl<S: SigScheme> Spend<S> {
         self.check(kit)?;
         let (tx, entries) = (self.unsigned(kit)?, self.entries());
         self.check_layout(&tx, &entries)?;
-        fee(&tx, &entries)?;
-        signing_hash(&tx, &entries, self.signer_index())
+        tx.fee(&entries)?;
+        tx.signing_hash(&entries, self.signer_index())
     }
 
     /// The engine's signing hash of the signing controller's input, hash type "all", over
@@ -877,7 +817,7 @@ impl<S: SigScheme> Spend<S> {
         // be the `m` that was signed.
         let call = EntryCall::new(S::ENTRY).try_args_with(move |tx, index| {
             let entries: Vec<UtxoEntry> = tx.entries.iter().flatten().cloned().collect();
-            if signing_hash(&tx.tx, &entries, index).ok() != Some(m) {
+            if tx.tx.signing_hash(&entries, index).ok() != Some(m) {
                 return Err(TransactionChanged);
             }
             Ok(arguments.clone())
@@ -955,8 +895,8 @@ impl<S: SigScheme> Spend<S> {
         let m = self.checked(kit)?;
         let mut tx = kit.build(&self.context(kit, signature, m)?)?;
         let entries = self.entries();
-        commit_storage_mass(&mut tx, &entries)?;
-        if signing_hash(&tx, &entries, self.signer_index())? != m {
+        tx.commit_storage_mass(&entries)?;
+        if tx.signing_hash(&entries, self.signer_index())? != m {
             return Err(TransactionChanged.into());
         }
         Ok(tx)
@@ -967,7 +907,7 @@ impl<S: SigScheme> Spend<S> {
     /// This is the library's own arithmetic, not a node's.
     pub fn prove(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction> {
         let transaction = self.assemble(kit, signature)?;
-        check_relay(&transaction, &self.entries())?;
+        transaction.check_relay(&self.entries())?;
         Ok(transaction)
     }
 }

@@ -21,9 +21,9 @@ use std::{collections::BTreeMap, fs, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_wallet::genesis::verify_singleton_genesis;
+use kaa_devkit_argent::ArtifactExt;
+use kaa_devkit_wallet::TransactionExt;
 use kaa_examples_sigscheme_ots::{Kit, Word, link, one_time_signature::spend_digest};
-use kaa_testing::entry_witness;
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
 fn root() -> &'static Path {
@@ -351,9 +351,9 @@ fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue])
         )
         .unwrap();
     let script = kit.actor_script(fixture.actor, fixture_state()).unwrap();
-    let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
+    let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
     let unlock =
-        entry_witness(&fixture.artifact, fixture.contract, fixture_state(), entry, args).unwrap();
+        fixture.artifact.entry_witness(fixture.contract, fixture_state(), entry, args).unwrap();
     let mut successor =
         TransactionOutput::new(coin.utxo.amount, coin.utxo.script_public_key.clone());
     successor.covenant = Some(CovenantBinding::new(0, id));

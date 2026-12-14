@@ -29,11 +29,11 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_wallet::{Policy, genesis::verify_singleton_genesis};
+use kaa_devkit_argent::ArtifactExt;
+use kaa_devkit_wallet::{Policy, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer,
 };
-use kaa_testing::entry_witness;
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
@@ -84,7 +84,7 @@ impl Pass {
             )
             .unwrap();
         let script = kit.actor_script(PASS, Self::state(named)).unwrap();
-        let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
         Self { id, coin, named }
     }
 
@@ -93,14 +93,9 @@ impl Pass {
         Policy {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: entry_witness(
-                pass_policy(),
-                PASS_CONTRACT,
-                Self::state(self.named),
-                "pass",
-                &[],
-            )
-            .unwrap(),
+            unlock: pass_policy()
+                .entry_witness(PASS_CONTRACT, Self::state(self.named), "pass", &[])
+                .unwrap(),
             script: self.coin.utxo.script_public_key.clone(),
             holds_input_before: false,
             asks_for: Some(self.named),

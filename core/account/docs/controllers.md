@@ -128,7 +128,7 @@ history. It is true if the lineage started with exactly one output of
 the script and every entry returns one successor of it. Nothing on chain
 checks the start. Whoever writes a controller's ID into an account or a
 policy verifies its opening first, with `Controller::verify_genesis`,
-which rests on `verify_singleton_genesis`.
+which rests on `TransactionExt::verify_singleton_genesis`.
 
 ## What a controller decides
 
@@ -266,9 +266,9 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Build a transaction by hand | `AccountCoin::begin` or `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `AccountCoin::check_paired` on the result before signing. |
 | Commit to the account's successor | `AccountCoin::successor_output` |
 | Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
-| Run in the script engine | `engine::execute`, and `Spend::prove` for the whole check |
+| Run in the script engine | `TransactionExt::execute`, and `Spend::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
-| Build what the runtime refuses, in a test | `entry_witness` of kaa-testing |
+| Build what the runtime refuses, in a test | `ArtifactExt::entry_witness` of kaa-devkit-argent |
 | Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Scripts::compile_edited`. For a rule of the account or the address, `without_rule` of kaa-testing. |
 
 ## Testing one

@@ -9,8 +9,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_wallet::Coin;
+use kaa_devkit_wallet::{Coin, TransactionExt};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -179,7 +178,7 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     let (tx, entries) = signed(&scene);
     let redirected = changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = other_script());
     let all = hash_under(&redirected, &entries, SIG_HASH_ALL);
-    assert_eq!(all, signing_hash(&redirected, &entries, AT_CONTROLLER).unwrap());
+    assert_eq!(all, redirected.signing_hash(&entries, AT_CONTROLLER).unwrap());
     for byte in [0x02, 0x04, 0x81, 0x82, 0x84] {
         let hash_type = SigHashType::from_u8(byte).unwrap();
         let weaker = hash_under(&redirected, &entries, hash_type);
@@ -226,7 +225,7 @@ fn signatures_of_the_wrong_length_are_refused() {
     let scene = scene(0x27);
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
-    let good = sign(&scene.owner, &signing_hash(&tx, &entries, AT_CONTROLLER).unwrap());
+    let good = sign(&scene.owner, &tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
     let wrong: [Vec<u8>; 6] = [
         vec![],
         vec![0x01],

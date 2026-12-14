@@ -3,7 +3,7 @@
 //! This is local execution with covenant rules on. It is not acceptance by a node: mempool policy
 //! and relay are not exercised here.
 
-use kaa_devkit_wallet::engine;
+use kaa_devkit_wallet::TransactionExt;
 use kaspa_consensus_core::{
     mass::ScriptUnits,
     tx::{Transaction, UtxoEntry},
@@ -30,7 +30,7 @@ pub fn execute_input(
         },
         Budget::Unlimited => ScriptUnits(u64::MAX),
     };
-    engine::execute_input(tx, entries, index, limit)
+    tx.execute_input(entries, index, limit)
 }
 
 /// Run one input with no budget limit and return its result.

@@ -13,7 +13,6 @@ only.
 | [`src/is_standard.rs`](src/is_standard.rs) | `IsStandard`: whether an `Account` or an `Address` is the standard one, its standard script with its own covenant ID in the slot. The framework makes no other. |
 | [`src/tokens.rs`](src/tokens.rs) | The KCC-20 reference token, compiled from its source and accepted only if it is the program it publishes, and what a test does with it: key holders and token outputs. Needs the submodule `upstream/kcc20-reference`. |
 | [`src/minter.rs`](src/minter.rs) | `Minter`, which mints the reference token. |
-| [`src/witness.rs`](src/witness.rs) | The witness of any compiled app, written without a kit, so that a test can build what the runtime would refuse to. |
 
 Every key and coin here is a public test value. Never use one with real
 funds.

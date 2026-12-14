@@ -7,7 +7,7 @@ use kaa_devkit_argent::{
     Kit,
     kcc20::{TokenCoin, TokenState},
 };
-use kaa_devkit_wallet::{Coin, engine::commit_storage_mass};
+use kaa_devkit_wallet::{Coin, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, UtxoEntry},
@@ -66,7 +66,7 @@ impl Minter {
                 KAS,
             );
         let mut tx = kit.build(&context).unwrap();
-        commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
+        tx.commit_storage_mass(std::slice::from_ref(&funding.utxo)).unwrap();
         let coin = Coin::from_output(&tx, 0).unwrap();
         Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
     }
@@ -102,7 +102,7 @@ impl Minter {
             .actor_output(token().actor(), state.artifact().unwrap(), binding, TOKEN_SOMPI);
         let mut tx = kit.build(&context).unwrap();
         let entries = vec![self.coin.utxo.clone(), funding.utxo];
-        commit_storage_mass(&mut tx, &entries).unwrap();
+        tx.commit_storage_mass(&entries).unwrap();
         assert_accepted(&tx, &entries);
         self.coin = Coin::from_output(&tx, 0).unwrap();
         self.remaining = left;

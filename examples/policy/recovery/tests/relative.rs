@@ -35,13 +35,13 @@ use std::sync::OnceLock;
 use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_core_account::{Account, AccountRule};
-use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
+use kaa_devkit_argent::{ArtifactExt, Controller};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, Recovery, Scripts};
 use kaa_examples_sigscheme_ots::{
     Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature,
 };
-use kaa_testing::{WithoutRule, entry_witness};
+use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -152,14 +152,11 @@ impl Kits {
             return Extra::spending(&self.rec, controller);
         }
         let args = [ArtifactValue::Int(account as i64)];
-        let unlock = entry_witness(
-            &copies().indexed.recoverable,
-            "Policy",
-            controller.state.artifact(),
-            "spend",
-            &args,
-        )
-        .unwrap();
+        let unlock = copies()
+            .indexed
+            .recoverable
+            .entry_witness("Policy", controller.state.artifact(), "spend", &args)
+            .unwrap();
         Extra { coin: controller.coin.clone(), unlock }
     }
 }
@@ -233,14 +230,15 @@ impl Signer {
             ArtifactValue::Bytes(m.to_vec()),
             ArtifactValue::Bytes(helper_signature(&m).to_vec()),
         ];
-        entry_witness(
-            &keys::ots_scripts().ots,
-            "SigScheme",
-            state! { guard: self.controller.state.guard },
-            "authorize",
-            &args,
-        )
-        .unwrap()
+        keys::ots_scripts()
+            .ots
+            .entry_witness(
+                "SigScheme",
+                state! { guard: self.controller.state.guard },
+                "authorize",
+                &args,
+            )
+            .unwrap()
     }
 
     /// Sign exactly `tx` with the next key, for the account at input `account`, and write the
@@ -252,7 +250,7 @@ impl Signer {
         index: usize,
         account: usize,
     ) -> (Signature, Word) {
-        let m = signing_hash(tx, entries, index).unwrap();
+        let m = tx.signing_hash(entries, index).unwrap();
         let signature = self.signature(entries[account].covenant_id.unwrap(), m);
         tx.inputs[index].signature_script = self.witness(account, &signature, m);
         tx.finalize();

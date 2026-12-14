@@ -19,9 +19,8 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin, genesis::verify_singleton_genesis};
-use kaa_testing::entry_witness;
+use kaa_devkit_argent::{ArtifactExt, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -82,14 +81,14 @@ impl TestPolicy {
                 &[],
             )
             .unwrap();
-        let (id, coin) = verify_singleton_genesis(&tx, &names.script(kit), "policy").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&names.script(kit), "policy").unwrap();
         Self { id, coin, names }
     }
 
     /// The everyday path. The witness holds nothing.
     fn spend(&self) -> Extra {
         let unlock =
-            entry_witness(policy_app(), POLICY_CONTRACT, self.names.state(), "spend", &[]).unwrap();
+            policy_app().entry_witness(POLICY_CONTRACT, self.names.state(), "spend", &[]).unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 
@@ -99,9 +98,9 @@ impl TestPolicy {
             ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
             ArtifactValue::Bytes(next.recovery.as_bytes().to_vec()),
         ];
-        let unlock =
-            entry_witness(policy_app(), POLICY_CONTRACT, self.names.state(), "recover", &args)
-                .unwrap();
+        let unlock = policy_app()
+            .entry_witness(POLICY_CONTRACT, self.names.state(), "recover", &args)
+            .unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 

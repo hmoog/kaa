@@ -13,7 +13,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
+use kaa_devkit_wallet::TransactionExt;
 use kaa_examples_sigscheme_schnorr_masked::Word;
 use kaspa_consensus_core::{
     hashing::{
@@ -50,7 +50,7 @@ fn paid() -> Paid {
 impl Paid {
     /// The owner's signature in the signed payment.
     fn signature(&self) -> [u8; 64] {
-        self.scene.key.sign(&signing_hash(&self.tx, &self.entries, AT_CONTROLLER).unwrap())
+        self.scene.key.sign(&self.tx.signing_hash(&self.entries, AT_CONTROLLER).unwrap())
     }
 
     /// The signed payment with `change` applied, the owner's witness kept.
@@ -191,7 +191,7 @@ fn a_signature_by_another_key_is_refused() {
     // Shows: the witness that reveals the owner's key, which opens the commitment, with a signature
     // by another key over exactly this transaction, is refused by the signature check.
     let paid = paid();
-    let m = signing_hash(&paid.tx, &paid.entries, AT_CONTROLLER).unwrap();
+    let m = paid.tx.signing_hash(&paid.entries, AT_CONTROLLER).unwrap();
     let theirs = Key(0x66).sign(&m);
     let tx = paid.with_signature(&paid.tx, &theirs);
     assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
@@ -213,7 +213,7 @@ fn a_signature_made_for_another_transaction_is_refused() {
     assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
 
     for index in [AT_ACCOUNT, FIRST_FREE] {
-        let m = signing_hash(&paid.tx, &paid.entries, index).unwrap();
+        let m = paid.tx.signing_hash(&paid.entries, index).unwrap();
         let tx = paid.with_signature(&paid.tx, &scene.key.sign(&m));
         assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
     }
@@ -354,15 +354,15 @@ fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
     // a wrong amount changes the fee the signer means to pay, not where anything goes. A wallet
     // takes each amount from the transaction that created the outpoint.
     let paid = paid();
-    let m = signing_hash(&paid.tx, &paid.entries, AT_CONTROLLER).unwrap();
+    let m = paid.tx.signing_hash(&paid.entries, AT_CONTROLLER).unwrap();
     for index in [AT_ACCOUNT, FIRST_FREE] {
         let mut told = paid.entries.clone();
         told[index].amount += KAS;
-        assert_eq!(signing_hash(&paid.tx, &told, AT_CONTROLLER).unwrap(), m);
+        assert_eq!(paid.tx.signing_hash(&told, AT_CONTROLLER).unwrap(), m);
     }
     let mut told = paid.entries.clone();
     told[AT_CONTROLLER].amount += KAS;
-    assert_ne!(signing_hash(&paid.tx, &told, AT_CONTROLLER).unwrap(), m);
+    assert_ne!(paid.tx.signing_hash(&told, AT_CONTROLLER).unwrap(), m);
 }
 
 #[test]

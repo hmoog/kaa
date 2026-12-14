@@ -18,13 +18,12 @@ use argent_runtime::{Artifact, state};
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word, genesis::verify_singleton_genesis};
+pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_argent::{ArtifactExt, Controller};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_policy_recovery::{
     BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
 };
-use kaa_testing::entry_witness;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -145,15 +144,15 @@ impl Fixture {
         let tx =
             kit.launch(coin, ordinary_unlock(), OPEN, state! { tag: word }, RESERVE, &[]).unwrap();
         let script = kit.actor_script(OPEN, state! { tag: word }).unwrap();
-        let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
         Self { id, coin, tag: word }
     }
 
     /// As an input. The witness holds nothing: the fixture asks for nothing.
     pub fn input(&self) -> Extra {
-        let unlock =
-            entry_witness(open_fixture(), OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[])
-                .unwrap();
+        let unlock = open_fixture()
+            .entry_witness(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[])
+            .unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 
@@ -208,12 +207,9 @@ pub fn open_recoverable_unchecked(
             &[],
         )
         .unwrap();
-    let (id, coin) = verify_singleton_genesis(
-        &opening,
-        &Recoverable::script(kit, &state).unwrap(),
-        "controller",
-    )
-    .unwrap();
+    let (id, coin) = opening
+        .verify_singleton_genesis(&Recoverable::script(kit, &state).unwrap(), "controller")
+        .unwrap();
     (opening, Recoverable::new(id, coin, state))
 }
 

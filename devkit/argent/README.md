@@ -29,7 +29,8 @@ once it is spent.
 | Item | What it is |
 | --- | --- |
 | `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
-| `AccountExt` | What the kit adds to an `AccountCoin` of kaa-devkit-wallet: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `successor_output` gives its successor's output, and `spend` starts a spend. |
+| `AccountCoinExt` | What the kit adds to an `AccountCoin` of kaa-devkit-wallet: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `successor_output` gives its successor's output, and `spend` starts a spend. Its constants are where the builder lays out one account: `ACCOUNT_INPUT`, `CONTROLLER_INPUT` and `ACCOUNT_OUTPUT`. |
+| `ArtifactExt` | What the kit asks of a compiled app: `entry_witness`, the witness that spends an output of any of its contracts, which `Kit::unlock` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
 | `Spend` | The spend builder every sigscheme signs with: one transaction of an account. |
@@ -93,8 +94,8 @@ list each refusal.
 
 `Spend::prove` runs every input of the finished transaction in Rusty
 Kaspa's script engine, under the budget the transaction commits, and
-checks that the fee reaches the default relay floor (`engine` of
-kaa-devkit-wallet). A wallet
+checks that the fee reaches the default relay floor
+(`TransactionExt::check_relay` of kaa-devkit-wallet). A wallet
 whose sigscheme signs once, as the one-time-signature sigscheme's does,
 relies on it: it releases a signature only for a transaction that
 passed. This is local execution with covenant rules on. It is not
@@ -115,9 +116,10 @@ acceptance by a node: mempool policy and relay are not exercised.
 | Path | What it holds |
 | --- | --- |
 | [`src/kit.rs`](src/kit.rs) | `Kit`. |
-| [`src/account_ext.rs`](src/account_ext.rs) | `AccountExt`, and where the builder lays out an account. |
+| [`src/account_coin_ext.rs`](src/account_coin_ext.rs) | `AccountCoinExt`. |
+| [`src/artifact_ext.rs`](src/artifact_ext.rs) | `ArtifactExt`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
-| [`src/spend.rs`](src/spend.rs) | The `Spend` builder, and the engine's signing hash and fee of a transaction. |
+| [`src/spend.rs`](src/spend.rs) | The `Spend` builder. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs), [`src/signer.rs`](src/signer.rs) | The `SigScheme` and `Signer` traits. |
 | [`src/signing_hash.rs`](src/signing_hash.rs), [`src/transaction_changed.rs`](src/transaction_changed.rs) | `SigningHash` and `TransactionChanged`. |
 | [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |

@@ -15,11 +15,8 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::AccountExt;
-use kaa_devkit_wallet::{
-    P2sh,
-    engine::{commit_storage_mass, execute},
-};
+use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
     Wallet, Word,
@@ -112,8 +109,8 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
         .output(kit.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
-    commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
-    execute(&tx, std::slice::from_ref(&coin.utxo))?;
+    tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
+    tx.execute(std::slice::from_ref(&coin.utxo))?;
     Coin::from_output(&tx, 0)
 }
 
@@ -170,7 +167,7 @@ fn mint_to_ordinary_key(kit: &Kit<'_>, token: &Token) -> Result<TokenCoin> {
         .actor_output(minter.as_str(), allowance(21_000_000 - 500), binding, launched.utxo.amount)
         .actor_output(token.actor(), state.artifact()?, binding, TOKEN_SOMPI);
     let tx = kit.build(&mint)?;
-    execute(&tx, &[launched.utxo, coin.utxo])?;
+    tx.execute(&[launched.utxo, coin.utxo])?;
     Ok(TokenCoin { coin: Coin::from_output(&tx, 1)?, state })
 }
 
@@ -208,8 +205,8 @@ fn key_transfer(
         .output(ordinary_script(), None, KAS);
     let mut tx = kit.build(&context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
-    commit_storage_mass(&mut tx, &entries)?;
-    execute(&tx, &entries)?;
+    tx.commit_storage_mass(&entries)?;
+    tx.execute(&entries)?;
     Ok((tx, entries))
 }
 

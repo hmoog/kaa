@@ -9,8 +9,8 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT};
-use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
+use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
     SigningKey, Spend, Word,
@@ -31,8 +31,8 @@ use kaspa_consensus_core::{
 const KAS: u64 = 100_000_000;
 /// Where the sigscheme stands when the account names it directly, and the first input and output
 /// behind it. Every payment measured here has that layout.
-const OTS_INPUT: usize = CONTROLLER_INPUT;
-const FIRST_FREE: usize = CONTROLLER_INPUT + 1;
+const OTS_INPUT: usize = AccountCoin::CONTROLLER_INPUT;
+const FIRST_FREE: usize = AccountCoin::CONTROLLER_INPUT + 1;
 /// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
 /// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
 /// last table varies it.
@@ -164,7 +164,7 @@ fn deposit(
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
         .output(kit.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
-    commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
+    tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
     Ok((tx, coin.utxo))
 }
 
@@ -350,7 +350,7 @@ fn key_transfer(
         .output(ordinary_script(), None, KAS);
     let mut tx = kit.build(&context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
-    commit_storage_mass(&mut tx, &entries)?;
+    tx.commit_storage_mass(&entries)?;
     Ok((tx, entries))
 }
 

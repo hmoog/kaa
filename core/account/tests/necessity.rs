@@ -1,10 +1,10 @@
 //! Each rule of the two scripts is there for a reason, and the tests can tell.
 //!
 //! The scripts are written opcode by opcode in `src/account.rs` and `src/address.rs`, and each rule
-//! is one block of them. Every case takes one block out (`WithoutRule` of kaa-testing, which
-//! leaves `OpNop` in its place), then builds the transactions that rule stops against both. The
-//! real scripts must refuse them, and the weakened copy must accept every input of them. The two
-//! differ in that one block, so that block is what refuses.
+//! is one block of them. Every case takes one block out (`WithoutRule` of kaa-testing, which leaves
+//! `OpNop` in its place), then builds the transactions that rule stops against both. The real
+//! scripts must refuse them, and the weakened copy must accept every input of them. The two differ
+//! in that one block, so that block is what refuses.
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing. Nobody signs
 //! for an account below: whoever writes a transaction holds no key but the one to their own coins.
@@ -23,7 +23,7 @@ mod common;
 use common::*;
 use kaa_core_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, genesis::verify_singleton_genesis};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -212,7 +212,7 @@ fn an_account_never_comes_to_name_zero() {
             &[],
         )
         .unwrap();
-    let (id, coin) = verify_singleton_genesis(&funded, &script, "account").unwrap();
+    let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
     let theirs = open_controller(&kit, 0x56);
     let (tx, entries) = raw(
         &[zero_pushing(&kit, coin, naming(theirs.id)), Extra::ordinary(ordinary_coin(0x57, KAS))],

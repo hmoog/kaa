@@ -13,14 +13,12 @@ use argent_runtime::{
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
+pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
-    Kit,
+    ArtifactExt, Kit,
     kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
 };
-use kaa_devkit_wallet::{
-    AccountCoin, Coin, P2sh, Word, engine::commit_storage_mass, genesis::verify_singleton_genesis,
-};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -74,7 +72,7 @@ impl Controller {
     /// The signature script that spends this controller. It holds nothing: an open controller asks
     /// for nothing.
     pub fn unlock(&self) -> Vec<u8> {
-        entry_witness(open_type(), OPEN_CONTRACT, self.state(), "spend", &[]).unwrap()
+        open_type().entry_witness(OPEN_CONTRACT, self.state(), "spend", &[]).unwrap()
     }
 
     /// The controller after a transaction that returns it as output 1.
@@ -99,7 +97,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
         )
         .unwrap();
     let script = kit.actor_script(OPEN, state! { tag: word }).unwrap();
-    let (id, coin) = verify_singleton_genesis(&tx, &script, "controller").unwrap();
+    let (id, coin) = tx.verify_singleton_genesis(&script, "controller").unwrap();
     Controller { id, coin, tag: word }
 }
 
@@ -177,7 +175,7 @@ pub fn spend(
         .chain(coins)
         .map(|coin| coin.utxo.clone())
         .collect();
-    commit_storage_mass(&mut tx, &entries).unwrap();
+    tx.commit_storage_mass(&entries).unwrap();
     (tx, entries)
 }
 
@@ -408,7 +406,7 @@ pub fn key_transfer(
     }
     let mut tx = kit.build(&context).unwrap();
     let entries = vec![from.coin.utxo.clone(), funding.utxo];
-    commit_storage_mass(&mut tx, &entries).unwrap();
+    tx.commit_storage_mass(&entries).unwrap();
     (tx, entries)
 }
 
@@ -467,7 +465,7 @@ pub fn try_token_spend(
         .chain(Transfer::coins(transfers))
         .map(|coin| coin.utxo.clone())
         .collect();
-    commit_storage_mass(&mut tx, &entries).unwrap();
+    tx.commit_storage_mass(&entries).unwrap();
     Ok((tx, entries))
 }
 

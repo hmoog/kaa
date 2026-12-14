@@ -14,7 +14,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
@@ -94,7 +94,7 @@ fn what_the_reference_payment_costs() {
 
     // The library committed the storage mass: committing it again changes nothing.
     let mut again = tx.clone();
-    commit_storage_mass(&mut again, &entries).unwrap();
+    again.commit_storage_mass(&entries).unwrap();
     assert_eq!(again.storage_mass(), tx.storage_mass());
     let measured = Measurement::take(&tx, &entries).unwrap();
     measured.check_relay_fee().unwrap();

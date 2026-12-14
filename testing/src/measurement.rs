@@ -1,9 +1,6 @@
 //! What a transaction costs: its size, its mass and its relay fee floor.
 
-use kaa_devkit_wallet::{
-    Result,
-    engine::{self, relay_fee_floor},
-};
+use kaa_devkit_wallet::{Result, TransactionExt};
 use kaspa_consensus_core::{
     config::params::MAINNET_PARAMS,
     mass::{MassCalculator, NonContextualMasses, transaction_estimated_serialized_size},
@@ -45,7 +42,7 @@ impl Measurement {
 
     /// Execute every input of `tx` under its committed budget and measure it.
     pub fn take(tx: &Transaction, entries: &[UtxoEntry]) -> Result<Self> {
-        let script_units = engine::execute(tx, entries)?;
+        let script_units = tx.execute(entries)?;
         let calculator = MassCalculator::new_with_consensus_params(&MAINNET_PARAMS);
         let NonContextualMasses { compute_mass, transient_mass } =
             calculator.calc_non_contextual_masses(tx);
@@ -76,7 +73,7 @@ impl Measurement {
             transient_mass,
             storage_mass,
             fee_sompi: spent.checked_sub(created).ok_or("outputs exceed inputs")?,
-            relay_fee_floor_sompi: relay_fee_floor(tx),
+            relay_fee_floor_sompi: tx.relay_fee_floor(),
             mass_only_txs_per_block: capacity,
         })
     }

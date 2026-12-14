@@ -20,7 +20,7 @@ mod common;
 use std::sync::OnceLock;
 
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
+use kaa_devkit_wallet::TransactionExt;
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, Policy, SchnorrMasked, SchnorrMaskedState, Spend,
@@ -171,7 +171,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         refusal,
         "the policy at input 1 holds the input before it, and that input does not come back with its script"
     );
-    let m = signing_hash(&moving.unsigned(kit).unwrap(), &moving.entries(), 2).unwrap();
+    let m = moving.unsigned(kit).unwrap().signing_hash(&moving.entries(), 2).unwrap();
     assert!(moving.assemble(kit, &SPEND_KEY.signed(&m)).is_err());
     // The same transaction by hand: the account's witness names the other controller, and the key
     // signs it. Only the recovery policy refuses.
@@ -194,7 +194,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         SPEND_KEY,
         &Key(0x32).state(),
     );
-    assert_eq!(signing_hash(&by_hand, &entries, 2).unwrap(), m);
+    assert_eq!(by_hand.signing_hash(&entries, 2).unwrap(), m);
     assert_refused_by(&by_hand, &entries, &[1]);
 }
 

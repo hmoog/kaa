@@ -4,8 +4,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::spend::fee;
-use kaa_devkit_wallet::{P2sh, engine::execute};
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage,
     one_time_signature::verify,
@@ -40,7 +39,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     assert!(verify(chain.key(0).public_key(), &message, &signature));
 
     let tx = plan.prove(&kit, &signature).unwrap();
-    let units = execute(&tx, &plan.entries()).unwrap();
+    let units = tx.execute(&plan.entries()).unwrap();
     // The account, the controller it names and one coin. Only the controller checks a signature.
     assert_eq!(units.len(), 3);
     assert_eq!((plan.signer_index(), plan.first_free()), (AT_OTS, FIRST_FREE));
@@ -329,7 +328,7 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     let tx = signed(&kit, &plan, chain.key(0));
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
     assert_accepted(&tx, &plan.entries());
-    assert_eq!(fee(&plan.unsigned(&kit).unwrap(), &plan.entries()).unwrap(), 0);
+    assert_eq!(plan.unsigned(&kit).unwrap().fee(&plan.entries()).unwrap(), 0);
     assert!(plan.prove(&kit, &signature_of(&kit, &plan, &chain, 0)).is_err());
 }
 
@@ -382,7 +381,7 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     assert_ne!(assembled.storage_mass(), 0);
     assert_eq!(sighash(&assembled, &plan.entries(), AT_OTS), message.sighash);
     // The budgets it commits are the ones the inputs need: every input passes under them.
-    execute(&assembled, &plan.entries()).unwrap();
+    assembled.execute(&plan.entries()).unwrap();
 }
 
 #[test]

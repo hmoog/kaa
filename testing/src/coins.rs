@@ -3,7 +3,7 @@
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{Coin, P2sh, engine::commit_storage_mass};
+use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
 use kaspa_addresses::{Address, Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -84,7 +84,7 @@ pub fn deposit_tx(
         .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
         .output(kit.framework.address(account_id).unwrap().script_public_key(), None, value);
     let mut tx = kit.build(&context).unwrap();
-    commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
+    tx.commit_storage_mass(std::slice::from_ref(&funding.utxo)).unwrap();
     (tx, funding.utxo)
 }
 

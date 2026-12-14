@@ -38,8 +38,7 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_wallet::Result;
+use kaa_devkit_wallet::{Result, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
     AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend,
 };
@@ -358,7 +357,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     redirected.finalize();
     assert_refused_by(&redirected, &entries, &[AT_CONTROLLER]);
     let stranger = Key(0x66).state();
-    let signature = scene.key.sign(&signing_hash(&tx, &entries, AT_CONTROLLER).unwrap());
+    let signature = scene.key.sign(&tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
     let mut taken = tx.clone();
     taken.outputs[FIRST_FREE] =
         controller_output(&scene.kit, &scene.signer, &stranger, AT_CONTROLLER);

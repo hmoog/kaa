@@ -9,9 +9,8 @@ use std::sync::OnceLock;
 
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-use kaa_devkit_wallet::P2sh;
+pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
     Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
     SchnorrMaskedState, Scripts, Spend, Word, commitment, public_key,
@@ -36,7 +35,7 @@ use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 /// Where each stands in a spend of an account that names the controller directly, as an input and
 /// as an output. The account's script fixes both.
 pub const AT_ACCOUNT: usize = 0;
-pub const AT_CONTROLLER: usize = CONTROLLER_INPUT;
+pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 /// The first input and the first output after those two.
 pub const FIRST_FREE: usize = 2;
 
@@ -416,7 +415,7 @@ pub fn sign_controller(
     key: Key,
     next: &SchnorrMaskedState,
 ) {
-    let m = signing_hash(tx, entries, index).unwrap();
+    let m = tx.signing_hash(entries, index).unwrap();
     put_controller_witness(kit, tx, index, state, &key.public(), &key.sign(&m), next);
 }
 

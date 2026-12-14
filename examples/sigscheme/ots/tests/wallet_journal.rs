@@ -14,7 +14,7 @@ use std::{
 };
 
 use common::*;
-use kaa_devkit_wallet::{P2sh, engine::execute};
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
     message::MESSAGE_BYTES,
@@ -286,7 +286,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
         released.signature,
         slot_key(&MASTER, 3).sign(&plan.message(&kit).unwrap().bytes().unwrap())
     );
-    execute(&released.transaction, &plan.entries()).unwrap();
+    released.transaction.execute(&plan.entries()).unwrap();
 
     // The same master gives the same chain again. Another master gives another.
     let twin = Fixture::new();
@@ -315,7 +315,7 @@ fn journals_derive_independent_keys() {
 fn authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature() {
     let (fixture, kit, _, signer, plan, _) = funded(3);
     let first = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
-    execute(&first.transaction, &plan.entries()).unwrap();
+    first.transaction.execute(&plan.entries()).unwrap();
     Measurement::take(&first.transaction, &plan.entries()).unwrap().check_relay_fee().unwrap();
     // The account, the controller and the coin.
     assert_eq!(first.transaction.inputs.len(), 3);
@@ -537,7 +537,7 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
         let previous = wallet.previous(guard, None).unwrap();
         let plan = spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
         let released = wallet.authorize(&kit, &plan).unwrap();
-        execute(&released.transaction, &plan.entries()).unwrap();
+        released.transaction.execute(&plan.entries()).unwrap();
         (account, signer) = plan.successors(&released.transaction).unwrap();
         // The controller is one key on, and so is the journal, in every later process.
         assert_eq!(signer.state, OtsState { guard: guards[step + 1] });
@@ -608,7 +608,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     assert_eq!(previous, fresh_wallet.head());
     let rollover = spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
     let released = wallet.authorize(&kit, &rollover).unwrap();
-    execute(&released.transaction, &rollover.entries()).unwrap();
+    released.transaction.execute(&rollover.entries()).unwrap();
     let (rolled_account, rolled) = rollover.successors(&released.transaction).unwrap();
     // The controller is the same output with another guard. The account is as it was: it names the
     // controller by covenant ID, and no ID changed.
@@ -625,7 +625,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     let previous = fresh_wallet.previous(rolled.state.guard, None).unwrap();
     let onward = spend(&rolled_account, &rolled, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
     let released = fresh_wallet.authorize(&kit, &onward).unwrap();
-    execute(&released.transaction, &onward.entries()).unwrap();
+    released.transaction.execute(&onward.entries()).unwrap();
 }
 
 #[test]
@@ -636,8 +636,8 @@ fn a_key_of_the_chain_can_move_the_account() {
     // spend.
     //
     // Behind a recovery policy (kaa-examples-policy-recovery) that is not so: its spend path
-    // returns the account as it was, and no key of the chain moves the account. That crate
-    // tests it.
+    // returns the account as it was, and no key of the chain moves the account. That crate tests
+    // it.
     let (fixture, kit, account, signer, stays, _) = funded(3);
     let mut wallet = Wallet::open(&fixture.path).unwrap();
     let guard = signer.state.guard;
@@ -664,7 +664,7 @@ fn a_key_of_the_chain_can_move_the_account() {
 
     // The journal signs it, and every script takes it. The account goes.
     let released = wallet.authorize(&kit, &moving).unwrap();
-    execute(&released.transaction, &moving.entries()).unwrap();
+    released.transaction.execute(&moving.entries()).unwrap();
     assert_accepted(&layout.build(&kit, &released.signature), &layout.entries());
     let (moved, left_behind) = moving.successors(&released.transaction).unwrap();
     assert_eq!((moved.id, moved.account), (account.id, kit.framework.account(target.id).unwrap()));
@@ -722,7 +722,7 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
 
     // With a fee of its own the spend is released, for one key.
     let first = wallet.authorize(&kit, &plan).unwrap();
-    execute(&first.transaction, &plan.entries()).unwrap();
+    first.transaction.execute(&plan.entries()).unwrap();
     assert!(wallet.status(None).unwrap().bound);
     let size = fs::metadata(&fixture.path).unwrap().len();
 
@@ -815,7 +815,7 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     // released.
     let resumed = wallet.authorize(&kit, &recovered).unwrap();
     assert_eq!(resumed.signature, slot_key(&MASTER, 2).sign(&message));
-    execute(&resumed.transaction, &plan.entries()).unwrap();
+    resumed.transaction.execute(&plan.entries()).unwrap();
     // Resuming wrote nothing new.
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), plan_offset + appended.len() as u64);
     assert_eq!(peek(&fixture.path, record_offset(2, 2), RECORD), record);
@@ -838,7 +838,7 @@ fn a_crash_between_the_stored_spend_and_the_reservation_leaves_the_key_free() {
     assert!(wallet.pending(guard).unwrap().is_none());
     // No signature was released, so the owner may still choose either spend.
     let chosen = wallet.authorize(&kit, &plan).unwrap();
-    execute(&chosen.transaction, &plan.entries()).unwrap();
+    chosen.transaction.execute(&plan.entries()).unwrap();
     let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
     assert_eq!(stored, plan);
     refused(wallet.authorize(&kit, &other), BOUND);

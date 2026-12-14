@@ -15,9 +15,8 @@ use std::sync::OnceLock;
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
+pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::{
     Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend,
 };
@@ -45,7 +44,7 @@ pub const DEPOSIT: u64 = 10 * KAS;
 pub const AT_ACCOUNT: usize = 0;
 /// Where the controller stands beside an account that names it, and its successor. The account's
 /// script asks for it there.
-pub const AT_CONTROLLER: usize = CONTROLLER_INPUT;
+pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 /// The coin of a payment, and the first output after the successors.
 pub const AT_COIN: usize = 2;
 pub const AT_PAYEE: usize = 2;
@@ -277,7 +276,7 @@ pub fn sign_exactly(
     keypair: &Keypair,
     next_key: Word,
 ) {
-    let signature = sign(keypair, &signing_hash(tx, entries, index).unwrap());
+    let signature = sign(keypair, &tx.signing_hash(entries, index).unwrap());
     put_signature(kit, tx, index, controller, &signature, next_key);
 }
 

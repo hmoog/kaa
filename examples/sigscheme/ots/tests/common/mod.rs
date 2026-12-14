@@ -6,9 +6,9 @@ use std::sync::OnceLock;
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, TxContext, args};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
+pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_argent::ArtifactExt;
+use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
     kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
@@ -307,7 +307,7 @@ impl Raw {
 
     /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.
     pub fn sighash(&self) -> Word {
-        signing_hash(&self.unsigned(), &self.entries(), AT_OTS).unwrap()
+        self.unsigned().signing_hash(&self.entries(), AT_OTS).unwrap()
     }
 
     /// The message bytes with `m`, assembled without the wallet-side sanity checks.
@@ -373,7 +373,7 @@ impl Raw {
 
 /// The engine's signing hash of input `index`: the `m` a controller spent there signs.
 pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
-    signing_hash(tx, entries, index).unwrap()
+    tx.signing_hash(entries, index).unwrap()
 }
 
 /// Put into input `at` of `tx` the witness of the controller `signer` with `signature` over a
@@ -526,7 +526,7 @@ pub fn key_transfer_with(
     }
     let mut tx = kit.build(&context).unwrap();
     let entries = vec![from.coin.utxo.clone(), funding.utxo];
-    commit_storage_mass(&mut tx, &entries).unwrap();
+    tx.commit_storage_mass(&entries).unwrap();
     (tx, entries)
 }
 
@@ -559,7 +559,7 @@ pub fn token_witness(state: &TokenState, outputs: Option<&[TokenOutput]>, owner:
             ArgValue::Actor(_) => unreachable!("a token entry takes no actor"),
         })
         .collect();
-    entry_witness(&token().artifact, "KCC20", state.artifact().unwrap(), entry, &arguments).unwrap()
+    token().artifact.entry_witness("KCC20", state.artifact().unwrap(), entry, &arguments).unwrap()
 }
 
 /// The witness of every token input of `transfers`, as a spend with `coins` coins lays them out: a

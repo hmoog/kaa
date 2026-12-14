@@ -39,11 +39,11 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
 use common::*;
+use kaa_devkit_argent::ArtifactExt;
 use kaa_devkit_wallet::Result;
 use kaa_examples_sigscheme_schnorr::{
     Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend,
 };
-use kaa_testing::entry_witness;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -388,7 +388,7 @@ fn redirected_under_none(
                 [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
-                entry_witness(&scripts.schnorr, "SigScheme", state, "authorize", &args).unwrap();
+                scripts.schnorr.entry_witness("SigScheme", state, "authorize", &args).unwrap();
             tx.finalize();
         }
     }

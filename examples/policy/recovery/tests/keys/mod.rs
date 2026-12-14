@@ -11,8 +11,8 @@
 
 use std::sync::OnceLock;
 
-use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Word};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{
     self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
@@ -172,7 +172,7 @@ impl Keys {
         let (tx, entries) =
             self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
         // The signature is over exactly this transaction.
-        assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), message.sighash);
+        assert_eq!(tx.signing_hash(&entries, plan.signer_index()).unwrap(), message.sighash);
         (tx, entries)
     }
 
@@ -218,7 +218,7 @@ impl Keys {
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
-        let m = signing_hash(&tx, &entries, at).unwrap();
+        let m = tx.signing_hash(&entries, at).unwrap();
         tx.inputs[at].signature_script = Ots::unlock(
             kit,
             &plan.signer.state,
@@ -245,7 +245,7 @@ impl Keys {
     ) {
         let kit = &kits.ots;
         let previous = self.chain.after(self.used);
-        let m = signing_hash(tx, entries, index).unwrap();
+        let m = tx.signing_hash(entries, index).unwrap();
         let message = SpendMessage {
             controller_id: self.signer.id.as_bytes(),
             // Whatever stands at that input takes the account's place.
@@ -299,12 +299,11 @@ pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
         account_id: plan.account.id.as_bytes(),
         guard: plan.signer.state.guard,
         previous: plan.next.guard,
-        sighash: signing_hash(
-            &plan.unsigned(&kits.ots).unwrap(),
-            &plan.entries(),
-            plan.signer_index(),
-        )
-        .unwrap(),
+        sighash: plan
+            .unsigned(&kits.ots)
+            .unwrap()
+            .signing_hash(&plan.entries(), plan.signer_index())
+            .unwrap(),
     }
 }
 
