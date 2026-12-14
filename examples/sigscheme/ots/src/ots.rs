@@ -20,7 +20,9 @@ use crate::{OtsState, Signature, Spend, SpendMessage};
 pub struct Ots {
     /// Its covenant ID: what an account names, or a policy.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it holds: its guard.
     pub state: OtsState,
 }
 

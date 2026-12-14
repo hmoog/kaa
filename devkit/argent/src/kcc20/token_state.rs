@@ -13,11 +13,18 @@ use crate::{Kit, kcc20::Hold};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TokenState {
+    /// The tokens the output holds.
     pub amount: u64,
+    /// The owner, in the form `owner_scheme` names: a key, a hash or a covenant ID.
     pub owner: Word,
+    /// How `owner` names the owner: one of the `OWNER_` constants.
     pub owner_scheme: u8,
+    /// How the output receives borrowed tokens: one of the `BORROW_` constants.
     pub borrow_scheme: u8,
+    /// What `borrow_scheme` checks a borrowed receive against. Unused when borrowed receive is
+    /// off.
     pub borrow_guard: Word,
+    /// The KCC-20 extension commitment of the output.
     pub extension_commitment: Word,
 }
 

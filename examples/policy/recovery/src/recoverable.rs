@@ -17,7 +17,9 @@ use crate::RecoverableState;
 pub struct Recoverable {
     /// Its covenant ID.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it names: the controller that spends and the one that recovers.
     pub state: RecoverableState,
 }
 

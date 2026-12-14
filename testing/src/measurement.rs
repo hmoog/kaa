@@ -11,14 +11,23 @@ use serde::Serialize;
 /// Size and mass of one executed transaction under mainnet parameters.
 #[derive(Clone, Debug, Serialize)]
 pub struct Measurement {
+    /// The inputs of the transaction.
     pub inputs: usize,
+    /// The outputs of the transaction.
     pub outputs: usize,
+    /// Its estimated serialized size in bytes.
     pub estimated_tx_bytes: u64,
+    /// The length of each input's signature script, in input order.
     pub input_script_bytes: Vec<usize>,
+    /// The script units each input used, in input order.
     pub script_units: Vec<u64>,
+    /// Its compute mass.
     pub compute_mass: u64,
+    /// Its transient mass.
     pub transient_mass: u64,
+    /// Its storage mass.
     pub storage_mass: u64,
+    /// What its inputs hold beyond its outputs: the fee.
     pub fee_sompi: u64,
     /// 100 sompi per gram of the largest normalized mass, storage included.
     pub relay_fee_floor_sompi: u64,

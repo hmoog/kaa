@@ -68,6 +68,7 @@ use stored_output::StoredOutput;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound = "")]
 pub struct Spend<S: SigScheme> {
+    /// The account the spend spends.
     pub account: AccountCoin,
     /// The controllers between the account and the one that signs. The account names the first,
     /// each is meant to name the next, and the last to name `signer`. Empty when the account names
@@ -127,6 +128,7 @@ pub struct Spend<S: SigScheme> {
     /// other input and output.
     #[serde(default)]
     pub transfers: Vec<Transfer>,
+    /// The transaction's lock time.
     #[serde(default)]
     pub lock_time: u64,
     /// Further accounts the caller names for this spend, each with what the spend does to it.
@@ -258,6 +260,7 @@ impl<S: SigScheme> Spend<S> {
         front
     }
 
+    /// The input index of `part`.
     fn index_of(&self, part: Part) -> usize {
         self.parts().iter().position(|placed| *placed == part).expect("every part has a place")
     }
@@ -806,6 +809,8 @@ impl<S: SigScheme> Spend<S> {
         S::message(self, SigningHash::new(self.checked(kit)?))
     }
 
+    /// The transaction context of the spend, with the signing controller's witness made of
+    /// `signature` over `m`. The witness is refused if the signing hash is no longer `m`.
     fn context<'a>(
         &self,
         kit: &Kit<'_>,

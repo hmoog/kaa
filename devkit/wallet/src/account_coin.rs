@@ -20,6 +20,7 @@ use stored_account_coin::StoredAccountCoin;
 pub struct AccountCoin {
     /// Its covenant ID: the account ID.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
     /// The account's script, naming its controller.
     pub account: Account,

@@ -45,10 +45,22 @@ pub enum Asm {
     /// fewest bytes, its sign in the top bit of the last, as `ScriptBuilder::add_i64` writes it.
     Num(i64),
     /// The code of `body` under a label, whose place [`Asm::assemble`] notes.
-    Block { label: usize, body: &'static [Asm] },
+    Block {
+        /// The label, by which [`Asm::assemble`] notes the block's place.
+        label: usize,
+        /// The code under the label.
+        body: &'static [Asm],
+    },
     /// The code of `condition`, `OpIf`, the code of `then`, `OpElse`, the code of `otherwise`, and
     /// `OpEndIf`. `OpIf` takes `then` when the item the condition leaves on top reads as true.
-    If { condition: &'static [Asm], then: &'static [Asm], otherwise: &'static [Asm] },
+    If {
+        /// The code that leaves the item `OpIf` reads.
+        condition: &'static [Asm],
+        /// The code taken when that item reads as true.
+        then: &'static [Asm],
+        /// The code taken otherwise.
+        otherwise: &'static [Asm],
+    },
     /// `[data] -> [push]`: the push of the data, as script bytes: its length, then the data.
     /// `OpSize` pushes the length as a number, whose one byte, for 1 to 75 bytes, is the opcode
     /// that pushes that many. Only for data of 1 to 75 bytes, which the script checks itself.

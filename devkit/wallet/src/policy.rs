@@ -21,6 +21,7 @@ use crate::{Coin, Result, TransactionExt};
 pub struct Policy {
     /// Its covenant ID: what the account or the policy before it names.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
     /// The complete signature script that spends it.
     pub unlock: Vec<u8>,

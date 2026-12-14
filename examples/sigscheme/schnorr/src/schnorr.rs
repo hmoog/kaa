@@ -17,7 +17,9 @@ use crate::{SchnorrState, Spend};
 pub struct Schnorr {
     /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it holds: its key.
     pub state: SchnorrState,
 }
 

@@ -16,6 +16,7 @@ pub struct SpendMessage {
     pub controller_id: Word,
     /// The account's covenant ID.
     pub account_id: Word,
+    /// The guard the key opens: what the sigscheme holds now.
     pub guard: Word,
     /// The guard the sigscheme's successor will hold.
     pub previous: Word,

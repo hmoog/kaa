@@ -21,7 +21,10 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transfer {
+    /// The token outputs of the account that the transfer spends, all of one token. The first
+    /// leads.
     pub inputs: Vec<TokenCoin>,
+    /// The token outputs that replace them.
     pub outputs: Vec<TokenOutput>,
 }
 
@@ -31,6 +34,7 @@ impl Transfer {
     /// First byte of a leader's witness: a borrowed receive.
     pub const PATH_BORROW: u8 = 0x01;
 
+    /// The token's covenant ID: that of the first input.
     fn token_id(&self) -> Result<Hash> {
         self.inputs.first().ok_or("a transfer spends at least one token output")?.token_id()
     }
@@ -153,6 +157,9 @@ impl Transfer {
             .collect()
     }
 
+    /// Lay the transfer's inputs into `context`: the first runs the token's transfer entry, the
+    /// others its delegator entry. `coin` is the input of a KAS coin at the account's address,
+    /// which tokens held there need.
     fn append_own_inputs<'a>(
         &self,
         mut context: TxContext<'a>,
@@ -193,6 +200,8 @@ impl Transfer {
         Ok(context)
     }
 
+    /// Lay the transfer's outputs into `context`, in the token's lineage, admitted by input
+    /// `leader`.
     fn append_own_outputs<'a>(
         &self,
         mut context: TxContext<'a>,

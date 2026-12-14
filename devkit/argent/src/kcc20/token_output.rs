@@ -8,6 +8,7 @@ use crate::kcc20::TokenState;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TokenOutput {
+    /// The KCC-20 state the output holds.
     pub state: TokenState,
     /// Sompi the output carries.
     pub value: u64,

@@ -84,9 +84,13 @@ use kaa_devkit_argent::Kit;
 use kaa_devkit_wallet::{Result, Word};
 pub use slot_status::SlotStatus;
 
+/// The signing journal of one chain of one-time keys: one exclusively locked file.
 pub struct Wallet {
+    /// The journal file, locked by this process.
     file: File,
+    /// The secret every key and tag of the file derives from.
     master: Word,
+    /// The guard of each slot, slot 1 first.
     guards: Vec<Word>,
 }
 
@@ -104,9 +108,13 @@ impl Wallet {
     // Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the
     // crate's full name and the version of the format. The slot domain also takes the slot number,
     // so no two keys of a chain, no two versions and no two crates share a seed.
+    /// The domain of a slot's key seed.
     const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/slot";
+    /// The domain of the guard table's tag.
     const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/table";
+    /// The domain of a record's tag.
     const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/record";
+    /// The domain of a stored spend's tag.
     const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/plan";
     /// Magic, slot count, master, guard table tag.
     const HEADER_LEN: u64 = Self::MAGIC.len() as u64 + 4 + 32 + 32;
@@ -198,6 +206,7 @@ impl Wallet {
         }
     }
 
+    /// Read the header and the guard table of an open wallet file, and check both.
     fn read(mut file: File) -> Result<Self> {
         let mut magic = [0; Self::MAGIC.len()];
         file.read_exact(&mut magic)?;
@@ -233,10 +242,12 @@ impl Wallet {
         *self.guards.last().expect("a wallet has at least one slot")
     }
 
+    /// The number of keys the wallet holds.
     pub fn slots(&self) -> u32 {
         self.guards.len() as u32
     }
 
+    /// The slot whose guard is `guard`.
     fn slot(&self, guard: Word) -> Result<u32> {
         self.guards
             .iter()
@@ -245,20 +256,25 @@ impl Wallet {
             .ok_or_else(|| "this wallet holds no key for the current guard".into())
     }
 
+    /// The guard the key of `slot` links to: that of the slot below, zero for slot 1.
     fn predecessor(&self, slot: u32) -> Word {
         if slot == 1 { Self::ZERO } else { self.guards[slot as usize - 2] }
     }
 
+    /// Where the record of `slot` starts in the file.
     fn offset(&self, slot: u32) -> u64 {
         Self::HEADER_LEN
             + 32 * self.guards.len() as u64
             + u64::from(slot - 1) * Self::RECORD_LEN as u64
     }
 
+    /// The length of the fixed part of the file: the header, the guard table and the records.
+    /// Stored spends follow.
     fn fixed_len(&self) -> u64 {
         self.offset(self.slots() + 1)
     }
 
+    /// What `slot` is bound to, read from its record and checked against its tag.
     fn binding(&mut self, slot: u32) -> Result<Option<Binding>> {
         self.file.seek(SeekFrom::Start(self.offset(slot)))?;
         let mut stored = [0; Self::RECORD_LEN];
@@ -369,6 +385,7 @@ impl Wallet {
         Ok(())
     }
 
+    /// The key of `slot`, checked against `guard`, the guard it opens.
     fn key(&self, slot: u32, guard: Word) -> Result<SigningKey> {
         let key = Self::slot_key(&self.master, slot);
         if SigningKey::link(self.predecessor(slot), key.public_key()) != guard {

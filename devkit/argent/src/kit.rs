@@ -29,8 +29,11 @@ use crate::{
 /// The account and its address belong to no app: their scripts are kaa-core-account's, as the kit's
 /// [`Kit::framework`] gives them.
 pub struct Kit<'a> {
+    /// The Argent runtime's builder over the apps. `None` for a kit given no app.
     builder: Option<TxBuilder<'a>>,
+    /// The apps: the controllers in use, then the token programs.
     apps: Vec<&'a Artifact>,
+    /// The KCC-20 token programs the kit moves.
     tokens: Vec<&'a Token>,
     /// The account and the address the kit opens, pays and spends.
     pub framework: Framework,
@@ -168,6 +171,8 @@ impl Kit<'_> {
         self.launched(context, funding, change)
     }
 
+    /// Finish a launch: append the `change` outputs, which belong to no covenant, build the
+    /// transaction and commit its storage mass.
     fn launched(
         &self,
         mut context: TxContext<'_>,

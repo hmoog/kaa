@@ -18,6 +18,7 @@ use crate::{AccountCoin, Coin, Result};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Beside {
+    /// The further account.
     pub account: AccountCoin,
     /// The controller it names afterwards. `None` leaves it as it is.
     #[serde(default)]

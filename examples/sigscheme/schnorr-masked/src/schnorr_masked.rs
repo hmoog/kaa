@@ -16,7 +16,9 @@ use crate::{MaskedSignature, SchnorrMaskedState, Spend};
 pub struct SchnorrMasked {
     /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it holds: the commitment to the key that spends it next.
     pub state: SchnorrMaskedState,
 }
 
