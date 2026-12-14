@@ -29,11 +29,9 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::ArtifactExt;
-use kaa_devkit_wallet::{Policy, TransactionExt};
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Spend, SpendMessage, Wallet, kcc20::Transfer,
-};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit, kcc20::Transfer};
+use kaa_devkit_wallet::{AccountCoin, Coin, Policy, TransactionExt};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, SpendMessage, Wallet};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 // ---------------------------------------------------------------------------
@@ -302,11 +300,10 @@ fn a_token_moves_from_behind_a_policy() {
     let held = minter.mint(
         &kit,
         0x49,
-        kaa_examples_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION),
+        kaa_devkit_argent::kcc20::TokenState::held_by(scene.account.id, 500, EXTENSION),
     );
     let bob = [0xb2; 32];
-    let kept =
-        kaa_examples_sigscheme_ots::kcc20::TokenState::held_by(scene.account.id, 200, EXTENSION);
+    let kept = kaa_devkit_argent::kcc20::TokenState::held_by(scene.account.id, 200, EXTENSION);
     let mut plan = Spend {
         path: scene.path(),
         ..spend(
@@ -327,13 +324,9 @@ fn a_token_moves_from_behind_a_policy() {
     // A token held at the address points at a coin at the account's address. The first coin stands
     // one input further back behind a policy, and the token's witness follows it there.
     let scene = behind(&kit, 0x44, 1, &chain);
-    let at_address = kaa_examples_sigscheme_ots::kcc20::TokenState::held_at(
-        &kit,
-        scene.account.id,
-        500,
-        EXTENSION,
-    )
-    .unwrap();
+    let at_address =
+        kaa_devkit_argent::kcc20::TokenState::held_at(&kit, scene.account.id, 500, EXTENSION)
+            .unwrap();
     let held = minter.mint(&kit, 0x4a, at_address);
     let mut plan = Spend {
         path: scene.path(),

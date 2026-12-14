@@ -13,10 +13,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::P2sh;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Controller, Ots, OtsState, SpendMessage, message::MessageError,
-};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{AccountCoin, P2sh};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, SpendMessage, message::MessageError};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutpoint},

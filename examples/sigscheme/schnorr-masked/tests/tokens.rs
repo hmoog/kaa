@@ -16,9 +16,11 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use common::*;
-use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer};
-use kaa_devkit_wallet::TransactionExt;
-use kaa_examples_sigscheme_schnorr_masked::{Coin, Kit, Word};
+use kaa_devkit_argent::{
+    Kit,
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
+};
+use kaa_devkit_wallet::{Coin, TransactionExt, Word};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
 
 /// Sompi a fixture token output carries.

@@ -18,10 +18,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::P2sh;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, SpendMessage, Word,
-};
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
     hashing::{

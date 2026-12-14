@@ -15,13 +15,13 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_wallet::{P2sh, TransactionExt};
-use kaa_examples_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Spend, Wallet,
-    Word,
+use kaa_core_account::{Account, Address};
+use kaa_devkit_argent::{
+    AccountCoinExt, Controller, Kit,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, Wallet};
 use kaa_testing::{Budget, Measurement, compile_token, execute_input};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{

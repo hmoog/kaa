@@ -21,10 +21,10 @@ mod common;
 use std::sync::OnceLock;
 
 use common::*;
-use kaa_devkit_argent::Compiled;
+use kaa_devkit_argent::{Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::TransactionOutput;
 
 /// Where the Schnorr sigscheme stands behind one policy.

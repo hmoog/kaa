@@ -19,10 +19,10 @@ use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
-use kaa_devkit_argent::{AccountCoinExt, Controller};
+use kaa_devkit_argent::{AccountCoinExt, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
+use kaa_examples_sigscheme_ots::{self as ots, Ots, OtsState, Spend, Wallet};
 use kaa_testing::{Budget, Measurement, execute_input};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{

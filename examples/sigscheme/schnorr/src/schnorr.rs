@@ -6,9 +6,10 @@ use argent_runtime::{ArgValue, ArtifactValue, args};
 use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Signer, SigningHash};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
+use secp256k1::Keypair;
 use serde::{Deserialize, Serialize};
 
-use crate::{Keypair, SchnorrState, Spend};
+use crate::{SchnorrState, Spend};
 
 /// The live output of one Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

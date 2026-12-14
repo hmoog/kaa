@@ -20,12 +20,10 @@ mod common;
 use std::sync::OnceLock;
 
 use common::*;
-use kaa_devkit_argent::Compiled;
-use kaa_devkit_wallet::TransactionExt;
+use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, Policy, TransactionExt};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_schnorr_masked::{
-    AccountCoin, Coin, Controller, Kit, Policy, SchnorrMasked, SchnorrMaskedState, Spend,
-};
+use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, SchnorrMaskedState, Spend};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 

@@ -7,14 +7,14 @@
 
 use std::sync::OnceLock;
 
+use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::Compiled;
-use kaa_devkit_wallet::{P2sh, TransactionExt};
+use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::{
-    Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
-    SchnorrMaskedState, Spend, Word,
+    MaskedSignature, SchnorrMasked, SchnorrMaskedState, Spend,
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.

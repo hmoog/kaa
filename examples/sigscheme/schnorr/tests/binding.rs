@@ -13,8 +13,9 @@
 mod common;
 
 use common::*;
+use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin};
-use kaa_examples_sigscheme_schnorr::{Controller, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 /// `plan` built by hand, input for input and output for output what the library would build, with

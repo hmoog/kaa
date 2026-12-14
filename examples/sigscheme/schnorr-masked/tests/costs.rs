@@ -14,8 +14,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::{P2sh, TransactionExt};
-use kaa_examples_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
+use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 

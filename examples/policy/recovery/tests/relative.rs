@@ -35,10 +35,10 @@ use std::sync::OnceLock;
 use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_core_account::{Account, AccountRule};
-use kaa_devkit_argent::{ArtifactExt, Compiled, Controller};
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
-use kaa_examples_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SpendMessage};
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,

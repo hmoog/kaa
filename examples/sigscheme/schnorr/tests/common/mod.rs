@@ -16,9 +16,9 @@ use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::Compiled;
+use kaa_devkit_argent::{Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_schnorr::{Controller, Keypair, Kit, Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -35,6 +35,7 @@ use kaspa_txscript::{
     covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder,
 };
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+use secp256k1::Keypair;
 
 /// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;

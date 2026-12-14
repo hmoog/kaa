@@ -84,10 +84,9 @@ use std::{
 use argent_runtime::TxBuilder;
 use common::*;
 use kaa_core_account::AccountRule;
-use kaa_devkit_argent::Compiled;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, SpendMessage, Word,
-};
+use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, SpendMessage};
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,

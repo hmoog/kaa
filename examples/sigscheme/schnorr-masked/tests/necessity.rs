@@ -38,10 +38,9 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_wallet::{Result, TransactionExt};
-use kaa_examples_sigscheme_schnorr_masked::{
-    AccountCoin, Coin, Controller, Kit, SchnorrMasked, Spend,
-};
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
+use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------

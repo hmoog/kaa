@@ -13,8 +13,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::TransactionExt;
-use kaa_examples_sigscheme_schnorr_masked::Word;
+use kaa_devkit_wallet::{TransactionExt, Word};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},

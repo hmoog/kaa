@@ -16,11 +16,9 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::ArtifactExt;
-use kaa_devkit_wallet::P2sh;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word,
-};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, P2sh, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},

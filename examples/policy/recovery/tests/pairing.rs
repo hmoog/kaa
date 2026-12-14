@@ -26,8 +26,9 @@ mod keys;
 
 use common::*;
 use kaa_core_account::Account;
+use kaa_devkit_argent::Kit;
 use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy};
-use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
     Hash,

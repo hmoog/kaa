@@ -19,9 +19,9 @@ use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::{ArtifactExt, Compiled, Controller};
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;

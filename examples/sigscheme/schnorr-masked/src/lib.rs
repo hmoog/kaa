@@ -12,7 +12,7 @@
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, or a policy does. A [`Spend`] takes the policies between the account and this
-//! sigscheme as a path of [`Policy`]s, which the crate of each makes.
+//! sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of each makes.
 //!
 //! This crate holds the script, the commitment and the signature, and what this controller adds to
 //! kaa-core-account's spend builder ([`kaa_devkit_argent::SigScheme`] and
@@ -27,9 +27,6 @@ mod schnorr_masked_state;
 mod signing_error;
 pub mod spend;
 
-pub use kaa_core_account::{Account, Address};
-pub use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer};
-pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use masked_signature::MaskedSignature;
 pub use schnorr_masked::SchnorrMasked;
 pub use schnorr_masked_state::SchnorrMaskedState;

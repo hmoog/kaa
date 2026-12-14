@@ -21,7 +21,9 @@
 mod common;
 
 use common::*;
-use kaa_examples_sigscheme_ots::{AccountCoin, Coin, Kit, Ots, Spend};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_examples_sigscheme_ots::{Ots, Spend};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 

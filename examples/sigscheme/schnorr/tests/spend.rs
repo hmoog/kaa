@@ -8,8 +8,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::TransactionExt;
-use kaa_examples_sigscheme_schnorr::{AccountCoin, Controller, Schnorr, SchnorrState, Spend};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{AccountCoin, TransactionExt};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{CovenantBinding, PopulatedTransaction, TransactionOutput},

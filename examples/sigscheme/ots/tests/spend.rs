@@ -4,10 +4,10 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::{P2sh, TransactionExt};
-use kaa_examples_sigscheme_ots::{
-    Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage,
-};
+use kaa_core_account::Address;
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
+use kaa_examples_sigscheme_ots::{MessageBytes, Ots, OtsState, Spend, SpendMessage};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
@@ -55,8 +55,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let (account, signer) = (next_account, next_signer);
 
     // The change is a coin like any other deposit.
-    let change_coin =
-        kaa_examples_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
+    let change_coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let plan =
         spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
     let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
@@ -78,7 +77,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 }
 
 fn signature_of(
-    kit: &kaa_examples_sigscheme_ots::Kit<'_>,
+    kit: &kaa_devkit_argent::Kit<'_>,
     plan: &kaa_examples_sigscheme_ots::Spend,
     chain: &Chain,
     index: usize,
@@ -240,7 +239,7 @@ fn the_key_points_the_account_at_another_controller() {
 
     // The old chain has a key left and no account any more. The library refuses to sign with it,
     // and the account's script refuses the transaction if it is built anyway.
-    let coin = kaa_examples_sigscheme_ots::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
+    let coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
     let late =
         spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
     assert_eq!(

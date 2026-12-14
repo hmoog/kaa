@@ -68,7 +68,7 @@ use std::{
 };
 
 use crate::{
-    Kit, Result, SpendMessage, Word,
+    SpendMessage,
     message::MessageBytes,
     one_time_signature::{Signature, SigningKey},
     spend::Spend,
@@ -80,6 +80,8 @@ mod slot_status;
 
 pub use authorized::Authorized;
 use binding::Binding;
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{Result, Word};
 pub use slot_status::SlotStatus;
 
 pub struct Wallet {

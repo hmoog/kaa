@@ -7,12 +7,12 @@ use argent_runtime::{ArgValue, ArtifactValue, EntryCall, TxContext, args};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::{ArtifactExt, Compiled};
-use kaa_devkit_wallet::{P2sh, TransactionExt};
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, Spend, Word, kcc20,
+use kaa_devkit_argent::{
+    ArtifactExt, Compiled, Controller, Kit, kcc20,
     kcc20::{TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, Spend};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;

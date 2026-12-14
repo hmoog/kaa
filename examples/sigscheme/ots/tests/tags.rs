@@ -21,9 +21,9 @@ use std::{collections::BTreeMap, fs, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
-use kaa_devkit_argent::ArtifactExt;
-use kaa_devkit_wallet::TransactionExt;
-use kaa_examples_sigscheme_ots::{Kit, Signature, SigningKey, Word};
+use kaa_devkit_argent::{ArtifactExt, Kit};
+use kaa_devkit_wallet::{TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Signature, SigningKey};
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
 fn root() -> &'static Path {

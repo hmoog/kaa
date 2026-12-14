@@ -20,12 +20,12 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::P2sh;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Kit, Ots, OtsState, Spend,
+use kaa_devkit_argent::{
+    Kit,
     kcc20::{TokenCoin, TokenState, Transfer},
-    wallet::Wallet,
 };
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, wallet::Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{

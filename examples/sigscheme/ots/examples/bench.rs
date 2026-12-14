@@ -9,13 +9,13 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_wallet::{P2sh, TransactionExt};
-use kaa_examples_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, SigningKey, Spend,
-    Word,
+use kaa_core_account::{Account, Address};
+use kaa_devkit_argent::{
+    AccountCoinExt, Controller, Kit,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, SigningKey, Spend};
 use kaa_testing::{Measurement, compile_token};
 use kaspa_consensus_core::{
     Hash,

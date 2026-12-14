@@ -11,11 +11,11 @@
 
 use std::sync::OnceLock;
 
-use kaa_devkit_argent::{Compiled, Controller};
+use kaa_devkit_argent::{Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{
-    self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage,
+    self as ots, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage,
 };
 use kaspa_consensus_core::{
     Hash,

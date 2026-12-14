@@ -14,10 +14,10 @@ use std::{
 };
 
 use common::*;
-use kaa_devkit_argent::Compiled;
-use kaa_devkit_wallet::{P2sh, TransactionExt};
+use kaa_devkit_argent::{Compiled, Kit};
+use kaa_devkit_wallet::{AccountCoin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{
-    AccountCoin, Kit, Ots, OtsState, SigningKey, Spend, SpendMessage, Word,
+    Ots, OtsState, SigningKey, Spend, SpendMessage,
     wallet::{SlotStatus, Wallet},
 };
 use kaa_testing::Measurement;
@@ -1104,7 +1104,7 @@ fn no_secret_appears_in_errors_debug_output_or_stored_spends() {
     let secrets: Vec<Word> =
         [MASTER].into_iter().chain((1..=2).map(|slot| slot_seed(&MASTER, slot))).collect();
     let mut seen: Vec<String> = Vec::new();
-    fn error<T>(result: kaa_examples_sigscheme_ots::Result<T>) -> String {
+    fn error<T>(result: kaa_devkit_wallet::Result<T>) -> String {
         format!(
             "{:?} / {}",
             result.as_ref().err().expect("an error"),

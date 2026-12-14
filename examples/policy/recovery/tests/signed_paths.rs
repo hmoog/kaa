@@ -34,9 +34,9 @@ mod keys;
 
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy};
+use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_ots::{Beside, OtsState, Spend, Wallet};
+use kaa_examples_sigscheme_ots::{OtsState, Spend, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
 use keys::*;
 
