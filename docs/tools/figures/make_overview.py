@@ -122,17 +122,17 @@ f.line([(715, 140), (715, 168)])
 f.box(80, 168, 330, 76, "sigscheme", "Sigscheme", ["checks a signature", "names no other controller"])
 f.box(550, 168, 330, 76, "policy", "Policy", ["names other controllers", "checks no signature"])
 leaves = [
-    (110, "sigscheme", [("One-time signatures", "kaa-sigscheme-ots"), ("Schnorr", "kaa-sigscheme-schnorr"),
-                        ("Masked Schnorr", "kaa-sigscheme-schnorr-masked")]),
-    (580, "policy", [("Recovery policy", "kaa-policy-recovery")]),
+    (100, "sigscheme", [("One-time signatures", "kaa-example-sigscheme-ots"), ("Schnorr", "kaa-example-sigscheme-schnorr"),
+                        ("Masked Schnorr", "kaa-example-sigscheme-schnorr-masked")]),
+    (570, "policy", [("Recovery policy", "kaa-example-policy-recovery")]),
 ]
 for x, kind, items in leaves:
     mids = []
     for i, (title, crate) in enumerate(items):
         y = 272 + i * 62
-        f.box(x + 30, y, 270, 50, kind, title, [crate], line_fill=MUTED)
+        f.box(x + 24, y, 286, 50, kind, title, [crate], line_fill=MUTED)
         mids.append(y + 25)
-        f.line([(x, y + 25), (x + 28, y + 25)])
+        f.line([(x, y + 25), (x + 22, y + 25)])
     f.line([(x, 246), (x, mids[-1])])
 notes(f, 476, ["Every chain of names ends in a sigscheme, or in a recovery slot that names nothing."])
 figs.append(f)

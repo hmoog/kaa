@@ -1,8 +1,9 @@
 # KAA: Kaspa Account Abstraction, on Kaspa's covenants. Experimental research code.
 #
-# One workspace, nine packages under crates/. A package is named after its
-# folder: kaa-account is crates/account/, kaa-sigscheme-ots is
-# crates/sigscheme-ots/.
+# One workspace: the framework's five packages under crates/, and four
+# example sigschemes and policies under examples/. A package is named after
+# its folder: kaa-account is crates/account/, and an example's name says it
+# is one: kaa-example-sigscheme-ots is examples/sigscheme-ots/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
 # members of this workspace. Argent is a path dependency.
@@ -14,10 +15,10 @@ members = [
   "crates/devkit-argent",
   "crates/devkit-tests",
   "crates/devkit-wallet",
-  "crates/sigscheme-ots",
-  "crates/policy-recovery",
-  "crates/sigscheme-schnorr",
-  "crates/sigscheme-schnorr-masked",
+  "examples/sigscheme-ots",
+  "examples/policy-recovery",
+  "examples/sigscheme-schnorr",
+  "examples/sigscheme-schnorr-masked",
 ]
 resolver = "3"
 
@@ -26,18 +27,18 @@ resolver = "3"
   publish      = false
   rust-version = "1.94.0"
   version      = "0.1.0"
-  # kaa-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
+  # kaa-example-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
   # which carries no license (see the README).
   license = "0BSD"
 
   [workspace.dependencies]
-  kaa-account         = { path = "crates/account" }
-  kaa-devkit-argent   = { path = "crates/devkit-argent" }
-  kaa-devkit-tests    = { path = "crates/devkit-tests" }
-  kaa-devkit-wallet   = { path = "crates/devkit-wallet" }
-  kaa-policy-recovery = { path = "crates/policy-recovery" }
-  kaa-sigscheme-ots   = { path = "crates/sigscheme-ots" }
-  kaa-txscript        = { path = "crates/txscript" }
+  kaa-account                 = { path = "crates/account" }
+  kaa-devkit-argent           = { path = "crates/devkit-argent" }
+  kaa-devkit-tests            = { path = "crates/devkit-tests" }
+  kaa-devkit-wallet           = { path = "crates/devkit-wallet" }
+  kaa-example-policy-recovery = { path = "examples/policy-recovery" }
+  kaa-example-sigscheme-ots   = { path = "examples/sigscheme-ots" }
+  kaa-txscript                = { path = "crates/txscript" }
 
   argent         = { path = "upstream/argent" }
   argent-runtime = { path = "upstream/argent/crates/argent-runtime" }

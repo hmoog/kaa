@@ -18,7 +18,7 @@
 # longer than the width.
 #
 # Usage:
-#   ./cargo-reflow-comments-all.sh            # reflow the tracked .rs files under crates/
+#   ./cargo-reflow-comments-all.sh            # reflow the tracked .rs files of the workspace
 #   ./cargo-reflow-comments-all.sh FILE...    # reflow only these files
 #
 set -euo pipefail
@@ -29,7 +29,7 @@ cd "$ROOT"
 if [ "$#" -gt 0 ]; then
   files=("$@")
 else
-  mapfile -t files < <(git ls-files 'crates/*.rs')
+  mapfile -t files < <(git ls-files 'crates/*.rs' 'examples/*.rs')
 fi
 
 read -r -d '' REFLOW <<'PY' || true

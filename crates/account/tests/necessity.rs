@@ -138,7 +138,7 @@ fn the_account_follows_only_the_controller_it_names() {
     //
     // Why the controller must stand right after the account, and not just anywhere among the
     // inputs, cannot be shown with an open controller: a policy reads the input right before its
-    // own as the account it serves. The tests of kaa-policy-recovery show what that holds.
+    // own as the account it serves. The tests of kaa-example-policy-recovery show what that holds.
     admits(&without(AccountRule::ControllerFollowsAccount), |kit| {
         let (account, _) = open_account(kit, 0x21);
         let coin = deposit(kit, account.id, 0x22, 5 * KAS);

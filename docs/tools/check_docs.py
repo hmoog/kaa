@@ -60,7 +60,8 @@ def strip_fences(text: str) -> str:
 
 import glob
 tests, test_count = set(), 0
-for tests_dir in sorted(glob.glob(os.path.join(root, "crates", "*", "tests"))):
+tests_dirs = [d for folder in ("crates", "examples") for d in glob.glob(os.path.join(root, folder, "*", "tests"))]
+for tests_dir in sorted(tests_dirs):
     for name in sorted(os.listdir(tests_dir)):
         if name.endswith(".rs"):
             with open(os.path.join(tests_dir, name), encoding="utf-8") as handle:
@@ -102,7 +103,7 @@ for rel in files:
                 continue
             (cited if token in tests else others).setdefault(token, []).append(f"{rel}:{number}")
 
-print(f"{len(files)} Markdown files, {links} relative links, {test_count} tests under {len(tests)} distinct names in the crates")
+print(f"{len(files)} Markdown files, {links} relative links, {test_count} tests under {len(tests)} distinct names in the crates and examples")
 print(f"broken links: {len(bad_links)}")
 for item in bad_links:
     print("  " + item)

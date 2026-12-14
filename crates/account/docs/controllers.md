@@ -10,10 +10,10 @@ controller: what a controller may rely on, what it owes, what it
 decides, the conventions between crates, and how to build and test one
 with this crate.
 
-The examples are [kaa-sigscheme-ots](../../sigscheme-ots/README.md),
-[kaa-sigscheme-schnorr](../../sigscheme-schnorr/README.md),
-[kaa-sigscheme-schnorr-masked](../../sigscheme-schnorr-masked/README.md),
-and [kaa-policy-recovery](../../policy-recovery/README.md). No library among
+The examples are [kaa-example-sigscheme-ots](../../../examples/sigscheme-ots/README.md),
+[kaa-example-sigscheme-schnorr](../../../examples/sigscheme-schnorr/README.md),
+[kaa-example-sigscheme-schnorr-masked](../../../examples/sigscheme-schnorr-masked/README.md),
+and [kaa-example-policy-recovery](../../../examples/policy-recovery/README.md). No library among
 them depends on another: only their tests and the recovery policy's
 example combine them.
 
@@ -159,7 +159,7 @@ from serving another crate.
   a new byte, and a byte that is retired is never used again.
 - **Keys.** A key derived from a wallet's secret is derived under a
   readable domain that holds the crate's full name and the version of
-  its format, such as `kaa-sigscheme-ots/v1/wallet/slot`. Then no two
+  its format, such as `kaa-example-sigscheme-ots/v1/wallet/slot`. Then no two
   crates derive the same key from one secret.
 
 ## Policies

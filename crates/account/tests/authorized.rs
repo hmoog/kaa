@@ -307,7 +307,7 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
 // The compiler
 // ---------------------------------------------------------------------------
 
-/// Every checked-in Silverscript file of the workspace.
+/// Every checked-in Silverscript file of the workspace, by its path from the workspace's root.
 fn generated_scripts() -> Vec<(String, String)> {
     fn walk(directory: &Path, found: &mut Vec<(String, String)>) {
         for entry in fs::read_dir(directory).unwrap() {
@@ -319,14 +319,21 @@ fn generated_scripts() -> Vec<(String, String)> {
             }
         }
     }
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = Vec::new();
-    for member in fs::read_dir(crates).unwrap() {
-        let generated = member.unwrap().path().join("contracts/generated");
-        if generated.is_dir() {
-            walk(&generated, &mut found);
+    for folder in ["crates", "examples"] {
+        for member in fs::read_dir(root.join(folder)).unwrap() {
+            let generated = member.unwrap().path().join("contracts/generated");
+            if generated.is_dir() {
+                walk(&generated, &mut found);
+            }
         }
     }
+    let root = root.display().to_string() + "/";
+    let mut found: Vec<(String, String)> = found
+        .into_iter()
+        .map(|(path, source)| (path.strip_prefix(&root).unwrap().to_string(), source))
+        .collect();
     found.sort();
     found
 }
@@ -359,15 +366,14 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     // Argent, and have no Silverscript: `tests/scripts.rs` holds what they are. Upstream:
     // `current_output_prelude` in upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
-    let names: Vec<&str> =
-        scripts.iter().map(|(path, _)| path.rsplit("crates/").next().unwrap()).collect();
+    let names: Vec<&str> = scripts.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(
         names,
         [
-            "policy-recovery/contracts/generated/Policy.sil",
-            "sigscheme-ots/contracts/generated/SigScheme.sil",
-            "sigscheme-schnorr-masked/contracts/generated/SigScheme.sil",
-            "sigscheme-schnorr/contracts/generated/SigScheme.sil",
+            "examples/policy-recovery/contracts/generated/Policy.sil",
+            "examples/sigscheme-ots/contracts/generated/SigScheme.sil",
+            "examples/sigscheme-schnorr-masked/contracts/generated/SigScheme.sil",
+            "examples/sigscheme-schnorr/contracts/generated/SigScheme.sil",
         ]
     );
     let mut successors = 0;

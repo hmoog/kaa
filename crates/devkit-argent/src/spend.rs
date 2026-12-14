@@ -135,10 +135,10 @@ pub struct Spend<S: SigScheme> {
     ///
     /// The account's script puts the first right after the account. A later policy that comes back
     /// as it was may require that the input right before it comes back with the script it had, as
-    /// the spend path of kaa-policy-recovery does. In a spend that changes no policy every input
-    /// before it does. In one that changes a policy, every such policy stands in front of the
-    /// account, at input 0 or right after another such policy. [`Spend::policy_indexes`] says
-    /// where each one stands.
+    /// the spend path of kaa-example-policy-recovery does. In a spend that changes no policy every
+    /// input before it does. In one that changes a policy, every such policy stands in front
+    /// of the account, at input 0 or right after another such policy.
+    /// [`Spend::policy_indexes`] says where each one stands.
     ///
     /// The library of the sigscheme does not know their scripts. The crate of each makes its
     /// policy, and says what the policy asks for and names ([`Policy::asks_for`],
