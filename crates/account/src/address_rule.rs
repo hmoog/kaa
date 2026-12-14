@@ -2,7 +2,7 @@
 
 use core::ops::Range;
 
-use kaa_asm::{
+use kaa_script::{
     Asm::{self, Ops},
     opcodes::OpCovInputCount,
 };

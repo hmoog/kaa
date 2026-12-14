@@ -290,7 +290,7 @@ script the transaction's hash.
 | Folder | Crate | What it is |
 | --- | --- | --- |
 | [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
-| [`crates/asm`](crates/asm/README.md) | `kaa-asm` | Kaspa script code written as what it does and assembled at compile time, in which the account is written. |
+| [`crates/script`](crates/script/README.md) | `kaa-script` | Kaspa scripts without `std`: the opcodes, script code written as what it does and assembled at compile time, in which the account is written, and pay to script hash. |
 | [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
 | [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |
 | [`crates/devkit-wallet`](crates/devkit-wallet/README.md) | `kaa-devkit-wallet` | What a wallet holds of an account and checks before it signs, without Argent. |
@@ -308,7 +308,7 @@ Every library depends on `kaa-account`, `kaa-devkit-wallet` and
 `kaa-devkit-argent`, and on no other crate here. The account and the address are written by hand,
 opcode by opcode, because every payment reveals both and pays for their
 size ([kaa-account](crates/account/README.md#written-by-hand)), and
-`kaa-asm` assembles the account's code. The
+`kaa-script` assembles the account's code and writes the P2SH of both. The
 controllers are written in [Argent](https://github.com/argent-lang/argent),
 which compiles them to Silverscript, checked in beside each script. The
 libraries are in Rust.

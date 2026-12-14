@@ -6,18 +6,16 @@
 
 use core::mem::offset_of;
 
-use kaa_asm::{
+use kaa_script::{
     Asm::{self, AuthorizedOutput, If},
     Assembled,
     opcodes::{OpData32, OpFalse},
+    p2sh,
 };
 use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::{
-    AccountRule::{self, *},
-    p2sh,
-};
+use crate::AccountRule::{self, *};
 
 /// An account's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an account.
@@ -62,14 +60,16 @@ impl Account {
 
     /// The length of [`Account::pay_to_script_hash`]: `OpBlake2b`, the push of the script's hash,
     /// `OpEqual`.
-    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::LEN;
+    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::SCRIPT_PUBLIC_KEY_LEN;
 
     /// The length of [`Account::recreate`] and [`Account::update_controller`]: the push of the next
     /// controller, then the push of the script.
-    pub const NAMING_SIGNATURE_SCRIPT_LEN: usize = 1 + size_of::<Hash>() + 2 + size_of::<Self>();
+    pub const NAMING_SIGNATURE_SCRIPT_LEN: usize =
+        p2sh::signature_script_len(1 + size_of::<Hash>(), size_of::<Self>());
 
     /// The length of [`Account::close`]: an empty push, then the push of the script.
-    pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize = 1 + 2 + size_of::<Self>();
+    pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize =
+        p2sh::signature_script_len(1, size_of::<Self>());
 
     /// The standard account naming `controller`.
     pub fn new(controller: Hash) -> Self {
@@ -84,7 +84,7 @@ impl Account {
     /// The script public key of the account's output, of version 0: the P2SH of
     /// [`Account::redeem_script`].
     pub fn pay_to_script_hash(&self) -> [u8; Self::PAY_TO_SCRIPT_HASH_LEN] {
-        p2sh::pay_to_script_hash(self.redeem_script())
+        p2sh::script_public_key(self.redeem_script())
     }
 
     /// The signature script that spends the account and names the same controller next.

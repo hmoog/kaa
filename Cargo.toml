@@ -9,7 +9,7 @@
 [workspace]
 exclude = ["upstream"]
 members = [
-  "crates/asm",
+  "crates/script",
   "crates/account",
   "crates/devkit-argent",
   "crates/devkit-tests",
@@ -32,11 +32,11 @@ resolver = "3"
 
   [workspace.dependencies]
   kaa-account         = { path = "crates/account" }
-  kaa-asm             = { path = "crates/asm" }
   kaa-devkit-argent   = { path = "crates/devkit-argent" }
   kaa-devkit-tests    = { path = "crates/devkit-tests" }
   kaa-devkit-wallet   = { path = "crates/devkit-wallet" }
   kaa-policy-recovery = { path = "crates/policy-recovery" }
+  kaa-script          = { path = "crates/script" }
   kaa-sigscheme-ots   = { path = "crates/sigscheme-ots" }
 
   argent         = { path = "upstream/argent" }
@@ -45,7 +45,8 @@ resolver = "3"
   # The Kaspa crate versions are pinned exactly.
   kaspa-addresses      = "=2.1.0"
   kaspa-consensus-core = "=2.1.0"
-  # For its zerocopy traits: an account and an address hold a hash in place.
+  # Without `std`: Blake2b for P2SH, and zerocopy's traits, as an account and an address hold a
+  # hash in place.
   kaspa-hashes          = { version = "=2.1.1", default-features = false, features = ["zerocopy"] }
   kaspa-txscript        = "=2.2.0"
   kaspa-txscript-errors = "=2.1.0"

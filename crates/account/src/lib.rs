@@ -26,7 +26,6 @@ mod account;
 mod account_rule;
 mod address;
 mod address_rule;
-mod p2sh;
 
 pub use account::Account;
 pub use account_rule::AccountRule;

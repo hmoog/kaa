@@ -1,6 +1,6 @@
-//! `kaa_asm::opcodes` holds Kaspa's opcodes as kaspa-txscript does.
+//! `kaa_script::opcodes` holds Kaspa's opcodes as kaspa-txscript does.
 
-use kaa_asm::opcodes as ours;
+use kaa_script::opcodes as ours;
 use kaspa_txscript::opcodes::codes as kaspa;
 
 /// Asserts that each named opcode has kaspa-txscript's value.

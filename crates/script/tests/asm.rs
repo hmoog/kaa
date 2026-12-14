@@ -5,7 +5,7 @@
 //! for it. The built-ins are held to their listings, and Kaspa's script engine runs those it runs
 //! without a transaction.
 
-use kaa_asm::{
+use kaa_script::{
     Asm::{
         self, AsPush, AuthorizedOutput, Block, If, Num, Ops, PayToScriptHash, Push,
         SignatureScriptTail,

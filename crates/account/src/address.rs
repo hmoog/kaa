@@ -5,14 +5,11 @@
 
 use core::mem::offset_of;
 
-use kaa_asm::{Asm, Assembled, opcodes::OpData32};
+use kaa_script::{Asm, Assembled, opcodes::OpData32, p2sh};
 use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::{
-    AddressRule::{self, *},
-    p2sh,
-};
+use crate::AddressRule::{self, *};
 
 /// An address's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an address.
@@ -44,10 +41,10 @@ impl Address {
 
     /// The length of [`Address::pay_to_script_hash`]: `OpBlake2b`, the push of the script's hash,
     /// `OpEqual`.
-    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::LEN;
+    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::SCRIPT_PUBLIC_KEY_LEN;
 
     /// The length of [`Address::signature_script`]: the push of the script.
-    pub const SIGNATURE_SCRIPT_LEN: usize = 1 + size_of::<Self>();
+    pub const SIGNATURE_SCRIPT_LEN: usize = p2sh::signature_script_len(0, size_of::<Self>());
 
     /// The standard address of `account_id`.
     pub fn new(account_id: Hash) -> Self {
@@ -62,7 +59,7 @@ impl Address {
     /// The script public key of a coin at the address, of version 0: the P2SH of
     /// [`Address::redeem_script`].
     pub fn pay_to_script_hash(&self) -> [u8; Self::PAY_TO_SCRIPT_HASH_LEN] {
-        p2sh::pay_to_script_hash(self.redeem_script())
+        p2sh::script_public_key(self.redeem_script())
     }
 
     /// The signature script that spends a coin at the address: the script alone.

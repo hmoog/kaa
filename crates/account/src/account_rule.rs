@@ -2,7 +2,7 @@
 
 use core::{mem::offset_of, ops::Range};
 
-use kaa_asm::{
+use kaa_script::{
     Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail},
     opcodes::*,
 };
