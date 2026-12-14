@@ -58,12 +58,12 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     let theirs = public(0x43);
     let mut witness_only = tx.clone();
     put_signature(kit, &mut witness_only, AT_CONTROLLER, &scene.controller, &signature, theirs);
-    assert_refused_by(&witness_only, &entries, &[AT_CONTROLLER]);
+    witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
     both.outputs[AT_CONTROLLER] = controller_output(kit, &scene.controller, theirs, AT_CONTROLLER);
     both.finalize();
-    assert_refused_by(&both, &entries, &[AT_CONTROLLER]);
+    both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     assert!(second.assemble(kit, &old).is_err());
     let mut tx = paid.clone();
     put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next.key);
-    assert_refused_by(&tx, &second.entries(), &[AT_CONTROLLER]);
+    tx.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
     let paid = second.prove(kit, &fresh).unwrap();
     let mut replayed = paid.clone();
     put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next.key);
-    assert_refused_by(&replayed, &second.entries(), &[AT_CONTROLLER]);
+    replayed.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
 #[test]

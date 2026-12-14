@@ -63,7 +63,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let (second, coin) = second_account(&scene, 0x32);
     let theirs = Spend { account: second.clone(), coins: vec![coin], ..plan.clone() };
     let (tx, entries) = built_with(&scene, &theirs, &signature);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The script reads neither account, and the witness names neither.
     assert_eq!(
@@ -93,7 +93,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let theirs = Spend { account, signer: twin.clone(), coins: vec![coin], ..plan.clone() };
     let (tx, entries) = built_with(&scene, &theirs, &signature);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The twin beside the first account, signed by the key over exactly that transaction.
     let mut tx = Spend { signer: twin.clone(), ..plan.clone() }.unsigned(kit).unwrap();
@@ -107,7 +107,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
         &[],
     );
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &twin, &scene.owner, twin.state.key);
-    assert_refused_by(&tx, &entries, &[AT_ACCOUNT]);
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn only_the_key_changes_the_accounts_successor() {
     let mut renamed = tx.clone();
     renamed.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     renamed.finalize();
-    assert_refused_by(&renamed, &entries, &[AT_ACCOUNT, AT_CONTROLLER]);
+    renamed.assert_refused_by(&entries, &[AT_ACCOUNT, AT_CONTROLLER]);
     put_framework_witnesses(
         kit,
         &mut renamed,
@@ -135,7 +135,7 @@ fn only_the_key_changes_the_accounts_successor() {
         &[],
         &[],
     );
-    assert_refused_by(&renamed, &entries, &[AT_CONTROLLER]);
+    renamed.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
     let (tx, entries) = scene.signed(&plan);
@@ -184,7 +184,7 @@ fn only_the_key_changes_the_accounts_successor() {
         &scene.owner,
         controller.state.key,
     );
-    assert_refused_by(&tx, &entries, &[AT_ACCOUNT]);
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
 }
 
 #[test]
@@ -228,5 +228,5 @@ fn the_script_reads_no_account() {
     put_framework_witnesses(kit, &mut third, &entries, None, &[(AT_COIN, scene.account.id)], &[]);
     sign_exactly(kit, &mut third, &entries, 1, controller, &scene.owner, controller.state.key);
     third.sign_ordinary(&entries, 0);
-    assert_refused_by(&third, &entries, &[AT_COIN]);
+    third.assert_refused_by(&entries, &[AT_COIN]);
 }

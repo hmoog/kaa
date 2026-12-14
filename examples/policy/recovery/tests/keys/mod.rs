@@ -268,7 +268,7 @@ impl Keys {
             Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
         (
             Extra { coin: self.signer.coin.clone(), unlock: vec![] },
-            back(&self.signer.coin, script, self.signer.id, index),
+            self.signer.coin.back(script, self.signer.id, index),
         )
     }
 }

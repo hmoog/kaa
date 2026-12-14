@@ -140,7 +140,7 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_ow
     let (_, renamed) = scene.first_renamed(&fresh);
     let (tx, entries) =
         scene.second.keys.signed_unrun(kits, &scene.repair(&scene.second.keys, vec![renamed]));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The second level's controller beside a key chain it does not name: the third level's signs
     // here. The first level's controller sees the second among the inputs and passes. The second,
@@ -148,7 +148,7 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_by_its_ow
     let (_, renamed) = scene.first_renamed(&fresh);
     let path = vec![renamed, agreeing(kits, &scene.second.controller)];
     let (tx, entries) = scene.third.keys.signed_unrun(kits, &scene.repair(&scene.third.keys, path));
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 }
 
 #[test]
@@ -287,10 +287,10 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let refusal = plan.message(&kits.ots).unwrap_err().to_string();
     assert!(refusal.contains("the policy at input 1 holds the input before it"), "{refusal}");
     let (tx, entries) = first.keys.signed_unrun(kits, &plan);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) =
         first.keys.signed_unrun(kits, &scene.repair(&first.keys, vec![taken(first)]));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The second level's chain.
     let second = &scene.second;
@@ -301,7 +301,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let (tx, entries) = second
         .keys
         .signed_unrun(kits, &scene.repair(&second.keys, vec![taken(first), taken(second)]));
-    assert_refused_by(&tx, &entries, &[2]);
+    tx.assert_refused_by(&entries, &[2]);
 
     // The third level's chain.
     let third = &scene.third;
@@ -327,7 +327,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     };
     let all = vec![taken(first), taken(second), by_hand];
     let (tx, entries) = third.keys.signed_unrun(kits, &scene.repair(&third.keys, all));
-    assert_refused_by(&tx, &entries, &[3]);
+    tx.assert_refused_by(&entries, &[3]);
 }
 
 #[test]

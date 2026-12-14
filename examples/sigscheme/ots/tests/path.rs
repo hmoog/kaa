@@ -238,7 +238,7 @@ fn the_controller_signs_from_behind_two_policies() {
     };
     let signature = chain.key(0).sign(&message.bytes().unwrap());
     put_witness(&kit, &mut tx, 3, AT_ACCOUNT, &scene.signer.state, chain.after(0), &signature, m);
-    assert_rejected(&tx, &entries, AT_ACCOUNT);
+    tx.assert_rejected(&entries, AT_ACCOUNT);
     for index in 1..entries.len() {
         tx.run(&entries, index).unwrap();
     }
@@ -266,12 +266,12 @@ fn the_signature_covers_every_policy() {
     let mut renamed = honest.clone();
     renamed.outputs[1].script_public_key =
         kit.actor_script(PASS, Pass::state(elsewhere.id)).unwrap();
-    assert_rejected(&renamed, &entries, plan.signer_index());
+    renamed.assert_rejected(&entries, plan.signer_index());
 
     let mut drained = honest.clone();
     drained.outputs[1].value -= KAS;
     drained.outputs[plan.first_free()].value += KAS;
-    assert_rejected(&drained, &entries, plan.signer_index());
+    drained.assert_rejected(&entries, plan.signer_index());
 
     // Another policy in the first one's place: a second fixture output that also names the
     // controller, with its own successor at output
@@ -283,7 +283,7 @@ fn the_signature_covers_every_policy() {
     let mut other_entries = entries.clone();
     other_entries[1] = elsewhere.coin.utxo.clone();
     replaced.run(&other_entries, 1).unwrap();
-    assert_rejected(&replaced, &other_entries, plan.signer_index());
+    replaced.assert_rejected(&other_entries, plan.signer_index());
 
     // With the output still bound to the first one's covenant, which no input carries on any more,
     // the engine refuses the transaction before any script runs.
@@ -315,7 +315,7 @@ fn a_token_moves_from_behind_a_policy() {
             &scene.signer,
             chain.after(0),
             vec![scene.coin.clone()],
-            vec![change(&kit, scene.account.id, 10 * KAS - 3 * FEE - TokenOutput::SOMPI)],
+            vec![kit.change(scene.account.id, 10 * KAS - 3 * FEE - TokenOutput::SOMPI)],
         )
     };
     plan.transfers = vec![Transfer {
@@ -345,7 +345,7 @@ fn a_token_moves_from_behind_a_policy() {
             &scene.signer,
             chain.after(0),
             vec![scene.coin.clone()],
-            vec![change(&kit, scene.account.id, 10 * KAS - 3 * FEE)],
+            vec![kit.change(scene.account.id, 10 * KAS - 3 * FEE)],
         )
     };
     plan.transfers = vec![Transfer {
@@ -511,7 +511,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     inputs.extend(layout.extras.iter().cloned());
     let (tx, entries) = raw(&inputs, &plan.unsigned(&kit).unwrap().outputs, &[], 0);
     assert_eq!(entries, plan.entries());
-    assert_rejected(&tx, &entries, 1);
+    tx.assert_rejected(&entries, 1);
     for index in [0, 2, 3] {
         tx.run(&entries, index).unwrap();
     }

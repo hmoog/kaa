@@ -215,7 +215,7 @@ impl Weak {
         attack: impl Fn(&Kit<'_>, F) -> Attack,
     ) {
         let (tx, entries, index) = attack(&kit(), real);
-        assert_rejected(&tx, &entries, index);
+        tx.assert_rejected(&entries, index);
         let (tx, entries, _) = attack(&self.kit(), weak);
         for index in 0..entries.len() {
             if let Err(error) = tx.run(&entries, index) {
@@ -230,7 +230,7 @@ impl Weak {
     /// The reverse finding: this build still refuses `attack`.
     fn refuses(&'static self, attack: impl Fn(&Kit<'_>) -> Attack) {
         let (tx, entries, index) = attack(&self.kit());
-        assert_rejected(&tx, &entries, index);
+        tx.assert_rejected(&entries, index);
     }
 
     /// The build is not simply broken: an honest payment signed in the format it expects passes.
@@ -490,7 +490,7 @@ fn a_zero_guard_cannot_be_installed() {
         &kit,
         &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(5 * KAS - FEE)]),
     );
-    assert_rejected(&layout.owner_signed(&kit, chain.key(0)), &layout.entries(), AT_OTS);
+    (layout.owner_signed(&kit, chain.key(0))).assert_rejected(&layout.entries(), AT_OTS);
 }
 
 #[test]
@@ -559,7 +559,7 @@ fn the_one_time_key_must_open_the_guard() {
         &kit,
         &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(10 * KAS - FEE)]),
     );
-    assert_rejected(&layout.owner_signed(&kit, chain.key(0)), &layout.entries(), AT_OTS);
+    (layout.owner_signed(&kit, chain.key(0))).assert_rejected(&layout.entries(), AT_OTS);
 }
 
 #[test]
@@ -724,7 +724,7 @@ fn a_second_controller_may_sign_along() {
     // controller);` in its script.
     let (tx, entries) = two_sign(&kit, &account, coin, (&second, &other), (&signer, &chain));
     assert_eq!(entries.len(), 4);
-    assert_rejected(&tx, &entries, AT_ACCOUNT);
+    tx.assert_rejected(&entries, AT_ACCOUNT);
     for index in 1..entries.len() {
         tx.run(&entries, index).unwrap();
     }
@@ -836,8 +836,8 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
     // stand behind that account: whatever carries a covenant ID at the input its witness points at
     // is an account to its script, and then only the copy's own script refuses.
     for attack in [orphaned(&kit()), born(&kit())] {
-        assert_rejected(&attack.0, &attack.1, AT_OTS);
-        assert_rejected(&attack.0, &attack.1, AT_ACCOUNT);
+        attack.0.assert_rejected(&attack.1, AT_OTS);
+        attack.0.assert_rejected(&attack.1, AT_ACCOUNT);
     }
 }
 
@@ -880,7 +880,7 @@ fn a_signature_is_for_one_account_twice_over() {
     // Two things say which. The message names the account. And the engine's signing hash covers the
     // account's outpoint, its coin's outpoint and the covenant ID of its successor.
     let (tx, entries, index) = other_account_pays(&kit(), ALL);
-    assert_rejected(&tx, &entries, index);
+    tx.assert_rejected(&entries, index);
     // Without the field the hash still says it.
     let build = weakened(&[NO_ACCOUNT]);
     let fields = Fields { account: false, ..ALL };
@@ -948,8 +948,8 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // (the rule `ControllerFollowsAccount` of kaa-core-account's scripts). The controller does: the
     // signing hash covers the first controller's outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
-    assert_rejected(&tx, &entries, AT_ACCOUNT);
-    assert_rejected(&tx, &entries, AT_OTS);
+    tx.assert_rejected(&entries, AT_ACCOUNT);
+    tx.assert_rejected(&entries, AT_OTS);
     // So three things say which controller a signature is for: the field, the signing hash, and the
     // account, which is not this script.
     //
@@ -963,7 +963,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     for index in [AT_OTS, FIRST_FREE] {
         tx.run(&entries, index).unwrap();
     }
-    assert_rejected(&tx, &entries, AT_ACCOUNT);
+    tx.assert_rejected(&entries, AT_ACCOUNT);
     // With the field back, the controller refuses by itself.
     let build = weakened(&[NO_SIGHASH]);
     build.refuses(|kit| shown_to_a_twin(kit, Fields { signer: true, ..unnamed }, [0, 1]));
@@ -1067,12 +1067,12 @@ fn the_tag_separates_domains_and_nothing_else() {
     for (kit, own, foreign) in [(kit(), ALL, untagged), (build.kit(), untagged, ALL)] {
         let (chain, layout) = payment(&kit);
         // A signature over the digest of the other format is refused.
-        assert_rejected(&sign(&kit, &layout, &chain, 0, foreign), &layout.entries(), AT_OTS);
+        sign(&kit, &layout, &chain, 0, foreign).assert_rejected(&layout.entries(), AT_OTS);
         // The tampering every other case tries is refused all the same.
         let mut tx = sign(&kit, &layout, &chain, 0, own);
         tx.assert_accepted(&layout.entries());
         tx.outputs[FIRST_FREE].script_public_key = ScriptPublicKey::other();
         tx.finalize();
-        assert_rejected(&tx, &layout.entries(), AT_OTS);
+        tx.assert_rejected(&layout.entries(), AT_OTS);
     }
 }

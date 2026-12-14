@@ -201,7 +201,7 @@ impl Signer {
     /// The successor, one key on, admitted by input `index`.
     fn output(&self, kits: &Kits, index: usize) -> TransactionOutput {
         let script = Ots::script(&kits.ots, &OtsState { guard: self.previous() }).unwrap();
-        back(&self.controller.coin, script, self.id(), index)
+        self.controller.coin.back(script, self.id(), index)
     }
 
     /// The next key's signature over the message for `account`, with the signing hash `m`.
@@ -264,7 +264,7 @@ impl Signer {
 
 /// The account coming back holding `state`, admitted by input `index`.
 fn account_back(account: &AccountCoin, state: &Account, index: usize) -> TransactionOutput {
-    back(&account.coin, state.script_public_key(), account.id, index)
+    account.coin.back(state.script_public_key(), account.id, index)
 }
 
 /// The account as it is.
@@ -405,7 +405,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         2,
         0,
     );
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 
     // The attack. The same key signs the same move with the recovery policy at input 0 and the
     // account at input 1. The rule of the spend path compares the recovery policy's own successor
@@ -472,7 +472,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     ])
     .build();
     scene.rescue.sign(&mut tx, &entries, 2, 0);
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 }
 
 #[test]
@@ -496,7 +496,7 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
         2,
         1,
     );
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 
     // Pointed at the recovery policy itself, or at the coin that pays the fee, it passes, and the
     // account names `theirs`.
@@ -580,8 +580,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let moved = |at: usize| {
         (
             Extra::account(&account, theirs.id()),
-            back(
-                &account.coin,
+            account.coin.back(
                 kit.framework.account(theirs.id()).unwrap().script_public_key(),
                 account.id,
                 at,
@@ -600,7 +599,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
         |pairs: Vec<(Extra, TransactionOutput)>, signer: usize, at: usize, refusing: &[usize]| {
             let (mut tx, entries) = Layout::paired(pairs).build();
             spending.sign_exactly(&kits, &mut tx, &entries, signer, at);
-            assert_refused_by(&tx, &entries, refusing);
+            tx.assert_refused_by(&entries, refusing);
             (tx, entries)
         };
     let held = |tx: &Transaction, entries: &[UtxoEntry], index: usize| {
@@ -676,13 +675,13 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     paid_elsewhere.outputs[4].script_public_key =
         kits.rec.framework.address(second.id).unwrap().script_public_key();
     paid_elsewhere.finalize();
-    assert_refused_by(&paid_elsewhere, &entries, &[2]);
+    paid_elsewhere.assert_refused_by(&entries, &[2]);
     let mut moved = layout.clone();
     (moved.inputs[1], moved.outputs[1]) = account_moved(&second, first.id, 1);
     let (mut moved, entries) = moved.build();
     moved.inputs[2].signature_script = keys.witness(0, &signature, m);
     moved.finalize();
-    assert_refused_by(&moved, &entries, &[2]);
+    moved.assert_refused_by(&entries, &[2]);
 }
 
 #[test]
@@ -740,7 +739,7 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
         (Extra::address(&kits.rec, account.id, coin.clone()), pay(10 * KAS - FEE)),
     ])
     .build();
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
     let (mut tx, entries) = Layout::paired(vec![
         account_moved(&zeroed, keys.id(), 0),
         (keys.input(), keys.output(&kits, 1)),
@@ -748,5 +747,5 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
     ])
     .build();
     keys.sign(&mut tx, &entries, 1, 0);
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 }

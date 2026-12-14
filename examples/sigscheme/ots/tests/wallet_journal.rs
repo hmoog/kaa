@@ -97,7 +97,7 @@ fn refused_as<T, E: std::fmt::Display>(result: Result<T, E>, reason: &str) {
 fn refused_only_by(tx: &Transaction, entries: &[UtxoEntry], at: usize) {
     for index in 0..entries.len() {
         if index == at {
-            assert_rejected(tx, entries, index);
+            tx.assert_rejected(entries, index);
         } else if let Err(error) = tx.run(entries, index) {
             panic!("input {index} failed as well: {error}");
         }

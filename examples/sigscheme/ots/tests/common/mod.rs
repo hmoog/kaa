@@ -21,12 +21,11 @@ use kaspa_consensus_core::{
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{
-        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
-        TransactionOutput, UtxoEntry,
+        CovenantBinding, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput,
+        UtxoEntry,
     },
 };
-use kaspa_txscript::covenants::CovenantsContext;
-use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+use kaspa_txscript_errors::TxScriptError;
 
 /// Where each stands in a spend of an account that names the controller directly, as an input and
 /// as an output.
@@ -117,11 +116,6 @@ pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (AccountCoin, Ots) {
 
 pub fn pay(value: u64) -> TransactionOutput {
     TransactionOutput::new(value, ScriptPublicKey::ordinary())
-}
-
-/// `value` back at the account's receive address.
-pub fn change(kit: &Kit<'_>, account_id: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.framework.address(account_id).unwrap().script_public_key())
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as it is.
@@ -399,45 +393,9 @@ pub fn put_witness(
     tx.finalize();
 }
 
-/// Whether the covenant bindings of the transaction are well formed: every bound output continues
-/// the covenant of the input that admits it, or starts one. A transaction that is not well bound
-/// runs no script at all, so its failure says nothing about any script.
-pub fn well_bound(tx: &Transaction, entries: &[UtxoEntry]) -> Result<(), String> {
-    CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
-/// input or an output the transaction does not have. The transaction has to be well bound, so that
-/// a script ran.
-pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    if let Err(error) = well_bound(tx, entries) {
-        panic!("the transaction is not well bound, so no script runs: {error}");
-    }
-    match tx.run(entries, index) {
-        Ok(_) => panic!("input {index} unexpectedly passed"),
-        Err(error) => assert!(
-            matches!(
-                error,
-                TxScriptError::VerifyError
-                    | TxScriptError::EvalFalse
-                    | TxScriptError::InvalidInputIndex(..)
-                    | TxScriptError::InvalidOutputIndex(..)
-                    | TxScriptError::CovenantsError(
-                        CovenantsError::InvalidAuthCovOutIndex(..)
-                            | CovenantsError::InvalidCovInIndex(..)
-                            | CovenantsError::InvalidCovOutIndex(..)
-                    )
-            ),
-            "input {index} failed for an unexpected reason: {error}"
-        ),
-    }
-}
-
 /// Assert that input `index` is rejected by its own script and that every other input passes.
 pub fn assert_rejected_only_at(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    assert_rejected(tx, entries, index);
+    tx.assert_rejected(entries, index);
     for other in (0..entries.len()).filter(|other| *other != index) {
         if let Err(error) = tx.run(entries, other) {
             panic!("input {other} failed as well: {error}");
@@ -449,7 +407,7 @@ pub fn assert_rejected_only_at(tx: &Transaction, entries: &[UtxoEntry], index: u
 /// bound to a covenant that no input of the transaction carries on. Every input fails then,
 /// whatever its script.
 pub fn assert_not_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
-    assert!(well_bound(tx, entries).is_err(), "the transaction is well bound");
+    assert!(tx.well_bound(entries).is_err(), "the transaction is well bound");
     for index in 0..entries.len() {
         assert!(
             matches!(tx.run(entries, index), Err(TxScriptError::CovenantsError(_))),

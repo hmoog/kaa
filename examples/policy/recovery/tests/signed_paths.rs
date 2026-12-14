@@ -143,7 +143,7 @@ fn without_the_controller_that_signs_the_account_is_not_spent() {
     ];
     let (tx, entries) = raw(&inputs, &outputs);
     // The account sees its controller, and the coin sees its account.
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn another_key_chain_does_not_open_the_spend_path() {
     silent.check(&kits.ots).unwrap();
     assert!(silent.assemble(&kits.ots, &stranger.signature(kits, &silent)).is_err());
     let (tx, entries) = stranger.signed_unrun(kits, &plan);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
         "the policy at input 1 holds the input before it, and that input does not come back with its script"
     );
     let (tx, entries) = scene.spending.signed_unrun(kits, &plan);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         let policy = Policy { script, ..agreeing(kits, controller) };
         let plan = scene.paying(&scene.spending, vec![policy]);
         let (tx, entries) = scene.spending.signed_unrun(kits, &plan);
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 
     // Nor does a payment take anything out of the controller's own value, or put anything into it.
@@ -236,7 +236,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         tx.outputs[from].value -= KAS;
         tx.outputs[to].value += KAS;
         scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -292,7 +292,7 @@ fn a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_o
         change(&mut tx);
         scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
         println!("{what}: refused by the controller");
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -307,7 +307,7 @@ fn the_key_chain_that_spends_does_not_open_the_recovery_path() {
     let next = RecoverableState { spend: other.id(), ..scene.controller.state };
     let plan = scene.paying(&scene.spending, vec![repaired(kits, &scene.controller, &next)]);
     let (tx, entries) = scene.spending.signed_unrun(kits, &plan);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -364,7 +364,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     // The second account sees the controller it names, and that controller sees the key chain's
     // controller it names. The key chain's controller does not see what it signed.
     let (tx, entries) = scene.spending.built_with(kits, &other, &signature);
-    assert_refused_by(&tx, &entries, &[AT_SIGNER]);
+    tx.assert_refused_by(&entries, &[AT_SIGNER]);
     // The owner could sign it. The layout itself is fine.
     let (tx, entries) = scene.spending.signed(kits, &other);
     tx.assert_accepted(&entries);
@@ -448,7 +448,7 @@ fn a_second_key_chain_named_for_recovery_repairs_a_stopped_account() {
         vec![paid_out(10 * KAS - 2 * FEE)],
     );
     let (tx, entries) = scene.spending.signed_unrun(kits, &stale);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -480,7 +480,7 @@ fn the_key_chain_named_for_recovery_is_a_master_key() {
     let (tx, entries) = scene
         .rescue
         .signed_unrun(kits, &scene.paying(&scene.rescue, vec![agreeing(kits, &scene.controller)]));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -556,7 +556,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
     paid.assert_accepted(&entries);
     let leaving = Spend { next_controller: Some(daily.id()), ..payment.clone() };
     let (tx, entries) = daily.signed_unrun(&kits, &leaving);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // And the second chain repairs it from now on.
     let fresh = Keys::open(&kits, 0x3c);

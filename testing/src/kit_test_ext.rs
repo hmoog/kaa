@@ -1,16 +1,16 @@
-//! Deposits to an account's address.
+//! Deposits to an account's address, and change back to it.
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_devkit_argent::Kit;
 use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
-    tx::{Transaction, UtxoEntry},
+    tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
 use crate::{CoinTestExt, FEE, InputSigScriptTestExt};
 
-/// Deposits to an account's address, from an ordinary wallet.
+/// Deposits to an account's address from an ordinary wallet, and change back to it.
 pub trait KitTestExt {
     /// Pay `value` to the address of the account `account_id` from the ordinary coin `tag`, and
     /// return the transaction and what it spent.
@@ -19,6 +19,9 @@ pub trait KitTestExt {
     /// Pay `value` to the address of the account `account_id` from the ordinary coin `tag`, and
     /// return the coin it receives.
     fn deposit(&self, account_id: Hash, tag: u8, value: u64) -> Coin;
+
+    /// `value` back at the address of the account `account_id`.
+    fn change(&self, account_id: Hash, value: u64) -> TransactionOutput;
 }
 
 impl KitTestExt for Kit<'_> {
@@ -34,5 +37,12 @@ impl KitTestExt for Kit<'_> {
 
     fn deposit(&self, account_id: Hash, tag: u8, value: u64) -> Coin {
         Coin::from_output(&self.deposit_tx(account_id, tag, value).0, 0).unwrap()
+    }
+
+    fn change(&self, account_id: Hash, value: u64) -> TransactionOutput {
+        TransactionOutput::new(
+            value,
+            self.framework.address(account_id).unwrap().script_public_key(),
+        )
     }
 }

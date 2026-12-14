@@ -179,7 +179,7 @@ fn the_second_level_repairs_the_first() {
     // The spend controller that was replaced opens nothing afterwards.
     let (stale, entries) =
         payment(kit, &account, &first, Some(&scene.first.spend_controller), &change).build();
-    assert_refused_by(&stale, &entries, &[AT_CONTROLLER]);
+    stale.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -200,14 +200,14 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
     // controller refuses.
     let (tx, entries) =
         scene.second_repairs_first(&next, &scene.second.spend_controller, false).build();
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 
     // The second level's controller beside an output it does not name: the third level's spend
     // controller. The first level's controller sees the second among the inputs and passes. The
     // second refuses, and one refused input makes the transaction invalid.
     let (tx, entries) =
         scene.second_repairs_first(&next, &scene.third.spend_controller, true).build();
-    assert_refused_by(&tx, &entries, &[3]);
+    tx.assert_refused_by(&entries, &[3]);
 
     // The third level in the second's place, complete and willing: its controller on its spend path
     // beside its spend controller. The first level names the second. A controller of the same
@@ -220,7 +220,7 @@ fn a_level_is_opened_only_by_the_controller_below_it_and_that_one_only_beside_th
         paying_the_fee(kit, &scene.account, &scene.coin),
     ]);
     let (tx, entries) = layout.build();
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 }
 
 /// The third level repairs the second and the first beside the account. The account is input 0, the
@@ -371,7 +371,7 @@ fn the_last_level_names_no_recovery_controller_and_nothing_repairs_it() {
         scene.second.spending(4),
     ]);
     let (tx, entries) = layout.build();
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 }
 
 // ---------------------------------------------------------------------------
@@ -465,7 +465,7 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
         ])
     };
     let (tx, entries) = right_before(&next).build();
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
     let behind_a_coin = Layout::paired(vec![
         payer(),
         scene.second.repaired(kit, &next, 1),
@@ -473,7 +473,7 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
         scene.third.spending(3),
     ]);
     let (tx, entries) = behind_a_coin.build();
-    assert_refused_by(&tx, &entries, &[2]);
+    tx.assert_refused_by(&entries, &[2]);
     // A recovery that installs the names the controller holds leaves the script as it was, and
     // passes.
     let (tx, entries) = right_before(&scene.second.controller.state).build();
@@ -504,7 +504,7 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     };
     let (tx, entries) = coin_before().build();
     assert_eq!(tx.outputs[2].script_public_key, entries[2].script_public_key);
-    assert_refused_by(&tx, &entries, &[3]);
+    tx.assert_refused_by(&entries, &[3]);
     let mut layout = Layout::paired(vec![
         scene.second.repaired(kit, &next, 0),
         payer(),
@@ -531,7 +531,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     let moved = |at: usize| {
         (
             Extra::account(&scene.account, elsewhere.controller),
-            back(&scene.account.coin, elsewhere.script_public_key(), scene.account.id, at),
+            scene.account.coin.back(elsewhere.script_public_key(), scene.account.id, at),
         )
     };
 
@@ -584,7 +584,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
         paying_the_fee(kit, &scene.account, &scene.coin),
     ]);
     let (tx, entries) = layout.build();
-    assert_refused_by(&tx, &entries, &[0, 1]);
+    tx.assert_refused_by(&entries, &[0, 1]);
 }
 
 // ---------------------------------------------------------------------------

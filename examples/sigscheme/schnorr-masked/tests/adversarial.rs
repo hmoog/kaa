@@ -104,11 +104,11 @@ fn an_output_redirected_after_signing_is_refused() {
     // the payee.
     let paid = paid();
     let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = ScriptPublicKey::other());
-    assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
+    redirected.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     // So is the change sent elsewhere.
     let redirected =
         paid.bent(|tx| tx.outputs[CHANGE].script_public_key = ScriptPublicKey::other());
-    assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
+    redirected.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     // The owner's key signs the redirected payment and it passes: what refuses above is the
     // signature, not the layout.
     let mut owned = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = ScriptPublicKey::other());
@@ -140,7 +140,7 @@ fn a_changed_amount_or_fee_is_refused() {
     ];
     for change in changes {
         let bent = paid.bent(change);
-        assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);
+        bent.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -160,13 +160,13 @@ fn the_successors_cannot_be_changed() {
             updated.update_controller(moved.controller).to_vec();
         tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     });
-    assert_refused_by(&bent, &paid.entries, &[AT_CONTROLLER]);
+    bent.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
 
     let lower = paid.bent(|tx| {
         tx.outputs[AT_CONTROLLER].value -= KAS;
         tx.outputs[PAYEE].value += KAS;
     });
-    assert_refused_by(&lower, &paid.entries, &[AT_CONTROLLER]);
+    lower.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -183,11 +183,11 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
     let mut entries = paid.entries.clone();
     entries.push(coin.utxo);
     sign_ordinary_inputs(&mut appended, &entries);
-    assert_refused_by(&appended, &entries, &[AT_CONTROLLER]);
+    appended.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let skimmed =
         paid.bent(|tx| tx.outputs.push(TransactionOutput::new(FEE / 2, ScriptPublicKey::other())));
-    assert_refused_by(&skimmed, &paid.entries, &[AT_CONTROLLER]);
+    skimmed.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -198,7 +198,7 @@ fn a_signature_by_another_key_is_refused() {
     let m = paid.tx.signing_hash(&paid.entries, AT_CONTROLLER).unwrap();
     let theirs = Key(0x66).sign(&m);
     let tx = paid.with_signature(&paid.tx, &theirs);
-    assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     // The owner's signature spliced in the same way passes, so the splice is not what is refused.
     (paid.with_signature(&paid.tx, &paid.signature())).assert_accepted(&paid.entries);
 }
@@ -211,15 +211,15 @@ fn a_signature_made_for_another_transaction_is_refused() {
     let paid = paid();
     let scene = &paid.scene;
     let mut other = scene.payment();
-    other.outputs = vec![pay(5 * KAS), change(&scene.kit, scene.account.id, 5 * KAS - FEE)];
+    other.outputs = vec![pay(5 * KAS), scene.kit.change(scene.account.id, 5 * KAS - FEE)];
     let elsewhere = scene.key.sign(&other.signing_hash(&scene.kit).unwrap());
     let tx = paid.with_signature(&paid.tx, &elsewhere);
-    assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
 
     for index in [AT_ACCOUNT, FIRST_FREE] {
         let m = paid.tx.signing_hash(&paid.entries, index).unwrap();
         let tx = paid.with_signature(&paid.tx, &scene.key.sign(&m));
-        assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -239,7 +239,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
         &scene.signer,
         scene.next,
         vec![coin],
-        vec![pay(6 * KAS), change(&scene.kit, second.id, 4 * KAS - FEE)],
+        vec![pay(6 * KAS), scene.kit.change(second.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
     tx.inputs[AT_ACCOUNT].signature_script = second.account.recreate().to_vec();
@@ -249,7 +249,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
         scene.kit.framework.address(second.id).unwrap().signature_script().to_vec();
     tx.finalize();
     let entries = plan.entries();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let own = signed(&scene.kit, &plan, scene.key);
     own.assert_accepted(&entries);
@@ -272,7 +272,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
         &twin,
         scene.next,
         vec![coin],
-        vec![pay(6 * KAS), change(&scene.kit, account.id, 4 * KAS - FEE)],
+        vec![pay(6 * KAS), scene.kit.change(account.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
     tx.inputs[AT_ACCOUNT].signature_script = account.account.recreate().to_vec();
@@ -281,7 +281,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     tx.inputs[FIRST_FREE].signature_script =
         scene.kit.framework.address(account.id).unwrap().signature_script().to_vec();
     tx.finalize();
-    assert_refused_by(&tx, &plan.entries(), &[AT_CONTROLLER]);
+    tx.assert_refused_by(&plan.entries(), &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -317,13 +317,13 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
         assert_ne!(m, hash_under(&redirected, entries, AT_CONTROLLER, SIG_HASH_ALL));
         let signature = paid.scene.key.sign(&m);
         let bare = paid.with_signature(&redirected, &signature);
-        assert_refused_by(&bare, entries, &[AT_CONTROLLER]);
+        bare.assert_refused_by(entries, &[AT_CONTROLLER]);
         let typed = paid.with_signature(&redirected, &[&signature[..], &[byte]].concat());
         assert!(
             matches!(typed.run(entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
             "type {byte:#04x}"
         );
-        assert_refused_by(&typed, entries, &[AT_CONTROLLER]);
+        typed.assert_refused_by(entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -345,7 +345,7 @@ fn signatures_of_the_wrong_length_are_refused() {
             "{} bytes: {result:?}",
             wrong.len()
         );
-        assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     }
 }
 

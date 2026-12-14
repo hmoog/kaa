@@ -81,7 +81,7 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
     let unlock = key_commitment_fixture()
         .entry_witness("Commitment", unused(), "commitment_is", &args)
         .unwrap();
-    let successor = back(&coin, coin.utxo.script_public_key.clone(), id, 0);
+    let successor = coin.back(coin.utxo.script_public_key.clone(), id, 0);
     let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor]);
     tx.run(&entries, 0).is_ok()
 }
@@ -259,7 +259,7 @@ fn plan_after(
     coin: Coin,
 ) -> Spend {
     let rest = coin.utxo.amount - KAS - FEE;
-    plan(account, signer, next, vec![coin], vec![pay(KAS), change(&scene.kit, account.id, rest)])
+    plan(account, signer, next, vec![coin], vec![pay(KAS), scene.kit.change(account.id, rest)])
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
         scene.key,
         &Key(0x13).state(),
     );
-    assert_refused_by(&old, &entries, &[AT_CONTROLLER]);
+    old.assert_refused_by(&entries, &[AT_CONTROLLER]);
     // The same with the old key's commitment installed again.
     layout.outputs[AT_CONTROLLER] =
         controller_output(&scene.kit, &signer, &scene.key.state(), AT_CONTROLLER);
@@ -350,7 +350,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
         scene.key,
         &scene.key.state(),
     );
-    assert_refused_by(&old, &entries, &[AT_CONTROLLER]);
+    old.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The next key spends it.
     let tx = signed(&scene.kit, &next_plan, scene.next);
@@ -384,13 +384,13 @@ fn the_next_commitment_is_fixed_by_the_signature() {
         &signature,
         &theirs.state(),
     );
-    assert_refused_by(&witness_only, &entries, &[AT_CONTROLLER]);
+    witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
     both.outputs[AT_CONTROLLER] =
         controller_output(&scene.kit, &scene.signer, &theirs.state(), AT_CONTROLLER);
     both.finalize();
-    assert_refused_by(&both, &entries, &[AT_CONTROLLER]);
+    both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The owner's transaction as it was passes.
     tx.assert_accepted(&entries);
@@ -412,7 +412,7 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
         stranger,
         &scene.next.state(),
     );
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     // The library refuses to assemble it, as it runs what it builds.
     let plan = scene.payment();
     let m = plan.signing_hash(&scene.kit).unwrap();
@@ -434,7 +434,7 @@ fn the_same_commitment_again_is_refused() {
         scene.key,
         &scene.key.state(),
     );
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut plan = scene.payment();
     plan.next.commitment = scene.key.commitment();
@@ -515,7 +515,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
         scene.key,
         &scene.next.state(),
     );
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 }
 
 #[test]
@@ -566,8 +566,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             let (account, signer) = (&accounts[which], &signers[which]);
             inputs.push(Extra::account(account, account.account.controller));
             inputs.push(Extra::unsigned(signer.coin.clone()));
-            parts.push(back(
-                &account.coin,
+            parts.push(account.coin.back(
                 account.coin.utxo.script_public_key.clone(),
                 account.id,
                 2 * at,
@@ -614,7 +613,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         let (mut tx, entries) = signed(&parts);
         tx.outputs.swap(0, 2);
         tx.finalize();
-        assert_refused_by(&tx, &entries, &[1, 3]);
+        tx.assert_refused_by(&entries, &[1, 3]);
     }
     assert_eq!(passed, 240);
 }
@@ -642,7 +641,7 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
         }
     };
     let with = |output: TransactionOutput| {
-        let outputs = vec![pay(5 * KAS), change(kit, scene.account.id, 4 * KAS - FEE), output];
+        let outputs = vec![pay(5 * KAS), kit.change(scene.account.id, 4 * KAS - FEE), output];
         plan(&scene.account, &scene.signer, scene.next, vec![scene.coin.clone()], outputs)
     };
     // In the builder's order the new output stands at output 4.

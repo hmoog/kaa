@@ -113,7 +113,7 @@ fn through(
 
 /// A payment of 6 KAS from `coin` with the rest less the fee back at the account's address.
 fn payment_outputs(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> Vec<TransactionOutput> {
-    vec![pay(6 * KAS), change(kit, account.id, coin.utxo.amount - 6 * KAS - FEE)]
+    vec![pay(6 * KAS), kit.change(account.id, coin.utxo.amount - 6 * KAS - FEE)]
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         &Key(0x32).state(),
     );
     assert_eq!(by_hand.signing_hash(&entries, 2).unwrap(), m);
-    assert_refused_by(&by_hand, &entries, &[1]);
+    by_hand.assert_refused_by(&entries, &[1]);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.recoverer.id) };
     let policy = scene.controller.recovery_policy(&scene.kits.rec, &names).unwrap();
     assert!(policy.changed());
-    let fee_only = vec![change(kit, scene.account.id, scene.coin.utxo.amount - FEE)];
+    let fee_only = vec![kit.change(scene.account.id, scene.coin.utxo.amount - FEE)];
     let repair = Spend {
         repair: true,
         ..through(&scene.account, policy, &scene.recoverer, Key(0x42), scene.coin.clone(), fee_only)
@@ -272,7 +272,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         SPEND_KEY,
         &Key(0x32).state(),
     );
-    assert_refused_by(&by_hand, &entries, &[1]);
+    by_hand.assert_refused_by(&entries, &[1]);
 }
 
 #[test]
@@ -310,7 +310,7 @@ fn a_repair_through_a_lower_level_passes() {
         first.recovery_policy(&scene.kits.rec, &next).unwrap(),
         scene.controller.spend_policy(&scene.kits.rec).unwrap(),
     ];
-    let fee_only = vec![change(kit, account.id, coin.utxo.amount - FEE)];
+    let fee_only = vec![kit.change(account.id, coin.utxo.amount - FEE)];
     let repair = account
         .spend(scene.spender.clone(), Key(0x32).state())
         .path(path)
@@ -424,7 +424,7 @@ fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
         first.recovery_policy(&scene.kits.rec, &next).unwrap(),
         scene.controller.spend_policy(&scene.kits.rec).unwrap(),
     ];
-    let fee_only = vec![change(kit, account.id, coin.utxo.amount - FEE)];
+    let fee_only = vec![kit.change(account.id, coin.utxo.amount - FEE)];
     let repair = account
         .spend(scene.spender.clone(), Key(0x32).state())
         .path(path)

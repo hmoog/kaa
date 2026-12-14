@@ -27,15 +27,9 @@ use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
-        TransactionOutput, UtxoEntry,
-    },
+    tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::{
-    covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder,
-};
-use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 use secp256k1::Keypair;
 
 /// What the coin of a [`Scene`] holds.
@@ -223,16 +217,6 @@ impl Scene {
 // Transactions by hand
 // ---------------------------------------------------------------------------
 
-/// What comes back for `coin`: the same value under `script`, in the lineage `id`, admitted by
-/// input `input`.
-pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
-    TransactionOutput::with_covenant(
-        coin.utxo.amount,
-        script,
-        Some(CovenantBinding::new(input as u16, id)),
-    )
-}
-
 /// The successor of `controller` holding `next_key`, admitted by input `input`.
 pub fn controller_output(
     kit: &Kit<'_>,
@@ -240,8 +224,7 @@ pub fn controller_output(
     next_key: Word,
     input: usize,
 ) -> TransactionOutput {
-    back(
-        &controller.coin,
+    controller.coin.back(
         Schnorr::script(kit, &SchnorrState { key: next_key }).unwrap(),
         controller.id,
         input,
@@ -250,7 +233,7 @@ pub fn controller_output(
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
+    account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
 /// A transaction of `coins`, with no witness yet, and `outputs`.
@@ -345,56 +328,6 @@ pub fn put_framework_witnesses(
 // ---------------------------------------------------------------------------
 // Running a transaction
 // ---------------------------------------------------------------------------
-
-/// Assert that the covenant bindings of the transaction are well formed: every bound output
-/// continues the covenant of the input that admits it, or starts one. A transaction that fails here
-/// runs no script at all, so its failure says nothing about any script.
-pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
-    if let Err(error) = CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
-    {
-        panic!("the transaction is not well bound, so no script runs: {error}");
-    }
-}
-
-/// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
-/// input or an output the transaction does not have.
-pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    assert_well_bound(tx, entries);
-    match tx.run(entries, index) {
-        Ok(_) => panic!("input {index} unexpectedly passed"),
-        Err(error) => assert!(
-            matches!(
-                error,
-                TxScriptError::VerifyError
-                    | TxScriptError::EvalFalse
-                    | TxScriptError::InvalidInputIndex(..)
-                    | TxScriptError::InvalidOutputIndex(..)
-                    | TxScriptError::CovenantsError(
-                        CovenantsError::InvalidAuthCovOutIndex(..)
-                            | CovenantsError::InvalidCovInIndex(..)
-                            | CovenantsError::InvalidCovOutIndex(..)
-                    )
-            ),
-            "input {index} failed for an unexpected reason: {error}"
-        ),
-    }
-}
-
-/// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that every
-/// other input passes. This is how a test says which script refuses a transaction.
-pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[usize]) {
-    assert!(
-        !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
-        "name the inputs that refuse"
-    );
-    for index in 0..entries.len() {
-        if refusing.contains(&index) {
-            assert_rejected(tx, entries, index);
-        } else {
-            tx.assert_passes(entries, index);
-        }
-    }
-}
 
 /// A BIP-340 signature of any 32 bytes by `keypair`, made as the library makes one but without a
 /// spend and its checks: for tests that show what the script does with a signature over something

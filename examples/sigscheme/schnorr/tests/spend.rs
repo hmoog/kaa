@@ -230,7 +230,7 @@ fn a_lock_time_is_signed_and_carried() {
     let mut changed = tx.clone();
     changed.lock_time = 1_001;
     changed.finalize();
-    assert_refused_by(&changed, &entries, &[AT_CONTROLLER]);
+    changed.assert_refused_by(&entries, &[AT_CONTROLLER]);
     assert_ne!(plan.signing_hash(kit).unwrap(), scene.payment().signing_hash(kit).unwrap());
 }
 

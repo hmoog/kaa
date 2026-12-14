@@ -293,7 +293,7 @@ fn without_the_spend_rule_the_spend_path_asks_for_nobody() {
     let unseen = |scene: &Scene| scene.payment(None).build();
     let (shipped, weak) = shipped_and_without(&SPEND_RULE);
     let (tx, entries) = unseen(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = unseen(&weak);
     tx.assert_accepted(&entries);
 }
@@ -310,7 +310,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     let takeover = |scene: &Scene| scene.recovery(&theirs(scene), None).build();
     let (shipped, weak) = shipped_and_without(&RECOVERY_RULE);
     let (tx, entries) = takeover(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = takeover(&weak);
     tx.assert_accepted(&entries);
 
@@ -345,7 +345,7 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     };
     let (shipped, weak) = shipped_and_without(&PIN);
     let (tx, entries) = moving(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = moving(&weak);
     tx.assert_accepted(&entries);
 
@@ -425,7 +425,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let part = |which: usize, at: usize| match which {
             0 => (
                 Extra::account(&account, account.account.controller),
-                back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, at),
+                account.coin.back(account.coin.utxo.script_public_key.clone(), account.id, at),
             ),
             1 => {
                 (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at))
@@ -494,7 +494,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
                 account.coin.utxo.amount,
                 account.coin.utxo.script_public_key.clone(),
             ),
-            back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT),
+            account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT),
             scene.controller_out(),
             scene.spender.output(AT_NAMED),
             pay(3 * KAS - RESERVE - FEE),
@@ -506,7 +506,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
             let (tx, entries) = Layout { inputs: inputs.clone(), outputs }.build();
             let real_at = order.iter().position(|part| *part == 1).unwrap();
             if moved {
-                assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+                tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
                 assert!(policy.check_laid_in(&tx, &entries, AT_CONTROLLER).is_err());
             } else {
                 tx.assert_accepted(&entries);
@@ -551,20 +551,20 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
     // the entry that lost the rule lets the value go, and the other path still refuses.
     let shipped = scene();
     for built in [spend_that_takes(&shipped), recovery_that_takes(&shipped)] {
-        assert_refused_by(&built.0, &built.1, &[AT_CONTROLLER]);
+        built.0.assert_refused_by(&built.1, &[AT_CONTROLLER]);
     }
 
     let weak = scene_with(weakened(&VALUE_IN_SPEND));
     let (tx, entries) = spend_that_takes(&weak);
     tx.assert_accepted(&entries);
     let (tx, entries) = recovery_that_takes(&weak);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let weak = scene_with(weakened(&VALUE_IN_RECOVER));
     let (tx, entries) = recovery_that_takes(&weak);
     tx.assert_accepted(&entries);
     let (tx, entries) = spend_that_takes(&weak);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The compiler does not let the rule simply go. An entry must say something about the value of
     // what it emits, so the copies above say in so many words that the value is free.
@@ -643,7 +643,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, lowered, moving, unseen] {
         let (tx, entries) = attempt.build();
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 
     // On the recovery path: other names than the witness gives, a lower value and a missing
@@ -657,6 +657,6 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let unseen = misplaced(scene.recovery(&next, Some(&scene.unnamed)));
     for attempt in [renamed, lowered, unseen] {
         let (tx, entries) = attempt.build();
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }

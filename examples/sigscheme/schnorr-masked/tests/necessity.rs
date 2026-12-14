@@ -226,7 +226,7 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
     };
     let (shipped, weak) = shipped_and_without(&COMMITMENT);
     let (tx, entries) = takeover(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = takeover(&weak);
     tx.assert_accepted(&entries);
 }
@@ -261,7 +261,7 @@ fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
     };
     let (shipped, weak) = shipped_and_without(&SIGNATURE);
     let (tx, entries) = theft(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = theft(&weak);
     tx.assert_accepted(&entries);
 }
@@ -291,7 +291,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     };
     let (shipped, weak) = shipped_and_without(&ROTATION);
     let (tx, entries) = kept(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = kept(&weak);
     tx.assert_accepted(&entries);
     assert!(contains(&tx.inputs[AT_CONTROLLER].signature_script, &weak.key.public()));
@@ -303,8 +303,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     assert_eq!(signer.state, weak.key.state());
     let coin = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();
     let rest = coin.utxo.amount - KAS - FEE;
-    let again =
-        plan_of(&account, &signer, coin, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
+    let again = plan_of(&account, &signer, coin, vec![pay(KAS), weak.kit.change(account.id, rest)]);
     let second = signed(&weak.kit, &again, weak.key);
     second.assert_accepted(&again.entries());
 }
@@ -360,7 +359,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     let mut redirected = tx.clone();
     redirected.outputs[AT_CONTROLLER].script_public_key = ScriptPublicKey::other();
     redirected.finalize();
-    assert_refused_by(&redirected, &entries, &[AT_CONTROLLER]);
+    redirected.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let stranger = Key(0x66).state();
     let signature = scene.key.sign(&tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
     let mut taken = tx.clone();
@@ -375,7 +374,7 @@ fn the_successor_stands_where_the_key_signed_it() {
         &signature,
         &stranger,
     );
-    assert_refused_by(&taken, &entries, &[AT_CONTROLLER]);
+    taken.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -403,7 +402,7 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
     };
     let (shipped, weak) = shipped_and_without(&VALUE);
     let (tx, entries) = lowered(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = lowered(&weak);
     tx.assert_accepted(&entries);
 

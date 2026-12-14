@@ -6,11 +6,11 @@ only.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/transaction_test_ext.rs`](src/transaction_test_ext.rs) | `TransactionTestExt`: runs an input of a transaction in Rusty Kaspa's script engine with a budget or none (`run_with`, `run`), asserts that inputs pass (`assert_passes`, `assert_accepted`), and signs an ordinary input (`sign_ordinary`). |
+| [`src/transaction_test_ext.rs`](src/transaction_test_ext.rs) | `TransactionTestExt`: runs an input of a transaction in Rusty Kaspa's script engine with a budget or none (`run_with`, `run`), asserts that inputs pass (`assert_passes`, `assert_accepted`) or that exactly the given ones are refused by their own scripts (`assert_rejected`, `assert_refused_by`), checks that the covenant bindings are well formed (`well_bound`, `assert_well_bound`), and signs an ordinary input (`sign_ordinary`). |
 | [`src/budget.rs`](src/budget.rs), [`src/measurement.rs`](src/measurement.rs) | `Budget`, and `Measurement`: a transaction's size, mass and relay fee floor. |
 | [`src/amounts.rs`](src/amounts.rs) | `KAS`, and the `RESERVE` and `FEE` of the tests. |
-| [`src/script_public_key_test_ext.rs`](src/script_public_key_test_ext.rs), [`src/coin_test_ext.rs`](src/coin_test_ext.rs), [`src/input_sig_script_test_ext.rs`](src/input_sig_script_test_ext.rs) | The public test keys and ordinary coins: `ScriptPublicKey::ordinary` and `other`, `Coin::funding` and `ordinary`, and `InputSigScript::ordinary`, their witness. |
-| [`src/kit_test_ext.rs`](src/kit_test_ext.rs) | `KitTestExt`: deposits to an account's address (`deposit`, `deposit_tx`). |
+| [`src/script_public_key_test_ext.rs`](src/script_public_key_test_ext.rs), [`src/coin_test_ext.rs`](src/coin_test_ext.rs), [`src/input_sig_script_test_ext.rs`](src/input_sig_script_test_ext.rs) | The public test keys and ordinary coins: `ScriptPublicKey::ordinary` and `other`, `Coin::funding` and `ordinary`, and `InputSigScript::ordinary`, their witness. `back` is what comes back for a coin in its lineage. |
+| [`src/kit_test_ext.rs`](src/kit_test_ext.rs) | `KitTestExt`: deposits to an account's address (`deposit`, `deposit_tx`), and `change` back to it. |
 | [`src/without_rule.rs`](src/without_rule.rs) | `WithoutRule`: `without_rule` on an `Account`, an `Address` or a `Kit` takes one rule out of the script, and `replacing` puts given code in its place, for a test that shows what the rule stops. |
 | [`src/is_standard.rs`](src/is_standard.rs) | `IsStandard`: whether an `Account` or an `Address` is the standard one, its standard script with its own covenant ID in the slot. The framework makes no other. |
 | [`src/token_test_ext.rs`](src/token_test_ext.rs) | `TokenTestExt`: the KCC-20 reference token, compiled from its source and accepted only if it is the program it publishes (`Token::reference`, `rebuild`, `compile`). Needs the submodule `upstream/kcc20-reference`. |

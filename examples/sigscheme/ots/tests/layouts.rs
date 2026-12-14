@@ -161,7 +161,7 @@ fn refusing(tx: &Transaction, entries: &[UtxoEntry]) -> Vec<usize> {
     let refusing: Vec<usize> =
         (0..entries.len()).filter(|index| tx.run(entries, *index).is_err()).collect();
     for index in &refusing {
-        assert_rejected(tx, entries, *index);
+        tx.assert_rejected(entries, *index);
     }
     refusing
 }

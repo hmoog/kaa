@@ -166,7 +166,7 @@ fn one_signature_moves_kas_and_tokens() {
 
     let kept = TokenState::held_by(account.id, 100, EXTENSION);
     let left = 10 * KAS - 4 * KAS - TOKEN_FEE;
-    let outputs = vec![pay(4 * KAS), change(&kit, account.id, left)];
+    let outputs = vec![pay(4 * KAS), kit.change(account.id, left)];
     let transfer = Transfer {
         inputs: vec![at_address, by_id],
         outputs: vec![to(key_held(Key(0xb2), 600)), to(kept)],
@@ -186,7 +186,7 @@ fn one_signature_moves_kas_and_tokens() {
     let (account, controller) = plan.successors(&tx).unwrap();
     let coin = Coin::from_output(&tx, 3).unwrap();
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
-    let outputs = vec![change(&kit, account.id, left - TOKEN_FEE)];
+    let outputs = vec![kit.change(account.id, left - TOKEN_FEE)];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(Key(0xb2), 100))] };
     let next = account
         .spend(controller, Key(0x83).state())
@@ -221,7 +221,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
             to(TokenState::held_by(account.id, 200, EXTENSION)),
         ],
     };
-    let outputs = vec![change(&kit, account.id, 10 * KAS - TOKEN_FEE - TOKEN_SOMPI)];
+    let outputs = vec![kit.change(account.id, 10 * KAS - TOKEN_FEE - TOKEN_SOMPI)];
     let plan = account
         .spend(controller.clone(), next)
         .coins(vec![coin])
@@ -265,7 +265,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
                 Key(0x91),
                 &next,
             );
-            assert_refused_by(&tx, &entries, &[leader]);
+            tx.assert_refused_by(&entries, &[leader]);
             refused += 1;
         }
     }

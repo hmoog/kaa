@@ -31,7 +31,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
         &signer,
         chain.after(0),
         vec![coin],
-        vec![pay(3 * KAS), change(&kit, account.id, 7 * KAS - FEE)],
+        vec![pay(3 * KAS), kit.change(account.id, 7 * KAS - FEE)],
     );
     let message = plan.message(&kit).unwrap().bytes().unwrap();
     let signature = chain.key(0).sign(&message);
@@ -179,7 +179,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     }
     tx.finalize();
     tx.run(&entries, 0).unwrap();
-    assert_rejected(&tx, &entries, 1);
+    tx.assert_rejected(&entries, 1);
     // A second message under the same key spends input 1 as well. The journal never signs one.
     tx.inputs[1].signature_script = witness(&tx, 1);
     tx.finalize();
@@ -203,7 +203,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     rebound([1, 0]).assert_accepted(&entries);
     let doubled = rebound([0, 0]);
     for index in 0..entries.len() {
-        assert_rejected(&doubled, &entries, index);
+        doubled.assert_rejected(&entries, index);
     }
 }
 
@@ -227,7 +227,7 @@ fn the_key_points_the_account_at_another_controller() {
     // The fee comes out of a coin: neither successor may shrink.
     let plan = Spend {
         coins: vec![coin.clone()],
-        outputs: vec![change(&kit, account.id, 4 * KAS - FEE)],
+        outputs: vec![kit.change(account.id, 4 * KAS - FEE)],
         ..plan
     };
     let tx = signed(&kit, &plan, chain.key(0));
@@ -248,7 +248,7 @@ fn the_key_points_the_account_at_another_controller() {
         "the account does not name this controller"
     );
     let layout = Raw::honest(&kit, &late);
-    assert_rejected(&layout.owner_signed(&kit, chain.key(1)), &layout.entries(), AT_ACCOUNT);
+    (layout.owner_signed(&kit, chain.key(1))).assert_rejected(&layout.entries(), AT_ACCOUNT);
 
     // The new one signs for it.
     let plan =

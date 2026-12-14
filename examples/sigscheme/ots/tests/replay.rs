@@ -54,7 +54,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &again);
-    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
+    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 
     // The old witness with the guard it actually signed for the successor. That guard is the one
     // the controller now holds, so it cannot be installed again, and the key it would take is the
@@ -63,7 +63,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
     stale.previous = chain.after(0);
     stale.outputs[AT_OTS].script_public_key =
         Ots::script(&kit, &OtsState { guard: chain.after(0) }).unwrap();
-    assert_rejected(&stale.build(&kit, &signature), &stale.entries(), AT_OTS);
+    stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_OTS);
 
     // The next key does sign it.
     (replay.owner_signed(&kit, chain.key(1))).assert_accepted(&replay.entries());
@@ -101,7 +101,7 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &other);
-    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
+    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
     // The key fits that guard too, so only the journal keeps it from signing for both. Raw, in a
     // test, it does.
     (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
@@ -136,12 +136,12 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     assert_ne!(twin.message()[..32], raw.message()[..32]);
     assert_eq!(twin.message()[32..128], raw.message()[32..128]);
 
-    assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS);
+    twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
     // The twin's key holder could sign it: the controller has no objection of its own. The account
     // has one. It still names the real controller and does not find it right after itself.
     let tx = twin.owner_signed(&kit, chain.key(0));
     tx.run(&twin.entries(), AT_OTS).unwrap();
-    assert_rejected(&tx, &twin.entries(), AT_ACCOUNT);
+    tx.assert_rejected(&twin.entries(), AT_ACCOUNT);
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     // The second account sees the controller it names right after it. The controller does not see
     // what it signed.
     tx.run(&replay.entries(), AT_ACCOUNT).unwrap();
-    assert_rejected(&tx, &replay.entries(), AT_OTS);
+    tx.assert_rejected(&replay.entries(), AT_OTS);
     // The owner could sign it. The layout itself is fine.
     (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
 }
@@ -224,7 +224,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.message(), raw.message());
 
-    assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS);
+    twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
     // The twin's own key holder could sign it. The layout itself is fine.
     (twin.owner_signed(&kit, chain.key(0))).assert_accepted(&twin.entries());
 }
@@ -284,7 +284,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     );
     let replay = Raw::honest(&kit, &same);
     assert_eq!(replay.message()[..128], raw.message()[..128]);
-    assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
+    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 }
 
 #[test]
@@ -310,13 +310,13 @@ fn the_guard_must_move() {
     let mut stay = honest.clone();
     stay.previous = chain.head();
     stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
-    assert_rejected(&stay.owner_signed(&kit, chain.key(0)), &stay.entries(), AT_OTS);
+    (stay.owner_signed(&kit, chain.key(0))).assert_rejected(&stay.entries(), AT_OTS);
     // Zero. No key opens it, so the account would be stuck.
     let mut zero = honest.clone();
     zero.previous = [0; 32];
     zero.outputs[AT_OTS].script_public_key =
         Ots::script(&kit, &OtsState { guard: [0; 32] }).unwrap();
-    assert_rejected(&zero.owner_signed(&kit, chain.key(0)), &zero.entries(), AT_OTS);
+    (zero.owner_signed(&kit, chain.key(0))).assert_rejected(&zero.entries(), AT_OTS);
 
     // The library refuses both before a key is used.
     for previous in [chain.head(), [0; 32]] {
@@ -372,10 +372,10 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
     // part of what the key signed.
     let mut stolen = raw.clone();
     stolen.previous = other.head();
-    assert_rejected(&stolen.build(&kit, &signature), &stolen.entries(), AT_OTS);
+    stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
     stolen.outputs[AT_OTS].script_public_key =
         Ots::script(&kit, &OtsState { guard: other.head() }).unwrap();
-    assert_rejected(&stolen.build(&kit, &signature), &stolen.entries(), AT_OTS);
+    stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
 }
 
 #[test]
@@ -401,7 +401,7 @@ fn a_key_before_the_last_installs_only_its_chains_next_guard() {
         let mut jump = honest.clone();
         jump.previous = guard;
         jump.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard }).unwrap();
-        assert_rejected(&jump.owner_signed(&kit, chain.key(0)), &jump.entries(), AT_OTS);
+        (jump.owner_signed(&kit, chain.key(0))).assert_rejected(&jump.entries(), AT_OTS);
     }
 }
 
@@ -421,14 +421,14 @@ fn keys_sign_in_chain_order() {
 
     // The second key while the first guard is live: installing the guard the first key would, or
     // the one it would install in its own turn.
-    assert_rejected(&honest.owner_signed(&kit, chain.key(1)), &honest.entries(), AT_OTS);
+    (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_OTS);
     let mut ahead = honest.clone();
     ahead.previous = chain.after(1);
     ahead.outputs[AT_OTS].script_public_key =
         Ots::script(&kit, &OtsState { guard: chain.after(1) }).unwrap();
-    assert_rejected(&ahead.owner_signed(&kit, chain.key(1)), &ahead.entries(), AT_OTS);
+    (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_OTS);
     // The last key likewise.
-    assert_rejected(&honest.owner_signed(&kit, chain.key(2)), &honest.entries(), AT_OTS);
+    (honest.owner_signed(&kit, chain.key(2))).assert_rejected(&honest.entries(), AT_OTS);
 
     // The first key signs, and the guard moves.
     let tx = honest.owner_signed(&kit, chain.key(0));
@@ -445,7 +445,7 @@ fn keys_sign_in_chain_order() {
         vec![pay(5 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &again);
-    assert_rejected(&raw.owner_signed(&kit, chain.key(0)), &raw.entries(), AT_OTS);
+    (raw.owner_signed(&kit, chain.key(0))).assert_rejected(&raw.entries(), AT_OTS);
     (raw.owner_signed(&kit, chain.key(1))).assert_accepted(&raw.entries());
 }
 

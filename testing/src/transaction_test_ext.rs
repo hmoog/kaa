@@ -11,7 +11,8 @@ use kaspa_consensus_core::{
     sign::sign_input,
     tx::{PopulatedTransaction, Transaction, UtxoEntry},
 };
-use kaspa_txscript_errors::TxScriptError;
+use kaspa_txscript::covenants::CovenantsContext;
+use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
 use crate::{Budget, coin_test_ext::GENERATOR_SECRET};
 
@@ -34,6 +35,23 @@ pub trait TransactionTestExt {
 
     /// Assert that every input passes.
     fn assert_accepted(&self, entries: &[UtxoEntry]);
+
+    /// Whether the covenant bindings of the transaction are well formed: every bound output
+    /// continues the covenant of the input that admits it, or starts one. A transaction that is not
+    /// well bound runs no script at all, so its failure says nothing about any script.
+    fn well_bound(&self, entries: &[UtxoEntry]) -> Result<(), String>;
+
+    /// Assert that the transaction is well bound ([`TransactionTestExt::well_bound`]).
+    fn assert_well_bound(&self, entries: &[UtxoEntry]);
+
+    /// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
+    /// input or an output the transaction does not have. The transaction has to be well bound, so
+    /// that a script ran.
+    fn assert_rejected(&self, entries: &[UtxoEntry], index: usize);
+
+    /// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that
+    /// every other input passes. This is how a test says which script refuses a transaction.
+    fn assert_refused_by(&self, entries: &[UtxoEntry], refusing: &[usize]);
 
     /// Sign input `index`, which spends [`crate::ScriptPublicKeyTestExt::ordinary`], over the whole
     /// transaction.
@@ -74,6 +92,54 @@ impl TransactionTestExt for Transaction {
     fn assert_accepted(&self, entries: &[UtxoEntry]) {
         for index in 0..entries.len() {
             self.assert_passes(entries, index);
+        }
+    }
+
+    fn well_bound(&self, entries: &[UtxoEntry]) -> Result<(), String> {
+        CovenantsContext::from_tx(&PopulatedTransaction::new(self, entries.to_vec()))
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    fn assert_well_bound(&self, entries: &[UtxoEntry]) {
+        if let Err(error) = self.well_bound(entries) {
+            panic!("the transaction is not well bound, so no script runs: {error}");
+        }
+    }
+
+    fn assert_rejected(&self, entries: &[UtxoEntry], index: usize) {
+        self.assert_well_bound(entries);
+        match self.run(entries, index) {
+            Ok(_) => panic!("input {index} unexpectedly passed"),
+            Err(error) => assert!(
+                matches!(
+                    error,
+                    TxScriptError::VerifyError
+                        | TxScriptError::EvalFalse
+                        | TxScriptError::InvalidInputIndex(..)
+                        | TxScriptError::InvalidOutputIndex(..)
+                        | TxScriptError::CovenantsError(
+                            CovenantsError::InvalidAuthCovOutIndex(..)
+                                | CovenantsError::InvalidCovInIndex(..)
+                                | CovenantsError::InvalidCovOutIndex(..)
+                        )
+                ),
+                "input {index} failed for an unexpected reason: {error}"
+            ),
+        }
+    }
+
+    fn assert_refused_by(&self, entries: &[UtxoEntry], refusing: &[usize]) {
+        assert!(
+            !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
+            "name the inputs that refuse"
+        );
+        for index in 0..entries.len() {
+            if refusing.contains(&index) {
+                self.assert_rejected(entries, index);
+            } else {
+                self.assert_passes(entries, index);
+            }
         }
     }
 

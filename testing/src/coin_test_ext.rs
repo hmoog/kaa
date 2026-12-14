@@ -3,7 +3,7 @@
 use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::{
     Hash,
-    tx::{ScriptPublicKey, TransactionOutpoint, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint, TransactionOutput, UtxoEntry},
 };
 
 use crate::ScriptPublicKeyTestExt;
@@ -24,6 +24,10 @@ pub trait CoinTestExt {
     /// An ordinary coin of whoever builds a transaction: output 0 of the pretended transaction
     /// `tag`.
     fn ordinary(tag: u8, value: u64) -> Self;
+
+    /// What comes back for the coin: the same value under `script`, in the lineage `id`, admitted
+    /// by input `input`.
+    fn back(&self, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput;
 }
 
 impl CoinTestExt for Coin {
@@ -36,5 +40,13 @@ impl CoinTestExt for Coin {
 
     fn ordinary(tag: u8, value: u64) -> Self {
         Self::funding(tag, 0, value)
+    }
+
+    fn back(&self, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
+        TransactionOutput::with_covenant(
+            self.utxo.amount,
+            script,
+            Some(CovenantBinding::new(input as u16, id)),
+        )
     }
 }

@@ -94,12 +94,12 @@ fn predicted(order: &[Kind]) -> Vec<usize> {
 /// The inputs whose own scripts refuse `tx`, of every input but `unrun`. Each refusal must be a
 /// failed rule of that script, not a malformed transaction.
 fn refusing_but(tx: &Transaction, entries: &[UtxoEntry], unrun: Option<usize>) -> Vec<usize> {
-    assert_well_bound(tx, entries);
+    tx.assert_well_bound(entries);
     let refusing: Vec<usize> = (0..entries.len())
         .filter(|index| Some(*index) != unrun && tx.run(entries, *index).is_err())
         .collect();
     for index in &refusing {
-        assert_rejected(tx, entries, *index);
+        tx.assert_rejected(entries, *index);
     }
     refusing
 }
@@ -206,7 +206,7 @@ fn account_at(
     let state = if moved { kit.framework.account(elsewhere).unwrap() } else { account.account };
     (
         Extra::account(account, state.controller),
-        back(&account.coin, state.script_public_key(), account.id, at),
+        account.coin.back(state.script_public_key(), account.id, at),
     )
 }
 
@@ -515,7 +515,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
             agreeing(&first_controller, 1),
             (
                 Extra::account(&second, second_state.controller),
-                back(&second.coin, second_state.script_public_key(), second.id, 2),
+                second.coin.back(second_state.script_public_key(), second.id, 2),
             ),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),
@@ -531,7 +531,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     // The second account does not move under that signature: its own controller holds it.
     let (mut tx, entries) = both(&kit.framework.account(rescue.id()).unwrap());
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
-    assert_refused_by(&tx, &entries, &[3]);
+    tx.assert_refused_by(&entries, &[3]);
 
     // The signing library builds it only when the caller names both accounts. Asked to pay from the
     // first account through both controllers, it refuses: the second controller is on no way from

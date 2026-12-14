@@ -201,7 +201,7 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     // stranger, who holds no key, pays the account's coin to themselves and leaves the controller
     // holding a key of their own.
     let (tx, entries) = takeover(&scene(0x51));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&SIGNATURE), 0x51);
     let (tx, entries) = takeover(&weak);
     tx.assert_accepted(&entries);
@@ -254,7 +254,7 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     // fixes the controller's reserve against its own key, which can pay out everything the account
     // holds anyway.
     let (tx, entries) = taking(&scene(0x52));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&VALUE), 0x52);
     let (tx, entries) = taking(&weak);
     tx.assert_accepted(&entries);
@@ -263,7 +263,7 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     tx.outputs[AT_CONTROLLER].value -= KAS;
     tx.outputs[AT_PAYEE].value += KAS;
     tx.finalize();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The compiler does not let the rule simply go.
     let bare = Cut { replacement: "", ..VALUE };
@@ -331,7 +331,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     let (mut tx, entries) = scene.signed(&scene.payment());
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     tx.finalize();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 // ---------------------------------------------------------------------------
@@ -403,9 +403,9 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
     // refuses the same signature with and without its type byte. The library signs under "all"
     // only.
     let (tx, entries) = redirected_under_none(&scene(0x54), false, None);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = redirected_under_none(&scene(0x55), true, None);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let fixed = "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));";
     let (scripts, lines) = copy(|source| {
