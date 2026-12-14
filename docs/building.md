@@ -21,8 +21,14 @@ cargo run -p kaa-example-policy-recovery --example chain     # three levels of r
 Every key and coin in the tests and walkthroughs is a public test value.
 Nothing is submitted to a network.
 
-`cargo fmt` formats the workspace. Do not run it with `--all`: that also
-rewrites the path dependencies under `upstream/`.
+`./cargo-fmt-all.sh` formats the workspace with nightly rustfmt and its
+TOML files with taplo, and `./cargo-check-all.sh` runs clippy, the
+build without `std` (target `riscv32imac-unknown-none-elf`), rustdoc and
+the document check. Do not run `cargo fmt --all`: that also rewrites the
+path dependencies under `upstream/`. CI
+([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs both
+scripts, the formatter with `--check`, and `cargo test --workspace` on
+every pull request and every push to `main`.
 
 ## Pinned versions
 
