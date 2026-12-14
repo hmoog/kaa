@@ -1910,7 +1910,7 @@ dependencies = [
  "kaa-devkit-argent",
  "kaa-devkit-tests",
  "kaa-devkit-wallet",
- "kaa-script",
+ "kaa-txscript",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-hashes",
@@ -1989,15 +1989,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-script"
-version = "0.1.0"
-dependencies = [
- "kaspa-consensus-core",
- "kaspa-hashes",
- "kaspa-txscript",
-]
-
-[[package]]
 name = "kaa-sigscheme-ots"
 version = "0.1.0"
 dependencies = [
@@ -2061,6 +2052,15 @@ dependencies = [
  "secp256k1",
  "serde",
  "tempfile",
+]
+
+[[package]]
+name = "kaa-txscript"
+version = "0.1.0"
+dependencies = [
+ "kaspa-consensus-core",
+ "kaspa-hashes",
+ "kaspa-txscript",
 ]
 
 [[package]]

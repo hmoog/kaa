@@ -1,6 +1,6 @@
-//! `kaa_script::p2sh` writes the script public key and the signature script kaspa-txscript does.
+//! `kaa_txscript::p2sh` writes the script public key and the signature script kaspa-txscript does.
 
-use kaa_script::p2sh;
+use kaa_txscript::p2sh;
 use kaspa_txscript::{pay_to_script_hash_script, pay_to_script_hash_signature_script};
 
 /// A redeem script of `len` bytes, each its place.

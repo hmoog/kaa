@@ -15,7 +15,7 @@ use crate::{
 /// again.
 ///
 /// ```
-/// use kaa_script::{
+/// use kaa_txscript::{
 ///     Asm::{self, Block, If, Num, Ops, Push},
 ///     Assembled,
 ///     opcodes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot},

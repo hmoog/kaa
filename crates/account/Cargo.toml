@@ -10,7 +10,7 @@ version.workspace      = true
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 # Each crate here runs without `std`.
-kaa-script.workspace   = true
+kaa-txscript.workspace = true
 kaspa-hashes.workspace = true
 # An account and an address are their bytes: read and written in place.
 zerocopy.workspace = true

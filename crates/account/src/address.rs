@@ -5,7 +5,7 @@
 
 use core::mem::offset_of;
 
-use kaa_script::{Asm, Assembled, opcodes::OpData32, p2sh};
+use kaa_txscript::{Asm, Assembled, opcodes::OpData32, p2sh};
 use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 

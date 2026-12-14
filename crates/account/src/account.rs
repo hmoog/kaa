@@ -6,7 +6,7 @@
 
 use core::mem::offset_of;
 
-use kaa_script::{
+use kaa_txscript::{
     Asm::{self, AuthorizedOutput, If},
     Assembled,
     opcodes::{OpData32, OpFalse},

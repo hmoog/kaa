@@ -1,8 +1,10 @@
-# kaa-script
+# kaa-txscript
 
-Kaspa scripts without `std`: Kaspa's opcodes (`opcodes`), an assembler
-for script code (`Asm`), and pay to script hash (`p2sh`). It runs
-without `std` and allocates nothing, so it builds for a zkVM too.
+Kaspa's transaction scripts, written without `std`. It writes scripts
+and runs none: it holds Kaspa's opcodes (`opcodes`), an assembler for
+script code (`Asm`), and pay to script hash (`p2sh`), and the script
+engine is kaspa-txscript's. It runs without `std` and allocates
+nothing, so it builds for a zkVM too.
 kaspa-txscript, which needs `std`, has the same opcodes and P2SH, and
 the tests compare these with kaspa-txscript's.
 
@@ -56,7 +58,7 @@ builds and `SignatureScriptTail` reads inside one:
 ## Using it
 
 ```rust
-use kaa_script::{
+use kaa_txscript::{
     Asm::{self, Block, If, Num, Ops, Push},
     Assembled,
     opcodes::*,

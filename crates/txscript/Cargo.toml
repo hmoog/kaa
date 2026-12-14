@@ -1,8 +1,8 @@
 [package]
-description            = "Kaspa scripts without std: the opcodes, code written as what it does and assembled at compile time, and pay to script hash"
+description            = "Kaspa's transaction scripts, written without std: the opcodes, code written as what it does and assembled at compile time, and pay to script hash"
 edition.workspace      = true
 license.workspace      = true
-name                   = "kaa-script"
+name                   = "kaa-txscript"
 publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true

@@ -1,4 +1,4 @@
-# kaa-script: security
+# kaa-txscript: security
 
 What the crate guarantees, and the tests that show it. What the
 assembled code does on chain is the guarantee of the crate that writes
