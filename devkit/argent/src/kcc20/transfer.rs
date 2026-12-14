@@ -10,9 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Kit,
-    kcc20::{
-        BORROW_DISABLED, BORROW_HASH_CHAIN, Hold, Layout, PATH_NORMAL, TokenCoin, TokenOutput, hold,
-    },
+    kcc20::{Hold, Layout, TokenCoin, TokenOutput, TokenState},
 };
 
 /// One KCC-20 transfer inside a transaction of the account: token outputs the account holds, all of
@@ -28,6 +26,11 @@ pub struct Transfer {
 }
 
 impl Transfer {
+    /// First byte of a leader's witness: an owner-authorized transfer.
+    pub const PATH_NORMAL: u8 = 0x00;
+    /// First byte of a leader's witness: a borrowed receive.
+    pub const PATH_BORROW: u8 = 0x01;
+
     fn token_id(&self) -> Result<Hash> {
         self.inputs.first().ok_or("a transfer spends at least one token output")?.token_id()
     }
@@ -60,7 +63,7 @@ impl Transfer {
                 )
                 .into());
             }
-            match hold(kit, account, &input.state)? {
+            match input.state.hold(kit, account)? {
                 None => {
                     return Err(format!(
                         "token input {} is not held by this account",
@@ -89,7 +92,7 @@ impl Transfer {
             if !token.owner_schemes.contains(&state.owner_scheme) {
                 return Err("this token does not support an output's owner scheme".into());
             }
-            if state.borrow_scheme > BORROW_HASH_CHAIN {
+            if state.borrow_scheme > TokenState::BORROW_HASH_CHAIN {
                 return Err("an output's borrow scheme is undefined".into());
             }
             if state.extension_commitment != extension {
@@ -115,7 +118,7 @@ impl Transfer {
     /// inputs is open to it, and no output the account keeps is.
     fn check_closed(&self, kit: &Kit<'_>, account: Hash) -> Result<()> {
         for input in &self.inputs {
-            if input.state.borrow_scheme != BORROW_DISABLED {
+            if input.state.borrow_scheme != TokenState::BORROW_DISABLED {
                 return Err(format!(
                     "token input {} is open to borrowed receive",
                     input.coin.outpoint
@@ -124,8 +127,8 @@ impl Transfer {
             }
         }
         for output in &self.outputs {
-            if output.state.borrow_scheme != BORROW_DISABLED
-                && hold(kit, account, &output.state)?.is_some()
+            if output.state.borrow_scheme != TokenState::BORROW_DISABLED
+                && output.state.hold(kit, account)?.is_some()
             {
                 return Err("a token output the account keeps is open to borrowed receive".into());
             }
@@ -167,12 +170,12 @@ impl Transfer {
             // What authenticates the owner: nothing for a covenant ID, and the index of the input
             // that carries the script for a script hash.
             let mut owner = Vec::new();
-            if hold(kit, account, &input.state)? == Some(Hold::Address) {
+            if input.state.hold(kit, account)? == Some(Hold::Address) {
                 let coin = coin.ok_or("tokens held at the account's address need one of its KAS coins among the inputs")?;
                 owner.push(u8::try_from(coin)?);
             }
             let call = if position == 0 {
-                let mut witness = vec![PATH_NORMAL];
+                let mut witness = vec![Self::PATH_NORMAL];
                 witness.extend(owner);
                 EntryCall::new(token.transfer.as_str()).args(args![next.clone(), witness])
             } else {

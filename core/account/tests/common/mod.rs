@@ -16,7 +16,7 @@ use kaa_core_account::Account;
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
     ArtifactExt, Kit,
-    kcc20::{self, Layout, TokenCoin, TokenOutput, Transfer},
+    kcc20::{Layout, TokenCoin, TokenOutput, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -381,7 +381,7 @@ pub fn key_transfer(
     let funding = ordinary_coin(tag, created + FEE);
     let next: Vec<_> = to.iter().map(|output| output.state.artifact().unwrap()).collect();
     let call = EntryCall::new("transfer").args_with(|tx, index| {
-        let mut witness = vec![kcc20::PATH_NORMAL];
+        let mut witness = vec![Transfer::PATH_NORMAL];
         witness.extend(transaction_signature(tx, index, secret));
         args![next.clone(), witness]
     });

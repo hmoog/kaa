@@ -32,7 +32,7 @@ use common::*;
 use kaa_core_account::{AccountRule, AddressRule};
 use kaa_devkit_argent::{
     Kit,
-    kcc20::{self, Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    kcc20::{Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaspa_addresses::{Prefix, Version};
@@ -186,7 +186,7 @@ fn open_covenant(tag: u8, id: Hash) -> Extra {
 fn the_token_is_the_published_reference_program() {
     let token = token();
     assert_eq!((token.max_inputs, token.max_outputs), (3, 3));
-    for scheme in [kcc20::OWNER_P2SH, kcc20::OWNER_COVENANT_ID] {
+    for scheme in [TokenState::OWNER_P2SH, TokenState::OWNER_COVENANT_ID] {
         assert!(token.owner_schemes.contains(&scheme));
     }
     assert_eq!(token.actor(), "kcc20_public_mint::KCC20");
@@ -268,18 +268,18 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     // The address form. What the token output names is the script hash in the account's receive
     // address, under KCC-2's `p2sh/v1`. A sender needs the address and nothing else.
     let at_address = TokenState::held_at(&kit, id, 300, EXTENSION).unwrap();
-    assert_eq!(at_address.owner_scheme, kcc20::OWNER_P2SH);
+    assert_eq!(at_address.owner_scheme, TokenState::OWNER_P2SH);
     let address = kit.framework.address(id).unwrap().p2sh(Prefix::Testnet);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(address.payload.as_slice(), at_address.owner);
     assert_eq!(kit.framework.address_commitment(id).unwrap(), at_address.owner);
     // The covenant-ID form names the account ID, under `covenant-id/v1`.
     let by_id = TokenState::held_by(id, 200, EXTENSION);
-    assert_eq!((by_id.owner_scheme, by_id.owner), (kcc20::OWNER_COVENANT_ID, id.as_bytes()));
+    assert_eq!((by_id.owner_scheme, by_id.owner), (TokenState::OWNER_COVENANT_ID, id.as_bytes()));
     // Both are closed to borrowed receive unless the sender chooses otherwise.
     assert_eq!(
         (at_address.borrow_scheme, by_id.borrow_scheme),
-        (kcc20::BORROW_DISABLED, kcc20::BORROW_DISABLED)
+        (TokenState::BORROW_DISABLED, TokenState::BORROW_DISABLED)
     );
 
     // An ordinary KCC-20 transfer by a key holder pays both forms.
@@ -311,7 +311,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     // An output the account holds, open to anyone who adds at least one token. KCC-20 calls this
     // borrowed receive: the sender spends the account's output and must return it with more in it.
     let borrowable = |amount| TokenState {
-        borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD,
+        borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD,
         ..TokenState::held_by(id, amount, EXTENSION)
     };
     let open = scene.minter.mint(&kit, 0x74, borrowable(200));
@@ -321,7 +321,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     // signs for her own.
     let after = [borrowable(211), key_held(&ALICE, 89)];
     let next: Vec<_> = after.iter().map(|state| state.artifact().unwrap()).collect();
-    let lead = EntryCall::new("transfer").args(args![next.clone(), vec![kcc20::PATH_BORROW]]);
+    let lead = EntryCall::new("transfer").args(args![next.clone(), vec![Transfer::PATH_BORROW]]);
     let follow = EntryCall::new("transfer_delegator")
         .args_with(|tx, index| args![transaction_signature(tx, index, &ALICE)]);
     let funding = ordinary_coin(0x76, KAS + FEE);
@@ -382,7 +382,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     let at_address = TokenState::held_at(&kit, id, 300, EXTENSION).unwrap();
     for kept in [
         borrowable(300),
-        TokenState { borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD, ..at_address },
+        TokenState { borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD, ..at_address },
     ] {
         let tokens = transfer(vec![held.clone()], vec![kept]);
         Transfer::check_all(&kit, id, std::slice::from_ref(&tokens), true).unwrap();
@@ -391,7 +391,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     }
     // Paying somebody else into an open output is their business.
     let theirs =
-        TokenState { borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD, ..key_held(&BOB, 300) };
+        TokenState { borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD, ..key_held(&BOB, 300) };
     closed(&transfer(vec![held.clone()], vec![theirs])).unwrap();
     closed(&transfer(vec![held], vec![key_held(&BOB, 300)])).unwrap();
 }

@@ -498,7 +498,7 @@ pub fn key_transfer_with(
     let funding = ordinary_coin(tag, created + FEE);
     let next: Vec<_> = to.iter().map(|output| output.state.artifact().unwrap()).collect();
     let call = EntryCall::new("transfer").args_with(|tx, index| {
-        let mut witness = vec![kcc20::PATH_NORMAL];
+        let mut witness = vec![Transfer::PATH_NORMAL];
         witness.extend(transaction_signature(tx, index, secret));
         args![next.clone(), witness]
     });
@@ -548,7 +548,7 @@ pub fn token_witness(state: &TokenState, outputs: Option<&[TokenOutput]>, owner:
         Some(outputs) => {
             let next: Vec<_> =
                 outputs.iter().map(|output| output.state.artifact().unwrap()).collect();
-            ("transfer", args![next, [&[kcc20::PATH_NORMAL], owner].concat()])
+            ("transfer", args![next, [&[Transfer::PATH_NORMAL], owner].concat()])
         }
         None => ("transfer_delegator", args![owner.to_vec()]),
     };
@@ -568,7 +568,7 @@ pub fn token_witnesses(transfers: &[Transfer], coins: usize) -> Vec<Vec<u8>> {
     let mut witnesses = Vec::new();
     for transfer in transfers {
         for (position, input) in transfer.inputs.iter().enumerate() {
-            let owner: &[u8] = if input.state.owner_scheme == kcc20::OWNER_P2SH {
+            let owner: &[u8] = if input.state.owner_scheme == TokenState::OWNER_P2SH {
                 assert!(coins > 0, "a token held at the address points at a coin there");
                 &[FIRST_FREE as u8]
             } else {

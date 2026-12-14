@@ -23,7 +23,7 @@ use common::*;
 use kaa_devkit_wallet::P2sh;
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Kit, Ots, OtsState, Spend,
-    kcc20::{self, TokenCoin, TokenState, Transfer},
+    kcc20::{TokenCoin, TokenState, Transfer},
     wallet::Wallet,
 };
 use kaa_testing::Measurement;
@@ -157,7 +157,10 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that was given the account ID names it as the token output's owner, under the KCC-2
     // scheme `covenant-id/v1`. That is the default form.
     let by_id = scene.covenant(300);
-    assert_eq!((by_id.owner_scheme, by_id.owner), (kcc20::OWNER_COVENANT_ID, account.as_bytes()));
+    assert_eq!(
+        (by_id.owner_scheme, by_id.owner),
+        (TokenState::OWNER_COVENANT_ID, account.as_bytes())
+    );
 
     // A sender that knows the address and nothing else pays to it. The script hash in it is the
     // token output's owner, under the KCC-2 scheme `p2sh/v1`. The account holds and moves such
@@ -167,7 +170,7 @@ fn tokens_reach_an_account_without_its_keys() {
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(
         (at_address.owner_scheme, &at_address.owner[..]),
-        (kcc20::OWNER_P2SH, address.payload.as_slice())
+        (TokenState::OWNER_P2SH, address.payload.as_slice())
     );
     assert_eq!(
         &kit.framework.address(account).unwrap().script_public_key().script()[2..34],
@@ -265,7 +268,7 @@ fn tokens_held_by_covenant_id_move_beside_the_account() {
     let held = scene.by_id(&kit, 0x74, 500);
     assert_eq!(
         (held.state.owner_scheme, held.state.owner),
-        (kcc20::OWNER_COVENANT_ID, scene.id().as_bytes())
+        (TokenState::OWNER_COVENANT_ID, scene.id().as_bytes())
     );
 
     // The token asks for an input of the account's lineage. The account output is one, it asks for
@@ -489,12 +492,18 @@ fn where_the_tokens_go_is_signed() {
     // them.
     let alternatives = [
         (to(key_held(&THIEF, 300)), kept),
-        (to(TokenState { owner_scheme: kcc20::OWNER_P2PKH_SCHNORR, ..recipient.state }), kept),
+        (to(TokenState { owner_scheme: TokenState::OWNER_P2PKH_SCHNORR, ..recipient.state }), kept),
         (to(key_held(&BOB, 200)), to(TokenState { amount: 300, ..kept.state })),
-        (to(TokenState { borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD, ..recipient.state }), kept),
         (
             to(TokenState {
-                borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD,
+                borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD,
+                ..recipient.state
+            }),
+            kept,
+        ),
+        (
+            to(TokenState {
+                borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD,
                 borrow_guard: [7; 32],
                 ..recipient.state
             }),
@@ -846,7 +855,7 @@ fn the_token_keeps_its_own_rules() {
 
 /// `state`, open to anyone who adds at least one token to it.
 fn borrowable(state: TokenState) -> TokenState {
-    TokenState { borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD, ..state }
+    TokenState { borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD, ..state }
 }
 
 /// Alice adds `added` of her tokens to the output `open` without asking its owner. The output leads
@@ -866,7 +875,7 @@ fn top_up(
         TokenState { amount: alice.state.amount - added, ..alice.state },
     ];
     let next: Vec<_> = after.iter().map(|state| state.artifact().unwrap()).collect();
-    let lead = EntryCall::new("transfer").args(args![next.clone(), vec![kcc20::PATH_BORROW]]);
+    let lead = EntryCall::new("transfer").args(args![next.clone(), vec![Transfer::PATH_BORROW]]);
     let follow = EntryCall::new("transfer_delegator")
         .args_with(|tx, index| args![transaction_signature(tx, index, &ALICE)]);
     let funding = ordinary_coin(tag, KAS + FEE);

@@ -21,11 +21,6 @@
 //! module lays a transfer out inside a transaction of the account and tells a signer early what the
 //! scripts would refuse.
 
-use kaa_devkit_wallet::Result;
-use kaspa_consensus_core::Hash;
-
-use crate::Kit;
-
 mod hold;
 mod layout;
 mod token;
@@ -41,31 +36,3 @@ pub use token_coin::TokenCoin;
 pub use token_output::TokenOutput;
 pub use token_state::TokenState;
 pub use transfer::Transfer;
-
-/// KCC-2 authority schemes, as KCC-20 numbers a token's owner.
-pub const OWNER_P2PK_SCHNORR: u8 = 0x00;
-pub const OWNER_P2PKH_SCHNORR: u8 = 0x01;
-pub const OWNER_P2PKH_ECDSA: u8 = 0x02;
-pub const OWNER_P2SH: u8 = 0x03;
-pub const OWNER_COVENANT_ID: u8 = 0x04;
-
-/// KCC-20 borrow schemes.
-pub const BORROW_DISABLED: u8 = 0x00;
-pub const BORROW_AMOUNT_THRESHOLD: u8 = 0x01;
-pub const BORROW_SCHNORR_SIGNATURE: u8 = 0x02;
-pub const BORROW_HASH_CHAIN: u8 = 0x03;
-
-/// First byte of a leader's witness: an owner-authorized transfer.
-pub const PATH_NORMAL: u8 = 0x00;
-/// First byte of a leader's witness: a borrowed receive.
-pub const PATH_BORROW: u8 = 0x01;
-
-fn hold(kit: &Kit<'_>, account: Hash, state: &TokenState) -> Result<Option<Hold>> {
-    Ok(match state.owner_scheme {
-        OWNER_COVENANT_ID if state.owner == account.as_bytes() => Some(Hold::Account),
-        OWNER_P2SH if state.owner == kit.framework.address_commitment(account)? => {
-            Some(Hold::Address)
-        }
-        _ => None,
-    })
-}

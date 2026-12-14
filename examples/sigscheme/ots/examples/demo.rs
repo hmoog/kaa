@@ -20,7 +20,7 @@ use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
     Wallet, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_testing::{Budget, Measurement, compile_token, execute_input};
 use kaspa_addresses::Prefix;
@@ -122,8 +122,8 @@ fn key_held(amount: u64) -> TokenState {
     TokenState {
         amount,
         owner: ordinary_key(),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
+        owner_scheme: TokenState::OWNER_P2PK_SCHNORR,
+        borrow_scheme: TokenState::BORROW_DISABLED,
         borrow_guard: [0; 32],
         extension_commitment: [0; 32],
     }
@@ -182,7 +182,7 @@ fn key_transfer(
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         // The path byte, then the signature and its type without the push.
-        let mut witness = vec![kcc20::PATH_NORMAL];
+        let mut witness = vec![Transfer::PATH_NORMAL];
         witness.extend_from_slice(&generator_signs(tx, index)[1..]);
         args![next.clone(), witness]
     });

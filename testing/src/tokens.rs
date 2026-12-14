@@ -6,7 +6,7 @@ use std::{
     sync::OnceLock,
 };
 
-use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState};
+use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, TokenState};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::{
     hashing::sighash_type::SIG_HASH_ALL,
@@ -67,8 +67,8 @@ pub fn key_held(secret: &[u8; 32], amount: u64) -> TokenState {
     TokenState {
         amount,
         owner: x_only(secret),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
+        owner_scheme: TokenState::OWNER_P2PK_SCHNORR,
+        borrow_scheme: TokenState::BORROW_DISABLED,
         borrow_guard: [0; 32],
         extension_commitment: EXTENSION,
     }

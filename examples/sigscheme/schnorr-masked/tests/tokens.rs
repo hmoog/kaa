@@ -16,7 +16,7 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
 use common::*;
-use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer};
+use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer};
 use kaa_devkit_wallet::TransactionExt;
 use kaa_examples_sigscheme_schnorr_masked::{Coin, Kit, Word};
 use kaspa_consensus_core::{Hash, tx::CovenantBinding};
@@ -57,8 +57,8 @@ fn key_held(key: Key, amount: u64) -> TokenState {
     TokenState {
         amount,
         owner: key.public(),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
+        owner_scheme: TokenState::OWNER_P2PK_SCHNORR,
+        borrow_scheme: TokenState::BORROW_DISABLED,
         borrow_guard: [0; 32],
         extension_commitment: EXTENSION,
     }
