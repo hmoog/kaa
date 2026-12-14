@@ -29,7 +29,7 @@ use kaspa_consensus_core::tx::TransactionOutput;
 
 /// `count` deposits that together hold `total`.
 fn deposits(kit: &Kit<'_>, account: &AccountCoin, count: usize, total: u64) -> Vec<Coin> {
-    (0..count).map(|i| deposit(kit, account.id, 0x80 + i as u8, total / count as u64)).collect()
+    (0..count).map(|i| kit.deposit(account.id, 0x80 + i as u8, total / count as u64)).collect()
 }
 
 /// `count` payments that together take everything `coins` hold but the fixtures' fee.

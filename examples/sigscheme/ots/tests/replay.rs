@@ -18,7 +18,7 @@ use kaa_devkit_wallet::{AccountCoin, P2sh};
 use kaa_examples_sigscheme_ots::{Ots, OtsState, SpendMessage, message::MessageError};
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, TransactionOutpoint},
+    tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint},
 };
 
 /// The outpoints a layout spends, in order.
@@ -35,13 +35,13 @@ fn a_signature_is_useless_after_the_guard_moves() {
         &account,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, account.id, 0x72, 10 * KAS)],
+        vec![kit.deposit(account.id, 0x72, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &first);
     let signature = chain.key(0).sign(&raw.message());
     let tx = raw.build(&kit, &signature);
-    assert_accepted(&tx, &raw.entries());
+    tx.assert_accepted(&raw.entries());
     let (account, signer) = first.successors(&tx).unwrap();
 
     // The same payment again, from a fresh deposit of the same size, with the old witness presented
@@ -50,7 +50,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
         &account,
         &signer,
         chain.after(1),
-        vec![deposit(&kit, account.id, 0x73, 10 * KAS)],
+        vec![kit.deposit(account.id, 0x73, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &again);
@@ -66,7 +66,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
     assert_rejected(&stale.build(&kit, &signature), &stale.entries(), AT_OTS);
 
     // The next key does sign it.
-    assert_accepted(&replay.owner_signed(&kit, chain.key(1)), &replay.entries());
+    (replay.owner_signed(&kit, chain.key(1))).assert_accepted(&replay.entries());
 }
 
 #[test]
@@ -86,25 +86,25 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
         &first,
         &first_signer,
         chain.after(0),
-        vec![deposit(&kit, first.id, 0x73, 10 * KAS)],
+        vec![kit.deposit(first.id, 0x73, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign(&raw.message());
-    assert_accepted(&raw.build(&kit, &signature), &raw.entries());
+    raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     let other = spend(
         &second,
         &second_signer,
         chain.after(0),
-        vec![deposit(&kit, second.id, 0x74, 10 * KAS)],
+        vec![kit.deposit(second.id, 0x74, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &other);
     assert_rejected(&replay.build(&kit, &signature), &replay.entries(), AT_OTS);
     // The key fits that guard too, so only the journal keeps it from signing for both. Raw, in a
     // test, it does.
-    assert_accepted(&replay.owner_signed(&kit, chain.key(0)), &replay.entries());
+    (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
 }
 
 #[test]
@@ -116,12 +116,12 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
         &account,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, account.id, 0x72, 10 * KAS)],
+        vec![kit.deposit(account.id, 0x72, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign(&raw.message());
-    assert_accepted(&raw.build(&kit, &signature), &raw.entries());
+    raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // A fabricated twin: the same outpoints, values, guard and scripts under another controller ID.
     // The controller ID reaches the signature twice: as a field of the message, and inside the
@@ -140,7 +140,7 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     // The twin's key holder could sign it: the controller has no objection of its own. The account
     // has one. It still names the real controller and does not find it right after itself.
     let tx = twin.owner_signed(&kit, chain.key(0));
-    run(&tx, &twin.entries(), AT_OTS).unwrap();
+    tx.run(&twin.entries(), AT_OTS).unwrap();
     assert_rejected(&tx, &twin.entries(), AT_ACCOUNT);
 }
 
@@ -160,12 +160,12 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
         &first,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, first.id, 0x73, 10 * KAS)],
+        vec![kit.deposit(first.id, 0x73, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign(&raw.message());
-    assert_accepted(&raw.build(&kit, &signature), &raw.entries());
+    raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // Before it confirms, somebody presents the same witness with the second account in front: the
     // same controller output, the same guard, the same payee and amount, and the second account's
@@ -174,7 +174,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
         &second,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, second.id, 0x74, 10 * KAS)],
+        vec![kit.deposit(second.id, 0x74, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &other);
@@ -191,10 +191,10 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     let tx = replay.build(&kit, &signature);
     // The second account sees the controller it names right after it. The controller does not see
     // what it signed.
-    run(&tx, &replay.entries(), AT_ACCOUNT).unwrap();
+    tx.run(&replay.entries(), AT_ACCOUNT).unwrap();
     assert_rejected(&tx, &replay.entries(), AT_OTS);
     // The owner could sign it. The layout itself is fine.
-    assert_accepted(&replay.owner_signed(&kit, chain.key(0)), &replay.entries());
+    (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
 }
 
 #[test]
@@ -202,12 +202,12 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let coin = deposit(&kit, account.id, 0x72, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let plan =
         spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign(&raw.message());
-    assert_accepted(&raw.build(&kit, &signature), &raw.entries());
+    raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // A fabricated twin: the same outpoints, values, controller, guard and output scripts under a
     // different account ID. The account ID reaches the signature twice: as a field of the message,
@@ -226,7 +226,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
 
     assert_rejected(&twin.build(&kit, &signature), &twin.entries(), AT_OTS);
     // The twin's own key holder could sign it. The layout itself is fine.
-    assert_accepted(&twin.owner_signed(&kit, chain.key(0)), &twin.entries());
+    (twin.owner_signed(&kit, chain.key(0))).assert_accepted(&twin.entries());
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
     let deposits =
-        [deposit(&kit, account.id, 0x72, 10 * KAS), deposit(&kit, account.id, 0x73, 10 * KAS)];
+        [kit.deposit(account.id, 0x72, 10 * KAS), kit.deposit(account.id, 0x73, 10 * KAS)];
 
     // Two ways the first spend could go: to one payee or to another. Either leaves the controller
     // holding the same guard.
@@ -250,7 +250,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
         plan.outputs[0].script_public_key = script;
         plan
     };
-    let (planned, happened) = (to(ordinary_script()), to(other_script()));
+    let (planned, happened) = (to(ScriptPublicKey::ordinary()), to(ScriptPublicKey::other()));
     // This test signs twice with key 0 on purpose, to have both histories.
     let planned_tx = signed(&kit, &planned, chain.key(0));
     let happened_tx = signed(&kit, &happened, chain.key(0));
@@ -270,7 +270,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     );
     let raw = Raw::honest(&kit, &next);
     let signature = chain.key(1).sign(&raw.message());
-    assert_accepted(&raw.build(&kit, &signature), &raw.entries());
+    raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // The other first spend confirms instead. The guard is the one the signature was made for and
     // the key is the right one, but the account and the controller are other outputs. The signature
@@ -299,11 +299,11 @@ fn the_guard_must_move() {
         &account,
         &signer,
         fresh.head(),
-        vec![deposit(&kit, account.id, 0x72, 10 * KAS)],
+        vec![kit.deposit(account.id, 0x72, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
     let honest = Raw::honest(&kit, &plan);
-    assert_accepted(&honest.owner_signed(&kit, chain.key(0)), &honest.entries());
+    (honest.owner_signed(&kit, chain.key(0))).assert_accepted(&honest.entries());
 
     // The guard it opened. The controller would come back as it was, and the same key would sign
     // again.
@@ -348,7 +348,7 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
         &account,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, account.id, 0x72, 5 * KAS)],
+        vec![kit.deposit(account.id, 0x72, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
     );
     let (account, signer) = first.successors(&signed(&kit, &first, chain.key(0))).unwrap();
@@ -358,13 +358,13 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
         &account,
         &signer,
         fresh.head(),
-        vec![deposit(&kit, account.id, 0x73, 5 * KAS)],
+        vec![kit.deposit(account.id, 0x73, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(1).sign(&raw.message());
     let tx = raw.build(&kit, &signature);
-    assert_accepted(&tx, &raw.entries());
+    tx.assert_accepted(&raw.entries());
     let (_, renewed) = plan.successors(&tx).unwrap();
     assert_eq!(renewed.state, OtsState { guard: fresh.head() });
 
@@ -388,11 +388,11 @@ fn a_key_before_the_last_installs_only_its_chains_next_guard() {
         &account,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, account.id, 0x72, 5 * KAS)],
+        vec![kit.deposit(account.id, 0x72, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
     );
     let honest = Raw::honest(&kit, &plan);
-    assert_accepted(&honest.owner_signed(&kit, chain.key(0)), &honest.entries());
+    (honest.owner_signed(&kit, chain.key(0))).assert_accepted(&honest.entries());
 
     // The owner's own key signs another guard: a fresh head, or the one two steps on. The guard it
     // opens commits to the key together with the next guard, so the chain cannot be left or
@@ -414,7 +414,7 @@ fn keys_sign_in_chain_order() {
         &account,
         &signer,
         chain.after(0),
-        vec![deposit(&kit, account.id, 0x72, 5 * KAS)],
+        vec![kit.deposit(account.id, 0x72, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
     );
     let honest = Raw::honest(&kit, &plan);
@@ -432,7 +432,7 @@ fn keys_sign_in_chain_order() {
 
     // The first key signs, and the guard moves.
     let tx = honest.owner_signed(&kit, chain.key(0));
-    assert_accepted(&tx, &honest.entries());
+    tx.assert_accepted(&honest.entries());
     let (account, signer) = plan.successors(&tx).unwrap();
 
     // The first key again, on the successor: for the next guard, or for any other. A used key opens
@@ -441,12 +441,12 @@ fn keys_sign_in_chain_order() {
         &account,
         &signer,
         chain.after(1),
-        vec![deposit(&kit, account.id, 0x73, 5 * KAS)],
+        vec![kit.deposit(account.id, 0x73, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &again);
     assert_rejected(&raw.owner_signed(&kit, chain.key(0)), &raw.entries(), AT_OTS);
-    assert_accepted(&raw.owner_signed(&kit, chain.key(1)), &raw.entries());
+    (raw.owner_signed(&kit, chain.key(1))).assert_accepted(&raw.entries());
 }
 
 #[test]
@@ -454,12 +454,12 @@ fn the_script_accepts_two_transactions_under_one_key() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let coin = deposit(&kit, account.id, 0x72, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
 
     // Key 0 signs two different payments of the same coin, on purpose and raw. A wallet must never
     // do this.
     let mut plans = Vec::new();
-    for script in [ordinary_script(), other_script()] {
+    for script in [ScriptPublicKey::ordinary(), ScriptPublicKey::other()] {
         let mut plan =
             spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
         plan.outputs[0].script_public_key = script;

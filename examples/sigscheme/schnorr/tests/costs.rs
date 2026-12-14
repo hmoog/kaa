@@ -16,12 +16,13 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 use kaa_testing::Measurement;
-use kaspa_consensus_core::tx::TransactionOutput;
+use kaspa_consensus_core::tx::{ScriptPublicKey, TransactionOutput};
 
 const RESERVE_20: u64 = 20 * KAS;
 const COIN_100: u64 = 100 * KAS;
@@ -73,26 +74,32 @@ fn what_the_reference_payment_costs() {
     let state = SchnorrState { key: public(0x61) };
 
     // The two openings, measured as the benchmark measures them.
-    let controller_coin = funding(0x61, 1, RESERVE_20 + FEE);
-    let controller_tx =
-        Schnorr::genesis(&kit, &controller_coin, ordinary_unlock(), &state, RESERVE_20, &[])
-            .unwrap();
+    let controller_coin = Coin::funding(0x61, 1, RESERVE_20 + FEE);
+    let controller_tx = Schnorr::genesis(
+        &kit,
+        &controller_coin,
+        InputSigScript::ordinary(),
+        &state,
+        RESERVE_20,
+        &[],
+    )
+    .unwrap();
     let controller = Schnorr::verify_genesis(&controller_tx, &kit, &state).unwrap();
     let opening =
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
-    let account_coin = funding(0x61, 3, RESERVE_20 + FEE);
+    let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = kit.framework.account(controller.id).unwrap();
     let account_tx = AccountCoin::genesis(
         &kit,
         &account_coin,
-        ordinary_unlock(),
+        InputSigScript::ordinary(),
         &account_state,
         RESERVE_20,
         &[],
     )
     .unwrap();
     let account = AccountCoin::verify_genesis(&account_tx, &account_state).unwrap();
-    let coin = deposit(&kit, account.id, 0x62, COIN_100);
+    let coin = kit.deposit(account.id, 0x62, COIN_100);
 
     let plan = Spend {
         account: account.clone(),
@@ -104,7 +111,7 @@ fn what_the_reference_payment_costs() {
         next: SchnorrState { key: state.key },
         coins: vec![coin],
         outputs: vec![
-            TransactionOutput::new(60 * KAS, ordinary_script()),
+            TransactionOutput::new(60 * KAS, ScriptPublicKey::ordinary()),
             TransactionOutput::new(
                 COIN_100 - 60 * KAS - FEE,
                 kit.framework.address(account.id).unwrap().script_public_key(),

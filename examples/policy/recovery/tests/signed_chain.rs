@@ -62,7 +62,7 @@ fn chained(tag: u8) -> Chained {
     let second = Level::open(&kits, tag + 0x10, Recovery::Controller(third.controller.id));
     let first = Level::open(&kits, tag, Recovery::Controller(second.controller.id));
     let account = open_account_naming(&kits.rec, tag, first.controller.id);
-    let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, tag, 10 * KAS);
     Chained { kits, first, second, third, account, coin }
 }
 
@@ -110,7 +110,7 @@ fn a_recovery_controller_that_is_itself_a_recovery_policy_repairs_the_level_abov
     );
     let (tx, entries) = scene.second.keys.signed(kits, &repair);
     assert_eq!(entries.len(), 5);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The fresh chain pays from the same account, and the first level still names the second for
     // the next repair.
@@ -126,7 +126,7 @@ fn a_recovery_controller_that_is_itself_a_recovery_policy_repairs_the_level_abov
     );
     assert_eq!(payment.account_index(), 0);
     let (paid, entries) = fresh.signed(kits, &payment);
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
     );
     let (tx, entries) = scene.third.keys.signed(kits, &repair);
     assert_eq!(entries.len(), 6);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The first level works again with its fresh chain.
     let (account, _) = repair.successors(&tx).unwrap();
@@ -192,7 +192,7 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
         vec![paid_out(10 * KAS - 2 * FEE)],
     );
     let (paid, entries) = fresh_first.signed(kits, &payment);
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
 
     // So does the second: its fresh chain repairs the first once more.
     let second =
@@ -206,7 +206,7 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
         vec![to_the_account(kits, &account, 10 * KAS - 2 * FEE)],
     );
     let (tx, entries) = fresh_second.signed(kits, &once_more);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn a_lower_level_is_repaired_without_the_account() {
         Extra::spending(kit, &scene.third.controller),
         Extra::recovering(kit, &scene.second.controller, &next),
         signing,
-        Extra::ordinary(ordinary_coin(0xee, KAS)),
+        Extra::ordinary(Coin::ordinary(0xee, KAS)),
     ];
     let outputs = [
         recoverable_output(kit, &scene.third.controller, &scene.third.controller.state, 0),
@@ -245,12 +245,12 @@ fn a_lower_level_is_repaired_without_the_account() {
     // The two levels ask for nothing but each other and the key chain's controller among the
     // inputs, so they pass before anything is signed. The key chain's controller has no witness
     // yet.
-    assert_passes(&tx, &entries, 0);
-    assert_passes(&tx, &entries, 1);
-    assert!(run(&tx, &entries, 2).is_err());
+    tx.assert_passes(&entries, 0);
+    tx.assert_passes(&entries, 1);
+    assert!(tx.run(&entries, 2).is_err());
     scene.third.keys.sign_exactly(kits, &mut tx, &entries, 2, 0);
     assert_eq!(tx.inputs.len(), 4);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -280,7 +280,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let first = &scene.first;
     let (tx, entries) =
         first.keys.signed(kits, &paying(&first.keys, vec![agreeing(kits, &first.controller)]));
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     // Moving the account on the spend path: the library refuses to sign it, and the controller
     // refuses it.
     let plan = moving(paying(&first.keys, vec![agreeing(kits, &first.controller)]));
@@ -297,7 +297,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let path = || vec![taken(first), agreeing(kits, &second.controller)];
     let (tx, entries) =
         second.keys.signed(kits, &Spend { repair: true, ..moving(paying(&second.keys, path())) });
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (tx, entries) = second
         .keys
         .signed_unrun(kits, &scene.repair(&second.keys, vec![taken(first), taken(second)]));
@@ -308,7 +308,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let path = || vec![taken(first), taken(second), agreeing(kits, &third.controller)];
     let plan = Spend { repair: true, ..moving(paying(&third.keys, path())) };
     let (tx, entries) = third.keys.signed(kits, &plan);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (account, _) = plan.successors(&tx).unwrap();
     assert_eq!(account.account.controller, theirs.id());
     // The third level names no recovery controller, ever. The library refuses its recovery path,
@@ -335,7 +335,7 @@ fn what_a_repair_costs() {
     // Printed with `--nocapture`: inputs, outputs, bytes and the script units of each input.
     let size = |tx: &Transaction, entries: &[UtxoEntry]| {
         let units: Vec<u64> =
-            (0..entries.len()).map(|index| run(tx, entries, index).unwrap()).collect();
+            (0..entries.len()).map(|index| tx.run(entries, index).unwrap()).collect();
         (tx.inputs.len(), tx.outputs.len(), transaction_estimated_serialized_size(tx), units)
     };
     let scene = chained(0x49);
@@ -349,7 +349,7 @@ fn what_a_repair_costs() {
     // An account that names the key chain's controller itself, for comparison: no policy at all.
     let alone = Keys::open(kits, 0xd1);
     let bare = open_account_naming(&kits.rec, 0xd1, alone.id());
-    let coin = deposit(&kits.rec, bare.id, 0xd1, 10 * KAS);
+    let coin = kits.rec.deposit(bare.id, 0xd1, 10 * KAS);
     let direct = alone.plan(
         &bare,
         vec![],

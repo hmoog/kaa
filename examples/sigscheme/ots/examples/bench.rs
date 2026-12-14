@@ -16,7 +16,7 @@ use kaa_devkit_argent::{
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, OtsState, SigningKey, Spend};
-use kaa_testing::{Measurement, compile_token};
+use kaa_testing::{Measurement, TokenTestExt};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,
@@ -591,7 +591,7 @@ fn main() -> Result<()> {
         TOKEN_SOMPI / KAS
     );
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
-    let token = compile_token(
+    let token = Token::compile(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),
         &build.path().join("token"),

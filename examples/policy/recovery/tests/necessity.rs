@@ -51,7 +51,7 @@ use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
 use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, P2sh, Result};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -295,7 +295,7 @@ fn without_the_spend_rule_the_spend_path_asks_for_nobody() {
     let (tx, entries) = unseen(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = unseen(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     let (tx, entries) = takeover(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = takeover(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // From there on the stranger's output opens both paths of the copy, and the coin at the
     // account's address leaves beside it.
@@ -322,7 +322,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
         ..weak
     };
     let (tx, entries) = taken.payment(Some(&taken.unnamed)).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -347,14 +347,14 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     let (tx, entries) = moving(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = moving(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // In the copy the account has left. It is spent beside the controller it now names, and neither
     // the copy nor the recovery controller the owner chose is in the transaction.
     let moved = weak.account.successor(&elsewhere(&weak), &tx, 0).unwrap();
-    let coin = deposit(&weak.kit, moved.id, 0x52, 10 * KAS);
+    let coin = weak.kit.deposit(moved.id, 0x52, 10 * KAS);
     let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &coin).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 /// The condition around the pin as the source spells it, and the pin inside it.
@@ -446,7 +446,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
             )
             .build();
             second_keys.sign_exactly(&kits, &mut tx, &entries, place(3), place(0));
-            if (0..entries.len()).all(|index| run(&tx, &entries, index).is_ok()) {
+            if (0..entries.len()).all(|index| tx.run(&entries, index).is_ok()) {
                 accepted.push(order.clone());
             }
         }
@@ -480,7 +480,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
     let policy = scene.controller.spend_policy(kit).unwrap();
     let elsewhere = kit.framework.account(scene.unnamed.id).unwrap();
     for (state, moved) in [(elsewhere, true), (account.account, false)] {
-        let payer = ordinary_coin(0xe1, 3 * KAS);
+        let payer = Coin::ordinary(0xe1, 3 * KAS);
         let inputs = vec![
             Extra::account(account, state.controller),
             Extra::spending(kit, &scene.controller),
@@ -509,7 +509,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
                 assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
                 assert!(policy.check_laid_in(&tx, &entries, AT_CONTROLLER).is_err());
             } else {
-                assert_accepted(&tx, &entries);
+                tx.assert_accepted(&entries);
                 policy.check_laid_in(&tx, &entries, AT_CONTROLLER).unwrap();
                 assert_eq!(
                     account.successor(&state, &tx, AT_ACCOUNT).unwrap().coin.outpoint.index
@@ -556,13 +556,13 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
 
     let weak = scene_with(weakened(&VALUE_IN_SPEND));
     let (tx, entries) = spend_that_takes(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (tx, entries) = recovery_that_takes(&weak);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
     let weak = scene_with(weakened(&VALUE_IN_RECOVER));
     let (tx, entries) = recovery_that_takes(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (tx, entries) = spend_that_takes(&weak);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
@@ -614,7 +614,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let scene = scene();
     let names = scene.controller.state;
     let (tx, entries) = misplaced_spend(&scene).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         scene.controller.successor(&names, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index
             as usize,
@@ -622,7 +622,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     );
     let next = scene.renamed(scene.unnamed.id);
     let (tx, entries) = misplaced_recovery(&scene).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index as usize,
         AT_NAMED

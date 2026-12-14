@@ -3,13 +3,13 @@
 
 use std::sync::OnceLock;
 
-use argent_runtime::{ArgValue, ArtifactValue, EntryCall, TxContext, args};
+use argent_runtime::{ArgValue, ArtifactValue, EntryCall, InputSigScript, TxContext, args};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
     ArtifactExt, Compiled, Controller, Kit, kcc20,
-    kcc20::{TokenCoin, TokenOutput, TokenState, Transfer},
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, Spend};
@@ -21,8 +21,8 @@ use kaspa_consensus_core::{
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{
-        CovenantBinding, PopulatedTransaction, Transaction, TransactionInput, TransactionOutput,
-        UtxoEntry,
+        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
+        TransactionOutput, UtxoEntry,
     },
 };
 use kaspa_txscript::covenants::CovenantsContext;
@@ -81,9 +81,15 @@ impl Chain {
 /// Fund a one-time-signature sigscheme holding `guard` and return it verified.
 pub fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
-    let tx =
-        Ots::genesis(kit, &funding(tag, 1, RESERVE + FEE), ordinary_unlock(), &state, RESERVE, &[])
-            .unwrap();
+    let tx = Ots::genesis(
+        kit,
+        &Coin::funding(tag, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
+        &state,
+        RESERVE,
+        &[],
+    )
+    .unwrap();
     Ots::verify_genesis(&tx, kit, &state).unwrap()
 }
 
@@ -92,8 +98,8 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
     let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
-        &funding(tag, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -110,7 +116,7 @@ pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (AccountCoin, Ots) {
 }
 
 pub fn pay(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 /// `value` back at the account's receive address.
@@ -205,10 +211,10 @@ pub fn raw(
         payload.to_vec(),
     );
     for (index, entry) in entries.iter().enumerate() {
-        if entry.script_public_key == ordinary_script()
+        if entry.script_public_key == ScriptPublicKey::ordinary()
             && tx.inputs[index].signature_script.is_empty()
         {
-            sign_ordinary(&mut tx, &entries, index);
+            tx.sign_ordinary(&entries, index);
         }
     }
     (tx, entries)
@@ -409,7 +415,7 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     if let Err(error) = well_bound(tx, entries) {
         panic!("the transaction is not well bound, so no script runs: {error}");
     }
-    match run(tx, entries, index) {
+    match tx.run(entries, index) {
         Ok(_) => panic!("input {index} unexpectedly passed"),
         Err(error) => assert!(
             matches!(
@@ -433,7 +439,7 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
 pub fn assert_rejected_only_at(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     assert_rejected(tx, entries, index);
     for other in (0..entries.len()).filter(|other| *other != index) {
-        if let Err(error) = run(tx, entries, other) {
+        if let Err(error) = tx.run(entries, other) {
             panic!("input {other} failed as well: {error}");
         }
     }
@@ -446,7 +452,7 @@ pub fn assert_not_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
     assert!(well_bound(tx, entries).is_err(), "the transaction is well bound");
     for index in 0..entries.len() {
         assert!(
-            matches!(run(tx, entries, index), Err(TxScriptError::CovenantsError(_))),
+            matches!(tx.run(entries, index), Err(TxScriptError::CovenantsError(_))),
             "input {index}"
         );
     }
@@ -456,7 +462,7 @@ pub fn assert_not_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
 /// index of the first that is.
 pub fn assert_refused(tx: &Transaction, entries: &[UtxoEntry]) -> usize {
     (0..entries.len())
-        .find(|index| run(tx, entries, *index).is_err())
+        .find(|index| tx.run(entries, *index).is_err())
         .expect("every input unexpectedly passed")
 }
 
@@ -467,7 +473,7 @@ pub fn assert_refused(tx: &Transaction, entries: &[UtxoEntry]) -> usize {
 
 /// The kit of a wallet that also knows the token program.
 pub fn token_kit() -> Kit<'static> {
-    scripts().kit_holding(&[], &[token()]).unwrap()
+    scripts().kit_holding(&[], &[Token::reference()]).unwrap()
 }
 
 /// An ordinary KCC-20 transfer by a key holder: `from` is spent with a signature by `secret` and
@@ -493,27 +499,27 @@ pub fn key_transfer_with(
 ) -> (Transaction, Vec<UtxoEntry>) {
     let created: u64 =
         to.iter().map(|output| output.value).chain(also.iter().map(|output| output.value)).sum();
-    let funding = ordinary_coin(tag, created + FEE);
+    let funding = Coin::ordinary(tag, created + FEE);
     let next: Vec<_> = to.iter().map(|output| output.state.artifact().unwrap()).collect();
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         let mut witness = vec![Transfer::PATH_NORMAL];
-        witness.extend(transaction_signature(tx, index, secret));
+        witness.extend(tx.signature_by(index, secret));
         args![next.clone(), witness]
     });
     let binding = CovenantBinding::new(0, from.token_id().unwrap());
     let mut context = TxContext::new()
         .actor_input(
-            token().actor(),
+            Token::reference().actor(),
             from.state.artifact().unwrap(),
             call,
             from.coin.outpoint,
             from.coin.utxo.clone(),
             0,
         )
-        .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0);
+        .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0);
     for output in to {
         context = context.actor_output(
-            token().actor(),
+            Token::reference().actor(),
             output.state.artifact().unwrap(),
             binding,
             output.value,
@@ -557,7 +563,10 @@ pub fn token_witness(state: &TokenState, outputs: Option<&[TokenOutput]>, owner:
             ArgValue::Actor(_) => unreachable!("a token entry takes no actor"),
         })
         .collect();
-    token().artifact.entry_witness("KCC20", state.artifact().unwrap(), entry, &arguments).unwrap()
+    Token::reference()
+        .artifact
+        .entry_witness("KCC20", state.artifact().unwrap(), entry, &arguments)
+        .unwrap()
 }
 
 /// The witness of every token input of `transfers`, as a spend with `coins` coins lays them out: a
@@ -595,7 +604,7 @@ pub fn token_outputs(
         .map(|output| {
             TransactionOutput::with_covenant(
                 output.value,
-                token().script(kit, &output.state).unwrap(),
+                Token::reference().script(kit, &output.state).unwrap(),
                 binding,
             )
         })

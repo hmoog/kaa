@@ -37,7 +37,7 @@ use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{OtsState, Spend, Wallet};
-use kaspa_consensus_core::tx::{CovenantBinding, Transaction};
+use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
 use keys::*;
 
 /// Where the signing controller stands behind one policy.
@@ -60,7 +60,7 @@ fn pair(tag: u8) -> Pair {
     let rescue = Keys::open(&kits, tag + 0x08);
     let controller = recoverable(&kits, tag, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, tag, controller.id);
-    let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, tag, 10 * KAS);
     Pair { kits, spending, rescue, controller, account, coin }
 }
 
@@ -101,7 +101,7 @@ fn a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature() {
     assert_eq!((plan.signer_index(), plan.first_free()), (AT_SIGNER, 3));
     let (tx, entries) = scene.spending.signed(kits, &plan);
     assert_eq!(entries.len(), 4);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The recovery policy's witness holds no secret and nothing about the transaction: it is the
     // same bytes for every payment, and anybody can write it.
@@ -122,7 +122,7 @@ fn a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature() {
 
     // The work is in the controller that signs.
     let units: Vec<u64> =
-        (0..entries.len()).map(|index| run(&tx, &entries, index).unwrap()).collect();
+        (0..entries.len()).map(|index| tx.run(&entries, index).unwrap()).collect();
     assert!(units[AT_SIGNER] > 50 * units[AT_CONTROLLER], "{units:?}");
 }
 
@@ -205,7 +205,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
     let unnamed = Keys::open(kits, 0xb4).id();
     let honest = scene.payment();
     let (tx, entries) = scene.spending.signed(kits, &honest);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // Another spend controller, another recovery controller, or both: the key would name its own
     // successor, or choose who may repair the account. Or no controller at all where the successor
@@ -216,7 +216,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         renamed(RecoverableState { spend: other.id(), ..controller.state }),
         renamed(RecoverableState { recovery: Recovery::Controller(unnamed), ..controller.state }),
         renamed(RecoverableState { spend: other.id(), recovery: Recovery::Controller(unnamed) }),
-        ordinary_script(),
+        ScriptPublicKey::ordinary(),
         kits.rec.framework.address(scene.account.id).unwrap().script_public_key(),
     ] {
         let policy = Policy { script, ..agreeing(kits, controller) };
@@ -263,7 +263,7 @@ fn a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_o
         let plan = honest.clone().output_order(order.clone());
         let (tx, entries) = scene.spending.signed(kits, &plan);
         assert_eq!((entries.len(), tx.outputs.len()), (4, 5));
-        assert_accepted(&tx, &entries);
+        tx.assert_accepted(&entries);
         let at = |builder: usize| order.iter().position(|place| *place == builder).unwrap() as u32;
         let (account, signer) = plan.successors(&tx).unwrap();
         assert_eq!(account.coin.outpoint.index, at(AT_ACCOUNT));
@@ -328,7 +328,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     let plan = scene.payment();
     let signature = scene.spending.signature(kits, &plan);
     let (tx, entries) = scene.spending.built_with(kits, &plan, &signature);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // Before it confirms, somebody presents the same witness beside the second pair: the same
     // output of the key chain's controller, the same guard, the same payee and amount, and a
@@ -336,7 +336,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     let other = scene.spending.plan(
         &second,
         vec![agreeing(kits, &second_controller)],
-        vec![deposit(&kits.rec, second.id, 0x74, 10 * KAS)],
+        vec![kits.rec.deposit(second.id, 0x74, 10 * KAS)],
         vec![paid_out(10 * KAS - FEE)],
     );
     // The message names the account. Its words before the signing hash are otherwise the same. The
@@ -367,7 +367,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     assert_refused_by(&tx, &entries, &[AT_SIGNER]);
     // The owner could sign it. The layout itself is fine.
     let (tx, entries) = scene.spending.signed(kits, &other);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -423,7 +423,7 @@ fn a_second_key_chain_named_for_recovery_repairs_a_stopped_account() {
         RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(scene.rescue.id()) };
     let repair = scene.keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &next)]);
     let (tx, entries) = scene.rescue.signed(kits, &repair);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The fresh chain pays from the same account.
     let (account, _) = repair.successors(&tx).unwrap();
@@ -437,7 +437,7 @@ fn a_second_key_chain_named_for_recovery_repairs_a_stopped_account() {
         vec![paid_out(10 * KAS - 2 * FEE)],
     );
     let (paid, entries) = fresh.signed(kits, &payment);
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
 
     // The chain that was replaced opens nothing afterwards. Its own script still accepts its key.
     // The recovery policy does not name it.
@@ -461,7 +461,7 @@ fn the_key_chain_named_for_recovery_is_a_master_key() {
     let names = scene.controller.state;
     let taking = scene.paying(&scene.rescue, vec![repaired(kits, &scene.controller, &names)]);
     let (tx, entries) = scene.rescue.signed(kits, &taking);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // It also moves the account to a controller of its choosing: the recovery path leaves output 0
     // open, and the signature covers it.
@@ -471,7 +471,7 @@ fn the_key_chain_named_for_recovery_is_a_master_key() {
         ..scene.keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &names)])
     };
     let (tx, entries) = scene.rescue.signed(kits, &moving);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (moved, _) = moving.successors(&tx).unwrap();
     own.signer.check_named_by(&kits.ots, &moved).unwrap();
 
@@ -492,14 +492,14 @@ fn a_payment_signed_before_a_repair_is_void_after_it() {
     let scene = pair(0x67);
     let kits = &scene.kits;
     let (paid, entries) = scene.spending.signed(kits, &scene.payment());
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
 
     let fresh = Keys::open(kits, 0x87);
     let next =
         RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(scene.rescue.id()) };
     let repair = scene.keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &next)]);
     let (repaired, entries) = scene.rescue.signed(kits, &repair);
-    assert_accepted(&repaired, &entries);
+    repaired.assert_accepted(&entries);
 
     for index in [AT_ACCOUNT, AT_CONTROLLER] {
         assert_eq!(paid.inputs[index].previous_outpoint, repaired.inputs[index].previous_outpoint);
@@ -521,7 +521,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
     let kits = kits();
     let (daily, rescue) = (Keys::open(&kits, 0x30), Keys::open(&kits, 0x38));
     let account = open_account_naming(&kits.rec, 0x30, daily.id());
-    let coin = deposit(&kits.rec, account.id, 0x30, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0x30, 10 * KAS);
     let controller = recoverable(&kits, 0x30, daily.id(), Recovery::Controller(rescue.id()));
 
     // No path: the account names the controller that signs.
@@ -532,7 +532,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
     };
     let (tx, entries) = daily.signed(&kits, &moving);
     assert_eq!(entries.len(), 3);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let change = Coin::from_output(&tx, moving.first_free() as u32).unwrap();
     let (moved, _) = moving.successors(&tx).unwrap();
     assert_eq!(moved.id, account.id);
@@ -553,7 +553,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
         daily.plan(&moved, path(), vec![change.clone()], vec![paid_out(10 * KAS - 2 * FEE)]);
     let (paid, entries) = daily.signed(&kits, &payment);
     assert_eq!(entries.len(), 4);
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
     let leaving = Spend { next_controller: Some(daily.id()), ..payment.clone() };
     let (tx, entries) = daily.signed_unrun(&kits, &leaving);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
@@ -568,7 +568,7 @@ fn an_account_that_names_a_key_chain_directly_moves_behind_a_recovery_policy() {
         vec![to_the_account(&kits, &moved, 10 * KAS - 2 * FEE)],
     );
     let (tx, entries) = rescue.signed(&kits, &repair);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -662,7 +662,7 @@ fn a_repair_that_names_an_account_of_the_spend_is_refused() {
     let refusal = plan.message(&kits.ots).unwrap_err().to_string();
     assert_eq!(refusal, "the policy at input 1 comes back naming an account of the spend");
     let (tx, entries) = scene.rescue.signed_unrun(kits, &plan);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -713,7 +713,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     let rescue = Keys::open(&kits, 0x58);
     let controller = recoverable(&kits, 0x50, signer.id, Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x50, controller.id);
-    let coin = deposit(&kits.rec, account.id, 0x50, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0x50, 10 * KAS);
     let previous = wallet.previous(wallet.head(), None).unwrap();
     let plan = |path: Vec<Policy>| Spend {
         account: account.clone(),
@@ -767,7 +767,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     let theirs = open_account_naming(&kits.rec, 0x52, foreign.id);
     let taking = Spend {
         account: theirs.clone(),
-        coins: vec![deposit(&kits.rec, theirs.id, 0x52, 10 * KAS)],
+        coins: vec![kits.rec.deposit(theirs.id, 0x52, 10 * KAS)],
         ..plan(vec![agreeing(&kits, &foreign)])
     };
     assert_eq!(refusal(&mut wallet, &taking), asks_elsewhere);
@@ -789,7 +789,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // The honest payment binds the key and comes back executed.
     let honest = plan(vec![agreeing(&kits, &controller)]);
     let authorized = wallet.authorize(&kits.ots, &honest).unwrap();
-    assert_accepted(&authorized.transaction, &honest.entries());
+    authorized.transaction.assert_accepted(&honest.entries());
     assert!(!free(&mut wallet));
 }
 
@@ -814,7 +814,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         (Keys::open(&kits, 0x56), Keys::open(&kits, 0x5a), Keys::open(&kits, 0x5c));
     let first = recoverable(&kits, 0x54, daily.id, Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x54, first.id);
-    let coin = deposit(&kits.rec, account.id, 0x54, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0x54, 10 * KAS);
     let second = recoverable(&kits, 0x55, other.id(), Recovery::Controller(daily.id));
     let theirs = open_account_naming(&kits.rec, 0x55, second.id);
     let taken = RecoverableState { spend: stranger.id(), recovery: Recovery::Controller(daily.id) };
@@ -859,7 +859,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         (vec![2], vec![1, 3], 4)
     );
     let authorized = wallet.authorize(&kits.ots, &named).unwrap();
-    assert_accepted(&authorized.transaction, &named.entries());
+    authorized.transaction.assert_accepted(&named.entries());
     assert!(wallet.status(None).unwrap().bound);
     let second = second.successor(&taken, &authorized.transaction, 3).unwrap();
     second
@@ -879,7 +879,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
     let stopped = Keys::open(&kits, 0x78);
     let controller = recoverable(&kits, 0x70, stopped.id(), Recovery::Controller(rescue.id));
     let account = open_account_naming(&kits.rec, 0x70, controller.id);
-    let coin = deposit(&kits.rec, account.id, 0x70, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0x70, 10 * KAS);
     let fresh = Keys::open(&kits, 0x7c);
     let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(rescue.id) };
     let repair = Spend {
@@ -907,7 +907,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
     assert!(!wallet.status(None).unwrap().bound);
 
     let authorized = wallet.authorize(&kits.ots, &repair).unwrap();
-    assert_accepted(&authorized.transaction, &repair.entries());
+    authorized.transaction.assert_accepted(&repair.entries());
     assert!(wallet.status(None).unwrap().bound);
     let repaired = controller.successor(&next, &authorized.transaction, AT_CONTROLLER).unwrap();
     repaired.check(&kits.rec).unwrap();

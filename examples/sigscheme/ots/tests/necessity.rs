@@ -218,7 +218,7 @@ impl Weak {
         assert_rejected(&tx, &entries, index);
         let (tx, entries, _) = attack(&self.kit(), weak);
         for index in 0..entries.len() {
-            if let Err(error) = run(&tx, &entries, index) {
+            if let Err(error) = tx.run(&entries, index) {
                 panic!(
                     "removing {:?} did not let the attack through: input {index}: {error}",
                     self.removed
@@ -237,7 +237,7 @@ impl Weak {
     fn works(&'static self, fields: Fields) {
         let kit = self.kit();
         let (chain, layout) = payment(&kit);
-        assert_accepted(&sign(&kit, &layout, &chain, 0, fields), &layout.entries());
+        sign(&kit, &layout, &chain, 0, fields).assert_accepted(&layout.entries());
     }
 }
 
@@ -380,7 +380,7 @@ fn sign(kit: &Kit<'_>, layout: &Raw, chain: &Chain, index: usize, fields: Fields
 fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Ots, Coin) {
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(kit, 0x71, chain.head());
-    let coin = deposit(kit, account.id, 0x72, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     (chain, account, signer, coin)
 }
 
@@ -409,8 +409,8 @@ fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
     let signature = signature(&layout, &chain, 0, ALL);
     let mut tx = layout.build(kit, &signature);
     let entries = layout.entries();
-    assert_accepted(&tx, &entries);
-    tx.outputs[FIRST_FREE].script_public_key = other_script();
+    tx.assert_accepted(&entries);
+    tx.outputs[FIRST_FREE].script_public_key = ScriptPublicKey::other();
     tx.finalize();
     if let Some(helper) = helper {
         let (m, helper) = helper(layout.sighash(), sighash(&tx, &entries, AT_OTS));
@@ -434,7 +434,7 @@ fn terminal_installs(kit: &Kit<'_>, previous: Word) -> Attack {
     let chain = Chain::new(0x10, 1);
     let (account, signer) = open_account(kit, 0x71, chain.head());
     assert_eq!(chain.head(), SigningKey::link([0; 32], chain.key(0).public_key()));
-    let coin = deposit(kit, account.id, 0x72, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let layout = Raw::honest(
         kit,
         &spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]),
@@ -484,7 +484,7 @@ fn a_zero_guard_cannot_be_installed() {
     let (account, signer) = open_account(&kit, 0x71, chain.head());
     let account = account.successor(&account.account, &tx, 0).unwrap();
     let signer = signer.successor(&OtsState { guard: [0; 32] }, &tx, AT_OTS).unwrap();
-    let coin = deposit(&kit, account.id, 0x73, 5 * KAS);
+    let coin = kit.deposit(account.id, 0x73, 5 * KAS);
     let fresh = Chain::new(0x40, 2);
     let layout = Raw::honest(
         &kit,
@@ -507,14 +507,14 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
     let kit = build.kit();
     let chain = Chain::new(0x10, 1);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let first = deposit(&kit, account.id, 0x72, 10 * KAS);
-    let second = deposit(&kit, account.id, 0x73, 5 * KAS);
+    let first = kit.deposit(account.id, 0x72, 10 * KAS);
+    let second = kit.deposit(account.id, 0x73, 5 * KAS);
     let layout = Raw::honest(
         &kit,
         &spend(&account, &signer, chain.head(), vec![first], vec![pay(10 * KAS - FEE)]),
     );
     let tx = layout.owner_signed(&kit, chain.key(0));
-    assert_accepted(&tx, &layout.entries());
+    tx.assert_accepted(&layout.entries());
 
     let account = account.successor(&account.account, &tx, 0).unwrap();
     let again = signer.successor(&signer.state, &tx, AT_OTS).unwrap();
@@ -524,7 +524,7 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
         &spend(&account, &again, chain.head(), vec![second], vec![pay(5 * KAS - FEE)]),
     );
     let tx = layout.owner_signed(&kit, chain.key(0));
-    assert_accepted(&tx, &layout.entries());
+    tx.assert_accepted(&layout.entries());
 }
 
 #[test]
@@ -544,7 +544,7 @@ fn the_one_time_key_must_open_the_guard() {
             &signer,
             theirs.head(),
             vec![coin],
-            vec![TransactionOutput::new(10 * KAS - FEE, other_script())],
+            vec![TransactionOutput::new(10 * KAS - FEE, ScriptPublicKey::other())],
         );
         let layout = Raw::honest(kit, &plan);
         (layout.owner_signed(kit, stranger.key(0)), layout.entries(), AT_OTS)
@@ -578,19 +578,19 @@ fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
     let chain_only = weakened(&[cut(SOURCE, rule)
         .with("        require(blake3(byte[](byte[1](0x02) + previous + pk)) == guard);\n")]);
     let (tx, entries, _) = continuing(&chain_only.kit());
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     // Its accounts would freeze at the last key of their first chain.
     chain_only.refuses(last);
 
     let last_only = weakened(&[cut(SOURCE, rule)
         .with("        require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);\n")]);
     let (tx, entries, _) = last(&last_only.kit());
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     last_only.refuses(continuing);
 
     // The shipped script takes both.
     for attack in [continuing(&kit()), last(&kit())] {
-        assert_accepted(&attack.0, &attack.1);
+        attack.0.assert_accepted(&attack.1);
     }
 }
 
@@ -630,12 +630,12 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
     // account is there to ask, and the coin's script asks for nothing but its own signature.
     necessary(cut(SOURCE, "require(account != zero);"), |kit| {
         let (chain, account, signer, _) = funded(kit);
-        let front = ordinary_coin(0x7c, KAS);
+        let front = Coin::ordinary(0x7c, KAS);
         let mut layout =
             Raw::honest(kit, &spend(&account, &signer, chain.after(0), vec![], vec![]));
         layout.account =
             AccountCoin { id: Hash::default(), coin: front.clone(), account: account.account };
-        layout.outputs[AT_ACCOUNT] = TransactionOutput::new(KAS - FEE, ordinary_script());
+        layout.outputs[AT_ACCOUNT] = TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary());
         let m = layout.sighash();
         let signature = chain.key(0).sign(&layout.message_with(m));
         let inputs = [
@@ -716,7 +716,7 @@ fn a_second_controller_may_sign_along() {
         two_sign(&kit, &account, coin.clone(), (&signer, &chain), (&second, &other));
     // The account, the two controllers and the coin.
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The other half: the second controller in the place of the first. The one the account names
     // still signs, at input 2. Both signatures are good and both controllers pass, and the coin
@@ -726,7 +726,7 @@ fn a_second_controller_may_sign_along() {
     assert_eq!(entries.len(), 4);
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     for index in 1..entries.len() {
-        run(&tx, &entries, index).unwrap();
+        tx.run(&entries, index).unwrap();
     }
 }
 
@@ -770,9 +770,9 @@ fn the_signing_hash_in_the_message_ties_the_signature_to_the_transaction() {
     necessary_in(&[NO_SIGHASH], Fields { sighash: false, ..ALL }, |kit, fields| {
         let (chain, layout) = payment(kit);
         let signature = signature(&layout, &chain, 0, fields);
-        assert_accepted(&layout.build(kit, &signature), &layout.entries());
+        layout.build(kit, &signature).assert_accepted(&layout.entries());
         let mut theirs = layout.clone();
-        theirs.outputs[FIRST_FREE].script_public_key = other_script();
+        theirs.outputs[FIRST_FREE].script_public_key = ScriptPublicKey::other();
         (theirs.build(kit, &signature), theirs.entries(), AT_OTS)
     });
 }
@@ -847,7 +847,7 @@ fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(AccountCoin, Coin); 2]) {
     let (first, signer) = open_account(kit, 0x71, chain.head());
     let second = open_account_naming(kit, 0x81, signer.id);
     let held = [(first, 0x72), (second, 0x82)].map(|(account, tag)| {
-        let coin = deposit(kit, account.id, tag, 10 * KAS);
+        let coin = kit.deposit(account.id, tag, 10 * KAS);
         (account, coin)
     });
     (chain, signer, held)
@@ -866,7 +866,7 @@ fn other_account_pays(kit: &Kit<'_>, fields: Fields) -> Attack {
     };
     let signed = pays(&first, first_coin);
     let signature = signature(&signed, &chain, 0, fields);
-    assert_accepted(&signed.build(kit, &signature), &signed.entries());
+    signed.build(kit, &signature).assert_accepted(&signed.entries());
     let moved = pays(&second, second_coin);
     (moved.build(kit, &signature), moved.entries(), AT_OTS)
 }
@@ -913,7 +913,7 @@ fn shown_to_a_twin(kit: &Kit<'_>, fields: Fields, from: [usize; 2]) -> Attack {
     assert_eq!(pairs[0].1.state, pairs[1].1.state);
     assert_ne!(pairs[0].1.id, pairs[1].1.id);
     let pays = |[account, signer]: [usize; 2]| {
-        let coin = deposit(kit, pairs[account].0.id, 0x72 + 0x10 * account as u8, 10 * KAS);
+        let coin = kit.deposit(pairs[account].0.id, 0x72 + 0x10 * account as u8, 10 * KAS);
         Raw::honest(
             kit,
             &spend(
@@ -927,7 +927,7 @@ fn shown_to_a_twin(kit: &Kit<'_>, fields: Fields, from: [usize; 2]) -> Attack {
     };
     let signed = pays([0, 0]);
     let signature = signature(&signed, &chain, 0, fields);
-    assert_accepted(&signed.build(kit, &signature), &signed.entries());
+    signed.build(kit, &signature).assert_accepted(&signed.entries());
     let shown = pays(from);
     (shown.build(kit, &signature), shown.entries(), AT_OTS)
 }
@@ -961,7 +961,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     build.works(unnamed);
     let (tx, entries, _) = shown_to_a_twin(&build.kit(), unnamed, [0, 1]);
     for index in [AT_OTS, FIRST_FREE] {
-        run(&tx, &entries, index).unwrap();
+        tx.run(&entries, index).unwrap();
     }
     assert_rejected(&tx, &entries, AT_ACCOUNT);
     // With the field back, the controller refuses by itself.
@@ -996,7 +996,7 @@ fn the_guard_in_the_message_is_covered_by_the_signing_hash() {
             &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
         );
         let signature = signature(&signed, &chain, 0, fields);
-        assert_accepted(&signed.build(kit, &signature), &signed.entries());
+        signed.build(kit, &signature).assert_accepted(&signed.entries());
         let other = SigningKey::link([0; 32], chain.key(0).public_key());
         assert_ne!(other, chain.head());
         let mut twin = signed.clone();
@@ -1017,14 +1017,14 @@ fn the_guard_in_the_message_is_covered_by_the_signing_hash() {
 fn another_chain_installed(kit: &Kit<'_>, fields: Fields) -> Attack {
     let chain = Chain::new(0x10, 1);
     let (account, signer) = open_account(kit, 0x71, chain.head());
-    let coin = deposit(kit, account.id, 0x72, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let fresh = Chain::new(0x40, 2);
     let signed = Raw::honest(
         kit,
         &spend(&account, &signer, fresh.head(), vec![coin], vec![pay(10 * KAS - FEE)]),
     );
     let signature = signature(&signed, &chain, 0, fields);
-    assert_accepted(&signed.build(kit, &signature), &signed.entries());
+    signed.build(kit, &signature).assert_accepted(&signed.entries());
 
     let theirs = Chain::new(0xd0, 2);
     let mut taken = signed.clone();
@@ -1070,8 +1070,8 @@ fn the_tag_separates_domains_and_nothing_else() {
         assert_rejected(&sign(&kit, &layout, &chain, 0, foreign), &layout.entries(), AT_OTS);
         // The tampering every other case tries is refused all the same.
         let mut tx = sign(&kit, &layout, &chain, 0, own);
-        assert_accepted(&tx, &layout.entries());
-        tx.outputs[FIRST_FREE].script_public_key = other_script();
+        tx.assert_accepted(&layout.entries());
+        tx.outputs[FIRST_FREE].script_public_key = ScriptPublicKey::other();
         tx.finalize();
         assert_rejected(&tx, &layout.entries(), AT_OTS);
     }

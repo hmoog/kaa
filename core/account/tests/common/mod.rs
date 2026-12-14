@@ -8,7 +8,8 @@
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{
-    Artifact, ArtifactValue, BuilderError, EntryCall, TxContext, args, covenant_engine_flags, state,
+    Artifact, ArtifactValue, BuilderError, EntryCall, InputSigScript, TxContext, args,
+    covenant_engine_flags, state,
 };
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
@@ -16,7 +17,7 @@ use kaa_core_account::Account;
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
     ArtifactExt, Kit,
-    kcc20::{Layout, TokenCoin, TokenOutput, Transfer},
+    kcc20::{Layout, Token, TokenCoin, TokenOutput, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -88,8 +89,8 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
     let word = [tag; 32];
     let tx = kit
         .launch(
-            &funding(tag, 1, RESERVE + FEE),
-            ordinary_unlock(),
+            &Coin::funding(tag, 1, RESERVE + FEE),
+            InputSigScript::ordinary(),
             OPEN,
             state! { tag: word },
             RESERVE,
@@ -105,8 +106,8 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
 pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction {
     AccountCoin::genesis(
         kit,
-        &funding(tag, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &kit.framework.account(controller).unwrap(),
         RESERVE,
         &[],
@@ -130,7 +131,7 @@ pub fn open_account(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Controller) {
 }
 
 pub fn pay(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 /// A transaction of `account` beside `controller`, built through the Argent runtime: the account
@@ -238,10 +239,10 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
         vec![],
     );
     for (index, entry) in entries.iter().enumerate() {
-        if entry.script_public_key == ordinary_script()
+        if entry.script_public_key == ScriptPublicKey::ordinary()
             && tx.inputs[index].signature_script.is_empty()
         {
-            sign_ordinary(&mut tx, &entries, index);
+            tx.sign_ordinary(&entries, index);
         }
     }
     (tx, entries)
@@ -341,7 +342,7 @@ pub fn honest(
 /// Assert that input `index` is rejected by its own script: a failed `require`, a broken covenant
 /// rule, or a read of an input or output the transaction does not have.
 pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    match run(tx, entries, index) {
+    match tx.run(entries, index) {
         Ok(_) => panic!("input {index} unexpectedly passed"),
         Err(error) => assert!(
             matches!(
@@ -365,7 +366,7 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
 /// The kit of a wallet that also knows the token program. The controllers are still open
 /// controllers.
 pub fn token_kit() -> Kit<'static> {
-    Kit::holding(&[open_type()], &[token()]).unwrap()
+    Kit::holding(&[open_type()], &[Token::reference()]).unwrap()
 }
 
 /// An ordinary KCC-20 transfer by a key holder: `from` is spent with a signature by `secret` and
@@ -378,27 +379,27 @@ pub fn key_transfer(
     tag: u8,
 ) -> (Transaction, Vec<UtxoEntry>) {
     let created: u64 = to.iter().map(|output| output.value).sum();
-    let funding = ordinary_coin(tag, created + FEE);
+    let funding = Coin::ordinary(tag, created + FEE);
     let next: Vec<_> = to.iter().map(|output| output.state.artifact().unwrap()).collect();
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         let mut witness = vec![Transfer::PATH_NORMAL];
-        witness.extend(transaction_signature(tx, index, secret));
+        witness.extend(tx.signature_by(index, secret));
         args![next.clone(), witness]
     });
     let binding = CovenantBinding::new(0, from.token_id().unwrap());
     let mut context = TxContext::new()
         .actor_input(
-            token().actor(),
+            Token::reference().actor(),
             from.state.artifact().unwrap(),
             call,
             from.coin.outpoint,
             from.coin.utxo.clone(),
             0,
         )
-        .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0);
+        .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0);
     for output in to {
         context = context.actor_output(
-            token().actor(),
+            Token::reference().actor(),
             output.state.artifact().unwrap(),
             binding,
             output.value,

@@ -14,7 +14,7 @@ mod common;
 
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
-use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
+use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use common::*;
 use kaa_devkit_argent::{
     Kit,
@@ -40,7 +40,7 @@ fn token() -> &'static Token {
         let reference =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
         let out = tempfile::tempdir().unwrap();
-        compile_token(
+        Token::compile(
             &reference.join("fixtures/public-mint/kcc20.json"),
             &reference.join("contracts/public_mint.ag"),
             out.path(),
@@ -95,10 +95,10 @@ impl Minter {
     /// allowance and a seed, in one genesis group.
     fn launch(kit: &Kit<'_>, tag: u8) -> Self {
         let supply = 21 * MINT_LIMIT;
-        let funding = ordinary_coin(tag, 2 * KAS + FEE);
+        let funding = Coin::ordinary(tag, 2 * KAS + FEE);
         let seed = format!("{}::TokenSeed", Self::app());
         let context = TxContext::new()
-            .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
+            .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0)
             .actor_genesis_output(
                 0,
                 "launch::token",
@@ -122,7 +122,7 @@ impl Minter {
     /// Mint `state.amount` tokens into a new output holding `state`. Anyone can: the minter is
     /// public and asks nobody.
     fn mint(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> TokenCoin {
-        let funding = ordinary_coin(tag, TOKEN_SOMPI + FEE);
+        let funding = Coin::ordinary(tag, TOKEN_SOMPI + FEE);
         let left = self.remaining - state.amount;
         let binding = CovenantBinding::new(0, self.token_id);
         let context = TxContext::new()
@@ -134,13 +134,13 @@ impl Minter {
                 self.coin.utxo.clone(),
                 0,
             )
-            .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
+            .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0)
             .actor_output(Self::actor().as_str(), Self::state(left), binding, self.coin.utxo.amount)
             .actor_output(token().actor(), state.artifact().unwrap(), binding, TOKEN_SOMPI);
         let mut tx = kit.build(&context).unwrap();
         let entries = vec![self.coin.utxo.clone(), funding.utxo];
         tx.commit_storage_mass(&entries).unwrap();
-        assert_accepted(&tx, &entries);
+        tx.assert_accepted(&entries);
         self.coin = Coin::from_output(&tx, 0).unwrap();
         self.remaining = left;
         TokenCoin { coin: Coin::from_output(&tx, 1).unwrap(), state }
@@ -158,7 +158,7 @@ fn one_signature_moves_kas_and_tokens() {
     let kit = token_kit();
     let controller = open_controller(&kit, 0x81, Key(0x81));
     let account = open_account_naming(&kit, 0x82, controller.id);
-    let coin = deposit(&kit, account.id, 0x83, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x83, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x84);
     let at_address =
         minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
@@ -177,7 +177,7 @@ fn one_signature_moves_kas_and_tokens() {
         .outputs(outputs)
         .transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &Key(0x81).secret()).unwrap()).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
     for index in [4, 5] {
         assert_eq!(tx.outputs[index].covenant, Some(CovenantBinding::new(3, minter.token_id)));
@@ -194,7 +194,7 @@ fn one_signature_moves_kas_and_tokens() {
         .outputs(outputs)
         .transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &Key(0x82).secret()).unwrap()).unwrap();
-    assert_accepted(&tx, &next.entries());
+    tx.assert_accepted(&next.entries());
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
     let kit = token_kit();
     let controller = open_controller(&kit, 0x91, Key(0x91));
     let account = open_account_naming(&kit, 0x92, controller.id);
-    let coin = deposit(&kit, account.id, 0x93, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x93, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x94);
     let held = minter.mint(&kit, 0x95, TokenState::held_by(account.id, 500, EXTENSION));
     let next = Key(0x92).state();
@@ -237,7 +237,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
         if at(first) < at(second) {
             let tx =
                 ordered.prove(&kit, &ordered.sign(&kit, &Key(0x91).secret()).unwrap()).unwrap();
-            assert_accepted(&tx, &entries);
+            tx.assert_accepted(&entries);
             for builder in [first, second] {
                 assert_eq!(
                     tx.outputs[at(builder)].covenant,

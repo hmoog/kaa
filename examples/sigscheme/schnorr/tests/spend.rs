@@ -7,13 +7,14 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, TransactionExt};
+use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
-    tx::{CovenantBinding, PopulatedTransaction, TransactionOutput},
+    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
@@ -24,15 +25,16 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     // of another script.
     let kit = kit();
     let state = SchnorrState { key: public(0x11) };
-    let funding = funding(0x11, 1, RESERVE + FEE);
-    let tx = Schnorr::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]).unwrap();
+    let funding = Coin::funding(0x11, 1, RESERVE + FEE);
+    let tx =
+        Schnorr::genesis(&kit, &funding, InputSigScript::ordinary(), &state, RESERVE, &[]).unwrap();
     let controller = Schnorr::verify_genesis(&tx, &kit, &state).unwrap();
     assert_eq!(controller.state, state);
     assert_eq!(controller.coin.utxo.amount, RESERVE);
     assert_eq!(controller.coin.outpoint.index, 0);
     controller.check(&kit).unwrap();
     // The funding coin's own script passes in the opening.
-    assert_accepted(&tx, std::slice::from_ref(&funding.utxo));
+    tx.assert_accepted(std::slice::from_ref(&funding.utxo));
 
     // Another key is another script.
     let other = SchnorrState { key: public(0x12) };
@@ -57,7 +59,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     let account = AccountCoin::genesis(
         &kit,
         &funding,
-        ordinary_unlock(),
+        InputSigScript::ordinary(),
         &kit.framework.account(controller.id).unwrap(),
         RESERVE,
         &[],
@@ -74,8 +76,8 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     let state = kit.framework.account(controller.id).unwrap();
     let tx = AccountCoin::genesis(
         &kit,
-        &funding(0x13, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(0x13, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -106,7 +108,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     let tx = plan.prove(kit, &signature).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     let witness =
         Schnorr::unlock(kit, &scene.controller.state, &signature, scene.controller.state.key)
@@ -119,7 +121,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     assert_eq!(controller.state, scene.controller.state);
     assert_eq!(controller.coin.utxo.amount, scene.controller.coin.utxo.amount);
     assert_eq!(tx.outputs[AT_PAYEE].value, 6 * KAS);
-    assert_eq!(tx.outputs[AT_PAYEE].script_public_key, ordinary_script());
+    assert_eq!(tx.outputs[AT_PAYEE].script_public_key, ScriptPublicKey::ordinary());
 }
 
 #[test]
@@ -138,7 +140,7 @@ fn a_spend_may_close_the_account_for_good() {
         (AT_CONTROLLER, AT_COIN, 1, 2)
     );
     let (tx, entries) = scene.signed(&plan);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(tx.outputs.len(), 2);
     scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
     assert_eq!(
@@ -192,7 +194,7 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
     let other = open_controller(kit, 0x19, SchnorrState::of_key(&scene.owner).key);
     assert!(Spend { signer: other, ..plan.clone() }.signing_hash(kit).is_err());
     // A coin that is not at the account's address.
-    let stranger = deposit(kit, other_account(&scene).id, 0x1a, DEPOSIT);
+    let stranger = kit.deposit(other_account(&scene).id, 0x1a, DEPOSIT);
     assert!(Spend { coins: vec![stranger], ..plan.clone() }.signing_hash(kit).is_err());
     // A controller that is not the output it claims to be.
     let claimed = kaa_examples_sigscheme_schnorr::Schnorr {
@@ -224,7 +226,7 @@ fn a_lock_time_is_signed_and_carried() {
     let plan = Spend { lock_time: 1_000, ..scene.payment() };
     let (tx, entries) = scene.signed(&plan);
     assert_eq!(tx.lock_time, 1_000);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let mut changed = tx.clone();
     changed.lock_time = 1_001;
     changed.finalize();
@@ -242,7 +244,7 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let tx = plan.assemble(kit, &signature).unwrap();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert!(plan.prove(kit, &signature).is_err());
 }
 
@@ -261,12 +263,15 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
         account,
         signer: controller,
         coins: vec![change.clone()],
-        outputs: vec![TransactionOutput::new(change.utxo.amount - FEE, ordinary_script())],
+        outputs: vec![TransactionOutput::new(
+            change.utxo.amount - FEE,
+            ScriptPublicKey::ordinary(),
+        )],
         ..plan
     };
     let signature = next.sign(kit, &scene.owner).unwrap();
     let tx = next.prove(kit, &signature).unwrap();
-    assert_accepted(&tx, &next.entries());
+    tx.assert_accepted(&next.entries());
     assert_eq!(
         tx.outputs[AT_CONTROLLER].covenant,
         Some(CovenantBinding::new(AT_CONTROLLER as u16, scene.controller.id))
@@ -317,7 +322,7 @@ fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
     let mut told = entries.clone();
     told[AT_COIN].amount += KAS;
     assert_eq!(tx.signing_hash(&told, AT_CONTROLLER).unwrap(), signed);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let mut own = entries.clone();
     own[AT_CONTROLLER].amount += KAS;
     assert_ne!(tx.signing_hash(&own, AT_CONTROLLER).unwrap(), signed);

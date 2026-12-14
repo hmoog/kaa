@@ -204,7 +204,7 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&SIGNATURE), 0x51);
     let (tx, entries) = takeover(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         tx.outputs[AT_CONTROLLER].script_public_key,
         Schnorr::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap()
@@ -257,7 +257,7 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&VALUE), 0x52);
     let (tx, entries) = taking(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     let (mut tx, entries) = weak.signed(&weak.payment());
     tx.outputs[AT_CONTROLLER].value -= KAS;
@@ -319,7 +319,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     // payment the owner signed is refused.
     let scene = scene(0x53);
     let (tx, entries) = misplaced(&scene);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let mut order: Vec<usize> = (0..tx.outputs.len()).collect();
     order.swap(AT_CONTROLLER, AT_PAYEE);
     let plan = scene.payment().output_order(order);
@@ -418,5 +418,5 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
     assert!(lines.contains(&"require(checkSig(sig(signature), pubkey(key)));".to_string()));
     let (tx, entries) =
         redirected_under_none(&scene_with(kit_of(scripts), 0x56), true, Some(scripts));
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }

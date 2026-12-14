@@ -22,7 +22,7 @@ use kaa_devkit_argent::{
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, Wallet};
-use kaa_testing::{Budget, Measurement, compile_token, execute_input};
+use kaa_testing::{Measurement, TokenTestExt, TransactionTestExt};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
@@ -246,7 +246,7 @@ fn main() -> Result<()> {
     // The token program is somebody else's. Its source is compiled here and taken only if the
     // result is the program its checkout publishes.
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
-    let token = compile_token(
+    let token = Token::compile(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),
         &work.path().join("token"),
@@ -342,8 +342,7 @@ fn main() -> Result<()> {
     let mut tampered = payment.clone();
     tampered.outputs[plan.first_free()].value -= 1;
     tampered.finalize();
-    let refused =
-        execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    let refused = tampered.run(&plan.entries(), plan.signer_index()).is_err();
     println!(
         "   One sompi taken from the payee in the signed transaction: the sigscheme refuses: {refused}"
     );
@@ -421,8 +420,7 @@ fn main() -> Result<()> {
     tampered.outputs[to_payee].script_public_key =
         token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
     tampered.finalize();
-    let refused =
-        execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    let refused = tampered.run(&plan.entries(), plan.signer_index()).is_err();
     println!(
         "   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}"
     );

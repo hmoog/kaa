@@ -13,6 +13,7 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
@@ -58,19 +59,19 @@ fn what_the_reference_payment_costs() {
     let state = key.state();
     let opening = SchnorrMasked::genesis(
         &kit,
-        &funding(0x20, 1, RESERVE_20 + FEE),
-        ordinary_unlock(),
+        &Coin::funding(0x20, 1, RESERVE_20 + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE_20,
         &[],
     )
     .unwrap();
     let signer = SchnorrMasked::verify_genesis(&opening, &kit, &state).unwrap();
-    let funding_account = funding(0x20, 3, RESERVE_20 + FEE);
+    let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening = AccountCoin::genesis(
         &kit,
         &funding_account,
-        ordinary_unlock(),
+        InputSigScript::ordinary(),
         &kit.framework.account(signer.id).unwrap(),
         RESERVE_20,
         &[],
@@ -79,7 +80,7 @@ fn what_the_reference_payment_costs() {
     let account =
         AccountCoin::verify_genesis(&account_opening, &kit.framework.account(signer.id).unwrap())
             .unwrap();
-    let coin = deposit(&kit, account.id, 0x21, DEPOSIT);
+    let coin = kit.deposit(account.id, 0x21, DEPOSIT);
 
     let outputs = vec![
         pay(PAID),
@@ -119,7 +120,7 @@ fn what_the_reference_payment_costs() {
     println!("script units of each input, in order: {:?}", measured.script_units);
     println!("fee: {} sompi", measured.fee_sompi);
     for (name, tx, spent) in [
-        ("controller opening", &opening, funding(0x20, 1, RESERVE_20 + FEE).utxo),
+        ("controller opening", &opening, Coin::funding(0x20, 1, RESERVE_20 + FEE).utxo),
         ("account opening", &account_opening, funding_account.utxo.clone()),
     ] {
         let opened = Measurement::take(tx, std::slice::from_ref(&spent)).unwrap();

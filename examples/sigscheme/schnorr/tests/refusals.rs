@@ -22,7 +22,7 @@ use kaspa_txscript_errors::TxScriptError;
 /// The owner's payment, signed and assembled, with what it spends.
 fn signed(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let (tx, entries) = scene.signed(&scene.payment());
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     (tx, entries)
 }
 
@@ -211,7 +211,7 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
             &with_type,
             scene.controller.state.key,
         );
-        assert!(matches!(run(&typed, &entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
+        assert!(matches!(typed.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
         assert_refused_by(&typed, &entries, &[AT_CONTROLLER]);
     }
 }
@@ -245,7 +245,7 @@ fn signatures_of_the_wrong_length_are_refused() {
             scene.controller.state.key,
         );
         assert!(
-            matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
+            matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
             "{} bytes",
             signature.len()
         );
@@ -261,7 +261,7 @@ fn signatures_of_the_wrong_length_are_refused() {
         &good,
         scene.controller.state.key,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -274,7 +274,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     let scene = scene(0x28);
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
-    let theirs = funding(0x29, 0, KAS);
+    let theirs = Coin::funding(0x29, 0, KAS);
     let appended = |with_output: bool| {
         let mut tx = tx.clone();
         let mut entries = entries.clone();
@@ -285,7 +285,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
         }
         tx.finalize();
         let last = entries.len() - 1;
-        sign_ordinary(&mut tx, &entries, last);
+        tx.sign_ordinary(&entries, last);
         (tx, entries)
     };
     for with_output in [false, true] {
@@ -304,7 +304,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     assert_refused_by(&without, &entries[..AT_COIN], &[AT_CONTROLLER]);
 
     // Another coin of the same account in its place, of the same value.
-    let other: Coin = deposit(kit, scene.account.id, 0x2a, DEPOSIT);
+    let other: Coin = kit.deposit(scene.account.id, 0x2a, DEPOSIT);
     assert_ne!(other.outpoint, scene.coin.outpoint);
     let swapped = changed(&tx, |tx| tx.inputs[AT_COIN].previous_outpoint = other.outpoint);
     let mut swapped_entries = entries.clone();

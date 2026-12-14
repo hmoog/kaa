@@ -41,7 +41,7 @@ use common::*;
 use kaa_devkit_argent::{Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, Spend};
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
@@ -209,7 +209,9 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
     let takeover = |scene: &Scene| -> Built {
         let mut layout = payment_layout(scene, &stranger.state());
         layout.outputs.truncate(FIRST_FREE);
-        layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
+        layout
+            .outputs
+            .push(TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()));
         let (mut tx, entries) = layout.build();
         sign_controller(
             &scene.kit,
@@ -226,7 +228,7 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
     let (tx, entries) = takeover(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = takeover(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -242,7 +244,9 @@ fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
         assert!(contains(witness, &scene.key.public()));
         let mut layout = payment_layout(scene, &attacker.state());
         layout.outputs.truncate(FIRST_FREE);
-        layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
+        layout
+            .outputs
+            .push(TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()));
         let (mut tx, entries) = layout.build();
         put_controller_witness(
             &scene.kit,
@@ -259,7 +263,7 @@ fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
     let (tx, entries) = theft(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = theft(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -289,7 +293,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     let (tx, entries) = kept(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = kept(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert!(contains(&tx.inputs[AT_CONTROLLER].signature_script, &weak.key.public()));
 
     // The second payment, by the same key, from the change of the first.
@@ -302,7 +306,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     let again =
         plan_of(&account, &signer, coin, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
     let second = signed(&weak.kit, &again, weak.key);
-    assert_accepted(&second, &again.entries());
+    second.assert_accepted(&again.entries());
 }
 
 /// A spend of `coin` by `account` and `signer` as they stand, to `outputs`, installing the
@@ -349,12 +353,12 @@ fn the_successor_stands_where_the_key_signed_it() {
     // not a proof.
     let scene = scene();
     let (tx, entries) = misplaced(&scene);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (_, controller) = scene.payment().successors(&tx).unwrap();
     assert_eq!(controller.coin.outpoint.index as usize, FIRST_FREE);
 
     let mut redirected = tx.clone();
-    redirected.outputs[AT_CONTROLLER].script_public_key = other_script();
+    redirected.outputs[AT_CONTROLLER].script_public_key = ScriptPublicKey::other();
     redirected.finalize();
     assert_refused_by(&redirected, &entries, &[AT_CONTROLLER]);
     let stranger = Key(0x66).state();
@@ -401,7 +405,7 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
     let (tx, entries) = lowered(&shipped);
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
     let (tx, entries) = lowered(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The compiler does not let the rule simply go. An entry must say something about the value of
     // what it emits, so the copy above says in so many words that the value is free.

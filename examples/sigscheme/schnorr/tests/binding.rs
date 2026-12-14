@@ -16,7 +16,7 @@ use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin};
 use kaa_examples_sigscheme_schnorr::{SchnorrState, Spend};
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 /// `plan` built by hand, input for input and output for output what the library would build, with
 /// `signature` in the controller's witness whatever it was made for. Nothing is run.
@@ -42,7 +42,7 @@ fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Ve
 /// A second account that names the controller of `scene`, with a coin of the same value.
 fn second_account(scene: &Scene, tag: u8) -> (AccountCoin, Coin) {
     let account = open_account_naming(&scene.kit, tag, scene.controller.id);
-    let coin = deposit(&scene.kit, account.id, tag, DEPOSIT);
+    let coin = scene.kit.deposit(account.id, tag, DEPOSIT);
     (account, coin)
 }
 
@@ -58,7 +58,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let plan = scene.payment();
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let (tx, entries) = built_with(&scene, &plan, &signature);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     let (second, coin) = second_account(&scene, 0x32);
     let theirs = Spend { account: second.clone(), coins: vec![coin], ..plan.clone() };
@@ -74,7 +74,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
 
     let own = theirs.sign(kit, &scene.owner).unwrap();
     let tx = theirs.prove(kit, &own).unwrap();
-    assert_accepted(&tx, &theirs.entries());
+    tx.assert_accepted(&theirs.entries());
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let twin = open_controller(kit, 0x34, scene.controller.state.key);
     assert_eq!(twin.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
     let account = open_account_naming(kit, 0x34, twin.id);
-    let coin = deposit(kit, account.id, 0x34, DEPOSIT);
+    let coin = kit.deposit(account.id, 0x34, DEPOSIT);
     let plan = scene.payment();
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let theirs = Spend { account, signer: twin.clone(), coins: vec![coin], ..plan.clone() };
@@ -139,7 +139,7 @@ fn only_the_key_changes_the_accounts_successor() {
 
     let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
     let (tx, entries) = scene.signed(&plan);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (account, controller) = plan.successors(&tx).unwrap();
     assert_eq!(account.id, scene.account.id);
     elsewhere.check_named_by(kit, &account).unwrap();
@@ -158,7 +158,7 @@ fn only_the_key_changes_the_accounts_successor() {
     };
     let (paid, entries) =
         (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
     let stale = Spend {
         signer: controller.clone(),
         next: SchnorrState { key: controller.state.key },
@@ -197,24 +197,24 @@ fn the_script_reads_no_account() {
     let scene = scene(0x37);
     let kit = &scene.kit;
     let controller = &scene.controller;
-    let coin = funding(0x38, 0, KAS);
-    let change = || TransactionOutput::new(KAS - FEE, ordinary_script());
+    let coin = Coin::funding(0x38, 0, KAS);
+    let change = || TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary());
 
     let (mut first, entries) = unsigned(
         &[&controller.coin, &coin],
         vec![controller_output(kit, controller, controller.state.key, 0), change()],
     );
     sign_exactly(kit, &mut first, &entries, 0, controller, &scene.owner, controller.state.key);
-    sign_ordinary(&mut first, &entries, 1);
-    assert_accepted(&first, &entries);
+    first.sign_ordinary(&entries, 1);
+    first.assert_accepted(&entries);
 
     let (mut second, entries) = unsigned(
         &[&coin, &controller.coin],
         vec![change(), controller_output(kit, controller, controller.state.key, 1)],
     );
     sign_exactly(kit, &mut second, &entries, 1, controller, &scene.owner, controller.state.key);
-    sign_ordinary(&mut second, &entries, 0);
-    assert_accepted(&second, &entries);
+    second.sign_ordinary(&entries, 0);
+    second.assert_accepted(&entries);
 
     // The account's coin beside the controller, without the account.
     let (mut third, entries) = unsigned(
@@ -222,11 +222,11 @@ fn the_script_reads_no_account() {
         vec![
             change(),
             controller_output(kit, controller, controller.state.key, 1),
-            TransactionOutput::new(DEPOSIT, ordinary_script()),
+            TransactionOutput::new(DEPOSIT, ScriptPublicKey::ordinary()),
         ],
     );
     put_framework_witnesses(kit, &mut third, &entries, None, &[(AT_COIN, scene.account.id)], &[]);
     sign_exactly(kit, &mut third, &entries, 1, controller, &scene.owner, controller.state.key);
-    sign_ordinary(&mut third, &entries, 0);
+    third.sign_ordinary(&entries, 0);
     assert_refused_by(&third, &entries, &[AT_COIN]);
 }

@@ -23,7 +23,7 @@ use kaa_devkit_argent::{AccountCoinExt, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{self as ots, Ots, OtsState, Spend, Wallet};
-use kaa_testing::{Budget, Measurement, execute_input};
+use kaa_testing::{Measurement, TransactionTestExt};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
@@ -450,7 +450,7 @@ fn main() -> Result<()> {
         SIG_HASH_ALL,
     );
     tx.finalize();
-    let run = |index: usize| execute_input(&tx, &entries, index, Budget::Unlimited);
+    let run = |index: usize| tx.run(&entries, index);
     run(0).map_err(|error| format!("the ordinary coin did not pass: {error}"))?;
     let Err(refusal) = run(1) else {
         return Err("level 3 took its recovery path in the script engine".into());

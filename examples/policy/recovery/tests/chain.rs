@@ -99,7 +99,7 @@ fn chained() -> Chained {
     let second = Level::open(&kit, 0x12, Recovery::Controller(third.controller.id));
     let first = Level::open(&kit, 0x11, Recovery::Controller(second.controller.id));
     let account = open_account_naming(&kit, 0x41, first.controller.id);
-    let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x51, 10 * KAS);
     Chained { kit, first, second, third, account, coin }
 }
 
@@ -161,7 +161,7 @@ fn the_second_level_repairs_the_first() {
     let (tx, entries) =
         scene.second_repairs_first(&next, &scene.second.spend_controller, true).build();
     assert_eq!(entries.len(), 5);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let script = |index: usize| &entries[index].script_public_key;
     assert_eq!(script(1), &scene.first.controller.coin.utxo.script_public_key);
     assert_eq!(script(3), &scene.second.controller.coin.utxo.script_public_key);
@@ -174,7 +174,7 @@ fn the_second_level_repairs_the_first() {
     assert_eq!(first.state.recovery, Recovery::Controller(scene.second.controller.id));
     let change = Coin::from_output(&tx, 4).unwrap();
     let (paid, entries) = payment(kit, &account, &first, Some(&fresh), &change).build();
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
 
     // The spend controller that was replaced opens nothing afterwards.
     let (stale, entries) =
@@ -262,14 +262,14 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
     };
     let (tx, entries) = third_repairs_both(&scene, &first_next, &second_next).build();
     assert_eq!(entries.len(), 6);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The first level works again with its fresh spend controller.
     let account = scene.account.successor(&scene.account.account, &tx, 0).unwrap();
     let first = scene.first.controller.successor(&first_next, &tx, 1).unwrap();
     let change = Coin::from_output(&tx, 5).unwrap();
     let (paid, entries) = payment(kit, &account, &first, Some(&fresh_first), &change).build();
-    assert_accepted(&paid, &entries);
+    paid.assert_accepted(&entries);
 
     // So does the second: beside its fresh spend controller it repairs the first once more.
     let second = Level {
@@ -287,7 +287,7 @@ fn the_last_level_repairs_every_level_above_it_in_one_transaction() {
         paying_the_fee(kit, &account, &change),
     ]);
     let (tx, entries) = layout.build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 /// The third level repairs the second, and nothing of the first level is in the transaction: the
@@ -318,7 +318,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     };
     let (tx, entries) = third_repairs_second(&scene, &next).build();
     assert_eq!(entries.len(), 4);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     for absent in [&scene.account.coin, &scene.first.controller.coin, &scene.coin] {
         assert!(tx.inputs.iter().all(|input| input.previous_outpoint != absent.outpoint));
     }
@@ -343,7 +343,7 @@ fn a_lower_level_is_repaired_without_the_account() {
         paying_the_fee(kit, &scene.account, &scene.coin),
     ]);
     let (tx, entries) = layout.build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -419,7 +419,7 @@ fn the_controller_stands_at_any_input_and_its_successor_at_any_output() {
                 outputs: outputs.iter().map(|o| layout.outputs[*o].clone()).collect(),
             };
             let (tx, entries) = shuffled.build();
-            assert_accepted(&tx, &entries);
+            tx.assert_accepted(&entries);
             let found = |controller: &Recoverable, state: &RecoverableState, input: usize| {
                 controller.successor(state, &tx, input).unwrap().coin.outpoint.index as usize
             };
@@ -477,7 +477,7 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     // A recovery that installs the names the controller holds leaves the script as it was, and
     // passes.
     let (tx, entries) = right_before(&scene.second.controller.state).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The level that agrees at input 0, right before the controller that is repaired: nothing
     // stands before it.
@@ -488,7 +488,7 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
         payer(),
     ])
     .build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // An ordinary coin right before the level that agrees. It belongs to no covenant, so the engine
     // counts no output for it, and the level on its spend path refuses, even with the coin's change
@@ -513,7 +513,7 @@ fn beside_a_controller_on_its_spend_path_the_input_right_before_it_comes_back_wi
     ]);
     layout.outputs.swap(0, 2);
     let (tx, entries) = layout.build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -555,7 +555,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
     ];
     for (layout, at) in layouts.iter().zip([0, 1]) {
         let (tx, entries) = layout.build();
-        assert_accepted(&tx, &entries);
+        tx.assert_accepted(&entries);
         let moved = scene.account.successor(&elsewhere, &tx, at).unwrap();
         assert_eq!(moved.account.controller, away.id);
     }
@@ -571,7 +571,7 @@ fn a_repair_by_a_level_of_this_script_moves_the_account_in_the_same_transaction(
         (Extra::address(kit, scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
     ]);
     let (tx, entries) = layout.build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The one layout in which the level below would hold the account: right after it. There the
     // account asks for the first level, and refuses. That is the account's rule about its
@@ -608,7 +608,7 @@ fn size(tx: &Transaction, entries: &[UtxoEntry]) -> Size {
         outputs: tx.outputs.len(),
         bytes: transaction_estimated_serialized_size(tx),
         witness_bytes: tx.inputs.iter().map(|input| input.signature_script.len()).collect(),
-        script_units: (0..entries.len()).map(|index| run(tx, entries, index).unwrap()).collect(),
+        script_units: (0..entries.len()).map(|index| tx.run(entries, index).unwrap()).collect(),
     }
 }
 
@@ -630,7 +630,7 @@ fn what_the_controller_costs() {
     // The same payment by an account that names the fixture directly.
     let named = Fixture::open(kit, 0x25);
     let account = open_account_naming(kit, 0x42, named.id);
-    let coin = deposit(kit, account.id, 0x52, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x52, 10 * KAS);
     let (direct, entries) = direct_payment(kit, &account, &named, &coin).build();
     let direct = size(&direct, &entries);
     println!("a payment of one coin through the controller: {through:?}");

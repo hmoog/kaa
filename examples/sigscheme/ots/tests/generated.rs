@@ -123,7 +123,9 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
     let key = format!("pubkey(byte[32](0x{}))", hex::encode(Ots::HELPER_PUBLIC_KEY));
     assert_eq!(source.matches(&key).count(), 1);
     assert_eq!(source.matches("helper_key").count(), 3);
-    assert_eq!(x_only(&Ots::HELPER_SECRET), Ots::HELPER_PUBLIC_KEY);
+    let keypair =
+        secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Ots::HELPER_SECRET).unwrap();
+    assert_eq!(keypair.x_only_public_key().0.serialize(), Ots::HELPER_PUBLIC_KEY);
     assert_eq!(Ots::HELPER_SECRET[..31], [0; 31]);
     assert_eq!(Ots::HELPER_SECRET[31], 1);
 

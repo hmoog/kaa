@@ -11,6 +11,7 @@
 
 use std::sync::OnceLock;
 
+use argent_runtime::InputSigScript;
 use kaa_devkit_argent::{Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
@@ -19,7 +20,7 @@ use kaa_examples_sigscheme_ots::{
 };
 use kaspa_consensus_core::{
     Hash,
-    tx::{Transaction, TransactionOutput, UtxoEntry},
+    tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
 use crate::common::*;
@@ -82,8 +83,8 @@ pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
     let tx = Ots::genesis(
         &kits.ots,
-        &funding(tag, 1, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -282,7 +283,7 @@ pub fn to_the_account(kits: &Kits, account: &AccountCoin, value: u64) -> Transac
 
 /// `value` to whoever built the transaction.
 pub fn paid_out(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 /// A recovery policy that names `spend` and `recovery`, opened and verified.

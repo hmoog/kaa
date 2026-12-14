@@ -19,10 +19,10 @@ mod common;
 
 use std::{collections::BTreeMap, fs, path::Path, sync::OnceLock};
 
-use argent_runtime::{Artifact, ArtifactValue, state};
+use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_devkit_argent::{ArtifactExt, Kit};
-use kaa_devkit_wallet::{TransactionExt, Word};
+use kaa_devkit_wallet::{Coin, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Signature, SigningKey};
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
@@ -349,8 +349,8 @@ fn fixture_state() -> BTreeMap<String, ArtifactValue> {
 fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue]) -> bool {
     let tx = kit
         .launch(
-            &funding(0x70, 5, RESERVE + FEE),
-            ordinary_unlock(),
+            &Coin::funding(0x70, 5, RESERVE + FEE),
+            InputSigScript::ordinary(),
             fixture.actor,
             fixture_state(),
             RESERVE,
@@ -365,7 +365,7 @@ fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue])
         TransactionOutput::new(coin.utxo.amount, coin.utxo.script_public_key.clone());
     successor.covenant = Some(CovenantBinding::new(0, id));
     let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor], &[], 0);
-    run(&tx, &entries, 0).is_ok()
+    tx.run(&entries, 0).is_ok()
 }
 
 fn bytes(value: &[u8]) -> ArtifactValue {

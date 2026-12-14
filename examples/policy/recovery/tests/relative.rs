@@ -32,7 +32,7 @@ mod keys;
 
 use std::sync::OnceLock;
 
-use argent_runtime::{ArtifactValue, state};
+use argent_runtime::{ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_core_account::{Account, AccountRule};
 use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
@@ -175,8 +175,8 @@ impl Signer {
         let state = OtsState { guard: chain.head() };
         let tx = Ots::genesis(
             &kits.ots,
-            &funding(tag, 1, RESERVE + FEE),
-            ordinary_unlock(),
+            &Coin::funding(tag, 1, RESERVE + FEE),
+            InputSigScript::ordinary(),
             &state,
             RESERVE,
             &[],
@@ -324,7 +324,7 @@ fn behind(kits: Kits, tag: u8) -> Behind {
     let controller =
         open_recoverable(&kits.rec, tag, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, tag, controller.id);
-    let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, tag, 10 * KAS);
     Behind { kits, spending, rescue, controller, account, coin }
 }
 
@@ -375,7 +375,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         2,
         0,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The same payment with a coin of whoever pays the fee at input 0. The account stands at input
     // 1 and passes.
@@ -391,7 +391,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         3,
         1,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // With the account at input 0, the key chain that spends signs a payment in which the account
     // comes back naming another controller. The recovery policy refuses.
@@ -417,7 +417,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         scene.coin_paid(),
     ];
     let (tx, entries) = scene.signed(moved, 2, 1);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let account = account_after(&scene.account, theirs.id(), &tx, 1);
     let named = kits.rec.framework.account(theirs.id()).unwrap().script_public_key();
     assert_eq!(
@@ -440,11 +440,11 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         3,
         1,
     );
-    assert_accepted(&other, &entries);
+    other.assert_accepted(&entries);
 
     // From then on `theirs` alone spends the account and what is paid to it later. No recovery
     // policy is in that transaction.
-    let later = deposit(&kits.rec, account.id, 0x11, 3 * KAS);
+    let later = kits.rec.deposit(account.id, 0x11, 3 * KAS);
     let (mut tx, entries) = Layout::paired(vec![
         account_kept(&account, 0),
         (theirs.input(), theirs.output(kits, 1)),
@@ -452,7 +452,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     ])
     .build();
     theirs.sign(&mut tx, &entries, 1, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The key chain named for recovery has no say over it afterwards. It signs a repair that would
     // move the account back: the recovery policy on its recovery path passes beside it, and the
@@ -510,7 +510,7 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
         2,
         1,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (ordinary, change) = payer();
     let (tx, entries) = scene.signed(
         vec![
@@ -523,7 +523,7 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
         3,
         0,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -556,7 +556,7 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
         3,
         1,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(account_after(&scene.account, theirs.id(), &tx, 1).account.controller, theirs.id());
 }
 
@@ -575,7 +575,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let controller =
         keys::recoverable(&kits, 0x30, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x30, controller.id);
-    let coin = deposit(&kits.rec, account.id, 0x30, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0x30, 10 * KAS);
     let kit = &kits.rec;
     let moved = |at: usize| {
         (
@@ -655,8 +655,8 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     let keys = Signer::open(&kits, 0x90);
     let first = open_account_naming(&kits.rec, 0x90, keys.id());
     let second = open_account_naming(&kits.rec, 0x91, keys.id());
-    let first_coin = deposit(&kits.rec, first.id, 0x90, 10 * KAS);
-    let second_coin = deposit(&kits.rec, second.id, 0x91, 10 * KAS);
+    let first_coin = kits.rec.deposit(first.id, 0x90, 10 * KAS);
+    let second_coin = kits.rec.deposit(second.id, 0x91, 10 * KAS);
     let layout = Layout::paired(vec![
         account_kept(&first, 0),
         account_kept(&second, 1),
@@ -668,7 +668,7 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     // The message names the first account, and the one signature moves both.
     let (mut tx, entries) = layout.build();
     let (signature, m) = keys.sign(&mut tx, &entries, 2, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // It covers both: the second account's payment changed after signing, or the second account
     // moved to another controller, and the controller refuses.
@@ -690,7 +690,7 @@ fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_a
     let kits = variant_kits();
     let keys = Signer::open(&kits, 0xa0);
     let account = open_account_naming(&kits.rec, 0xa0, keys.id());
-    let coin = deposit(&kits.rec, account.id, 0xa0, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0xa0, 10 * KAS);
 
     // Its controller signs it over to its own ID.
     let (mut tx, entries) = Layout::paired(vec![
@@ -699,7 +699,7 @@ fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_a
     ])
     .build();
     keys.sign(&mut tx, &entries, 1, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let own = account_after(&account, account.id, &tx, 0);
 
     // Then anybody spends it and its coin, with nothing else in the transaction: the account is an
@@ -709,7 +709,7 @@ fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_a
         (Extra::address(&kits.rec, account.id, coin), pay(10 * KAS - FEE)),
     ])
     .build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -717,7 +717,7 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
     let kits = variant_kits();
     let keys = Signer::open(&kits, 0xb0);
     let account = open_account_naming(&kits.rec, 0xb0, keys.id());
-    let coin = deposit(&kits.rec, account.id, 0xb0, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0xb0, 10 * KAS);
     let zero = Hash::default();
 
     // Its controller signs it over to zero, and the script lets it.
@@ -727,7 +727,7 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
     ])
     .build();
     keys.sign(&mut tx, &entries, 1, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let zeroed = account_after(&account, zero, &tx, 0);
     let keys = keys.after(&tx, 1);
 

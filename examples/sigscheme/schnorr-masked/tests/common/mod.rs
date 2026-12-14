@@ -7,6 +7,7 @@
 
 use std::sync::OnceLock;
 
+use argent_runtime::InputSigScript;
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
@@ -132,8 +133,8 @@ pub fn pay_to_key(key: &Word) -> ScriptPublicKey {
 pub fn controller_opening(kit: &Kit<'_>, tag: u8, state: &SchnorrMaskedState) -> Transaction {
     SchnorrMasked::genesis(
         kit,
-        &funding(tag, 1, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
         state,
         RESERVE,
         &[],
@@ -152,8 +153,8 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
     let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
-        &funding(tag, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -164,7 +165,7 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
 
 /// `value` to the payee of the tests.
 pub fn pay(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 /// `value` back at the account's receive address.
@@ -231,7 +232,7 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
     let (key, next) = (Key(0x11), Key(0x12));
     let signer = open_controller(&kit, tag, key);
     let account = open_account_naming(&kit, tag + 1, signer.id);
-    let coin = deposit(&kit, account.id, tag + 2, 10 * KAS);
+    let coin = kit.deposit(account.id, tag + 2, 10 * KAS);
     Scene { kit, key, next, signer, account, coin }
 }
 
@@ -343,10 +344,10 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
 /// Sign every ordinary coin of `tx` whose witness is empty.
 pub fn sign_ordinary_inputs(tx: &mut Transaction, entries: &[UtxoEntry]) {
     for (index, entry) in entries.iter().enumerate() {
-        if entry.script_public_key == ordinary_script()
+        if entry.script_public_key == ScriptPublicKey::ordinary()
             && tx.inputs[index].signature_script.is_empty()
         {
-            sign_ordinary(tx, entries, index);
+            tx.sign_ordinary(entries, index);
         }
     }
 }
@@ -488,7 +489,7 @@ pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     if let Err(error) = well_bound(tx, entries) {
         panic!("the transaction is not well bound, so no script runs: {error}");
     }
-    match run(tx, entries, index) {
+    match tx.run(entries, index) {
         Ok(_) => panic!("input {index} unexpectedly passed"),
         Err(error) => assert!(
             matches!(
@@ -519,7 +520,7 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
         if refusing.contains(&index) {
             assert_rejected(tx, entries, index);
         } else {
-            assert_passes(tx, entries, index);
+            tx.assert_passes(entries, index);
         }
     }
 }

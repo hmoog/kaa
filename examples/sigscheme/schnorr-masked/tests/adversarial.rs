@@ -13,7 +13,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_wallet::{TransactionExt, Word};
+use kaa_devkit_wallet::{Coin, TransactionExt, Word};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -21,7 +21,10 @@ use kaspa_consensus_core::{
             SIG_HASH_ALL, SIG_HASH_ANY_ONE_CAN_PAY, SIG_HASH_NONE, SIG_HASH_SINGLE, SigHashType,
         },
     },
-    tx::{PopulatedTransaction, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
+    tx::{
+        PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput,
+        UtxoEntry,
+    },
 };
 use kaspa_txscript_errors::TxScriptError;
 
@@ -42,7 +45,7 @@ fn paid() -> Paid {
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
     let entries = plan.entries();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     Paid { scene, tx, entries }
 }
 
@@ -100,14 +103,15 @@ fn an_output_redirected_after_signing_is_refused() {
     // refused by the controller and by nothing else: the account and the coin have no rule about
     // the payee.
     let paid = paid();
-    let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
+    let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = ScriptPublicKey::other());
     assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
     // So is the change sent elsewhere.
-    let redirected = paid.bent(|tx| tx.outputs[CHANGE].script_public_key = other_script());
+    let redirected =
+        paid.bent(|tx| tx.outputs[CHANGE].script_public_key = ScriptPublicKey::other());
     assert_refused_by(&redirected, &paid.entries, &[AT_CONTROLLER]);
     // The owner's key signs the redirected payment and it passes: what refuses above is the
     // signature, not the layout.
-    let mut owned = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
+    let mut owned = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = ScriptPublicKey::other());
     let scene = &paid.scene;
     sign_controller(
         &scene.kit,
@@ -118,7 +122,7 @@ fn an_output_redirected_after_signing_is_refused() {
         scene.key,
         &scene.next.state(),
     );
-    assert_accepted(&owned, &paid.entries);
+    owned.assert_accepted(&paid.entries);
 }
 
 #[test]
@@ -171,17 +175,18 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
     // after the signed part. An ordinary coin appended with an output that takes it back, and an
     // output paid out of the fee, are each refused by the controller.
     let paid = paid();
-    let coin = ordinary_coin(0x78, KAS);
+    let coin = Coin::ordinary(0x78, KAS);
     let mut appended = paid.tx.clone();
     appended.inputs.push(TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0));
-    appended.outputs.push(TransactionOutput::new(KAS, other_script()));
+    appended.outputs.push(TransactionOutput::new(KAS, ScriptPublicKey::other()));
     appended.finalize();
     let mut entries = paid.entries.clone();
     entries.push(coin.utxo);
     sign_ordinary_inputs(&mut appended, &entries);
     assert_refused_by(&appended, &entries, &[AT_CONTROLLER]);
 
-    let skimmed = paid.bent(|tx| tx.outputs.push(TransactionOutput::new(FEE / 2, other_script())));
+    let skimmed =
+        paid.bent(|tx| tx.outputs.push(TransactionOutput::new(FEE / 2, ScriptPublicKey::other())));
     assert_refused_by(&skimmed, &paid.entries, &[AT_CONTROLLER]);
 }
 
@@ -195,7 +200,7 @@ fn a_signature_by_another_key_is_refused() {
     let tx = paid.with_signature(&paid.tx, &theirs);
     assert_refused_by(&tx, &paid.entries, &[AT_CONTROLLER]);
     // The owner's signature spliced in the same way passes, so the splice is not what is refused.
-    assert_accepted(&paid.with_signature(&paid.tx, &paid.signature()), &paid.entries);
+    (paid.with_signature(&paid.tx, &paid.signature())).assert_accepted(&paid.entries);
 }
 
 #[test]
@@ -228,7 +233,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     let paid = paid();
     let scene = &paid.scene;
     let second = open_account_naming(&scene.kit, 0x65, scene.signer.id);
-    let coin = deposit(&scene.kit, second.id, 0x66, 10 * KAS);
+    let coin = scene.kit.deposit(second.id, 0x66, 10 * KAS);
     let plan = plan(
         &second,
         &scene.signer,
@@ -247,7 +252,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
 
     let own = signed(&scene.kit, &plan, scene.key);
-    assert_accepted(&own, &entries);
+    own.assert_accepted(&entries);
 }
 
 #[test]
@@ -261,7 +266,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let twin = open_controller(&scene.kit, 0x67, scene.key);
     assert_eq!(twin.state, scene.signer.state);
     let account = open_account_naming(&scene.kit, 0x68, twin.id);
-    let coin = deposit(&scene.kit, account.id, 0x69, 10 * KAS);
+    let coin = scene.kit.deposit(account.id, 0x69, 10 * KAS);
     let plan = plan(
         &account,
         &twin,
@@ -289,7 +294,7 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     let (tx, entries) = (&paid.tx, &paid.entries);
     // What a weaker type would give away: under "none" the hash leaves the outputs out, so a
     // redirected payment has the same hash.
-    let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = other_script());
+    let redirected = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = ScriptPublicKey::other());
     assert_eq!(
         hash_under(tx, entries, AT_CONTROLLER, SIG_HASH_NONE),
         hash_under(&redirected, entries, AT_CONTROLLER, SIG_HASH_NONE)
@@ -315,7 +320,7 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
         assert_refused_by(&bare, entries, &[AT_CONTROLLER]);
         let typed = paid.with_signature(&redirected, &[&signature[..], &[byte]].concat());
         assert!(
-            matches!(run(&typed, entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
+            matches!(typed.run(entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)),
             "type {byte:#04x}"
         );
         assert_refused_by(&typed, entries, &[AT_CONTROLLER]);
@@ -334,7 +339,7 @@ fn signatures_of_the_wrong_length_are_refused() {
     let doubled = [&signature[..], &signature[..]].concat();
     for wrong in [&[][..], &signature[..63], &typed[..], &doubled[..]] {
         let tx = paid.with_signature(&paid.tx, wrong);
-        let result = run(&tx, &paid.entries, AT_CONTROLLER);
+        let result = tx.run(&paid.entries, AT_CONTROLLER);
         assert!(
             matches!(result, Err(TxScriptError::VerifyError)),
             "{} bytes: {result:?}",
@@ -379,7 +384,9 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
     let theirs = Key(0x66).state();
     let mut layout = payment_layout(scene, &theirs);
     layout.outputs.truncate(FIRST_FREE);
-    layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
+    layout
+        .outputs
+        .push(TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()));
     let (mut competing, entries) = layout.build();
     sign_controller(
         &scene.kit,
@@ -390,7 +397,7 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
         scene.key,
         &theirs,
     );
-    assert_accepted(&competing, &entries);
+    competing.assert_accepted(&entries);
     // Both spend the same outputs.
     let spent = |tx: &Transaction| {
         tx.inputs.iter().map(|input| input.previous_outpoint).collect::<Vec<_>>()

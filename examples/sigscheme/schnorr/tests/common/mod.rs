@@ -12,6 +12,7 @@
 
 use std::sync::OnceLock;
 
+use argent_runtime::InputSigScript;
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
@@ -104,15 +105,15 @@ fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
     )
 }
 
-/// A second ordinary script, distinct from [`ordinary_script`]: where a stranger sends what they
-/// redirect.
+/// A second ordinary script, distinct from [`ScriptPublicKey::ordinary`]: where a stranger sends
+/// what they redirect.
 pub fn other_script() -> ScriptPublicKey {
     pay_to_key(&DOUBLE)
 }
 
 /// `value` to whoever built the transaction.
 pub fn paid_out(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 // ---------------------------------------------------------------------------
@@ -124,8 +125,8 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
     let state = SchnorrState { key };
     let tx = Schnorr::genesis(
         kit,
-        &funding(tag, 1, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -139,8 +140,8 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
     let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
-        &funding(tag, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -175,7 +176,7 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
     let owner = key(tag);
     let controller = open_controller(&kit, tag, SchnorrState::of_key(&owner).key);
     let account = open_account_naming(&kit, tag, controller.id);
-    let coin = deposit(&kit, account.id, tag, DEPOSIT);
+    let coin = kit.deposit(account.id, tag, DEPOSIT);
     Scene { kit, owner, controller, account, coin }
 }
 
@@ -337,7 +338,7 @@ pub fn put_framework_witnesses(
     }
     tx.finalize();
     for index in ordinary {
-        sign_ordinary(tx, entries, *index);
+        tx.sign_ordinary(entries, *index);
     }
 }
 
@@ -359,7 +360,7 @@ pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
 /// input or an output the transaction does not have.
 pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
     assert_well_bound(tx, entries);
-    match run(tx, entries, index) {
+    match tx.run(entries, index) {
         Ok(_) => panic!("input {index} unexpectedly passed"),
         Err(error) => assert!(
             matches!(
@@ -390,7 +391,7 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
         if refusing.contains(&index) {
             assert_rejected(tx, entries, index);
         } else {
-            assert_passes(tx, entries, index);
+            tx.assert_passes(entries, index);
         }
     }
 }
