@@ -2,7 +2,7 @@
 #
 # Reflows the comments of the workspace's Rust files: joins the lines of each comment paragraph
 # into one and wraps it again at the comment width of .rustfmt.toml, then formats with
-# ./scripts/fmt.sh. Run it after rewording comments, or to bring comments wrapped by hand to the
+# ./.github/scripts/fmt.sh. Run it after rewording comments, or to bring comments wrapped by hand to the
 # width. Running it twice changes nothing the second time.
 #
 # A paragraph ends where Markdown ends one: at a blank comment line. So a line break meant to stay
@@ -18,12 +18,12 @@
 # longer than the width.
 #
 # Usage:
-#   ./scripts/reflow.sh            # reflow the tracked .rs files of the workspace
-#   ./scripts/reflow.sh FILE...    # reflow only these files
+#   ./.github/scripts/reflow.sh            # reflow the tracked .rs files of the workspace
+#   ./.github/scripts/reflow.sh FILE...    # reflow only these files
 #
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 if [ "$#" -gt 0 ]; then
@@ -217,7 +217,7 @@ echo ":: joining and wrapping comment paragraphs"
 python3 -c "$REFLOW" reflow "${files[@]}"
 
 echo ":: formatting"
-./scripts/fmt.sh
+./.github/scripts/fmt.sh
 
 echo ":: comment lines still wider than comment_width"
 python3 -c "$REFLOW" report "${files[@]}"

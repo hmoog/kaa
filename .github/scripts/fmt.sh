@@ -4,12 +4,12 @@
 # no members of the workspace, so they are left alone.
 #
 # Usage:
-#   ./scripts/fmt.sh           # apply formatting in place
-#   ./scripts/fmt.sh --check   # exit non-zero if any file would change (for CI)
+#   ./.github/scripts/fmt.sh           # apply formatting in place
+#   ./.github/scripts/fmt.sh --check   # exit non-zero if any file would change (for CI)
 #
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 # Parse mode.

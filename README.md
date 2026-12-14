@@ -325,7 +325,6 @@ and the devkit is what wallets and controllers build with. Each crate is
 | [`devkit/argent`](devkit/argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
 | `examples/` | `kaa-examples-…` | The [examples](#examples), built on the framework. |
 | [`testing`](testing/README.md) | `kaa-testing` | What the tests, walkthroughs and benchmarks share. |
-| `scripts/` | | `fmt.sh` and `check.sh`, which CI runs, and `reflow.sh`, which rewraps comments to their width. |
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
