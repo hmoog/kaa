@@ -22,7 +22,6 @@
 mod recoverable;
 mod recoverable_state;
 mod recovery;
-mod scripts;
 
 pub use kaa_core_account::{Account, Address};
 pub use kaa_devkit_argent::{Controller, Kit};
@@ -30,4 +29,3 @@ pub use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Result, Word};
 pub use recoverable::Recoverable;
 pub use recoverable_state::RecoverableState;
 pub use recovery::Recovery;
-pub use scripts::{RECOVERABLE, SOURCES, Scripts};

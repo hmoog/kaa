@@ -276,7 +276,7 @@ fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() 
             })
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    let script_bytes = scripts().script_bytes().unwrap();
+    let script_bytes = scripts().script_len().unwrap();
     assert_eq!(lengths, [32, 64, 32, 4, script_bytes]);
     let m = tx.signing_hash(&plan.entries(), AT_CONTROLLER).unwrap();
     assert_eq!(pushes[0], scene.key.public());

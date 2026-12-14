@@ -392,20 +392,19 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     };
     let script = Recoverable::script(&kits.rec, &names).unwrap();
     assert_eq!(Recoverable::script(&kit(), &names).unwrap(), script);
-    let wider = kaa_examples_sigscheme_ots::Scripts::compile_edited(
-        tempfile::tempdir().unwrap().path(),
-        |_, source| Ok(source.replace(" + previous + m);", " + previous + m + m);")),
-    )
-    .unwrap();
-    assert_ne!(wider.script_bytes().unwrap(), ots_scripts().script_bytes().unwrap());
+    let wider = kaa_examples_sigscheme_ots::Ots::CONTRACTS
+        .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
+            Ok(source.replace(" + previous + m);", " + previous + m + m);"))
+        })
+        .unwrap();
+    assert_ne!(wider.script_len().unwrap(), ots_scripts().script_len().unwrap());
     assert_eq!(
-        Recoverable::script(&scripts().kit(&wider.apps()).unwrap(), &names).unwrap(),
+        Recoverable::script(&scripts().kit(&[&wider.artifact]).unwrap(), &names).unwrap(),
         script
     );
 
     // The signing scheme's app is another app than this crate's.
-    let own: Vec<String> = scripts().apps().iter().map(|artifact| artifact.app.clone()).collect();
-    assert!(!own.contains(&ots_scripts().apps()[0].app), "{own:?}");
+    assert_ne!(scripts().artifact.app, ots_scripts().artifact.app);
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@
 
 use std::sync::OnceLock;
 
-use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::{Compiled, Controller};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{
@@ -24,9 +24,9 @@ use kaspa_consensus_core::{
 
 use crate::common::*;
 
-pub fn ots_scripts() -> &'static ots::Scripts {
-    static BUILT: OnceLock<ots::Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| ots::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn ots_scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| ots::Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// One kit of each library over the same apps: the framework's two, the recovery policy and the
@@ -39,8 +39,8 @@ pub struct Kits {
 
 pub fn kits() -> Kits {
     Kits {
-        rec: scripts().kit(&[&ots_scripts().ots]).unwrap(),
-        ots: ots_scripts().kit(&[&scripts().recoverable]).unwrap(),
+        rec: scripts().kit(&[&ots_scripts().artifact]).unwrap(),
+        ots: ots_scripts().kit(&[&scripts().artifact]).unwrap(),
     }
 }
 

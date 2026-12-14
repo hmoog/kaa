@@ -21,6 +21,7 @@ mod common;
 use std::sync::OnceLock;
 
 use common::*;
+use kaa_devkit_argent::Compiled;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
@@ -29,9 +30,11 @@ use kaspa_consensus_core::tx::TransactionOutput;
 /// Where the Schnorr sigscheme stands behind one policy.
 const AT_SIGNER: usize = 2;
 
-fn recovery_scripts() -> &'static recovery::Scripts {
-    static BUILT: OnceLock<recovery::Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| recovery::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+fn recovery_scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        recovery::Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
+    })
 }
 
 /// One kit of each library over the same apps: the framework's two, the recovery policy, and the
@@ -43,8 +46,8 @@ struct Kits {
 
 fn kits() -> Kits {
     Kits {
-        rec: recovery_scripts().kit(&scripts().apps()).unwrap(),
-        schnorr: scripts().kit(&recovery_scripts().apps()).unwrap(),
+        rec: recovery_scripts().kit(&[&scripts().artifact]).unwrap(),
+        schnorr: scripts().kit(&[&recovery_scripts().artifact]).unwrap(),
     }
 }
 

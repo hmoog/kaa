@@ -50,11 +50,9 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::{Compiled, Controller};
 use kaa_devkit_wallet::{AccountCoin, P2sh, Result};
-use kaa_examples_policy_recovery::{
-    Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts,
-};
+use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -218,7 +216,7 @@ fn shipped_silverscript() -> &'static str {
     static BUILT: OnceLock<String> = OnceLock::new();
     BUILT.get_or_init(|| {
         let work = tempfile::tempdir().unwrap();
-        Scripts::compile_edited(work.path(), |_, source| Ok(source)).unwrap();
+        Recoverable::CONTRACTS.compile_edited(work.path(), |_, source| Ok(source)).unwrap();
         silverscript(work.path())
     })
 }
@@ -226,12 +224,14 @@ fn shipped_silverscript() -> &'static str {
 /// The scripts with one rule of `policy.ag` removed, in a kit that also knows the fixture. Whatever
 /// is opened with it is not a controller of this crate.
 fn weakened(cut: &Cut) -> Kit<'static> {
-    assert!(SOURCES.contains(&SOURCE));
+    assert!(Recoverable::CONTRACTS.sources.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
-    let copy = Scripts::compile_edited(work.path(), |name, source| {
-        if name == SOURCE { cut.apply(&source) } else { Ok(source) }
-    })
-    .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
+    let copy =
+        Recoverable::CONTRACTS
+            .compile_edited(work.path(), |name, source| {
+                if name == SOURCE { cut.apply(&source) } else { Ok(source) }
+            })
+            .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
     cut.assert_cuts_one_line(&silverscript(work.path()));
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
@@ -388,7 +388,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     // at input 0, which is where the signing library puts it. Parts are numbered: 0 the account, 1
     // the first level, 2 the second level, 3 its key chain, 4 a coin or a fixture.
     let work = tempfile::tempdir().unwrap();
-    let refusing_input_0 = Scripts::compile_edited(work.path(), |name, source| {
+    let refusing_input_0 = Recoverable::CONTRACTS.compile_edited(work.path(), |name, source| {
         Ok(if name == SOURCE {
             assert_eq!(source.matches(CONDITION).count(), 1);
             source.replace(
@@ -401,17 +401,16 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         })
     })
     .unwrap();
-    let copy: &'static Scripts = Box::leak(Box::new(refusing_input_0));
-    let (shipped_bytes, copy_bytes) =
-        (scripts().script_bytes().unwrap(), copy.script_bytes().unwrap());
+    let copy: &'static Compiled = Box::leak(Box::new(refusing_input_0));
+    let (shipped_bytes, copy_bytes) = (scripts().script_len().unwrap(), copy.script_len().unwrap());
     println!("recovery policy: shipped {shipped_bytes} bytes, refusing input 0 {copy_bytes} bytes");
     assert!(copy_bytes < shipped_bytes);
 
-    let accepted = |scripts: &'static Scripts, fifth: Fifth| {
+    let accepted = |scripts: &'static Compiled, fifth: Fifth| {
         let ots = keys::ots_scripts();
         let kits = keys::Kits {
-            rec: scripts.kit(&[&ots.ots, open_fixture()]).unwrap(),
-            ots: ots.kit(&[&scripts.recoverable]).unwrap(),
+            rec: scripts.kit(&[&ots.artifact, open_fixture()]).unwrap(),
+            ots: ots.kit(&[&scripts.artifact]).unwrap(),
         };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
@@ -572,7 +571,7 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
     for cut in [&VALUE_IN_SPEND, &VALUE_IN_RECOVER] {
         let bare = Cut { replacement: "", ..*cut };
         let work = tempfile::tempdir().unwrap();
-        let compiled = Scripts::compile_edited(work.path(), |name, source| {
+        let compiled = Recoverable::CONTRACTS.compile_edited(work.path(), |name, source| {
             if name == SOURCE { bare.apply(&source) } else { Ok(source) }
         });
         let error = compiled

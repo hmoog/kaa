@@ -619,7 +619,7 @@ fn what_the_controller_costs() {
     // fixture, so the totals say nothing about an account behind a controller that verifies a
     // signature. The controller's own share does: its script, its witness on each path, and what
     // one more level adds.
-    let bytes = scripts().script_bytes().unwrap();
+    let bytes = scripts().script_len().unwrap();
     println!("script: recovery policy {bytes} bytes");
 
     // A payment of one coin through the controller, with the fixture in the spend slot.

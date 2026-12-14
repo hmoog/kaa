@@ -87,7 +87,7 @@ impl Signer {
             ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
         scripts()
-            .ots
+            .artifact
             .entry_witness(
                 "SigScheme",
                 state! { guard: self.controller.state.guard },

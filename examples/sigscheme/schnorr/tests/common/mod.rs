@@ -16,10 +16,9 @@ use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_argent::Compiled;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_schnorr::{
-    Controller, Keypair, Kit, Schnorr, SchnorrState, Scripts, Spend,
-};
+use kaa_examples_sigscheme_schnorr::{Controller, Keypair, Kit, Schnorr, SchnorrState, Spend};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -51,13 +50,13 @@ pub const AT_PAYEE: usize = 2;
 pub const AT_CHANGE: usize = 3;
 
 // ---------------------------------------------------------------------------
-// Scripts and keys
+// Compiled and keys
 // ---------------------------------------------------------------------------
 
 /// The script of this crate, as shipped.
-pub fn scripts() -> &'static Scripts {
-    static BUILT: OnceLock<Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| Schnorr::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// The shipped script in a kit with the framework.
@@ -66,7 +65,7 @@ pub fn kit() -> Kit<'static> {
 }
 
 /// As [`kit`], over another script than the shipped one: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
+pub fn kit_of(scripts: &'static Compiled) -> Kit<'static> {
     scripts.kit(&[]).unwrap()
 }
 

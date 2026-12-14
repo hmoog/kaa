@@ -61,8 +61,7 @@ The library adds this sigscheme to the spend builder of
 
 | Item | What it is |
 | --- | --- |
-| `Scripts` | The compiled script. `Scripts::kit` makes the kit a wallet builds transactions with. |
-| `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. |
+| `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). |
 | `Spend` | One transaction of an account that this sigscheme signs, started with `AccountCoin::spend`. |
 | `Wallet` | The signing journal of one key chain. |
 
@@ -159,7 +158,6 @@ assumed and what is not verified.
 | [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots --test generated` rewrites it. |
 | [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature: verifier and tags, and the signing key and the signature, one file each. |
 | [`src/message.rs`](src/message.rs), [`src/message/`](src/message) | The signed message, `SpendMessage`, and the helper signature. |
-| [`src/scripts.rs`](src/scripts.rs) | `Scripts`: compiling the sigscheme. |
 | [`src/ots.rs`](src/ots.rs), [`src/ots_state.rs`](src/ots_state.rs) | `Ots` and `OtsState`: opening and spending the sigscheme, and what it adds to the devkit's spend builder. |
 | [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |

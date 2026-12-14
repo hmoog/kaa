@@ -342,8 +342,8 @@ fn what_a_repair_costs() {
     let kits = &scene.kits;
     println!(
         "scripts: recovery policy {} bytes, one-time-signature sigscheme {} bytes",
-        scripts().script_bytes().unwrap(),
-        ots_scripts().script_bytes().unwrap()
+        scripts().script_len().unwrap(),
+        ots_scripts().script_len().unwrap()
     );
 
     // An account that names the key chain's controller itself, for comparison: no policy at all.

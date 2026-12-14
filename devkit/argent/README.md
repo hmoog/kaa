@@ -30,6 +30,7 @@ once it is spent.
 | --- | --- |
 | `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). |
 | `AccountCoinExt` | What the kit adds to an `AccountCoin` of kaa-devkit-wallet: `genesis` opens one, `begin`, `enter` and `enter_closing` lay it out in a transaction, `successor_output` gives its successor's output, and `spend` starts a spend. Its constants are where the builder lays out one account: `ACCOUNT_INPUT`, `CONTROLLER_INPUT` and `ACCOUNT_OUTPUT`. |
+| `Contracts`, `Compiled` | A controller's Argent sources, which its crate holds as a constant `CONTRACTS`, and the app they compile to. `Contracts::compile` compiles them; `compile_edited`, under the feature `test-hooks` that only tests turn on, compiles a copy with one rule taken out. `Compiled::kit` puts the app into a `Kit` beside the apps of the other controllers a transaction contains, `kit_holding` adds KCC-20 token programs, and `script_len` gives the length of the controller's script. |
 | `ArtifactExt` | What the kit asks of a compiled app: `entry_witness`, the witness that spends an output of any of its contracts, which `Kit::unlock` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
 | `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
 | `SigScheme`, `Signer` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, and the arguments of its witness. `Signer` adds signing with a key the caller holds. |
@@ -118,6 +119,7 @@ acceptance by a node: mempool policy and relay are not exercised.
 | [`src/kit.rs`](src/kit.rs) | `Kit`. |
 | [`src/account_coin_ext.rs`](src/account_coin_ext.rs) | `AccountCoinExt`. |
 | [`src/artifact_ext.rs`](src/artifact_ext.rs) | `ArtifactExt`. |
+| [`src/contracts.rs`](src/contracts.rs), [`src/compiled.rs`](src/compiled.rs) | `Contracts` and `Compiled`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
 | [`src/spend.rs`](src/spend.rs) | The `Spend` builder. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs), [`src/signer.rs`](src/signer.rs) | The `SigScheme` and `Signer` traits. |

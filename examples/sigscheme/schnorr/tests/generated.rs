@@ -9,7 +9,8 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_examples_sigscheme_schnorr::{SCHNORR, SOURCES, Scripts};
+use kaa_devkit_argent::Controller;
+use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
@@ -30,11 +31,11 @@ fn checked_in_silverscript_is_current() {
     // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
     // contract as it is, and nothing else lives beside it.
     let build = tempfile::tempdir().unwrap();
-    let compiled = Scripts::compile(build.path()).unwrap();
+    let compiled = Schnorr::CONTRACTS.compile(build.path()).unwrap();
     let generated = root().join("contracts/generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let mut names = Vec::new();
-    for name in compiled.schnorr.sil_abi.contracts.keys() {
+    for name in compiled.artifact.sil_abi.contracts.keys() {
         let fresh =
             fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil")))
                 .unwrap();
@@ -64,15 +65,15 @@ fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a Schnorr sigscheme. One
     // entry, which takes the signature and the next key, and nothing else: no field of the
     // transaction, no ID, no index.
-    let contracts = &scripts().schnorr.sil_abi.contracts;
+    let contracts = &scripts().artifact.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["signature", "next_key"]);
-    assert_eq!(scripts().apps()[0].app, "KaaExamplesSigschemeSchnorr");
-    assert_eq!(SCHNORR, "kaa_examples_sigscheme_schnorr::SigScheme");
+    assert_eq!(scripts().artifact.app, "KaaExamplesSigschemeSchnorr");
+    assert_eq!(Schnorr::ACTOR, "kaa_examples_sigscheme_schnorr::SigScheme");
 
     // The same in the source.
     let source = read("sigscheme.ag");
@@ -97,7 +98,7 @@ fn the_app_holds_one_actor_with_one_entry() {
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    assert_eq!(on_disk, SOURCES);
+    assert_eq!(on_disk, Schnorr::CONTRACTS.sources);
 }
 
 #[test]
@@ -132,7 +133,7 @@ fn the_script_reads_no_account_and_no_other_input_or_output() {
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &scripts().schnorr.sil_abi.contracts["SigScheme"].compiled.bytecode;
+    let bytecode = &scripts().artifact.sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()
@@ -183,7 +184,7 @@ fn the_script_size_is_the_recorded_one() {
     // Shows: the compiled script has the size the documents quote. Printed with `--nocapture`. If
     // this fails, the contract or the compiler changed: read the change, then record the new size
     // here and wherever a document quotes it.
-    let bytes = scripts().script_bytes().unwrap();
+    let bytes = scripts().script_len().unwrap();
     println!("Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
 }

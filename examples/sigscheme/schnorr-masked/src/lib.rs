@@ -24,7 +24,6 @@
 mod masked_signature;
 mod schnorr_masked;
 mod schnorr_masked_state;
-pub mod scripts;
 mod signing_error;
 pub mod spend;
 
@@ -34,6 +33,5 @@ pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use masked_signature::MaskedSignature;
 pub use schnorr_masked::SchnorrMasked;
 pub use schnorr_masked_state::SchnorrMaskedState;
-pub use scripts::{SCHNORR_MASKED, SOURCES, Scripts};
 pub use signing_error::SigningError;
 pub use spend::Spend;

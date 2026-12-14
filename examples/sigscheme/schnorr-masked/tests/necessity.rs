@@ -40,7 +40,7 @@ use std::{fmt, fs, path::Path, sync::OnceLock};
 use common::*;
 use kaa_devkit_wallet::{Result, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
-    AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend,
+    AccountCoin, Coin, Controller, Kit, SchnorrMasked, Spend,
 };
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
@@ -143,7 +143,7 @@ fn shipped_silverscript() -> &'static str {
     static BUILT: OnceLock<String> = OnceLock::new();
     BUILT.get_or_init(|| {
         let work = tempfile::tempdir().unwrap();
-        Scripts::compile_edited(work.path(), |_, source| Ok(source)).unwrap();
+        SchnorrMasked::CONTRACTS.compile_edited(work.path(), |_, source| Ok(source)).unwrap();
         silverscript(work.path())
     })
 }
@@ -151,12 +151,14 @@ fn shipped_silverscript() -> &'static str {
 /// The script with one rule removed, in a kit. Whatever is opened with it is not a controller of
 /// this crate.
 fn weakened(cut: &Cut) -> Kit<'static> {
-    assert!(SOURCES.contains(&SOURCE));
+    assert!(SchnorrMasked::CONTRACTS.sources.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
-    let copy = Scripts::compile_edited(work.path(), |name, source| {
-        if name == SOURCE { cut.apply(&source) } else { Ok(source) }
-    })
-    .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
+    let copy =
+        SchnorrMasked::CONTRACTS
+            .compile_edited(work.path(), |name, source| {
+                if name == SOURCE { cut.apply(&source) } else { Ok(source) }
+            })
+            .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
     cut.assert_cuts_one_line(&silverscript(work.path()));
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
@@ -406,7 +408,7 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
     // what it emits, so the copy above says in so many words that the value is free.
     let bare = Cut { replacement: "", ..VALUE };
     let work = tempfile::tempdir().unwrap();
-    let compiled = Scripts::compile_edited(work.path(), |name, source| {
+    let compiled = SchnorrMasked::CONTRACTS.compile_edited(work.path(), |name, source| {
         if name == SOURCE { bare.apply(&source) } else { Ok(source) }
     });
     let error = compiled

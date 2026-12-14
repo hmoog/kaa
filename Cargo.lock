@@ -1935,6 +1935,7 @@ dependencies = [
 name = "kaa-devkit-argent"
 version = "0.1.0"
 dependencies = [
+ "argent",
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-wallet",
@@ -2005,7 +2006,6 @@ dependencies = [
 name = "kaa-examples-sigscheme-schnorr"
 version = "0.1.0"
 dependencies = [
- "argent",
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-argent",

@@ -269,7 +269,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Run in the script engine | `TransactionExt::execute`, and `Spend::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_witness` of kaa-devkit-argent |
-| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Scripts::compile_edited`. For a rule of the account or the address, `without_rule` of kaa-testing. |
+| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Contracts::compile_edited` of kaa-devkit-argent. For a rule of the account or the address, `without_rule` of kaa-testing. |
 
 ## Testing one
 

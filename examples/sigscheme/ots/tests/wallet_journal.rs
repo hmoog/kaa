@@ -14,9 +14,10 @@ use std::{
 };
 
 use common::*;
+use kaa_devkit_argent::Compiled;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
-    AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word,
+    AccountCoin, Kit, Ots, OtsState, SigningKey, Spend, SpendMessage, Word,
     wallet::{SlotStatus, Wallet},
 };
 use kaa_testing::Measurement;
@@ -460,20 +461,25 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
 
 /// The script with two words of its message exchanged: a script that expects another message than
 /// this crate signs.
-fn odd_script() -> &'static Scripts {
+fn odd_script() -> &'static Compiled {
     const WORDS: &str = "byte[](id + account + guard";
-    static BUILT: OnceLock<(tempfile::TempDir, Scripts)> = OnceLock::new();
+    static BUILT: OnceLock<(tempfile::TempDir, Compiled)> = OnceLock::new();
     &BUILT
         .get_or_init(|| {
             let directory = tempfile::tempdir().unwrap();
-            let odd = Scripts::compile_edited(directory.path(), |name, source| {
-                if name != "sigscheme.ag" {
-                    return Ok(source);
-                }
-                assert_eq!(source.matches(WORDS).count(), 1, "`{WORDS}` must occur exactly once");
-                Ok(source.replace(WORDS, "byte[](account + id + guard"))
-            })
-            .unwrap();
+            let odd = Ots::CONTRACTS
+                .compile_edited(directory.path(), |name, source| {
+                    if name != "sigscheme.ag" {
+                        return Ok(source);
+                    }
+                    assert_eq!(
+                        source.matches(WORDS).count(),
+                        1,
+                        "`{WORDS}` must occur exactly once"
+                    );
+                    Ok(source.replace(WORDS, "byte[](account + id + guard"))
+                })
+                .unwrap();
             (directory, odd)
         })
         .1

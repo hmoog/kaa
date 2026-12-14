@@ -14,12 +14,12 @@
 //! it.
 //!
 //! "Every input" includes the account at input 0, which stands there as it is shipped. The account
-//! has rules of its own (`src/scripts.rs` in kaa-core-account): its successor keeps its value, and
-//! the controller it names stands right after it. A transaction that broke one of them would show
-//! nothing about the sigscheme, so no transaction that a weakened copy must accept does. Two cases
-//! differ and say so. One has no account in its transaction: it is about the rule that asks for
-//! one. The other cuts a rule of the account as well. It shows what a field of the message would be
-//! for if the account did not cover it.
+//! has rules of its own (`src/account_rule.rs` in kaa-core-account): its successor keeps its value,
+//! and the controller it names stands right after it. A transaction that broke one of them would
+//! show nothing about the sigscheme, so no transaction that a weakened copy must accept does. Two
+//! cases differ and say so. One has no account in its transaction: it is about the rule that asks
+//! for one. The other cuts a rule of the account as well. It shows what a field of the message
+//! would be for if the account did not cover it.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node.
@@ -84,9 +84,9 @@ use std::{
 use argent_runtime::TxBuilder;
 use common::*;
 use kaa_core_account::AccountRule;
+use kaa_devkit_argent::Compiled;
 use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey,
-    SpendMessage, Word,
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, SpendMessage, Word,
 };
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
@@ -138,7 +138,7 @@ impl Cut {
 
 /// A weakened build of the script.
 struct Weak {
-    ots: Scripts,
+    ots: Compiled,
     /// The rule taken out of the account's script, when a cut is made there.
     account_rule: Option<AccountRule>,
     removed: Vec<&'static str>,
@@ -165,7 +165,8 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
         }
         Ok(source)
     };
-    let ots = Scripts::compile_edited(&directory.path().join("ots"), edit)
+    let ots = Ots::CONTRACTS
+        .compile_edited(&directory.path().join("ots"), edit)
         .unwrap_or_else(|error| panic!("the weakened script does not compile: {error}"));
     let account_rule = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
         for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {

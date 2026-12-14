@@ -7,11 +7,10 @@ use argent_runtime::{ArgValue, ArtifactValue, EntryCall, TxContext, args};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::ArtifactExt;
+use kaa_devkit_argent::{ArtifactExt, Compiled};
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
-    kcc20,
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, Spend, Word, kcc20,
     kcc20::{TokenCoin, TokenOutput, TokenState, Transfer},
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -36,9 +35,9 @@ pub const AT_OTS: usize = 1;
 /// The first input and the first output after those two.
 pub const FIRST_FREE: usize = 2;
 
-pub fn scripts() -> &'static Scripts {
-    static BUILT: OnceLock<Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 pub fn kit() -> Kit<'static> {

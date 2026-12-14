@@ -10,10 +10,11 @@ use std::sync::OnceLock;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_argent::Compiled;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
     Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
-    SchnorrMaskedState, Scripts, Spend, Word,
+    SchnorrMaskedState, Spend, Word,
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -40,12 +41,14 @@ pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 pub const FIRST_FREE: usize = 2;
 
 // ---------------------------------------------------------------------------
-// Scripts
+// Compiled
 // ---------------------------------------------------------------------------
 
-pub fn scripts() -> &'static Scripts {
-    static BUILT: OnceLock<Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        SchnorrMasked::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
+    })
 }
 
 pub fn kit() -> Kit<'static> {
@@ -53,7 +56,7 @@ pub fn kit() -> Kit<'static> {
 }
 
 /// As [`kit`], over other scripts than the shipped ones: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
+pub fn kit_of(scripts: &'static Compiled) -> Kit<'static> {
     scripts.kit(&[]).unwrap()
 }
 

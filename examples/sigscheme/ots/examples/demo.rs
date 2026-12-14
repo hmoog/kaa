@@ -18,8 +18,8 @@ use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
-    Wallet, Word,
+    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Spend, Wallet,
+    Word,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_testing::{Budget, Measurement, compile_token, execute_input};
@@ -242,7 +242,7 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
 
     step(1, "Compile the one-time-signature sigscheme");
-    let ots = Scripts::compile(&work.path().join("build"))?;
+    let ots = Ots::CONTRACTS.compile(&work.path().join("build"))?;
     // The token program is somebody else's. Its source is compiled here and taken only if the
     // result is the program its checkout publishes.
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
@@ -257,7 +257,7 @@ fn main() -> Result<()> {
     let kit = ots.kit_holding(&[], &[&token])?;
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
-    println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
+    println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_len()?);
 
     step(2, "Create a signing journal with six one-time keys");
     let mut wallet =

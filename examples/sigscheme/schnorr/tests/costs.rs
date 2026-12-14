@@ -125,7 +125,7 @@ fn what_the_reference_payment_costs() {
     assert_eq!((measured.inputs, measured.outputs), (3, 4));
     assert_eq!(measured.fee_sompi, FEE);
 
-    let script_bytes = scripts().script_bytes().unwrap();
+    let script_bytes = scripts().script_len().unwrap();
     println!("| What | Measured |\n| --- | ---: |");
     println!("| Script of the Schnorr sigscheme | {} bytes |", thousands(script_bytes as u64));
     println!(

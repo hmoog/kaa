@@ -17,7 +17,6 @@
 
 mod schnorr;
 mod schnorr_state;
-mod scripts;
 pub mod spend;
 
 pub use kaa_core_account::{Account, Address};
@@ -25,7 +24,6 @@ pub use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer};
 pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use schnorr::Schnorr;
 pub use schnorr_state::SchnorrState;
-pub use scripts::{SCHNORR, SOURCES, Scripts};
 /// The key a spend signs with: a key pair of the `secp256k1` crate.
 pub use secp256k1::Keypair;
 pub use spend::Spend;

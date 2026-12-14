@@ -21,7 +21,7 @@ use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{AccountCoinExt, Controller};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
-use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery, Scripts};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{self as ots, Kit, Ots, OtsState, Spend, Wallet};
 use kaa_testing::{Budget, Measurement, execute_input};
 use kaspa_addresses::Prefix;
@@ -239,19 +239,16 @@ fn main() -> Result<()> {
     let work = work.path();
 
     step(1, "Compile the recovery policy and a sigscheme that signs");
-    let scripts = Scripts::compile(&work.join("build"))?;
-    let signing = ots::Scripts::compile(&work.join("build"))?;
+    let scripts = Recoverable::CONTRACTS.compile(&work.join("build"))?;
+    let signing = ots::Ots::CONTRACTS.compile(&work.join("build"))?;
     let kits =
-        Kits { rec: scripts.kit(&[&signing.ots])?, ots: signing.kit(&[&scripts.recoverable])? };
+        Kits { rec: scripts.kit(&[&signing.artifact])?, ots: signing.kit(&[&scripts.artifact])? };
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
-    println!(
-        "   Recovery policy: {} bytes (kaa-examples-policy-recovery)",
-        scripts.script_bytes()?
-    );
+    println!("   Recovery policy: {} bytes (kaa-examples-policy-recovery)", scripts.script_len()?);
     println!(
         "   One-time-signature sigscheme: {} bytes (kaa-examples-sigscheme-ots)",
-        signing.script_bytes()?
+        signing.script_len()?
     );
     println!("   None of the three libraries depends on another. This example is where they meet.");
 

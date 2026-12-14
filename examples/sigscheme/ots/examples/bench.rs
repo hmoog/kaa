@@ -12,8 +12,8 @@ use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, 
 use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
-    SigningKey, Spend, Word,
+    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, SigningKey, Spend,
+    Word,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_testing::{Measurement, compile_token};
@@ -463,7 +463,7 @@ const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Tra
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
-    let ots = Scripts::compile(build.path())?;
+    let ots = Ots::CONTRACTS.compile(build.path())?;
     let kit = ots.kit(&[])?;
 
     println!("## Scripts\n");
@@ -472,7 +472,7 @@ fn main() -> Result<()> {
     println!("| Address (kaa-core-account) | {} |", size_of::<Address>());
     println!(
         "| One-time-signature sigscheme (kaa-examples-sigscheme-ots) | {} |",
-        thousands(ots.script_bytes()? as u64)
+        thousands(ots.script_len()? as u64)
     );
     println!(
         "| Vault (kaspa-ots-chain, measured there) | {} |",

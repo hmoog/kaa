@@ -35,9 +35,9 @@ use std::sync::OnceLock;
 use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_core_account::{Account, AccountRule};
-use kaa_devkit_argent::{ArtifactExt, Controller};
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_policy_recovery::{Recoverable, Recovery, Scripts};
+use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaa_examples_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage};
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
@@ -82,8 +82,8 @@ fn edited(source: String, edits: &[(&str, &str)]) -> String {
 }
 
 struct Copies {
-    pinned_at_zero: Scripts,
-    indexed: Scripts,
+    pinned_at_zero: Compiled,
+    indexed: Compiled,
 }
 
 fn copies() -> &'static Copies {
@@ -91,10 +91,11 @@ fn copies() -> &'static Copies {
     BUILT.get_or_init(|| {
         let directory = tempfile::tempdir().unwrap();
         let recoverable = |folder: &str, edits: &'static [(&str, &str)]| {
-            Scripts::compile_edited(&directory.path().join(folder), |name, source| {
-                Ok(if name == "policy.ag" { edited(source, edits) } else { source })
-            })
-            .unwrap()
+            Recoverable::CONTRACTS
+                .compile_edited(&directory.path().join(folder), |name, source| {
+                    Ok(if name == "policy.ag" { edited(source, edits) } else { source })
+                })
+                .unwrap()
         };
         let pinned_at_zero = recoverable("pinned", &PINNED_AT_ZERO);
         let indexed = recoverable("indexed", &INDEXED);
@@ -131,13 +132,11 @@ fn asking_anywhere(kit: Kit<'static>) -> Kit<'static> {
         .replacing(AccountRule::NextIsNonzero, &[Op1])
 }
 
-fn kits_with(recoverable: &'static Scripts, indexed: bool) -> Kits {
+fn kits_with(recoverable: &'static Compiled, indexed: bool) -> Kits {
     let ots = keys::ots_scripts();
     Kits {
-        rec: asking_anywhere(
-            recoverable.kit(&[ots.apps(), vec![open_fixture()]].concat()).unwrap(),
-        ),
-        ots: asking_anywhere(ots.kit(&recoverable.apps()).unwrap()),
+        rec: asking_anywhere(recoverable.kit(&[&ots.artifact, open_fixture()]).unwrap()),
+        ots: asking_anywhere(ots.kit(&[&recoverable.artifact]).unwrap()),
         indexed,
     }
 }
@@ -152,7 +151,7 @@ impl Kits {
         let args = [ArtifactValue::Int(account as i64)];
         let unlock = copies()
             .indexed
-            .recoverable
+            .artifact
             .entry_witness("Policy", controller.state.artifact(), "spend", &args)
             .unwrap();
         Extra { coin: controller.coin.clone(), unlock }
@@ -229,7 +228,7 @@ impl Signer {
             ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
         keys::ots_scripts()
-            .ots
+            .artifact
             .entry_witness(
                 "SigScheme",
                 state! { guard: self.controller.state.guard },
@@ -538,8 +537,8 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
     let ots = keys::ots_scripts();
     let pinned = &copies().pinned_at_zero;
     let kits = Kits {
-        rec: pinned.kit(&[ots.apps(), vec![open_fixture()]].concat()).unwrap(),
-        ots: ots.kit(&pinned.apps()).unwrap(),
+        rec: pinned.kit(&[&ots.artifact, open_fixture()]).unwrap(),
+        ots: ots.kit(&[&pinned.artifact]).unwrap(),
         indexed: false,
     };
     let scene = behind(kits, 0x68);

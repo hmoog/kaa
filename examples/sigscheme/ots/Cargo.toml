@@ -10,11 +10,10 @@ version.workspace      = true
 [features]
 # The hooks that compile a copy of the scripts with one rule taken out, for
 # the tests that show what each rule stops. Only the tests turn it on.
-test-hooks = []
+test-hooks = ["kaa-devkit-argent/test-hooks"]
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-argent.workspace                = true
 argent-runtime.workspace        = true
 blake3.workspace                = true
 getrandom.workspace             = true
@@ -30,6 +29,8 @@ serde.workspace      = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The Argent compiler, for the tests that compile a fixture of their own.
+argent.workspace = true
 # This crate with its test hooks, for its own tests.
 kaa-examples-sigscheme-ots = { path = ".", features = ["test-hooks"] }
 # hex and tempfile: the examples in examples/, bench and demo.

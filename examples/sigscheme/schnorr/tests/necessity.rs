@@ -39,11 +39,9 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
 use common::*;
-use kaa_devkit_argent::ArtifactExt;
+use kaa_devkit_argent::{ArtifactExt, Compiled};
 use kaa_devkit_wallet::Result;
-use kaa_examples_sigscheme_schnorr::{
-    Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend,
-};
+use kaa_examples_sigscheme_schnorr::{Controller, Kit, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -113,18 +111,18 @@ fn shipped_silverscript() -> &'static [String] {
     static BUILT: OnceLock<Vec<String>> = OnceLock::new();
     BUILT.get_or_init(|| {
         let work = tempfile::tempdir().unwrap();
-        Scripts::compile_edited(work.path(), |_, source| Ok(source)).unwrap();
+        Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| Ok(source)).unwrap();
         silverscript(work.path())
     })
 }
 
 /// A copy of the scripts after `edit`, in a kit, leaked so that the kit can outlive this function.
 /// Tests only. Whatever is opened with it is not a controller of this crate.
-fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>) {
-    assert_eq!(SOURCES, [SOURCE]);
+fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Compiled, Vec<String>) {
+    assert_eq!(Schnorr::CONTRACTS.sources, [SOURCE]);
     let work = tempfile::tempdir().unwrap();
-    let scripts: &'static Scripts = Box::leak(Box::new(
-        Scripts::compile_edited(work.path(), |_, source| edit(&source)).unwrap(),
+    let scripts: &'static Compiled = Box::leak(Box::new(
+        Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| edit(&source)).unwrap(),
     ));
     // A copy is another script: the same key gives another output script.
     let state = SchnorrState { key: public(1) };
@@ -270,7 +268,7 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     // The compiler does not let the rule simply go.
     let bare = Cut { replacement: "", ..VALUE };
     let work = tempfile::tempdir().unwrap();
-    let compiled = Scripts::compile_edited(work.path(), |_, source| bare.apply(&source));
+    let compiled = Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| bare.apply(&source));
     let error = compiled
         .err()
         .expect("an entry that does not mention its successor's value compiled")
@@ -347,7 +345,7 @@ fn the_successor_stands_where_the_key_signed_it() {
 fn redirected_under_none(
     scene: &Scene,
     typed: bool,
-    copied: Option<&Scripts>,
+    copied: Option<&Compiled>,
 ) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -388,7 +386,7 @@ fn redirected_under_none(
                 [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
-                scripts.schnorr.entry_witness("SigScheme", state, "authorize", &args).unwrap();
+                scripts.artifact.entry_witness("SigScheme", state, "authorize", &args).unwrap();
             tx.finalize();
         }
     }

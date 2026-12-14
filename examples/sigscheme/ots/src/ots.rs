@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, SigningHash, kcc20::Transfer};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, SigningHash, kcc20::Transfer};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{OTS, OtsState, Signature, Spend, SpendMessage};
+use crate::{OtsState, Signature, Spend, SpendMessage};
 
 /// The live output of one one-time-signature sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,7 +26,7 @@ pub struct Ots {
 
 impl Controller for Ots {
     type State = OtsState;
-    const ACTOR: &'static str = OTS;
+    const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
     const WHAT: &'static str = "one-time-signature sigscheme";
 
     fn new(id: Hash, coin: Coin, state: OtsState) -> Self {
@@ -56,6 +56,14 @@ impl Controller for Ots {
 }
 
 impl Ots {
+    /// The Argent sources of the sigscheme. `sigscheme.ag` imports `ots.ag`, the verifier, for its
+    /// two helpers, and writes the tagged hashes and the body of the verifier out itself.
+    pub const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "ots.ag"],
+        contract: "SigScheme",
+    };
+
     /// The private key of the helper key: 1. It is public by design and approves nothing. Anyone
     /// can sign with it. A helper signature only shows the script that the `m` of a witness is the
     /// engine's signing hash of the transaction (docs/protocol.md).
@@ -141,7 +149,7 @@ impl Ots {
             ArtifactValue::Bytes(m.to_vec()),
             ArtifactValue::Bytes(helper.to_vec()),
         ];
-        kit.unlock(OTS, state.artifact(), "authorize", &args)
+        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
     }
 }
 

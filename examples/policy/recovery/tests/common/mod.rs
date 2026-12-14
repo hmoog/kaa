@@ -19,11 +19,9 @@ use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::{ArtifactExt, Controller};
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_policy_recovery::{
-    Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
-};
+use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -50,13 +48,15 @@ pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 pub const AT_NAMED: usize = 2;
 
 // ---------------------------------------------------------------------------
-// Scripts
+// Compiled
 // ---------------------------------------------------------------------------
 
 /// The script of this crate, as shipped.
-pub fn scripts() -> &'static Scripts {
-    static BUILT: OnceLock<Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
+    })
 }
 
 /// The fixture that checks nothing, qualified by its app.
@@ -79,7 +79,7 @@ pub fn kit() -> Kit<'static> {
 }
 
 /// As [`kit`], over another script than the shipped one: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
+pub fn kit_of(scripts: &'static Compiled) -> Kit<'static> {
     scripts.kit(&[open_fixture()]).unwrap()
 }
 
@@ -201,7 +201,7 @@ pub fn open_recoverable_unchecked(
         .launch(
             &funding(tag, 2, RESERVE + FEE),
             ordinary_unlock(),
-            RECOVERABLE,
+            Recoverable::ACTOR,
             state.artifact(),
             RESERVE,
             &[],

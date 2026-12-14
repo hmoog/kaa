@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Signer, SigningHash};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{Keypair, SCHNORR, SchnorrState, Spend};
+use crate::{Keypair, SchnorrState, Spend};
 
 /// The live output of one Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,7 +22,7 @@ pub struct Schnorr {
 
 impl Controller for Schnorr {
     type State = SchnorrState;
-    const ACTOR: &'static str = SCHNORR;
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
     const WHAT: &'static str = "Schnorr sigscheme";
 
     fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
@@ -52,6 +52,13 @@ impl Controller for Schnorr {
 }
 
 impl Schnorr {
+    /// The Argent sources of the sigscheme.
+    pub const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag"],
+        contract: "SigScheme",
+    };
+
     /// The length of a signature in the witness: BIP-340, without a hash type byte. The script
     /// appends the byte for "all" itself.
     pub const SIGNATURE_LEN: usize = 64;
@@ -67,7 +74,7 @@ impl Schnorr {
     ) -> Result<Vec<u8>> {
         let args =
             [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-        kit.unlock(SCHNORR, state.artifact(), "authorize", &args)
+        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
     }
 }
 

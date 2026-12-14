@@ -127,7 +127,6 @@ assumed and what is not verified.
 | [`contracts/commitment.ag`](contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
 | [`src/schnorr_masked.rs`](src/schnorr_masked.rs) | `SchnorrMasked`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next commitment. |
 | [`src/schnorr_masked_state.rs`](src/schnorr_masked_state.rs) | `SchnorrMaskedState` and its `commitment`, the only place in Rust that spells the tag. |
 | [`src/masked_signature.rs`](src/masked_signature.rs), [`src/signing_error.rs`](src/signing_error.rs) | `MaskedSignature`, with the `public_key` a spend reveals, and `SigningError`. |

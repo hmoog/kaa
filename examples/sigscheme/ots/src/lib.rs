@@ -20,7 +20,6 @@ pub mod message;
 pub mod one_time_signature;
 mod ots;
 mod ots_state;
-pub mod scripts;
 pub mod spend;
 pub mod wallet;
 
@@ -31,6 +30,5 @@ pub use message::{MessageBytes, MessageError, SpendMessage};
 pub use one_time_signature::{Signature, SigningKey};
 pub use ots::Ots;
 pub use ots_state::OtsState;
-pub use scripts::{OTS, Scripts};
 pub use spend::Spend;
 pub use wallet::{Authorized, SlotStatus, Wallet};

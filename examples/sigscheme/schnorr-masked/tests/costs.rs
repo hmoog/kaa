@@ -103,7 +103,7 @@ fn what_the_reference_payment_costs() {
     assert_eq!(Coin::from_output(&tx, AT_CONTROLLER as u32).unwrap().utxo.amount, RESERVE_20);
 
     let recorded = Recorded {
-        script_bytes: scripts().script_bytes().unwrap(),
+        script_bytes: scripts().script_len().unwrap(),
         controller_witness_bytes: measured.input_script_bytes[AT_CONTROLLER],
         tx_bytes: measured.estimated_tx_bytes,
         controller_script_units: measured.script_units[AT_CONTROLLER],

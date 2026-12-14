@@ -14,6 +14,8 @@
 
 mod account_coin_ext;
 mod artifact_ext;
+mod compiled;
+mod contracts;
 mod controller;
 pub mod kcc20;
 mod kit;
@@ -25,6 +27,8 @@ mod transaction_changed;
 
 pub use account_coin_ext::AccountCoinExt;
 pub use artifact_ext::ArtifactExt;
+pub use compiled::Compiled;
+pub use contracts::Contracts;
 pub use controller::Controller;
 pub use kit::Kit;
 pub use sig_scheme::SigScheme;

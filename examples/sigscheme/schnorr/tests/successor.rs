@@ -12,7 +12,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_wallet::{Coin, P2sh, Word};
-use kaa_examples_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Controller, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
 
@@ -202,7 +202,8 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let funding = funding(0x4b, 1, RESERVE + FEE);
     let refused = Schnorr::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
-    let opening =
-        kit.launch(&funding, ordinary_unlock(), SCHNORR, state.artifact(), RESERVE, &[]).unwrap();
+    let opening = kit
+        .launch(&funding, ordinary_unlock(), Schnorr::ACTOR, state.artifact(), RESERVE, &[])
+        .unwrap();
     assert_eq!(Schnorr::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
 }

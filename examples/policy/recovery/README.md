@@ -103,9 +103,8 @@ recovery policy to that builder as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `Scripts` | The compiled script. `Scripts::kit` makes a `Kit` of kaa-devkit-argent that also holds the apps of the controllers in the slots. |
 | `RecoverableState`, `Recovery` | The two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. |
-| `Recoverable` | The live output of a recovery policy, a `Controller` of kaa-devkit-argent. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. |
+| `Recoverable` | The live output of a recovery policy, a `Controller` of kaa-devkit-argent. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). |
 | `Recoverable::spend_policy` | The recovery policy on its spend path, for a payment. |
 | `Recoverable::recovery_policy` | The recovery policy on its recovery path, coming back holding new names, for a repair. |
 | `Recoverable::unlock_spend`, `Recoverable::unlock_recovery` | The two witnesses, for a transaction built by hand. |
@@ -207,7 +206,6 @@ assumed and what is not verified.
 | [`contracts/policy.ag`](contracts/policy.ag) | The script. |
 | [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
 | [`src/recoverable.rs`](src/recoverable.rs), [`src/recoverable_state.rs`](src/recoverable_state.rs) | `Recoverable` and `RecoverableState`. |
 | [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
