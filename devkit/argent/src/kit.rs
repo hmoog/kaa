@@ -7,17 +7,18 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{
     Artifact, ArtifactBundle, ArtifactValue, InputSigScript, TxBuilder, TxContext,
-    artifact_app_alias, covenant_engine_flags, materialize_redeem_script,
+    artifact_app_alias,
 };
-use kaa_devkit_wallet::{Coin, Framework, Result, engine::commit_storage_mass};
+use kaa_devkit_wallet::{Coin, Framework, Result, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
-use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
-use silverscript_abi::encode_entry_sig_script;
 
-use crate::kcc20::{Token, TokenCoin};
+use crate::{
+    ArtifactExt,
+    kcc20::{Token, TokenCoin},
+};
 
 /// A transaction builder over the apps it was given: sigschemes, policies and token programs. Every
 /// library of this workspace takes the same kit. It derives the script of an output of any of its
@@ -28,8 +29,11 @@ use crate::kcc20::{Token, TokenCoin};
 /// The account and its address belong to no app: their scripts are kaa-core-account's, as the kit's
 /// [`Kit::framework`] gives them.
 pub struct Kit<'a> {
+    /// The Argent runtime's builder over the apps. `None` for a kit given no app.
     builder: Option<TxBuilder<'a>>,
+    /// The apps: the controllers in use, then the token programs.
     apps: Vec<&'a Artifact>,
+    /// The KCC-20 token programs the kit moves.
     tokens: Vec<&'a Token>,
     /// The account and the address the kit opens, pays and spends.
     pub framework: Framework,
@@ -41,29 +45,6 @@ impl<'a> std::ops::Deref for Kit<'a> {
     fn deref(&self) -> &Self::Target {
         self.builder.as_ref().expect("a kit given no app builds no transaction")
     }
-}
-
-/// The signature script that spends an output of `contract` in `artifact`, holding `state`, through
-/// `entry` with `args`: what [`TxBuilder`] builds for an actor input, and what [`Kit::unlock`]
-/// returns.
-fn entry_witness(
-    artifact: &Artifact,
-    contract: &str,
-    state: BTreeMap<String, ArtifactValue>,
-    entry: &str,
-    args: &[ArtifactValue],
-) -> Result<Vec<u8>> {
-    let abi = &artifact.sil_abi;
-    let compiled =
-        abi.contracts.get(contract).ok_or_else(|| format!("missing contract {contract}"))?;
-    let signature =
-        compiled.entry(entry).ok_or_else(|| format!("missing entry {contract}.{entry}"))?;
-    // The runtime resolves a state layout in a bundle's first artifact only.
-    let own = TxBuilder::from_bundle(&ArtifactBundle::new(artifact)?)?;
-    let physical = own.materialize_actor_state(contract, state)?;
-    let redeem = materialize_redeem_script(abi, compiled, &physical)?;
-    let args = encode_entry_sig_script(abi, contract, compiled, entry, signature, args)?;
-    Ok(pay_to_script_hash_signature_script_with_flags(redeem, args, covenant_engine_flags())?)
 }
 
 impl<'a> Kit<'a> {
@@ -136,7 +117,7 @@ impl Kit<'_> {
                 })
                 .ok_or_else(|| format!("no app of this kit holds {actor}"))?,
         };
-        entry_witness(artifact, contract, state, entry, args)
+        artifact.entry_witness(contract, state, entry, args)
     }
 
     /// Append a coin at the address of `account_id` as the next input, with sequence zero.
@@ -158,8 +139,7 @@ impl Kit<'_> {
     /// `funding` is input 0 and authorizes it, and it is output 0. `change` outputs follow it.
     ///
     /// This is how an account is opened, and how a controller's crate opens a controller. Whoever
-    /// relies on the result checks it with
-    /// [`kaa_devkit_wallet::genesis::verify_singleton_genesis`].
+    /// relies on the result checks it with [`TransactionExt::verify_singleton_genesis`].
     pub fn launch(
         &self,
         funding: &Coin,
@@ -191,6 +171,8 @@ impl Kit<'_> {
         self.launched(context, funding, change)
     }
 
+    /// Finish a launch: append the `change` outputs, which belong to no covenant, build the
+    /// transaction and commit its storage mass.
     fn launched(
         &self,
         mut context: TxContext<'_>,
@@ -204,7 +186,7 @@ impl Kit<'_> {
             context = context.output(output.script_public_key.clone(), None, output.value);
         }
         let mut tx = self.build(&context)?;
-        commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo))?;
+        tx.commit_storage_mass(std::slice::from_ref(&funding.utxo))?;
         Ok(tx)
     }
 }

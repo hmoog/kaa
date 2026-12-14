@@ -13,9 +13,10 @@
 use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::Artifact;
-use kaa_examples_policy_recovery::{RECOVERABLE, SOURCES, Scripts};
+use kaa_devkit_argent::{Compiled, Controller};
+use kaa_examples_policy_recovery::Recoverable;
 
-/// The size of the compiled script in bytes, as `Scripts::script_bytes` counts it.
+/// The size of the compiled script in bytes, as `Compiled::script_len` counts it.
 const SCRIPT_BYTES: usize = 237;
 
 fn root() -> &'static Path {
@@ -28,7 +29,7 @@ fn read(name: &str) -> String {
 
 /// The shipped script, and the Silverscript the compiler wrote for each contract, by file name.
 struct Built {
-    scripts: Scripts,
+    scripts: Compiled,
     silverscript: Vec<(String, String)>,
 }
 
@@ -36,10 +37,11 @@ fn built() -> &'static Built {
     static BUILT: OnceLock<Built> = OnceLock::new();
     BUILT.get_or_init(|| {
         let build = tempfile::tempdir().unwrap();
-        let scripts = Scripts::compile(build.path()).unwrap();
+        let scripts = Recoverable::CONTRACTS.compile(build.path()).unwrap();
         let mut silverscript = Vec::new();
-        // `Scripts::compile` compiles the contract into the directory `policy` under `build`.
-        for name in scripts.recoverable.sil_abi.contracts.keys() {
+        // `Recoverable::CONTRACTS.compile` compiles the contract into the directory `policy` under
+        // `build`.
+        for name in scripts.artifact.sil_abi.contracts.keys() {
             let path = build.path().join("policy/sil").join(format!("{name}.sil"));
             silverscript.push((format!("{name}.sil"), fs::read_to_string(path).unwrap()));
         }
@@ -102,16 +104,13 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     // The spend path takes no argument at all: its witness can carry no signature and nothing about
     // the transaction. The recovery path takes the two names it installs.
     assert_eq!(
-        entries(&scripts.recoverable, "Policy"),
+        entries(&scripts.artifact, "Policy"),
         [entry("recover", &["next_spend", "next_recovery"]), entry("spend", &[])]
     );
 
     // One app, and the library qualifies the actor by it.
-    assert_eq!(
-        scripts.apps().iter().map(|artifact| artifact.app.as_str()).collect::<Vec<_>>(),
-        ["KaaExamplesPolicyRecovery"]
-    );
-    assert_eq!(RECOVERABLE, "kaa_examples_policy_recovery::Policy");
+    assert_eq!(scripts.artifact.app, "KaaExamplesPolicyRecovery");
+    assert_eq!(Recoverable::ACTOR, "kaa_examples_policy_recovery::Policy");
 
     // The same in the source.
     let source = read("policy.ag");
@@ -145,7 +144,8 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = SOURCES.iter().map(|name| name.to_string()).collect();
+    let mut listed: Vec<String> =
+        Recoverable::CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed);
 }
@@ -156,11 +156,8 @@ fn the_script_sizes_are_the_recorded_ones() {
     // this fails, the contract or the compiler changed: read the change, then record the new size
     // here, in `tests/chain.rs` and wherever a document quotes it.
     let scripts = &built().scripts;
-    let bytes = scripts.script_bytes().unwrap();
+    let bytes = scripts.script_len().unwrap();
     println!("recovery policy: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
-    assert_eq!(
-        scripts.recoverable.sil_abi.contracts["Policy"].compiled.bytecode.len(),
-        SCRIPT_BYTES
-    );
+    assert_eq!(scripts.artifact.sil_abi.contracts["Policy"].compiled.bytecode.len(), SCRIPT_BYTES);
 }

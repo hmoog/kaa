@@ -21,13 +21,15 @@
 mod common;
 
 use common::*;
-use kaa_examples_sigscheme_ots::{AccountCoin, Coin, Kit, Ots, Spend};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_examples_sigscheme_ots::{Ots, Spend};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 /// `count` deposits that together hold `total`.
 fn deposits(kit: &Kit<'_>, account: &AccountCoin, count: usize, total: u64) -> Vec<Coin> {
-    (0..count).map(|i| deposit(kit, account.id, 0x80 + i as u8, total / count as u64)).collect()
+    (0..count).map(|i| kit.deposit(account.id, 0x80 + i as u8, total / count as u64)).collect()
 }
 
 /// `count` payments that together take everything `coins` hold but the fixtures' fee.

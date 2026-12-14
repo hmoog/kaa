@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, SigningHash, kcc20::Transfer};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, SigningHash, kcc20::Transfer};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{OTS, OtsState, Signature, Spend, SpendMessage, message::helper_signature};
+use crate::{OtsState, Signature, Spend, SpendMessage};
 
 /// The live output of one one-time-signature sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,13 +20,15 @@ use crate::{OTS, OtsState, Signature, Spend, SpendMessage, message::helper_signa
 pub struct Ots {
     /// Its covenant ID: what an account names, or a policy.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it holds: its guard.
     pub state: OtsState,
 }
 
 impl Controller for Ots {
     type State = OtsState;
-    const ACTOR: &'static str = OTS;
+    const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
     const WHAT: &'static str = "one-time-signature sigscheme";
 
     fn new(id: Hash, coin: Coin, state: OtsState) -> Self {
@@ -56,6 +58,43 @@ impl Controller for Ots {
 }
 
 impl Ots {
+    /// The Argent sources of the sigscheme. `sigscheme.ag` imports `ots.ag`, the verifier, for its
+    /// two helpers, and writes the tagged hashes and the body of the verifier out itself.
+    pub const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "ots.ag"],
+        contract: "SigScheme",
+    };
+
+    /// The private key of the helper key: 1. It is public by design and approves nothing. Anyone
+    /// can sign with it. A helper signature only shows the script that the `m` of a witness is the
+    /// engine's signing hash of the transaction (docs/protocol.md).
+    pub const HELPER_SECRET: Word = {
+        let mut secret = [0; 32];
+        secret[31] = 1;
+        secret
+    };
+
+    /// The helper key's x-only public key, as the script holds it: the x coordinate of the
+    /// secp256k1 generator.
+    pub const HELPER_PUBLIC_KEY: Word = [
+        0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b,
+        0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8,
+        0x17, 0x98,
+    ];
+
+    /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
+    /// randomness, so the same `m` always gives the same 64 bytes. The script appends the hash type
+    /// byte itself.
+    pub fn helper_signature(m: &Word) -> [u8; 64] {
+        let keypair =
+            secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Self::HELPER_SECRET)
+                .expect("1 is a valid secret key");
+        secp256k1::SECP256K1
+            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair)
+            .serialize()
+    }
+
     /// The signature script that spends a sigscheme holding `state` with `signature` over a message
     /// with `m`, for the account at input `account_input`, and leaves it holding the guard
     /// `previous`. It carries the helper signature over `m`. This is the direct form of what
@@ -75,7 +114,7 @@ impl Ots {
             previous,
             signature,
             m,
-            &helper_signature(&m),
+            &Self::helper_signature(&m),
         )
     }
 
@@ -112,7 +151,7 @@ impl Ots {
             ArtifactValue::Bytes(m.to_vec()),
             ArtifactValue::Bytes(helper.to_vec()),
         ];
-        kit.unlock(OTS, state.artifact(), "authorize", &args)
+        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
     }
 }
 
@@ -154,7 +193,7 @@ impl SigScheme for Ots {
             signature.salt,
             signature.proof.clone(),
             m,
-            helper_signature(&m)
+            Self::helper_signature(&m)
         ])
     }
 }

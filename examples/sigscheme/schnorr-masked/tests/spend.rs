@@ -9,17 +9,15 @@ mod common;
 
 use std::{path::Path, sync::OnceLock};
 
-use argent_runtime::{Artifact, ArtifactValue, state};
+use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_wallet::{P2sh, engine::execute, genesis::verify_singleton_genesis};
-use kaa_examples_sigscheme_schnorr_masked::{
-    AccountCoin, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
-};
-use kaa_testing::{Measurement, entry_witness};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, SchnorrMaskedState, Spend};
+use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
-    tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionOutput},
+    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
@@ -67,18 +65,25 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
     const ACTOR: &str = "kaa_commitment_fixture::Commitment";
     let unused = || state! { unused: [0u8; 32] };
     let tx = kit
-        .launch(&funding(0x6e, 5, RESERVE + FEE), ordinary_unlock(), ACTOR, unused(), RESERVE, &[])
+        .launch(
+            &Coin::funding(0x6e, 5, RESERVE + FEE),
+            InputSigScript::ordinary(),
+            ACTOR,
+            unused(),
+            RESERVE,
+            &[],
+        )
         .unwrap();
-    let (id, coin) =
-        verify_singleton_genesis(&tx, &kit.actor_script(ACTOR, unused()).unwrap(), "fixture")
-            .unwrap();
+    let (id, coin) = tx
+        .verify_singleton_genesis(&kit.actor_script(ACTOR, unused()).unwrap(), "fixture")
+        .unwrap();
     let args = [ArtifactValue::Bytes(key.to_vec()), ArtifactValue::Bytes(expected.to_vec())];
-    let unlock =
-        entry_witness(key_commitment_fixture(), "Commitment", unused(), "commitment_is", &args)
-            .unwrap();
-    let successor = back(&coin, coin.utxo.script_public_key.clone(), id, 0);
+    let unlock = key_commitment_fixture()
+        .entry_witness("Commitment", unused(), "commitment_is", &args)
+        .unwrap();
+    let successor = coin.back(coin.utxo.script_public_key.clone(), id, 0);
     let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor]);
-    run(&tx, &entries, 0).is_ok()
+    tx.run(&entries, 0).is_ok()
 }
 
 #[test]
@@ -93,15 +98,19 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
     let kit = scripts().kit(&[key_commitment_fixture()]).unwrap();
     for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
         let signer = open_controller(&kit, tag, key);
-        assert_eq!(signer.state.commitment, commitment(&key.public()));
+        assert_eq!(signer.state.commitment, SchnorrMaskedState::commitment(&key.public()));
         let account = open_account_naming(&kit, tag + 1, signer.id);
-        let coin = deposit(&kit, account.id, tag + 2, 10 * KAS);
+        let coin = kit.deposit(account.id, tag + 2, 10 * KAS);
         let plan = plan(&account, &signer, Key(0x12), vec![coin], vec![pay(10 * KAS - FEE)]);
         let tx = signed(&kit, &plan, key);
-        execute(&tx, &plan.entries()).unwrap();
+        tx.execute(&plan.entries()).unwrap();
 
-        assert!(key_commitment_is(&kit, &key.public(), &commitment(&key.public())));
-        let mut other = commitment(&key.public());
+        assert!(key_commitment_is(
+            &kit,
+            &key.public(),
+            &SchnorrMaskedState::commitment(&key.public())
+        ));
+        let mut other = SchnorrMaskedState::commitment(&key.public());
         other[31] ^= 1;
         assert!(!key_commitment_is(&kit, &key.public(), &other));
     }
@@ -131,9 +140,9 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let tx = plan.prove(&scene.kit, &scene.key.signed(&m)).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
-    execute(&tx, &entries).unwrap();
+    tx.execute(&entries).unwrap();
     Measurement::take(&tx, &entries).unwrap().check_relay_fee().unwrap();
-    assert_eq!(signing_hash(&tx, &entries, AT_CONTROLLER).unwrap(), m);
+    assert_eq!(tx.signing_hash(&entries, AT_CONTROLLER).unwrap(), m);
 
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(account.id, scene.account.id);
@@ -164,8 +173,8 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     );
     let entries = plan.entries();
     assert_eq!(
-        signing_hash(&tx, &entries, AT_CONTROLLER).unwrap(),
-        signing_hash(&unsigned, &entries, AT_CONTROLLER).unwrap()
+        tx.signing_hash(&entries, AT_CONTROLLER).unwrap(),
+        unsigned.signing_hash(&entries, AT_CONTROLLER).unwrap()
     );
 }
 
@@ -183,14 +192,14 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
     );
     let account = AccountCoin::genesis(
         &scene.kit,
-        &funding(0x21, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(0x21, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &scene.account.account,
         RESERVE,
         &[],
     )
     .unwrap();
-    let (deposit, _) = deposit_tx(&scene.kit, scene.account.id, 0x70, KAS);
+    let (deposit, _) = scene.kit.deposit_tx(scene.account.id, 0x70, KAS);
     for tx in [&tx, &account, &deposit] {
         for output in &tx.outputs {
             assert!(!contains(output.script_public_key.script(), &key));
@@ -250,7 +259,7 @@ fn plan_after(
     coin: Coin,
 ) -> Spend {
     let rest = coin.utxo.amount - KAS - FEE;
-    plan(account, signer, next, vec![coin], vec![pay(KAS), change(&scene.kit, account.id, rest)])
+    plan(account, signer, next, vec![coin], vec![pay(KAS), scene.kit.change(account.id, rest)])
 }
 
 #[test]
@@ -272,9 +281,9 @@ fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() 
             })
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    let script_bytes = scripts().script_bytes().unwrap();
+    let script_bytes = scripts().script_len().unwrap();
     assert_eq!(lengths, [32, 64, 32, 4, script_bytes]);
-    let m = signing_hash(&tx, &plan.entries(), AT_CONTROLLER).unwrap();
+    let m = tx.signing_hash(&plan.entries(), AT_CONTROLLER).unwrap();
     assert_eq!(pushes[0], scene.key.public());
     assert_eq!(pushes[1], scene.key.sign(&m));
     assert_eq!(pushes[2], scene.next.commitment());
@@ -327,7 +336,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
         scene.key,
         &Key(0x13).state(),
     );
-    assert_refused_by(&old, &entries, &[AT_CONTROLLER]);
+    old.assert_refused_by(&entries, &[AT_CONTROLLER]);
     // The same with the old key's commitment installed again.
     layout.outputs[AT_CONTROLLER] =
         controller_output(&scene.kit, &signer, &scene.key.state(), AT_CONTROLLER);
@@ -341,11 +350,11 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
         scene.key,
         &scene.key.state(),
     );
-    assert_refused_by(&old, &entries, &[AT_CONTROLLER]);
+    old.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The next key spends it.
     let tx = signed(&scene.kit, &next_plan, scene.next);
-    assert_accepted(&tx, &next_plan.entries());
+    tx.assert_accepted(&next_plan.entries());
     let (_, signer) = next_plan.successors(&tx).unwrap();
     assert_eq!(signer.state, Key(0x13).state());
 }
@@ -361,7 +370,7 @@ fn the_next_commitment_is_fixed_by_the_signature() {
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
     let entries = plan.entries();
-    let m = signing_hash(&tx, &entries, AT_CONTROLLER).unwrap();
+    let m = tx.signing_hash(&entries, AT_CONTROLLER).unwrap();
     let signature = scene.key.sign(&m);
     let theirs = Key(0x66);
 
@@ -375,16 +384,16 @@ fn the_next_commitment_is_fixed_by_the_signature() {
         &signature,
         &theirs.state(),
     );
-    assert_refused_by(&witness_only, &entries, &[AT_CONTROLLER]);
+    witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
     both.outputs[AT_CONTROLLER] =
         controller_output(&scene.kit, &scene.signer, &theirs.state(), AT_CONTROLLER);
     both.finalize();
-    assert_refused_by(&both, &entries, &[AT_CONTROLLER]);
+    both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The owner's transaction as it was passes.
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -403,7 +412,7 @@ fn a_key_that_does_not_match_the_commitment_is_refused() {
         stranger,
         &scene.next.state(),
     );
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     // The library refuses to assemble it, as it runs what it builds.
     let plan = scene.payment();
     let m = plan.signing_hash(&scene.kit).unwrap();
@@ -425,7 +434,7 @@ fn the_same_commitment_again_is_refused() {
         scene.key,
         &scene.key.state(),
     );
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut plan = scene.payment();
     plan.next.commitment = scene.key.commitment();
@@ -448,14 +457,14 @@ fn the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier(
 
     let back_to_one = plan_after(&scene, &account, &signer, one, coin_of(&first, FIRST_FREE + 1));
     let second = signed(&scene.kit, &back_to_one, two);
-    assert_accepted(&second, &back_to_one.entries());
+    second.assert_accepted(&back_to_one.entries());
     let (account, signer) = back_to_one.successors(&second).unwrap();
     assert_eq!(signer.state, one.state());
 
     // The key revealed in the first spend opens the controller again.
     let again = plan_after(&scene, &account, &signer, Key(0x13), coin_of(&second, FIRST_FREE + 1));
     let third = signed(&scene.kit, &again, one);
-    assert_accepted(&third, &again.entries());
+    third.assert_accepted(&again.entries());
 }
 
 #[test]
@@ -465,12 +474,12 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
     // account's coins need the account among the inputs. The key is revealed and the controller
     // holds the next commitment.
     let scene = scene();
-    let payer = ordinary_coin(0x77, KAS);
+    let payer = Coin::ordinary(0x77, KAS);
     let layout = Layout {
         inputs: vec![Extra::unsigned(scene.signer.coin.clone()), Extra::unsigned(payer.clone())],
         outputs: vec![
             controller_output(&scene.kit, &scene.signer, &scene.next.state(), 0),
-            TransactionOutput::new(KAS - FEE, ordinary_script()),
+            TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
         ],
     };
     let (mut tx, entries) = layout.build();
@@ -483,7 +492,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
         scene.key,
         &scene.next.state(),
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // A coin at the account's address beside it is refused by the address alone.
     let layout = Layout {
@@ -493,7 +502,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
         ],
         outputs: vec![
             controller_output(&scene.kit, &scene.signer, &scene.next.state(), 0),
-            TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()),
+            TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()),
         ],
     };
     let (mut tx, entries) = layout.build();
@@ -506,7 +515,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
         scene.key,
         &scene.next.state(),
     );
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 }
 
 #[test]
@@ -527,7 +536,7 @@ fn the_key_points_the_account_at_another_controller() {
     assert!(old.check_named_by(&scene.kit, &account).is_err());
     let moved = plan_after(&scene, &account, &elsewhere, Key(0x22), coin_of(&tx, FIRST_FREE + 1));
     let tx = signed(&scene.kit, &moved, Key(0x21));
-    assert_accepted(&tx, &moved.entries());
+    tx.assert_accepted(&moved.entries());
 }
 
 #[test]
@@ -546,10 +555,8 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         open_account_naming(&kit, 0x84, signers[0].id),
         open_account_naming(&kit, 0x85, signers[1].id),
     ];
-    let coins = [
-        deposit(&kit, accounts[0].id, 0x86, 10 * KAS),
-        deposit(&kit, accounts[1].id, 0x87, 10 * KAS),
-    ];
+    let coins =
+        [kit.deposit(accounts[0].id, 0x86, 10 * KAS), kit.deposit(accounts[1].id, 0x87, 10 * KAS)];
     let next = [Key(0x88).state(), Key(0x89).state()];
     let mut passed = 0;
     for pairs in [[0, 1], [1, 0]] {
@@ -559,8 +566,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             let (account, signer) = (&accounts[which], &signers[which]);
             inputs.push(Extra::account(account, account.account.controller));
             inputs.push(Extra::unsigned(signer.coin.clone()));
-            parts.push(back(
-                &account.coin,
+            parts.push(account.coin.back(
                 account.coin.utxo.script_public_key.clone(),
                 account.id,
                 2 * at,
@@ -570,7 +576,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         for which in 0..2 {
             inputs.push(Extra::address(&kit, accounts[which].id, coins[which].clone()));
         }
-        parts.push(TransactionOutput::new(20 * KAS - FEE, other_script()));
+        parts.push(TransactionOutput::new(20 * KAS - FEE, ScriptPublicKey::other()));
         let signed = |outputs: &[TransactionOutput]| {
             let (mut tx, entries) = raw(&inputs, outputs);
             for (at, which) in pairs.into_iter().enumerate() {
@@ -590,7 +596,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             let outputs: Vec<TransactionOutput> =
                 order.iter().map(|part| parts[*part].clone()).collect();
             let (tx, entries) = signed(&outputs);
-            assert_accepted(&tx, &entries);
+            tx.assert_accepted(&entries);
             let placed = [&accounts[pairs[0]], &accounts[pairs[1]]];
             assert_eq!(AccountCoin::check_paired(&tx, &entries, &placed).unwrap(), vec![0, 2]);
             let found =
@@ -607,7 +613,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         let (mut tx, entries) = signed(&parts);
         tx.outputs.swap(0, 2);
         tx.finalize();
-        assert_refused_by(&tx, &entries, &[1, 3]);
+        tx.assert_refused_by(&entries, &[1, 3]);
     }
     assert_eq!(passed, 240);
 }
@@ -623,7 +629,7 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
     let scene = scene();
     let kit = &scene.kit;
     let started = |at: u32| {
-        let script = other_script();
+        let script = ScriptPublicKey::other();
         let id = covenant_id(
             scene.coin.outpoint,
             std::iter::once((at, &TransactionOutput::new(KAS, script.clone()))),
@@ -635,13 +641,13 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
         }
     };
     let with = |output: TransactionOutput| {
-        let outputs = vec![pay(5 * KAS), change(kit, scene.account.id, 4 * KAS - FEE), output];
+        let outputs = vec![pay(5 * KAS), kit.change(scene.account.id, 4 * KAS - FEE), output];
         plan(&scene.account, &scene.signer, scene.next, vec![scene.coin.clone()], outputs)
     };
     // In the builder's order the new output stands at output 4.
     let laid = with(started(4));
     let tx = signed(kit, &laid, scene.key);
-    assert_accepted(&tx, &laid.entries());
+    tx.assert_accepted(&laid.entries());
 
     // The same output first.
     let first = vec![4, 0, 1, 2, 3];
@@ -653,7 +659,7 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
     );
     let placed = with(started(0)).output_order(first);
     let tx = signed(kit, &placed, scene.key);
-    assert_accepted(&tx, &placed.entries());
+    tx.assert_accepted(&placed.entries());
 }
 
 #[test]
@@ -676,7 +682,7 @@ fn the_library_checks_what_it_is_handed() {
 
     let stranger = open_account_naming(&scene.kit, 0x63, scene.signer.id);
     let mut plan = scene.payment();
-    plan.coins = vec![deposit(&scene.kit, stranger.id, 0x64, 10 * KAS)];
+    plan.coins = vec![scene.kit.deposit(stranger.id, 0x64, 10 * KAS)];
     assert!(plan.signing_hash(&scene.kit).is_err());
 
     let zero = SchnorrMaskedState { commitment: [0; 32] };
@@ -686,8 +692,8 @@ fn the_library_checks_what_it_is_handed() {
     assert_eq!(plan.signing_hash(&scene.kit).unwrap_err().to_string(), why);
     let opening = SchnorrMasked::genesis(
         &scene.kit,
-        &funding(0x65, 1, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(0x65, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &zero,
         RESERVE,
         &[],
@@ -696,7 +702,7 @@ fn the_library_checks_what_it_is_handed() {
 
     // An older commitment is no error to the library.
     let mut plan = scene.payment();
-    plan.next.commitment = commitment(&Key(0x10).public());
+    plan.next.commitment = SchnorrMaskedState::commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
 
     // An order of the outputs that is no order of the spend's four outputs: too short, too long,

@@ -32,16 +32,14 @@ mod keys;
 
 use std::sync::OnceLock;
 
-use argent_runtime::{ArtifactValue, state};
+use argent_runtime::{ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_core_account::{Account, AccountRule};
-use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
-use kaa_examples_policy_recovery::{Recoverable, Recovery, Scripts};
-use kaa_examples_sigscheme_ots::{
-    Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature,
-};
-use kaa_testing::{WithoutRule, entry_witness};
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_examples_policy_recovery::{Recoverable, Recovery};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SpendMessage};
+use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -84,8 +82,8 @@ fn edited(source: String, edits: &[(&str, &str)]) -> String {
 }
 
 struct Copies {
-    pinned_at_zero: Scripts,
-    indexed: Scripts,
+    pinned_at_zero: Compiled,
+    indexed: Compiled,
 }
 
 fn copies() -> &'static Copies {
@@ -93,10 +91,11 @@ fn copies() -> &'static Copies {
     BUILT.get_or_init(|| {
         let directory = tempfile::tempdir().unwrap();
         let recoverable = |folder: &str, edits: &'static [(&str, &str)]| {
-            Scripts::compile_edited(&directory.path().join(folder), |name, source| {
-                Ok(if name == "policy.ag" { edited(source, edits) } else { source })
-            })
-            .unwrap()
+            Recoverable::CONTRACTS
+                .compile_edited(&directory.path().join(folder), |name, source| {
+                    Ok(if name == "policy.ag" { edited(source, edits) } else { source })
+                })
+                .unwrap()
         };
         let pinned_at_zero = recoverable("pinned", &PINNED_AT_ZERO);
         let indexed = recoverable("indexed", &INDEXED);
@@ -133,13 +132,11 @@ fn asking_anywhere(kit: Kit<'static>) -> Kit<'static> {
         .replacing(AccountRule::NextIsNonzero, &[Op1])
 }
 
-fn kits_with(recoverable: &'static Scripts, indexed: bool) -> Kits {
+fn kits_with(recoverable: &'static Compiled, indexed: bool) -> Kits {
     let ots = keys::ots_scripts();
     Kits {
-        rec: asking_anywhere(
-            recoverable.kit(&[ots.apps(), vec![open_fixture()]].concat()).unwrap(),
-        ),
-        ots: asking_anywhere(ots.kit(&recoverable.apps()).unwrap()),
+        rec: asking_anywhere(recoverable.kit(&[&ots.artifact, open_fixture()]).unwrap()),
+        ots: asking_anywhere(ots.kit(&[&recoverable.artifact]).unwrap()),
         indexed,
     }
 }
@@ -152,14 +149,11 @@ impl Kits {
             return Extra::spending(&self.rec, controller);
         }
         let args = [ArtifactValue::Int(account as i64)];
-        let unlock = entry_witness(
-            &copies().indexed.recoverable,
-            "Policy",
-            controller.state.artifact(),
-            "spend",
-            &args,
-        )
-        .unwrap();
+        let unlock = copies()
+            .indexed
+            .artifact
+            .entry_witness("Policy", controller.state.artifact(), "spend", &args)
+            .unwrap();
         Extra { coin: controller.coin.clone(), unlock }
     }
 }
@@ -181,8 +175,8 @@ impl Signer {
         let state = OtsState { guard: chain.head() };
         let tx = Ots::genesis(
             &kits.ots,
-            &funding(tag, 1, RESERVE + FEE),
-            ordinary_unlock(),
+            &Coin::funding(tag, 1, RESERVE + FEE),
+            InputSigScript::ordinary(),
             &state,
             RESERVE,
             &[],
@@ -207,7 +201,7 @@ impl Signer {
     /// The successor, one key on, admitted by input `index`.
     fn output(&self, kits: &Kits, index: usize) -> TransactionOutput {
         let script = Ots::script(&kits.ots, &OtsState { guard: self.previous() }).unwrap();
-        back(&self.controller.coin, script, self.id(), index)
+        self.controller.coin.back(script, self.id(), index)
     }
 
     /// The next key's signature over the message for `account`, with the signing hash `m`.
@@ -231,16 +225,17 @@ impl Signer {
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),
             ArtifactValue::Bytes(m.to_vec()),
-            ArtifactValue::Bytes(helper_signature(&m).to_vec()),
+            ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
-        entry_witness(
-            &keys::ots_scripts().ots,
-            "SigScheme",
-            state! { guard: self.controller.state.guard },
-            "authorize",
-            &args,
-        )
-        .unwrap()
+        keys::ots_scripts()
+            .artifact
+            .entry_witness(
+                "SigScheme",
+                state! { guard: self.controller.state.guard },
+                "authorize",
+                &args,
+            )
+            .unwrap()
     }
 
     /// Sign exactly `tx` with the next key, for the account at input `account`, and write the
@@ -252,7 +247,7 @@ impl Signer {
         index: usize,
         account: usize,
     ) -> (Signature, Word) {
-        let m = signing_hash(tx, entries, index).unwrap();
+        let m = tx.signing_hash(entries, index).unwrap();
         let signature = self.signature(entries[account].covenant_id.unwrap(), m);
         tx.inputs[index].signature_script = self.witness(account, &signature, m);
         tx.finalize();
@@ -269,7 +264,7 @@ impl Signer {
 
 /// The account coming back holding `state`, admitted by input `index`.
 fn account_back(account: &AccountCoin, state: &Account, index: usize) -> TransactionOutput {
-    back(&account.coin, state.script_public_key(), account.id, index)
+    account.coin.back(state.script_public_key(), account.id, index)
 }
 
 /// The account as it is.
@@ -329,7 +324,7 @@ fn behind(kits: Kits, tag: u8) -> Behind {
     let controller =
         open_recoverable(&kits.rec, tag, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, tag, controller.id);
-    let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, tag, 10 * KAS);
     Behind { kits, spending, rescue, controller, account, coin }
 }
 
@@ -380,7 +375,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         2,
         0,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The same payment with a coin of whoever pays the fee at input 0. The account stands at input
     // 1 and passes.
@@ -396,7 +391,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         3,
         1,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // With the account at input 0, the key chain that spends signs a payment in which the account
     // comes back naming another controller. The recovery policy refuses.
@@ -410,7 +405,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         2,
         0,
     );
-    assert_refused_by(&tx, &entries, &[1]);
+    tx.assert_refused_by(&entries, &[1]);
 
     // The attack. The same key signs the same move with the recovery policy at input 0 and the
     // account at input 1. The rule of the spend path compares the recovery policy's own successor
@@ -422,7 +417,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         scene.coin_paid(),
     ];
     let (tx, entries) = scene.signed(moved, 2, 1);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let account = account_after(&scene.account, theirs.id(), &tx, 1);
     let named = kits.rec.framework.account(theirs.id()).unwrap().script_public_key();
     assert_eq!(
@@ -445,11 +440,11 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
         3,
         1,
     );
-    assert_accepted(&other, &entries);
+    other.assert_accepted(&entries);
 
     // From then on `theirs` alone spends the account and what is paid to it later. No recovery
     // policy is in that transaction.
-    let later = deposit(&kits.rec, account.id, 0x11, 3 * KAS);
+    let later = kits.rec.deposit(account.id, 0x11, 3 * KAS);
     let (mut tx, entries) = Layout::paired(vec![
         account_kept(&account, 0),
         (theirs.input(), theirs.output(kits, 1)),
@@ -457,7 +452,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     ])
     .build();
     theirs.sign(&mut tx, &entries, 1, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The key chain named for recovery has no say over it afterwards. It signs a repair that would
     // move the account back: the recovery policy on its recovery path passes beside it, and the
@@ -477,7 +472,7 @@ fn with_a_pin_at_input_0_the_key_chain_that_spends_moves_an_account_away_from_it
     ])
     .build();
     scene.rescue.sign(&mut tx, &entries, 2, 0);
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 }
 
 #[test]
@@ -501,7 +496,7 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
         2,
         1,
     );
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 
     // Pointed at the recovery policy itself, or at the coin that pays the fee, it passes, and the
     // account names `theirs`.
@@ -515,7 +510,7 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
         2,
         1,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (ordinary, change) = payer();
     let (tx, entries) = scene.signed(
         vec![
@@ -528,7 +523,7 @@ fn an_index_of_the_account_in_the_witness_of_the_spend_path_does_not_close_it() 
         3,
         0,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -542,8 +537,8 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
     let ots = keys::ots_scripts();
     let pinned = &copies().pinned_at_zero;
     let kits = Kits {
-        rec: pinned.kit(&[ots.apps(), vec![open_fixture()]].concat()).unwrap(),
-        ots: ots.kit(&pinned.apps()).unwrap(),
+        rec: pinned.kit(&[&ots.artifact, open_fixture()]).unwrap(),
+        ots: ots.kit(&[&pinned.artifact]).unwrap(),
         indexed: false,
     };
     let scene = behind(kits, 0x68);
@@ -561,7 +556,7 @@ fn with_the_shipped_account_the_rule_about_input_0_does_not_hold_an_account_behi
         3,
         1,
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(account_after(&scene.account, theirs.id(), &tx, 1).account.controller, theirs.id());
 }
 
@@ -580,13 +575,12 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
     let controller =
         keys::recoverable(&kits, 0x30, spending.id(), Recovery::Controller(rescue.id()));
     let account = open_account_naming(&kits.rec, 0x30, controller.id);
-    let coin = deposit(&kits.rec, account.id, 0x30, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0x30, 10 * KAS);
     let kit = &kits.rec;
     let moved = |at: usize| {
         (
             Extra::account(&account, theirs.id()),
-            back(
-                &account.coin,
+            account.coin.back(
                 kit.framework.account(theirs.id()).unwrap().script_public_key(),
                 account.id,
                 at,
@@ -605,7 +599,7 @@ fn the_shipped_scripts_refuse_each_of_these_moves() {
         |pairs: Vec<(Extra, TransactionOutput)>, signer: usize, at: usize, refusing: &[usize]| {
             let (mut tx, entries) = Layout::paired(pairs).build();
             spending.sign_exactly(&kits, &mut tx, &entries, signer, at);
-            assert_refused_by(&tx, &entries, refusing);
+            tx.assert_refused_by(&entries, refusing);
             (tx, entries)
         };
     let held = |tx: &Transaction, entries: &[UtxoEntry], index: usize| {
@@ -660,8 +654,8 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     let keys = Signer::open(&kits, 0x90);
     let first = open_account_naming(&kits.rec, 0x90, keys.id());
     let second = open_account_naming(&kits.rec, 0x91, keys.id());
-    let first_coin = deposit(&kits.rec, first.id, 0x90, 10 * KAS);
-    let second_coin = deposit(&kits.rec, second.id, 0x91, 10 * KAS);
+    let first_coin = kits.rec.deposit(first.id, 0x90, 10 * KAS);
+    let second_coin = kits.rec.deposit(second.id, 0x91, 10 * KAS);
     let layout = Layout::paired(vec![
         account_kept(&first, 0),
         account_kept(&second, 1),
@@ -673,7 +667,7 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     // The message names the first account, and the one signature moves both.
     let (mut tx, entries) = layout.build();
     let (signature, m) = keys.sign(&mut tx, &entries, 2, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // It covers both: the second account's payment changed after signing, or the second account
     // moved to another controller, and the controller refuses.
@@ -681,13 +675,13 @@ fn where_the_account_asks_anywhere_one_signature_moves_two_accounts_that_name_th
     paid_elsewhere.outputs[4].script_public_key =
         kits.rec.framework.address(second.id).unwrap().script_public_key();
     paid_elsewhere.finalize();
-    assert_refused_by(&paid_elsewhere, &entries, &[2]);
+    paid_elsewhere.assert_refused_by(&entries, &[2]);
     let mut moved = layout.clone();
     (moved.inputs[1], moved.outputs[1]) = account_moved(&second, first.id, 1);
     let (mut moved, entries) = moved.build();
     moved.inputs[2].signature_script = keys.witness(0, &signature, m);
     moved.finalize();
-    assert_refused_by(&moved, &entries, &[2]);
+    moved.assert_refused_by(&entries, &[2]);
 }
 
 #[test]
@@ -695,7 +689,7 @@ fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_a
     let kits = variant_kits();
     let keys = Signer::open(&kits, 0xa0);
     let account = open_account_naming(&kits.rec, 0xa0, keys.id());
-    let coin = deposit(&kits.rec, account.id, 0xa0, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0xa0, 10 * KAS);
 
     // Its controller signs it over to its own ID.
     let (mut tx, entries) = Layout::paired(vec![
@@ -704,7 +698,7 @@ fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_a
     ])
     .build();
     keys.sign(&mut tx, &entries, 1, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let own = account_after(&account, account.id, &tx, 0);
 
     // Then anybody spends it and its coin, with nothing else in the transaction: the account is an
@@ -714,7 +708,7 @@ fn where_the_account_asks_anywhere_an_account_that_names_its_own_id_is_open_to_a
         (Extra::address(&kits.rec, account.id, coin), pay(10 * KAS - FEE)),
     ])
     .build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -722,7 +716,7 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
     let kits = variant_kits();
     let keys = Signer::open(&kits, 0xb0);
     let account = open_account_naming(&kits.rec, 0xb0, keys.id());
-    let coin = deposit(&kits.rec, account.id, 0xb0, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, 0xb0, 10 * KAS);
     let zero = Hash::default();
 
     // Its controller signs it over to zero, and the script lets it.
@@ -732,7 +726,7 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
     ])
     .build();
     keys.sign(&mut tx, &entries, 1, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let zeroed = account_after(&account, zero, &tx, 0);
     let keys = keys.after(&tx, 1);
 
@@ -745,7 +739,7 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
         (Extra::address(&kits.rec, account.id, coin.clone()), pay(10 * KAS - FEE)),
     ])
     .build();
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
     let (mut tx, entries) = Layout::paired(vec![
         account_moved(&zeroed, keys.id(), 0),
         (keys.input(), keys.output(&kits, 1)),
@@ -753,5 +747,5 @@ fn where_the_account_asks_anywhere_an_account_that_comes_to_name_zero_is_frozen(
     ])
     .build();
     keys.sign(&mut tx, &entries, 1, 0);
-    assert_refused_by(&tx, &entries, &[0]);
+    tx.assert_refused_by(&entries, &[0]);
 }

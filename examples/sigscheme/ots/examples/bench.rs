@@ -9,15 +9,14 @@
 use std::{collections::BTreeMap, path::Path};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::{AccountExt, CONTROLLER_INPUT};
-use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_examples_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
-    SigningKey, Spend, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    link,
+use kaa_core_account::{Account, Address};
+use kaa_devkit_argent::{
+    AccountCoinExt, Controller, Kit,
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_testing::{Measurement, compile_token};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, SigningKey, Spend};
+use kaa_testing::{Measurement, TokenTestExt};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash_type::SIG_HASH_ALL,
@@ -31,8 +30,8 @@ use kaspa_consensus_core::{
 const KAS: u64 = 100_000_000;
 /// Where the sigscheme stands when the account names it directly, and the first input and output
 /// behind it. Every payment measured here has that layout.
-const OTS_INPUT: usize = CONTROLLER_INPUT;
-const FIRST_FREE: usize = CONTROLLER_INPUT + 1;
+const OTS_INPUT: usize = AccountCoin::CONTROLLER_INPUT;
+const FIRST_FREE: usize = AccountCoin::CONTROLLER_INPUT + 1;
 /// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
 /// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
 /// last table varies it.
@@ -105,8 +104,8 @@ fn ordinary_unlock() -> InputSigScript<'static> {
 /// Two public one-time keys in a chain: the head commits to the first.
 fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
     let seeds = [[tag; 32], [tag.wrapping_add(1); 32]];
-    let last = link([0; 32], SigningKey::from_seed(seeds[1]).public_key());
-    let head = link(last, SigningKey::from_seed(seeds[0]).public_key());
+    let last = SigningKey::link([0; 32], SigningKey::from_seed(seeds[1]).public_key());
+    let head = SigningKey::link(last, SigningKey::from_seed(seeds[0]).public_key());
     (seeds, [head, last])
 }
 
@@ -164,7 +163,7 @@ fn deposit(
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
         .output(kit.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
-    commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
+    tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
     Ok((tx, coin.utxo))
 }
 
@@ -222,8 +221,8 @@ fn key_held(amount: u64) -> TokenState {
     TokenState {
         amount,
         owner: generator_key(),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
+        owner_scheme: TokenState::OWNER_P2PK_SCHNORR,
+        borrow_scheme: TokenState::BORROW_DISABLED,
         borrow_guard: [0; 32],
         extension_commitment: [0; 32],
     }
@@ -331,7 +330,7 @@ fn key_transfer(
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         // The path byte, then the signature and its type without the push.
-        let mut witness = vec![kcc20::PATH_NORMAL];
+        let mut witness = vec![Transfer::PATH_NORMAL];
         witness.extend_from_slice(&generator_signs(tx, index)[1..]);
         args![next.clone(), witness]
     });
@@ -350,7 +349,7 @@ fn key_transfer(
         .output(ordinary_script(), None, KAS);
     let mut tx = kit.build(&context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
-    commit_storage_mass(&mut tx, &entries)?;
+    tx.commit_storage_mass(&entries)?;
     Ok((tx, entries))
 }
 
@@ -464,7 +463,7 @@ const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Tra
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
-    let ots = Scripts::compile(build.path())?;
+    let ots = Ots::CONTRACTS.compile(build.path())?;
     let kit = ots.kit(&[])?;
 
     println!("## Scripts\n");
@@ -473,7 +472,7 @@ fn main() -> Result<()> {
     println!("| Address (kaa-core-account) | {} |", size_of::<Address>());
     println!(
         "| One-time-signature sigscheme (kaa-examples-sigscheme-ots) | {} |",
-        thousands(ots.script_bytes()? as u64)
+        thousands(ots.script_len()? as u64)
     );
     println!(
         "| Vault (kaspa-ots-chain, measured there) | {} |",
@@ -592,7 +591,7 @@ fn main() -> Result<()> {
         TOKEN_SOMPI / KAS
     );
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
-    let token = compile_token(
+    let token = Token::compile(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),
         &build.path().join("token"),

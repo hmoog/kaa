@@ -54,9 +54,8 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Scripts` | The compiled script. `Scripts::compile` builds it, and `kit` puts it into a `Kit` of kaa-devkit-argent beside the framework and the scripts of any policy the account goes through. `kit_holding` adds KCC-20 token programs. |
 | `SchnorrState` | What the sigscheme holds: the key. `SchnorrState::of_key` takes it from a `secp256k1::Keypair`. |
-| `Schnorr` | One live Schnorr sigscheme, as a `Controller` of kaa-devkit-argent: `genesis` opens one, `verify_genesis` checks an opening, `successor` reads it after a spend. |
+| `Schnorr` | One live Schnorr sigscheme, as a `Controller` of kaa-devkit-argent: `genesis` opens one, `verify_genesis` checks an opening, `successor` reads it after a spend. `Schnorr::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). |
 | `Spend` | `kaa_devkit_argent::Spend<Schnorr>`: one spend of an account that this sigscheme signs. |
 
 A wallet follows this flow:
@@ -144,7 +143,6 @@ assumed and what is not verified.
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
 | [`src/schnorr.rs`](src/schnorr.rs), [`src/schnorr_state.rs`](src/schnorr_state.rs) | `Schnorr` and `SchnorrState`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next key. |
 | [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, a payment, the witness and the library's checks. |

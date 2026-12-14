@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Signer, SigningHash};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{MaskedSignature, SCHNORR_MASKED, SchnorrMaskedState, Spend};
+use crate::{MaskedSignature, SchnorrMaskedState, Spend};
 
 /// The live output of one masked Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,13 +16,15 @@ use crate::{MaskedSignature, SCHNORR_MASKED, SchnorrMaskedState, Spend};
 pub struct SchnorrMasked {
     /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it holds: the commitment to the key that spends it next.
     pub state: SchnorrMaskedState,
 }
 
 impl Controller for SchnorrMasked {
     type State = SchnorrMaskedState;
-    const ACTOR: &'static str = SCHNORR_MASKED;
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
     const WHAT: &'static str = "masked Schnorr sigscheme";
 
     fn new(id: Hash, coin: Coin, state: SchnorrMaskedState) -> Self {
@@ -52,6 +54,14 @@ impl Controller for SchnorrMasked {
 }
 
 impl SchnorrMasked {
+    /// The Argent sources of the sigscheme. `commitment.ag` holds the commitment as a function for
+    /// other crates to import. `sigscheme.ag` writes it out and imports nothing.
+    pub const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "commitment.ag"],
+        contract: "SigScheme",
+    };
+
     /// The signature script that spends a controller holding `state` with `signature`, the key it
     /// reveals and the signature by it, and leaves it holding `next`. This is the direct form of
     /// what [`crate::Spend`] builds through the Argent runtime.
@@ -66,7 +76,7 @@ impl SchnorrMasked {
             ArtifactValue::Bytes(signature.signature.to_vec()),
             ArtifactValue::Bytes(next.commitment.to_vec()),
         ];
-        kit.unlock(SCHNORR_MASKED, state.artifact(), "authorize", &args)
+        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
     }
 }
 

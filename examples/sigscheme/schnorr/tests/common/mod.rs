@@ -12,15 +12,14 @@
 
 use std::sync::OnceLock;
 
+use argent_runtime::InputSigScript;
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::{CONTROLLER_INPUT, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
-use kaa_examples_sigscheme_schnorr::{
-    Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend,
-};
+pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -28,15 +27,10 @@ use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
-        TransactionOutput, UtxoEntry,
-    },
+    tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::{
-    covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder,
-};
-use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
+use secp256k1::Keypair;
 
 /// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;
@@ -45,20 +39,20 @@ pub const DEPOSIT: u64 = 10 * KAS;
 pub const AT_ACCOUNT: usize = 0;
 /// Where the controller stands beside an account that names it, and its successor. The account's
 /// script asks for it there.
-pub const AT_CONTROLLER: usize = CONTROLLER_INPUT;
+pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 /// The coin of a payment, and the first output after the successors.
 pub const AT_COIN: usize = 2;
 pub const AT_PAYEE: usize = 2;
 pub const AT_CHANGE: usize = 3;
 
 // ---------------------------------------------------------------------------
-// Scripts and keys
+// Compiled and keys
 // ---------------------------------------------------------------------------
 
 /// The script of this crate, as shipped.
-pub fn scripts() -> &'static Scripts {
-    static BUILT: OnceLock<Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| Schnorr::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// The shipped script in a kit with the framework.
@@ -67,7 +61,7 @@ pub fn kit() -> Kit<'static> {
 }
 
 /// As [`kit`], over another script than the shipped one: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
+pub fn kit_of(scripts: &'static Compiled) -> Kit<'static> {
     scripts.kit(&[]).unwrap()
 }
 
@@ -105,15 +99,15 @@ fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
     )
 }
 
-/// A second ordinary script, distinct from [`ordinary_script`]: where a stranger sends what they
-/// redirect.
+/// A second ordinary script, distinct from [`ScriptPublicKey::ordinary`]: where a stranger sends
+/// what they redirect.
 pub fn other_script() -> ScriptPublicKey {
     pay_to_key(&DOUBLE)
 }
 
 /// `value` to whoever built the transaction.
 pub fn paid_out(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 // ---------------------------------------------------------------------------
@@ -125,8 +119,8 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Schnorr {
     let state = SchnorrState { key };
     let tx = Schnorr::genesis(
         kit,
-        &funding(tag, 1, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -140,8 +134,8 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
     let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
-        &funding(tag, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -176,7 +170,7 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
     let owner = key(tag);
     let controller = open_controller(&kit, tag, SchnorrState::of_key(&owner).key);
     let account = open_account_naming(&kit, tag, controller.id);
-    let coin = deposit(&kit, account.id, tag, DEPOSIT);
+    let coin = kit.deposit(account.id, tag, DEPOSIT);
     Scene { kit, owner, controller, account, coin }
 }
 
@@ -223,16 +217,6 @@ impl Scene {
 // Transactions by hand
 // ---------------------------------------------------------------------------
 
-/// What comes back for `coin`: the same value under `script`, in the lineage `id`, admitted by
-/// input `input`.
-pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
-    TransactionOutput::with_covenant(
-        coin.utxo.amount,
-        script,
-        Some(CovenantBinding::new(input as u16, id)),
-    )
-}
-
 /// The successor of `controller` holding `next_key`, admitted by input `input`.
 pub fn controller_output(
     kit: &Kit<'_>,
@@ -240,8 +224,7 @@ pub fn controller_output(
     next_key: Word,
     input: usize,
 ) -> TransactionOutput {
-    back(
-        &controller.coin,
+    controller.coin.back(
         Schnorr::script(kit, &SchnorrState { key: next_key }).unwrap(),
         controller.id,
         input,
@@ -250,7 +233,7 @@ pub fn controller_output(
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
+    account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
 /// A transaction of `coins`, with no witness yet, and `outputs`.
@@ -277,7 +260,7 @@ pub fn sign_exactly(
     keypair: &Keypair,
     next_key: Word,
 ) {
-    let signature = sign(keypair, &signing_hash(tx, entries, index).unwrap());
+    let signature = sign(keypair, &tx.signing_hash(entries, index).unwrap());
     put_signature(kit, tx, index, controller, &signature, next_key);
 }
 
@@ -295,10 +278,10 @@ pub fn put_signature(
     signature: &[u8],
     next_key: Word,
 ) {
-    tx.inputs[index].signature_script = match <&[u8; SIGNATURE_BYTES]>::try_from(signature) {
+    tx.inputs[index].signature_script = match <&[u8; Schnorr::SIGNATURE_LEN]>::try_from(signature) {
         Ok(signature) => Schnorr::unlock(kit, &controller.state, signature, next_key).unwrap(),
         Err(_) => {
-            const STAND_IN: [u8; SIGNATURE_BYTES] = [0x5a; SIGNATURE_BYTES];
+            const STAND_IN: [u8; Schnorr::SIGNATURE_LEN] = [0x5a; Schnorr::SIGNATURE_LEN];
             let encoded = Schnorr::unlock(kit, &controller.state, &STAND_IN, next_key).unwrap();
             let pushed = push(&STAND_IN);
             let at: Vec<usize> = (0..encoded.len() - pushed.len())
@@ -338,7 +321,7 @@ pub fn put_framework_witnesses(
     }
     tx.finalize();
     for index in ordinary {
-        sign_ordinary(tx, entries, *index);
+        tx.sign_ordinary(entries, *index);
     }
 }
 
@@ -346,60 +329,10 @@ pub fn put_framework_witnesses(
 // Running a transaction
 // ---------------------------------------------------------------------------
 
-/// Assert that the covenant bindings of the transaction are well formed: every bound output
-/// continues the covenant of the input that admits it, or starts one. A transaction that fails here
-/// runs no script at all, so its failure says nothing about any script.
-pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
-    if let Err(error) = CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
-    {
-        panic!("the transaction is not well bound, so no script runs: {error}");
-    }
-}
-
-/// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
-/// input or an output the transaction does not have.
-pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    assert_well_bound(tx, entries);
-    match run(tx, entries, index) {
-        Ok(_) => panic!("input {index} unexpectedly passed"),
-        Err(error) => assert!(
-            matches!(
-                error,
-                TxScriptError::VerifyError
-                    | TxScriptError::EvalFalse
-                    | TxScriptError::InvalidInputIndex(..)
-                    | TxScriptError::InvalidOutputIndex(..)
-                    | TxScriptError::CovenantsError(
-                        CovenantsError::InvalidAuthCovOutIndex(..)
-                            | CovenantsError::InvalidCovInIndex(..)
-                            | CovenantsError::InvalidCovOutIndex(..)
-                    )
-            ),
-            "input {index} failed for an unexpected reason: {error}"
-        ),
-    }
-}
-
-/// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that every
-/// other input passes. This is how a test says which script refuses a transaction.
-pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[usize]) {
-    assert!(
-        !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
-        "name the inputs that refuse"
-    );
-    for index in 0..entries.len() {
-        if refusing.contains(&index) {
-            assert_rejected(tx, entries, index);
-        } else {
-            assert_passes(tx, entries, index);
-        }
-    }
-}
-
 /// A BIP-340 signature of any 32 bytes by `keypair`, made as the library makes one but without a
 /// spend and its checks: for tests that show what the script does with a signature over something
 /// else.
-pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SIGNATURE_BYTES] {
+pub fn sign(keypair: &Keypair, m: &Word) -> [u8; Schnorr::SIGNATURE_LEN] {
     secp256k1::SECP256K1
         .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair)
         .serialize()

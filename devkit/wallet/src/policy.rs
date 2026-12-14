@@ -6,7 +6,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Coin, Result};
+use crate::{Coin, Result, TransactionExt};
 
 /// A controller on the path from the account to the sigscheme that decides: the account names it,
 /// or the policy before it does, and it names what follows. A sigscheme is a controller that checks
@@ -21,6 +21,7 @@ use crate::{Coin, Result};
 pub struct Policy {
     /// Its covenant ID: what the account or the policy before it names.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
     /// The complete signature script that spends it.
     pub unlock: Vec<u8>,
@@ -83,7 +84,7 @@ impl Policy {
         entries: &[UtxoEntry],
         index: usize,
     ) -> Result<()> {
-        check_entries(tx, entries)?;
+        tx.check_entries(entries)?;
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!("input {index} is not the policy laid in there").into());
         }
@@ -118,12 +119,4 @@ impl Policy {
         }
         Ok(())
     }
-}
-
-/// Whether `entries` are the UTXO entries of `tx`, one per input.
-fn check_entries(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
-    if entries.len() != tx.inputs.len() {
-        return Err("every input needs its UTXO entry, in input order".into());
-    }
-    Ok(())
 }

@@ -10,9 +10,11 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
+use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, P2sh, Word};
-use kaa_examples_sigscheme_schnorr::{Controller, SCHNORR, Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
 
@@ -48,7 +50,7 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let tx = plan.prove(kit, &signature).unwrap();
     let entries = plan.entries();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (_, controller) = plan.successors(&tx).unwrap();
     assert_eq!(controller.state, SchnorrState { key: public(0x42) });
     controller.check(kit).unwrap();
@@ -56,12 +58,12 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     let theirs = public(0x43);
     let mut witness_only = tx.clone();
     put_signature(kit, &mut witness_only, AT_CONTROLLER, &scene.controller, &signature, theirs);
-    assert_refused_by(&witness_only, &entries, &[AT_CONTROLLER]);
+    witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
     both.outputs[AT_CONTROLLER] = controller_output(kit, &scene.controller, theirs, AT_CONTROLLER);
     both.finalize();
-    assert_refused_by(&both, &entries, &[AT_CONTROLLER]);
+    both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -81,18 +83,18 @@ fn the_key_may_stay_or_be_replaced() {
 
     let keeping = after(&scene, &first, &tx, scene.controller.state.key);
     let tx = keeping.prove(kit, &keeping.sign(kit, &scene.owner).unwrap()).unwrap();
-    assert_accepted(&tx, &keeping.entries());
+    tx.assert_accepted(&keeping.entries());
 
     let replacing = after(&scene, &keeping, &tx, public(0x45));
     let tx = replacing.prove(kit, &replacing.sign(kit, &scene.owner).unwrap()).unwrap();
-    assert_accepted(&tx, &replacing.entries());
+    tx.assert_accepted(&replacing.entries());
     let (_, controller) = replacing.successors(&tx).unwrap();
     assert_eq!(controller.state.key, public(0x45));
 
     // Back to the first key, signed by the second.
     let back = after(&scene, &replacing, &tx, scene.controller.state.key);
     let tx = back.prove(kit, &back.sign(kit, &key(0x45)).unwrap()).unwrap();
-    assert_accepted(&tx, &back.entries());
+    tx.assert_accepted(&back.entries());
     assert_eq!(back.successors(&tx).unwrap().1.state, scene.controller.state);
 }
 
@@ -109,13 +111,13 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
 
     let new = second.sign(kit, &key(0x47)).unwrap();
     let paid = second.prove(kit, &new).unwrap();
-    assert_accepted(&paid, &second.entries());
+    paid.assert_accepted(&second.entries());
 
     let old = second.sign(kit, &scene.owner).unwrap();
     assert!(second.assemble(kit, &old).is_err());
     let mut tx = paid.clone();
     put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next.key);
-    assert_refused_by(&tx, &second.entries(), &[AT_CONTROLLER]);
+    tx.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -136,7 +138,7 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
     let paid = second.prove(kit, &fresh).unwrap();
     let mut replayed = paid.clone();
     put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next.key);
-    assert_refused_by(&replayed, &second.entries(), &[AT_CONTROLLER]);
+    replayed.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -165,7 +167,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
         &[],
     );
     sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (_, frozen) = first.successors(&tx).unwrap();
     assert_eq!(frozen.state.key, [0; 32]);
 
@@ -183,9 +185,9 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     );
     for signer in [&scene.owner, &key(0x4a)] {
         sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
-        assert!(matches!(run(&tx, &entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
-        assert_passes(&tx, &entries, AT_ACCOUNT);
-        assert_passes(&tx, &entries, AT_COIN);
+        assert!(matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
+        tx.assert_passes(&entries, AT_ACCOUNT);
+        tx.assert_passes(&entries, AT_COIN);
     }
     // The library assembles nothing for it.
     assert!(second.assemble(kit, &second.sign(kit, &scene.owner).unwrap()).is_err());
@@ -199,10 +201,19 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let kit = kit();
     let state = SchnorrState { key: [0; 32] };
     let why = "the key is not an x-only public key of secp256k1";
-    let funding = funding(0x4b, 1, RESERVE + FEE);
-    let refused = Schnorr::genesis(&kit, &funding, ordinary_unlock(), &state, RESERVE, &[]);
+    let funding = Coin::funding(0x4b, 1, RESERVE + FEE);
+    let refused =
+        Schnorr::genesis(&kit, &funding, InputSigScript::ordinary(), &state, RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
-    let opening =
-        kit.launch(&funding, ordinary_unlock(), SCHNORR, state.artifact(), RESERVE, &[]).unwrap();
+    let opening = kit
+        .launch(
+            &funding,
+            InputSigScript::ordinary(),
+            Schnorr::ACTOR,
+            state.artifact(),
+            RESERVE,
+            &[],
+        )
+        .unwrap();
     assert_eq!(Schnorr::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
 }

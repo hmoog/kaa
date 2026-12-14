@@ -11,17 +11,17 @@
 
 mod common;
 
-use argent_runtime::TxContext;
+use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_wallet::{AccountCoin, Policy};
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+use kaa_devkit_wallet::{AccountCoin, Coin, Policy};
+use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 fn coin(tag: u8) -> Extra {
-    Extra::ordinary(ordinary_coin(tag, KAS))
+    Extra::ordinary(Coin::ordinary(tag, KAS))
 }
 
 fn change() -> TransactionOutput {
-    TransactionOutput::new(KAS - FEE, ordinary_script())
+    TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary())
 }
 
 fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&AccountCoin], reason: &str) {
@@ -44,7 +44,7 @@ fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
         &[change(), kept(1), controller_output(&kit, &controller, 2)],
     );
     assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // A coin between the account and its controller.
     let (tx, entries) = raw(
@@ -88,7 +88,7 @@ fn the_library_refuses_an_account_not_followed_by_the_controller_it_names() {
         &[kept(1), change(), controller_output(&kit, &controller, 2)],
     );
     assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // No successor, a successor bound to another input, and two.
     let (tx, entries) = raw(
@@ -161,27 +161,29 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
         ],
     );
     assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
 fn the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand() {
     let kit = kit();
     let (account, _) = open_account(&kit, 0xb1);
-    let payer = ordinary_coin(0xb2, KAS);
-    let paid = || TxContext::new().input(payer.outpoint, payer.utxo.clone(), ordinary_unlock(), 0);
+    let payer = Coin::ordinary(0xb2, KAS);
+    let paid = || {
+        TxContext::new().input(payer.outpoint, payer.utxo.clone(), InputSigScript::ordinary(), 0)
+    };
 
     // At input 1 of a transaction that holds one input, with or without outputs before the
     // successor's: the successor may stand anywhere.
     assert!(
         account
-            .enter(paid().output(ordinary_script(), None, KAS - FEE), &account.account, 1)
+            .enter(paid().output(ScriptPublicKey::ordinary(), None, KAS - FEE), &account.account, 1)
             .is_ok()
     );
     assert!(account.enter(paid(), &account.account, 1).is_ok());
     // At input 1 of an empty transaction, and at input 0 behind the coin.
     for (context, index) in
-        [(TxContext::new(), 1), (paid().output(ordinary_script(), None, KAS - FEE), 0)]
+        [(TxContext::new(), 1), (paid().output(ScriptPublicKey::ordinary(), None, KAS - FEE), 0)]
     {
         let error = account.enter(context, &account.account, index).unwrap_err().to_string();
         assert!(error.contains(&format!("the account enters at input {index}")), "{error}");
@@ -224,7 +226,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
     let error = policy(true).check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
     assert!(error.contains("the policy at input 1 holds the input before it"), "{error}");
     policy(false).check_laid_in(&tx, &entries, 1).unwrap();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // At input 0 there is no input before it, and the script asks nothing.
     let (tx, entries) = raw(
@@ -251,7 +253,7 @@ fn a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_chang
         error.contains("that input belongs to no covenant, so it authorizes no output"),
         "{error}"
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // Behind the account with no successor of the account, or with the account's successor bound to
     // the policy's input.

@@ -14,11 +14,13 @@ mod common;
 
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
-use argent_runtime::{ArtifactValue, EntryCall, TxContext, args, state};
+use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use common::*;
-use kaa_devkit_argent::kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer};
-use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_examples_sigscheme_schnorr::{Coin, Kit, Word};
+use kaa_devkit_argent::{
+    Kit,
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
+};
+use kaa_devkit_wallet::{Coin, P2sh, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput},
@@ -41,7 +43,7 @@ fn token() -> &'static Token {
         let reference =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
         let out = tempfile::tempdir().unwrap();
-        compile_token(
+        Token::compile(
             &reference.join("fixtures/public-mint/kcc20.json"),
             &reference.join("contracts/public_mint.ag"),
             out.path(),
@@ -60,8 +62,8 @@ fn key_held(seed: u8, amount: u64) -> TokenState {
     TokenState {
         amount,
         owner: public(seed),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
+        owner_scheme: TokenState::OWNER_P2PK_SCHNORR,
+        borrow_scheme: TokenState::BORROW_DISABLED,
         borrow_guard: [0; 32],
         extension_commitment: EXTENSION,
     }
@@ -96,10 +98,10 @@ impl Minter {
     /// allowance and a seed, in one genesis group.
     fn launch(kit: &Kit<'_>, tag: u8) -> Self {
         let supply = 21 * MINT_LIMIT;
-        let funding = funding(tag, 0, 2 * KAS + FEE);
+        let funding = Coin::funding(tag, 0, 2 * KAS + FEE);
         let seed = format!("{}::TokenSeed", Self::app());
         let context = TxContext::new()
-            .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
+            .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0)
             .actor_genesis_output(
                 0,
                 "launch::token",
@@ -115,7 +117,7 @@ impl Minter {
                 KAS,
             );
         let mut tx = kit.build(&context).unwrap();
-        commit_storage_mass(&mut tx, std::slice::from_ref(&funding.utxo)).unwrap();
+        tx.commit_storage_mass(std::slice::from_ref(&funding.utxo)).unwrap();
         let coin = Coin::from_output(&tx, 0).unwrap();
         Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
     }
@@ -123,7 +125,7 @@ impl Minter {
     /// Mint `state.amount` tokens into a new output holding `state`. Anyone can: the minter is
     /// public and asks nobody.
     fn mint(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> TokenCoin {
-        let funding = funding(tag, 0, TOKEN_SOMPI + FEE);
+        let funding = Coin::funding(tag, 0, TOKEN_SOMPI + FEE);
         let left = self.remaining - state.amount;
         let binding = CovenantBinding::new(0, self.token_id);
         let context = TxContext::new()
@@ -135,13 +137,13 @@ impl Minter {
                 self.coin.utxo.clone(),
                 0,
             )
-            .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
+            .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0)
             .actor_output(Self::actor().as_str(), Self::state(left), binding, self.coin.utxo.amount)
             .actor_output(token().actor(), state.artifact().unwrap(), binding, TOKEN_SOMPI);
         let mut tx = kit.build(&context).unwrap();
         let entries = vec![self.coin.utxo.clone(), funding.utxo];
-        commit_storage_mass(&mut tx, &entries).unwrap();
-        assert_accepted(&tx, &entries);
+        tx.commit_storage_mass(&entries).unwrap();
+        tx.assert_accepted(&entries);
         self.coin = Coin::from_output(&tx, 0).unwrap();
         self.remaining = left;
         TokenCoin { coin: Coin::from_output(&tx, 1).unwrap(), state }
@@ -160,7 +162,7 @@ fn one_signature_moves_kas_and_tokens() {
     let owner = key(0x81);
     let controller = open_controller(&kit, 0x81, public(0x81));
     let account = open_account_naming(&kit, 0x82, controller.id);
-    let coin = deposit(&kit, account.id, 0x83, DEPOSIT);
+    let coin = kit.deposit(account.id, 0x83, DEPOSIT);
     let mut minter = Minter::launch(&kit, 0x84);
     let at_address =
         minter.mint(&kit, 0x85, TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap());
@@ -185,7 +187,7 @@ fn one_signature_moves_kas_and_tokens() {
         .outputs(outputs)
         .transfers(vec![transfer]);
     let tx = plan.prove(&kit, &plan.sign(&kit, &owner).unwrap()).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
     for index in [4, 5] {
         assert_eq!(tx.outputs[index].covenant, Some(CovenantBinding::new(3, minter.token_id)));
@@ -205,5 +207,5 @@ fn one_signature_moves_kas_and_tokens() {
         .outputs(outputs)
         .transfers(vec![transfer]);
     let tx = next.prove(&kit, &next.sign(&kit, &owner).unwrap()).unwrap();
-    assert_accepted(&tx, &next.entries());
+    tx.assert_accepted(&next.entries());
 }

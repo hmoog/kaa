@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Signer, SigningHash};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
+use secp256k1::Keypair;
 use serde::{Deserialize, Serialize};
 
-use crate::{Keypair, SCHNORR, SIGNATURE_BYTES, SchnorrState, Spend};
+use crate::{SchnorrState, Spend};
 
 /// The live output of one Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,13 +17,15 @@ use crate::{Keypair, SCHNORR, SIGNATURE_BYTES, SchnorrState, Spend};
 pub struct Schnorr {
     /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it holds: its key.
     pub state: SchnorrState,
 }
 
 impl Controller for Schnorr {
     type State = SchnorrState;
-    const ACTOR: &'static str = SCHNORR;
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
     const WHAT: &'static str = "Schnorr sigscheme";
 
     fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
@@ -52,18 +55,29 @@ impl Controller for Schnorr {
 }
 
 impl Schnorr {
+    /// The Argent sources of the sigscheme.
+    pub const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag"],
+        contract: "SigScheme",
+    };
+
+    /// The length of a signature in the witness: BIP-340, without a hash type byte. The script
+    /// appends the byte for "all" itself.
+    pub const SIGNATURE_LEN: usize = 64;
+
     /// The signature script that spends a controller holding `state` with `signature` and leaves it
     /// holding `next_key`. This is the direct form of what [`Spend`] builds through the Argent
     /// runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &SchnorrState,
-        signature: &[u8; SIGNATURE_BYTES],
+        signature: &[u8; Schnorr::SIGNATURE_LEN],
         next_key: Word,
     ) -> Result<Vec<u8>> {
         let args =
             [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-        kit.unlock(SCHNORR, state.artifact(), "authorize", &args)
+        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
     }
 }
 
@@ -71,7 +85,7 @@ impl SigScheme for Schnorr {
     /// The engine's signing hash of the controller's input, hash type "all", which the script
     /// fixes.
     type Message = SigningHash;
-    type Signature = [u8; SIGNATURE_BYTES];
+    type Signature = [u8; Schnorr::SIGNATURE_LEN];
     const ENTRY: &'static str = "authorize";
 
     /// The next key must be a key: [`crate::SchnorrState::check`].
@@ -89,7 +103,7 @@ impl SigScheme for Schnorr {
     /// The signature and the next key.
     fn arguments(
         spend: &Spend,
-        signature: &[u8; SIGNATURE_BYTES],
+        signature: &[u8; Schnorr::SIGNATURE_LEN],
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next.key])
@@ -101,7 +115,7 @@ impl Signer for Schnorr {
 
     /// A BIP-340 signature by `keypair` without auxiliary randomness: the same key and the same
     /// signing hash always give the same 64 bytes. The script appends the hash type byte itself.
-    fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; SIGNATURE_BYTES]> {
+    fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; Schnorr::SIGNATURE_LEN]> {
         Ok(secp256k1::SECP256K1
             .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair)
             .serialize())

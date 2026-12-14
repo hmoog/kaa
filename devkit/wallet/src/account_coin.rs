@@ -8,7 +8,7 @@ use kaspa_consensus_core::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
-use crate::{Coin, P2sh, Result, genesis::verify_singleton_genesis};
+use crate::{AccountExt, Coin, P2sh, Result, TransactionExt};
 
 mod stored_account_coin;
 
@@ -20,6 +20,7 @@ use stored_account_coin::StoredAccountCoin;
 pub struct AccountCoin {
     /// Its covenant ID: the account ID.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
     /// The account's script, naming its controller.
     pub account: Account,
@@ -36,8 +37,8 @@ impl AccountCoin {
     /// network, and must pin the returned account ID. Anyone can fund another genuine account that
     /// names the same controller.
     pub fn verify_genesis(tx: &Transaction, account: &Account) -> Result<Self> {
-        check_names_a_controller(account)?;
-        let (id, coin) = verify_singleton_genesis(tx, &account.script_public_key(), "account")?;
+        account.check_names_a_controller()?;
+        let (id, coin) = tx.verify_singleton_genesis(&account.script_public_key(), "account")?;
         Ok(AccountCoin { id, coin, account: *account })
     }
 
@@ -50,7 +51,7 @@ impl AccountCoin {
         if utxo.script_public_key != self.account.script_public_key() {
             return Err("account UTXO does not hold the stated controller".into());
         }
-        check_names_a_controller(&self.account)
+        self.account.check_names_a_controller()
     }
 
     /// Whether the account stands at input `index` of `tx`. A controller whose witness says where
@@ -79,7 +80,7 @@ impl AccountCoin {
         entries: &[UtxoEntry],
         accounts: &[&AccountCoin],
     ) -> Result<Vec<usize>> {
-        check_entries(tx, entries)?;
+        tx.check_entries(entries)?;
         for (at, account) in accounts.iter().enumerate() {
             if accounts[..at]
                 .iter()
@@ -121,7 +122,7 @@ impl AccountCoin {
         entries: &[UtxoEntry],
         index: usize,
     ) -> Result<()> {
-        check_entries(tx, entries)?;
+        tx.check_entries(entries)?;
         self.check_input(tx, index)?;
         if entries.get(index + 1).and_then(|entry| entry.covenant_id)
             != Some(self.account.controller)
@@ -152,7 +153,7 @@ impl AccountCoin {
             return Err("an account does not name itself".into());
         }
         let next = Account { controller, ..self.account };
-        check_names_a_controller(&next)?;
+        next.check_names_a_controller()?;
         Ok(next)
     }
 
@@ -165,19 +166,6 @@ impl AccountCoin {
             account: *next,
         })
     }
-}
-
-/// Whether `account` names a controller, refused for zero. Its bytes are open, and zero in the
-/// slot, as [`Account::default`] holds, is an account that follows any ordinary coin as its
-/// controller.
-///
-/// It stays a function, as kaa-core-account guards nothing: an account is defined there, and this
-/// asks it a question.
-pub fn check_names_a_controller(account: &Account) -> Result<()> {
-    if account.controller == Hash::default() {
-        return Err("an account names a nonzero controller: zero closes it".into());
-    }
-    Ok(())
 }
 
 impl Serialize for AccountCoin {
@@ -194,15 +182,7 @@ impl<'de> Deserialize<'de> for AccountCoin {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let stored = StoredAccountCoin::deserialize(deserializer)?;
         let account = Account::new(stored.controller);
-        check_names_a_controller(&account).map_err(de::Error::custom)?;
+        account.check_names_a_controller().map_err(de::Error::custom)?;
         Ok(AccountCoin { id: stored.id, coin: stored.coin, account })
     }
-}
-
-/// Whether `entries` are the UTXO entries of `tx`, one per input.
-fn check_entries(tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
-    if entries.len() != tx.inputs.len() {
-        return Err("every input needs its UTXO entry, in input order".into());
-    }
-    Ok(())
 }

@@ -172,7 +172,7 @@ check 2:  OpCheckSigFromStack(helper, m, helper key)       verifies helper over 
 ```
 
 The helper key is public by design and approves nothing: anyone can
-sign with it, and `message::helper_signature` gives the same 64 bytes
+sign with it, and `Ots::helper_signature` gives the same 64 bytes
 for the same `m` every time. The script appends the hash type byte 0x01
 itself, so a witness cannot choose a hash type that leaves part of the
 transaction out. The compiled script checks that `helper` is 64 bytes
@@ -219,7 +219,7 @@ the gas, the payload and the lock time) are fixed the same way.
 ### In the library
 
 The spend builder of kaa-devkit-argent computes `m` with the engine's
-own function (`spend::signing_hash`), at the input of the sigscheme
+own function (`TransactionExt::signing_hash` of kaa-devkit-wallet), at the input of the sigscheme
 (`Spend::signer_index`), over the transaction without witnesses, compute
 budgets and storage mass commitment (`Spend::unsigned`). The hash covers
 none of the three, so the assembled transaction has the same `m`.
@@ -270,12 +270,12 @@ again. Other crates number their tags for themselves.
 
 | Tag | Byte | Hashes | Rust | Argent | kaspa-ots-chain |
 | --- | --- | --- | --- | --- | --- |
-| `SPEND` | 0x01 | the digest a key signs: `SPEND \|\| salt \|\| message` | `one_time_signature::spend_digest` | `spend_digest` | `KOC2/msg` |
-| `LINK` | 0x02 | a guard: `LINK \|\| previous \|\| pk` | `one_time_signature::link` | `link` | `KOC1/link` |
-| `KEY` | 0x03 | the public key: `KEY \|\|` the 64 chain ends | `key_hasher`, through `SigningKey::public_key` and `one_time_signature::verify` | `recover_key` | `KOC1/pk` |
+| `SPEND` | 0x01 | the digest a key signs: `SPEND \|\| salt \|\| message` | `Signature::spend_digest` | `spend_digest` | `KOC2/msg` |
+| `LINK` | 0x02 | a guard: `LINK \|\| previous \|\| pk` | `SigningKey::link` | `link` | `KOC1/link` |
+| `KEY` | 0x03 | the public key: `KEY \|\|` the 64 chain ends | `SigningKey::key_hasher`, through `SigningKey::public_key` and `Signature::verify` | `recover_key` | `KOC1/pk` |
 | `START` | 0x04 | a chain start, keyed by the seed: `START \|\| i` | `SigningKey::start` | none | `KOC1/start` |
 | `NONCE` | 0x05 | the nonce key, keyed by the seed: `NONCE \|\| message` | `SigningKey::nonce_key` | none | `KOC1/nonce` |
-| `SALT` | 0x06 | a salt trial, keyed by the nonce key: `SALT \|\| n` | `salt` | none | `KOC1/trial` |
+| `SALT` | 0x06 | a salt trial, keyed by the nonce key: `SALT \|\| n` | `SigningKey::salt` | none | `KOC1/trial` |
 
 The tags differ from kaspa-ots-chain's, so one seed gives a different
 public key here than there, and no signature of the one verifies under

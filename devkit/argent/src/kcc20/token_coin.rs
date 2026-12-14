@@ -10,7 +10,9 @@ use crate::kcc20::TokenState;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TokenCoin {
+    /// The token output.
     pub coin: Coin,
+    /// The KCC-20 state it holds.
     pub state: TokenState,
 }
 

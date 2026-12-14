@@ -13,9 +13,11 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
-use kaa_devkit_wallet::{P2sh, engine::commit_storage_mass};
-use kaa_examples_sigscheme_schnorr_masked::{AccountCoin, Coin, Controller, SchnorrMasked};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
+use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
@@ -57,19 +59,19 @@ fn what_the_reference_payment_costs() {
     let state = key.state();
     let opening = SchnorrMasked::genesis(
         &kit,
-        &funding(0x20, 1, RESERVE_20 + FEE),
-        ordinary_unlock(),
+        &Coin::funding(0x20, 1, RESERVE_20 + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE_20,
         &[],
     )
     .unwrap();
     let signer = SchnorrMasked::verify_genesis(&opening, &kit, &state).unwrap();
-    let funding_account = funding(0x20, 3, RESERVE_20 + FEE);
+    let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening = AccountCoin::genesis(
         &kit,
         &funding_account,
-        ordinary_unlock(),
+        InputSigScript::ordinary(),
         &kit.framework.account(signer.id).unwrap(),
         RESERVE_20,
         &[],
@@ -78,7 +80,7 @@ fn what_the_reference_payment_costs() {
     let account =
         AccountCoin::verify_genesis(&account_opening, &kit.framework.account(signer.id).unwrap())
             .unwrap();
-    let coin = deposit(&kit, account.id, 0x21, DEPOSIT);
+    let coin = kit.deposit(account.id, 0x21, DEPOSIT);
 
     let outputs = vec![
         pay(PAID),
@@ -94,7 +96,7 @@ fn what_the_reference_payment_costs() {
 
     // The library committed the storage mass: committing it again changes nothing.
     let mut again = tx.clone();
-    commit_storage_mass(&mut again, &entries).unwrap();
+    again.commit_storage_mass(&entries).unwrap();
     assert_eq!(again.storage_mass(), tx.storage_mass());
     let measured = Measurement::take(&tx, &entries).unwrap();
     measured.check_relay_fee().unwrap();
@@ -103,7 +105,7 @@ fn what_the_reference_payment_costs() {
     assert_eq!(Coin::from_output(&tx, AT_CONTROLLER as u32).unwrap().utxo.amount, RESERVE_20);
 
     let recorded = Recorded {
-        script_bytes: scripts().script_bytes().unwrap(),
+        script_bytes: scripts().script_len().unwrap(),
         controller_witness_bytes: measured.input_script_bytes[AT_CONTROLLER],
         tx_bytes: measured.estimated_tx_bytes,
         controller_script_units: measured.script_units[AT_CONTROLLER],
@@ -118,7 +120,7 @@ fn what_the_reference_payment_costs() {
     println!("script units of each input, in order: {:?}", measured.script_units);
     println!("fee: {} sompi", measured.fee_sompi);
     for (name, tx, spent) in [
-        ("controller opening", &opening, funding(0x20, 1, RESERVE_20 + FEE).utxo),
+        ("controller opening", &opening, Coin::funding(0x20, 1, RESERVE_20 + FEE).utxo),
         ("account opening", &account_opening, funding_account.utxo.clone()),
     ] {
         let opened = Measurement::take(tx, std::slice::from_ref(&spent)).unwrap();

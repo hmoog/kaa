@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::kcc20::{TokenState, Transfer};
+use kaa_devkit_argent::kcc20::{Token, TokenOutput, TokenState, Transfer};
 use kaa_devkit_wallet::P2sh;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
@@ -17,7 +17,7 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x11);
     let coins: Vec<_> =
-        (0..3).map(|index| deposit(&kit, account.id, 0x20 + index, 5 * KAS)).collect();
+        (0..3).map(|index| kit.deposit(account.id, 0x20 + index, 5 * KAS)).collect();
 
     let (one, entries) =
         spend(&kit, &account, &controller, None, &coins[..1], &[pay(5 * KAS - FEE)]);
@@ -62,11 +62,12 @@ const COIN_TX_BYTES: u64 = 89;
 fn a_token_transfer_costs_what_the_token_program_costs() {
     let kit = token_kit();
     let (account, controller) = open_account(&kit, 0x11);
-    let coin = deposit(&kit, account.id, 0x12, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x12, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x13);
-    let at_address = |amount| TokenState::held_at(&kit, account.id, amount, EXTENSION).unwrap();
-    let by_id = |amount| TokenState::held_by(account.id, amount, EXTENSION);
-    let bob = |amount| key_held(&[0xb2; 32], amount);
+    let at_address =
+        |amount| TokenState::held_at(&kit, account.id, amount, Token::EXTENSION).unwrap();
+    let by_id = |amount| TokenState::held_by(account.id, amount, Token::EXTENSION);
+    let bob = |amount| TokenState::key_held(&[0xb2; 32], amount);
     // The account's transaction with one coin and its change, and the same with `transfers` behind
     // it. The fee is the same 0.15 KAS in all.
     let fee = 3 * FEE;
@@ -75,7 +76,8 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
             transfers.iter().fold((0, 0), |(spent, created), transfer| {
                 (spent + transfer.inputs.len(), created + transfer.outputs.len())
             });
-        let back = 10 * KAS - fee + spent as u64 * TOKEN_SOMPI - created as u64 * TOKEN_SOMPI;
+        let back = 10 * KAS - fee + spent as u64 * TokenOutput::SOMPI
+            - created as u64 * TokenOutput::SOMPI;
         let change = TransactionOutput::new(
             back,
             kit.framework.address(account.id).unwrap().script_public_key(),
@@ -94,24 +96,33 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
 
     // One token output in, one out, in each form.
     let held = minter.mint(&kit, 0x14, at_address(500));
-    let one = measure(&[Transfer { inputs: vec![held.clone()], outputs: vec![to(bob(500))] }]);
+    let one = measure(&[Transfer {
+        inputs: vec![held.clone()],
+        outputs: vec![TokenOutput::of(bob(500))],
+    }]);
     let held_by_id = minter.mint(&kit, 0x15, by_id(500));
-    let one_by_id =
-        measure(&[Transfer { inputs: vec![held_by_id.clone()], outputs: vec![to(bob(500))] }]);
+    let one_by_id = measure(&[Transfer {
+        inputs: vec![held_by_id.clone()],
+        outputs: vec![TokenOutput::of(bob(500))],
+    }]);
     // One in, two out: a payment with the rest kept.
     let two_out = measure(&[Transfer {
         inputs: vec![held.clone()],
-        outputs: vec![to(bob(300)), to(at_address(200))],
+        outputs: vec![TokenOutput::of(bob(300)), TokenOutput::of(at_address(200))],
     }]);
     // Two in, one out: the second input is a delegator.
     let second = minter.mint(&kit, 0x16, at_address(100));
-    let merged =
-        measure(&[Transfer { inputs: vec![held.clone(), second], outputs: vec![to(bob(600))] }]);
+    let merged = measure(&[Transfer {
+        inputs: vec![held.clone(), second],
+        outputs: vec![TokenOutput::of(bob(600))],
+    }]);
     let second = minter.mint(&kit, 0x17, by_id(100));
-    let merged_by_id =
-        measure(&[Transfer { inputs: vec![held_by_id, second], outputs: vec![to(bob(600))] }]);
+    let merged_by_id = measure(&[Transfer {
+        inputs: vec![held_by_id, second],
+        outputs: vec![TokenOutput::of(bob(600))],
+    }]);
 
-    let program = token().artifact.sil_abi.contracts["KCC20"].compiled.bytecode.len();
+    let program = Token::reference().artifact.sil_abi.contracts["KCC20"].compiled.bytecode.len();
     let numbers = Numbers {
         program,
         leader_witness: one.input_script_bytes[3],

@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::ArtifactValue;
-use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_argent::{Contracts, Controller, Kit};
 use kaa_devkit_wallet::{Coin, Policy, Result};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{RECOVERABLE, RecoverableState};
+use crate::RecoverableState;
 
 /// The live output of one recovery policy: what an account names, or what another recovery policy
 /// names for its recovery path.
@@ -17,13 +17,15 @@ use crate::{RECOVERABLE, RecoverableState};
 pub struct Recoverable {
     /// Its covenant ID.
     pub id: Hash,
+    /// The coin of its live output.
     pub coin: Coin,
+    /// What it names: the controller that spends and the one that recovers.
     pub state: RecoverableState,
 }
 
 impl Controller for Recoverable {
     type State = RecoverableState;
-    const ACTOR: &'static str = RECOVERABLE;
+    const ACTOR: &'static str = "kaa_examples_policy_recovery::Policy";
     const WHAT: &'static str = "recovery policy";
 
     fn new(id: Hash, coin: Coin, state: RecoverableState) -> Self {
@@ -53,11 +55,18 @@ impl Controller for Recoverable {
 }
 
 impl Recoverable {
+    /// The Argent sources of the policy.
+    pub const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["policy.ag"],
+        contract: "Policy",
+    };
+
     /// The signature script that takes the spend path of a recovery policy holding `state`. It
     /// holds nothing: the path asks for the spend controller among the inputs, and that controller
     /// decides.
     pub fn unlock_spend(kit: &Kit<'_>, state: &RecoverableState) -> Result<Vec<u8>> {
-        kit.unlock(RECOVERABLE, state.artifact(), "spend", &[])
+        kit.unlock(Self::ACTOR, state.artifact(), "spend", &[])
     }
 
     /// The signature script that takes the recovery path of a recovery policy holding `state` and
@@ -72,7 +81,7 @@ impl Recoverable {
             ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
             ArtifactValue::Bytes(next.recovery_id().as_bytes().to_vec()),
         ];
-        kit.unlock(RECOVERABLE, state.artifact(), "recover", &args)
+        kit.unlock(Self::ACTOR, state.artifact(), "recover", &args)
     }
 
     /// This recovery policy on its spend path: spent beside its spend controller and returned as it

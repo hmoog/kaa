@@ -123,7 +123,11 @@ fn fabricated(tag: u8, script: ScriptPublicKey, id: Option<Hash>) -> Extra {
 }
 
 fn bound(input: u16, id: Hash) -> TransactionOutput {
-    TransactionOutput::with_covenant(KAS, other_script(), Some(CovenantBinding::new(input, id)))
+    TransactionOutput::with_covenant(
+        KAS,
+        ScriptPublicKey::other(),
+        Some(CovenantBinding::new(input, id)),
+    )
 }
 
 /// Every order of `items`.
@@ -214,7 +218,7 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
         let new: Vec<usize> = [at(Kind::NewFrom0), at(Kind::NewFrom2)].concat();
         derive_new_lineages(&inputs, &mut outputs, &new);
         let (tx, entries) = raw(&inputs, &outputs);
-        assert_passes(&tx, &entries, 0);
+        tx.assert_passes(&entries, 0);
         // The probe is a comparison: with the two outputs of lineage A in the other order, or with
         // the unbound output counted for input 0, it fails.
         let a_outputs = at(Kind::A);
@@ -224,7 +228,7 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
             let mut probing = inputs.clone();
             probing[0] = fabricated(0x01, probe(&[(0, wrong)]), Some(a));
             let (tx, entries) = raw(&probing, &outputs);
-            assert!(run(&tx, &entries, 0).is_err());
+            assert!(tx.run(&entries, 0).is_err());
         }
 
         // Past the last authorized output, and for the input outside every covenant, the engine
@@ -233,7 +237,7 @@ fn the_engine_finds_for_an_input_only_the_outputs_bound_to_it_under_its_own_cove
             let mut asking = inputs.clone();
             asking[0] = fabricated(0x01, asks_for(input, k), Some(a));
             let (tx, entries) = raw(&asking, &outputs);
-            match run(&tx, &entries, 0) {
+            match tx.run(&entries, 0) {
                 Err(TxScriptError::CovenantsError(CovenantsError::InvalidAuthCovOutIndex(..))) => {}
                 other => panic!("input {input}, k {k}: {other:?}"),
             }
@@ -257,9 +261,10 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
         fabricated(0x02, probe(&[]), Some(b)),
         fabricated(0x03, probe(&[]), None),
     ];
-    let honest = vec![bound(0, a), bound(1, b), TransactionOutput::new(KAS, ordinary_script())];
+    let honest =
+        vec![bound(0, a), bound(1, b), TransactionOutput::new(KAS, ScriptPublicKey::ordinary())];
     let (tx, entries) = raw(&inputs, &honest);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     for (claim, what) in [
         (bound(1, a), "lineage A, bound to the input of lineage B"),
@@ -272,7 +277,7 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
             outputs.insert(at, claim.clone());
             let (tx, entries) = raw(&inputs, &outputs);
             for index in 0..inputs.len() {
-                match run(&tx, &entries, index) {
+                match tx.run(&entries, index) {
                     Err(TxScriptError::CovenantsError(
                         CovenantsError::WrongGenesisCovenantId(..)
                         | CovenantsError::AuthInputOutOfBounds(..),
@@ -298,7 +303,7 @@ fn an_output_under_an_id_its_input_does_not_carry_is_a_new_lineage_or_the_transa
                 Some(a),
             );
             let (tx, entries) = raw(&checking, &outputs);
-            assert_accepted(&tx, &entries);
+            tx.assert_accepted(&entries);
         }
     }
 }
@@ -430,11 +435,11 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
     let theirs = open_controller(&kit, 0x92);
-    let coin = deposit(&kit, account.id, 0x93, 5 * KAS);
+    let coin = kit.deposit(account.id, 0x93, 5 * KAS);
     let (inputs, honest_outputs) =
         honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);
     let (tx, entries) = raw(&inputs, &honest_outputs);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // An extra output at every place.
     for at in 0..=honest_outputs.len() {
@@ -450,12 +455,12 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
             account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0),
             TransactionOutput::with_covenant(
                 KAS,
-                other_script(),
+                ScriptPublicKey::other(),
                 Some(CovenantBinding::new(0, account.id)),
             ),
         ] {
             let (tx, entries) = raw(&inputs, &with(extra));
-            assert!(run(&tx, &entries, 0).is_err(), "a second account output at {at}");
+            assert!(tx.run(&entries, 0).is_err(), "a second account output at {at}");
             assert_rejected(&tx, &entries, 0);
         }
         // A second successor of the controller.
@@ -466,13 +471,13 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         // refuses it. Its ID comes from the account's outpoint, so it is no ID that exists already.
         let mut outputs = with(TransactionOutput::with_covenant(
             KAS,
-            other_script(),
+            ScriptPublicKey::other(),
             Some(CovenantBinding::new(0, Hash::default())),
         ));
         derive_new_lineages(&inputs, &mut outputs, &[at]);
         assert_ne!(outputs[at].covenant.unwrap().covenant_id, account.id);
         let (tx, entries) = raw(&inputs, &outputs);
-        assert_accepted(&tx, &entries);
+        tx.assert_accepted(&entries);
     }
 }
 
@@ -486,7 +491,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
     // successor, and so does the library. The decoys are never returned.
     let kit = kit();
     let (account, controller) = open_account(&kit, 0xa1);
-    let coin = deposit(&kit, account.id, 0xa2, 5 * KAS);
+    let coin = kit.deposit(account.id, 0xa2, 5 * KAS);
     let (mut inputs, honest_outputs) =
         honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
     let script = account.coin.utxo.script_public_key.clone();
@@ -514,7 +519,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
         let successor = order.iter().position(|&part| part == 0).unwrap();
         inputs[reader] = fabricated(0xa3, reads_successor_of(0, successor), None);
         let (tx, entries) = raw(&inputs, &outputs);
-        assert_accepted(&tx, &entries);
+        tx.assert_accepted(&entries);
         assert_eq!(
             account.successor(&account.account, &tx, 0).unwrap().coin.outpoint.index as usize,
             successor
@@ -524,7 +529,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
             let mut wrong = inputs.clone();
             wrong[reader] = fabricated(0xa3, reads_successor_of(0, elsewhere), None);
             let (tx, entries) = raw(&wrong, &outputs);
-            assert!(run(&tx, &entries, reader).is_err());
+            assert!(tx.run(&entries, reader).is_err());
         }
         checked += 1;
     }

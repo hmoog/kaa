@@ -12,7 +12,9 @@ use crate::Result;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Coin {
+    /// Where the coin is.
     pub outpoint: TransactionOutpoint,
+    /// What is stored there.
     pub utxo: UtxoEntry,
 }
 

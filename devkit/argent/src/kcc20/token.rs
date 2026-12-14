@@ -22,10 +22,13 @@ use program::Program;
 /// from a source it trusts, and every check here compares a token output's script with the one this
 /// program produces.
 pub struct Token {
+    /// The compiled token program.
     pub artifact: Artifact,
     /// The name the runtime resolves the token actor by.
     pub(super) actor: String,
+    /// The entry a transfer's leading input runs.
     pub(super) transfer: String,
+    /// The entry every other token input of a transfer runs.
     pub(super) delegator: String,
     /// The KCC-2 owner schemes this token accepts.
     pub owner_schemes: Vec<u8>,

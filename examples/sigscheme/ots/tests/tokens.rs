@@ -19,18 +19,19 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
-use kaa_devkit_wallet::P2sh;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Kit, Ots, OtsState, Spend,
-    kcc20::{self, TokenCoin, TokenState, Transfer},
-    wallet::Wallet,
+use kaa_devkit_argent::{
+    Kit,
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, wallet::Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
 
@@ -55,10 +56,10 @@ const PAID: usize = FIRST_FREE + 1;
 /// every token output the transfer creates beyond those it spends, and takes back what the transfer
 /// frees.
 fn left_over(tokens: &Transfer) -> u64 {
-    let extra =
-        (tokens.outputs.len() as u64).saturating_sub(tokens.inputs.len() as u64) * TOKEN_SOMPI;
-    let surplus =
-        (tokens.inputs.len() as u64).saturating_sub(tokens.outputs.len() as u64) * TOKEN_SOMPI;
+    let extra = (tokens.outputs.len() as u64).saturating_sub(tokens.inputs.len() as u64)
+        * TokenOutput::SOMPI;
+    let surplus = (tokens.inputs.len() as u64).saturating_sub(tokens.outputs.len() as u64)
+        * TokenOutput::SOMPI;
     10 * KAS - TOKEN_FEE - extra + surplus
 }
 
@@ -80,7 +81,7 @@ impl Scene {
     /// As [`Scene::new`], on a chain of the caller's choosing.
     fn on(kit: &Kit<'_>, chain: Chain) -> Self {
         let (account, signer) = open_account(kit, 0x71, chain.head());
-        let coin = deposit(kit, account.id, 0x72, 10 * KAS);
+        let coin = kit.deposit(account.id, 0x72, 10 * KAS);
         Self { chain, account, signer, coin, minter: Minter::launch(kit, 0x73) }
     }
 
@@ -95,12 +96,12 @@ impl Scene {
 
     /// `amount` tokens at the account's address: what a sender pays who knows only the address.
     fn address(&self, kit: &Kit<'_>, amount: u64) -> TokenState {
-        TokenState::held_at(kit, self.id(), amount, EXTENSION).unwrap()
+        TokenState::held_at(kit, self.id(), amount, Token::EXTENSION).unwrap()
     }
 
     /// `amount` tokens owned by the account's covenant ID: the default form.
     fn covenant(&self, amount: u64) -> TokenState {
-        TokenState::held_by(self.id(), amount, EXTENSION)
+        TokenState::held_by(self.id(), amount, Token::EXTENSION)
     }
 
     /// A spend of `coins` to `outputs`, for the chain's first key to sign.
@@ -122,7 +123,7 @@ impl Scene {
 
     /// Spend the coin for the fee and move `tokens`.
     fn moving(&self, kit: &Kit<'_>, tokens: Transfer) -> Spend {
-        let back = change(kit, self.id(), left_over(&tokens));
+        let back = kit.change(self.id(), left_over(&tokens));
         let mut plan = self.spending(vec![self.coin.clone()], vec![back]);
         plan.transfers = vec![tokens];
         plan
@@ -157,7 +158,10 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that was given the account ID names it as the token output's owner, under the KCC-2
     // scheme `covenant-id/v1`. That is the default form.
     let by_id = scene.covenant(300);
-    assert_eq!((by_id.owner_scheme, by_id.owner), (kcc20::OWNER_COVENANT_ID, account.as_bytes()));
+    assert_eq!(
+        (by_id.owner_scheme, by_id.owner),
+        (TokenState::OWNER_COVENANT_ID, account.as_bytes())
+    );
 
     // A sender that knows the address and nothing else pays to it. The script hash in it is the
     // token output's owner, under the KCC-2 scheme `p2sh/v1`. The account holds and moves such
@@ -167,7 +171,7 @@ fn tokens_reach_an_account_without_its_keys() {
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(
         (at_address.owner_scheme, &at_address.owner[..]),
-        (kcc20::OWNER_P2SH, address.payload.as_slice())
+        (TokenState::OWNER_P2SH, address.payload.as_slice())
     );
     assert_eq!(
         &kit.framework.address(account).unwrap().script_public_key().script()[2..34],
@@ -176,24 +180,36 @@ fn tokens_reach_an_account_without_its_keys() {
 
     // An ordinary KCC-20 transfer by a key holder, to both. Neither the account nor its controller
     // is in the transaction, and no key of the account signs anything.
-    let alice = scene.minter.mint(&kit, 0x74, key_held(&ALICE, 600));
-    let (sent, entries) = key_transfer(&kit, &alice, &ALICE, &[to(by_id), to(at_address)], 0x75);
-    assert_accepted(&sent, &entries);
+    let alice = scene.minter.mint(&kit, 0x74, TokenState::key_held(&ALICE, 600));
+    let (sent, entries) = key_transfer(
+        &kit,
+        &alice,
+        &ALICE,
+        &[TokenOutput::of(by_id), TokenOutput::of(at_address)],
+        0x75,
+    );
+    sent.assert_accepted(&entries);
     assert!(untouched(&entries, &ours));
 
     // A mint straight to the account, in either form.
     for (tag, state) in [(0x76, scene.covenant(500)), (0x77, scene.address(&kit, 500))] {
         let (minted, entries) = scene.minter.mint_tx(&kit, tag, state);
-        assert_accepted(&minted, &entries);
+        minted.assert_accepted(&entries);
         assert!(untouched(&entries, &ours));
     }
 
     // What Alice sent is the account's to spend, the one output and the other.
-    let received = vec![token_coin(&sent, 0, by_id), token_coin(&sent, 1, at_address)];
-    let plan =
-        scene.moving(&kit, Transfer { inputs: received, outputs: vec![to(key_held(&BOB, 600))] });
+    let received =
+        vec![TokenCoin::from_output(&sent, 0, by_id), TokenCoin::from_output(&sent, 1, at_address)];
+    let plan = scene.moving(
+        &kit,
+        Transfer {
+            inputs: received,
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 600))],
+        },
+    );
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
 }
 
 #[test]
@@ -205,13 +221,15 @@ fn one_signature_moves_kas_and_tokens() {
 
     // 4 KAS to a payee, 300 tokens to Bob, the rest of both back to the address.
     let kept = scene.address(&kit, 200);
-    let outputs = vec![pay(4 * KAS), change(&kit, account, 5 * KAS - TOKEN_FEE)];
+    let outputs = vec![pay(4 * KAS), kit.change(account, 5 * KAS - TOKEN_FEE)];
     let mut plan = scene.spending(vec![scene.coin.clone()], outputs);
-    plan.transfers =
-        vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&BOB, 300)), to(kept)] }];
+    plan.transfers = vec![Transfer {
+        inputs: vec![held],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
+    }];
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     let entries = plan.entries();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The account, its controller, the coin and the token. The two successors, the payee, the
     // change and the two token outputs, which the token input admits to its lineage. The signature
@@ -227,7 +245,7 @@ fn one_signature_moves_kas_and_tokens() {
     }
     // The token input carries its program and no signature: its witness is the program plus less
     // than a signature's worth of arguments. A test can write the same bytes with no key at all.
-    let program = token().artifact.sil_abi.contracts["KCC20"].compiled.bytecode.len();
+    let program = Token::reference().artifact.sil_abi.contracts["KCC20"].compiled.bytecode.len();
     let witness = &tx.inputs[TOKEN].signature_script;
     assert!(
         witness.len() > program && witness.len() < program + 64 + 2 * 112,
@@ -239,9 +257,10 @@ fn one_signature_moves_kas_and_tokens() {
     assert_eq!(by_hand.owner_signed(&kit, scene.chain.key(0)).outputs, tx.outputs);
 
     // What Bob received is an ordinary token output: his key moves it on.
-    let bob = token_coin(&tx, FIRST_FREE as u32 + 2, key_held(&BOB, 300));
-    let (sent, entries) = key_transfer(&kit, &bob, &BOB, &[to(key_held(&ALICE, 300))], 0x75);
-    assert_accepted(&sent, &entries);
+    let bob = TokenCoin::from_output(&tx, FIRST_FREE as u32 + 2, TokenState::key_held(&BOB, 300));
+    let (sent, entries) =
+        key_transfer(&kit, &bob, &BOB, &[TokenOutput::of(TokenState::key_held(&ALICE, 300))], 0x75);
+    sent.assert_accepted(&entries);
 
     // What the account kept moves again under its next key. The account came back as it was, and
     // its controller one key on.
@@ -249,13 +268,15 @@ fn one_signature_moves_kas_and_tokens() {
     assert_eq!((next_account.id, next_account.account), (account, scene.account.account));
     assert_eq!((next_signer.id, next_signer.state.guard), (scene.signer.id, scene.chain.after(0)));
     let coin = Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
-    let outputs = vec![change(&kit, account, 5 * KAS - 2 * TOKEN_FEE)];
+    let outputs = vec![kit.change(account, 5 * KAS - 2 * TOKEN_FEE)];
     let mut next = spend(&next_account, &next_signer, scene.chain.after(1), vec![coin], outputs);
-    let kept_tokens = token_coin(&tx, FIRST_FREE as u32 + 3, kept);
-    next.transfers =
-        vec![Transfer { inputs: vec![kept_tokens], outputs: vec![to(key_held(&ALICE, 200))] }];
+    let kept_tokens = TokenCoin::from_output(&tx, FIRST_FREE as u32 + 3, kept);
+    next.transfers = vec![Transfer {
+        inputs: vec![kept_tokens],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&ALICE, 200))],
+    }];
     let tx = next.prove(&kit, &signature(&kit, &next, scene.chain.key(1))).unwrap();
-    assert_accepted(&tx, &next.entries());
+    tx.assert_accepted(&next.entries());
 }
 
 #[test]
@@ -265,7 +286,7 @@ fn tokens_held_by_covenant_id_move_beside_the_account() {
     let held = scene.by_id(&kit, 0x74, 500);
     assert_eq!(
         (held.state.owner_scheme, held.state.owner),
-        (kcc20::OWNER_COVENANT_ID, scene.id().as_bytes())
+        (TokenState::OWNER_COVENANT_ID, scene.id().as_bytes())
     );
 
     // The token asks for an input of the account's lineage. The account output is one, it asks for
@@ -273,20 +294,23 @@ fn tokens_held_by_covenant_id_move_beside_the_account() {
     let kept = scene.covenant(200);
     let plan = scene.moving(
         &kit,
-        Transfer { inputs: vec![held.clone()], outputs: vec![to(key_held(&BOB, 300)), to(kept)] },
+        Transfer {
+            inputs: vec![held.clone()],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
+        },
     );
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 5));
 
     // Such a token needs no coin beside it. With no KAS in the spend at all, the fee comes out of
     // the sompi the token output itself carries.
     let mut bare = scene.spending(vec![], vec![]);
-    let mut all = to(key_held(&BOB, 500));
+    let mut all = TokenOutput::of(TokenState::key_held(&BOB, 500));
     all.value -= TOKEN_FEE;
     bare.transfers = vec![Transfer { inputs: vec![held], outputs: vec![all] }];
     let tx = bare.prove(&kit, &signature(&kit, &bare, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &bare.entries());
+    tx.assert_accepted(&bare.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 3));
     assert_eq!(Measurement::take(&tx, &bare.entries()).unwrap().fee_sompi, TOKEN_FEE);
 }
@@ -297,15 +321,17 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     let mut scene = Scene::new(&kit);
     let account = scene.id();
     let held = scene.at_address(&kit, 0x74, 300);
-    let all_to_bob =
-        Transfer { inputs: vec![held.clone()], outputs: vec![to(key_held(&BOB, 300))] };
+    let all_to_bob = Transfer {
+        inputs: vec![held.clone()],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300))],
+    };
 
     // The token asks for an input locked to the address's script. A coin of the account is one, the
     // coin asks for the account, the account asks for its controller, and the controller asks for a
     // signature.
     let plan = scene.moving(&kit, all_to_bob.clone());
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
 
     // An account that holds tokens at its address and no KAS has nothing to point at. The library
     // says so.
@@ -324,69 +350,75 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
             coin: held.coin.clone(),
             unlock: token_witness(&held.state, Some(&all_to_bob.outputs), &[pointed]),
         });
-        layout.extras.push(Extra::ordinary(ordinary_coin(0xa1, 10 * KAS)));
+        layout.extras.push(Extra::ordinary(Coin::ordinary(0xa1, 10 * KAS)));
         layout.outputs.extend(token_outputs(
             &kit,
             &all_to_bob.outputs,
             token_at,
             scene.minter.token_id,
         ));
-        layout.outputs.push(TransactionOutput::new(10 * KAS - TOKEN_FEE, ordinary_script()));
+        layout
+            .outputs
+            .push(TransactionOutput::new(10 * KAS - TOKEN_FEE, ScriptPublicKey::ordinary()));
         let tx = layout.owner_signed(&kit, scene.chain.key(0));
         let entries = layout.entries();
         assert_eq!(entries.len(), 4);
         // The owner signed all of it and the ordinary coin is a key lock, so the account, its
         // controller and the coin pass. The token refuses.
         for index in [AT_ACCOUNT, AT_OTS, coin_at] {
-            run(&tx, &entries, index).unwrap();
+            tx.run(&entries, index).unwrap();
         }
-        assert_rejected(&tx, &entries, token_at);
+        tx.assert_rejected(&entries, token_at);
     }
 
     // What helps is any KAS at the address, from anybody. Here a stranger pays 1 KAS to it, in an
     // ordinary payment that needs nothing from the account. The owner then signs a spend that moves
     // the tokens beside that KAS and takes the fee out of it.
-    let (paid, spent) = deposit_tx(&kit, account, 0x75, KAS);
-    assert_accepted(&paid, &[spent]);
+    let (paid, spent) = kit.deposit_tx(account, 0x75, KAS);
+    paid.assert_accepted(&[spent]);
     let dust = Coin::from_output(&paid, 0).unwrap();
-    let mut plan = scene.spending(vec![dust], vec![change(&kit, account, KAS - TOKEN_FEE)]);
+    let mut plan = scene.spending(vec![dust], vec![kit.change(account, KAS - TOKEN_FEE)]);
     plan.transfers = vec![all_to_bob.clone()];
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     let entries = plan.entries();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
     // The fee is all that the stranger's KAS gave up.
     assert_eq!(Measurement::take(&tx, &entries).unwrap().fee_sompi, TOKEN_FEE);
 
     // A sender can see to it in the transfer itself: one transaction that pays the tokens and a
     // little KAS to the same address. What arrives then moves with no help from anybody.
-    let alice = scene.minter.mint(&kit, 0x77, key_held(&ALICE, 40));
+    let alice = scene.minter.mint(&kit, 0x77, TokenState::key_held(&ALICE, 40));
     let at_address = scene.address(&kit, 40);
     let (sent, entries) = key_transfer_with(
         &kit,
         &alice,
         &ALICE,
-        &[to(at_address)],
+        &[TokenOutput::of(at_address)],
         0x78,
-        &[change(&kit, account, 2 * KAS)],
+        &[kit.change(account, 2 * KAS)],
     );
-    assert_accepted(&sent, &entries);
-    let (tokens, kas) = (token_coin(&sent, 0, at_address), Coin::from_output(&sent, 1).unwrap());
-    let mut plan = scene.spending(vec![kas], vec![change(&kit, account, 2 * KAS - TOKEN_FEE)]);
-    plan.transfers = vec![Transfer { inputs: vec![tokens], outputs: vec![to(key_held(&BOB, 40))] }];
+    sent.assert_accepted(&entries);
+    let (tokens, kas) =
+        (TokenCoin::from_output(&sent, 0, at_address), Coin::from_output(&sent, 1).unwrap());
+    let mut plan = scene.spending(vec![kas], vec![kit.change(account, 2 * KAS - TOKEN_FEE)]);
+    plan.transfers = vec![Transfer {
+        inputs: vec![tokens],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 40))],
+    }];
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
 
     // Tokens held by covenant ID, the default form, need not even that: the account itself is what
     // they ask for. A spend with no coin moves them, and the sompi the token output carries pays
     // the fee.
     let by_id = scene.by_id(&kit, 0x76, 300);
-    let mut all = to(key_held(&BOB, 300));
+    let mut all = TokenOutput::of(TokenState::key_held(&BOB, 300));
     all.value -= TOKEN_FEE;
     let mut plan = scene.spending(vec![], vec![]);
     plan.transfers = vec![Transfer { inputs: vec![by_id], outputs: vec![all] }];
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 3));
 }
 
@@ -400,11 +432,13 @@ fn several_token_outputs_merge_under_one_signature() {
 
     // The first input leads and the token's rules run there. The others only show that their owner
     // agrees, each in the way its scheme asks.
-    let merge =
-        Transfer { inputs: vec![first, second, third], outputs: vec![to(key_held(&BOB, 600))] };
+    let merge = Transfer {
+        inputs: vec![first, second, third],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 600))],
+    };
     let plan = scene.moving(&kit, merge);
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (6, 4));
     assert_eq!(
         tx.outputs[PAID].covenant,
@@ -430,14 +464,20 @@ fn two_tokens_move_in_one_spend() {
     let silver = other.mint(&kit, 0x84, scene.covenant(70));
 
     let transfers = vec![
-        Transfer { inputs: vec![gold], outputs: vec![to(key_held(&BOB, 500))] },
-        Transfer { inputs: vec![silver], outputs: vec![to(key_held(&ALICE, 70))] },
+        Transfer {
+            inputs: vec![gold],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 500))],
+        },
+        Transfer {
+            inputs: vec![silver],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&ALICE, 70))],
+        },
     ];
-    let back = change(&kit, account, 10 * KAS - TOKEN_FEE);
+    let back = kit.change(account, 10 * KAS - TOKEN_FEE);
     let mut plan = scene.spending(vec![scene.coin.clone()], vec![back]);
     plan.transfers = transfers;
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     // Each token's outputs are admitted by its own leader.
     assert_eq!(
         tx.outputs[PAID].covenant,
@@ -451,7 +491,10 @@ fn two_tokens_move_in_one_spend() {
     // One token cannot be split over two transfers: its rules run once.
     let half = scene.by_id(&kit, 0x75, 10);
     let mut twice = plan.clone();
-    twice.transfers[1] = Transfer { inputs: vec![half], outputs: vec![to(key_held(&ALICE, 10))] };
+    twice.transfers[1] = Transfer {
+        inputs: vec![half],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&ALICE, 10))],
+    };
     refused(&kit, &twice, "one transfer per token");
 }
 
@@ -467,10 +510,13 @@ fn payment(kit: &Kit<'_>, scene: &mut Scene) -> (Spend, Transaction) {
     let kept = scene.address(kit, 200);
     let plan = scene.moving(
         kit,
-        Transfer { inputs: vec![held], outputs: vec![to(key_held(&BOB, 300)), to(kept)] },
+        Transfer {
+            inputs: vec![held],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
+        },
     );
     let tx = signed(kit, &plan, scene.chain.key(0));
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 5));
     (plan, tx)
 }
@@ -488,34 +534,49 @@ fn where_the_tokens_go_is_signed() {
     // The token accepts each of them: the total is the same. The owner's signature is for none of
     // them.
     let alternatives = [
-        (to(key_held(&THIEF, 300)), kept),
-        (to(TokenState { owner_scheme: kcc20::OWNER_P2PKH_SCHNORR, ..recipient.state }), kept),
-        (to(key_held(&BOB, 200)), to(TokenState { amount: 300, ..kept.state })),
-        (to(TokenState { borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD, ..recipient.state }), kept),
+        (TokenOutput::of(TokenState::key_held(&THIEF, 300)), kept),
         (
-            to(TokenState {
-                borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD,
+            TokenOutput::of(TokenState {
+                owner_scheme: TokenState::OWNER_P2PKH_SCHNORR,
+                ..recipient.state
+            }),
+            kept,
+        ),
+        (
+            TokenOutput::of(TokenState::key_held(&BOB, 200)),
+            TokenOutput::of(TokenState { amount: 300, ..kept.state }),
+        ),
+        (
+            TokenOutput::of(TokenState {
+                borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD,
+                ..recipient.state
+            }),
+            kept,
+        ),
+        (
+            TokenOutput::of(TokenState {
+                borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD,
                 borrow_guard: [7; 32],
                 ..recipient.state
             }),
             kept,
         ),
-        (recipient, to(scene.covenant(200))),
+        (recipient, TokenOutput::of(scene.covenant(200))),
     ];
     for (recipient, kept) in alternatives {
         let mut other = plan.clone();
         other.transfers[0].outputs = vec![recipient, kept];
         // Signed for, it is a valid spend.
         let mut forged = signed(&kit, &other, scene.chain.key(0));
-        assert_accepted(&forged, &entries);
+        forged.assert_accepted(&entries);
         // Under the witness the owner released for the first spend, the controller refuses it, and
         // only the controller.
         forged.inputs[AT_OTS].signature_script = tx.inputs[AT_OTS].signature_script.clone();
         forged.finalize();
         for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
-            run(&forged, &entries, index).unwrap();
+            forged.run(&entries, index).unwrap();
         }
-        assert!(matches!(run(&forged, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
+        assert!(matches!(forged.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
     }
 
     // The sompi a token output carries. The token does not look at an output's value. The signature
@@ -529,9 +590,9 @@ fn where_the_tokens_go_is_signed() {
         }
         skimmed.finalize();
         for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
-            run(&skimmed, &entries, index).unwrap();
+            skimmed.run(&entries, index).unwrap();
         }
-        assert!(matches!(run(&skimmed, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
+        assert!(matches!(skimmed.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
     }
 
     // The covenant an output belongs to. An output that keeps its script and loses its binding is
@@ -540,8 +601,8 @@ fn where_the_tokens_go_is_signed() {
     let mut unbound = tx.clone();
     unbound.outputs[PAID].covenant = None;
     unbound.finalize();
-    assert!(matches!(run(&unbound, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
-    assert_rejected(&unbound, &entries, TOKEN);
+    assert!(matches!(unbound.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    unbound.assert_rejected(&entries, TOKEN);
 }
 
 #[test]
@@ -556,11 +617,14 @@ fn which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule() {
     let second = scene.at_address(&kit, 0x75, 200);
     let plan = scene.moving(
         &kit,
-        Transfer { inputs: vec![first, second], outputs: vec![to(key_held(&BOB, 500))] },
+        Transfer {
+            inputs: vec![first, second],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 500))],
+        },
     );
     let tx = signed(&kit, &plan, scene.chain.key(0));
     let entries = plan.entries();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         tx.outputs[PAID].covenant,
         Some(CovenantBinding::new(TOKEN as u16, scene.minter.token_id))
@@ -573,9 +637,9 @@ fn which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule() {
     rebound.finalize();
     // The controller's signing hash has changed, so it refuses.
     assert_ne!(sighash(&rebound, &entries, AT_OTS), sighash(&tx, &entries, AT_OTS));
-    assert!(matches!(run(&rebound, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    assert!(matches!(rebound.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
     // The leader finds no output of its own and refuses.
-    assert_rejected(&rebound, &entries, TOKEN);
+    rebound.assert_rejected(&entries, TOKEN);
 }
 
 /// The account's 500 tokens as somebody else would add them to a transaction: the token input, with
@@ -594,7 +658,7 @@ fn loot(
     } else {
         (scene.by_id(kit, tag, 500), &[])
     };
-    let taken = [to(key_held(&THIEF, 500))];
+    let taken = [TokenOutput::of(TokenState::key_held(&THIEF, 500))];
     let token =
         Extra { coin: held.coin.clone(), unlock: token_witness(&held.state, Some(&taken), owner) };
     (token, token_outputs(kit, &taken, leader, scene.minter.token_id))
@@ -615,7 +679,7 @@ fn no_token_rides_along_unsigned() {
         let own = scene.spending(vec![scene.coin.clone()], vec![pay(10 * KAS - FEE)]);
         let mut layout = Raw::honest(&kit, &own);
         let signature = scene.chain.key(0).sign(&layout.message());
-        assert_accepted(&layout.build(&kit, &signature), &layout.entries());
+        layout.build(&kit, &signature).assert_accepted(&layout.entries());
         let (token, taken) = loot(&kit, &mut scene, 0x74, TOKEN, at_address);
         layout.extras.push(token);
         layout.outputs.extend(taken);
@@ -626,9 +690,9 @@ fn no_token_rides_along_unsigned() {
         // asks for. The controller is the one that refuses: its signature covers neither the token
         // input nor the token output.
         for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
-            run(&carried, &entries, index).unwrap();
+            carried.run(&entries, index).unwrap();
         }
-        assert!(matches!(run(&carried, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
+        assert!(matches!(carried.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
     }
 
     // An output is refused as well when an input the owner signed admits it. Here the owner signed
@@ -638,12 +702,12 @@ fn no_token_rides_along_unsigned() {
     // outputs.
     let mut scene = Scene::new(&kit);
     let held = scene.by_id(&kit, 0x75, 500);
-    let paid = to(key_held(&BOB, 500));
+    let paid = TokenOutput::of(TokenState::key_held(&BOB, 500));
     let own = scene.moving(&kit, Transfer { inputs: vec![held.clone()], outputs: vec![paid] });
     let layout = Raw::honest(&kit, &own);
     let signature = scene.chain.key(0).sign(&layout.message());
-    assert_accepted(&layout.build(&kit, &signature), &layout.entries());
-    let mut extra = to(key_held(&THIEF, 0));
+    layout.build(&kit, &signature).assert_accepted(&layout.entries());
+    let mut extra = TokenOutput::of(TokenState::key_held(&THIEF, 0));
     extra.value = TOKEN_FEE / 2;
     let mut more = layout.clone();
     more.extras[TOKEN - FIRST_FREE].unlock = token_witness(&held.state, Some(&[paid, extra]), &[]);
@@ -653,9 +717,9 @@ fn no_token_rides_along_unsigned() {
     assert_eq!((entries.len(), tx.outputs.len()), (4, 5));
     // The token is content with that. The controller is not: it signed four outputs.
     for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
-        run(&tx, &entries, index).unwrap();
+        tx.run(&entries, index).unwrap();
     }
-    assert!(matches!(run(&tx, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    assert!(matches!(tx.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
 }
 
 // ---------------------------------------------------------------------------
@@ -675,7 +739,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // that transaction and none changes: each names the account, by its ID or by its address, and
     // neither of those depends on the keys that sign for it.
     let fresh = Chain::new(0x40, 3);
-    let back = change(&kit, account, 10 * KAS - FEE);
+    let back = kit.change(account, 10 * KAS - FEE);
     let rekey =
         spend(&scene.account, &scene.signer, fresh.head(), vec![scene.coin.clone()], vec![back]);
     let tx = rekey.prove(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
@@ -685,14 +749,16 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let coin = Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
 
     // The fresh chain's first key moves both.
-    let merge =
-        Transfer { inputs: vec![at_address, by_id], outputs: vec![to(key_held(&BOB, 700))] };
-    let back = change(&kit, account, coin.utxo.amount - TOKEN_FEE + TOKEN_SOMPI);
+    let merge = Transfer {
+        inputs: vec![at_address, by_id],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 700))],
+    };
+    let back = kit.change(account, coin.utxo.amount - TOKEN_FEE + TokenOutput::SOMPI);
     let mut transfer =
         spend(&same_account, &signer, fresh.after(0), vec![coin.clone()], vec![back]);
     transfer.transfers = vec![merge];
     let tx = transfer.prove(&kit, &signature(&kit, &transfer, fresh.key(0))).unwrap();
-    assert_accepted(&tx, &transfer.entries());
+    tx.assert_accepted(&transfer.entries());
     assert_eq!(tx.inputs.len(), 5);
 
     // A controller the account does not name does not move its tokens. The library refuses to sign
@@ -714,9 +780,9 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let entries = layout.entries();
     assert_eq!(entries.len(), 5);
     for index in [AT_OTS, ADDRESS, TOKEN, TOKEN + 1] {
-        run(&tx, &entries, index).unwrap();
+        tx.run(&entries, index).unwrap();
     }
-    assert_rejected(&tx, &entries, AT_ACCOUNT);
+    tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The key that does sign for the account can hand it to that controller. An account that names
     // a one-time-signature sigscheme directly belongs to its key chain altogether: the signature
@@ -727,18 +793,19 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // account.
     let kept = scene.covenant(200);
     let mut handed = Spend { next_controller: Some(other.id), ..transfer.clone() };
-    handed.transfers[0].outputs = vec![to(key_held(&BOB, 500)), to(kept)];
-    handed.outputs = vec![change(&kit, account, coin.utxo.amount - TOKEN_FEE)];
+    handed.transfers[0].outputs =
+        vec![TokenOutput::of(TokenState::key_held(&BOB, 500)), TokenOutput::of(kept)];
+    handed.outputs = vec![kit.change(account, coin.utxo.amount - TOKEN_FEE)];
     let tx = handed.prove(&kit, &signature(&kit, &handed, fresh.key(0))).unwrap();
-    assert_accepted(&tx, &handed.entries());
+    tx.assert_accepted(&handed.entries());
     let (moved, left_behind) = handed.successors(&tx).unwrap();
     assert_eq!((moved.id, moved.account.controller), (account, other.id));
 
     // The tokens it kept name the account ID, and the ID is what it was. Who signs for them has
     // changed. The chain that signed the move has keys left and no account any more: the library
     // refuses to sign with it, and the account refuses the transaction that is built anyway.
-    let kept = token_coin(&tx, PAID as u32 + 1, kept);
-    let mut all = to(key_held(&BOB, 200));
+    let kept = TokenCoin::from_output(&tx, PAID as u32 + 1, kept);
+    let mut all = TokenOutput::of(TokenState::key_held(&BOB, 200));
     all.value -= TOKEN_FEE;
     let mut late = spend(&moved, &left_behind, fresh.after(1), vec![], vec![]);
     late.transfers = vec![Transfer { inputs: vec![kept], outputs: vec![all] }];
@@ -753,14 +820,14 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // The account, the controller it no longer names, and the token.
     assert_eq!(entries.len(), 3);
     for index in [AT_OTS, FIRST_FREE] {
-        run(&tx, &entries, index).unwrap();
+        tx.run(&entries, index).unwrap();
     }
-    assert_rejected(&tx, &entries, AT_ACCOUNT);
+    tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
     let plan = Spend { signer: other, next: OtsState { guard: other_chain.after(0) }, ..late };
     let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
 }
 
 // ---------------------------------------------------------------------------
@@ -775,19 +842,37 @@ fn the_token_keeps_its_own_rules() {
 
     // The library says why before anything is signed.
     for (outputs, reason) in [
-        (vec![to(key_held(&BOB, 501))], "spends 500 tokens and creates 501"),
-        (vec![to(TokenState { owner_scheme: 0x05, ..key_held(&BOB, 500) })], "owner scheme"),
-        (vec![to(TokenState { borrow_scheme: 0x04, ..key_held(&BOB, 500) })], "borrow scheme"),
         (
-            vec![to(TokenState { extension_commitment: [1; 32], ..key_held(&BOB, 500) })],
+            vec![TokenOutput::of(TokenState::key_held(&BOB, 501))],
+            "spends 500 tokens and creates 501",
+        ),
+        (
+            vec![TokenOutput::of(TokenState {
+                owner_scheme: 0x05,
+                ..TokenState::key_held(&BOB, 500)
+            })],
+            "owner scheme",
+        ),
+        (
+            vec![TokenOutput::of(TokenState {
+                borrow_scheme: 0x04,
+                ..TokenState::key_held(&BOB, 500)
+            })],
+            "borrow scheme",
+        ),
+        (
+            vec![TokenOutput::of(TokenState {
+                extension_commitment: [1; 32],
+                ..TokenState::key_held(&BOB, 500)
+            })],
             "extension commitment",
         ),
         (
             vec![
-                to(key_held(&BOB, 200)),
-                to(key_held(&BOB, 100)),
-                to(key_held(&BOB, 100)),
-                to(key_held(&BOB, 100)),
+                TokenOutput::of(TokenState::key_held(&BOB, 200)),
+                TokenOutput::of(TokenState::key_held(&BOB, 100)),
+                TokenOutput::of(TokenState::key_held(&BOB, 100)),
+                TokenOutput::of(TokenState::key_held(&BOB, 100)),
             ],
             "between 1 and 3 outputs",
         ),
@@ -796,43 +881,60 @@ fn the_token_keeps_its_own_rules() {
         refused(&kit, &plan, reason);
     }
     // Tokens of somebody else, and an output that is no token at all.
-    let foreign = scene.minter.mint(&kit, 0x75, key_held(&ALICE, 500));
-    let plan = scene
-        .moving(&kit, Transfer { inputs: vec![foreign], outputs: vec![to(key_held(&BOB, 500))] });
+    let foreign = scene.minter.mint(&kit, 0x75, TokenState::key_held(&ALICE, 500));
+    let plan = scene.moving(
+        &kit,
+        Transfer {
+            inputs: vec![foreign],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 500))],
+        },
+    );
     refused(&kit, &plan, "not held by this account");
     let mut fake = held.clone();
     fake.state.amount = 5_000;
-    let plan = scene
-        .moving(&kit, Transfer { inputs: vec![fake], outputs: vec![to(key_held(&BOB, 5_000))] });
+    let plan = scene.moving(
+        &kit,
+        Transfer {
+            inputs: vec![fake],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 5_000))],
+        },
+    );
     refused(&kit, &plan, "not an output of a token program");
     // Tokens that name the account's controller. It is not the account, and the library does not
     // take such tokens for the account's.
     let theirs =
-        scene.minter.mint(&kit, 0x79, TokenState::held_by(scene.signer.id, 500, EXTENSION));
-    let plan = scene
-        .moving(&kit, Transfer { inputs: vec![theirs], outputs: vec![to(key_held(&BOB, 500))] });
+        scene.minter.mint(&kit, 0x79, TokenState::held_by(scene.signer.id, 500, Token::EXTENSION));
+    let plan = scene.moving(
+        &kit,
+        Transfer {
+            inputs: vec![theirs],
+            outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 500))],
+        },
+    );
     refused(&kit, &plan, "not held by this account");
 
     // Where the library is wrong about a token, the token's script still decides, and a key that
     // signs once is not spent on the attempt. Here a wallet believes the token moves four outputs
     // at once.
-    let mut lenient = rebuild_token(tempfile::tempdir().unwrap().path());
+    let mut lenient = Token::rebuild(tempfile::tempdir().unwrap().path());
     lenient.max_outputs = 4;
     let lenient_kit = scripts().kit_holding(&[], &[&lenient]).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let mut wallet = Wallet::create(&directory.path().join("account.wallet"), 3).unwrap();
     let (account, signer) = open_account(&lenient_kit, 0x81, wallet.head());
-    let coin = deposit(&lenient_kit, account.id, 0x82, 10 * KAS);
+    let coin = lenient_kit.deposit(account.id, 0x82, 10 * KAS);
     let held = scene.minter.mint(
         &lenient_kit,
         0x84,
-        TokenState::held_at(&lenient_kit, account.id, 400, EXTENSION).unwrap(),
+        TokenState::held_at(&lenient_kit, account.id, 400, Token::EXTENSION).unwrap(),
     );
     let previous = wallet.previous(signer.state.guard, None).unwrap();
-    let back = change(&lenient_kit, account.id, 7 * KAS - TOKEN_FEE);
+    let back = lenient_kit.change(account.id, 7 * KAS - TOKEN_FEE);
     let mut plan = spend(&account, &signer, previous, vec![coin], vec![back]);
-    plan.transfers =
-        vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&BOB, 100)); 4] }];
+    plan.transfers = vec![Transfer {
+        inputs: vec![held],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 100)); 4],
+    }];
     plan.check(&lenient_kit).unwrap();
     // The token is input 3, after the coin.
     let error = wallet.authorize(&lenient_kit, &plan).err().unwrap().to_string();
@@ -846,7 +948,7 @@ fn the_token_keeps_its_own_rules() {
 
 /// `state`, open to anyone who adds at least one token to it.
 fn borrowable(state: TokenState) -> TokenState {
-    TokenState { borrow_scheme: kcc20::BORROW_AMOUNT_THRESHOLD, ..state }
+    TokenState { borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD, ..state }
 }
 
 /// Alice adds `added` of her tokens to the output `open` without asking its owner. The output leads
@@ -866,14 +968,14 @@ fn top_up(
         TokenState { amount: alice.state.amount - added, ..alice.state },
     ];
     let next: Vec<_> = after.iter().map(|state| state.artifact().unwrap()).collect();
-    let lead = EntryCall::new("transfer").args(args![next.clone(), vec![kcc20::PATH_BORROW]]);
+    let lead = EntryCall::new("transfer").args(args![next.clone(), vec![Transfer::PATH_BORROW]]);
     let follow = EntryCall::new("transfer_delegator")
-        .args_with(|tx, index| args![transaction_signature(tx, index, &ALICE)]);
-    let funding = ordinary_coin(tag, KAS + FEE);
+        .args_with(|tx, index| args![tx.signature_by(index, &ALICE)]);
+    let funding = Coin::ordinary(tag, KAS + FEE);
     let binding = CovenantBinding::new(0, token_id);
     let context = TxContext::new()
         .actor_input(
-            token().actor(),
+            Token::reference().actor(),
             open.state.artifact().unwrap(),
             lead,
             open.coin.outpoint,
@@ -881,19 +983,19 @@ fn top_up(
             0,
         )
         .actor_input(
-            token().actor(),
+            Token::reference().actor(),
             alice.state.artifact().unwrap(),
             follow,
             alice.coin.outpoint,
             alice.coin.utxo.clone(),
             0,
         )
-        .input(funding.outpoint, funding.utxo.clone(), ordinary_unlock(), 0)
-        .actor_output(token().actor(), next[0].clone(), binding, TOKEN_SOMPI)
-        .actor_output(token().actor(), next[1].clone(), binding, TOKEN_SOMPI);
+        .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0)
+        .actor_output(Token::reference().actor(), next[0].clone(), binding, TokenOutput::SOMPI)
+        .actor_output(Token::reference().actor(), next[1].clone(), binding, TokenOutput::SOMPI);
     let tx = kit.build(&context).unwrap();
     let entries = vec![open.coin.utxo.clone(), alice.coin.utxo.clone(), funding.utxo];
-    let topped = token_coin(&tx, 0, after[0]);
+    let topped = TokenCoin::from_output(&tx, 0, after[0]);
     (tx, entries, topped)
 }
 
@@ -907,12 +1009,15 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
         [(0x74, borrowable(scene.covenant(200))), (0x84, borrowable(scene.address(&kit, 200)))]
     {
         let open = scene.minter.mint(&kit, tag, state);
-        let alice = scene.minter.mint(&kit, tag + 1, key_held(&ALICE, 100));
+        let alice = scene.minter.mint(&kit, tag + 1, TokenState::key_held(&ALICE, 100));
 
         // The library refuses to spend a one-time key on such an output.
         let plan = scene.moving(
             &kit,
-            Transfer { inputs: vec![open.clone()], outputs: vec![to(key_held(&BOB, 200))] },
+            Transfer {
+                inputs: vec![open.clone()],
+                outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 200))],
+            },
         );
         refused(&kit, &plan, "open to borrowed receive");
 
@@ -921,13 +1026,13 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
         let layout = Raw::honest(&kit, &plan);
         let signature = scene.chain.key(0).sign(&layout.message());
         let signed = layout.build(&kit, &signature);
-        assert_accepted(&signed, &layout.entries());
+        signed.assert_accepted(&layout.entries());
 
         // Before it confirms, Alice adds 11 tokens to the open output. Neither the account nor its
         // controller is in her transaction.
         let (topped_up, entries, topped) =
             top_up(&kit, scene.minter.token_id, &open, &alice, 11, tag + 2);
-        assert_accepted(&topped_up, &entries);
+        topped_up.assert_accepted(&entries);
         assert!(untouched(&entries, &ours));
         // Both transactions spend the same output, so only one confirms. If it is Alice's, the
         // owner's is dead.
@@ -939,20 +1044,23 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
         // signature the owner released does not move it: a signature names the outputs it spends.
         // Not with the outputs it signed, where the token objects to the missing 11, and not with
         // all 211 paid to Bob, where the token is content.
-        for outputs in [plan.transfers[0].outputs.clone(), vec![to(key_held(&BOB, 211))]] {
+        for outputs in [
+            plan.transfers[0].outputs.clone(),
+            vec![TokenOutput::of(TokenState::key_held(&BOB, 211))],
+        ] {
             let exact = outputs[0].state.amount == 211;
             let again = scene.moving(&kit, Transfer { inputs: vec![topped.clone()], outputs });
             let layout = Raw::honest(&kit, &again);
             let tx = layout.build(&kit, &signature);
             let entries = layout.entries();
             for index in [AT_ACCOUNT, ADDRESS] {
-                run(&tx, &entries, index).unwrap();
+                tx.run(&entries, index).unwrap();
             }
-            assert_eq!(run(&tx, &entries, TOKEN).is_ok(), exact);
-            assert!(matches!(run(&tx, &entries, AT_OTS), Err(TxScriptError::VerifyError)));
+            assert_eq!(tx.run(&entries, TOKEN).is_ok(), exact);
+            assert!(matches!(tx.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
             // Only a second signature by the same key would do, and a one-time key gives one.
             if exact {
-                assert_accepted(&layout.owner_signed(&kit, scene.chain.key(0)), &entries);
+                (layout.owner_signed(&kit, scene.chain.key(0))).assert_accepted(&entries);
             }
         }
     }
@@ -960,18 +1068,23 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
     // Nor does such an account leave its own tokens open.
     let closed = scene.at_address(&kit, 0x94, 300);
     for kept in [borrowable(scene.address(&kit, 300)), borrowable(scene.covenant(300))] {
-        let plan =
-            scene.moving(&kit, Transfer { inputs: vec![closed.clone()], outputs: vec![to(kept)] });
+        let plan = scene.moving(
+            &kit,
+            Transfer { inputs: vec![closed.clone()], outputs: vec![TokenOutput::of(kept)] },
+        );
         refused(&kit, &plan, "open to borrowed receive");
     }
     // Paying somebody else into an open output is their business.
     let plan = scene.moving(
         &kit,
-        Transfer { inputs: vec![closed], outputs: vec![to(borrowable(key_held(&BOB, 300)))] },
+        Transfer {
+            inputs: vec![closed],
+            outputs: vec![TokenOutput::of(borrowable(TokenState::key_held(&BOB, 300)))],
+        },
     );
     plan.check(&kit).unwrap();
     let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
-    assert_accepted(&tx, &plan.entries());
+    tx.assert_accepted(&plan.entries());
 }
 
 // ---------------------------------------------------------------------------
@@ -985,22 +1098,24 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let path = directory.path().join("account.wallet");
     let mut wallet = Wallet::create(&path, 4).unwrap();
     let (account, signer) = open_account(&kit, 0x71, wallet.head());
-    let coin = deposit(&kit, account.id, 0x72, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x73);
-    let at_address = TokenState::held_at(&kit, account.id, 500, EXTENSION).unwrap();
+    let at_address = TokenState::held_at(&kit, account.id, 500, Token::EXTENSION).unwrap();
     let held = minter.mint(&kit, 0x74, at_address);
 
     let guard = signer.state.guard;
     let previous = wallet.previous(guard, None).unwrap();
     let kept = TokenState { amount: 200, ..at_address };
-    let outputs = vec![pay(4 * KAS), change(&kit, account.id, 5 * KAS - TOKEN_FEE)];
+    let outputs = vec![pay(4 * KAS), kit.change(account.id, 5 * KAS - TOKEN_FEE)];
     let mut plan = spend(&account, &signer, previous, vec![coin], outputs);
-    plan.transfers =
-        vec![Transfer { inputs: vec![held], outputs: vec![to(key_held(&BOB, 300)), to(kept)] }];
+    plan.transfers = vec![Transfer {
+        inputs: vec![held],
+        outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
+    }];
 
     // One key, one message: KAS and tokens together.
     let authorized = wallet.authorize(&kit, &plan).unwrap();
-    assert_accepted(&authorized.transaction, &plan.entries());
+    authorized.transaction.assert_accepted(&plan.entries());
     assert_eq!((authorized.transaction.inputs.len(), authorized.transaction.outputs.len()), (4, 6));
     assert!(wallet.status(Some(guard)).unwrap().bound);
 
@@ -1016,11 +1131,11 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     // The stored spend holds the transfers too.
     let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
     assert_eq!(stored, plan);
-    assert_eq!(stored.transfers[0].outputs[0].state, key_held(&BOB, 300));
+    assert_eq!(stored.transfers[0].outputs[0].state, TokenState::key_held(&BOB, 300));
 
     // The same key signs no other destination for the tokens, whatever happens to the KAS.
     let mut other = plan.clone();
-    other.transfers[0].outputs[0].state = key_held(&THIEF, 300);
+    other.transfers[0].outputs[0].state = TokenState::key_held(&THIEF, 300);
     other.check(&kit).unwrap();
     let error = wallet.authorize(&kit, &other).err().unwrap().to_string();
     assert!(error.contains("slot already bound to a different"), "{error}");
@@ -1034,20 +1149,23 @@ fn the_journal_signs_a_spend_with_tokens_once() {
 /// ordinary outputs and `created` token outputs.
 fn sized(kit: &Kit<'_>, scene: &mut Scene, count: usize, payees: usize, created: usize) -> Spend {
     let coins: Vec<Coin> =
-        (0..count).map(|index| deposit(kit, scene.id(), 0xb0 + index as u8, 5 * KAS)).collect();
+        (0..count).map(|index| kit.deposit(scene.id(), 0xb0 + index as u8, 5 * KAS)).collect();
     let tokens = vec![
         scene.at_address(kit, 0x74, 300),
         scene.by_id(kit, 0x75, 200),
         scene.at_address(kit, 0x76, 100),
     ];
     // Three token outputs come in. What the transfer frees goes to the payees.
-    let total = 5 * KAS * count as u64 + (3 - created as u64) * TOKEN_SOMPI - KAS;
+    let total = 5 * KAS * count as u64 + (3 - created as u64) * TokenOutput::SOMPI - KAS;
     let each = total / payees as u64;
     let mut outputs = vec![pay(each); payees];
     outputs[0].value += total - each * payees as u64;
     let paid = (0..created)
         .map(|index| {
-            to(key_held(&BOB, if index == 0 { 600 - 100 * (created as u64 - 1) } else { 100 }))
+            TokenOutput::of(TokenState::key_held(
+                &BOB,
+                if index == 0 { 600 - 100 * (created as u64 - 1) } else { 100 },
+            ))
         })
         .collect();
     let mut plan = scene.spending(coins, outputs);
@@ -1084,11 +1202,11 @@ fn a_spend_with_tokens_has_no_bound() {
     let last = short.extras.pop().unwrap();
     let partial = scene.chain.key(0).sign(&short.message());
     short.extras.push(last);
-    assert_rejected(&short.build(&kit, &partial), &short.entries(), AT_OTS);
+    short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
     // Nor does one without the last token output let it follow.
     let mut short = layout.clone();
     let last = short.outputs.pop().unwrap();
     let partial = scene.chain.key(0).sign(&short.message());
     short.outputs.push(last);
-    assert_rejected(&short.build(&kit, &partial), &short.entries(), AT_OTS);
+    short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
 }

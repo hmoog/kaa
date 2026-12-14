@@ -13,7 +13,7 @@
 use std::{collections::BTreeMap, fmt::Debug};
 
 use argent_runtime::{ArtifactValue, InputSigScript};
-use kaa_devkit_wallet::{AccountCoin, Coin, Result, genesis::verify_singleton_genesis};
+use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
@@ -98,7 +98,7 @@ pub trait Controller: Sized {
     /// The caller must separately establish that the transaction was accepted on the intended
     /// network.
     fn verify_genesis(tx: &Transaction, kit: &Kit<'_>, state: &Self::State) -> Result<Self> {
-        let (id, coin) = verify_singleton_genesis(tx, &Self::script(kit, state)?, Self::WHAT)?;
+        let (id, coin) = tx.verify_singleton_genesis(&Self::script(kit, state)?, Self::WHAT)?;
         Self::check_state(state, id)?;
         Ok(Self::new(id, coin, *state))
     }

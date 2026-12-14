@@ -15,17 +15,14 @@
 use std::path::Path;
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::AccountExt;
-use kaa_devkit_wallet::{
-    P2sh,
-    engine::{commit_storage_mass, execute},
+use kaa_core_account::{Account, Address};
+use kaa_devkit_argent::{
+    AccountCoinExt, Controller, Kit,
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_examples_sigscheme_ots::{
-    Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts, Spend,
-    Wallet, Word,
-    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-};
-use kaa_testing::{Budget, Measurement, compile_token, execute_input};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, Wallet};
+use kaa_testing::{Measurement, TokenTestExt, TransactionTestExt};
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
@@ -112,8 +109,8 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
         .input(coin.outpoint, coin.utxo.clone(), ordinary_unlock(), 0)
         .output(kit.framework.address(account)?.script_public_key(), None, value);
     let mut tx = kit.build(&context)?;
-    commit_storage_mass(&mut tx, std::slice::from_ref(&coin.utxo))?;
-    execute(&tx, std::slice::from_ref(&coin.utxo))?;
+    tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
+    tx.execute(std::slice::from_ref(&coin.utxo))?;
     Coin::from_output(&tx, 0)
 }
 
@@ -125,8 +122,8 @@ fn key_held(amount: u64) -> TokenState {
     TokenState {
         amount,
         owner: ordinary_key(),
-        owner_scheme: kcc20::OWNER_P2PK_SCHNORR,
-        borrow_scheme: kcc20::BORROW_DISABLED,
+        owner_scheme: TokenState::OWNER_P2PK_SCHNORR,
+        borrow_scheme: TokenState::BORROW_DISABLED,
         borrow_guard: [0; 32],
         extension_commitment: [0; 32],
     }
@@ -170,7 +167,7 @@ fn mint_to_ordinary_key(kit: &Kit<'_>, token: &Token) -> Result<TokenCoin> {
         .actor_output(minter.as_str(), allowance(21_000_000 - 500), binding, launched.utxo.amount)
         .actor_output(token.actor(), state.artifact()?, binding, TOKEN_SOMPI);
     let tx = kit.build(&mint)?;
-    execute(&tx, &[launched.utxo, coin.utxo])?;
+    tx.execute(&[launched.utxo, coin.utxo])?;
     Ok(TokenCoin { coin: Coin::from_output(&tx, 1)?, state })
 }
 
@@ -185,7 +182,7 @@ fn key_transfer(
     let next = vec![to.artifact()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         // The path byte, then the signature and its type without the push.
-        let mut witness = vec![kcc20::PATH_NORMAL];
+        let mut witness = vec![Transfer::PATH_NORMAL];
         witness.extend_from_slice(&generator_signs(tx, index)[1..]);
         args![next.clone(), witness]
     });
@@ -208,8 +205,8 @@ fn key_transfer(
         .output(ordinary_script(), None, KAS);
     let mut tx = kit.build(&context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
-    commit_storage_mass(&mut tx, &entries)?;
-    execute(&tx, &entries)?;
+    tx.commit_storage_mass(&entries)?;
+    tx.execute(&entries)?;
     Ok((tx, entries))
 }
 
@@ -245,11 +242,11 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
 
     step(1, "Compile the one-time-signature sigscheme");
-    let ots = Scripts::compile(&work.path().join("build"))?;
+    let ots = Ots::CONTRACTS.compile(&work.path().join("build"))?;
     // The token program is somebody else's. Its source is compiled here and taken only if the
     // result is the program its checkout publishes.
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
-    let token = compile_token(
+    let token = Token::compile(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),
         &work.path().join("token"),
@@ -260,7 +257,7 @@ fn main() -> Result<()> {
     let kit = ots.kit_holding(&[], &[&token])?;
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
-    println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_bytes()?);
+    println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_len()?);
 
     step(2, "Create a signing journal with six one-time keys");
     let mut wallet =
@@ -345,8 +342,7 @@ fn main() -> Result<()> {
     let mut tampered = payment.clone();
     tampered.outputs[plan.first_free()].value -= 1;
     tampered.finalize();
-    let refused =
-        execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    let refused = tampered.run(&plan.entries(), plan.signer_index()).is_err();
     println!(
         "   One sompi taken from the payee in the signed transaction: the sigscheme refuses: {refused}"
     );
@@ -424,8 +420,7 @@ fn main() -> Result<()> {
     tampered.outputs[to_payee].script_public_key =
         token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
     tampered.finalize();
-    let refused =
-        execute_input(&tampered, &plan.entries(), plan.signer_index(), Budget::Unlimited).is_err();
+    let refused = tampered.run(&plan.entries(), plan.signer_index()).is_err();
     println!(
         "   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}"
     );

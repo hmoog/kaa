@@ -38,12 +38,10 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::spend::signing_hash;
-use kaa_devkit_wallet::Result;
-use kaa_examples_sigscheme_schnorr_masked::{
-    AccountCoin, Coin, Controller, Kit, SOURCES, SchnorrMasked, Scripts, Spend,
-};
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
+use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, Spend};
+use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------
 // Copies with one rule removed
@@ -144,7 +142,7 @@ fn shipped_silverscript() -> &'static str {
     static BUILT: OnceLock<String> = OnceLock::new();
     BUILT.get_or_init(|| {
         let work = tempfile::tempdir().unwrap();
-        Scripts::compile_edited(work.path(), |_, source| Ok(source)).unwrap();
+        SchnorrMasked::CONTRACTS.compile_edited(work.path(), |_, source| Ok(source)).unwrap();
         silverscript(work.path())
     })
 }
@@ -152,12 +150,14 @@ fn shipped_silverscript() -> &'static str {
 /// The script with one rule removed, in a kit. Whatever is opened with it is not a controller of
 /// this crate.
 fn weakened(cut: &Cut) -> Kit<'static> {
-    assert!(SOURCES.contains(&SOURCE));
+    assert!(SchnorrMasked::CONTRACTS.sources.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
-    let copy = Scripts::compile_edited(work.path(), |name, source| {
-        if name == SOURCE { cut.apply(&source) } else { Ok(source) }
-    })
-    .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
+    let copy =
+        SchnorrMasked::CONTRACTS
+            .compile_edited(work.path(), |name, source| {
+                if name == SOURCE { cut.apply(&source) } else { Ok(source) }
+            })
+            .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
     cut.assert_cuts_one_line(&silverscript(work.path()));
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
@@ -209,7 +209,9 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
     let takeover = |scene: &Scene| -> Built {
         let mut layout = payment_layout(scene, &stranger.state());
         layout.outputs.truncate(FIRST_FREE);
-        layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
+        layout
+            .outputs
+            .push(TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()));
         let (mut tx, entries) = layout.build();
         sign_controller(
             &scene.kit,
@@ -224,9 +226,9 @@ fn without_the_commitment_check_a_strangers_key_pays_itself() {
     };
     let (shipped, weak) = shipped_and_without(&COMMITMENT);
     let (tx, entries) = takeover(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = takeover(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -242,7 +244,9 @@ fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
         assert!(contains(witness, &scene.key.public()));
         let mut layout = payment_layout(scene, &attacker.state());
         layout.outputs.truncate(FIRST_FREE);
-        layout.outputs.push(TransactionOutput::new(scene.coin.utxo.amount - FEE, other_script()));
+        layout
+            .outputs
+            .push(TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()));
         let (mut tx, entries) = layout.build();
         put_controller_witness(
             &scene.kit,
@@ -257,9 +261,9 @@ fn without_the_signature_check_whoever_sees_the_key_pays_itself() {
     };
     let (shipped, weak) = shipped_and_without(&SIGNATURE);
     let (tx, entries) = theft(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = theft(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -287,9 +291,9 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     };
     let (shipped, weak) = shipped_and_without(&ROTATION);
     let (tx, entries) = kept(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = kept(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert!(contains(&tx.inputs[AT_CONTROLLER].signature_script, &weak.key.public()));
 
     // The second payment, by the same key, from the change of the first.
@@ -299,10 +303,9 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
     assert_eq!(signer.state, weak.key.state());
     let coin = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();
     let rest = coin.utxo.amount - KAS - FEE;
-    let again =
-        plan_of(&account, &signer, coin, vec![pay(KAS), change(&weak.kit, account.id, rest)]);
+    let again = plan_of(&account, &signer, coin, vec![pay(KAS), weak.kit.change(account.id, rest)]);
     let second = signed(&weak.kit, &again, weak.key);
-    assert_accepted(&second, &again.entries());
+    second.assert_accepted(&again.entries());
 }
 
 /// A spend of `coin` by `account` and `signer` as they stand, to `outputs`, installing the
@@ -349,16 +352,16 @@ fn the_successor_stands_where_the_key_signed_it() {
     // not a proof.
     let scene = scene();
     let (tx, entries) = misplaced(&scene);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (_, controller) = scene.payment().successors(&tx).unwrap();
     assert_eq!(controller.coin.outpoint.index as usize, FIRST_FREE);
 
     let mut redirected = tx.clone();
-    redirected.outputs[AT_CONTROLLER].script_public_key = other_script();
+    redirected.outputs[AT_CONTROLLER].script_public_key = ScriptPublicKey::other();
     redirected.finalize();
-    assert_refused_by(&redirected, &entries, &[AT_CONTROLLER]);
+    redirected.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let stranger = Key(0x66).state();
-    let signature = scene.key.sign(&signing_hash(&tx, &entries, AT_CONTROLLER).unwrap());
+    let signature = scene.key.sign(&tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
     let mut taken = tx.clone();
     taken.outputs[FIRST_FREE] =
         controller_output(&scene.kit, &scene.signer, &stranger, AT_CONTROLLER);
@@ -371,7 +374,7 @@ fn the_successor_stands_where_the_key_signed_it() {
         &signature,
         &stranger,
     );
-    assert_refused_by(&taken, &entries, &[AT_CONTROLLER]);
+    taken.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -399,15 +402,15 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
     };
     let (shipped, weak) = shipped_and_without(&VALUE);
     let (tx, entries) = lowered(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = lowered(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The compiler does not let the rule simply go. An entry must say something about the value of
     // what it emits, so the copy above says in so many words that the value is free.
     let bare = Cut { replacement: "", ..VALUE };
     let work = tempfile::tempdir().unwrap();
-    let compiled = Scripts::compile_edited(work.path(), |name, source| {
+    let compiled = SchnorrMasked::CONTRACTS.compile_edited(work.path(), |name, source| {
         if name == SOURCE { bare.apply(&source) } else { Ok(source) }
     });
     let error = compiled

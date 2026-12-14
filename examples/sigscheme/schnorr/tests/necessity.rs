@@ -39,11 +39,9 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::ArtifactValue;
 use common::*;
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
 use kaa_devkit_wallet::Result;
-use kaa_examples_sigscheme_schnorr::{
-    Controller, Kit, SOURCES, Schnorr, SchnorrState, Scripts, Spend,
-};
-use kaa_testing::entry_witness;
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -113,18 +111,18 @@ fn shipped_silverscript() -> &'static [String] {
     static BUILT: OnceLock<Vec<String>> = OnceLock::new();
     BUILT.get_or_init(|| {
         let work = tempfile::tempdir().unwrap();
-        Scripts::compile_edited(work.path(), |_, source| Ok(source)).unwrap();
+        Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| Ok(source)).unwrap();
         silverscript(work.path())
     })
 }
 
 /// A copy of the scripts after `edit`, in a kit, leaked so that the kit can outlive this function.
 /// Tests only. Whatever is opened with it is not a controller of this crate.
-fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Scripts, Vec<String>) {
-    assert_eq!(SOURCES, [SOURCE]);
+fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Compiled, Vec<String>) {
+    assert_eq!(Schnorr::CONTRACTS.sources, [SOURCE]);
     let work = tempfile::tempdir().unwrap();
-    let scripts: &'static Scripts = Box::leak(Box::new(
-        Scripts::compile_edited(work.path(), |_, source| edit(&source)).unwrap(),
+    let scripts: &'static Compiled = Box::leak(Box::new(
+        Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| edit(&source)).unwrap(),
     ));
     // A copy is another script: the same key gives another output script.
     let state = SchnorrState { key: public(1) };
@@ -203,10 +201,10 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     // stranger, who holds no key, pays the account's coin to themselves and leaves the controller
     // holding a key of their own.
     let (tx, entries) = takeover(&scene(0x51));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&SIGNATURE), 0x51);
     let (tx, entries) = takeover(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         tx.outputs[AT_CONTROLLER].script_public_key,
         Schnorr::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap()
@@ -256,21 +254,21 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     // fixes the controller's reserve against its own key, which can pay out everything the account
     // holds anyway.
     let (tx, entries) = taking(&scene(0x52));
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let weak = scene_with(weakened(&VALUE), 0x52);
     let (tx, entries) = taking(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     let (mut tx, entries) = weak.signed(&weak.payment());
     tx.outputs[AT_CONTROLLER].value -= KAS;
     tx.outputs[AT_PAYEE].value += KAS;
     tx.finalize();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The compiler does not let the rule simply go.
     let bare = Cut { replacement: "", ..VALUE };
     let work = tempfile::tempdir().unwrap();
-    let compiled = Scripts::compile_edited(work.path(), |_, source| bare.apply(&source));
+    let compiled = Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| bare.apply(&source));
     let error = compiled
         .err()
         .expect("an entry that does not mention its successor's value compiled")
@@ -321,7 +319,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     // payment the owner signed is refused.
     let scene = scene(0x53);
     let (tx, entries) = misplaced(&scene);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let mut order: Vec<usize> = (0..tx.outputs.len()).collect();
     order.swap(AT_CONTROLLER, AT_PAYEE);
     let plan = scene.payment().output_order(order);
@@ -333,7 +331,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     let (mut tx, entries) = scene.signed(&scene.payment());
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     tx.finalize();
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 // ---------------------------------------------------------------------------
@@ -347,7 +345,7 @@ fn the_successor_stands_where_the_key_signed_it() {
 fn redirected_under_none(
     scene: &Scene,
     typed: bool,
-    copied: Option<&Scripts>,
+    copied: Option<&Compiled>,
 ) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -388,7 +386,7 @@ fn redirected_under_none(
                 [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
-                entry_witness(&scripts.schnorr, "SigScheme", state, "authorize", &args).unwrap();
+                scripts.artifact.entry_witness("SigScheme", state, "authorize", &args).unwrap();
             tx.finalize();
         }
     }
@@ -405,9 +403,9 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
     // refuses the same signature with and without its type byte. The library signs under "all"
     // only.
     let (tx, entries) = redirected_under_none(&scene(0x54), false, None);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = redirected_under_none(&scene(0x55), true, None);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let fixed = "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));";
     let (scripts, lines) = copy(|source| {
@@ -420,5 +418,5 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
     assert!(lines.contains(&"require(checkSig(sig(signature), pubkey(key)));".to_string()));
     let (tx, entries) =
         redirected_under_none(&scene_with(kit_of(scripts), 0x56), true, Some(scripts));
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }

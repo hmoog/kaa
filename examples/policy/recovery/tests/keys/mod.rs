@@ -11,22 +11,23 @@
 
 use std::sync::OnceLock;
 
-use kaa_devkit_argent::{Controller, spend::signing_hash};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Word};
+use argent_runtime::InputSigScript;
+use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{
-    self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
+    self as ots, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage,
 };
 use kaspa_consensus_core::{
     Hash,
-    tx::{Transaction, TransactionOutput, UtxoEntry},
+    tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
 use crate::common::*;
 
-pub fn ots_scripts() -> &'static ots::Scripts {
-    static BUILT: OnceLock<ots::Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| ots::Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn ots_scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| ots::Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
 /// One kit of each library over the same apps: the framework's two, the recovery policy and the
@@ -39,8 +40,8 @@ pub struct Kits {
 
 pub fn kits() -> Kits {
     Kits {
-        rec: scripts().kit(&[&ots_scripts().ots]).unwrap(),
-        ots: ots_scripts().kit(&[&scripts().recoverable]).unwrap(),
+        rec: scripts().kit(&[&ots_scripts().artifact]).unwrap(),
+        ots: ots_scripts().kit(&[&scripts().artifact]).unwrap(),
     }
 }
 
@@ -57,7 +58,7 @@ impl Chain {
         let mut guards = vec![[0; 32]; seeds.len()];
         let mut previous = [0; 32];
         for (index, seed) in seeds.iter().enumerate().rev() {
-            previous = link(previous, SigningKey::from_seed(*seed).public_key());
+            previous = SigningKey::link(previous, SigningKey::from_seed(*seed).public_key());
             guards[index] = previous;
         }
         Self { seeds, guards }
@@ -82,8 +83,8 @@ pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
     let state = OtsState { guard };
     let tx = Ots::genesis(
         &kits.ots,
-        &funding(tag, 1, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -172,7 +173,7 @@ impl Keys {
         let (tx, entries) =
             self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
         // The signature is over exactly this transaction.
-        assert_eq!(signing_hash(&tx, &entries, plan.signer_index()).unwrap(), message.sighash);
+        assert_eq!(tx.signing_hash(&entries, plan.signer_index()).unwrap(), message.sighash);
         (tx, entries)
     }
 
@@ -218,7 +219,7 @@ impl Keys {
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
-        let m = signing_hash(&tx, &entries, at).unwrap();
+        let m = tx.signing_hash(&entries, at).unwrap();
         tx.inputs[at].signature_script = Ots::unlock(
             kit,
             &plan.signer.state,
@@ -245,7 +246,7 @@ impl Keys {
     ) {
         let kit = &kits.ots;
         let previous = self.chain.after(self.used);
-        let m = signing_hash(tx, entries, index).unwrap();
+        let m = tx.signing_hash(entries, index).unwrap();
         let message = SpendMessage {
             controller_id: self.signer.id.as_bytes(),
             // Whatever stands at that input takes the account's place.
@@ -267,7 +268,7 @@ impl Keys {
             Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
         (
             Extra { coin: self.signer.coin.clone(), unlock: vec![] },
-            back(&self.signer.coin, script, self.signer.id, index),
+            self.signer.coin.back(script, self.signer.id, index),
         )
     }
 }
@@ -282,7 +283,7 @@ pub fn to_the_account(kits: &Kits, account: &AccountCoin, value: u64) -> Transac
 
 /// `value` to whoever built the transaction.
 pub fn paid_out(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 /// A recovery policy that names `spend` and `recovery`, opened and verified.
@@ -299,12 +300,11 @@ pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
         account_id: plan.account.id.as_bytes(),
         guard: plan.signer.state.guard,
         previous: plan.next.guard,
-        sighash: signing_hash(
-            &plan.unsigned(&kits.ots).unwrap(),
-            &plan.entries(),
-            plan.signer_index(),
-        )
-        .unwrap(),
+        sighash: plan
+            .unsigned(&kits.ots)
+            .unwrap()
+            .signing_hash(&plan.entries(), plan.signer_index())
+            .unwrap(),
     }
 }
 

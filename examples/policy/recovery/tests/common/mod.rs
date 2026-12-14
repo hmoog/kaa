@@ -14,17 +14,14 @@
 
 use std::{path::Path, sync::OnceLock};
 
-use argent_runtime::{Artifact, state};
+use argent_runtime::{Artifact, InputSigScript, state};
 use kaa_core_account::Account;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
-pub use kaa_devkit_argent::AccountExt;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word, genesis::verify_singleton_genesis};
-use kaa_examples_policy_recovery::{
-    BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
-};
-use kaa_testing::entry_witness;
+pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -32,32 +29,28 @@ use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput,
-        TransactionOutput, UtxoEntry,
-    },
+    tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::{
-    covenants::CovenantsContext, opcodes::codes::OpCheckSig, script_builder::ScriptBuilder,
-};
-use kaspa_txscript_errors::{CovenantsError, TxScriptError};
+use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 
 /// Where the account stands in a transaction that spends it, as an input and as an output. The
 /// account's own script fixes both.
 pub const AT_ACCOUNT: usize = 0;
 /// Where a controller stands beside its account, as an input and as an output.
-pub const AT_CONTROLLER: usize = BESIDE_ACCOUNT;
+pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 /// Where the scenes below put the output that a path asks for. No script fixes this place.
 pub const AT_NAMED: usize = 2;
 
 // ---------------------------------------------------------------------------
-// Scripts
+// Compiled
 // ---------------------------------------------------------------------------
 
 /// The script of this crate, as shipped.
-pub fn scripts() -> &'static Scripts {
-    static BUILT: OnceLock<Scripts> = OnceLock::new();
-    BUILT.get_or_init(|| Scripts::compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn scripts() -> &'static Compiled {
+    static BUILT: OnceLock<Compiled> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
+    })
 }
 
 /// The fixture that checks nothing, qualified by its app.
@@ -80,7 +73,7 @@ pub fn kit() -> Kit<'static> {
 }
 
 /// As [`kit`], over another script than the shipped one: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Scripts) -> Kit<'static> {
+pub fn kit_of(scripts: &'static Compiled) -> Kit<'static> {
     scripts.kit(&[open_fixture()]).unwrap()
 }
 
@@ -110,7 +103,7 @@ fn pay_to_key(key: &[u8; 32]) -> ScriptPublicKey {
 
 /// An ordinary payment of `value` to whoever built the transaction.
 pub fn pay(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ordinary_script())
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 // ---------------------------------------------------------------------------
@@ -128,13 +121,13 @@ pub struct Fixture {
 impl Fixture {
     /// Fund a fixture output and return it verified.
     pub fn open(kit: &Kit<'_>, tag: u8) -> Self {
-        Self::funded_by(kit, tag, &funding(tag, 1, RESERVE + FEE))
+        Self::funded_by(kit, tag, &Coin::funding(tag, 1, RESERVE + FEE))
     }
 
     /// Another output of the same script, with the same tag and the same value, funded by another
     /// coin. It is another lineage: nothing but its covenant ID tells it from `self`.
     pub fn twin(&self, kit: &Kit<'_>) -> Self {
-        let twin = Self::funded_by(kit, self.tag[0], &funding(self.tag[0], 6, RESERVE + FEE));
+        let twin = Self::funded_by(kit, self.tag[0], &Coin::funding(self.tag[0], 6, RESERVE + FEE));
         assert_eq!(twin.coin.utxo.script_public_key, self.coin.utxo.script_public_key);
         assert_ne!(twin.id, self.id);
         twin
@@ -142,24 +135,25 @@ impl Fixture {
 
     fn funded_by(kit: &Kit<'_>, tag: u8, coin: &Coin) -> Self {
         let word = [tag; 32];
-        let tx =
-            kit.launch(coin, ordinary_unlock(), OPEN, state! { tag: word }, RESERVE, &[]).unwrap();
+        let tx = kit
+            .launch(coin, InputSigScript::ordinary(), OPEN, state! { tag: word }, RESERVE, &[])
+            .unwrap();
         let script = kit.actor_script(OPEN, state! { tag: word }).unwrap();
-        let (id, coin) = verify_singleton_genesis(&tx, &script, "fixture").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
         Self { id, coin, tag: word }
     }
 
     /// As an input. The witness holds nothing: the fixture asks for nothing.
     pub fn input(&self) -> Extra {
-        let unlock =
-            entry_witness(open_fixture(), OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[])
-                .unwrap();
+        let unlock = open_fixture()
+            .entry_witness(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[])
+            .unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
 
     /// Its successor, admitted by input `input`.
     pub fn output(&self, input: usize) -> TransactionOutput {
-        back(&self.coin, self.coin.utxo.script_public_key.clone(), self.id, input)
+        self.coin.back(self.coin.utxo.script_public_key.clone(), self.id, input)
     }
 
     /// The fixture after a transaction that returns it as output `index`.
@@ -179,8 +173,8 @@ pub fn open_recoverable(kit: &Kit<'_>, tag: u8, spend: Hash, recovery: Recovery)
     let state = RecoverableState { spend, recovery };
     let tx = Recoverable::genesis(
         kit,
-        &funding(tag, 2, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 2, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -200,20 +194,17 @@ pub fn open_recoverable_unchecked(
 ) -> (Transaction, Recoverable) {
     let opening = kit
         .launch(
-            &funding(tag, 2, RESERVE + FEE),
-            ordinary_unlock(),
-            RECOVERABLE,
+            &Coin::funding(tag, 2, RESERVE + FEE),
+            InputSigScript::ordinary(),
+            Recoverable::ACTOR,
             state.artifact(),
             RESERVE,
             &[],
         )
         .unwrap();
-    let (id, coin) = verify_singleton_genesis(
-        &opening,
-        &Recoverable::script(kit, &state).unwrap(),
-        "controller",
-    )
-    .unwrap();
+    let (id, coin) = opening
+        .verify_singleton_genesis(&Recoverable::script(kit, &state).unwrap(), "controller")
+        .unwrap();
     (opening, Recoverable::new(id, coin, state))
 }
 
@@ -222,8 +213,8 @@ pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountC
     let state = kit.framework.account(controller).unwrap();
     let tx = AccountCoin::genesis(
         kit,
-        &funding(tag, 3, RESERVE + FEE),
-        ordinary_unlock(),
+        &Coin::funding(tag, 3, RESERVE + FEE),
+        InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
@@ -287,19 +278,9 @@ impl Extra {
     }
 }
 
-/// What comes back for `coin`: the same value under `script`, in the lineage `id`, admitted by
-/// input `input`.
-pub fn back(coin: &Coin, script: ScriptPublicKey, id: Hash, input: usize) -> TransactionOutput {
-    TransactionOutput::with_covenant(
-        coin.utxo.amount,
-        script,
-        Some(CovenantBinding::new(input as u16, id)),
-    )
-}
-
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT)
+    account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT)
 }
 
 /// The successor of a recovery policy holding `state`, admitted by input `input`.
@@ -309,7 +290,7 @@ pub fn recoverable_output(
     state: &RecoverableState,
     input: usize,
 ) -> TransactionOutput {
-    back(&controller.coin, Recoverable::script(kit, state).unwrap(), controller.id, input)
+    controller.coin.back(Recoverable::script(kit, state).unwrap(), controller.id, input)
 }
 
 /// Build a transaction from inputs and their witnesses, with no help from the Argent runtime, so
@@ -338,10 +319,10 @@ pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec
         vec![],
     );
     for (index, entry) in entries.iter().enumerate() {
-        if entry.script_public_key == ordinary_script()
+        if entry.script_public_key == ScriptPublicKey::ordinary()
             && tx.inputs[index].signature_script.is_empty()
         {
-            sign_ordinary(&mut tx, &entries, index);
+            tx.sign_ordinary(&entries, index);
         }
     }
     (tx, entries)
@@ -417,7 +398,7 @@ pub fn direct_payment(
 
 /// A coin of whoever builds a transaction, and its change: what pays the fee where no coin does.
 pub fn payer() -> (Extra, TransactionOutput) {
-    (Extra::ordinary(ordinary_coin(0xee, KAS)), pay(KAS - FEE))
+    (Extra::ordinary(Coin::ordinary(0xee, KAS)), pay(KAS - FEE))
 }
 
 // ---------------------------------------------------------------------------
@@ -438,56 +419,6 @@ pub fn orders(n: usize) -> Vec<Vec<usize>> {
         }
     }
     all
-}
-
-/// Assert that the covenant bindings of the transaction are well formed: every bound output
-/// continues the covenant of the input that admits it, or starts one. A transaction that fails here
-/// runs no script at all, so its failure says nothing about any script.
-pub fn assert_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
-    if let Err(error) = CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
-    {
-        panic!("the transaction is not well bound, so no script runs: {error}");
-    }
-}
-
-/// Assert that input `index` is rejected by its own script: a failed `require`, or a read of an
-/// input or an output the transaction does not have.
-pub fn assert_rejected(tx: &Transaction, entries: &[UtxoEntry], index: usize) {
-    assert_well_bound(tx, entries);
-    match run(tx, entries, index) {
-        Ok(_) => panic!("input {index} unexpectedly passed"),
-        Err(error) => assert!(
-            matches!(
-                error,
-                TxScriptError::VerifyError
-                    | TxScriptError::EvalFalse
-                    | TxScriptError::InvalidInputIndex(..)
-                    | TxScriptError::InvalidOutputIndex(..)
-                    | TxScriptError::CovenantsError(
-                        CovenantsError::InvalidAuthCovOutIndex(..)
-                            | CovenantsError::InvalidCovInIndex(..)
-                            | CovenantsError::InvalidCovOutIndex(..)
-                    )
-            ),
-            "input {index} failed for an unexpected reason: {error}"
-        ),
-    }
-}
-
-/// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that every
-/// other input passes. This is how a test says which script refuses a transaction.
-pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[usize]) {
-    assert!(
-        !refusing.is_empty() && refusing.iter().all(|index| *index < entries.len()),
-        "name the inputs that refuse"
-    );
-    for index in 0..entries.len() {
-        if refusing.contains(&index) {
-            assert_rejected(tx, entries, index);
-        } else {
-            assert_passes(tx, entries, index);
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -521,7 +452,7 @@ pub fn scene_with(kit: Kit<'static>) -> Scene {
         (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
     let controller = open_recoverable(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));
     let account = open_account_naming(&kit, 0x41, controller.id);
-    let coin = deposit(&kit, account.id, 0x51, 10 * KAS);
+    let coin = kit.deposit(account.id, 0x51, 10 * KAS);
     Scene { kit, account, controller, spender, recoverer, unnamed, coin }
 }
 

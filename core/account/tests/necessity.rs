@@ -1,10 +1,10 @@
 //! Each rule of the two scripts is there for a reason, and the tests can tell.
 //!
 //! The scripts are written opcode by opcode in `src/account.rs` and `src/address.rs`, and each rule
-//! is one block of them. Every case takes one block out (`WithoutRule` of kaa-testing, which
-//! leaves `OpNop` in its place), then builds the transactions that rule stops against both. The
-//! real scripts must refuse them, and the weakened copy must accept every input of them. The two
-//! differ in that one block, so that block is what refuses.
+//! is one block of them. Every case takes one block out (`WithoutRule` of kaa-testing, which leaves
+//! `OpNop` in its place), then builds the transactions that rule stops against both. The real
+//! scripts must refuse them, and the weakened copy must accept every input of them. The two differ
+//! in that one block, so that block is what refuses.
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing. Nobody signs
 //! for an account below: whoever writes a transaction holds no key but the one to their own coins.
@@ -20,14 +20,15 @@
 
 mod common;
 
+use argent_runtime::InputSigScript;
 use common::*;
 use kaa_core_account::{Account, AccountRule, Address, AddressRule};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, genesis::verify_singleton_genesis};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
-    tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{
     opcodes::codes::{Op1, OpDrop, OpNop, OpPushData1},
@@ -59,7 +60,7 @@ fn admits(weak: &Kit<'static>, attack: impl Fn(&Kit<'static>) -> Attack) {
     let (tx, entries, index) = attack(&kit());
     assert_rejected(&tx, &entries, index);
     let (tx, entries, _) = attack(weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 /// The reverse finding: the weakened copy refuses `attack` as the real scripts do, at the same
@@ -74,7 +75,7 @@ fn still_refuses(weak: &Kit<'static>, attack: impl Fn(&Kit<'static>) -> Attack) 
 
 /// An output that pays `value` to whoever wrote the transaction.
 fn taken(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, other_script())
+    TransactionOutput::new(value, ScriptPublicKey::other())
 }
 
 /// The account spent for the last time: it names zero next.
@@ -119,7 +120,7 @@ fn a_coin_at_the_address_leaves_only_beside_its_account() {
     // controller is, and none is asked.
     admits(&address_without(AddressRule::AccountIsSpent), |kit| {
         let (account, _) = open_account(kit, 0x11);
-        let coin = deposit(kit, account.id, 0x12, 5 * KAS);
+        let coin = kit.deposit(account.id, 0x12, 5 * KAS);
         let (tx, entries) = raw(&[Extra::address(kit, account.id, coin)], &[taken(5 * KAS - FEE)]);
         (tx, entries, 0)
     });
@@ -141,7 +142,7 @@ fn the_account_follows_only_the_controller_it_names() {
     // own as the account it serves. The tests of kaa-examples-policy-recovery show what that holds.
     admits(&without(AccountRule::ControllerFollowsAccount), |kit| {
         let (account, _) = open_account(kit, 0x21);
-        let coin = deposit(kit, account.id, 0x22, 5 * KAS);
+        let coin = kit.deposit(account.id, 0x22, 5 * KAS);
         let theirs = open_controller(kit, 0x23);
         let (tx, entries) = raw(
             &[Extra::account(&account, theirs.id), Extra::address(kit, account.id, coin)],
@@ -180,12 +181,12 @@ fn an_account_never_comes_to_name_zero() {
     let copy = weak;
     let (account, tx, _) = zeroed(&copy);
     let named_zero = Coin::from_output(&tx, 0).unwrap();
-    let coin = deposit(&copy, account.id, 0x52, 5 * KAS);
+    let coin = copy.deposit(account.id, 0x52, 5 * KAS);
     let theirs = open_controller(&copy, 0x53);
     let (tx, entries) = raw(
         &[
             zero_pushing(&copy, named_zero, naming(theirs.id)),
-            Extra::ordinary(ordinary_coin(0x54, KAS)),
+            Extra::ordinary(Coin::ordinary(0x54, KAS)),
             Extra::address(&copy, account.id, coin),
         ],
         &[
@@ -193,7 +194,7 @@ fn an_account_never_comes_to_name_zero() {
             taken(6 * KAS - FEE),
         ],
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // What the rule does not reach, on the real scripts. It guards every spend of an account and
     // cannot guard the start: a script does not run when its output is funded. Anybody can fund an
@@ -205,17 +206,17 @@ fn an_account_never_comes_to_name_zero() {
     let script = zero_output(&kit, Hash::from_bytes([1; 32]), 0).script_public_key;
     let funded = kit
         .launch_script(
-            &funding(0x55, 3, RESERVE + FEE),
-            ordinary_unlock(),
+            &Coin::funding(0x55, 3, RESERVE + FEE),
+            InputSigScript::ordinary(),
             script.clone(),
             RESERVE,
             &[],
         )
         .unwrap();
-    let (id, coin) = verify_singleton_genesis(&funded, &script, "account").unwrap();
+    let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
     let theirs = open_controller(&kit, 0x56);
     let (tx, entries) = raw(
-        &[zero_pushing(&kit, coin, naming(theirs.id)), Extra::ordinary(ordinary_coin(0x57, KAS))],
+        &[zero_pushing(&kit, coin, naming(theirs.id)), Extra::ordinary(Coin::ordinary(0x57, KAS))],
         &[
             TransactionOutput::with_covenant(
                 RESERVE,
@@ -225,7 +226,7 @@ fn an_account_never_comes_to_name_zero() {
             taken(KAS - FEE),
         ],
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -266,7 +267,7 @@ fn the_controller_named_next_is_32_bytes() {
     // a coin at the address, and takes both.
     let copy = weak;
     let (account, tx, _) = attack(&copy);
-    let coin = deposit(&copy, account.id, 0x32, 5 * KAS);
+    let coin = copy.deposit(account.id, 0x32, 5 * KAS);
     let successor = Coin::from_output(&tx, 0).unwrap();
     let unlock =
         pay_to_script_hash_signature_script(successor_redeem(&account, &too_long()), vec![])
@@ -275,7 +276,7 @@ fn the_controller_named_next_is_32_bytes() {
         &[Extra { coin: successor, unlock }, Extra::address(&copy, account.id, coin)],
         &[taken(RESERVE + 5 * KAS - FEE)],
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 /// A next controller of 97 bytes for the account's script, whose length makes `OpNop`, so that its
@@ -305,7 +306,7 @@ fn the_account_comes_back_as_one_output() {
         let (inputs, mut outputs) = honest(kit, &account, &controller, &[], &[]);
         outputs.push(loose(account.id, KAS, 0));
         let mut inputs = inputs;
-        inputs.push(Extra::ordinary(ordinary_coin(0x42, KAS + FEE)));
+        inputs.push(Extra::ordinary(Coin::ordinary(0x42, KAS + FEE)));
         let (tx, entries) = raw(&inputs, &outputs);
         (account, tx, entries)
     };
@@ -315,9 +316,9 @@ fn the_account_comes_back_as_one_output() {
     });
     let copy = &weak;
     let (account, tx, _) = attack(copy);
-    let coin = deposit(copy, account.id, 0x43, 5 * KAS);
+    let coin = copy.deposit(account.id, 0x43, 5 * KAS);
     let (tx, entries) = stolen(copy, account.id, &tx, 2, coin);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // No output under the ID at all is refused without the rule as well: the script reads the first
     // output the account authorizes, and there is none. An account that ends this way would leave
@@ -353,7 +354,7 @@ fn the_account_keeps_its_value() {
     // there.
     admits(&weak, |kit| {
         let (account, controller) = open_account(kit, 0x62);
-        let coin = deposit(kit, account.id, 0x63, 5 * KAS);
+        let coin = kit.deposit(account.id, 0x63, 5 * KAS);
         let (inputs, mut outputs) =
             honest(kit, &account, &controller, std::slice::from_ref(&coin), &[]);
         outputs[0].value = RESERVE + 5 * KAS - FEE;
@@ -380,9 +381,9 @@ fn the_account_comes_back_as_an_account() {
     });
     let copy = weak;
     let (account, tx, _) = attack(&copy);
-    let coin = deposit(&copy, account.id, 0x72, 5 * KAS);
+    let coin = copy.deposit(account.id, 0x72, 5 * KAS);
     let (tx, entries) = stolen(&copy, account.id, &tx, 0, coin);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // Nor does another account's script do, one that names another controller and fits every other
     // rule: the witness says which controller comes next, and the successor names exactly that one.
@@ -415,9 +416,9 @@ fn a_closed_account_does_not_come_back() {
     });
     let copy = weak;
     let (account, tx, _) = attack(&copy);
-    let coin = deposit(&copy, account.id, 0x82, 5 * KAS);
+    let coin = copy.deposit(account.id, 0x82, 5 * KAS);
     let (tx, entries) = stolen(&copy, account.id, &tx, 0, coin);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,7 +435,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     let kit = kit();
     for close in [true, false] {
         let (account, controller) = open_account(&kit, 0x91);
-        let coin = deposit(&kit, account.id, 0x92, 5 * KAS);
+        let coin = kit.deposit(account.id, 0x92, 5 * KAS);
         let mut spent = account.account;
         let unlock = if close {
             spent.close().to_vec()
@@ -449,13 +450,13 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
             ],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         );
-        assert_accepted(&tx, &entries);
+        tx.assert_accepted(&entries);
         assert!(!tx.outputs.iter().any(|output| {
             output.covenant.is_some_and(|binding| binding.covenant_id == account.id)
         }));
         account.check_closed(&tx, &entries, 0).unwrap();
 
-        let late = deposit(&kit, account.id, 0x93, 5 * KAS);
+        let late = kit.deposit(account.id, 0x93, 5 * KAS);
         let (tx, entries) = raw(&[Extra::address(&kit, account.id, late)], &[taken(5 * KAS - FEE)]);
         assert_rejected(&tx, &entries, 0);
     }
@@ -463,7 +464,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // Without its controller right after it, it does not close.
     let (account, _) = open_account(&kit, 0x94);
     let (tx, entries) = raw(
-        &[closing(&account), Extra::ordinary(ordinary_coin(0x95, KAS))],
+        &[closing(&account), Extra::ordinary(Coin::ordinary(0x95, KAS))],
         &[taken(RESERVE + KAS - FEE)],
     );
     assert_rejected(&tx, &entries, 0);
@@ -480,7 +481,7 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     let orphan = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0xa1);
         let coin = Coin {
-            outpoint: ordinary_coin(0xa2, 0).outpoint,
+            outpoint: Coin::ordinary(0xa2, 0).outpoint,
             utxo: UtxoEntry::new(
                 RESERVE,
                 account.coin.utxo.script_public_key.clone(),
@@ -498,7 +499,7 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     let (inputs, mut outputs) = honest(&kit, &copy, &controller, &[], &[]);
     outputs[0].covenant = None;
     let (tx, entries) = raw(&inputs, &outputs);
-    assert_passes(&tx, &entries, 1);
+    tx.assert_passes(&entries, 1);
     assert_rejected(&tx, &entries, 0);
 
     // Output 0 starts a lineage of its own, authorized by the coin. The binding is a valid one, and
@@ -507,7 +508,7 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     let started = covenant_id(copy.coin.outpoint, std::iter::once((0, &outputs[0])));
     outputs[0].covenant = Some(CovenantBinding::new(0, started));
     let (tx, entries) = raw(&inputs, &outputs);
-    assert_passes(&tx, &entries, 1);
+    tx.assert_passes(&entries, 1);
     assert_rejected(&tx, &entries, 0);
 
     // What it does pass is a close, which authorizes nothing: the controller it names sweeps it, as
@@ -516,9 +517,9 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
         &[closing(&copy), Extra::controller(&controller)],
         &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
     );
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (tx, entries) = raw(
-        &[closing(&copy), Extra::ordinary(ordinary_coin(0xa3, KAS))],
+        &[closing(&copy), Extra::ordinary(Coin::ordinary(0xa3, KAS))],
         &[taken(RESERVE + KAS - FEE)],
     );
     assert_rejected(&tx, &entries, 0);

@@ -8,8 +8,11 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StoredOutput {
+    /// Sompi the output carries.
     value: u64,
+    /// Its script public key.
     script: ScriptPublicKey,
+    /// The covenant it belongs to, if any.
     #[serde(default)]
     covenant: Option<CovenantBinding>,
 }

@@ -16,15 +16,12 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_devkit_wallet::P2sh;
-use kaa_examples_sigscheme_ots::{
-    AccountCoin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word,
-    message::helper_signature,
-};
-use kaa_testing::entry_witness;
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
 
@@ -85,16 +82,17 @@ impl Signer {
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),
             ArtifactValue::Bytes(m.to_vec()),
-            ArtifactValue::Bytes(helper_signature(&m).to_vec()),
+            ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
-        entry_witness(
-            &scripts().ots,
-            "SigScheme",
-            state! { guard: self.controller.state.guard },
-            "authorize",
-            &args,
-        )
-        .unwrap()
+        scripts()
+            .artifact
+            .entry_witness(
+                "SigScheme",
+                state! { guard: self.controller.state.guard },
+                "authorize",
+                &args,
+            )
+            .unwrap()
     }
 
     /// Sign exactly `tx` for the account at input `account` and write the witness of this
@@ -118,7 +116,7 @@ impl Signer {
 fn opened(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Signer, kaa_devkit_wallet::Coin) {
     let chain = Chain::new(tag, 2);
     let (account, controller) = open_account(kit, tag, chain.head());
-    let coin = deposit(kit, account.id, tag, 10 * KAS);
+    let coin = kit.deposit(account.id, tag, 10 * KAS);
     (account, Signer { chain, controller }, coin)
 }
 
@@ -141,13 +139,16 @@ fn paid(
 ) -> (Extra, TransactionOutput) {
     (
         Extra::address(kit, account.id, coin.clone()),
-        TransactionOutput::new(coin.utxo.amount - FEE, other_script()),
+        TransactionOutput::new(coin.utxo.amount - FEE, ScriptPublicKey::other()),
     )
 }
 
 /// A coin of whoever builds the transaction, and its change.
 fn ordinary(tag: u8) -> (Extra, TransactionOutput) {
-    (Extra::ordinary(ordinary_coin(tag, KAS)), TransactionOutput::new(KAS - FEE, ordinary_script()))
+    (
+        Extra::ordinary(Coin::ordinary(tag, KAS)),
+        TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
+    )
 }
 
 fn paired(pairs: Vec<(Extra, TransactionOutput)>) -> (Transaction, Vec<UtxoEntry>) {
@@ -158,9 +159,9 @@ fn paired(pairs: Vec<(Extra, TransactionOutput)>) -> (Transaction, Vec<UtxoEntry
 /// The inputs whose own scripts refuse `tx`, each for a reason of its own script.
 fn refusing(tx: &Transaction, entries: &[UtxoEntry]) -> Vec<usize> {
     let refusing: Vec<usize> =
-        (0..entries.len()).filter(|index| run(tx, entries, *index).is_err()).collect();
+        (0..entries.len()).filter(|index| tx.run(entries, *index).is_err()).collect();
     for index in &refusing {
-        assert_rejected(tx, entries, *index);
+        tx.assert_rejected(entries, *index);
     }
     refusing
 }
@@ -182,7 +183,7 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
     };
     let (mut tx, entries) = layout();
     let (signature, m) = signer.sign(&mut tx, &entries, 2, 1);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The same signature with the witness pointing elsewhere: at the coin and at the coin, which
     // belong to no covenant; at the controller itself, whose ID is not the one signed; and past the
@@ -197,9 +198,9 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
     let mut negative = tx.clone();
     negative.inputs[2].signature_script = signer.witness(-1, &signature, m);
     negative.finalize();
-    assert!(matches!(run(&negative, &entries, 2), Err(TxScriptError::InvalidIndex(-1))));
+    assert!(matches!(negative.run(&entries, 2), Err(TxScriptError::InvalidIndex(-1))));
     for index in [0, 1, 3] {
-        run(&negative, &entries, index).unwrap();
+        negative.run(&entries, index).unwrap();
     }
 
     // Signed for each of those inputs instead, with the message naming what stands there: the
@@ -273,7 +274,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     let (mut tx, entries) = both();
     let (signature, m) = first_signer.sign(&mut tx, &entries, 1, 0);
     second_signer.sign(&mut tx, &entries, 3, 2);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // Each signature is needed. With a signature of the second chain over another message in its
     // place, the second controller refuses. The second account and its coin only ask that their
@@ -301,7 +302,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     let (mut other, entries) = both();
     first_signer.sign(&mut other, &entries, 1, 2);
     second_signer.sign(&mut other, &entries, 3, 2);
-    assert_accepted(&other, &entries);
+    other.assert_accepted(&entries);
 
     // The first signature in another layout: the second pair in front. Its own signing hash beside
     // it, or the one it signed, which is not this transaction's.
@@ -340,7 +341,7 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
     let kit = kit();
     let (first, signer, first_coin) = opened(&kit, 0x30);
     let second = open_account_naming(&kit, 0x38, signer.controller.id);
-    let second_coin = deposit(&kit, second.id, 0x38, 10 * KAS);
+    let second_coin = kit.deposit(second.id, 0x38, 10 * KAS);
     let part = |which: usize, at: usize| match which {
         0 => kept(&first, at),
         1 => kept(&second, at),

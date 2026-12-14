@@ -1,6 +1,6 @@
 //! The bytes of a message as a key signs them.
 
-use crate::message::MESSAGE_BYTES;
+use crate::SpendMessage;
 
 /// One signed message.
-pub type MessageBytes = [u8; MESSAGE_BYTES];
+pub type MessageBytes = [u8; SpendMessage::LEN];

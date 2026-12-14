@@ -26,8 +26,9 @@ mod keys;
 
 use common::*;
 use kaa_core_account::Account;
+use kaa_devkit_argent::Kit;
 use kaa_devkit_wallet::{AccountCoin, Beside, Coin, P2sh, Policy};
-use kaa_examples_policy_recovery::{Kit, Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
     Hash,
@@ -93,12 +94,12 @@ fn predicted(order: &[Kind]) -> Vec<usize> {
 /// The inputs whose own scripts refuse `tx`, of every input but `unrun`. Each refusal must be a
 /// failed rule of that script, not a malformed transaction.
 fn refusing_but(tx: &Transaction, entries: &[UtxoEntry], unrun: Option<usize>) -> Vec<usize> {
-    assert_well_bound(tx, entries);
+    tx.assert_well_bound(entries);
     let refusing: Vec<usize> = (0..entries.len())
-        .filter(|index| Some(*index) != unrun && run(tx, entries, *index).is_err())
+        .filter(|index| Some(*index) != unrun && tx.run(entries, *index).is_err())
         .collect();
     for index in &refusing {
-        assert_rejected(tx, entries, *index);
+        tx.assert_rejected(entries, *index);
     }
     refusing
 }
@@ -205,7 +206,7 @@ fn account_at(
     let state = if moved { kit.framework.account(elsewhere).unwrap() } else { account.account };
     (
         Extra::account(account, state.controller),
-        back(&account.coin, state.script_public_key(), account.id, at),
+        account.coin.back(state.script_public_key(), account.id, at),
     )
 }
 
@@ -253,7 +254,7 @@ fn chained(tag: u8) -> Chained {
     let second = level(tag + 0x10, Recovery::Controller(third.controller.id));
     let first = level(tag, Recovery::Controller(second.controller.id));
     let account = open_account_naming(&kits.rec, tag, first.controller.id);
-    let coin = deposit(&kits.rec, account.id, tag, 10 * KAS);
+    let coin = kits.rec.deposit(account.id, tag, 10 * KAS);
     let theirs = Keys::open(&kits, tag + 0x30);
     Chained { kits, first, second, third, account, coin, theirs }
 }
@@ -499,8 +500,8 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
         keys::recoverable(&kits, 0x51, spending.id(), Recovery::Controller(rescue.id()));
     let first = open_account_naming(&kits.rec, 0x50, first_controller.id);
     let second = open_account_naming(&kits.rec, 0x51, second_controller.id);
-    let first_coin = deposit(&kits.rec, first.id, 0x50, 10 * KAS);
-    let second_coin = deposit(&kits.rec, second.id, 0x51, 10 * KAS);
+    let first_coin = kits.rec.deposit(first.id, 0x50, 10 * KAS);
+    let second_coin = kits.rec.deposit(second.id, 0x51, 10 * KAS);
     let kit = &kits.rec;
     let agreeing = |controller: &Recoverable, at: usize| {
         (
@@ -514,7 +515,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
             agreeing(&first_controller, 1),
             (
                 Extra::account(&second, second_state.controller),
-                back(&second.coin, second_state.script_public_key(), second.id, 2),
+                second.coin.back(second_state.script_public_key(), second.id, 2),
             ),
             agreeing(&second_controller, 3),
             spending.by_hand(&kits, 4),
@@ -525,12 +526,12 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
     };
     let (mut tx, entries) = both(&second.account);
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // The second account does not move under that signature: its own controller holds it.
     let (mut tx, entries) = both(&kit.framework.account(rescue.id()).unwrap());
     spending.sign_exactly(&kits, &mut tx, &entries, 4, 0);
-    assert_refused_by(&tx, &entries, &[3]);
+    tx.assert_refused_by(&entries, &[3]);
 
     // The signing library builds it only when the caller names both accounts. Asked to pay from the
     // first account through both controllers, it refuses: the second controller is on no way from
@@ -562,7 +563,7 @@ fn one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_trans
         (0, vec![1, 3], vec![2], 4)
     );
     let (tx, entries) = spending.signed(&kits, &named);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(named.beside_successors(&tx).unwrap()[0].account, second.account);
 }
 
@@ -586,7 +587,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
         keys::recoverable(&kits, 0x61, other.id(), Recovery::Controller(shared.id()));
     let first = open_account_naming(kit, 0x60, first_controller.id);
     let second = open_account_naming(kit, 0x61, second_controller.id);
-    let coin = deposit(kit, first.id, 0x60, 10 * KAS);
+    let coin = kit.deposit(first.id, 0x60, 10 * KAS);
     let (mut tx, entries) = Layout::paired(vec![
         account_at(kit, &first, first.id, 0, false),
         (
@@ -603,7 +604,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
     ])
     .build();
     shared.sign_exactly(&kits, &mut tx, &entries, 4, 0);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx, 2).unwrap();
     assert_eq!(moved.account.controller, theirs.id());
 
@@ -647,7 +648,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_accoun
         (0, vec![1, 3], vec![2], 4)
     );
     let (tx, entries) = shared.signed(&kits, &named);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(named.beside_successors(&tx).unwrap()[0].account, taken);
 }
 
@@ -666,7 +667,7 @@ fn a_further_account_is_signed_for_only_as_the_spend_names_it() {
         keys::recoverable(&kits, 0x71, spending.id(), Recovery::Controller(rescue.id()));
     let first = open_account_naming(kit, 0x70, first_controller.id);
     let second = open_account_naming(kit, 0x71, second_controller.id);
-    let coin = deposit(kit, first.id, 0x70, 10 * KAS);
+    let coin = kit.deposit(first.id, 0x70, 10 * KAS);
     let path = vec![agreeing(&kits, &first_controller), agreeing(&kits, &second_controller)];
     let plan = spending.plan(&first, path, vec![coin.clone()], vec![paid_out(10 * KAS - FEE)]);
     let with = |beside: Vec<Beside>| Spend { beside, ..plan.clone() };

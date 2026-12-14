@@ -4,7 +4,7 @@ use kaa_core_account::{Account, Address};
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::script_class::ScriptClass;
 
-use crate::{Coin, P2sh, Result, Word, check_names_a_controller};
+use crate::{AccountExt, Coin, P2sh, Result, Word};
 
 /// The account and the address a wallet opens, pays and spends, but for what stands in their slots:
 /// the standard ones, unless a test that shows what a rule stops puts other code in place of the
@@ -23,7 +23,7 @@ impl Framework {
     /// slot. Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
         let account = Account { controller, ..self.account_template };
-        check_names_a_controller(&account)?;
+        account.check_names_a_controller()?;
         Ok(account)
     }
 

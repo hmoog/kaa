@@ -4,9 +4,8 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
+use secp256k1::Keypair;
 use serde::{Deserialize, Serialize};
-
-use crate::Keypair;
 
 /// What a Schnorr sigscheme holds: the key that signs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

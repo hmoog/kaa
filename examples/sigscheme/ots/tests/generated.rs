@@ -8,11 +8,8 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_examples_sigscheme_ots::{
-    Scripts,
-    message::{HELPER_PUBLIC_KEY, HELPER_SECRET},
-    scripts::{OTS, SOURCES},
-};
+use kaa_devkit_argent::Controller;
+use kaa_examples_sigscheme_ots::Ots;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
@@ -31,11 +28,11 @@ fn read(name: &str) -> String {
 #[test]
 fn checked_in_silverscript_is_current() {
     let build = tempfile::tempdir().unwrap();
-    let ots = Scripts::compile(build.path()).unwrap();
+    let ots = Ots::CONTRACTS.compile(build.path()).unwrap();
     let generated = root().join("contracts/generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let mut names = Vec::new();
-    for name in ots.ots.sil_abi.contracts.keys() {
+    for name in ots.artifact.sil_abi.contracts.keys() {
         let fresh =
             fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil")))
                 .unwrap();
@@ -64,10 +61,10 @@ fn checked_in_silverscript_is_current() {
 fn the_app_holds_one_actor_with_one_entry() {
     // One actor: nothing else can ever sit in the lineage of a one-time-signature sigscheme. One
     // entry: there is one way to spend it, and it asks for a signature over the whole transaction.
-    let contracts = &scripts().ots.sil_abi.contracts;
+    let contracts = &scripts().artifact.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     assert_eq!(contracts["SigScheme"].entries.keys().collect::<Vec<_>>(), ["authorize"]);
-    assert!(OTS.ends_with("::SigScheme"));
+    assert!(Ots::ACTOR.ends_with("::SigScheme"));
 
     // The same in the source.
     let source = read("sigscheme.ag");
@@ -123,12 +120,14 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
 
     // The helper key is spelled once, and it is the public key of the private key 1, which the
     // library signs with.
-    let key = format!("pubkey(byte[32](0x{}))", hex::encode(HELPER_PUBLIC_KEY));
+    let key = format!("pubkey(byte[32](0x{}))", hex::encode(Ots::HELPER_PUBLIC_KEY));
     assert_eq!(source.matches(&key).count(), 1);
     assert_eq!(source.matches("helper_key").count(), 3);
-    assert_eq!(x_only(&HELPER_SECRET), HELPER_PUBLIC_KEY);
-    assert_eq!(HELPER_SECRET[..31], [0; 31]);
-    assert_eq!(HELPER_SECRET[31], 1);
+    let keypair =
+        secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Ots::HELPER_SECRET).unwrap();
+    assert_eq!(keypair.x_only_public_key().0.serialize(), Ots::HELPER_PUBLIC_KEY);
+    assert_eq!(Ots::HELPER_SECRET[..31], [0; 31]);
+    assert_eq!(Ots::HELPER_SECRET[31], 1);
 
     // Every source the build copies exists, and every source is copied.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
@@ -137,7 +136,8 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = SOURCES.iter().map(|name| name.to_string()).collect();
+    let mut listed: Vec<String> =
+        Ots::CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed);
 }
@@ -163,13 +163,16 @@ fn the_verifier_is_imported_from_its_own_file() {
 
 #[test]
 fn the_script_size_is_the_recorded_one() {
-    assert_eq!(scripts().script_bytes().unwrap(), SCRIPT_BYTES);
-    assert_eq!(scripts().ots.sil_abi.contracts["SigScheme"].compiled.bytecode.len(), SCRIPT_BYTES);
+    assert_eq!(scripts().script_len().unwrap(), SCRIPT_BYTES);
+    assert_eq!(
+        scripts().artifact.sil_abi.contracts["SigScheme"].compiled.bytecode.len(),
+        SCRIPT_BYTES
+    );
 }
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &scripts().ots.sil_abi.contracts["SigScheme"].compiled.bytecode;
+    let bytecode = &scripts().artifact.sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()
@@ -196,7 +199,7 @@ fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
         assert_eq!(ops[at + 1].0, codes::OpVerify);
     }
     // The helper key is pushed once.
-    let key = format!("OpData32 0x{}", hex::encode(HELPER_PUBLIC_KEY));
+    let key = format!("OpData32 0x{}", hex::encode(Ots::HELPER_PUBLIC_KEY));
     assert_eq!(ops.iter().filter(|(_, text)| *text == key).count(), 1);
     // The length of the helper, the one argument of 64 bytes, is checked on entry, before either
     // check.

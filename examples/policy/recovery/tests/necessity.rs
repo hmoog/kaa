@@ -50,11 +50,9 @@ mod keys;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, P2sh, Result};
-use kaa_examples_policy_recovery::{
-    Kit, Recoverable, RecoverableState, Recovery, SOURCES, Scripts,
-};
+use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -218,7 +216,7 @@ fn shipped_silverscript() -> &'static str {
     static BUILT: OnceLock<String> = OnceLock::new();
     BUILT.get_or_init(|| {
         let work = tempfile::tempdir().unwrap();
-        Scripts::compile_edited(work.path(), |_, source| Ok(source)).unwrap();
+        Recoverable::CONTRACTS.compile_edited(work.path(), |_, source| Ok(source)).unwrap();
         silverscript(work.path())
     })
 }
@@ -226,12 +224,14 @@ fn shipped_silverscript() -> &'static str {
 /// The scripts with one rule of `policy.ag` removed, in a kit that also knows the fixture. Whatever
 /// is opened with it is not a controller of this crate.
 fn weakened(cut: &Cut) -> Kit<'static> {
-    assert!(SOURCES.contains(&SOURCE));
+    assert!(Recoverable::CONTRACTS.sources.contains(&SOURCE));
     let work = tempfile::tempdir().unwrap();
-    let copy = Scripts::compile_edited(work.path(), |name, source| {
-        if name == SOURCE { cut.apply(&source) } else { Ok(source) }
-    })
-    .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
+    let copy =
+        Recoverable::CONTRACTS
+            .compile_edited(work.path(), |name, source| {
+                if name == SOURCE { cut.apply(&source) } else { Ok(source) }
+            })
+            .unwrap_or_else(|error| panic!("no copy without {cut}: {error}"));
     cut.assert_cuts_one_line(&silverscript(work.path()));
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
@@ -293,9 +293,9 @@ fn without_the_spend_rule_the_spend_path_asks_for_nobody() {
     let unseen = |scene: &Scene| scene.payment(None).build();
     let (shipped, weak) = shipped_and_without(&SPEND_RULE);
     let (tx, entries) = unseen(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = unseen(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -310,9 +310,9 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     let takeover = |scene: &Scene| scene.recovery(&theirs(scene), None).build();
     let (shipped, weak) = shipped_and_without(&RECOVERY_RULE);
     let (tx, entries) = takeover(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = takeover(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // From there on the stranger's output opens both paths of the copy, and the coin at the
     // account's address leaves beside it.
@@ -322,7 +322,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
         ..weak
     };
     let (tx, entries) = taken.payment(Some(&taken.unnamed)).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -345,16 +345,16 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     };
     let (shipped, weak) = shipped_and_without(&PIN);
     let (tx, entries) = moving(&shipped);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = moving(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 
     // In the copy the account has left. It is spent beside the controller it now names, and neither
     // the copy nor the recovery controller the owner chose is in the transaction.
     let moved = weak.account.successor(&elsewhere(&weak), &tx, 0).unwrap();
-    let coin = deposit(&weak.kit, moved.id, 0x52, 10 * KAS);
+    let coin = weak.kit.deposit(moved.id, 0x52, 10 * KAS);
     let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &coin).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
 }
 
 /// The condition around the pin as the source spells it, and the pin inside it.
@@ -388,7 +388,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
     // at input 0, which is where the signing library puts it. Parts are numbered: 0 the account, 1
     // the first level, 2 the second level, 3 its key chain, 4 a coin or a fixture.
     let work = tempfile::tempdir().unwrap();
-    let refusing_input_0 = Scripts::compile_edited(work.path(), |name, source| {
+    let refusing_input_0 = Recoverable::CONTRACTS.compile_edited(work.path(), |name, source| {
         Ok(if name == SOURCE {
             assert_eq!(source.matches(CONDITION).count(), 1);
             source.replace(
@@ -401,17 +401,16 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         })
     })
     .unwrap();
-    let copy: &'static Scripts = Box::leak(Box::new(refusing_input_0));
-    let (shipped_bytes, copy_bytes) =
-        (scripts().script_bytes().unwrap(), copy.script_bytes().unwrap());
+    let copy: &'static Compiled = Box::leak(Box::new(refusing_input_0));
+    let (shipped_bytes, copy_bytes) = (scripts().script_len().unwrap(), copy.script_len().unwrap());
     println!("recovery policy: shipped {shipped_bytes} bytes, refusing input 0 {copy_bytes} bytes");
     assert!(copy_bytes < shipped_bytes);
 
-    let accepted = |scripts: &'static Scripts, fifth: Fifth| {
+    let accepted = |scripts: &'static Compiled, fifth: Fifth| {
         let ots = keys::ots_scripts();
         let kits = keys::Kits {
-            rec: scripts.kit(&[&ots.ots, open_fixture()]).unwrap(),
-            ots: ots.kit(&[&scripts.recoverable]).unwrap(),
+            rec: scripts.kit(&[&ots.artifact, open_fixture()]).unwrap(),
+            ots: ots.kit(&[&scripts.artifact]).unwrap(),
         };
         let kit = &kits.rec;
         let fresh = keys::Keys::open(&kits, 0x93);
@@ -426,7 +425,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
         let part = |which: usize, at: usize| match which {
             0 => (
                 Extra::account(&account, account.account.controller),
-                back(&account.coin, account.coin.utxo.script_public_key.clone(), account.id, at),
+                account.coin.back(account.coin.utxo.script_public_key.clone(), account.id, at),
             ),
             1 => {
                 (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at))
@@ -447,7 +446,7 @@ fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
             )
             .build();
             second_keys.sign_exactly(&kits, &mut tx, &entries, place(3), place(0));
-            if (0..entries.len()).all(|index| run(&tx, &entries, index).is_ok()) {
+            if (0..entries.len()).all(|index| tx.run(&entries, index).is_ok()) {
                 accepted.push(order.clone());
             }
         }
@@ -481,7 +480,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
     let policy = scene.controller.spend_policy(kit).unwrap();
     let elsewhere = kit.framework.account(scene.unnamed.id).unwrap();
     for (state, moved) in [(elsewhere, true), (account.account, false)] {
-        let payer = ordinary_coin(0xe1, 3 * KAS);
+        let payer = Coin::ordinary(0xe1, 3 * KAS);
         let inputs = vec![
             Extra::account(account, state.controller),
             Extra::spending(kit, &scene.controller),
@@ -495,7 +494,7 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
                 account.coin.utxo.amount,
                 account.coin.utxo.script_public_key.clone(),
             ),
-            back(&account.coin, state.script_public_key(), account.id, AT_ACCOUNT),
+            account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT),
             scene.controller_out(),
             scene.spender.output(AT_NAMED),
             pay(3 * KAS - RESERVE - FEE),
@@ -507,10 +506,10 @@ fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
             let (tx, entries) = Layout { inputs: inputs.clone(), outputs }.build();
             let real_at = order.iter().position(|part| *part == 1).unwrap();
             if moved {
-                assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+                tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
                 assert!(policy.check_laid_in(&tx, &entries, AT_CONTROLLER).is_err());
             } else {
-                assert_accepted(&tx, &entries);
+                tx.assert_accepted(&entries);
                 policy.check_laid_in(&tx, &entries, AT_CONTROLLER).unwrap();
                 assert_eq!(
                     account.successor(&state, &tx, AT_ACCOUNT).unwrap().coin.outpoint.index
@@ -552,27 +551,27 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
     // the entry that lost the rule lets the value go, and the other path still refuses.
     let shipped = scene();
     for built in [spend_that_takes(&shipped), recovery_that_takes(&shipped)] {
-        assert_refused_by(&built.0, &built.1, &[AT_CONTROLLER]);
+        built.0.assert_refused_by(&built.1, &[AT_CONTROLLER]);
     }
 
     let weak = scene_with(weakened(&VALUE_IN_SPEND));
     let (tx, entries) = spend_that_takes(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (tx, entries) = recovery_that_takes(&weak);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let weak = scene_with(weakened(&VALUE_IN_RECOVER));
     let (tx, entries) = recovery_that_takes(&weak);
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     let (tx, entries) = spend_that_takes(&weak);
-    assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The compiler does not let the rule simply go. An entry must say something about the value of
     // what it emits, so the copies above say in so many words that the value is free.
     for cut in [&VALUE_IN_SPEND, &VALUE_IN_RECOVER] {
         let bare = Cut { replacement: "", ..*cut };
         let work = tempfile::tempdir().unwrap();
-        let compiled = Scripts::compile_edited(work.path(), |name, source| {
+        let compiled = Recoverable::CONTRACTS.compile_edited(work.path(), |name, source| {
             if name == SOURCE { bare.apply(&source) } else { Ok(source) }
         });
         let error = compiled
@@ -615,7 +614,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let scene = scene();
     let names = scene.controller.state;
     let (tx, entries) = misplaced_spend(&scene).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         scene.controller.successor(&names, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index
             as usize,
@@ -623,7 +622,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     );
     let next = scene.renamed(scene.unnamed.id);
     let (tx, entries) = misplaced_recovery(&scene).build();
-    assert_accepted(&tx, &entries);
+    tx.assert_accepted(&entries);
     assert_eq!(
         scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index as usize,
         AT_NAMED
@@ -644,7 +643,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, lowered, moving, unseen] {
         let (tx, entries) = attempt.build();
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 
     // On the recovery path: other names than the witness gives, a lower value and a missing
@@ -658,6 +657,6 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let unseen = misplaced(scene.recovery(&next, Some(&scene.unnamed)));
     for attempt in [renamed, lowered, unseen] {
         let (tx, entries) = attempt.build();
-        assert_refused_by(&tx, &entries, &[AT_CONTROLLER]);
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
