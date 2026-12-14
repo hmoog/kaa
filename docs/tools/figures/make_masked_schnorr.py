@@ -1,6 +1,6 @@
 """The figure of kaa-examples-sigscheme-schnorr-masked: the commitment, the spend
 that reveals the key, and how long the revealed key stays in force.
-Usage: make_masked_schnorr.py <out dir> (examples/sigscheme-schnorr-masked/docs/images).
+Usage: make_masked_schnorr.py <out dir> (examples/sigscheme/schnorr-masked/docs/images).
 A label states a rule in words, never a script's contents."""
 import pathlib, sys
 import svg

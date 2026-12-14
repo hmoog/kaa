@@ -322,12 +322,7 @@ fn generated_scripts() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = Vec::new();
     for folder in ["core", "devkit", "examples"] {
-        for member in fs::read_dir(root.join(folder)).unwrap() {
-            let generated = member.unwrap().path().join("contracts/generated");
-            if generated.is_dir() {
-                walk(&generated, &mut found);
-            }
-        }
+        walk(&root.join(folder), &mut found);
     }
     let root = root.display().to_string() + "/";
     let mut found: Vec<(String, String)> = found
@@ -370,10 +365,10 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     assert_eq!(
         names,
         [
-            "examples/policy-recovery/contracts/generated/Policy.sil",
-            "examples/sigscheme-ots/contracts/generated/SigScheme.sil",
-            "examples/sigscheme-schnorr-masked/contracts/generated/SigScheme.sil",
-            "examples/sigscheme-schnorr/contracts/generated/SigScheme.sil",
+            "examples/policy/recovery/contracts/generated/Policy.sil",
+            "examples/sigscheme/ots/contracts/generated/SigScheme.sil",
+            "examples/sigscheme/schnorr-masked/contracts/generated/SigScheme.sil",
+            "examples/sigscheme/schnorr/contracts/generated/SigScheme.sil",
         ]
     );
     let mut successors = 0;

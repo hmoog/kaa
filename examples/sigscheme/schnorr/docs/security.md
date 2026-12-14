@@ -4,7 +4,7 @@ What the Schnorr sigscheme guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a
 transaction that spends its account, and the account only with the
 controller it names at the input right after it, is the framework's
-guarantee ([kaa-core-account](../../../core/account/README.md)).
+guarantee ([kaa-core-account](../../../../core/account/README.md)).
 
 ## What it guarantees
 

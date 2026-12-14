@@ -12,9 +12,9 @@ Every figure under a `docs/images/` folder is written by a generator in
 | --- | --- |
 | `figures/make_overview.py` | [`docs/images/`](../images), the figures of the root README |
 | `figures/make_account.py` | [`core/account/docs/images/`](../../core/account/docs/images) |
-| `figures/make_ots.py` | [`examples/sigscheme-ots/docs/images/`](../../examples/sigscheme-ots/docs/images) |
-| `figures/make_recovery.py` | [`examples/policy-recovery/docs/images/`](../../examples/policy-recovery/docs/images) |
-| `figures/make_masked_schnorr.py` | [`examples/sigscheme-schnorr-masked/docs/images/`](../../examples/sigscheme-schnorr-masked/docs/images) |
+| `figures/make_ots.py` | [`examples/sigscheme/ots/docs/images/`](../../examples/sigscheme/ots/docs/images) |
+| `figures/make_recovery.py` | [`examples/policy/recovery/docs/images/`](../../examples/policy/recovery/docs/images) |
+| `figures/make_masked_schnorr.py` | [`examples/sigscheme/schnorr-masked/docs/images/`](../../examples/sigscheme/schnorr-masked/docs/images) |
 
 `figures/svg.py` is their helper. A generator takes the folder to write
 into and writes every figure of its crate:

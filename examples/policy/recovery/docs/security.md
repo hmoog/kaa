@@ -4,7 +4,7 @@ What the recovery policy guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a
 transaction that spends its account, and the account only with the
 controller it names at the input right after it, is the framework's
-guarantee ([kaa-core-account](../../../core/account/README.md)).
+guarantee ([kaa-core-account](../../../../core/account/README.md)).
 
 ## What it guarantees
 
@@ -114,7 +114,7 @@ other input must pass.
 The one exception: where the tests of every order of the inputs
 (`pairing.rs`) also reorder the outputs after the sigscheme has signed,
 the sigscheme's input is not run. The engine and the compiler are the
-[pinned versions](../../../docs/building.md#pinned-versions).
+[pinned versions](../../../../docs/building.md#pinned-versions).
 Transactions built by hand run with no limit on script units and no
 mass. For a transaction it assembles, the signing library computes
 compute budgets, storage mass and the default relay fee floor by its own
@@ -122,7 +122,7 @@ arithmetic. `paths.rs`, `chain.rs` and `necessity.rs` put a fixture that
 checks nothing in the slots, except in the test of the pin at input 0,
 so what they show is the policy's own doing. The files that sign put
 the one-time-signature sigscheme of
-[kaa-examples-sigscheme-ots](../../sigscheme-ots/README.md) in the slots.
+[kaa-examples-sigscheme-ots](../../../sigscheme/ots/README.md) in the slots.
 
 | Property | Test |
 | --- | --- |

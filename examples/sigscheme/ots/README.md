@@ -1,11 +1,11 @@
 # kaa-examples-sigscheme-ots
 
 The one-time-signature sigscheme is an example
-[sigscheme](../../README.md#two-kinds-of-controller) whose key is a chain
+[sigscheme](../../../README.md#two-kinds-of-controller) whose key is a chain
 of hash-based one-time keys: every spend is signed by the next key of the
 chain, over the whole transaction, and installs the key after it. The
 sigscheme keeps its covenant ID, so the account that names it sees no
-change ([keys change, the account stays](../../README.md#keys-change-the-account-stays)).
+change ([keys change, the account stays](../../../README.md#keys-change-the-account-stays)).
 
 ## How it works
 
@@ -38,7 +38,7 @@ are equal ([the argument](docs/protocol.md#the-argument)).
 ![What one spend checks: m is the transaction, the five words of the message, the one-time signature over them, and the successor](docs/images/signature.svg)
 
 So one signature covers the whole transaction, as
-[the controller decides](../../README.md#the-controller-decides)
+[the controller decides](../../../README.md#the-controller-decides)
 requires. Nobody can change a signed transaction or add to it, and the
 fee is fixed when the owner signs. Tokens need no rule of their own: a
 token output is an output, signed with its covenant binding.
@@ -57,7 +57,7 @@ signature leaves it.
 ## Using it
 
 The library adds this sigscheme to the spend builder of
-[kaa-devkit-argent](../../devkit/argent/README.md).
+[kaa-devkit-argent](../../../devkit/argent/README.md).
 
 | Item | What it is |
 | --- | --- |
@@ -93,7 +93,7 @@ A wallet follows this flow:
    journal's chain: `wallet.previous(guard, Some(fresh.head()))`.
 4. **Change the controller.** `Spend::next_controller` points the account
    at another controller, such as a
-   [recovery policy](../policy-recovery/README.md). The account ID, the
+   [recovery policy](../../policy/recovery/README.md). The account ID, the
    address and every asset stay.
 5. **Close the account.** `Spend::close` ends the account for good and
    pays out its reserve with its coins. Nothing paid to the address
@@ -120,7 +120,7 @@ prints it.
 | Relay fee floor | 1,890,000 sompi |
 | Transactions per block, by mass alone | 26 |
 
-[kaa-core-account](../../core/account/README.md#what-it-costs) says what script
+[kaa-core-account](../../../core/account/README.md#what-it-costs) says what script
 units are. [Costs](docs/costs.md) has more coins, more payees, tokens,
 other reserves, and kaspa-ots-chain's published numbers.
 
@@ -131,14 +131,14 @@ other reserves, and kaspa-ots-chain's published numbers.
   with it. The chain then stops: no key can be skipped.
 - **A stopped chain freezes an account that names this sigscheme
   directly.** Nothing else can spend that account. A recovery path exists
-  only behind a [recovery policy](../policy-recovery/README.md).
+  only behind a [recovery policy](../../policy/recovery/README.md).
 - **The key chain owns such an account.** Its next key can pay out
   everything the account holds, point the account at another
   controller, or close it.
 - **The journal is the key chain, and it has no backup.** A lost journal
   stops the chain, and a restored older copy, or a second writable copy,
   can sign twice with one key. An account is protected against a lost
-  device by a [recovery policy](../policy-recovery/README.md) whose
+  device by a [recovery policy](../../policy/recovery/README.md) whose
   recovery controller is kept elsewhere.
 - **The signature leaves out the amounts of the other inputs.** A wallet
   told a wrong amount pays another fee than it means to. It takes each

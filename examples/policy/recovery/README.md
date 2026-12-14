@@ -1,13 +1,13 @@
 # kaa-examples-policy-recovery
 
 The recovery policy is an example
-[policy](../../README.md#two-kinds-of-controller). It names a spend
+[policy](../../../README.md#two-kinds-of-controller). It names a spend
 controller and a recovery controller, holds no key and checks no
 signature. Payments go through the spend controller. When the spend
 controller can sign no more, the recovery controller installs a new
 one, and the account keeps its ID, its address and everything it
 holds. The root README
-[introduces it](../../README.md#the-recovery-policy). This
+[introduces it](../../../README.md#the-recovery-policy). This
 crate holds its script and the library that hands it to a signing
 library.
 
@@ -43,7 +43,7 @@ cannot move the account away from its recovery controller. At input 0
 nothing stands before the policy, and the pin asks for nothing.
 
 **The recovery path checks nothing else.** A transaction on it, a
-[repair](../../README.md#the-recovery-policy), may install any
+[repair](../../../README.md#the-recovery-policy), may install any
 two names, move the account to another controller and pay out what the
 account holds. The account need not be in the transaction at all.
 Whoever can open the recovery path holds the account.
@@ -71,7 +71,7 @@ that neither is written there by accident.
 An output among the inputs shows that it is there, not that its owner
 agreed to the transaction. So a sigscheme in a slot must authenticate
 everything the transaction does with what the account holds
-([what a controller owes](../../core/account/docs/controllers.md#what-a-controller-owes)).
+([what a controller owes](../../../core/account/docs/controllers.md#what-a-controller-owes)).
 A recovery policy in a slot leaves that to the controllers it names in
 turn, down to the last level.
 
@@ -98,7 +98,7 @@ move the account.
 
 The library knows no sigscheme. A signing library assembles every
 transaction with the spend builder of
-[kaa-devkit-argent](../../devkit/argent/README.md), and this crate hands the
+[kaa-devkit-argent](../../../devkit/argent/README.md), and this crate hands the
 recovery policy to that builder as a `Policy`.
 
 | Item | What it is |
@@ -152,7 +152,7 @@ What the libraries refuse before anything is signed:
   it. `Recoverable::recovery_policy` refuses a policy whose recovery
   path never opens.
 - The spend builder refuses what
-  [kaa-core-account](../../core/account/docs/security.md#what-the-library-refuses)
+  [kaa-core-account](../../../core/account/docs/security.md#what-the-library-refuses)
   lists, among it a changed policy in a spend not marked as a repair.
 
 The walkthrough `cargo run -p kaa-examples-policy-recovery --example chain`

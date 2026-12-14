@@ -4,9 +4,9 @@ What the one-time-signature sigscheme guarantees, the tests that show
 it, what it assumes, and what is not verified. That an asset moves only
 in a transaction that spends its account, and the account only with the
 controller it names at the input right after it, is the framework's
-guarantee ([kaa-core-account](../../../core/account/README.md)). What a recovery
+guarantee ([kaa-core-account](../../../../core/account/README.md)). What a recovery
 policy in front of the sigscheme adds is
-[kaa-examples-policy-recovery](../../policy-recovery/README.md)'s.
+[kaa-examples-policy-recovery](../../../policy/recovery/README.md)'s.
 
 ## What it guarantees
 

@@ -10,10 +10,10 @@ controller: what a controller may rely on, what it owes, what it
 decides, the conventions between crates, and how to build and test one
 with this crate.
 
-The examples are [kaa-examples-sigscheme-ots](../../../examples/sigscheme-ots/README.md),
-[kaa-examples-sigscheme-schnorr](../../../examples/sigscheme-schnorr/README.md),
-[kaa-examples-sigscheme-schnorr-masked](../../../examples/sigscheme-schnorr-masked/README.md),
-and [kaa-examples-policy-recovery](../../../examples/policy-recovery/README.md). No library among
+The examples are [kaa-examples-sigscheme-ots](../../../examples/sigscheme/ots/README.md),
+[kaa-examples-sigscheme-schnorr](../../../examples/sigscheme/schnorr/README.md),
+[kaa-examples-sigscheme-schnorr-masked](../../../examples/sigscheme/schnorr-masked/README.md),
+and [kaa-examples-policy-recovery](../../../examples/policy/recovery/README.md). No library among
 them depends on another: only their tests and the recovery policy's
 example combine them.
 

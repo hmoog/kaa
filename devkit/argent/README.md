@@ -75,7 +75,7 @@ let tx = spend.prove(&kit, &signature)?;             // runs every input, checks
 let (account, controller) = spend.successors(&tx)?;
 ```
 
-The [Schnorr sigscheme](../../examples/sigscheme-schnorr/README.md) shows the whole
+The [Schnorr sigscheme](../../examples/sigscheme/schnorr/README.md) shows the whole
 flow with a real controller, from its opening on.
 
 In a payment the builder lays the account out at input 0, the policies
@@ -84,7 +84,7 @@ the token inputs. Further accounts that the same signature covers
 (`Spend::beside`) stand right before the policy each names. A spend that
 changes a policy, a [repair](../../README.md#the-recovery-policy),
 says so with `Spend::repair`, and the [recovery
-policy](../../examples/policy-recovery/README.md) shows how a repair is laid out.
+policy](../../examples/policy/recovery/README.md) shows how a repair is laid out.
 Every check runs before a signing hash leaves the builder, so before any
 key signs: [the account's security notes](../../core/account/docs/security.md#what-the-library-refuses)
 list each refusal.

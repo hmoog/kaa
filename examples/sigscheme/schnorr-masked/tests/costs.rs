@@ -1,7 +1,7 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
 //! The payment is the one kaa-examples-sigscheme-ots's benchmark measures
-//! (`examples/sigscheme-ots/examples/bench.rs`): the account and its controller hold 20 KAS each,
+//! (`examples/sigscheme/ots/examples/bench.rs`): the account and its controller hold 20 KAS each,
 //! one coin of 100 KAS pays 60 KAS to a payee, and 39.95 KAS go back to the account's address as
 //! change. The fee is 0.05 KAS. The account names the controller directly.
 //!

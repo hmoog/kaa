@@ -1,12 +1,12 @@
 # kaa-examples-sigscheme-schnorr
 
 The Schnorr sigscheme is an example
-[sigscheme](../../README.md#two-kinds-of-controller) that holds one
+[sigscheme](../../../README.md#two-kinds-of-controller) that holds one
 Schnorr public key and is spent only under a BIP-340 signature by that
 key over the whole transaction. It is the closest thing to an ordinary
 Kaspa key, as a module of the framework: an account that names it pays
 with one signature, as an ordinary Schnorr address does, and its key
-can be [replaced](../../README.md#keys-change-the-account-stays) while
+can be [replaced](../../../README.md#keys-change-the-account-stays) while
 the account keeps its address.
 
 ## How it works
@@ -31,7 +31,7 @@ outpoint and sequence, the sigscheme's own amount and script, every
 output by its value, its script and its covenant binding, and the lock
 time, the subnetwork, the gas and the payload. So one signature
 authenticates everything the transaction does, as
-[a controller must](../../README.md#the-controller-decides): the
+[a controller must](../../../README.md#the-controller-decides): the
 payments, the fee, the controller the account names next and the key
 the sigscheme holds next.
 
@@ -49,7 +49,7 @@ choice of each spend, not a rule. The script does not judge `next_key`
 ## Using it
 
 The crate builds on the spend builder of
-[kaa-devkit-argent](../../devkit/argent/README.md) and adds the script,
+[kaa-devkit-argent](../../../devkit/argent/README.md) and adds the script,
 the key and the signature.
 
 | Item | What it is |
@@ -78,7 +78,7 @@ A wallet follows this flow:
 
 Behind policies, `path` puts them between the account and this
 sigscheme, and `repair` marks a spend that changes one of them
-([kaa-examples-policy-recovery](../policy-recovery/README.md)).
+([kaa-examples-policy-recovery](../../policy/recovery/README.md)).
 
 ```rust
 let kit = scripts.kit(&framework, &[])?;
@@ -94,7 +94,7 @@ let (account, controller) = spend.successors(&tx)?;
 
 ## What it costs
 
-The [reference payment](../sigscheme-ots/README.md#what-it-costs), with
+The [reference payment](../ots/README.md#what-it-costs), with
 this sigscheme in its place:
 
 | The reference payment | Measured |
@@ -120,12 +120,12 @@ prints every number.
 - **The key holds the account.** An account that names the sigscheme
   directly does whatever the key signs, naming another controller and
   closing the account included, and a lost key is its end. Behind a
-  [recovery policy](../policy-recovery/README.md), a recovery
+  [recovery policy](../../policy/recovery/README.md), a recovery
   controller can replace the sigscheme.
 - **Every spend shows the public key.** The script that holds it stands
   in the witness, and a spend that installs a key shows it as
   `next_key`. Whoever derives the secret key holds the sigscheme. The
-  [masked Schnorr sigscheme](../sigscheme-schnorr-masked/README.md)
+  [masked Schnorr sigscheme](../schnorr-masked/README.md)
   keeps the key behind a hash until it is used.
 - **The next key is the wallet's to get right.** A key nobody can sign
   for freezes the sigscheme and the account. The library refuses bytes

@@ -8,7 +8,7 @@ the framework are kaa-core-account's.
 A signature covers the exact transaction, so its key is used up whether
 or not the transaction confirms. A fee that turns out too low, or an
 input that disappears, stops the chain. Behind a
-[recovery policy](../../policy-recovery/README.md) a second key chain can
+[recovery policy](../../../policy/recovery/README.md) a second key chain can
 replace a stopped one. Other answers exist, and none is built:
 
 | Option | What it would give | What it would cost |
@@ -20,7 +20,7 @@ replace a stopped one. Other answers exist, and none is built:
 ## 2. Several payers in one transaction
 
 The framework leaves open who lays out a transaction in which several
-sigschemes sign ([kaa-core-account](../../../core/account/README.md)). For one-time
+sigschemes sign ([kaa-core-account](../../../../core/account/README.md)). For one-time
 keys it is harder: each payer binds a key to a transaction that confirms
 only once every other payer has signed, so a payer that signs first and
 is then left alone has used up a key.

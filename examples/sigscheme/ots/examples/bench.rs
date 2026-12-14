@@ -591,7 +591,7 @@ fn main() -> Result<()> {
         "KCC-20 tokens of the reference implementation's public-mint program (kcc20-reference at 27f8403). Each token output carries {} KAS, as the account and the one-time-signature sigscheme do.\n",
         TOKEN_SOMPI / KAS
     );
-    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
     let token = compile_token(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),

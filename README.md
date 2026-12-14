@@ -189,7 +189,7 @@ and each coin's, 35. The controller's witness comes on top
   transaction would spare the signature when the lost input is one it
   leaves open, but every transaction would become malleable, and the script would have to prove that whatever
   was added takes nothing of the account
-  ([the options](examples/sigscheme-ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
+  ([the options](examples/sigscheme/ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
 - **The opening is checked off chain**, because the account's script
   does not run when the account is created.
 - **A reserve** stays in the account and in each controller for as long
@@ -200,7 +200,7 @@ and each coin's, 35. The controller's witness comes on top
   small outputs ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
   Once it outweighs a payment's other masses it sets the fee: for the
   one-time-signature sigscheme somewhere between a reserve of 5 KAS and
-  one of 2 KAS ([measured](examples/sigscheme-ots/docs/costs.md#the-reserve)),
+  one of 2 KAS ([measured](examples/sigscheme/ots/docs/costs.md#the-reserve)),
   for lighter controllers already at a larger reserve.
 
 ## Security and open questions
@@ -230,10 +230,10 @@ part of the proposal.
 
 | Controller | Kind | What it does |
 | --- | --- | --- |
-| [One-time signatures](examples/sigscheme-ots/README.md) | sigscheme | Hash-based one-time signatures: every spend uses a key once and installs the next. |
-| [Schnorr](examples/sigscheme-schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
-| [Masked Schnorr](examples/sigscheme-schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
-| [Recovery](examples/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
+| [One-time signatures](examples/sigscheme/ots/README.md) | sigscheme | Hash-based one-time signatures: every spend uses a key once and installs the next. |
+| [Schnorr](examples/sigscheme/schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
+| [Masked Schnorr](examples/sigscheme/schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
+| [Recovery](examples/policy/recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
 
 ### The recovery policy
 
@@ -277,7 +277,7 @@ carries only the controllers on its own path.
 So a payment never carries the recovery side: it pays only for the
 recovery policy itself, one input and 385 bytes, whatever its recovery
 controller is ([costs](#what-a-payment-costs)). Details:
-[kaa-examples-policy-recovery](examples/policy-recovery/README.md).
+[kaa-examples-policy-recovery](examples/policy/recovery/README.md).
 
 ### What a payment costs
 
@@ -301,12 +301,12 @@ bytes more for a recovery policy in front of it.
 
 | Point | Where |
 | --- | --- |
-| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](examples/sigscheme-ots/docs/protocol.md#the-argument) |
-| The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme-ots/docs/wallet.md#what-it-does-not) |
-| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-examples-policy-recovery](examples/policy-recovery/README.md#limits) |
+| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](examples/sigscheme/ots/docs/protocol.md#the-argument) |
+| The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme/ots/docs/wallet.md#what-it-does-not) |
+| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
 
 The open questions of a signature scheme start with
-[the one-time-signature sigscheme's](examples/sigscheme-ots/docs/open-questions.md):
+[the one-time-signature sigscheme's](examples/sigscheme/ots/docs/open-questions.md):
 whether a many-time hash-based verifier such as SLH-DSA fits a
 transaction at an acceptable mass, and an opcode that would give a
 script the transaction's hash.

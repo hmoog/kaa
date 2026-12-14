@@ -1,8 +1,8 @@
 # kaa-examples-sigscheme-schnorr-masked
 
 The masked Schnorr sigscheme is an example
-[sigscheme](../../README.md#two-kinds-of-controller): the
-[Schnorr sigscheme](../sigscheme-schnorr/README.md) with its key kept
+[sigscheme](../../../README.md#two-kinds-of-controller): the
+[Schnorr sigscheme](../schnorr/README.md) with its key kept
 behind a hash. It holds a BLAKE3 commitment to a Schnorr public key
 instead of the key. A spend reveals the key, carries one BIP-340
 signature by it over the whole transaction, and installs the commitment
@@ -21,7 +21,7 @@ if:
 1. `key` is the key the commitment was made of;
 2. `signature` is a BIP-340 signature by `key` over the engine's signing
    hash of the sigscheme's own input, with hash type "all", checked as
-   in the [Schnorr sigscheme](../sigscheme-schnorr/README.md#how-it-works);
+   in the [Schnorr sigscheme](../schnorr/README.md#how-it-works);
 3. `next_commitment` differs from the commitment the sigscheme holds;
 4. the sigscheme comes back as exactly one output bound to its input,
    with its value, holding `next_commitment`.
@@ -57,7 +57,7 @@ security.
 ## Using it
 
 The crate is used as the
-[Schnorr sigscheme](../sigscheme-schnorr/README.md#using-it) is, with
+[Schnorr sigscheme](../schnorr/README.md#using-it) is, with
 `SchnorrMasked` and `SchnorrMaskedState` in place of `Schnorr` and
 `SchnorrState`. What differs:
 
@@ -83,7 +83,7 @@ as an Argent function, `key_commitment`, for other scripts to import.
 
 ## What it costs
 
-The [reference payment](../sigscheme-ots/README.md#what-it-costs), with
+The [reference payment](../ots/README.md#what-it-costs), with
 this sigscheme in its place:
 
 | The reference payment | Measured |
@@ -114,7 +114,7 @@ prints every number.
   alone, so two sigschemes that hold the commitment to one key hold the
   same commitment. A signature for one does not spend the other, but a
   spend of either reveals the key of both.
-- **Every limit of the [Schnorr sigscheme](../sigscheme-schnorr/README.md#limits).**
+- **Every limit of the [Schnorr sigscheme](../schnorr/README.md#limits).**
 
 [docs/security.md](docs/security.md) says what is established, what is
 assumed and what is not verified.

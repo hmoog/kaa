@@ -248,7 +248,7 @@ fn main() -> Result<()> {
     let ots = Scripts::compile(&work.path().join("build"))?;
     // The token program is somebody else's. Its source is compiled here and taken only if the
     // result is the program its checkout publishes.
-    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../upstream/kcc20-reference");
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../upstream/kcc20-reference");
     let token = compile_token(
         &reference.join("fixtures/public-mint/kcc20.json"),
         &reference.join("contracts/public_mint.ag"),

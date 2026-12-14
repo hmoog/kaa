@@ -3,7 +3,8 @@
 # One workspace: the scripts under core/, the kit to build on them under
 # devkit/, example sigschemes and policies under examples/, and what the tests
 # share under testing/. A package is kaa- and its folder path:
-# kaa-core-account is core/account/, kaa-testing is testing/.
+# kaa-core-account is core/account/, kaa-examples-sigscheme-ots is
+# examples/sigscheme/ots/, kaa-testing is testing/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
 # members of this workspace. Argent is a path dependency.
@@ -14,10 +15,10 @@ members = [
   "core/account",
   "devkit/wallet",
   "devkit/argent",
-  "examples/sigscheme-ots",
-  "examples/policy-recovery",
-  "examples/sigscheme-schnorr",
-  "examples/sigscheme-schnorr-masked",
+  "examples/sigscheme/ots",
+  "examples/policy/recovery",
+  "examples/sigscheme/schnorr",
+  "examples/sigscheme/schnorr-masked",
   "testing",
 ]
 resolver = "3"
@@ -36,8 +37,8 @@ resolver = "3"
   kaa-core-txscript            = { path = "core/txscript" }
   kaa-devkit-argent            = { path = "devkit/argent" }
   kaa-devkit-wallet            = { path = "devkit/wallet" }
-  kaa-examples-policy-recovery = { path = "examples/policy-recovery" }
-  kaa-examples-sigscheme-ots   = { path = "examples/sigscheme-ots" }
+  kaa-examples-policy-recovery = { path = "examples/policy/recovery" }
+  kaa-examples-sigscheme-ots   = { path = "examples/sigscheme/ots" }
   kaa-testing                  = { path = "testing" }
 
   argent         = { path = "upstream/argent" }

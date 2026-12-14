@@ -124,7 +124,7 @@ funds in by paying the address.
 The account's value is its **reserve**. Every spend returns it
 unchanged, and a small reserve raises the fee of every payment through
 storage mass ([the one-time-signature sigscheme's
-costs](../../examples/sigscheme-ots/README.md)).
+costs](../../examples/sigscheme/ots/README.md)).
 
 The owner's wallet checks the opening with `AccountCoin::verify_genesis`
 of kaa-devkit-argent before it hands out the address, and so does anyone who takes an account
