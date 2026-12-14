@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OtsState {
-    /// `link(previous guard, next one-time public key)` ([`crate::one_time_signature::link`]). The
-    /// chain's last key commits to a zero predecessor.
+    /// `link(previous guard, next one-time public key)` ([`crate::SigningKey::link`]). The chain's
+    /// last key commits to a zero predecessor.
     pub guard: Word,
 }
 

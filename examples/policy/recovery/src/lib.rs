@@ -31,8 +31,3 @@ pub use recoverable::Recoverable;
 pub use recoverable_state::RecoverableState;
 pub use recovery::Recovery;
 pub use scripts::{RECOVERABLE, SOURCES, Scripts};
-
-/// Where a recovery policy stands beside an account at input 0: the account asks for the controller
-/// it names at the input right after it. The policy's script fixes no input index and no output
-/// index: its successor is the one output bound to its input, wherever it stands.
-pub const BESIDE_ACCOUNT: usize = 1;

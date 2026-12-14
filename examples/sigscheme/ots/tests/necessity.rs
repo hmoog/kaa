@@ -85,10 +85,8 @@ use argent_runtime::TxBuilder;
 use common::*;
 use kaa_core_account::AccountRule;
 use kaa_examples_sigscheme_ots::{
-    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SpendMessage, Word,
-    link,
-    message::helper_signature,
-    one_time_signature::{TARGET_SUM, digits_of},
+    AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey,
+    SpendMessage, Word,
 };
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
@@ -360,9 +358,9 @@ fn untagged(chain: &Chain, index: usize, message: &[u8]) -> Signature {
         .find_map(|counter| {
             let salt = *blake3::hash(&counter.to_le_bytes()).as_bytes();
             let digest = *blake3::Hasher::new().update(&salt).update(message).finalize().as_bytes();
-            let digits = digits_of(&digest);
+            let digits = Signature::digits_of(&digest);
             let sum: u16 = digits.iter().map(|digit| u16::from(*digit)).sum();
-            (sum == TARGET_SUM)
+            (sum == Signature::TARGET_SUM)
                 .then(|| Signature { salt, proof: chain.key(index).chain_values(&digits) })
         })
         .unwrap()
@@ -435,7 +433,7 @@ fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
 fn terminal_installs(kit: &Kit<'_>, previous: Word) -> Attack {
     let chain = Chain::new(0x10, 1);
     let (account, signer) = open_account(kit, 0x71, chain.head());
-    assert_eq!(chain.head(), link([0; 32], chain.key(0).public_key()));
+    assert_eq!(chain.head(), SigningKey::link([0; 32], chain.key(0).public_key()));
     let coin = deposit(kit, account.id, 0x72, 10 * KAS);
     let layout = Raw::honest(
         kit,
@@ -750,7 +748,7 @@ fn without_the_check_against_m_a_fresh_helper_signature_with_the_signed_m_passes
     // which anyone can make. The check against the engine's hash passes. Without the check against
     // `m`, the `m` the owner signed is never compared with that hash.
     necessary(STACK_CHECK, |kit| {
-        redirected(kit, Some(|signed, new| (signed, helper_signature(&new))))
+        redirected(kit, Some(|signed, new| (signed, Ots::helper_signature(&new))))
     });
 }
 
@@ -760,7 +758,7 @@ fn a_fresh_helper_signature_with_the_new_hash_passes_both_helper_checks() {
     // signature, which is over the message with the signed `m`, is what refuses it. A copy without
     // that check takes it.
     necessary(one_time_check(), |kit| {
-        redirected(kit, Some(|_, new| (new, helper_signature(&new))))
+        redirected(kit, Some(|_, new| (new, Ots::helper_signature(&new))))
     });
 }
 
@@ -999,7 +997,7 @@ fn the_guard_in_the_message_is_covered_by_the_signing_hash() {
         );
         let signature = signature(&signed, &chain, 0, fields);
         assert_accepted(&signed.build(kit, &signature), &signed.entries());
-        let other = link([0; 32], chain.key(0).public_key());
+        let other = SigningKey::link([0; 32], chain.key(0).public_key());
         assert_ne!(other, chain.head());
         let mut twin = signed.clone();
         twin.signer.state.guard = other;

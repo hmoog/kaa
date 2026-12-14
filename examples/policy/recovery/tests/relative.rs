@@ -38,9 +38,7 @@ use kaa_core_account::{Account, AccountRule};
 use kaa_devkit_argent::{ArtifactExt, Controller};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, Recovery, Scripts};
-use kaa_examples_sigscheme_ots::{
-    Kit, Ots, OtsState, Signature, SpendMessage, message::helper_signature,
-};
+use kaa_examples_sigscheme_ots::{Kit, Ots, OtsState, Signature, SpendMessage};
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
@@ -228,7 +226,7 @@ impl Signer {
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),
             ArtifactValue::Bytes(m.to_vec()),
-            ArtifactValue::Bytes(helper_signature(&m).to_vec()),
+            ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
         keys::ots_scripts()
             .ots

@@ -15,7 +15,7 @@ use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{
-    self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, link,
+    self as ots, Kit, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -57,7 +57,7 @@ impl Chain {
         let mut guards = vec![[0; 32]; seeds.len()];
         let mut previous = [0; 32];
         for (index, seed) in seeds.iter().enumerate().rev() {
-            previous = link(previous, SigningKey::from_seed(*seed).public_key());
+            previous = SigningKey::link(previous, SigningKey::from_seed(*seed).public_key());
             guards[index] = previous;
         }
         Self { seeds, guards }

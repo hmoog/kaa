@@ -264,16 +264,16 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
 #[test]
 fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script() {
     // Shows: the crate's one tag, the key tag of the commitment, is a private one-byte constant of
-    // `src/signing.rs`, spelled once, in `commitment`. In Argent the same byte is spelled once, in
-    // `key_commitment` of `contracts/commitment.ag`, for other crates to import. The crate's own
-    // script, `sigscheme.ag`, writes the commitment out: its expression is the body of
-    // `key_commitment` with the witness's key as the argument, and apart from it the script hashes
-    // nothing and spells the byte once more, as the hash type it appends to the signature. Crates
-    // number their tags each for themselves, so the byte says nothing about the tags of another
-    // crate. `the_script_and_key_commitment_make_the_commitment_the_library_makes` in
-    // tests/spend.rs runs the script's expression and the Argent function against the bytes of the
-    // Rust function.
-    let signing = fs::read_to_string(root().join("src/signing.rs")).unwrap();
+    // `src/schnorr_masked_state.rs`, spelled once, in `SchnorrMaskedState::commitment`. In Argent
+    // the same byte is spelled once, in `key_commitment` of `contracts/commitment.ag`, for other
+    // crates to import. The crate's own script, `sigscheme.ag`, writes the commitment out: its
+    // expression is the body of `key_commitment` with the witness's key as the argument, and apart
+    // from it the script hashes nothing and spells the byte once more, as the hash type it appends
+    // to the signature. Crates number their tags each for themselves, so the byte says nothing
+    // about the tags of another crate.
+    // `the_script_and_key_commitment_make_the_commitment_the_library_makes` in tests/spend.rs runs
+    // the script's expression and the Argent function against the bytes of the Rust function.
+    let signing = fs::read_to_string(root().join("src/schnorr_masked_state.rs")).unwrap();
     let declared: Vec<&str> = signing.lines().filter(|line| line.contains("const KEY: ")).collect();
     assert_eq!(declared, ["const KEY: u8 = 0x01;"]);
     let lines: Vec<&str> = signing.lines().collect();
@@ -287,10 +287,11 @@ fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_sc
     let function = lines[..spelled[0]]
         .iter()
         .rev()
+        .map(|line| line.trim_start())
         .find(|line| line.starts_with("pub fn ") || line.starts_with("fn "))
         .unwrap();
     assert!(function.starts_with("pub fn commitment("), "{function}");
-    for name in sources_but("src/signing.rs") {
+    for name in sources_but("src/schnorr_masked_state.rs") {
         assert_eq!(
             fs::read_to_string(root().join(&name)).unwrap().matches(": u8 = ").count(),
             0,

@@ -13,7 +13,7 @@ pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
     Account, AccountCoin, Coin, Controller, Kit, MaskedSignature, SchnorrMasked,
-    SchnorrMaskedState, Scripts, Spend, Word, commitment, public_key,
+    SchnorrMaskedState, Scripts, Spend, Word,
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -73,12 +73,12 @@ impl Key {
 
     /// The x-only public key: what a spend reveals.
     pub fn public(self) -> Word {
-        public_key(&self.secret()).unwrap()
+        MaskedSignature::public_key(&self.secret()).unwrap()
     }
 
     /// What a controller holds for this key.
     pub fn commitment(self) -> Word {
-        commitment(&self.public())
+        SchnorrMaskedState::commitment(&self.public())
     }
 
     pub fn state(self) -> SchnorrMaskedState {

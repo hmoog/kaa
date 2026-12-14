@@ -18,7 +18,7 @@ use kaa_core_account::Account;
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::{
-    Controller, Keypair, Kit, SIGNATURE_BYTES, Schnorr, SchnorrState, Scripts, Spend,
+    Controller, Keypair, Kit, Schnorr, SchnorrState, Scripts, Spend,
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -294,10 +294,10 @@ pub fn put_signature(
     signature: &[u8],
     next_key: Word,
 ) {
-    tx.inputs[index].signature_script = match <&[u8; SIGNATURE_BYTES]>::try_from(signature) {
+    tx.inputs[index].signature_script = match <&[u8; Schnorr::SIGNATURE_LEN]>::try_from(signature) {
         Ok(signature) => Schnorr::unlock(kit, &controller.state, signature, next_key).unwrap(),
         Err(_) => {
-            const STAND_IN: [u8; SIGNATURE_BYTES] = [0x5a; SIGNATURE_BYTES];
+            const STAND_IN: [u8; Schnorr::SIGNATURE_LEN] = [0x5a; Schnorr::SIGNATURE_LEN];
             let encoded = Schnorr::unlock(kit, &controller.state, &STAND_IN, next_key).unwrap();
             let pushed = push(&STAND_IN);
             let at: Vec<usize> = (0..encoded.len() - pushed.len())
@@ -398,7 +398,7 @@ pub fn assert_refused_by(tx: &Transaction, entries: &[UtxoEntry], refusing: &[us
 /// A BIP-340 signature of any 32 bytes by `keypair`, made as the library makes one but without a
 /// spend and its checks: for tests that show what the script does with a signature over something
 /// else.
-pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SIGNATURE_BYTES] {
+pub fn sign(keypair: &Keypair, m: &Word) -> [u8; Schnorr::SIGNATURE_LEN] {
     secp256k1::SECP256K1
         .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair)
         .serialize()

@@ -21,8 +21,6 @@ use common::*;
 use kaa_devkit_wallet::P2sh;
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Signature, SigningKey, SpendMessage, Word,
-    message::helper_signature,
-    one_time_signature::{digits_of, spend_digest},
 };
 use kaspa_consensus_core::{
     Hash,
@@ -101,7 +99,7 @@ impl Scene {
                 self.raw.previous,
                 &self.signature,
                 m,
-                &helper_signature(&new),
+                &Ots::helper_signature(&new),
             )
             .unwrap();
             fresh.finalize();
@@ -310,10 +308,10 @@ fn only_the_key_changes_the_accounts_successor() {
     // The owner's key signs the redirect, and every input passes. This is what an account that
     // names the controller directly allows and an account behind a recovery policy
     // (`kaa-examples-policy-recovery`) does not: there the spend path returns the account only as
-    // it was, whoever signs. Here the signature covers output 0 and nothing else has a say, so
-    // the key can move the account to another controller.
-    // `the_key_points_the_account_at_another_controller` in `tests/spend.rs` follows such a
-    // move to its end.
+    // it was, whoever signs. Here the signature covers output 0 and nothing else has a say, so the
+    // key can move the account to another controller.
+    // `the_key_points_the_account_at_another_controller` in `tests/spend.rs` follows such a move to
+    // its end.
     let tx = raw.owner_signed(kit, scene.chain.key(0));
     assert_accepted(&tx, &raw.entries());
 }
@@ -399,7 +397,7 @@ fn hash_steps(mut word: Word, steps: u8) -> Word {
 
 /// The 64 base-16 digits of the digest a key signs for `salt` and `message`.
 fn digits(salt: &Word, message: &[u8]) -> [u8; 64] {
-    digits_of(&spend_digest(salt, message))
+    Signature::digits_of(&Signature::spend_digest(salt, message))
 }
 
 /// The proof words a holder of `seed` reveals for `digits`, whatever their sum.
@@ -870,7 +868,7 @@ fn a_fresh_helper_signature_with_the_signed_m_is_refused() {
     let tx = redirected(&scene);
     let new = sighash(&tx, &scene.entries, AT_OTS);
     assert_rejected_only_at(
-        &with_helper(&scene, &tx, scene.raw.sighash(), &helper_signature(&new)),
+        &with_helper(&scene, &tx, scene.raw.sighash(), &Ots::helper_signature(&new)),
         &scene.entries,
         AT_OTS,
     );
@@ -884,7 +882,7 @@ fn a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_si
     let tx = redirected(&scene);
     let new = sighash(&tx, &scene.entries, AT_OTS);
     assert_rejected_only_at(
-        &with_helper(&scene, &tx, new, &helper_signature(&new)),
+        &with_helper(&scene, &tx, new, &Ots::helper_signature(&new)),
         &scene.entries,
         AT_OTS,
     );
@@ -907,7 +905,7 @@ fn a_helper_signature_of_another_length_is_refused() {
     // any other length is refused there, before either signature check runs.
     let scene = scene();
     let m = scene.raw.sighash();
-    let helper = helper_signature(&m);
+    let helper = Ots::helper_signature(&m);
     let longer = [&helper[..], &[0]].concat();
     for wrong in [&helper[..63], &longer[..], &[][..]] {
         let tx = with_helper(&scene, &scene.tx, m, wrong);
@@ -946,7 +944,7 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     .as_bytes();
     assert_eq!(all, scene.raw.sighash());
     assert_ne!(none, all);
-    let helper = helper_signature(&none);
+    let helper = Ots::helper_signature(&none);
     assert_rejected_only_at(&with_helper(&scene, &scene.tx, none, &helper), &scene.entries, AT_OTS);
     // A type byte of the witness's own makes the helper 65 bytes, and the script refuses an
     // argument of that length on entry.

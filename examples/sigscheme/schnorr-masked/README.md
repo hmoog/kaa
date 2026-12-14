@@ -71,9 +71,9 @@ The crate is used as the
   keys that have signed.
 
 ```rust
-let next = SchnorrMaskedState::of_key(&public_key(&next_secret)?);
+let next = SchnorrMaskedState::of_key(&MaskedSignature::public_key(&next_secret)?);
 let spend = account.spend(controller, next).coins(coins).outputs(outputs);
-let signature = spend.sign(&kit, &secret)?; // reveals public_key(&secret)
+let signature = spend.sign(&kit, &secret)?; // reveals MaskedSignature::public_key(&secret)
 let tx = spend.prove(&kit, &signature)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
@@ -128,9 +128,9 @@ assumed and what is not verified.
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
 | [`src/scripts.rs`](src/scripts.rs) | `Scripts`. |
-| [`src/schnorr_masked.rs`](src/schnorr_masked.rs), [`src/schnorr_masked_state.rs`](src/schnorr_masked_state.rs) | `SchnorrMasked` and `SchnorrMaskedState`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next commitment. |
-| [`src/signing.rs`](src/signing.rs) | `commitment` and `public_key`, the only place in Rust that spells the tag. |
-| [`src/masked_signature.rs`](src/masked_signature.rs), [`src/signing_error.rs`](src/signing_error.rs) | `MaskedSignature` and `SigningError`. |
+| [`src/schnorr_masked.rs`](src/schnorr_masked.rs) | `SchnorrMasked`, and what the sigscheme adds to the devkit's spend builder: its signature, its witness and its check of the next commitment. |
+| [`src/schnorr_masked_state.rs`](src/schnorr_masked_state.rs) | `SchnorrMaskedState` and its `commitment`, the only place in Rust that spells the tag. |
+| [`src/masked_signature.rs`](src/masked_signature.rs), [`src/signing_error.rs`](src/signing_error.rs) | `MaskedSignature`, with the `public_key` a spend reveals, and `SigningError`. |
 | [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |

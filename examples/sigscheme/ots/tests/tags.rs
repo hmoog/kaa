@@ -23,7 +23,7 @@ use argent_runtime::{Artifact, ArtifactValue, state};
 use common::*;
 use kaa_devkit_argent::ArtifactExt;
 use kaa_devkit_wallet::TransactionExt;
-use kaa_examples_sigscheme_ots::{Kit, Word, link, one_time_signature::spend_digest};
+use kaa_examples_sigscheme_ots::{Kit, Signature, SigningKey, Word};
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
 fn root() -> &'static Path {
@@ -90,10 +90,17 @@ fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
         .iter()
         .rev()
         .find(|line| {
-            line.trim_start().starts_with("fn ") || line.trim_start().starts_with("pub fn ")
+            let line = line.trim_start();
+            line.starts_with("fn ")
+                || line.starts_with("pub fn ")
+                || line.starts_with("pub(super) fn ")
         })
         .unwrap();
-    let name = line.trim_start().trim_start_matches("pub ").trim_start_matches("fn ");
+    let name = line
+        .trim_start()
+        .trim_start_matches("pub(super) ")
+        .trim_start_matches("pub ")
+        .trim_start_matches("fn ");
     &name[..name.find('(').unwrap()]
 }
 
@@ -379,7 +386,7 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
     // A message of the length the script signs, with every byte different.
     let message: Vec<u8> = (0..160).map(|i| i as u8).collect();
     let signature = chain.key(0).sign(&message);
-    let digest = spend_digest(&signature.salt, &message);
+    let digest = Signature::spend_digest(&signature.salt, &message);
 
     for fixture in [functions(), script_expressions()] {
         // The digest a one-time key signs.
@@ -400,8 +407,12 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
             let link_is = |expected: Word| {
                 passes(&kit, fixture, entry, &[bytes(&previous), bytes(&pk), bytes(&expected)])
             };
-            assert!(link_is(link(previous, pk)), "{} {entry}", fixture.contract);
-            assert!(!link_is(flipped(link(previous, pk))), "{} {entry}", fixture.contract);
+            assert!(link_is(SigningKey::link(previous, pk)), "{} {entry}", fixture.contract);
+            assert!(
+                !link_is(flipped(SigningKey::link(previous, pk))),
+                "{} {entry}",
+                fixture.contract
+            );
         }
         // The commitment to the chain ends, recovered from a signature: the public key.
         let key_is = |expected: Word| {

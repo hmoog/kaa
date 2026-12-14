@@ -9,9 +9,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_wallet::TransactionExt;
-use kaa_examples_sigscheme_schnorr::{
-    AccountCoin, Controller, SIGNATURE_BYTES, Schnorr, SchnorrState, Spend,
-};
+use kaa_examples_sigscheme_schnorr::{AccountCoin, Controller, Schnorr, SchnorrState, Spend};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{CovenantBinding, PopulatedTransaction, TransactionOutput},
@@ -103,7 +101,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     let plan = scene.payment();
     assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
     let signature = plan.sign(kit, &scene.owner).unwrap();
-    assert_eq!(signature.len(), SIGNATURE_BYTES);
+    assert_eq!(signature.len(), Schnorr::SIGNATURE_LEN);
     let tx = plan.prove(kit, &signature).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));

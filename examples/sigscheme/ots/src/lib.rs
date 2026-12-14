@@ -28,7 +28,7 @@ pub use kaa_core_account::{Account, Address};
 pub use kaa_devkit_argent::{Controller, Kit, SigScheme, kcc20};
 pub use kaa_devkit_wallet::{AccountCoin, Beside, Coin, Policy, Result, Word};
 pub use message::{MessageBytes, MessageError, SpendMessage};
-pub use one_time_signature::{Signature, SigningKey, link};
+pub use one_time_signature::{Signature, SigningKey};
 pub use ots::Ots;
 pub use ots_state::OtsState;
 pub use scripts::{OTS, Scripts};

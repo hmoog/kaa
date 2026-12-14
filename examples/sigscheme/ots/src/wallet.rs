@@ -68,9 +68,9 @@ use std::{
 };
 
 use crate::{
-    Kit, Result, Word,
-    message::{MESSAGE_BYTES, MessageBytes},
-    one_time_signature::{Signature, SigningKey, link},
+    Kit, Result, SpendMessage, Word,
+    message::MessageBytes,
+    one_time_signature::{Signature, SigningKey},
     spend::Spend,
 };
 
@@ -81,61 +81,6 @@ mod slot_status;
 pub use authorized::Authorized;
 use binding::Binding;
 pub use slot_status::SlotStatus;
-
-/// The file starts with the crate's name and the version of its format. A file of any other format
-/// is not read.
-const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
-// Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the crate's
-// full name and the version of the format. The slot domain also takes the slot number, so no two
-// keys of a chain, no two versions and no two crates share a seed.
-const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/slot";
-const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/table";
-const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/record";
-const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/plan";
-/// Magic, slot count, master, guard table tag.
-const HEADER_BYTES: u64 = MAGIC.len() as u64 + 4 + 32 + 32;
-/// Free or bound, the signed message, where its stored spend starts and how long it is.
-const RECORD_BODY: usize = 1 + MESSAGE_BYTES + 8 + 4;
-const RECORD_BYTES: usize = RECORD_BODY + 32;
-const ZERO: Word = [0; 32];
-pub const MAX_SLOTS: u32 = 4096;
-/// Stored spends are public descriptions of spends. This bound only stops a damaged length field
-/// from causing a huge allocation.
-const MAX_PLAN_BYTES: u32 = 1 << 20;
-
-const BOUND: &str = "slot already bound to a different message";
-const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
-
-fn keyed(master: &Word, domain: &[u8], parts: &[&[u8]]) -> Word {
-    let mut hasher = blake3::Hasher::new_keyed(master);
-    hasher.update(domain);
-    for part in parts {
-        hasher.update(part);
-    }
-    *hasher.finalize().as_bytes()
-}
-
-fn slot_key(master: &Word, slot: u32) -> SigningKey {
-    SigningKey::from_seed(keyed(master, SLOT_DOMAIN, &[&slot.to_le_bytes()]))
-}
-
-fn table_tag(master: &Word, count: u32, table: &[u8]) -> Word {
-    keyed(master, TABLE_DOMAIN, &[MAGIC, &count.to_le_bytes(), table])
-}
-
-fn record(master: &Word, slot: u32, binding: Option<&Binding>) -> [u8; RECORD_BYTES] {
-    let mut out = [0; RECORD_BYTES];
-    if let Some(binding) = binding {
-        out[0] = 1;
-        out[1..1 + MESSAGE_BYTES].copy_from_slice(&binding.message);
-        let at = 1 + MESSAGE_BYTES;
-        out[at..at + 8].copy_from_slice(&binding.plan_offset.to_le_bytes());
-        out[at + 8..at + 12].copy_from_slice(&binding.plan_len.to_le_bytes());
-    }
-    let tag = keyed(master, RECORD_DOMAIN, &[&slot.to_le_bytes(), &out[..RECORD_BODY]]);
-    out[RECORD_BODY..].copy_from_slice(&tag);
-    out
-}
 
 pub struct Wallet {
     file: File,
@@ -151,10 +96,39 @@ impl std::fmt::Debug for Wallet {
 }
 
 impl Wallet {
+    /// The file starts with the crate's name and the version of its format. A file of any other
+    /// format is not read.
+    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
+    // Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the
+    // crate's full name and the version of the format. The slot domain also takes the slot number,
+    // so no two keys of a chain, no two versions and no two crates share a seed.
+    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/slot";
+    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/table";
+    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/record";
+    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/plan";
+    /// Magic, slot count, master, guard table tag.
+    const HEADER_LEN: u64 = Self::MAGIC.len() as u64 + 4 + 32 + 32;
+    /// Free or bound, the signed message, where its stored spend starts and how long it is.
+    const RECORD_BODY: usize = 1 + SpendMessage::LEN + 8 + 4;
+    /// A record: its body and the keyed tag over it.
+    const RECORD_LEN: usize = Self::RECORD_BODY + 32;
+    /// The zero guard, which the chain's last key commits to as its predecessor.
+    const ZERO: Word = [0; 32];
+    /// The most keys a wallet holds.
+    pub const MAX_SLOTS: u32 = 4096;
+    /// Stored spends are public descriptions of spends. This bound only stops a damaged length
+    /// field from causing a huge allocation.
+    const MAX_PLAN_LEN: u32 = 1 << 20;
+
+    /// The refusal of a second message for a bound slot.
+    const BOUND: &str = "slot already bound to a different message";
+    /// The refusal of a replacement guard that is zero or one of the wallet's own.
+    const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
+
     /// Create a wallet with a fresh random master and `slots` one-time keys. Refuses to overwrite
     /// an existing file.
     pub fn create(path: &Path, slots: u32) -> Result<Self> {
-        let mut master = ZERO;
+        let mut master = Self::ZERO;
         getrandom::getrandom(&mut master)
             .map_err(|error| format!("operating system random source: {error}"))?;
         Self::create_with_master(path, slots, master)
@@ -163,15 +137,15 @@ impl Wallet {
     /// Create a wallet from a caller-supplied master. For reproducible demos and tests only: a
     /// master known to anyone else protects nothing.
     pub fn create_with_master(path: &Path, slots: u32, master: Word) -> Result<Self> {
-        if !(1..=MAX_SLOTS).contains(&slots) {
-            return Err(format!("slot count must be between 1 and {MAX_SLOTS}").into());
+        if !(1..=Self::MAX_SLOTS).contains(&slots) {
+            return Err(format!("slot count must be between 1 and {}", Self::MAX_SLOTS).into());
         }
         // kaspa-ots-chain's chain: the last key commits to a zero predecessor, every other key to
         // the guard that follows it.
         let mut table = Vec::with_capacity(slots as usize * 32);
-        let mut guard = ZERO;
+        let mut guard = Self::ZERO;
         for slot in 1..=slots {
-            guard = link(guard, slot_key(&master, slot).public_key());
+            guard = SigningKey::link(guard, Self::slot_key(&master, slot).public_key());
             table.extend_from_slice(&guard);
         }
         let mut options = OpenOptions::new();
@@ -183,13 +157,13 @@ impl Wallet {
         }
         let mut file = options.open(path)?;
         file.lock()?;
-        file.write_all(MAGIC)?;
+        file.write_all(Self::MAGIC)?;
         file.write_all(&slots.to_le_bytes())?;
         file.write_all(&master)?;
-        file.write_all(&table_tag(&master, slots, &table))?;
+        file.write_all(&Self::table_tag(&master, slots, &table))?;
         file.write_all(&table)?;
         for slot in 1..=slots {
-            file.write_all(&record(&master, slot, None))?;
+            file.write_all(&Self::record(&master, slot, None))?;
         }
         file.sync_all()?;
         #[cfg(unix)]
@@ -223,29 +197,29 @@ impl Wallet {
     }
 
     fn read(mut file: File) -> Result<Self> {
-        let mut magic = [0; MAGIC.len()];
+        let mut magic = [0; Self::MAGIC.len()];
         file.read_exact(&mut magic)?;
-        if magic != MAGIC {
+        if magic != Self::MAGIC {
             return Err("unrecognized wallet file".into());
         }
         let mut count = [0; 4];
         file.read_exact(&mut count)?;
         let count = u32::from_le_bytes(count);
-        if !(1..=MAX_SLOTS).contains(&count) {
+        if !(1..=Self::MAX_SLOTS).contains(&count) {
             return Err("damaged wallet header".into());
         }
         // Stored spends follow the fixed part, so the file may be longer.
-        let fixed = HEADER_BYTES + u64::from(count) * (32 + RECORD_BYTES as u64);
+        let fixed = Self::HEADER_LEN + u64::from(count) * (32 + Self::RECORD_LEN as u64);
         if file.metadata()?.len() < fixed {
             return Err("incomplete or damaged wallet".into());
         }
-        let mut master = ZERO;
-        let mut tag = ZERO;
+        let mut master = Self::ZERO;
+        let mut tag = Self::ZERO;
         let mut table = vec![0; count as usize * 32];
         file.read_exact(&mut master)?;
         file.read_exact(&mut tag)?;
         file.read_exact(&mut table)?;
-        if tag != table_tag(&master, count, &table) {
+        if tag != Self::table_tag(&master, count, &table) {
             return Err("damaged wallet guard table".into());
         }
         let guards = table.as_chunks::<32>().0.to_vec();
@@ -270,20 +244,22 @@ impl Wallet {
     }
 
     fn predecessor(&self, slot: u32) -> Word {
-        if slot == 1 { ZERO } else { self.guards[slot as usize - 2] }
+        if slot == 1 { Self::ZERO } else { self.guards[slot as usize - 2] }
     }
 
     fn offset(&self, slot: u32) -> u64 {
-        HEADER_BYTES + 32 * self.guards.len() as u64 + u64::from(slot - 1) * RECORD_BYTES as u64
+        Self::HEADER_LEN
+            + 32 * self.guards.len() as u64
+            + u64::from(slot - 1) * Self::RECORD_LEN as u64
     }
 
-    fn fixed_bytes(&self) -> u64 {
+    fn fixed_len(&self) -> u64 {
         self.offset(self.slots() + 1)
     }
 
     fn binding(&mut self, slot: u32) -> Result<Option<Binding>> {
         self.file.seek(SeekFrom::Start(self.offset(slot)))?;
-        let mut stored = [0; RECORD_BYTES];
+        let mut stored = [0; Self::RECORD_LEN];
         self.file.read_exact(&mut stored)?;
         let damaged = || -> Box<dyn std::error::Error> {
             "damaged reservation; this slot cannot sign".into()
@@ -291,7 +267,7 @@ impl Wallet {
         let binding = match stored[0] {
             0 => None,
             1 => {
-                let at = 1 + MESSAGE_BYTES;
+                let at = 1 + SpendMessage::LEN;
                 Some(Binding {
                     message: stored[1..at].try_into()?,
                     plan_offset: u64::from_le_bytes(stored[at..at + 8].try_into()?),
@@ -301,7 +277,7 @@ impl Wallet {
             _ => return Err(damaged()),
         };
         // Recomputing the whole record also rejects a free slot with stray bytes.
-        if stored != record(&self.master, slot, binding.as_ref()) {
+        if stored != Self::record(&self.master, slot, binding.as_ref()) {
             return Err(damaged());
         }
         Ok(binding)
@@ -311,27 +287,27 @@ impl Wallet {
     /// Returns only after the binding is synced.
     fn reserve(&mut self, slot: u32, message: &MessageBytes, plan: &[u8]) -> Result<()> {
         match self.binding(slot)? {
-            Some(bound) if bound.message != *message => return Err(BOUND.into()),
+            Some(bound) if bound.message != *message => return Err(Self::BOUND.into()),
             Some(_) => {}
             None => {
                 let plan_len = u32::try_from(plan.len())
                     .ok()
-                    .filter(|len| *len <= MAX_PLAN_BYTES)
+                    .filter(|len| *len <= Self::MAX_PLAN_LEN)
                     .ok_or("stored spend too large")?;
                 // The stored spend goes to the end of the file first. A crash here leaves
                 // unreferenced bytes and a free slot.
-                let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_bytes());
+                let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_len());
                 self.file.seek(SeekFrom::Start(plan_offset))?;
                 self.file.write_all(plan)?;
-                self.file.write_all(&keyed(
+                self.file.write_all(&Self::keyed(
                     &self.master,
-                    PLAN_DOMAIN,
+                    Self::PLAN_DOMAIN,
                     &[&slot.to_le_bytes(), plan],
                 ))?;
                 self.file.sync_all()?;
                 let binding = Binding { message: *message, plan_offset, plan_len };
                 self.file.seek(SeekFrom::Start(self.offset(slot)))?;
-                self.file.write_all(&record(&self.master, slot, Some(&binding)))?;
+                self.file.write_all(&Self::record(&self.master, slot, Some(&binding)))?;
             }
         }
         // An earlier process may have died after writing and before syncing. Make even a matching
@@ -356,7 +332,9 @@ impl Wallet {
     pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
         match (self.slot(guard)?, replacement) {
             (1, None) => Err("the last key of a chain must install a replacement".into()),
-            (1, Some(head)) if head == ZERO || self.guards.contains(&head) => Err(NOT_NEW.into()),
+            (1, Some(head)) if head == Self::ZERO || self.guards.contains(&head) => {
+                Err(Self::NOT_NEW.into())
+            }
             (1, Some(head)) => Ok(head),
             (_, Some(_)) => Err("only the last key of a chain can install a replacement".into()),
             (slot, None) => Ok(self.predecessor(slot)),
@@ -368,8 +346,8 @@ impl Wallet {
     /// to sign twice.
     fn check_successor(&self, slot: u32, previous: Word) -> Result<()> {
         if slot == 1 {
-            if previous == ZERO || self.guards.contains(&previous) {
-                return Err(NOT_NEW.into());
+            if previous == Self::ZERO || self.guards.contains(&previous) {
+                return Err(Self::NOT_NEW.into());
             }
         } else if previous != self.predecessor(slot) {
             return Err(
@@ -390,8 +368,8 @@ impl Wallet {
     }
 
     fn key(&self, slot: u32, guard: Word) -> Result<SigningKey> {
-        let key = slot_key(&self.master, slot);
-        if link(self.predecessor(slot), key.public_key()) != guard {
+        let key = Self::slot_key(&self.master, slot);
+        if SigningKey::link(self.predecessor(slot), key.public_key()) != guard {
             return Err("signing implementation does not match this wallet's guard".into());
         }
         Ok(key)
@@ -432,7 +410,7 @@ impl Wallet {
         self.check_successor(slot, message.previous)?;
         let bytes = message.bytes()?;
         if self.binding(slot)?.is_some_and(|bound| bound.message != bytes) {
-            return Err(BOUND.into());
+            return Err(Self::BOUND.into());
         }
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
@@ -449,16 +427,55 @@ impl Wallet {
         let Some(binding) = self.binding(slot)? else {
             return Ok(None);
         };
-        if binding.plan_len > MAX_PLAN_BYTES || binding.plan_offset < self.fixed_bytes() {
+        if binding.plan_len > Self::MAX_PLAN_LEN || binding.plan_offset < self.fixed_len() {
             return Err("damaged reference to a stored spend".into());
         }
         let mut stored = vec![0; binding.plan_len as usize + 32];
         self.file.seek(SeekFrom::Start(binding.plan_offset))?;
         self.file.read_exact(&mut stored).map_err(|_| "stored spend is incomplete")?;
         let (plan, tag) = stored.split_at(binding.plan_len as usize);
-        if tag != keyed(&self.master, PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]) {
+        if tag != Self::keyed(&self.master, Self::PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]) {
             return Err("stored spend is damaged; supply the original spend to retry".into());
         }
         Ok(Some(plan.to_vec()))
+    }
+
+    /// Keyed BLAKE3 under `master` of `domain`, then `parts`.
+    fn keyed(master: &Word, domain: &[u8], parts: &[&[u8]]) -> Word {
+        let mut hasher = blake3::Hasher::new_keyed(master);
+        hasher.update(domain);
+        for part in parts {
+            hasher.update(part);
+        }
+        *hasher.finalize().as_bytes()
+    }
+
+    /// The one-time key of slot `slot`.
+    fn slot_key(master: &Word, slot: u32) -> SigningKey {
+        SigningKey::from_seed(Self::keyed(master, Self::SLOT_DOMAIN, &[&slot.to_le_bytes()]))
+    }
+
+    /// The keyed tag over a guard table of `count` guards.
+    fn table_tag(master: &Word, count: u32, table: &[u8]) -> Word {
+        Self::keyed(master, Self::TABLE_DOMAIN, &[Self::MAGIC, &count.to_le_bytes(), table])
+    }
+
+    /// The record of slot `slot`, free or bound, with its keyed tag.
+    fn record(master: &Word, slot: u32, binding: Option<&Binding>) -> [u8; Self::RECORD_LEN] {
+        let mut out = [0; Self::RECORD_LEN];
+        if let Some(binding) = binding {
+            out[0] = 1;
+            out[1..1 + SpendMessage::LEN].copy_from_slice(&binding.message);
+            let at = 1 + SpendMessage::LEN;
+            out[at..at + 8].copy_from_slice(&binding.plan_offset.to_le_bytes());
+            out[at + 8..at + 12].copy_from_slice(&binding.plan_len.to_le_bytes());
+        }
+        let tag = Self::keyed(
+            master,
+            Self::RECORD_DOMAIN,
+            &[&slot.to_le_bytes(), &out[..Self::RECORD_BODY]],
+        );
+        out[Self::RECORD_BODY..].copy_from_slice(&tag);
+        out
     }
 }

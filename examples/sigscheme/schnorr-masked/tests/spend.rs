@@ -14,7 +14,7 @@ use common::*;
 use kaa_devkit_argent::ArtifactExt;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::{
-    AccountCoin, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word, commitment,
+    AccountCoin, Coin, Controller, Kit, SchnorrMasked, SchnorrMaskedState, Spend, Word,
 };
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -93,15 +93,19 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
     let kit = scripts().kit(&[key_commitment_fixture()]).unwrap();
     for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
         let signer = open_controller(&kit, tag, key);
-        assert_eq!(signer.state.commitment, commitment(&key.public()));
+        assert_eq!(signer.state.commitment, SchnorrMaskedState::commitment(&key.public()));
         let account = open_account_naming(&kit, tag + 1, signer.id);
         let coin = deposit(&kit, account.id, tag + 2, 10 * KAS);
         let plan = plan(&account, &signer, Key(0x12), vec![coin], vec![pay(10 * KAS - FEE)]);
         let tx = signed(&kit, &plan, key);
         tx.execute(&plan.entries()).unwrap();
 
-        assert!(key_commitment_is(&kit, &key.public(), &commitment(&key.public())));
-        let mut other = commitment(&key.public());
+        assert!(key_commitment_is(
+            &kit,
+            &key.public(),
+            &SchnorrMaskedState::commitment(&key.public())
+        ));
+        let mut other = SchnorrMaskedState::commitment(&key.public());
         other[31] ^= 1;
         assert!(!key_commitment_is(&kit, &key.public(), &other));
     }
@@ -696,7 +700,7 @@ fn the_library_checks_what_it_is_handed() {
 
     // An older commitment is no error to the library.
     let mut plan = scene.payment();
-    plan.next.commitment = commitment(&Key(0x10).public());
+    plan.next.commitment = SchnorrMaskedState::commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
 
     // An order of the outputs that is no order of the spend's four outputs: too short, too long,

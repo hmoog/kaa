@@ -8,7 +8,7 @@ use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::Hash;
 use serde::{Deserialize, Serialize};
 
-use crate::{Keypair, SCHNORR, SIGNATURE_BYTES, SchnorrState, Spend};
+use crate::{Keypair, SCHNORR, SchnorrState, Spend};
 
 /// The live output of one Schnorr sigscheme.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,13 +52,17 @@ impl Controller for Schnorr {
 }
 
 impl Schnorr {
+    /// The length of a signature in the witness: BIP-340, without a hash type byte. The script
+    /// appends the byte for "all" itself.
+    pub const SIGNATURE_LEN: usize = 64;
+
     /// The signature script that spends a controller holding `state` with `signature` and leaves it
     /// holding `next_key`. This is the direct form of what [`Spend`] builds through the Argent
     /// runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &SchnorrState,
-        signature: &[u8; SIGNATURE_BYTES],
+        signature: &[u8; Schnorr::SIGNATURE_LEN],
         next_key: Word,
     ) -> Result<Vec<u8>> {
         let args =
@@ -71,7 +75,7 @@ impl SigScheme for Schnorr {
     /// The engine's signing hash of the controller's input, hash type "all", which the script
     /// fixes.
     type Message = SigningHash;
-    type Signature = [u8; SIGNATURE_BYTES];
+    type Signature = [u8; Schnorr::SIGNATURE_LEN];
     const ENTRY: &'static str = "authorize";
 
     /// The next key must be a key: [`crate::SchnorrState::check`].
@@ -89,7 +93,7 @@ impl SigScheme for Schnorr {
     /// The signature and the next key.
     fn arguments(
         spend: &Spend,
-        signature: &[u8; SIGNATURE_BYTES],
+        signature: &[u8; Schnorr::SIGNATURE_LEN],
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next.key])
@@ -101,7 +105,7 @@ impl Signer for Schnorr {
 
     /// A BIP-340 signature by `keypair` without auxiliary randomness: the same key and the same
     /// signing hash always give the same 64 bytes. The script appends the hash type byte itself.
-    fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; SIGNATURE_BYTES]> {
+    fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; Schnorr::SIGNATURE_LEN]> {
         Ok(secp256k1::SECP256K1
             .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair)
             .serialize())

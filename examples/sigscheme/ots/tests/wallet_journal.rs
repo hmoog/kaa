@@ -16,9 +16,8 @@ use std::{
 use common::*;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
-    AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word, link,
-    message::MESSAGE_BYTES,
-    wallet::{MAX_SLOTS, SlotStatus, Wallet},
+    AccountCoin, Kit, Ots, OtsState, Scripts, SigningKey, Spend, SpendMessage, Word,
+    wallet::{SlotStatus, Wallet},
 };
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -143,7 +142,7 @@ const MASTER_AT: u64 = COUNT + 4;
 const TABLE_TAG: u64 = MASTER_AT + 32;
 /// Magic, slot count, master, guard table tag.
 const HEADER: u64 = TABLE_TAG + 32;
-const MESSAGE: u64 = MESSAGE_BYTES as u64;
+const MESSAGE: u64 = SpendMessage::LEN as u64;
 /// Free or bound, the message, where the stored spend starts and its length, the tag.
 const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;
 
@@ -226,7 +225,7 @@ fn a_journal_is_created_once_and_reopens_as_it_was() {
     assert_eq!(fs::read(&fixture.path).unwrap(), pristine);
     // A chain has between one key and the format's bound.
     assert!(Wallet::create(&Fixture::new().path, 0).is_err());
-    assert!(Wallet::create(&Fixture::new().path, MAX_SLOTS + 1).is_err());
+    assert!(Wallet::create(&Fixture::new().path, Wallet::MAX_SLOTS + 1).is_err());
     assert!(Wallet::open(&Fixture::new().path).is_err());
 }
 
@@ -270,7 +269,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
     let mut guards = Vec::new();
     let mut guard = [0; 32];
     for seed in &seeds {
-        guard = link(guard, SigningKey::from_seed(*seed).public_key());
+        guard = SigningKey::link(guard, SigningKey::from_seed(*seed).public_key());
         guards.push(guard);
     }
     assert_eq!(wallet.head(), guards[2]);
@@ -1043,7 +1042,7 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
         assert!(Wallet::open(&fixture.path).is_err(), "length {length}");
     }
     // A slot count of zero or beyond the format's bound.
-    for count in [0u32, MAX_SLOTS + 1, u32::MAX] {
+    for count in [0u32, Wallet::MAX_SLOTS + 1, u32::MAX] {
         fs::write(&fixture.path, &pristine).unwrap();
         poke(&fixture.path, COUNT, &count.to_le_bytes());
         refused(Wallet::open(&fixture.path), "damaged wallet header");

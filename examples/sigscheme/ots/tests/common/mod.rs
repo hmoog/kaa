@@ -11,9 +11,8 @@ use kaa_devkit_argent::ArtifactExt;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Coin, Controller, Kit, Ots, OtsState, Scripts, Signature, SigningKey, Spend, Word,
-    kcc20::{self, TokenCoin, TokenOutput, TokenState, Transfer},
-    link,
-    message::helper_signature,
+    kcc20,
+    kcc20::{TokenCoin, TokenOutput, TokenState, Transfer},
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -59,7 +58,7 @@ impl Chain {
         let mut guards = vec![[0; 32]; seeds.len()];
         let mut previous = [0; 32];
         for (index, seed) in seeds.iter().enumerate().rev() {
-            previous = link(previous, SigningKey::from_seed(*seed).public_key());
+            previous = SigningKey::link(previous, SigningKey::from_seed(*seed).public_key());
             guards[index] = previous;
         }
         Self { seeds, guards }
@@ -330,7 +329,7 @@ impl Raw {
     /// signature fits the layout.
     pub fn build(&self, kit: &Kit<'_>, signature: &Signature) -> Transaction {
         let m = self.sighash();
-        self.build_with(kit, signature, m, &helper_signature(&m))
+        self.build_with(kit, signature, m, &Ots::helper_signature(&m))
     }
 
     /// Build the transaction with this witness for the controller.

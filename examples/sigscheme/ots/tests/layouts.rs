@@ -20,7 +20,6 @@ use kaa_devkit_argent::ArtifactExt;
 use kaa_devkit_wallet::P2sh;
 use kaa_examples_sigscheme_ots::{
     AccountCoin, Controller, Kit, Ots, OtsState, Signature, SpendMessage, Word,
-    message::helper_signature,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -85,7 +84,7 @@ impl Signer {
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),
             ArtifactValue::Bytes(m.to_vec()),
-            ArtifactValue::Bytes(helper_signature(&m).to_vec()),
+            ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
         scripts()
             .ots

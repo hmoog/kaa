@@ -15,7 +15,6 @@ use kaa_examples_sigscheme_ots::{
     Account, AccountCoin, Address, Coin, Controller, Kit, Ots, OtsState, Result, Scripts,
     SigningKey, Spend, Word,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    link,
 };
 use kaa_testing::{Measurement, compile_token};
 use kaspa_consensus_core::{
@@ -105,8 +104,8 @@ fn ordinary_unlock() -> InputSigScript<'static> {
 /// Two public one-time keys in a chain: the head commits to the first.
 fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
     let seeds = [[tag; 32], [tag.wrapping_add(1); 32]];
-    let last = link([0; 32], SigningKey::from_seed(seeds[1]).public_key());
-    let head = link(last, SigningKey::from_seed(seeds[0]).public_key());
+    let last = SigningKey::link([0; 32], SigningKey::from_seed(seeds[1]).public_key());
+    let head = SigningKey::link(last, SigningKey::from_seed(seeds[0]).public_key());
     (seeds, [head, last])
 }
 

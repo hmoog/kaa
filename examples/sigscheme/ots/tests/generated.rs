@@ -9,8 +9,7 @@ use std::{fs, path::Path};
 
 use common::*;
 use kaa_examples_sigscheme_ots::{
-    Scripts,
-    message::{HELPER_PUBLIC_KEY, HELPER_SECRET},
+    Ots, Scripts,
     scripts::{OTS, SOURCES},
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
@@ -123,12 +122,12 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
 
     // The helper key is spelled once, and it is the public key of the private key 1, which the
     // library signs with.
-    let key = format!("pubkey(byte[32](0x{}))", hex::encode(HELPER_PUBLIC_KEY));
+    let key = format!("pubkey(byte[32](0x{}))", hex::encode(Ots::HELPER_PUBLIC_KEY));
     assert_eq!(source.matches(&key).count(), 1);
     assert_eq!(source.matches("helper_key").count(), 3);
-    assert_eq!(x_only(&HELPER_SECRET), HELPER_PUBLIC_KEY);
-    assert_eq!(HELPER_SECRET[..31], [0; 31]);
-    assert_eq!(HELPER_SECRET[31], 1);
+    assert_eq!(x_only(&Ots::HELPER_SECRET), Ots::HELPER_PUBLIC_KEY);
+    assert_eq!(Ots::HELPER_SECRET[..31], [0; 31]);
+    assert_eq!(Ots::HELPER_SECRET[31], 1);
 
     // Every source the build copies exists, and every source is copied.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
@@ -196,7 +195,7 @@ fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
         assert_eq!(ops[at + 1].0, codes::OpVerify);
     }
     // The helper key is pushed once.
-    let key = format!("OpData32 0x{}", hex::encode(HELPER_PUBLIC_KEY));
+    let key = format!("OpData32 0x{}", hex::encode(Ots::HELPER_PUBLIC_KEY));
     assert_eq!(ops.iter().filter(|(_, text)| *text == key).count(), 1);
     // The length of the helper, the one argument of 64 bytes, is checked on entry, before either
     // check.

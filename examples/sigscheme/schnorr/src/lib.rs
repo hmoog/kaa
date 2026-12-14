@@ -29,7 +29,3 @@ pub use scripts::{SCHNORR, SOURCES, Scripts};
 /// The key a spend signs with: a key pair of the `secp256k1` crate.
 pub use secp256k1::Keypair;
 pub use spend::Spend;
-
-/// The bytes of a signature in the witness: BIP-340, without a hash type byte. The script appends
-/// the byte for "all" itself.
-pub const SIGNATURE_BYTES: usize = 64;

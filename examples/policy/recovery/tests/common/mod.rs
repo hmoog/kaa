@@ -22,7 +22,7 @@ pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{ArtifactExt, Controller};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_policy_recovery::{
-    BESIDE_ACCOUNT, Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
+    Kit, RECOVERABLE, Recoverable, RecoverableState, Recovery, Scripts,
 };
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -45,7 +45,7 @@ use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 /// account's own script fixes both.
 pub const AT_ACCOUNT: usize = 0;
 /// Where a controller stands beside its account, as an input and as an output.
-pub const AT_CONTROLLER: usize = BESIDE_ACCOUNT;
+pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
 /// Where the scenes below put the output that a path asks for. No script fixes this place.
 pub const AT_NAMED: usize = 2;
 

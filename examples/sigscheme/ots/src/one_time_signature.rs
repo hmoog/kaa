@@ -14,18 +14,16 @@
 //!   name in `contracts/ots.ag`, with the same byte, and this crate's script,
 //!   `contracts/sigscheme.ag`, writes the three out with the same bytes.
 //! - **One tag for what a key signs.** In kaspa-ots-chain the digest is `BLAKE3("KOC2/msg" || salt
-//!   || message)`. Here it is `BLAKE3(SPEND || salt || message)` ([`spend_digest`]), and the
-//!   message holds no tag.
+//!   || message)`. Here it is `BLAKE3(SPEND || salt || message)` ([`Signature::spend_digest`]), and
+//!   the message holds no tag.
 //! - **One profile.** Only the profile this crate signs in is copied, the one kaspa-ots-chain calls
-//!   KOC2. Its `sign_v2` and `verify_v2` are [`SigningKey::sign`] and [`verify`] here.
-//! - **Names.** The hasher of the key commitment is `key_hasher`, and the nonce key and a salt
-//!   trial have a function each (`nonce_key`, `salt`), where kaspa-ots-chain computes them in
-//!   place.
+//!   KOC2. Its `sign_v2` and `verify_v2` are [`SigningKey::sign`] and [`Signature::verify`] here.
+//! - **Names.** Each hash is a function of the type it belongs to. The hasher of the key commitment
+//!   is `key_hasher`, and the nonce key and a salt trial have a function each (`nonce_key`,
+//!   `salt`), where kaspa-ots-chain computes them in place.
 //!
 //! So the same seed gives another public key here than in kaspa-ots-chain, and no signature of the
 //! one verifies under the other.
-
-use kaa_devkit_wallet::Word;
 
 mod signature;
 mod signing_key;
@@ -33,9 +31,7 @@ mod signing_key;
 pub use signature::Signature;
 pub use signing_key::SigningKey;
 
-pub const CHAINS: usize = 64;
-pub const TARGET_SUM: u16 = 480;
-pub const PROOF_BYTES: usize = CHAINS * 32;
+/// The steps of a chain: a chain start hashed this often is its end.
 const CHAIN_END: u8 = 15;
 
 // The tags of this crate. Each is one byte, no two are the same, and each is spelled in one
@@ -45,97 +41,16 @@ const CHAIN_END: u8 = 15;
 // A script computes these three too, with the same bytes: in the function of the same name in
 // contracts/ots.ag (the key commitment in `recover_key`), for other crates, and written out in
 // contracts/sigscheme.ag, this crate's own script.
-/// The digest a one-time key signs: [`spend_digest`].
+/// The digest a one-time key signs: [`Signature::spend_digest`].
 const SPEND: u8 = 0x01;
-/// A guard: [`link`].
+/// A guard: [`SigningKey::link`].
 const LINK: u8 = 0x02;
-/// The commitment to the 64 chain ends, which is the public key: [`key_hasher`].
+/// The commitment to the 64 chain ends, which is the public key: `SigningKey::key_hasher`.
 const KEY: u8 = 0x03;
 // Only the signer computes these, in keyed BLAKE3.
-/// A chain start, under the key's seed: [`SigningKey::start`].
+/// A chain start, under the key's seed: `SigningKey::start`.
 const START: u8 = 0x04;
-/// The nonce key, under the key's seed: [`SigningKey::nonce_key`].
+/// The nonce key, under the key's seed: `SigningKey::nonce_key`.
 const NONCE: u8 = 0x05;
-/// One salt trial, under the nonce key: [`salt`].
+/// One salt trial, under the nonce key: `SigningKey::salt`.
 const SALT: u8 = 0x06;
-
-fn keyed_hash(key: &Word, pieces: &[&[u8]]) -> Word {
-    let mut hasher = blake3::Hasher::new_keyed(key);
-    for piece in pieces {
-        hasher.update(piece);
-    }
-    *hasher.finalize().as_bytes()
-}
-
-fn chain(mut state: Word, steps: u8) -> Word {
-    for _ in 0..steps {
-        state = *blake3::hash(&state).as_bytes();
-    }
-    state
-}
-
-/// The digest a one-time key signs for `message` under `salt`: `BLAKE3(SPEND || salt || message)`.
-/// `contracts/sigscheme.ag` computes the same bytes, and so does `spend_digest` of
-/// `contracts/ots.ag`.
-pub fn spend_digest(salt: &Word, message: &[u8]) -> Word {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(&[SPEND]);
-    hasher.update(salt);
-    hasher.update(message);
-    *hasher.finalize().as_bytes()
-}
-
-/// The 64 base-16 digits of a digest, the high nibble of each byte first. A signature opens chain
-/// `i` at digit `i`.
-pub fn digits_of(digest: &Word) -> [u8; CHAINS] {
-    let mut digits = [0; CHAINS];
-    for (&byte, pair) in digest.iter().zip(digits.as_chunks_mut::<2>().0) {
-        pair[0] = byte >> 4;
-        pair[1] = byte & 15;
-    }
-    digits
-}
-
-fn valid_sum(digits: &[u8; CHAINS]) -> bool {
-    digits.iter().copied().map(u16::from).sum::<u16>() == TARGET_SUM
-}
-
-/// The hasher of the key commitment, `BLAKE3(KEY || end 0 || ... || end 63)`, with the tag in it:
-/// the chain ends follow. `contracts/sigscheme.ag` computes the commitment, and so does
-/// `recover_key` of `contracts/ots.ag`.
-fn key_hasher() -> blake3::Hasher {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(&[KEY]);
-    hasher
-}
-
-/// Salt trial `attempt` under `nonce_key`.
-fn salt(nonce_key: &Word, attempt: u64) -> Word {
-    keyed_hash(nonce_key, &[&[SALT], &attempt.to_le_bytes()])
-}
-
-/// Authenticate this one-time public key and its predecessor guard together: `BLAKE3(LINK ||
-/// previous || pk)`. `contracts/sigscheme.ag` computes the same bytes, and so does `link` of
-/// `contracts/ots.ag`.
-pub fn link(previous: Word, pk: Word) -> Word {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(&[LINK]);
-    hasher.update(&previous);
-    hasher.update(&pk);
-    *hasher.finalize().as_bytes()
-}
-
-pub fn verify(pk: Word, message: &[u8], sig: &Signature) -> bool {
-    if sig.proof.len() != PROOF_BYTES {
-        return false;
-    }
-    let digits = digits_of(&spend_digest(&sig.salt, message));
-    if !valid_sum(&digits) {
-        return false;
-    }
-    let mut recovered = key_hasher();
-    for (state, digit) in sig.proof.as_chunks::<32>().0.iter().zip(digits) {
-        recovered.update(&chain(*state, CHAIN_END - digit));
-    }
-    pk == *recovered.finalize().as_bytes()
-}

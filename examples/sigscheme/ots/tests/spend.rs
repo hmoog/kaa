@@ -7,7 +7,6 @@ use common::*;
 use kaa_devkit_wallet::{P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{
     Address, Coin, Controller, MessageBytes, Ots, OtsState, Spend, SpendMessage,
-    one_time_signature::verify,
 };
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -36,7 +35,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let message = plan.message(&kit).unwrap().bytes().unwrap();
     let signature = chain.key(0).sign(&message);
     // The library's own verifier takes the signature.
-    assert!(verify(chain.key(0).public_key(), &message, &signature));
+    assert!(signature.verify(chain.key(0).public_key(), &message));
 
     let tx = plan.prove(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
