@@ -13,22 +13,25 @@ alone.
 Walkthroughs:
 
 ```sh
-cargo run -p kaa-example-sigscheme-ots --example demo        # open, receive, pay KAS and tokens, change controller
-cargo run -p kaa-example-sigscheme-ots --example bench       # transaction sizes and mass
-cargo run -p kaa-example-policy-recovery --example chain     # three levels of recovery, two repairs
+cargo run -p kaa-examples-sigscheme-ots --example demo        # open, receive, pay KAS and tokens, change controller
+cargo run -p kaa-examples-sigscheme-ots --example bench       # transaction sizes and mass
+cargo run -p kaa-examples-policy-recovery --example chain     # three levels of recovery, two repairs
 ```
 
 Every key and coin in the tests and walkthroughs is a public test value.
 Nothing is submitted to a network.
 
-`./cargo-fmt-all.sh` formats the workspace with nightly rustfmt and its
-TOML files with taplo, and `./cargo-check-all.sh` runs clippy, the
-build without `std` (target `riscv32imac-unknown-none-elf`), rustdoc and
-the document check. Do not run `cargo fmt --all`: that also rewrites the
+The scripts in [`.github/scripts/`](../.github/scripts) keep the code in
+shape: [`fmt.sh`](../.github/scripts/fmt.sh) formats the workspace with
+nightly rustfmt and its TOML files with taplo,
+[`check.sh`](../.github/scripts/check.sh) runs clippy, the build without
+`std` (target `riscv32imac-unknown-none-elf`), rustdoc and the document
+check, and [`reflow.sh`](../.github/scripts/reflow.sh) rewraps comments
+to their width. Do not run `cargo fmt --all`: that also rewrites the
 path dependencies under `upstream/`. CI
-([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs both
-scripts, the formatter with `--check`, and `cargo test --workspace` on
-every pull request and every push to `main`.
+([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs
+`fmt.sh --check`, `check.sh` and `cargo test --workspace` on every pull
+request and every push to `main`.
 
 ## Pinned versions
 
@@ -47,4 +50,4 @@ Versions are set once in the [workspace manifest](../Cargo.toml), and
 `Cargo.lock` is checked in. A test in each crate with an Argent script
 fails if a checked-in generated script is not what the pinned compiler
 produces. The account and the address are written by hand, and
-`crates/account/tests/scripts.rs` pins them opcode by opcode.
+`core/account/tests/scripts.rs` pins them opcode by opcode.

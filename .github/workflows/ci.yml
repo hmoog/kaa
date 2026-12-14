@@ -30,7 +30,7 @@ jobs:
         run: cargo install --locked taplo-cli
 
       - name: Format check
-        run: ./cargo-fmt-all.sh --check
+        run: ./.github/scripts/fmt.sh --check
 
   clippy:
     name: Clippy
@@ -44,7 +44,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-          # kaa-txscript and kaa-account are also checked for it, a target without std.
+          # kaa-core-txscript and kaa-core-account are also checked for it, a target without std.
           targets: riscv32imac-unknown-none-elf
 
       - name: Cache dependencies
@@ -54,7 +54,7 @@ jobs:
           shared-key: "rust-cache"
 
       - name: Clippy
-        run: ./cargo-check-all.sh
+        run: ./.github/scripts/check.sh
 
   test:
     name: Tests

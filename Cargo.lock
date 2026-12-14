@@ -1901,16 +1901,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-account"
+name = "kaa-core-account"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
  "hex",
+ "kaa-core-txscript",
  "kaa-devkit-argent",
- "kaa-devkit-tests",
  "kaa-devkit-wallet",
- "kaa-txscript",
+ "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-hashes",
@@ -1923,11 +1923,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaa-core-txscript"
+version = "0.1.0"
+dependencies = [
+ "kaspa-consensus-core",
+ "kaspa-hashes",
+ "kaspa-txscript",
+]
+
+[[package]]
 name = "kaa-devkit-argent"
 version = "0.1.0"
 dependencies = [
  "argent-runtime",
- "kaa-account",
+ "kaa-core-account",
  "kaa-devkit-wallet",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1937,30 +1946,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-devkit-tests"
-version = "0.1.0"
-dependencies = [
- "argent",
- "argent-runtime",
- "hex",
- "kaa-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
- "kaspa-addresses",
- "kaspa-consensus-core",
- "kaspa-txscript",
- "kaspa-txscript-errors",
- "secp256k1",
- "serde",
- "silverscript-abi",
- "tempfile",
-]
-
-[[package]]
 name = "kaa-devkit-wallet"
 version = "0.1.0"
 dependencies = [
- "kaa-account",
+ "kaa-core-account",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1969,17 +1958,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-example-policy-recovery"
+name = "kaa-examples-policy-recovery"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
- "kaa-account",
+ "kaa-core-account",
  "kaa-devkit-argent",
- "kaa-devkit-tests",
  "kaa-devkit-wallet",
- "kaa-example-policy-recovery",
- "kaa-example-sigscheme-ots",
+ "kaa-examples-policy-recovery",
+ "kaa-examples-sigscheme-ots",
+ "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1989,7 +1978,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-example-sigscheme-ots"
+name = "kaa-examples-sigscheme-ots"
 version = "0.1.0"
 dependencies = [
  "argent",
@@ -1997,11 +1986,11 @@ dependencies = [
  "blake3",
  "getrandom 0.2.17",
  "hex",
- "kaa-account",
+ "kaa-core-account",
  "kaa-devkit-argent",
- "kaa-devkit-tests",
  "kaa-devkit-wallet",
- "kaa-example-sigscheme-ots",
+ "kaa-examples-sigscheme-ots",
+ "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -2013,17 +2002,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-example-sigscheme-schnorr"
+name = "kaa-examples-sigscheme-schnorr"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
- "kaa-account",
+ "kaa-core-account",
  "kaa-devkit-argent",
- "kaa-devkit-tests",
  "kaa-devkit-wallet",
- "kaa-example-policy-recovery",
- "kaa-example-sigscheme-schnorr",
+ "kaa-examples-policy-recovery",
+ "kaa-examples-sigscheme-schnorr",
+ "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
@@ -2033,19 +2022,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-example-sigscheme-schnorr-masked"
+name = "kaa-examples-sigscheme-schnorr-masked"
 version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
  "blake3",
  "hex",
- "kaa-account",
+ "kaa-core-account",
  "kaa-devkit-argent",
- "kaa-devkit-tests",
  "kaa-devkit-wallet",
- "kaa-example-policy-recovery",
- "kaa-example-sigscheme-schnorr-masked",
+ "kaa-examples-policy-recovery",
+ "kaa-examples-sigscheme-schnorr-masked",
+ "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
@@ -2055,12 +2044,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-txscript"
+name = "kaa-testing"
 version = "0.1.0"
 dependencies = [
+ "argent",
+ "argent-runtime",
+ "hex",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaspa-addresses",
  "kaspa-consensus-core",
- "kaspa-hashes",
  "kaspa-txscript",
+ "kaspa-txscript-errors",
+ "secp256k1",
+ "serde",
+ "silverscript-abi",
+ "tempfile",
 ]
 
 [[package]]

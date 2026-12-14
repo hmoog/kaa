@@ -1,5 +1,5 @@
-"""Figures for kaa-example-policy-recovery. Usage: make_recovery.py <out dir>
-(examples/policy-recovery/docs/images).
+"""Figures for kaa-examples-policy-recovery. Usage: make_recovery.py <out dir>
+(examples/policy/recovery/docs/images).
 
 repair: a chain of three levels and the inputs of the two repairs that
 `cargo run --example chain` signs in its steps 6 and 7, in the order the

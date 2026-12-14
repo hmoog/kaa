@@ -1,0 +1,39 @@
+[package]
+description            = "Example one-time-signature sigscheme for kaa-core-account: it signs the whole transaction"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-ots"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+[features]
+# The hooks that compile a copy of the scripts with one rule taken out, for
+# the tests that show what each rule stops. Only the tests turn it on.
+test-hooks = []
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent.workspace                = true
+argent-runtime.workspace        = true
+blake3.workspace                = true
+getrandom.workspace             = true
+kaa-core-account.workspace      = true
+kaa-devkit-argent.workspace     = true
+kaa-devkit-wallet.workspace     = true
+kaspa-consensus-core.workspace  = true
+kaspa-txscript.workspace        = true
+kaspa-txscript-errors.workspace = true
+# The helper signature: BIP-340 by the public helper key, see src/message.rs.
+secp256k1.workspace  = true
+serde.workspace      = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# This crate with its test hooks, for its own tests.
+kaa-examples-sigscheme-ots = { path = ".", features = ["test-hooks"] }
+# hex and tempfile: the examples in examples/, bench and demo.
+hex.workspace             = true
+kaa-testing.workspace     = true
+kaspa-addresses.workspace = true
+tempfile.workspace        = true

@@ -1,5 +1,5 @@
-"""Figures for kaa-account: an account that moves KCC-20 tokens.
-Usage: make_account.py <out dir> (crates/account/docs/images).
+"""Figures for kaa-core-account: an account that moves KCC-20 tokens.
+Usage: make_account.py <out dir> (core/account/docs/images).
 A label states a rule in words, never a script's contents."""
 import pathlib, sys
 import svg
