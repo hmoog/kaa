@@ -17,6 +17,10 @@ a chain of requirements leads from the coin to its account and from the
 account to its controller, and the controller authenticates the
 transaction.
 
+The proposal is the framework: the account, its address, and what a
+controller owes them. It fixes no signature scheme. The sigschemes and
+the policy in this repository are [examples](#examples) built on it.
+
 > **Status: experimental research code.** Not audited, not for real
 > funds, not deployed. Every transaction here runs locally in Rusty
 > Kaspa's script engine at the [pinned versions](docs/building.md#pinned-versions),
@@ -75,7 +79,8 @@ and nothing has to be collected later. Details:
 The account holds no key and checks no signature. Its state is a single
 covenant ID: that of its controller, another output. The account is
 spent only with its controller at the input right after it, and comes
-back as it was, except that it may come to name another controller.
+back as it was, except that it may come to name another controller. Or
+it closes: its controller names zero for it, and it does not come back.
 
 ![An asset requires the account, and the account requires its controller](docs/images/controller.svg)
 
@@ -115,24 +120,15 @@ binding, not by its place. Details:
 
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
 
-This repository has three example sigschemes and two example policies:
-
-| Controller | Kind | What it does |
-| --- | --- | --- |
-| [One-time signatures](crates/sigscheme-ots/README.md) | sigscheme | Hash-based one-time signatures: every spend uses a key once and installs the next. |
-| [Schnorr](crates/sigscheme-schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
-| [Masked Schnorr](crates/sigscheme-schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
-| [Recovery](crates/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
-| [Closed](crates/policy-closed/README.md) | policy | Names nothing and refuses everything: ends a chain of recovery, or closes an account for good. |
-
-Anyone can write and deploy another one
+Anyone can write and deploy a controller of either kind
 ([writing a controller](crates/account/docs/controllers.md)). The
-account and the address do not change for it.
+account and the address do not change for it. This repository has three
+sigschemes and a policy as [examples](#examples).
 
 ### Keys change, the account stays
 
 A sigscheme keeps its key in its own state, and a spend can install the
-next key. The one-time-signature sigscheme does this with every spend.
+next key. A one-time-signature sigscheme does this with every spend.
 The sigscheme keeps its covenant ID, so the account sees no change.
 
 ![Rotating a key](docs/images/rotation.svg)
@@ -145,7 +141,101 @@ of a transaction. The account ID, the address and every asset stay.
 
 ![Changing the controller](docs/images/move.svg)
 
-### Example: the recovery policy
+### Policies compose
+
+A policy names controllers, and a policy is a controller, so policies
+nest. An account names the controller at the top of a tree, and each
+policy names the controllers below it. Every branch ends in a sigscheme,
+or in a slot that names nothing.
+
+A transaction spends the outputs along one path through the tree, and
+only those. Each controller is an output of its own, and like every
+P2SH output its script is revealed only when it is spent. A controller
+on another path adds nothing to the transaction, however large its
+script. So a branch that is rarely taken, such as recovery, can be as
+large as it needs to be, and a payment never carries it: the
+[recovery policy](#the-recovery-policy) shows both.
+
+## Goals
+
+- **Ordinary transactions.** A payment is one transaction, signed over
+  exactly what it does. Nobody completes or changes it afterwards.
+- **Parallel receives.** Paying an account never touches the account,
+  so payments never contend and nothing has to be swept in later.
+- **Composable transactions.** Several accounts in one transaction,
+  outputs in any order, and no limit on inputs or outputs from script
+  loops.
+- **Modularity.** Anyone can deploy a sigscheme or a policy without
+  changing the framework.
+- **Wallet neutrality.** Senders need nothing new. Owners drive every
+  sigscheme and policy through one library interface.
+
+## Trade-offs
+
+The framework's share of a payment is the account's witness, 123 bytes,
+and each coin's, 35. The controller's witness comes on top
+([what the examples cost](#what-a-payment-costs)). Beyond bytes:
+
+- **One spend at a time.** Every spend consumes the account's output, so
+  the spends of one account follow each other. Several payments fit
+  into one transaction.
+- **The controller is trusted completely.** The account checks no
+  signature and has no way out past its controller: an account whose
+  controller can sign no more, with no recovery policy above it, is
+  frozen with everything it holds.
+- **A signed transaction that never confirms** wastes its signature,
+  for example when one of its inputs is reorganized away. For a
+  one-time key that uses the key up. Signing less than the whole
+  transaction would spare the signature when the lost input is one it
+  leaves open, but every transaction would become malleable, and the script would have to prove that whatever
+  was added takes nothing of the account
+  ([the options](examples/sigscheme-ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
+- **The opening is checked off chain**, because the account's script
+  does not run when the account is created.
+- **A reserve** stays in the account and in each controller for as long
+  as it lives: every spend returns it. The account's is released when it
+  closes. No controller's script here releases its own, so a controller
+  that is replaced keeps its reserve locked. The
+  smaller the reserve, the larger the storage mass, Kaspa's charge on
+  small outputs ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
+  Once it outweighs a payment's other masses it sets the fee: for the
+  one-time-signature sigscheme somewhere between a reserve of 5 KAS and
+  one of 2 KAS ([measured](examples/sigscheme-ots/docs/costs.md#the-reserve)),
+  for lighter controllers already at a larger reserve.
+
+## Security and open questions
+
+The account and the address check no signature: every assumption about
+signatures lives in a controller. Each crate states what it guarantees,
+the tests that show it, what it assumes and what is not verified, in
+its `docs/security.md`, starting with
+[kaa-account's](crates/account/docs/security.md). The points to weigh
+first:
+
+| Point | Where |
+| --- | --- |
+| Nothing on chain checks an opening. A wallet checks it, for the account and every controller it leads to. | [kaa-account](crates/account/README.md#opening-an-account) |
+| Every property is shown by concrete transactions in a local script engine: tested, not proven, and never run on a node. | Each crate's security document |
+
+The open questions of the framework are
+[kaa-account's](crates/account/docs/open-questions.md), among them how
+a wallet that holds only an account ID finds the live account after a
+restore, and how a light client learns that an address belongs to a
+well-formed account.
+
+## Examples
+
+Three sigschemes and a policy show the framework at work. They are no
+part of the proposal.
+
+| Controller | Kind | What it does |
+| --- | --- | --- |
+| [One-time signatures](examples/sigscheme-ots/README.md) | sigscheme | Hash-based one-time signatures: every spend uses a key once and installs the next. |
+| [Schnorr](examples/sigscheme-schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
+| [Masked Schnorr](examples/sigscheme-schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
+| [Recovery](examples/policy-recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
+
+### The recovery policy
 
 The recovery policy names a spend controller and a recovery controller,
 and has one path for each:
@@ -166,50 +256,30 @@ and has one path for each:
 ![The spend path and the recovery path of the recovery policy](docs/images/recovery.svg)
 
 A spend controller that can sign no more is replaced through the
-recovery path, and the account and its assets stay where they are.
-Details: [kaa-policy-recovery](crates/policy-recovery/README.md).
+recovery path, and the account and its assets stay where they are. The
+recovery slot may also name no recovery controller: not yet, and then
+the spend controller takes the recovery path as well until it names one,
+or never, and then the recovery path never opens.
 
-### Policies compose
+A recovery controller that is itself a recovery policy gives a chain of
+recovery, each policy in it a **level**, so that a backup has a backup
+of its own. The spend controller of every lower level can repair the
+levels above it, so it holds the account as well. A level that names no
+recovery controller, ever, ends a chain.
 
-A policy names controllers, and a policy is a controller, so policies
-nest. An account names the controller at the top of a tree, and each
-policy names the controllers below it. Every branch ends in a sigscheme
-or in a policy that names nothing. A recovery controller that is itself
-a recovery policy gives a chain of recovery, each policy in it a
-**level**, so that a backup has a backup of its own. The spend controller of every lower level can repair the
-levels above it, so it holds the account as well. The closed policy
-ends a chain.
+![A tree of controllers: an account, two recovery policies and two sigschemes. The lower recovery policy names no recovery controller, ever.](docs/images/composition.svg)
 
-![A tree of controllers: an account, two recovery policies, two sigschemes and the closed policy](docs/images/composition.svg)
-
-A transaction spends the outputs along one path through the tree, and
-only those. Each controller is an output of its own, and like every
-P2SH output its script is revealed only when it is spent. A controller
-on another path adds nothing to the transaction, however large its
-script.
+A payment takes the spend path and a repair the recovery path, and each
+carries only the controllers on its own path.
 
 ![Only the path a transaction takes is in it: a payment and a repair](docs/images/paths.svg)
 
-So a payment never carries the recovery side: a recovery mechanism can
-be as large as it needs to be, and a payment pays only for the recovery
-policy itself, one input and 385 bytes, whatever its recovery
-controller is ([costs](#costs-and-trade-offs)).
+So a payment never carries the recovery side: it pays only for the
+recovery policy itself, one input and 385 bytes, whatever its recovery
+controller is ([costs](#what-a-payment-costs)). Details:
+[kaa-example-policy-recovery](examples/policy-recovery/README.md).
 
-## Goals
-
-- **Ordinary transactions.** A payment is one transaction, signed over
-  exactly what it does. Nobody completes or changes it afterwards.
-- **Parallel receives.** Paying an account never touches the account,
-  so payments never contend and nothing has to be swept in later.
-- **Composable transactions.** Several accounts in one transaction,
-  outputs in any order, and no limit on inputs or outputs from script
-  loops.
-- **Modularity.** Anyone can deploy a sigscheme or a policy without
-  changing the framework.
-- **Wallet neutrality.** Senders need nothing new. Owners drive every
-  sigscheme and policy through one library interface.
-
-## Costs and trade-offs
+### What a payment costs
 
 A payment of one coin to one payee, with change, by an account that
 names the controller below, the account and each controller holding a
@@ -217,101 +287,67 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 1,029 | 349,900 |
-| the masked Schnorr sigscheme | 3 | 1,088 | 355,800 |
-| the one-time-signature sigscheme | 3 | 9,544 | 1,908,800 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,929 | 1,985,800 |
+| the Schnorr sigscheme | 3 | 935 | 340,500 |
+| the masked Schnorr sigscheme | 3 | 994 | 346,400 |
+| the one-time-signature sigscheme | 3 | 9,450 | 1,890,000 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,835 | 1,967,000 |
 
-Every row carries the account's witness, 187 bytes, each coin's, 65,
-and 535 bytes of outpoints, outputs and framing. The rest is the
-controller's: a witness of 242 bytes for the Schnorr sigscheme, 301 for
+Every row carries the framework's share and 535 bytes of outpoints,
+outputs and framing. The rest is the controller's: a witness of 242 bytes for the Schnorr sigscheme, 301 for
 the masked one and 8,757 for the one-time-signature sigscheme, and 385
-bytes more for a recovery policy in front of it. Beyond bytes:
+bytes more for a recovery policy in front of it.
 
-- **One spend at a time.** Every spend consumes the account's output, so
-  the spends of one account follow each other. Several payments fit
-  into one transaction.
-- **The controller is trusted completely.** The account checks no
-  signature and has no way out past its controller: an account whose
-  controller can sign no more, with no recovery policy above it, is
-  frozen with everything it holds.
-- **A signed transaction that never confirms** wastes its signature,
-  for example when one of its inputs is reorganized away. For a
-  one-time key that uses the key up. Signing less than the whole
-  transaction would spare the signature when the lost input is one it
-  leaves open, but every transaction would become malleable, and the script would have to prove that whatever
-  was added takes nothing of the account
-  ([the options](crates/sigscheme-ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
-- **The opening is checked off chain**, because the account's script
-  does not run when the account is created.
-- **A reserve** stays in the account and in each controller for as long
-  as it lives: every spend returns it, and no script here releases it,
-  so a controller that is replaced keeps its reserve locked. The
-  smaller the reserve, the larger the storage mass, Kaspa's charge on
-  small outputs ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
-  Once it outweighs a payment's other masses it sets the fee: for the
-  one-time-signature sigscheme somewhere between a reserve of 5 KAS and
-  one of 2 KAS ([measured](crates/sigscheme-ots/docs/costs.md#the-reserve)),
-  for lighter controllers already at a larger reserve.
-
-## Security and open questions
-
-The account and the address check no signature: every assumption about
-signatures lives in a controller. Each crate states what it guarantees,
-the tests that show it, what it assumes and what is not verified, in
-its `docs/security.md` (kaa-policy-closed in its README), starting with
-[kaa-account's](crates/account/docs/security.md). The points to weigh
-first:
+### What to weigh
 
 | Point | Where |
 | --- | --- |
-| Nothing on chain checks an opening. A wallet checks it, for the account and every controller it leads to. | [kaa-account](crates/account/README.md#opening-an-account) |
-| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](crates/sigscheme-ots/docs/protocol.md#the-argument) |
-| The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](crates/sigscheme-ots/docs/wallet.md#what-it-does-not) |
-| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-policy-recovery](crates/policy-recovery/README.md#limits) |
-| Every property is shown by concrete transactions in a local script engine: tested, not proven, and never run on a node. | Each crate's security document |
+| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](examples/sigscheme-ots/docs/protocol.md#the-argument) |
+| The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme-ots/docs/wallet.md#what-it-does-not) |
+| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-example-policy-recovery](examples/policy-recovery/README.md#limits) |
 
-Open questions are kept per crate. Those of the framework are
-[kaa-account's](crates/account/docs/open-questions.md), among them how
-a wallet that holds only an account ID finds the live account after a
-restore, and how a light client learns that an address belongs to a
-well-formed account. Those of a signature scheme start with
-[the one-time-signature sigscheme's](crates/sigscheme-ots/docs/open-questions.md):
+The open questions of a signature scheme start with
+[the one-time-signature sigscheme's](examples/sigscheme-ots/docs/open-questions.md):
 whether a many-time hash-based verifier such as SLH-DSA fits a
 transaction at an acceptable mass, and an opcode that would give a
 script the transaction's hash.
 
 ## This repository
 
+The framework is the proposal: the crates under `crates/`.
+
 | Folder | Crate | What it is |
 | --- | --- | --- |
-| [`crates/account`](crates/account/README.md) | `kaa-account` | The framework: the account and address scripts, and the library wallets build transactions with. |
-| [`crates/sigscheme-ots`](crates/sigscheme-ots/README.md) | `kaa-sigscheme-ots` | Example sigscheme: hash-based one-time signatures. |
-| [`crates/sigscheme-schnorr`](crates/sigscheme-schnorr/README.md) | `kaa-sigscheme-schnorr` | Example sigscheme: a Schnorr key. |
-| [`crates/sigscheme-schnorr-masked`](crates/sigscheme-schnorr-masked/README.md) | `kaa-sigscheme-schnorr-masked` | Example sigscheme: a Schnorr key behind a hash. |
-| [`crates/policy-recovery`](crates/policy-recovery/README.md) | `kaa-policy-recovery` | Example policy: recovery. |
-| [`crates/policy-closed`](crates/policy-closed/README.md) | `kaa-policy-closed` | Example policy: closed for good. |
-| `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
-| [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
+| [`crates/account`](crates/account/README.md) | `kaa-account` | The account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
+| [`crates/txscript`](crates/txscript/README.md) | `kaa-txscript` | Kaspa's transaction scripts, written without `std`: the opcodes, script code written as what it does and assembled at compile time, in which the account is written, and pay to script hash. |
+| [`crates/devkit-wallet`](crates/devkit-wallet/README.md) | `kaa-devkit-wallet` | What a wallet holds of an account and checks before it signs, without Argent. |
+| [`crates/devkit-argent`](crates/devkit-argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
+| [`crates/devkit-tests`](crates/devkit-tests/README.md) | `kaa-devkit-tests` | What the tests, examples and benchmarks share. |
 
-Every library depends on `kaa-account` alone. The scripts are written in
-[Argent](https://github.com/argent-lang/argent), which compiles them to
-Silverscript, checked in beside each script. The libraries are in Rust.
+`examples/` holds the [examples](#examples), each a crate named after
+its folder: `kaa-example-sigscheme-ots` is `examples/sigscheme-ots/`.
+`upstream/` holds Argent and the KCC-20 reference token, as submodules,
+and [`docs/`](docs/README.md) building, the README figures, and the
+tools that write figures and check the documents.
+
+In every crate each type has a file of its own, named after it:
+`AccountCoin` is in `crates/devkit-wallet/src/account_coin.rs`.
+
+The library of every example depends on `kaa-account`, `kaa-devkit-wallet` and
+`kaa-devkit-argent`, and on no other crate here, and no crate of the framework depends on an
+example. The account and the address are written by hand,
+opcode by opcode, because every payment reveals both and pays for their
+size ([kaa-account](crates/account/README.md#written-by-hand)), and
+`kaa-txscript` assembles the account's code and writes the P2SH of both. The
+controllers are written in [Argent](https://github.com/argent-lang/argent),
+which compiles them to Silverscript, checked in beside each script. The
+libraries are in Rust.
 
 ## License
 
 KAA's own code and documents are under the [0BSD license](LICENSE):
 anyone may use, copy, modify and distribute them for any purpose, with
-no conditions. Two parts are excepted:
-
-- `upstream/` holds other projects as submodules, under their own
-  licenses.
-- The one-time signature and its verifier, `crates/sigscheme-ots/src/ots.rs`,
-  `crates/sigscheme-ots/contracts/ots.ag` and the verifier that
-  `contracts/sigscheme.ag` and its generated script write out, are
-  copies of [kaspa-ots-chain](https://github.com/michaelsutton/kaspa-ots-chain),
-  which carries no license. They are not covered until its author
-  licenses them.
+no conditions. `upstream/` holds other projects as submodules, under
+their own licenses.
 
 ## Build
 

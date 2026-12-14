@@ -9,7 +9,7 @@ svg.KINDS["account"] = ("#eaf2ff", "#2b6cd4")
 svg.KINDS["controller"] = ("#fdecef", "#c2385a")
 svg.KINDS["sigscheme"] = ("#e6f4f5", "#1d7f86")
 svg.KINDS["policy"] = ("#f3ecff", "#7446c9")
-svg.KINDS["closed"] = ("#f4f5f7", "#7b8794")
+svg.KINDS["absent"] = ("#f4f5f7", "#7b8794")
 svg.KINDS["accountwhite"] = ("#ffffff", "#2b6cd4")
 
 out = pathlib.Path(sys.argv[1])
@@ -113,7 +113,7 @@ figs.append(f)
 f = Fig("kinds", 960, 500, "Two kinds of controller",
         "A tree. At the top, a controller: what an account or a policy names. Below it two kinds. A sigscheme checks a signature "
         "and names no other controller: one-time signatures, Schnorr and masked Schnorr are the examples of this repository. "
-        "A policy names other controllers and checks no signature: the recovery policy and the closed policy are the examples.")
+        "A policy names other controllers and checks no signature: the recovery policy is the example.")
 f.box(355, 30, 250, 84, "controller", "Controller", ["named by an account or a policy", "decides whether a spend is fine"], dashed=True)
 f.line([(480, 116), (480, 140)])
 f.line([(245, 140), (715, 140)])
@@ -122,41 +122,40 @@ f.line([(715, 140), (715, 168)])
 f.box(80, 168, 330, 76, "sigscheme", "Sigscheme", ["checks a signature", "names no other controller"])
 f.box(550, 168, 330, 76, "policy", "Policy", ["names other controllers", "checks no signature"])
 leaves = [
-    (110, "sigscheme", [("One-time signatures", "kaa-sigscheme-ots"), ("Schnorr", "kaa-sigscheme-schnorr"),
-                        ("Masked Schnorr", "kaa-sigscheme-schnorr-masked")]),
-    (580, "policy", [("Recovery policy", "kaa-policy-recovery"), ("Closed policy", "kaa-policy-closed")]),
+    (100, "sigscheme", [("One-time signatures", "kaa-example-sigscheme-ots"), ("Schnorr", "kaa-example-sigscheme-schnorr"),
+                        ("Masked Schnorr", "kaa-example-sigscheme-schnorr-masked")]),
+    (570, "policy", [("Recovery policy", "kaa-example-policy-recovery")]),
 ]
 for x, kind, items in leaves:
     mids = []
     for i, (title, crate) in enumerate(items):
         y = 272 + i * 62
-        f.box(x + 30, y, 270, 50, kind, title, [crate], line_fill=MUTED)
+        f.box(x + 24, y, 286, 50, kind, title, [crate], line_fill=MUTED)
         mids.append(y + 25)
-        f.line([(x, y + 25), (x + 28, y + 25)])
+        f.line([(x, y + 25), (x + 22, y + 25)])
     f.line([(x, 246), (x, mids[-1])])
-notes(f, 476, ["Every chain of names ends in a sigscheme, or in a policy that names nothing, such as the closed policy."])
+notes(f, 476, ["Every chain of names ends in a sigscheme, or in a recovery slot that names nothing."])
 figs.append(f)
 
 
 # ---------------------------------------------------------------- 5. composition
-f = Fig("composition", 960, 560, "Policies compose",
+f = Fig("composition", 960, 582, "Policies compose",
         "A tree of names. Account A names the recovery policy P1. P1 names sigscheme S1 for spending and the recovery policy P2 "
-        "for recovery. P2 names sigscheme S2 for spending and the closed policy for recovery. S1 signs payments. If S1's keys "
+        "for recovery. P2 names sigscheme S2 for spending and no recovery controller, ever. S1 signs payments. If S1's keys "
         "are lost, P1 is repaired through P2, which is spent beside S2. Nothing repairs P2.")
 f.box(355, 30, 250, 64, "account", "Account A", ["names P1"])
 f.box(355, 134, 250, 80, "policy", "Recovery policy P1", ["spend: S1", "recovery: P2"])
 f.box(80, 264, 320, 76, "sigscheme", "Sigscheme S1", ["one-time signatures", "signs every payment"])
-f.box(560, 254, 320, 96, "policy", "Recovery policy P2", ["spend: S2", "recovery: the closed policy"])
+f.box(560, 254, 320, 96, "policy", "Recovery policy P2", ["spend: S2", "recovery: never"])
 f.box(420, 396, 250, 76, "sigscheme", "Sigscheme S2", ["a backup key", "signs repairs of P1"])
-f.box(700, 396, 230, 76, "closed", "Closed policy", ["refuses everything", "nothing repairs P2"])
 labelled(f, [(480, 96), (480, 132)], "names", dx=26, dy=4)
 labelled(f, [(400, 200), (280, 262)], "spend", dx=-26)
 labelled(f, [(560, 200), (690, 252)], "recovery", dx=30)
 labelled(f, [(650, 352), (560, 394)], "spend", dx=-24)
-labelled(f, [(780, 352), (810, 394)], "recovery", dx=34)
 notes(f, 504, [
     "A payment spends A beside P1, and P1 beside S1. A repair spends P1 beside P2, and P2 beside S2:",
     "the backup key gives P1 a new spend controller. Each arrow points to the controller that must be spent beside.",
+    "P2 names no recovery controller, ever: its recovery slot holds zero, which no input carries, so nothing repairs P2.",
 ])
 figs.append(f)
 
@@ -164,7 +163,7 @@ figs.append(f)
 # ---------------------------------------------------------------- 5b. paths
 f = Fig("paths", 960, 450, "Only the path a transaction takes is in it",
         "The tree of the previous figure twice. Left, a payment: the account A, the recovery policy P1 and the sigscheme S1 are "
-        "inputs. P2, S2 and the closed policy are not in the transaction and add nothing to it. Right, a repair of P1: P1 on its "
+        "inputs. P2 and S2 are not in the transaction and add nothing to it. Right, a repair of P1: P1 on its "
         "recovery path, P2 on its spend path and S2 are inputs. The account need not be in it.")
 BLUE = "#2b6cd4"
 nodes = {
@@ -173,14 +172,12 @@ nodes = {
     "S1": (30, 220, 136, "sigscheme", "Sigscheme S1"),
     "P2": (275, 220, 130, "policy", "Policy P2"),
     "S2": (156, 300, 136, "sigscheme", "Sigscheme S2"),
-    "X": (300, 300, 115, "closed", "Closed"),
 }
 edges = {
     ("A", "P1"): [(217, 112), (217, 138)],
     ("P1", "S1"): [(190, 182), (110, 218)],
     ("P1", "P2"): [(245, 182), (330, 218)],
     ("P2", "S2"): [(310, 262), (240, 298)],
-    ("P2", "X"): [(370, 262), (362, 298)],
 }
 for px, title, on, foot in [
     (30, "A payment", {"A", "P1", "S1"}, "In it: A, P1 and S1. The recovery side adds nothing."),
@@ -192,7 +189,7 @@ for px, title, on, foot in [
         if name in on:
             f.box(px + x, y, w, 40, kind, label, [], title_size=14)
         else:
-            f.box(px + x, y, w, 40, "closed", label, [], title_size=14, dashed=True)
+            f.box(px + x, y, w, 40, "absent", label, [], title_size=14, dashed=True)
     for (a, b), pts in edges.items():
         moved = [(px + x, y) for x, y in pts]
         if a in on and b in on:
@@ -202,7 +199,7 @@ for px, title, on, foot in [
     f.text(px + 20, 372, foot, 13, fill=MUTED, limit=395)
 f.rect(30, 412, 18, 18, "person", rx=4, sw=1.2)
 f.text(58, 426, "an input of the transaction", 13, fill=MUTED)
-f.rect(300, 412, 18, 18, "closed", dashed=True, rx=4, sw=1.2)
+f.rect(300, 412, 18, 18, "absent", dashed=True, rx=4, sw=1.2)
 f.text(328, 426, "not in the transaction: its script is not revealed and costs nothing", 13, fill=MUTED, limit=600)
 figs.append(f)
 

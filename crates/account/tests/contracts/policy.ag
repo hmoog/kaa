@@ -12,7 +12,7 @@
 // controller it asks for.
 //
 // It stands at input 1, right after an account at input 0. The recovery
-// policy of kaa-policy-recovery is the real one, and stands anywhere.
+// policy of kaa-example-policy-recovery is the real one, and stands anywhere.
 
 state PolicyState {
     cov_id spend;

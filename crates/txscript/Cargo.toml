@@ -1,0 +1,19 @@
+[package]
+description            = "Kaspa's transaction scripts, written without std: the opcodes, code written as what it does and assembled at compile time, and pay to script hash"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-txscript"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+# Blake2b, the hash of P2SH, as Kaspa computes it, without `std`.
+kaspa-hashes.workspace = true
+
+[dev-dependencies]
+# The script engine and its transaction, to run the built-ins in it, and Kaspa's opcodes and P2SH
+# to hold ours to.
+kaspa-consensus-core.workspace = true
+kaspa-txscript.workspace       = true

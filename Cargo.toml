@@ -1,45 +1,63 @@
 # KAA: Kaspa Account Abstraction, on Kaspa's covenants. Experimental research code.
 #
-# One workspace, six packages under crates/. A package is named after its
-# folder: kaa-account is crates/account/, kaa-sigscheme-ots is
-# crates/sigscheme-ots/.
+# One workspace: the framework's five packages under crates/, and four
+# example sigschemes and policies under examples/. A package is named after
+# its folder: kaa-account is crates/account/, and an example's name says it
+# is one: kaa-example-sigscheme-ots is examples/sigscheme-ots/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
 # members of this workspace. Argent is a path dependency.
 [workspace]
-resolver = "3"
-members = ["crates/account", "crates/sigscheme-ots", "crates/policy-recovery", "crates/policy-closed", "crates/sigscheme-schnorr", "crates/sigscheme-schnorr-masked"]
 exclude = ["upstream"]
+members = [
+  "crates/txscript",
+  "crates/account",
+  "crates/devkit-argent",
+  "crates/devkit-tests",
+  "crates/devkit-wallet",
+  "examples/sigscheme-ots",
+  "examples/policy-recovery",
+  "examples/sigscheme-schnorr",
+  "examples/sigscheme-schnorr-masked",
+]
+resolver = "3"
 
-[workspace.package]
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.94.0"
-publish = false
-# kaa-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
-# which carries no license (see the README).
-license = "0BSD"
+  [workspace.package]
+  edition      = "2024"
+  publish      = false
+  rust-version = "1.94.0"
+  version      = "0.1.0"
+  # kaa-example-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
+  # which carries no license (see the README).
+  license = "0BSD"
 
-[workspace.dependencies]
-kaa-account = { path = "crates/account" }
-kaa-sigscheme-ots = { path = "crates/sigscheme-ots" }
-kaa-policy-recovery = { path = "crates/policy-recovery" }
-kaa-policy-closed = { path = "crates/policy-closed" }
+  [workspace.dependencies]
+  kaa-account                 = { path = "crates/account" }
+  kaa-devkit-argent           = { path = "crates/devkit-argent" }
+  kaa-devkit-tests            = { path = "crates/devkit-tests" }
+  kaa-devkit-wallet           = { path = "crates/devkit-wallet" }
+  kaa-example-policy-recovery = { path = "examples/policy-recovery" }
+  kaa-example-sigscheme-ots   = { path = "examples/sigscheme-ots" }
+  kaa-txscript                = { path = "crates/txscript" }
 
-argent = { path = "upstream/argent" }
-argent-runtime = { path = "upstream/argent/crates/argent-runtime" }
+  argent         = { path = "upstream/argent" }
+  argent-runtime = { path = "upstream/argent/crates/argent-runtime" }
 
-# The Kaspa crate versions are pinned exactly.
-kaspa-addresses = "=2.1.0"
-kaspa-consensus-core = "=2.1.0"
-kaspa-txscript = "=2.2.0"
-kaspa-txscript-errors = "=2.1.0"
-silverscript-abi = "=1.0.2"
+  # The Kaspa crate versions are pinned exactly.
+  kaspa-addresses      = "=2.1.0"
+  kaspa-consensus-core = "=2.1.0"
+  # Without `std`: Blake2b for P2SH, and zerocopy's traits, as an account and an address hold a
+  # hash in place.
+  kaspa-hashes          = { version = "=2.1.1", default-features = false, features = ["zerocopy"] }
+  kaspa-txscript        = "=2.2.0"
+  kaspa-txscript-errors = "=2.1.0"
+  silverscript-abi      = "=1.0.2"
 
-blake3 = "1.8.5"
-getrandom = "0.2"
-hex = "0.4"
-secp256k1 = { version = "0.29", features = ["global-context"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tempfile = "3"
+  blake3     = "1.8.5"
+  getrandom  = "0.2"
+  hex        = "0.4"
+  secp256k1  = { version = "0.29", features = ["global-context"] }
+  serde      = { version = "1", features = ["derive"] }
+  serde_json = "1"
+  tempfile   = "3"
+  zerocopy   = { version = "0.8", features = ["derive"] }

@@ -1,0 +1,21 @@
+# The projects under upstream/ are git submodules at pinned commits, which a bare `taplo fmt`
+# leaves alone.
+exclude = ["target/**", "upstream/**"]
+
+[formatting]
+align_comments = true
+align_entries  = true
+indent_tables  = true
+reorder_keys   = true
+# Lines as long as the Rust code's, and an array keeps the lines it is written
+# on: taplo neither breaks a long one up nor joins a short one.
+array_auto_collapse = false
+array_auto_expand   = false
+column_width        = 100
+
+  [formatting.keys]
+  "build-dependencies"     = { order = "ascending" }
+  "dependencies"           = { order = "ascending" }
+  "dev-dependencies"       = { order = "ascending" }
+  "target.*.dependencies"  = { order = "ascending" }
+  "workspace.dependencies" = { order = "ascending" }

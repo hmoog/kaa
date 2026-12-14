@@ -1,0 +1,52 @@
+// The masked Schnorr sigscheme.
+//
+// It holds a commitment to a BIP-340 public key, not the key: BLAKE3 over
+// this crate's one-byte key tag and the 32-byte x-only key, what
+// `key_commitment` of commitment.ag computes. This script writes that
+// hash out itself, which saves the cost of a function call, and imports
+// nothing: commitment.ag is there for other scripts. While the sigscheme
+// waits, only the commitment is on chain. The spend that uses the key
+// reveals it in its witness and installs the commitment to another key,
+// so the revealed key never controls the successor of that spend. The
+// script holds the current commitment and no history, so a wallet that
+// installs the commitment to a key revealed earlier is not stopped.
+// README.md says what the masking protects and what it does not.
+//
+// It is a sigscheme: it names no other controller and does not know who
+// names it, an account or a policy. It owes what kaa-account's
+// docs/controllers.md asks of every controller. The signature check
+// authenticates everything the transaction does: OpCheckSig checks the
+// signature against the engine's signing hash of this input, which with
+// hash type "all" covers every input by its outpoint and every output by
+// its value, its script and its covenant binding. So the check needs
+// neither the account, its address nor a token, nor where this output
+// stands. The script appends the hash type byte itself, so a witness
+// cannot choose a weaker hash type. `emits next` in an app with one actor
+// returns exactly one successor, and the start of the lineage is checked
+// off chain when the sigscheme is opened.
+
+state SigSchemeState {
+    // key_commitment(x-only public key), of commitment.ag
+    byte[32] commitment;
+}
+
+actor SigScheme owns SigSchemeState {
+    // `key` is the x-only public key the commitment is made of, `signature`
+    // a BIP-340 signature by it over the engine's signing hash of this
+    // input, and `next_commitment` the commitment the successor holds.
+    entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {
+        // key_commitment of commitment.ag, written out with its tag 0x01,
+        // the byte of src/signing.rs, without the cost of a function call.
+        require(blake3(byte[](byte[1](0x01) + key)) == commitment);
+        require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
+        // The key this spend reveals does not control the successor.
+        require(next_commitment != commitment);
+        require(next.value == self.value);
+        SigSchemeState updated = { commitment: next_commitment };
+        become next <- SigScheme(updated);
+    }
+}
+
+app KaaExampleSigschemeSchnorrMasked {
+    actor SigScheme;
+}

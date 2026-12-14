@@ -1,38 +1,37 @@
 //! What the framework's own part of a transaction costs.
 //!
-//! The controller here is an open controller, a test fixture that checks
-//! nothing, so the totals say nothing about a real account. The account's
-//! and the address's own numbers do: they are the same under every
-//! controller.
+//! The controller here is an open controller, a test fixture that checks nothing, so the totals say
+//! nothing about a real account. The account's and the address's own numbers do: they are the same
+//! under every controller.
 
 mod common;
 
 use common::*;
-use kaa_account::{
-    Output,
-    kcc20::{TokenState, Transfer},
-    vm::Measurement,
-};
+use kaa_devkit_argent::kcc20::{TokenState, Transfer};
+use kaa_devkit_tests::Measurement;
+use kaa_devkit_wallet::P2sh;
+use kaspa_consensus_core::tx::TransactionOutput;
 
 #[test]
 fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x11);
-    let coins: Vec<_> = (0..3).map(|index| deposit(&kit, account.id, 0x20 + index, 5 * KAS)).collect();
+    let coins: Vec<_> =
+        (0..3).map(|index| deposit(&kit, account.id, 0x20 + index, 5 * KAS)).collect();
 
-    let (one, entries) = spend(&kit, &account, &controller, None, &coins[..1], &[pay(5 * KAS - FEE)]);
+    let (one, entries) =
+        spend(&kit, &account, &controller, None, &coins[..1], &[pay(5 * KAS - FEE)]);
     let one = Measurement::take(&one, &entries).unwrap();
     let (three, entries) = spend(&kit, &account, &controller, None, &coins, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
-    // The account's witness: its 147-byte script, the controller ID it
-    // holds, the one it names next, and push framing. No signature.
-    assert_eq!(one.input_script_bytes[0], 187);
+    // The account's witness: its 88-byte script, which holds the controller ID, the one it names
+    // next, and push framing. No signature.
+    assert_eq!(one.input_script_bytes[0], 123);
     assert_eq!(one.script_units[0], three.script_units[0]);
-    // The witness of a coin at the address: its 59-byte script and push
-    // framing.
-    assert_eq!(one.input_script_bytes[2], 65);
-    assert_eq!(three.input_script_bytes[2..], [65, 65, 65]);
+    // The witness of a coin at the address: its 34-byte script and push framing.
+    assert_eq!(one.input_script_bytes[2], 35);
+    assert_eq!(three.input_script_bytes[2..], [35, 35, 35]);
     assert_eq!(three.script_units[2], three.script_units[4]);
 
     // Each further coin adds the same to the transaction.
@@ -40,17 +39,24 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     assert_eq!(one.estimated_tx_bytes + 2 * per_coin, three.estimated_tx_bytes);
     println!(
         "account: {} witness bytes, {} units; coin at the address: {} witness bytes, {} units, {} transaction bytes each",
-        one.input_script_bytes[0], one.script_units[0], one.input_script_bytes[2], one.script_units[2], per_coin
+        one.input_script_bytes[0],
+        one.script_units[0],
+        one.input_script_bytes[2],
+        one.script_units[2],
+        per_coin
     );
-    assert_eq!((one.script_units[0], one.script_units[2], per_coin), (ACCOUNT_UNITS, COIN_UNITS, COIN_TX_BYTES));
+    assert_eq!(
+        (one.script_units[0], one.script_units[2], per_coin),
+        (ACCOUNT_UNITS, COIN_UNITS, COIN_TX_BYTES)
+    );
 }
 
 /// Script units the account's entry uses, as the pinned engine counts them.
-const ACCOUNT_UNITS: u64 = 1545;
+const ACCOUNT_UNITS: u64 = 783;
 /// Script units the address's entry uses.
-const COIN_UNITS: u64 = 192;
+const COIN_UNITS: u64 = 102;
 /// Transaction bytes one more coin at the address adds.
-const COIN_TX_BYTES: u64 = 119;
+const COIN_TX_BYTES: u64 = 89;
 
 #[test]
 fn a_token_transfer_costs_what_the_token_program_costs() {
@@ -61,16 +67,27 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     let at_address = |amount| TokenState::held_at(&kit, account.id, amount, EXTENSION).unwrap();
     let by_id = |amount| TokenState::held_by(account.id, amount, EXTENSION);
     let bob = |amount| key_held(&[0xb2; 32], amount);
-    // The account's transaction with one coin and its change, and the same
-    // with `transfers` behind it. The fee is the same 0.15 KAS in all.
+    // The account's transaction with one coin and its change, and the same with `transfers` behind
+    // it. The fee is the same 0.15 KAS in all.
     let fee = 3 * FEE;
     let measure = |transfers: &[Transfer]| {
-        let (spent, created): (usize, usize) = transfers
-            .iter()
-            .fold((0, 0), |(spent, created), transfer| (spent + transfer.inputs.len(), created + transfer.outputs.len()));
+        let (spent, created): (usize, usize) =
+            transfers.iter().fold((0, 0), |(spent, created), transfer| {
+                (spent + transfer.inputs.len(), created + transfer.outputs.len())
+            });
         let back = 10 * KAS - fee + spent as u64 * TOKEN_SOMPI - created as u64 * TOKEN_SOMPI;
-        let change = Output::unbound(back, kit.address_script(account.id).unwrap());
-        let (tx, entries) = token_spend(&kit, &account, &controller, std::slice::from_ref(&coin), &[change], transfers);
+        let change = TransactionOutput::new(
+            back,
+            kit.framework.address(account.id).unwrap().script_public_key(),
+        );
+        let (tx, entries) = token_spend(
+            &kit,
+            &account,
+            &controller,
+            std::slice::from_ref(&coin),
+            &[change],
+            transfers,
+        );
         Measurement::take(&tx, &entries).unwrap()
     };
     let plain = measure(&[]);
@@ -79,14 +96,20 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     let held = minter.mint(&kit, 0x14, at_address(500));
     let one = measure(&[Transfer { inputs: vec![held.clone()], outputs: vec![to(bob(500))] }]);
     let held_by_id = minter.mint(&kit, 0x15, by_id(500));
-    let one_by_id = measure(&[Transfer { inputs: vec![held_by_id.clone()], outputs: vec![to(bob(500))] }]);
+    let one_by_id =
+        measure(&[Transfer { inputs: vec![held_by_id.clone()], outputs: vec![to(bob(500))] }]);
     // One in, two out: a payment with the rest kept.
-    let two_out = measure(&[Transfer { inputs: vec![held.clone()], outputs: vec![to(bob(300)), to(at_address(200))] }]);
+    let two_out = measure(&[Transfer {
+        inputs: vec![held.clone()],
+        outputs: vec![to(bob(300)), to(at_address(200))],
+    }]);
     // Two in, one out: the second input is a delegator.
     let second = minter.mint(&kit, 0x16, at_address(100));
-    let merged = measure(&[Transfer { inputs: vec![held.clone(), second], outputs: vec![to(bob(600))] }]);
+    let merged =
+        measure(&[Transfer { inputs: vec![held.clone(), second], outputs: vec![to(bob(600))] }]);
     let second = minter.mint(&kit, 0x17, by_id(100));
-    let merged_by_id = measure(&[Transfer { inputs: vec![held_by_id, second], outputs: vec![to(bob(600))] }]);
+    let merged_by_id =
+        measure(&[Transfer { inputs: vec![held_by_id, second], outputs: vec![to(bob(600))] }]);
 
     let program = token().artifact.sil_abi.contracts["KCC20"].compiled.bytecode.len();
     let numbers = Numbers {
@@ -126,15 +149,15 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     assert_eq!(numbers, TOKEN_NUMBERS);
 }
 
-/// What moving tokens of the KCC-20 reference program adds to a transaction
-/// of an account, as the pinned compiler and engine give it. The program is
-/// not this project's: another token costs what its own program costs.
+/// What moving tokens of the KCC-20 reference program adds to a transaction of an account, as the
+/// pinned compiler and engine give it. The program is not this project's: another token costs what
+/// its own program costs.
 #[derive(Debug, PartialEq, Eq)]
 struct Numbers {
     /// The token program's script.
     program: usize,
-    /// The first token input of a transfer, held at the address: its
-    /// witness with one new state in it, and the script units it uses.
+    /// The first token input of a transfer, held at the address: its witness with one new state in
+    /// it, and the script units it uses.
     leader_witness: usize,
     leader_units: u64,
     /// The same, held by covenant ID.

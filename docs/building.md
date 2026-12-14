@@ -13,16 +13,22 @@ alone.
 Walkthroughs:
 
 ```sh
-cargo run -p kaa-sigscheme-ots --bin demo            # open, receive, pay KAS and tokens, change controller
-cargo run -p kaa-sigscheme-ots --bin bench           # transaction sizes and mass
-cargo run -p kaa-policy-recovery --example chain     # three levels of recovery, two repairs
+cargo run -p kaa-example-sigscheme-ots --example demo        # open, receive, pay KAS and tokens, change controller
+cargo run -p kaa-example-sigscheme-ots --example bench       # transaction sizes and mass
+cargo run -p kaa-example-policy-recovery --example chain     # three levels of recovery, two repairs
 ```
 
 Every key and coin in the tests and walkthroughs is a public test value.
 Nothing is submitted to a network.
 
-`cargo fmt` formats the workspace. Do not run it with `--all`: that also
-rewrites the path dependencies under `upstream/`.
+`./cargo-fmt-all.sh` formats the workspace with nightly rustfmt and its
+TOML files with taplo, and `./cargo-check-all.sh` runs clippy, the
+build without `std` (target `riscv32imac-unknown-none-elf`), rustdoc and
+the document check. Do not run `cargo fmt --all`: that also rewrites the
+path dependencies under `upstream/`. CI
+([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs both
+scripts, the formatter with `--check`, and `cargo test --workspace` on
+every pull request and every push to `main`.
 
 ## Pinned versions
 
@@ -38,5 +44,7 @@ rewrites the path dependencies under `upstream/`.
 | Rust | 1.94.0 or later, edition 2024 |
 
 Versions are set once in the [workspace manifest](../Cargo.toml), and
-`Cargo.lock` is checked in. A test in each crate fails if a checked-in
-generated script is not what the pinned compiler produces.
+`Cargo.lock` is checked in. A test in each crate with an Argent script
+fails if a checked-in generated script is not what the pinned compiler
+produces. The account and the address are written by hand, and
+`crates/account/tests/scripts.rs` pins them opcode by opcode.
