@@ -21,7 +21,7 @@ pub trait TokenTestExt: Sized {
     fn configuration() -> PathBuf;
 
     /// The token of `configuration`, its program compiled from `source` into `out` and accepted
-    /// only if the result is the program it publishes ([`Token::with_artifact`]).
+    /// only if the result is the program it publishes ([`Token::load_with`]).
     fn compile(configuration: &Path, source: &Path, out: &Path) -> Result<Self>;
 
     /// The reference token, recompiled from its source into `out` and accepted only if the result
@@ -42,8 +42,7 @@ impl TokenTestExt for Token {
     }
 
     fn compile(configuration: &Path, source: &Path, out: &Path) -> Result<Self> {
-        let published = Token::load(configuration)?;
-        published.with_artifact(argent::build_file(source, out)?)
+        Token::load_with(configuration, argent::build_file(source, out)?)
     }
 
     fn rebuild(out: &Path) -> Self {

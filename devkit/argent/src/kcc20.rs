@@ -16,7 +16,7 @@
 //! ordinary KCC-20 transfers and never touch the account.
 //!
 //! The token program is not ours. [`Token::load`] reads the program artifact a token publishes, and
-//! [`Token::with_artifact`] takes one compiled from its source only if it is the published program
+//! [`Token::load_with`] takes one compiled from its source only if it is the published program
 //! byte for byte. The token's own script enforces its own rules: amounts, schemes, limits. This
 //! module lays a transfer out inside a transaction of the account and tells a signer early what the
 //! scripts would refuse.

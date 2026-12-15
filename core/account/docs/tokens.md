@@ -117,12 +117,11 @@ the program for a token from a source it trusts, and
 `Transfer::check_all` compares each token input's script with the one
 that program gives for the stated state. `Token::load` reads the
 artifact a token publishes, as it is, and compiles nothing.
-`Token::with_artifact` takes the token's program compiled from its
-source, and uses it only if every script in it is the published one,
-byte for byte. It compares
-scripts, which reach the chain, not the artifact's interface
-fingerprint, which the pinned Argent runtime does not accept for the
-reference token.
+`Token::load_with` takes the token's program compiled from its source,
+and uses it only if every script in it is the published one, byte for
+byte. It reads and compares scripts, which reach the chain. The rest of
+an artifact is in the format of the Argent that built it, and the
+pinned Argent does not read the reference token's.
 
 A token's script runs only in the token's own inputs. Nothing the
 account holds asks a token for anything. So, by reasoning

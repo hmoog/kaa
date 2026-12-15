@@ -11,10 +11,12 @@ use crate::{Kit, kcc20::TokenState};
 mod configuration;
 mod entrypoints;
 mod program;
+mod published;
 
 use configuration::Configuration;
 use entrypoints::Entrypoints;
 use program::Program;
+use published::Published;
 
 /// A token program: the artifact a KCC-20 token publishes and the configuration that goes with it.
 ///
@@ -40,12 +42,59 @@ pub struct Token {
 
 impl Token {
     /// Read a token's KCC-20 configuration file and the program artifact it points to. Nothing is
-    /// compiled: the scripts are the published bytes.
+    /// compiled: the scripts are the published bytes. The artifact has to be one the Argent in use
+    /// reads. [`Token::load_with`] takes a token published with another Argent revision.
     pub fn load(configuration: &Path) -> Result<Self> {
+        let (config, published) = Self::read(configuration)?;
+        Self::of(config, serde_json::from_slice(&published)?)
+    }
+
+    /// The token of the configuration file `configuration` with `artifact`, a compilation of its
+    /// source, in place of the program artifact it points to, if the scripts of `artifact` are the
+    /// published ones byte for byte.
+    ///
+    /// An artifact is written in the format of the Argent that built it, and carries interface
+    /// receipts that the runtime recomputes before it builds a transaction. A token published with
+    /// another Argent revision can therefore be unreadable, or refused, although its scripts are
+    /// exactly what a current compiler produces. Neither the format nor the receipts reach the
+    /// chain. The scripts do, so they are what is read of the published artifact and compared here.
+    pub fn load_with(configuration: &Path, artifact: Artifact) -> Result<Self> {
+        let (config, published) = Self::read(configuration)?;
+        let published: Published = serde_json::from_slice(&published)?;
+        if artifact.app != published.app {
+            return Err(format!(
+                "the source is app `{}`, the published artifact `{}`",
+                artifact.app, published.app
+            )
+            .into());
+        }
+        let (ours, theirs) = (&artifact.sil_abi.contracts, &published.sil_abi.contracts);
+        if !ours.keys().eq(theirs.keys()) {
+            return Err(
+                "the source and the published artifact do not have the same contracts".into()
+            );
+        }
+        for (name, contract) in ours {
+            if contract.compiled != theirs[name].compiled {
+                return Err(format!(
+                    "contract `{name}` compiles to a script other than the published one"
+                )
+                .into());
+            }
+        }
+        Self::of(config, artifact)
+    }
+
+    /// The configuration file `configuration`, and the bytes of the program artifact it points to.
+    fn read(configuration: &Path) -> Result<(Configuration, Vec<u8>)> {
         let config: Configuration = serde_json::from_slice(&std::fs::read(configuration)?)?;
         let directory = configuration.parent().ok_or("the configuration file has no directory")?;
-        let artifact: Artifact =
-            serde_json::from_slice(&std::fs::read(directory.join(&config.program.artifact))?)?;
+        let published = std::fs::read(directory.join(&config.program.artifact))?;
+        Ok((config, published))
+    }
+
+    /// The token of `config` whose program is `artifact`.
+    fn of(config: Configuration, artifact: Artifact) -> Result<Self> {
         let (transfer, delegator) = (config.entrypoints.transfer, config.entrypoints.delegator);
         let mut contracts = artifact
             .sil_abi
@@ -77,39 +126,6 @@ impl Token {
             max_inputs: config.max_token_inputs,
             max_outputs: config.max_token_outputs,
         })
-    }
-
-    /// This token with `artifact` in place of the published program artifact, if its scripts are
-    /// the published ones byte for byte: for a caller that compiled the token's source itself.
-    ///
-    /// An artifact carries interface receipts in the format of the Argent that built it, and the
-    /// runtime recomputes them before it builds a transaction. A token published with another
-    /// Argent revision can therefore fail that check although its scripts are exactly what a
-    /// current compiler produces. The receipts never reach the chain. The scripts do, so they are
-    /// what is compared here.
-    pub fn with_artifact(self, artifact: Artifact) -> Result<Self> {
-        if artifact.app != self.artifact.app {
-            return Err(format!(
-                "the source is app `{}`, the published artifact `{}`",
-                artifact.app, self.artifact.app
-            )
-            .into());
-        }
-        let (ours, theirs) = (&artifact.sil_abi.contracts, &self.artifact.sil_abi.contracts);
-        if !ours.keys().eq(theirs.keys()) {
-            return Err(
-                "the source and the published artifact do not have the same contracts".into()
-            );
-        }
-        for (name, contract) in ours {
-            if contract.compiled != theirs[name].compiled {
-                return Err(format!(
-                    "contract `{name}` compiles to a script other than the published one"
-                )
-                .into());
-            }
-        }
-        Ok(Self { artifact, ..self })
     }
 
     /// The name the runtime resolves the token actor by.
