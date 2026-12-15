@@ -1,11 +1,10 @@
 //! What a recovery policy names in its recovery slot.
 
 use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
 
 /// What a recovery policy names in its recovery slot. The script holds a covenant ID there and asks
 /// for an input that carries it, so the three names differ only in which ID the slot holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recovery {
     /// The recovery controller with this covenant ID: a sigscheme, or a recovery policy one level
     /// down.

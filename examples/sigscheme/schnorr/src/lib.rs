@@ -10,9 +10,9 @@
 //! sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of each makes. This crate
 //! knows no policy.
 //!
-//! This crate holds the script, its output and opening, the signature, and what this controller
-//! adds to kaa-core-account's spend builder ([`kaa_devkit_argent::SigScheme`] and
-//! [`kaa_devkit_argent::Signer`]). It holds no key: keys come from the caller.
+//! This crate holds the script, its output and opening, the signature ([`Schnorr::sign`]), and what
+//! this controller adds to kaa-devkit-argent's spend builder ([`kaa_devkit_argent::SigScheme`]). It
+//! holds no key: keys come from the caller.
 //!
 //! Experimental research code. See `README.md`.
 

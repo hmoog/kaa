@@ -1955,7 +1955,6 @@ dependencies = [
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
- "serde",
 ]
 
 [[package]]
@@ -1974,7 +1973,6 @@ dependencies = [
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
- "serde",
  "tempfile",
 ]
 
@@ -1997,7 +1995,6 @@ dependencies = [
  "kaspa-txscript",
  "kaspa-txscript-errors",
  "secp256k1",
- "serde",
  "serde_json",
  "tempfile",
 ]
@@ -2017,7 +2014,6 @@ dependencies = [
  "kaspa-txscript",
  "kaspa-txscript-errors",
  "secp256k1",
- "serde",
  "tempfile",
 ]
 
@@ -2039,7 +2035,6 @@ dependencies = [
  "kaspa-txscript",
  "kaspa-txscript-errors",
  "secp256k1",
- "serde",
  "tempfile",
 ]
 

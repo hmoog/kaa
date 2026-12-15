@@ -165,7 +165,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
 }
 
 #[test]
-fn the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand() {
+fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it() {
     let kit = kit();
     let (account, _) = open_account(&kit, 0xb1);
     let payer = Coin::ordinary(0xb2, KAS);
@@ -173,21 +173,21 @@ fn the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand(
         TxContext::new().input(payer.outpoint, payer.utxo.clone(), InputSigScript::ordinary(), 0)
     };
 
-    // At input 1 of a transaction that holds one input, with or without outputs before the
-    // successor's: the successor may stand anywhere.
-    assert!(
-        account
-            .enter(paid().output(ScriptPublicKey::ordinary(), None, KAS - FEE), &account.account, 1)
-            .is_ok()
-    );
-    assert!(account.enter(paid(), &account.account, 1).is_ok());
-    // At input 1 of an empty transaction, and at input 0 behind the coin.
-    for (context, index) in
-        [(TxContext::new(), 1), (paid().output(ScriptPublicKey::ordinary(), None, KAS - FEE), 0)]
-    {
-        let error = account.enter(context, &account.account, index).unwrap_err().to_string();
-        assert!(error.contains(&format!("the account enters at input {index}")), "{error}");
+    // Into an empty transaction, behind a coin, and behind a coin and an output: the account is the
+    // next input and its successor the next output, bound to that input.
+    for (context, input, output) in [
+        (TxContext::new(), 0, 0),
+        (paid(), 1, 0),
+        (paid().output(ScriptPublicKey::ordinary(), None, KAS - FEE), 1, 1),
+    ] {
+        let entered = account.enter(context, &account.account).unwrap();
+        assert_eq!((entered.inputs.len(), entered.outputs.len()), (input + 1, output + 1));
+        let tx = kit.build_unsigned(&entered).unwrap().tx;
+        assert_eq!(tx.inputs[input].previous_outpoint, account.coin.outpoint);
+        assert_eq!(tx.outputs[output], account.successor_output(&account.account, input));
     }
+    // A successor that names no controller is refused.
+    assert!(account.enter(paid(), &zero_account(&kit)).is_err());
 }
 
 #[test]

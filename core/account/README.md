@@ -238,7 +238,7 @@ on it. A token transfer costs what the token's program costs:
 - **Two accounts that name one controller never act in one
   transaction**, because each needs it at the input right after itself.
   Behind policies, one sigscheme can sign for several accounts in one
-  spend.
+  transaction. The signing library builds no such transaction.
 - **The opening is checked off chain.** Nothing on chain ties an account
   ID to a genuine account.
 - **A fixed reserve.** The account keeps the value it was opened with

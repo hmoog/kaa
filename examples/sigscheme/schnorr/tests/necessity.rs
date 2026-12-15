@@ -41,7 +41,7 @@ use argent_runtime::ArtifactValue;
 use common::*;
 use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
 use kaa_devkit_wallet::Result;
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -176,10 +176,9 @@ fn every_require_of_the_source_is_in_the_table() {
 /// and a witness that holds 64 zero bytes where the signature stands. Anybody can build it.
 fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
-    let plan = Spend {
-        outputs: vec![TransactionOutput::new(DEPOSIT - FEE, other_script())],
-        ..scene.plan(public(0x5f), vec![])
-    };
+    let plan = scene
+        .plan(public(0x5f), vec![])
+        .outputs(vec![TransactionOutput::new(DEPOSIT - FEE, other_script())]);
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let account = &scene.account;

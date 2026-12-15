@@ -18,7 +18,6 @@ use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
-use serde::{Serialize, de::DeserializeOwned};
 
 use crate::Kit;
 
@@ -28,7 +27,7 @@ use crate::Kit;
 /// runtime, and what its library refuses in a state. The rest is provided.
 pub trait Controller: Sized {
     /// What the controller holds.
-    type State: Copy + Debug + PartialEq + Eq + Serialize + DeserializeOwned;
+    type State: Copy + Debug + PartialEq + Eq;
 
     /// The actor, qualified by its app.
     const ACTOR: &'static str;

@@ -7,11 +7,13 @@
 
 mod common;
 
-use argent_runtime::InputSigScript;
+use std::cell::Cell;
+
+use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
+use kaa_devkit_argent::{Controller, TxContextExt};
+use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt, Word};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState};
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
     tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, TransactionOutput},
@@ -184,7 +186,7 @@ fn signing_is_deterministic_and_the_hash_survives_assembly() {
 
 #[test]
 fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
-    // Shows: what `Spend::check` refuses before a key signs, and that `Spend::assemble` refuses a
+    // Shows: what `Spend::check` refuses before a key signs, and that `Kit::assemble` refuses a
     // signature the script would refuse.
     let scene = scene(0x18);
     let kit = &scene.kit;
@@ -192,16 +194,16 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
 
     // A controller the account does not name.
     let other = open_controller(kit, 0x19, SchnorrState::of_key(&scene.owner).key);
-    assert!(Spend { signer: other, ..plan.clone() }.signing_hash(kit).is_err());
+    assert!(plan.clone().signer(other).signing_hash(kit).is_err());
     // A coin that is not at the account's address.
     let stranger = kit.deposit(other_account(&scene).id, 0x1a, DEPOSIT);
-    assert!(Spend { coins: vec![stranger], ..plan.clone() }.signing_hash(kit).is_err());
+    assert!(plan.clone().coins(vec![stranger]).signing_hash(kit).is_err());
     // A controller that is not the output it claims to be.
     let claimed = kaa_examples_sigscheme_schnorr::Schnorr {
         state: SchnorrState { key: public(0x1b) },
         ..plan.signer.clone()
     };
-    assert!(Spend { signer: claimed, ..plan.clone() }.signing_hash(kit).is_err());
+    assert!(plan.clone().signer(claimed).signing_hash(kit).is_err());
 
     // A signature by another key, or over another plan, is refused when the transaction is
     // assembled: the library runs every input.
@@ -218,12 +220,53 @@ fn other_account(scene: &Scene) -> AccountCoin {
 }
 
 #[test]
+fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_take() {
+    // Shows: the signature covers the whole transaction, so the spend signs in no transaction that
+    // holds an input of a covenant it does not spend, or a coin at the account's address that it
+    // does not take: under the signature, either would move. The key is not asked. An ordinary coin
+    // beside the spend is the payer's business, and the key signs for it.
+    let scene = scene(0x3a);
+    let kit = &scene.kit;
+    let spend = scene.payment().spend;
+    let asked = Cell::new(0);
+    let sign = |m: &Word| {
+        asked.set(asked.get() + 1);
+        Schnorr::sign(&scene.owner, m)
+    };
+    // The spend, then `coin`, and all of it paid out to whoever built the transaction.
+    let beside = |coin: &Coin, at_address: bool| {
+        let context = spend.append(TxContext::new(), kit, sign).unwrap();
+        let context = match at_address {
+            true => kit.address_input(context, scene.account.id, coin).unwrap(),
+            false => context.input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0),
+        };
+        context.output(ScriptPublicKey::ordinary(), None, DEPOSIT + coin.utxo.amount - FEE)
+    };
+
+    let context = beside(&Coin::ordinary(0x3b, KAS), false);
+    kit.assemble(&context).unwrap().assert_accepted(&context.entries());
+    assert_eq!(asked.get(), 1);
+
+    let untaken = kit.deposit(scene.account.id, 0x3c, DEPOSIT);
+    assert_eq!(
+        kit.assemble(&beside(&untaken, true)).unwrap_err().to_string(),
+        "input 3 is a coin at the account's address, and the spend does not take it"
+    );
+    let stranger = open_controller(kit, 0x3d, public(0x3d));
+    assert_eq!(
+        kit.assemble(&beside(&stranger.coin, false)).unwrap_err().to_string(),
+        "input 3 belongs to a covenant the spend does not spend, and the signature would move it"
+    );
+    assert_eq!(asked.get(), 1);
+}
+
+#[test]
 fn a_lock_time_is_signed_and_carried() {
     // Shows: the lock time is part of what the key signs. The assembled transaction carries it, and
     // with another lock time the signature is refused.
     let scene = scene(0x1d);
     let kit = &scene.kit;
-    let plan = Spend { lock_time: 1_000, ..scene.payment() };
+    let plan = scene.payment().lock_time(1_000);
     let (tx, entries) = scene.signed(&plan);
     assert_eq!(tx.lock_time, 1_000);
     tx.assert_accepted(&entries);
@@ -240,7 +283,7 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     // the scripts accept. It pays no fee, so `Spend::prove` refuses it.
     let scene = scene(0x1e);
     let kit = &scene.kit;
-    let plan = Spend { coins: vec![], ..scene.plan(scene.controller.state.key, vec![]) };
+    let plan = scene.plan(scene.controller.state.key, vec![]).coins(vec![]);
     let signature = plan.sign(kit, &scene.owner).unwrap();
     let tx = plan.assemble(kit, &signature).unwrap();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
@@ -259,16 +302,9 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let (account, controller) = plan.successors(&tx).unwrap();
     let change = kaa_devkit_wallet::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
     kit.framework.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
-    let next = Spend {
-        account,
-        signer: controller,
-        coins: vec![change.clone()],
-        outputs: vec![TransactionOutput::new(
-            change.utxo.amount - FEE,
-            ScriptPublicKey::ordinary(),
-        )],
-        ..plan
-    };
+    let next = plan.account(account).signer(controller).coins(vec![change.clone()]).outputs(vec![
+        TransactionOutput::new(change.utxo.amount - FEE, ScriptPublicKey::ordinary()),
+    ]);
     let signature = next.sign(kit, &scene.owner).unwrap();
     let tx = next.prove(kit, &signature).unwrap();
     tx.assert_accepted(&next.entries());

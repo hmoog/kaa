@@ -94,35 +94,36 @@ the account ID that anybody can spend releases every coin at the address.
 
 The libraries check the same layouts before anything is signed, so that
 a mistake in code that builds a transaction is refused with a reason
-before a key is used: kaa-core-account's checks, and those of the spend
-builder in [kaa-devkit-argent](../../../devkit/argent/README.md). These are
+before a key is used: kaa-devkit-wallet's checks, and those of a spend
+in [kaa-devkit-argent](../../../devkit/argent/README.md). These are
 rules of the libraries, not of a script.
 
 | Property | Test |
 | --- | --- |
 | `AccountCoin::check_paired` refuses an account not followed by the controller it names, the account as the last input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_not_followed_by_the_controller_it_names` |
 | `AccountCoin::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` |
-| `AccountCoin::enter` refuses an index the account does not stand at. | `the_library_refuses_to_enter_an_account_where_the_transaction_does_not_stand` |
+| `AccountCoin::enter` appends the account as the next input of a transaction and its successor as the next output, bound to that input, and refuses a successor that names zero. | `the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it` |
 | `Policy::check_laid_in` refuses a policy that holds the input before it behind an input that does not come back with its script, and a policy with no successor, two, or one bound to another input. | `a_policy_that_holds_the_input_before_it_is_refused_behind_an_input_that_changes` |
 | `AccountCoin::next_account` refuses zero and the account's own ID, and `AccountCoin::verify_genesis` and `AccountCoin::check` an account that names zero. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `AccountCoin::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
 | kaa-core-account takes any covenant ID, as the scripts do. `Framework::address` and everything built on it refuse account ID zero, and `Framework::account` and `AccountCoin::next_account` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `the_scripts_take_zero_and_the_kit_refuses_it` |
 | `Framework::check_coins` counts only unbound outputs at the account's own address. This is the library's rule alone: the address script does not read its own covenant ID, so a bound output with that script is spent beside the account as well. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
 
-The spend builder has no sigscheme of its own, so its refusals are
-tested through the sigschemes, in the crates named. Each refusal comes
-before a signing hash leaves the builder.
+A spend has no sigscheme of its own, so its refusals are tested through
+the sigschemes, in the crates named. Each refusal comes before the
+function that signs is called.
 
 | Property | Test |
 | --- | --- |
 | A spend that closes the account names no next controller for it, and takes no path whose first policy keeps the account as it was. It has no successor of the account to give. | `a_spend_may_close_the_account_for_good`, `only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy` (kaa-examples-sigscheme-schnorr) |
 | A policy that comes back changed is signed for only in a spend that says it is a repair. | `a_payment_repairs_nothing_on_the_side` (kaa-examples-policy-recovery), `a_repair_passes_with_the_controller_as_the_recovery_controller` (kaa-examples-sigscheme-schnorr, kaa-examples-sigscheme-schnorr-masked) |
-| A policy on no way from an account of the spend to the signing sigscheme is refused, and so are policies that ask for each other in a circle. | `a_payment_repairs_nothing_on_the_side`, `a_way_that_goes_round_in_a_circle_is_refused` (kaa-examples-policy-recovery) |
+| A policy that is not on the account's way to the signing sigscheme is refused, and so are policies that ask for each other in a circle. | `a_payment_repairs_nothing_on_the_side`, `a_way_that_goes_round_in_a_circle_is_refused` (kaa-examples-policy-recovery) |
 | A policy that asks for a controller the spend does not hold is refused. | `another_key_chain_does_not_open_the_spend_path`, `the_journal_runs_the_whole_path_before_it_binds_a_key` (kaa-examples-policy-recovery), `the_journal_runs_a_path_before_it_binds_a_key` (kaa-examples-sigscheme-ots) |
-| Every account among the inputs is one the caller named. A further account is refused when named twice, when it is the spend's own account, when it names no policy of the path, or when it names the policy another account names. | `a_further_account_is_signed_for_only_as_the_spend_names_it`, `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first` (kaa-examples-policy-recovery) |
-| A policy or an account that would come back naming an account of the spend is refused. | `a_repair_that_names_an_account_of_the_spend_is_refused`, `a_further_account_is_signed_for_only_as_the_spend_names_it` (kaa-examples-policy-recovery) |
-| No output of the caller's continues the lineage of an input, or pays to a script the engine's `is_unspendable` names or to the address of account ID zero. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-examples-sigscheme-ots) |
-| An order of the outputs must be an order of the spend's outputs, and must keep the order of a token transfer's outputs. | `the_library_checks_what_it_is_handed`, `token_outputs_stand_anywhere_in_the_order_of_their_transfer` (kaa-examples-sigscheme-schnorr-masked) |
+| A spend is of one account. The policy of another account on the path is refused, and so is another account handed over as a policy. | `one_key_chain_named_by_two_controllers_spends_from_both_accounts_in_one_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_the_second_account_in_a_payment_of_the_first` (kaa-examples-policy-recovery) |
+| A policy that would come back naming the account is refused. | `a_repair_that_names_an_account_of_the_spend_is_refused` (kaa-examples-policy-recovery) |
+| The signature covers the whole transaction, so a spend signs beside no input of a covenant it does not spend, and beside no coin at the account's address that it does not take. An ordinary coin beside it is signed for. | `a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_take` (kaa-examples-sigscheme-schnorr) |
+| No output but those the spend makes continues the lineage of one of its inputs, and none pays to a script the engine's `is_unspendable` names or to the address of account ID zero. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-examples-sigscheme-ots) |
+| The outputs stand in any order that keeps the order of a token transfer's outputs. | `token_outputs_stand_anywhere_in_the_order_of_their_transfer` (kaa-examples-sigscheme-schnorr-masked) |
 | An output of the caller's that starts a covenant carries the ID for the place it stands. | `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` (kaa-examples-sigscheme-schnorr-masked) |
 
 ### A policy one level down
@@ -156,7 +157,6 @@ slots.
 | A sender tops up an output open to borrowed receive without the account, and `Transfer::check_closed_to_borrowing` refuses such inputs. | `a_sender_tops_up_the_accounts_tokens_without_the_account` |
 | Under an open controller, anybody moves the account's tokens anywhere. | `under_an_open_controller_anybody_moves_the_tokens` |
 | To a token held by account ID, any input of the account's lineage is the owner. Only the account can be such an input, because the lineage stays one output. | `what_a_token_takes_for_its_account_is_any_input_of_that_lineage`, `the_account_comes_back_as_one_output` |
-| A transfer stored with a spend is read back as it was, and a field the library does not know is refused. | `a_transfer_is_stored_and_read_back_as_it_was` |
 
 ### Costs
 

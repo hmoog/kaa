@@ -17,7 +17,7 @@ use std::path::Path;
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    AccountCoinExt, Controller, Kit,
+    AccountCoinExt, Controller, Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
@@ -210,6 +210,20 @@ fn key_transfer(
     Ok((tx, entries))
 }
 
+/// The transaction of `spend`, with `outputs` after the outputs the spend makes. The spend signs
+/// through the journal `wallet` when the transaction is built.
+fn transaction<'a>(
+    kit: &'a Kit<'_>,
+    wallet: &'a Wallet,
+    spend: &Spend,
+    outputs: &[TransactionOutput],
+) -> Result<TxContext<'a>> {
+    let context = spend.append(TxContext::new(), kit, wallet.signer())?;
+    Ok(outputs.iter().fold(context, |context, output| {
+        context.output(output.script_public_key.clone(), output.covenant, output.value)
+    }))
+}
+
 /// Whether `after` is `before` again: the same script, value and covenant.
 fn as_it_was(before: &Coin, after: &Coin) -> bool {
     let (before, after) = (&before.utxo, &after.utxo);
@@ -260,8 +274,7 @@ fn main() -> Result<()> {
     println!("   One-time-signature sigscheme: {} bytes (this crate)", ots.script_len()?);
 
     step(2, "Create a signing journal with six one-time keys");
-    let mut wallet =
-        Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
+    let wallet = Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
     println!("   head guard {}", short(&wallet.head()));
     println!("   The journal binds each key to one message before a signature leaves it.");
 
@@ -297,57 +310,54 @@ fn main() -> Result<()> {
     println!("   Neither payment touched the account or its sigscheme.");
 
     step(6, "Pay 120 KAS out of both coins with one signature");
-    let plan = Spend {
-        account: account.clone(),
-        path: vec![],
-        repair: false,
-        signer: signer.clone(),
-        next_controller: None,
-        close: false,
-        next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
-        coins: vec![first, second],
-        outputs: vec![
-            TransactionOutput::new(120 * KAS, ordinary_script()),
-            TransactionOutput::new(
-                30 * KAS - FEE,
-                kit.framework.address(account.id)?.script_public_key(),
-            ),
-        ],
-        transfers: vec![],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    };
-    let authorized = wallet.authorize(&kit, &plan)?;
+    // The spend says what the signature authorizes. Appended to a transaction, it lays in the
+    // account, the sigscheme and the coins, and the successors of the first two. The payee and the
+    // change follow as ordinary outputs.
+    let spend = account
+        .spend(signer.clone(), OtsState { guard: wallet.previous(signer.state.guard, None)? })
+        .coins(vec![first, second]);
+    let to_account = kit.framework.address(account.id)?.script_public_key();
+    let context = spend.append(TxContext::new(), &kit, wallet.signer())?;
+    let to_payee = context.outputs.len();
+    let context = context.output(ordinary_script(), None, 120 * KAS).output(
+        to_account.clone(),
+        None,
+        30 * KAS - FEE,
+    );
+    // The journal builds the transaction, in which the spend checks it and the key signs, runs it,
+    // and only then binds the key.
+    let authorized = wallet.authorize(&kit, &context)?;
     let payment = authorized.transaction;
-    show(&payment, &plan.entries())?;
+    let entries = context.entries();
+    show(&payment, &entries)?;
     println!(
         "   The signature covers all {} inputs and all {} outputs.",
         payment.inputs.len(),
         payment.outputs.len()
     );
-    let again = wallet.authorize(&kit, &plan)?;
+    let again = wallet.authorize(&kit, &context)?;
     println!(
-        "   Asked again for the same spend, the journal returns the same signature: {}",
+        "   Asked again for the same transaction, the journal returns the same signature: {}",
         again.signature == authorized.signature
     );
-    let mut other = plan.clone();
-    other.outputs[0].value -= KAS;
-    other.outputs[1].value += KAS;
+    let other = spend
+        .append(TxContext::new(), &kit, wallet.signer())?
+        .output(ordinary_script(), None, 119 * KAS)
+        .output(to_account, None, 31 * KAS - FEE);
     println!(
-        "   Asked for a different spend with the same key, it refuses: {}",
+        "   Asked for a different transaction with the same key, it refuses: {}",
         wallet.authorize(&kit, &other).is_err()
     );
 
     let mut tampered = payment.clone();
-    tampered.outputs[plan.first_free()].value -= 1;
+    tampered.outputs[to_payee].value -= 1;
     tampered.finalize();
-    let refused = tampered.run(&plan.entries(), plan.signer_index()).is_err();
+    let refused = tampered.run(&entries, payment.input_index(&signer.coin.outpoint)?).is_err();
     println!(
         "   One sompi taken from the payee in the signed transaction: the sigscheme refuses: {refused}"
     );
 
-    let (next_account, next_signer) = plan.successors(&payment)?;
+    let (next_account, next_signer) = spend.successors(&payment)?;
     // Each check compares the output in the transaction with the script of the state it is said to
     // hold.
     next_account.check()?;
@@ -362,7 +372,7 @@ fn main() -> Result<()> {
         short(&next_signer.state.guard)
     );
     let (account, signer) = (next_account, next_signer);
-    let change = Coin::from_output(&payment, plan.first_free() as u32 + 1)?;
+    let change = Coin::from_output(&payment, to_payee as u32 + 1)?;
 
     step(7, "A token holder pays 500 KCC-20 tokens to the account ID");
     let senders = mint_to_ordinary_key(&kit, &token)?;
@@ -384,75 +394,58 @@ fn main() -> Result<()> {
     // 5 KAS of the coin go to the payee and the rest comes back, less the fee. The KAS in the token
     // output that came in is split between the two token outputs that replace it.
     let back = change.utxo.amount - 5 * KAS - FEE;
-    let plan = Spend {
-        account: account.clone(),
-        path: vec![],
-        repair: false,
-        signer: signer.clone(),
-        next_controller: None,
-        close: false,
-        next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
-        coins: vec![change],
-        outputs: vec![
-            TransactionOutput::new(5 * KAS, ordinary_script()),
-            TransactionOutput::new(back, kit.framework.address(account.id)?.script_public_key()),
-        ],
-        transfers: vec![Transfer {
+    let spend = account
+        .spend(signer.clone(), OtsState { guard: wallet.previous(signer.state.guard, None)? })
+        .coins(vec![change])
+        .transfers(vec![Transfer {
             inputs: vec![tokens],
             outputs: vec![
                 TokenOutput { state: key_held(300), value: TOKEN_SOMPI / 2 },
                 TokenOutput { state: kept, value: TOKEN_SOMPI / 2 },
             ],
-        }],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    };
-    let authorized = wallet.authorize(&kit, &plan)?;
-    let paid = authorized.transaction;
-    show(&paid, &plan.entries())?;
+        }]);
+    let outputs = [
+        TransactionOutput::new(5 * KAS, ordinary_script()),
+        TransactionOutput::new(back, kit.framework.address(account.id)?.script_public_key()),
+    ];
+    let context = transaction(&kit, &wallet, &spend, &outputs)?;
+    let to_payee = context.outputs.len() - outputs.len();
+    let paid = wallet.authorize(&kit, &context)?.transaction;
+    let entries = context.entries();
+    show(&paid, &entries)?;
     println!(
         "   The token verifies no signature. It asks for the account among the inputs, as a coin at its address does."
     );
-    // The token outputs follow the payee and the change.
-    let to_payee = plan.first_free() + plan.outputs.len();
+    // The outputs the spend makes end with the transfer's two token outputs.
+    let tokens_to_payee = to_payee - 2;
     let mut tampered = paid.clone();
-    tampered.outputs[to_payee].script_public_key =
+    tampered.outputs[tokens_to_payee].script_public_key =
         token.script(&kit, &TokenState { owner: [0x66; 32], ..key_held(300) })?;
     tampered.finalize();
-    let refused = tampered.run(&plan.entries(), plan.signer_index()).is_err();
+    let refused = tampered.run(&entries, paid.input_index(&signer.coin.outpoint)?).is_err();
     println!(
         "   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}"
     );
-    let (account, signer) = plan.successors(&paid)?;
-    let change = Coin::from_output(&paid, plan.first_free() as u32 + 1)?;
+    let (account, signer) = spend.successors(&paid)?;
+    let change = Coin::from_output(&paid, to_payee as u32 + 1)?;
 
     step(9, "Hand the account to a second key chain with one signature");
-    let mut second_wallet =
+    let second_wallet =
         Wallet::create_with_master(&work.path().join("second.wallet"), 4, SECOND_MASTER)?;
     let second_signer = open_ots(&kit, 0xb1, second_wallet.head())?;
     println!("   second sigscheme ID {}", short(&second_signer.id.as_bytes()));
-    let plan = Spend {
-        account: account.clone(),
-        path: vec![],
-        repair: false,
-        signer: signer.clone(),
-        next_controller: Some(second_signer.id),
-        close: false,
-        next: OtsState { guard: wallet.previous(signer.state.guard, None)? },
-        coins: vec![change.clone()],
-        outputs: vec![TransactionOutput::new(
-            change.utxo.amount - FEE,
-            kit.framework.address(account.id)?.script_public_key(),
-        )],
-        transfers: vec![],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    };
-    let handed = wallet.authorize(&kit, &plan)?.transaction;
-    show(&handed, &plan.entries())?;
-    let (moved, left_behind) = plan.successors(&handed)?;
+    let spend = account
+        .spend(signer.clone(), OtsState { guard: wallet.previous(signer.state.guard, None)? })
+        .next_controller(Some(second_signer.id))
+        .coins(vec![change.clone()]);
+    let outputs = [TransactionOutput::new(
+        change.utxo.amount - FEE,
+        kit.framework.address(account.id)?.script_public_key(),
+    )];
+    let context = transaction(&kit, &wallet, &spend, &outputs)?;
+    let handed = wallet.authorize(&kit, &context)?.transaction;
+    show(&handed, &context.entries())?;
+    let (moved, left_behind) = spend.successors(&handed)?;
     second_signer.check_named_by(&kit, &moved)?;
     println!(
         "   The account names the second sigscheme now. Its ID stayed: {}",
@@ -465,44 +458,34 @@ fn main() -> Result<()> {
     println!(
         "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
     );
-    let change = Coin::from_output(&handed, plan.first_free() as u32)?;
-    let pay = |signer: &Ots, previous: Word| -> Result<Spend> {
-        Ok(Spend {
-            account: moved.clone(),
-            path: vec![],
-            repair: false,
-            signer: signer.clone(),
-            next_controller: None,
-            close: false,
-            next: OtsState { guard: previous },
-            coins: vec![change.clone()],
-            outputs: vec![
-                TransactionOutput::new(KAS, ordinary_script()),
-                TransactionOutput::new(
-                    change.utxo.amount - KAS - FEE,
-                    kit.framework.address(moved.id)?.script_public_key(),
-                ),
-            ],
-            transfers: vec![],
-            lock_time: 0,
-            beside: vec![],
-            output_order: vec![],
-        })
+    let change = Coin::from_output(&handed, context.outputs.len() as u32 - 1)?;
+    // A payment of 1 KAS from the account by `signer`, whose journal is `wallet`.
+    let pay = |wallet: &Wallet, signer: &Ots| -> Result<(Transaction, Vec<UtxoEntry>)> {
+        let previous = wallet.previous(signer.state.guard, None)?;
+        let spend =
+            moved.spend(signer.clone(), OtsState { guard: previous }).coins(vec![change.clone()]);
+        let outputs = [
+            TransactionOutput::new(KAS, ordinary_script()),
+            TransactionOutput::new(
+                change.utxo.amount - KAS - FEE,
+                kit.framework.address(moved.id)?.script_public_key(),
+            ),
+        ];
+        let context = transaction(&kit, wallet, &spend, &outputs)?;
+        Ok((wallet.authorize(&kit, &context)?.transaction, context.entries()))
     };
-    let late = pay(&left_behind, wallet.previous(left_behind.state.guard, None)?)?;
-    let Err(refusal) = wallet.authorize(&kit, &late) else {
+    let Err(refusal) = pay(&wallet, &left_behind) else {
         return Err("the first key chain still signed for the account".into());
     };
     println!(
-        "   The first chain has keys left. Asked to pay from the account, its journal refuses: {refusal}"
+        "   The first chain has keys left. Asked to pay from the account, its signing library refuses: {refusal}"
     );
     println!(
         "   No key was used for that: {}",
         !wallet.status(Some(left_behind.state.guard))?.bound
     );
-    let plan = pay(&second_signer, second_wallet.previous(second_signer.state.guard, None)?)?;
-    let paid = second_wallet.authorize(&kit, &plan)?.transaction;
-    show(&paid, &plan.entries())?;
+    let (paid, entries) = pay(&second_wallet, &second_signer)?;
+    show(&paid, &entries)?;
     println!("   The second chain pays 1 KAS from the same account.");
 
     println!(

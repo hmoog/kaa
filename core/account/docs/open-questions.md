@@ -12,9 +12,9 @@ Whether a generic way out exists that does not become that is open.
 ## 2. Several signers in one transaction
 
 Several accounts act in one transaction, each right before its own
-controller. The spend builder lays out several accounts only when one
-signature covers them all (`Spend::beside`). Accounts whose controllers
-each sign are built by hand: the library checks such a layout
+controller. A `Spend` covers one account and one sigscheme, and signs
+beside no input of another covenant. A transaction of several accounts
+is built by hand: the library checks such a layout
 (`AccountCoin::check_paired`) but does not make one. Who lays out such a
 transaction, who pays its fee, and in which order the controllers sign
 are not settled.
@@ -22,8 +22,8 @@ are not settled.
 ## 3. One sigscheme behind several accounts
 
 One sigscheme named by two policies moves both accounts under one
-signature, when the caller names both. Each policy still holds its own
-account. Whether one sigscheme for many addresses is a feature or a
+signature, in a transaction built by hand. Each policy still holds its
+own account. Whether one sigscheme for many addresses is a feature or a
 hazard is not settled. A wallet should at least know about it: anyone
 can open a genuine account that names somebody else's controller.
 

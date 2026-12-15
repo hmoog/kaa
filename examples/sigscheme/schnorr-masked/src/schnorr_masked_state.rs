@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
-use serde::{Deserialize, Serialize};
 
 /// The tag of the commitment, the one tag of this crate: one byte, spelled here and in
 /// [`SchnorrMaskedState::commitment`] only. In script, `key_commitment` of
@@ -15,8 +14,7 @@ const KEY: u8 = 0x01;
 
 /// What a masked Schnorr sigscheme holds: the commitment to the key that spends it next,
 /// [`SchnorrMaskedState::commitment`] of that key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SchnorrMaskedState {
     /// The commitment to the x-only public key that spends the sigscheme next.
     pub commitment: Word,

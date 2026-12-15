@@ -32,7 +32,7 @@ use common::*;
 use kaa_core_account::{AccountRule, AddressRule};
 use kaa_devkit_argent::{
     Kit,
-    kcc20::{Layout, Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
 use kaspa_addresses::{Prefix, Version};
@@ -129,7 +129,7 @@ impl Scene {
             coins,
             &[back],
             std::slice::from_ref(tokens),
-            token_layout(1),
+            pointed_coin(1),
         )
     }
 
@@ -201,8 +201,8 @@ fn the_token_is_the_published_reference_program() {
         let ours = serde_json::to_value(&token.artifact.sil_abi.contracts[name].compiled).unwrap();
         assert_eq!(contract["compiled"], ours, "{name}");
     }
-    // The pinned Argent does not read the published artifact itself: it is written in the format
-    // of the Argent that built it, although its scripts are the ones this compiler produces. That
+    // The pinned Argent does not read the published artifact itself: it is written in the format of
+    // the Argent that built it, although its scripts are the ones this compiler produces. That
     // format never reaches the chain and a script does, which is why the source is compiled again
     // and the scripts are what is compared.
     let error = Token::load(&Token::configuration()).err().unwrap().to_string();
@@ -475,7 +475,6 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     // Only an input locked to the address will do. Pointed at the account, at the controller or at
     // itself, the token refuses.
     for pointed in [ACCOUNT, CONTROLLER, TOKEN] {
-        let layout = Layout { first_input: TOKEN, coin: Some(pointed) };
         let back = change(&kit, id, left_over(&tokens));
         let coins = std::slice::from_ref(&scene.coin);
         let built = try_token_spend(
@@ -485,7 +484,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
             coins,
             &[back],
             std::slice::from_ref(&tokens),
-            layout,
+            Some(pointed),
         );
         assert_eq!(refused_input(built), TOKEN, "pointed at input {pointed}");
     }
@@ -493,7 +492,6 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     let small = kit.deposit(id, 0x7a, KAS / 5);
     let coins = [scene.coin.clone(), small];
     let back = change(&kit, id, left_over(&tokens));
-    let layout = Layout { first_input: 4, coin: Some(3) };
     let (tx, entries) = try_token_spend(
         &kit,
         &scene.account,
@@ -501,7 +499,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
         &coins,
         &[back],
         std::slice::from_ref(&tokens),
-        layout,
+        Some(3),
     )
     .unwrap();
     tx.assert_accepted(&entries);
@@ -565,7 +563,6 @@ fn tokens_move_with_the_account_away_from_input_0() {
                 .input(payer.outpoint, payer.utxo.clone(), InputSigScript::ordinary(), 0)
                 .output(ScriptPublicKey::ordinary(), None, KAS - FEE),
             &scene.account.account,
-            1,
         )
         .unwrap()
         .actor_input(
@@ -583,15 +580,15 @@ fn tokens_move_with_the_account_away_from_input_0() {
             controller.coin.utxo.amount,
         );
     context = kit.address_input(context, id, &scene.coin).unwrap();
-    let layout = Layout { first_input: 4, coin: Some(3) };
-    context = Transfer::append_inputs(context, &kit, id, &transfers, layout).unwrap();
     let back = change(&kit, id, 10 * KAS - TOKEN_FEE);
     context = context.output(back.script_public_key, back.covenant, back.value);
-    context = Transfer::append_outputs(context, &kit, &transfers, layout).unwrap();
+    for transfer in &transfers {
+        context = transfer.append(context, &kit, id, Some(3)).unwrap();
+    }
     let tx = kit.build(&context).unwrap();
     let entries: Vec<UtxoEntry> = [&payer, &scene.account.coin, &controller.coin, &scene.coin]
         .into_iter()
-        .chain(Transfer::coins(&transfers))
+        .chain(token_coins(&transfers))
         .map(|coin| coin.utxo.clone())
         .collect();
     tx.assert_accepted(&entries);
@@ -618,7 +615,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
     inputs.push(Extra::address(&kit, id, scene.coin.clone()));
     let mut outputs = tx.outputs.clone();
     outputs[1] = TransactionOutput::new(RESERVE, ScriptPublicKey::ordinary());
-    for (input, witness) in tx.inputs[4..].iter().zip(Transfer::coins(&transfers)) {
+    for (input, witness) in tx.inputs[4..].iter().zip(token_coins(&transfers)) {
         inputs.push(Extra { coin: witness.clone(), unlock: input.signature_script.clone() });
     }
     let (without, entries) = raw(&inputs, &outputs);
@@ -689,7 +686,6 @@ fn two_tokens_move_in_one_transaction() {
         transfer(vec![silver], vec![TokenState::key_held(&ALICE, 70)]),
     ];
     Transfer::check_all(&kit, id, &transfers, true).unwrap();
-    assert_eq!((Transfer::input_count(&transfers), Transfer::output_count(&transfers)), (2, 2));
     let back = change(&kit, id, 10 * KAS - TOKEN_FEE);
     let (tx, entries) = token_spend(
         &kit,
@@ -704,7 +700,7 @@ fn two_tokens_move_in_one_transaction() {
     assert_eq!(tx.outputs[3].covenant, Some(CovenantBinding::new(3, scene.minter.token_id)));
     assert_eq!(tx.outputs[4].covenant, Some(CovenantBinding::new(4, other.token_id)));
     // What a controller signs for them is what the transaction holds.
-    let created = Transfer::created(&kit, &transfers, token_layout(1)).unwrap();
+    let created = tokens_created(&kit, &transfers, 3);
     for (output, created) in tx.outputs[3..].iter().zip(&created) {
         assert_eq!(
             (output.value, &output.script_public_key, output.covenant),
@@ -1079,9 +1075,7 @@ fn the_token_keeps_its_own_rules() {
         scene.refusal(&kit, &tokens).contains("not an output of a token program this kit knows")
     );
     // Nor is there a way to lay it out: no program the kit knows gives that script for that state.
-    let error = Transfer::created(&kit, std::slice::from_ref(&tokens), token_layout(1))
-        .unwrap_err()
-        .to_string();
+    let error = tokens.created(&kit, 3).unwrap_err().to_string();
     assert!(error.contains("not an output of a token program this kit knows"), "{error}");
     // A coin at the account's address presented as a token output.
     let no_token = TokenCoin { coin: scene.coin.clone(), state: held.state };
@@ -1113,19 +1107,4 @@ fn the_token_keeps_its_own_rules() {
     tx.outputs[PAID].value /= 2;
     tx.finalize();
     tx.assert_accepted(&entries);
-}
-
-#[test]
-fn a_transfer_is_stored_and_read_back_as_it_was() {
-    let kit = token_kit();
-    let mut scene = Scene::new(&kit);
-    let held = scene.at_address(&kit, 0x74, 500);
-    let tokens = transfer(vec![held], vec![TokenState::key_held(&BOB, 500)]);
-    // A wallet that stores a spend before it signs keeps the transfers in it.
-    let stored = serde_json::to_string(&tokens).unwrap();
-    assert_eq!(serde_json::from_str::<Transfer>(&stored).unwrap(), tokens);
-    // A field it does not know is refused, not dropped.
-    let odd = stored.replacen("{\"inputs\"", "{\"note\":1,\"inputs\"", 1);
-    assert_ne!(odd, stored);
-    assert!(serde_json::from_str::<Transfer>(&odd).is_err());
 }

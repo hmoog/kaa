@@ -25,7 +25,6 @@ kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true
 # The helper signature: BIP-340 by the public helper key, see src/message.rs.
 secp256k1.workspace  = true
-serde.workspace      = true
 serde_json.workspace = true
 
 [dev-dependencies]

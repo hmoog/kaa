@@ -8,8 +8,13 @@
 //! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked file, a guard table and
 //! one preallocated record per key, a keyed tag over each, and a synced reservation before a
 //! signature leaves the process. Two things differ. The record holds the exact signed message and
-//! points at the stored spend, so an interrupted payment can be rebuilt. And [`Wallet::authorize`]
-//! runs the transaction in the script engine before it binds the key.
+//! points at the stored transaction, so an interrupted payment can be sent again. And
+//! [`Wallet::authorize`] runs the transaction in the script engine before it binds the key.
+//!
+//! A spend signs while its transaction is built, through the signing function it was appended with
+//! ([`kaa_devkit_argent::Spend::append`]). The journal's is [`Wallet::signer`]. It signs with a key
+//! bound to exactly the message it is given, and with a free key only while [`Wallet::authorize`]
+//! builds the transaction.
 //!
 //! One file is one chain, and a chain belongs to one sigscheme. The journal does not know which one
 //! that is. It signs for whichever spend presents its next guard, so give a chain's head to one
@@ -23,11 +28,12 @@
 //!   exact message has been written and `sync_all` has returned. A bound key never signs another
 //!   message. Asking again for the same message returns the identical signature. No function frees
 //!   a record.
-//! * No key for a transaction that did not run. [`Wallet::authorize`] checks the spend, signs in
-//!   memory, and runs the complete transaction in the script engine under its committed budgets,
-//!   the mass limits and the default relay fee floor. Only then is the key bound and the signature
-//!   returned. A spend that fails any of that leaves the key free, and the signature made for it is
-//!   dropped without leaving the process.
+//! * No key for a transaction that did not run. [`Wallet::authorize`] builds the transaction, in
+//!   which the spend checks itself and the transaction and the key signs in memory, and runs the
+//!   complete transaction in the script engine under its committed budgets, the mass limits and the
+//!   default relay fee floor. Only then is the key bound and the signature returned. A spend that
+//!   fails any of that leaves the key free, and the signature made for it is dropped without
+//!   leaving the process.
 //! * Chain order. A key signs only after the key before it has signed. The guard a key opens comes
 //!   to exist on chain through its predecessor's signature alone, so a request that skips ahead
 //!   describes a sigscheme that cannot be live.
@@ -62,10 +68,16 @@
 //!   path replaces this one, and the account and its address stay.
 
 use std::{
+    cell::{Cell, RefCell},
     fs::{File, OpenOptions, TryLockError},
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
 };
+
+use argent_runtime::TxContext;
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{Result, Word};
+use kaspa_consensus_core::tx::Transaction;
 
 use crate::{
     SpendMessage,
@@ -80,8 +92,6 @@ mod slot_status;
 
 pub use authorized::Authorized;
 use binding::Binding;
-use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{Result, Word};
 pub use slot_status::SlotStatus;
 
 /// The signing journal of one chain of one-time keys: one exclusively locked file.
@@ -92,6 +102,11 @@ pub struct Wallet {
     master: Word,
     /// The guard of each slot, slot 1 first.
     guards: Vec<Word>,
+    /// Whether [`Wallet::authorize`] is building a transaction. Only then does a free key sign.
+    authorizing: Cell<bool>,
+    /// The slot, the message and the signature a key gave while [`Wallet::authorize`] built its
+    /// transaction. The slot is bound to the message once that transaction has run.
+    released: RefCell<Option<(u32, MessageBytes, Signature)>>,
 }
 
 /// The public part only: the master and what derives from it stay out.
@@ -114,11 +129,11 @@ impl Wallet {
     const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/table";
     /// The domain of a record's tag.
     const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/record";
-    /// The domain of a stored spend's tag.
+    /// The domain of a stored transaction's tag.
     const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/plan";
     /// Magic, slot count, master, guard table tag.
     const HEADER_LEN: u64 = Self::MAGIC.len() as u64 + 4 + 32 + 32;
-    /// Free or bound, the signed message, where its stored spend starts and how long it is.
+    /// Free or bound, the signed message, where its stored transaction starts and how long it is.
     const RECORD_BODY: usize = 1 + SpendMessage::LEN + 8 + 4;
     /// A record: its body and the keyed tag over it.
     const RECORD_LEN: usize = Self::RECORD_BODY + 32;
@@ -126,8 +141,8 @@ impl Wallet {
     const ZERO: Word = [0; 32];
     /// The most keys a wallet holds.
     pub const MAX_SLOTS: u32 = 4096;
-    /// Stored spends are public descriptions of spends. This bound only stops a damaged length
-    /// field from causing a huge allocation.
+    /// Stored transactions are public. This bound only stops a damaged length field from causing a
+    /// huge allocation.
     const MAX_PLAN_LEN: u32 = 1 << 20;
 
     /// The refusal of a second message for a bound slot.
@@ -185,7 +200,13 @@ impl Wallet {
             File::open(parent)?.sync_all()?;
         }
         let guards = table.as_chunks::<32>().0.to_vec();
-        Ok(Self { file, master, guards })
+        Ok(Self {
+            file,
+            master,
+            guards,
+            authorizing: Cell::new(false),
+            released: RefCell::new(None),
+        })
     }
 
     /// Open and exclusively lock a wallet, waiting for another signer to finish. The lock is held
@@ -219,7 +240,7 @@ impl Wallet {
         if !(1..=Self::MAX_SLOTS).contains(&count) {
             return Err("damaged wallet header".into());
         }
-        // Stored spends follow the fixed part, so the file may be longer.
+        // Stored transactions follow the fixed part, so the file may be longer.
         let fixed = Self::HEADER_LEN + u64::from(count) * (32 + Self::RECORD_LEN as u64);
         if file.metadata()?.len() < fixed {
             return Err("incomplete or damaged wallet".into());
@@ -234,7 +255,13 @@ impl Wallet {
             return Err("damaged wallet guard table".into());
         }
         let guards = table.as_chunks::<32>().0.to_vec();
-        Ok(Self { file, master, guards })
+        Ok(Self {
+            file,
+            master,
+            guards,
+            authorizing: Cell::new(false),
+            released: RefCell::new(None),
+        })
     }
 
     /// The guard to open a sigscheme with, or to install at another chain's last key.
@@ -269,16 +296,17 @@ impl Wallet {
     }
 
     /// The length of the fixed part of the file: the header, the guard table and the records.
-    /// Stored spends follow.
+    /// Stored transactions follow.
     fn fixed_len(&self) -> u64 {
         self.offset(self.slots() + 1)
     }
 
     /// What `slot` is bound to, read from its record and checked against its tag.
-    fn binding(&mut self, slot: u32) -> Result<Option<Binding>> {
-        self.file.seek(SeekFrom::Start(self.offset(slot)))?;
+    fn binding(&self, slot: u32) -> Result<Option<Binding>> {
+        let mut file = &self.file;
+        file.seek(SeekFrom::Start(self.offset(slot)))?;
         let mut stored = [0; Self::RECORD_LEN];
-        self.file.read_exact(&mut stored)?;
+        file.read_exact(&mut stored)?;
         let damaged = || -> Box<dyn std::error::Error> {
             "damaged reservation; this slot cannot sign".into()
         };
@@ -303,7 +331,8 @@ impl Wallet {
 
     /// Bind `slot` to `message` durably, or confirm it is already bound to exactly that message.
     /// Returns only after the binding is synced.
-    fn reserve(&mut self, slot: u32, message: &MessageBytes, plan: &[u8]) -> Result<()> {
+    fn reserve(&self, slot: u32, message: &MessageBytes, plan: &[u8]) -> Result<()> {
+        let mut file = &self.file;
         match self.binding(slot)? {
             Some(bound) if bound.message != *message => return Err(Self::BOUND.into()),
             Some(_) => {}
@@ -311,31 +340,31 @@ impl Wallet {
                 let plan_len = u32::try_from(plan.len())
                     .ok()
                     .filter(|len| *len <= Self::MAX_PLAN_LEN)
-                    .ok_or("stored spend too large")?;
-                // The stored spend goes to the end of the file first. A crash here leaves
+                    .ok_or("stored transaction too large")?;
+                // The stored transaction goes to the end of the file first. A crash here leaves
                 // unreferenced bytes and a free slot.
-                let plan_offset = self.file.seek(SeekFrom::End(0))?.max(self.fixed_len());
-                self.file.seek(SeekFrom::Start(plan_offset))?;
-                self.file.write_all(plan)?;
-                self.file.write_all(&Self::keyed(
+                let plan_offset = file.seek(SeekFrom::End(0))?.max(self.fixed_len());
+                file.seek(SeekFrom::Start(plan_offset))?;
+                file.write_all(plan)?;
+                file.write_all(&Self::keyed(
                     &self.master,
                     Self::PLAN_DOMAIN,
                     &[&slot.to_le_bytes(), plan],
                 ))?;
-                self.file.sync_all()?;
+                file.sync_all()?;
                 let binding = Binding { message: *message, plan_offset, plan_len };
-                self.file.seek(SeekFrom::Start(self.offset(slot)))?;
-                self.file.write_all(&Self::record(&self.master, slot, Some(&binding)))?;
+                file.seek(SeekFrom::Start(self.offset(slot)))?;
+                file.write_all(&Self::record(&self.master, slot, Some(&binding)))?;
             }
         }
         // An earlier process may have died after writing and before syncing. Make even a matching
         // record durable before any secret is exposed.
-        self.file.sync_all()?;
+        file.sync_all()?;
         Ok(())
     }
 
     /// Report the slot for `guard`, defaulting to the head.
-    pub fn status(&mut self, guard: Option<Word>) -> Result<SlotStatus> {
+    pub fn status(&self, guard: Option<Word>) -> Result<SlotStatus> {
         let slot = self.slot(guard.unwrap_or(self.head()))?;
         Ok(SlotStatus { slot, bound: self.binding(slot)?.is_some(), terminal: slot == 1 })
     }
@@ -378,7 +407,7 @@ impl Wallet {
 
     /// Whether the key before `slot` has signed. Until it has, no sigscheme can hold the guard that
     /// `slot` opens.
-    fn check_order(&mut self, slot: u32) -> Result<()> {
+    fn check_order(&self, slot: u32) -> Result<()> {
         if slot < self.slots() && self.binding(slot + 1)?.is_none() {
             return Err("an earlier key of this chain has not signed yet".into());
         }
@@ -394,9 +423,48 @@ impl Wallet {
         Ok(key)
     }
 
-    /// Reserve the key for the message of `spend` and sign it, after every check of the spend
-    /// builder ([`Spend::message`]). The spend is stored beside the reservation and returned by
-    /// [`Wallet::pending`].
+    /// The refusal of a free key outside [`Wallet::authorize`].
+    const FREE: &str =
+        "the key is not bound to this message: Wallet::authorize runs the transaction and binds it";
+    /// The refusal of a second message in one transaction.
+    const ONE_MESSAGE: &str = "the journal signs one message in a transaction";
+
+    /// The journal's signing function, for [`kaa_devkit_argent::Spend::append`]. It signs `message`
+    /// with the key that opens the message's guard, in two cases only:
+    ///
+    /// - the key is bound to exactly this message. Signing it again gives the same signature;
+    /// - the key is free and [`Wallet::authorize`] is building the transaction. The signature then
+    ///   stays in that transaction, which the journal hands out once it has run and the key is
+    ///   bound. One transaction gets one message signed this way.
+    ///
+    /// So building a context outside [`Wallet::authorize`] releases no signature of a free key.
+    pub fn signer(&self) -> impl Fn(&SpendMessage) -> Result<Signature> + '_ {
+        move |message| {
+            let slot = self.slot(message.guard)?;
+            self.check_successor(slot, message.previous)?;
+            let bytes = message.bytes()?;
+            match self.binding(slot)? {
+                Some(bound) if bound.message != bytes => return Err(Self::BOUND.into()),
+                None if !self.authorizing.get() => return Err(Self::FREE.into()),
+                _ => {}
+            }
+            // Two sigschemes that hold the same guard would have one key sign two messages.
+            if self.released.borrow().as_ref().is_some_and(|(_, earlier, _)| *earlier != bytes) {
+                return Err(Self::ONE_MESSAGE.into());
+            }
+            self.check_order(slot)?;
+            let signature = self.key(slot, message.guard)?.sign(&bytes);
+            if self.authorizing.get() {
+                self.released.replace(Some((slot, bytes, signature.clone())));
+            }
+            Ok(signature)
+        }
+    }
+
+    /// Reserve the key for the message of `spend` in the transaction `context` describes and sign
+    /// it, after every check of the spend and the transaction ([`Spend::message`]). The unsigned
+    /// transaction is stored beside the reservation and returned by [`Wallet::pending`]. Building
+    /// `context` afterwards signs the same message again, through [`Wallet::signer`].
     ///
     /// Signing the same message again returns the same signature. Any other message for a bound key
     /// is refused.
@@ -404,59 +472,73 @@ impl Wallet {
     /// This binds a key without running the transaction. A spend whose transaction can never
     /// confirm uses the key up all the same. Prefer [`Wallet::authorize`].
     ///
-    /// The journal signs a spend and no bare message: a message carries the signing hash of a
-    /// transaction the journal cannot see, and so could cover an account the caller did not name.
-    pub fn sign(&mut self, kit: &Kit<'_>, spend: &Spend) -> Result<Signature> {
-        let message = spend.message(kit)?;
+    /// The journal signs a spend in a transaction and no bare message: a message carries the
+    /// signing hash of a transaction the journal cannot see, and so could cover an account the
+    /// caller did not name.
+    pub fn sign(&self, kit: &Kit<'_>, spend: &Spend, context: &TxContext<'_>) -> Result<Signature> {
+        let message = spend.message(kit, context)?;
         let slot = self.slot(message.guard)?;
         self.check_successor(slot, message.previous)?;
         let bytes = message.bytes()?;
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
-        self.reserve(slot, &bytes, &serde_json::to_vec(spend)?)?;
+        let unsigned = kit.build_unsigned(context)?.tx;
+        self.reserve(slot, &bytes, &serde_json::to_vec(&unsigned)?)?;
         Ok(key.sign(&bytes))
     }
 
-    /// Sign `spend` and return the executed transaction.
+    /// Build the transaction `context` describes, in which a spend signs through
+    /// [`Wallet::signer`], and return it executed. It is stored beside the reservation and returned
+    /// by [`Wallet::pending`].
     ///
-    /// The signature is first produced in memory and the complete transaction is run through the
-    /// script engine, its mass limits and the default relay fee floor. Only then is the key bound
-    /// and the signature returned. A spend that could never confirm for a reason visible here
-    /// leaves the key free.
-    pub fn authorize(&mut self, kit: &Kit<'_>, spend: &Spend) -> Result<Authorized> {
-        let message = spend.message(kit)?;
-        let slot = self.slot(message.guard)?;
-        self.check_successor(slot, message.previous)?;
-        let bytes = message.bytes()?;
-        if self.binding(slot)?.is_some_and(|bound| bound.message != bytes) {
-            return Err(Self::BOUND.into());
+    /// The spend checks itself and the transaction, and the key signs in memory. The complete
+    /// transaction is then run through the script engine, its mass limits and the default relay fee
+    /// floor. Only then is the key bound and the transaction returned. A spend that could never
+    /// confirm for a reason visible here leaves the key free.
+    pub fn authorize(&self, kit: &Kit<'_>, context: &TxContext<'_>) -> Result<Authorized> {
+        /// Ends the building of a transaction, however it ends.
+        struct Building<'a>(&'a Cell<bool>);
+        impl Drop for Building<'_> {
+            fn drop(&mut self) {
+                self.0.set(false);
+            }
         }
-        self.check_order(slot)?;
-        let key = self.key(slot, message.guard)?;
-        let signature = key.sign(&bytes);
-        let transaction = spend.prove(kit, &signature)?;
-        self.reserve(slot, &bytes, &serde_json::to_vec(spend)?)?;
+
+        self.released.replace(None);
+        let proven = {
+            self.authorizing.set(true);
+            let _building = Building(&self.authorizing);
+            kit.prove(context)
+        };
+        // Whatever was signed for a transaction that did not run is dropped here.
+        let released = self.released.take();
+        let transaction = proven?;
+        let (slot, bytes, signature) =
+            released.ok_or("no spend of the transaction signs through this journal")?;
+        self.reserve(slot, &bytes, &serde_json::to_vec(&transaction)?)?;
         Ok(Authorized { signature, transaction })
     }
 
-    /// The spend stored when the key for `guard` was bound, if it is bound. Use it to rebuild and
-    /// rebroadcast an interrupted payment.
-    pub fn pending(&mut self, guard: Word) -> Result<Option<Vec<u8>>> {
+    /// The transaction stored when the key for `guard` was bound, if it is bound: the executed one
+    /// [`Wallet::authorize`] returned, or the unsigned one [`Wallet::sign`] signed. Use it to send
+    /// an interrupted payment again.
+    pub fn pending(&self, guard: Word) -> Result<Option<Transaction>> {
         let slot = self.slot(guard)?;
         let Some(binding) = self.binding(slot)? else {
             return Ok(None);
         };
         if binding.plan_len > Self::MAX_PLAN_LEN || binding.plan_offset < self.fixed_len() {
-            return Err("damaged reference to a stored spend".into());
+            return Err("damaged reference to a stored transaction".into());
         }
         let mut stored = vec![0; binding.plan_len as usize + 32];
-        self.file.seek(SeekFrom::Start(binding.plan_offset))?;
-        self.file.read_exact(&mut stored).map_err(|_| "stored spend is incomplete")?;
+        let mut file = &self.file;
+        file.seek(SeekFrom::Start(binding.plan_offset))?;
+        file.read_exact(&mut stored).map_err(|_| "stored transaction is incomplete")?;
         let (plan, tag) = stored.split_at(binding.plan_len as usize);
         if tag != Self::keyed(&self.master, Self::PLAN_DOMAIN, &[&slot.to_le_bytes(), plan]) {
-            return Err("stored spend is damaged; supply the original spend to retry".into());
+            return Err("stored transaction is damaged; build it again to retry".into());
         }
-        Ok(Some(plan.to_vec()))
+        Ok(Some(serde_json::from_slice(plan)?))
     }
 
     /// Keyed BLAKE3 under `master` of `domain`, then `parts`.

@@ -14,27 +14,25 @@ use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, P2sh, Word};
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState};
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the change at the account's
 /// address, the rest back there less the fee, and the controller leaving holding `next_key`.
-fn after(scene: &Scene, plan: &Spend, tx: &Transaction, next_key: Word) -> Spend {
+fn after(scene: &Scene, plan: &Plan, tx: &Transaction, next_key: Word) -> Plan {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
     let rest = TransactionOutput::new(
         change.utxo.amount - KAS - FEE,
         scene.kit.framework.address(account.id).unwrap().script_public_key(),
     );
-    Spend {
-        account,
-        signer,
-        next: SchnorrState { key: next_key },
-        outputs: vec![paid_out(KAS), rest],
-        coins: vec![change],
-        ..plan.clone()
-    }
+    plan.clone()
+        .account(account)
+        .signer(signer)
+        .next(SchnorrState { key: next_key })
+        .outputs(vec![paid_out(KAS), rest])
+        .coins(vec![change])
 }
 
 #[test]

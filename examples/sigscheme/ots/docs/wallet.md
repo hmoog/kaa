@@ -12,7 +12,7 @@ presents its next guard. Give a chain's head to one sigscheme only.
 The journal is one exclusively locked file with one preallocated record
 per key and a keyed tag over every record. It writes and syncs a
 reservation before a signature leaves the process. A record holds the
-exact signed message and points at the stored spend, and
+exact signed message and points at the stored transaction, and
 `Wallet::authorize` runs the transaction before it binds the key.
 
 ## What it guarantees
@@ -26,17 +26,24 @@ exactly one copy of the file:
   message returns the same signature.
 - **Never unreserved.** No function frees a record. A key bound to a
   transaction that never confirms is used up.
-- **No key for a spend that does not run.** `Wallet::authorize` checks
-  the spend, signs it in memory, and runs the whole transaction in the
-  script engine, under its committed budgets, the mass limits and the
-  default relay fee floor. Only then does it bind the key. A spend that
-  fails leaves the key free, and its signature never leaves the process.
+- **No key for a transaction that does not run.** `Wallet::authorize`
+  builds the transaction, in which the spend checks it and the key signs
+  in memory, and runs the whole transaction in the script engine, under
+  its committed budgets, the mass limits and the default relay fee
+  floor. Only then does it bind the key. A transaction that fails leaves
+  the key free, and its signature never leaves the process.
+- **No free key outside that run.** A spend signs through
+  `Wallet::signer` when its transaction is built. That function signs
+  with a key bound to exactly the message it is given, and with a free
+  key only while `Wallet::authorize` builds the transaction, for one
+  message.
 - **Chain order.** A key signs only after the key before it has signed.
 - **Fail closed.** A record whose tag does not verify never signs again.
   A damaged header or guard table refuses to open.
-- **Resumable.** The spend is stored beside the reservation. After a
-  crash `Wallet::pending` returns it, and authorizing it again returns
-  the same signature.
+- **Resumable.** The transaction is stored beside the reservation,
+  complete with its signature. After a crash `Wallet::pending` returns
+  it, and authorizing the same transaction again returns the same
+  signature.
 
 ## What it does not
 
@@ -51,7 +58,7 @@ exactly one copy of the file:
   from it. On Unix the file is created with mode 0600. Encrypt and
   restrict it at the storage layer, and never put a journal, its master
   or a key into a log or a committed file. The library itself writes no
-  secret into errors, `Debug` output or stored spends.
+  secret into errors, `Debug` output or stored transactions.
 - It does not talk to a node. The engine runs on the UTXO entries the
   caller supplies, so the journal cannot know that an input exists or is
   unspent. Give it only inputs that are final: a payment received that is
@@ -67,12 +74,14 @@ exactly one copy of the file:
 ## Using it
 
 ```rust
-let mut wallet = Wallet::create(path, 64)?;              // 64 one-time keys from a fresh random master
+let wallet = Wallet::create(path, 64)?;                  // 64 one-time keys from a fresh random master
 let state = OtsState { guard: wallet.head() };           // open the sigscheme holding this guard
 
 let previous = wallet.previous(signer.state.guard, None)?;
-let spend = account.spend(signer, OtsState { guard: previous }).coins(coins).outputs(outputs);
-let authorized = wallet.authorize(&kit, &spend)?;        // binds one key
+let spend = account.spend(signer, OtsState { guard: previous }).coins(coins);
+// The spend signs through the journal when the transaction is built.
+let context = spend.append(TxContext::new(), &kit, wallet.signer())?.output(payee, None, amount);
+let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds one key
 ```
 
 | Function | What it does |
@@ -81,19 +90,22 @@ let authorized = wallet.authorize(&kit, &spend)?;        // binds one key
 | `Wallet::open(path)`, `Wallet::try_open(path)` | Open and lock the file exclusively. `open` waits for another signer, `try_open` refuses at once. The lock holds until the value is dropped. |
 | `Wallet::head()` | The first guard: to open a sigscheme with, or for another chain's last key to install. |
 | `Wallet::previous(guard, replacement)` | The guard that follows `guard`: the `previous` of the spend by the key that opens `guard`. |
-| `Wallet::authorize(kit, spend)` | Check, sign, run, bind, return the transaction. The way to sign. |
-| `Wallet::sign(kit, spend)` | Check the spend and bind its key without running the transaction. A spend that can never confirm uses the key up all the same. |
-| `Wallet::pending(guard)` | The stored spend of a bound key, as JSON, to rebuild an interrupted payment. |
+| `Wallet::signer()` | The function a spend signs through, handed to `Spend::append`. It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
+| `Wallet::authorize(kit, context)` | Build the transaction, in which the spend checks it and signs, run it, bind the key, return the transaction. The way to sign. |
+| `Wallet::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Building the context afterwards signs the same message again. |
+| `Wallet::pending(guard)` | The stored transaction of a bound key, to send an interrupted payment again. |
 | `Wallet::status(guard)` | Where a guard, or with `None` the head, sits in the chain, and whether its key is bound. |
 
 `Wallet::create_with_master` takes the master from the caller, for
 reproducible demos and tests. A master anyone else knows protects
 nothing.
 
-Both `authorize` and `sign` take a `Spend`, never a bare message: a
-message carries the signing hash of a transaction the journal cannot
-see. A transaction without an account is no `Spend`, and the journal
-does not sign it.
+Both `authorize` and `sign` take the transaction, never a bare message:
+a message carries the signing hash of a transaction the journal cannot
+see. `signer` is handed a message by the spend, and signs it with a free
+key only while `authorize` builds the transaction it is for. A
+transaction in which no spend signs through the journal binds no key,
+and `authorize` refuses it.
 
 ### The last key
 
@@ -124,8 +136,8 @@ and uses no key for it.
 A spend can carry the policies between the account and the sigscheme in
 its `path`. `authorize` runs every input, the policies included, before
 it binds the key, so a path that does not lead to this sigscheme costs no
-key. `sign` runs no script: a key it binds to a spend that a policy
-refuses is used up. A spend that changes a policy, a repair, has to say
+key. `sign` runs no script: a key it binds to a transaction that a
+policy refuses is used up. A spend that changes a policy, a repair, has to say
 so (`Spend::repair`), and a wallet that sets it shows which policies
 change and into what.
 
@@ -139,13 +151,14 @@ little-endian.
 | --- | ---: | --- |
 | Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the guard table (32) |
 | Guard table | 32 per key | the guard of each key. Key 1 is the last key, the highest is the head. |
-| Records | 205 per key | free or bound (1), the signed message (160), where the stored spend starts (8) and its length (4), the tag (32) |
-| Stored spends | variable | each spend as JSON, followed by its 32-byte tag |
+| Records | 205 per key | free or bound (1), the signed message (160), where the stored transaction starts (8) and its length (4), the tag (32) |
+| Stored transactions | variable | each transaction as JSON, followed by its 32-byte tag |
 
 The signed message is the one in [the protocol](protocol.md#the-message).
 Its last word is `m`, so a record binds its key to one transaction. The
-stored spend rebuilds that transaction: its coins with their outpoints
-and amounts, its outputs and its token transfers. It holds no secret.
+stored transaction is that one: the executed transaction `authorize`
+returned, with its signature, or the unsigned one `sign` signed. It
+holds no secret.
 
 Every seed and every tag is keyed BLAKE3 under the file's master, with a
 domain that carries the crate's full name and the format's version, so
@@ -156,7 +169,7 @@ that no two crates or versions derive the same key:
 | `kaa-examples-sigscheme-ots/v1/wallet/slot` | the seed of one one-time key, from its number |
 | `kaa-examples-sigscheme-ots/v1/wallet/table` | the tag over the guard table |
 | `kaa-examples-sigscheme-ots/v1/wallet/record` | the tag over one record, with its number |
-| `kaa-examples-sigscheme-ots/v1/wallet/plan` | the tag over one stored spend |
+| `kaa-examples-sigscheme-ots/v1/wallet/plan` | the tag over one stored transaction |
 
 Each file has its own master, so two journals share no key. A file of
 another format, version or crate does not open.

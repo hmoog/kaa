@@ -218,14 +218,14 @@ the gas, the payload and the lock time) are fixed the same way.
 
 ### In the library
 
-The spend builder of kaa-devkit-argent computes `m` with the engine's
-own function (`TransactionExt::signing_hash` of kaa-devkit-wallet), at the input of the sigscheme
-(`Spend::signer_index`), over the transaction without witnesses, compute
-budgets and storage mass commitment (`Spend::unsigned`). The hash covers
-none of the three, so the assembled transaction has the same `m`.
-`Spend::assemble` computes it again over the assembled transaction and
-refuses with `TransactionChanged` if it differs. `m` is per input: two
-sigschemes in one transaction sign two different hashes.
+`Spend` of kaa-devkit-argent computes `m` with the engine's own
+function (`TransactionExt::signing_hash` of kaa-devkit-wallet), at the
+input of the sigscheme, over the transaction the Argent runtime is
+building: without witnesses, compute budgets and storage mass
+commitment. The hash covers none of the three, so the finished
+transaction has the same `m`, and the sigscheme's script computes it
+again when the transaction runs. `m` is per input: two sigschemes in
+one transaction sign two different hashes.
 
 ## The rules of the script
 

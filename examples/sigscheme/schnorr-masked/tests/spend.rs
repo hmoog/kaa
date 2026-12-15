@@ -13,7 +13,7 @@ use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, SchnorrMaskedState, Spend};
+use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, SchnorrMaskedState};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
@@ -257,7 +257,7 @@ fn plan_after(
     signer: &SchnorrMasked,
     next: Key,
     coin: Coin,
-) -> Spend {
+) -> Plan {
     let rest = coin.utxo.amount - KAS - FEE;
     plan(account, signer, next, vec![coin], vec![pay(KAS), scene.kit.change(account.id, rest)])
 }
@@ -668,8 +668,8 @@ fn the_library_checks_what_it_is_handed() {
     // controller is not the live output it claims, or whose coin belongs to another account, and a
     // commitment of zero, to install or to open a controller with. The current commitment again is
     // refused by the script and the library (`the_same_commitment_again_is_refused`). An older one
-    // is the wallet's to avoid: the library holds no history. It refuses an order of the outputs
-    // that is no order of the spend's outputs.
+    // is the wallet's to avoid: the library holds no history. The signature covers the order of the
+    // outputs.
     let scene = scene();
     let other = open_controller(&scene.kit, 0x62, Key(0x11));
     let mut plan = scene.payment();
@@ -705,24 +705,9 @@ fn the_library_checks_what_it_is_handed() {
     plan.next.commitment = SchnorrMaskedState::commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
 
-    // An order of the outputs that is no order of the spend's four outputs: too short, too long,
-    // one output twice, an index past the last. The builder's own order spelled out is an order
-    // like any other.
+    // The outputs may stand in any order, and each order is another transaction to sign. The order
+    // the spend is appended in, spelled out, is that same transaction.
     let ordered = |order: Vec<usize>| scene.payment().output_order(order).signing_hash(&scene.kit);
-    for (order, why) in [
-        (vec![1, 0, 2], "the order of the outputs names 3 outputs, and the spend makes 4"),
-        (vec![1, 0, 2, 3, 4], "the order of the outputs names 5 outputs, and the spend makes 4"),
-        (
-            vec![1, 1, 2, 3],
-            "the order of the outputs is no order of the spend's 4 outputs: each must stand once",
-        ),
-        (
-            vec![0, 1, 2, 4],
-            "the order of the outputs is no order of the spend's 4 outputs: each must stand once",
-        ),
-    ] {
-        assert_eq!(ordered(order).unwrap_err().to_string(), why);
-    }
     assert_eq!(
         ordered(vec![0, 1, 2, 3]).unwrap(),
         scene.payment().signing_hash(&scene.kit).unwrap()

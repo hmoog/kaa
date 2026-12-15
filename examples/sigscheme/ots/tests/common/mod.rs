@@ -8,11 +8,11 @@ use argent_runtime::{ArgValue, ArtifactValue, EntryCall, InputSigScript, TxConte
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
-    ArtifactExt, Compiled, Controller, Kit, kcc20,
+    ArtifactExt, Compiled, Controller, Kit,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, Spend};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_examples_sigscheme_ots::{Authorized, Ots, OtsState, Signature, SigningKey, Spend, Wallet};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -26,6 +26,29 @@ use kaspa_consensus_core::{
     },
 };
 use kaspa_txscript_errors::TxScriptError;
+
+/// A transaction made of one spend that a one-time-signature sigscheme signs.
+pub type Plan = kaa_testing::Plan<Ots>;
+
+/// The journal over a [`Plan`]: the plan's transaction as a context whose spend signs through the
+/// journal.
+pub trait WalletTestExt {
+    /// [`Wallet::sign`] for the plan's spend in the plan's transaction.
+    fn sign_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Signature>;
+
+    /// [`Wallet::authorize`] for the plan's transaction.
+    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized>;
+}
+
+impl WalletTestExt for Wallet {
+    fn sign_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Signature> {
+        self.sign(kit, &plan.spend, &plan.context(kit, self.signer())?)
+    }
+
+    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized> {
+        self.authorize(kit, &plan.context(kit, self.signer())?)
+    }
+}
 
 /// Where each stands in a spend of an account that names the controller directly, as an input and
 /// as an output.
@@ -125,31 +148,20 @@ pub fn spend(
     previous: Word,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
-) -> Spend {
-    Spend {
-        account: account.clone(),
-        path: vec![],
-        repair: false,
-        signer: signer.clone(),
-        next_controller: None,
-        close: false,
-        next: OtsState { guard: previous },
-        coins,
-        outputs,
-        transfers: vec![],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    }
+) -> Plan {
+    Plan::new(
+        Spend::new(account.clone(), signer.clone(), OtsState { guard: previous }).coins(coins),
+    )
+    .outputs(outputs)
 }
 
 /// Sign a spend with a raw one-time key. No journal: tests only.
-pub fn signature(kit: &Kit<'_>, spend: &Spend, key: SigningKey) -> Signature {
+pub fn signature(kit: &Kit<'_>, spend: &Plan, key: SigningKey) -> Signature {
     key.sign(&spend.message(kit).unwrap().bytes().unwrap())
 }
 
 /// Sign and assemble a spend with a raw one-time key.
-pub fn signed(kit: &Kit<'_>, spend: &Spend, key: SigningKey) -> Transaction {
+pub fn signed(kit: &Kit<'_>, spend: &Plan, key: SigningKey) -> Transaction {
     spend.assemble(kit, &signature(kit, spend, key)).unwrap()
 }
 
@@ -236,7 +248,7 @@ pub struct Raw {
 impl Raw {
     /// The honest layout: the two successors, then `outputs`, then the token outputs. The coins,
     /// then the token inputs.
-    pub fn honest(kit: &Kit<'_>, plan: &Spend) -> Self {
+    pub fn honest(kit: &Kit<'_>, plan: &Plan) -> Self {
         let account = plan.account.id;
         let mut outputs = vec![
             TransactionOutput::with_covenant(
@@ -251,15 +263,14 @@ impl Raw {
             ),
         ];
         // The outputs of the spend's own choosing, then the token outputs.
-        let tokens =
-            Transfer::created(kit, &plan.transfers, token_layout(plan.coins.len())).unwrap();
+        let tokens = tokens_created(kit, &plan.transfers, plan.coins.len());
         outputs.extend(plan.outputs.iter().chain(&tokens).cloned());
         // The coins, then the token inputs.
         let mut extras: Vec<Extra> =
             plan.coins.iter().map(|coin| Extra::address(kit, account, coin.clone())).collect();
         let witnesses = token_witnesses(&plan.transfers, plan.coins.len());
         extras.extend(
-            Transfer::coins(&plan.transfers)
+            token_coins(&plan.transfers)
                 .zip(witnesses)
                 .map(|(coin, unlock)| Extra { coin: coin.clone(), unlock }),
         );
@@ -492,10 +503,25 @@ pub fn key_transfer_with(
     (tx, entries)
 }
 
-/// Where a spend's token inputs sit, as `Spend` lays them out: after the coins. A token held at the
-/// address points at the first coin.
-pub fn token_layout(coins: usize) -> kcc20::Layout {
-    kcc20::Layout { first_input: FIRST_FREE + coins, coin: (coins > 0).then_some(FIRST_FREE) }
+/// The token outputs of `transfers` as a spend with `coins` coins makes them: its token inputs sit
+/// after the coins, and the first of each transfer admits that transfer's outputs.
+pub fn tokens_created(
+    kit: &Kit<'_>,
+    transfers: &[Transfer],
+    coins: usize,
+) -> Vec<TransactionOutput> {
+    let mut leader = FIRST_FREE + coins;
+    let mut created = Vec::new();
+    for transfer in transfers {
+        created.extend(transfer.created(kit, leader).unwrap());
+        leader += transfer.inputs.len();
+    }
+    created
+}
+
+/// The token outputs `transfers` spend, in input order.
+pub fn token_coins(transfers: &[Transfer]) -> impl Iterator<Item = &Coin> {
+    transfers.iter().flat_map(|transfer| &transfer.inputs).map(|input| &input.coin)
 }
 
 /// A token input's witness, written with no help from the Argent runtime. It holds no secret: the

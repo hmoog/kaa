@@ -37,7 +37,7 @@ use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 /// account's own script fixes both.
 pub const AT_ACCOUNT: usize = 0;
 /// Where a controller stands beside its account, as an input and as an output.
-pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
+pub const AT_CONTROLLER: usize = 1;
 /// Where the scenes below put the output that a path asks for. No script fixes this place.
 pub const AT_NAMED: usize = 2;
 

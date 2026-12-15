@@ -8,7 +8,7 @@ use common::*;
 use kaa_core_account::Address;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
-use kaa_examples_sigscheme_ots::{MessageBytes, Ots, OtsState, Spend, SpendMessage};
+use kaa_examples_sigscheme_ots::{MessageBytes, Ots, OtsState, SpendMessage};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
@@ -79,7 +79,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
 
 fn signature_of(
     kit: &kaa_devkit_argent::Kit<'_>,
-    plan: &kaa_examples_sigscheme_ots::Spend,
+    plan: &Plan,
     chain: &Chain,
     index: usize,
 ) -> kaa_examples_sigscheme_ots::Signature {
@@ -220,16 +220,10 @@ fn the_key_points_the_account_at_another_controller() {
     let other = open_ots(&kit, 0x62, other_chain.head());
     let coin = kit.deposit(account.id, 0x63, 4 * KAS);
 
-    let plan = Spend {
-        next_controller: Some(other.id),
-        ..spend(&account, &signer, chain.after(0), vec![], vec![])
-    };
+    let plan =
+        spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(Some(other.id));
     // The fee comes out of a coin: neither successor may shrink.
-    let plan = Spend {
-        coins: vec![coin.clone()],
-        outputs: vec![kit.change(account.id, 4 * KAS - FEE)],
-        ..plan
-    };
+    let plan = plan.coins(vec![coin.clone()]).outputs(vec![kit.change(account.id, 4 * KAS - FEE)]);
     let tx = signed(&kit, &plan, chain.key(0));
     tx.assert_accepted(&plan.entries());
     let (moved, left_behind) = plan.successors(&tx).unwrap();
@@ -261,10 +255,8 @@ fn the_key_points_the_account_at_another_controller() {
         (account.id, "an account does not name itself"),
         (Default::default(), "an account names a nonzero controller: zero closes it"),
     ] {
-        let plan = Spend {
-            next_controller: Some(wrong),
-            ..spend(&account, &signer, chain.after(0), vec![], vec![])
-        };
+        let plan =
+            spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(Some(wrong));
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
     }
 }
@@ -274,9 +266,9 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     // Shows: the library refuses an output of the caller's that no transaction can spend: a script
     // that starts with OP_RETURN, one that does not parse, and the receive script of account ID
     // zero, which no account has. The scripts take each of them, as an output is the payer's
-    // business. It refuses an output of the caller's that continues the lineage of an input as
-    // well: the builder makes the successor of every input that has one, and a second output of a
-    // lineage is refused by the scripts that keep theirs one output.
+    // business. It refuses an output of the caller's that continues the lineage of an input of the
+    // spend as well: the spend makes the successor of every input that has one, and a second output
+    // of a lineage is refused by the scripts that keep theirs one output.
     let kit = kit();
     let chain = Chain::new(0x78, 2);
     let (account, signer) = open_account(&kit, 0x79, chain.head());
@@ -301,15 +293,26 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
         let layout = Raw::honest(&kit, &plan);
         (layout.owner_signed(&kit, chain.key(0))).assert_accepted(&layout.entries());
     }
-    let lineage =
-        "an output continues the lineage of an input: the builder makes every successor itself";
-    for id in [account.id, signer.id] {
+    // The account stands at input 0 and its controller at input 1. Each further output is bound to
+    // the input of its lineage, so the engine takes the bindings.
+    for (index, id, why) in [
+        (
+            0,
+            account.id,
+            "2 outputs continue the account spent at input 0, and a lineage stays one output",
+        ),
+        (
+            1,
+            signer.id,
+            "an output continues the lineage of an input of the spend, and the spend does not make it",
+        ),
+    ] {
         let plan = paying(TransactionOutput {
             value: KAS,
             script_public_key: ScriptPublicKey::ordinary(),
-            covenant: Some(CovenantBinding::new(0, id)),
+            covenant: Some(CovenantBinding::new(index, id)),
         });
-        assert_eq!(plan.message(&kit).unwrap_err().to_string(), lineage);
+        assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
     }
     // An ordinary payment of the same value is signed.
     paying(pay(KAS)).message(&kit).unwrap();

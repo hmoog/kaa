@@ -11,7 +11,7 @@
 //! which the crate of each makes.
 //!
 //! This crate holds the script, the bytes a signature covers, what this sigscheme adds to
-//! kaa-core-account's spend builder ([`kaa_devkit_argent::SigScheme`]) and a signing journal for
+//! kaa-devkit-argent's spend builder ([`kaa_devkit_argent::SigScheme`]) and a signing journal for
 //! the keys.
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.

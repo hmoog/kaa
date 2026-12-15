@@ -5,13 +5,11 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
 
 use crate::{Kit, kcc20::Hold};
 
 /// The KCC-20 state of one token output.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TokenState {
     /// The tokens the output holds.
     pub amount: u64,

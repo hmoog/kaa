@@ -24,12 +24,11 @@ use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_ots::Spend;
 use kaspa_consensus_core::{
     mass::transaction_estimated_serialized_size,
     tx::{Transaction, UtxoEntry},
 };
-use keys::*;
+use keys::{Plan, *};
 
 /// One level of a chain: a key chain, and the controller that names it and the level below.
 struct Level {
@@ -69,7 +68,7 @@ fn chained(tag: u8) -> Chained {
 impl Chained {
     /// A repair that `keys` sign with `path` between the account and them. The coin comes back at
     /// the account's address, less the fee.
-    fn repair(&self, keys: &Keys, path: Vec<Policy>) -> Spend {
+    fn repair(&self, keys: &Keys, path: Vec<Policy>) -> Plan {
         keys.plan(
             &self.account,
             path,
@@ -271,7 +270,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
         let next = RecoverableState { spend: theirs.id(), ..level.controller.state };
         repaired(kits, &level.controller, &next)
     };
-    let moving = |plan: Spend| Spend { next_controller: Some(theirs.id()), ..plan };
+    let moving = |plan: Plan| plan.next_controller(Some(theirs.id()));
     let paying = |keys: &Keys, path: Vec<Policy>| {
         keys.plan(&scene.account, path, vec![scene.coin.clone()], vec![paid_out(10 * KAS - FEE)])
     };
@@ -296,7 +295,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let second = &scene.second;
     let path = || vec![taken(first), agreeing(kits, &second.controller)];
     let (tx, entries) =
-        second.keys.signed(kits, &Spend { repair: true, ..moving(paying(&second.keys, path())) });
+        second.keys.signed(kits, &moving(paying(&second.keys, path())).repair(true));
     tx.assert_accepted(&entries);
     let (tx, entries) = second
         .keys
@@ -306,7 +305,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     // The third level's chain.
     let third = &scene.third;
     let path = || vec![taken(first), taken(second), agreeing(kits, &third.controller)];
-    let plan = Spend { repair: true, ..moving(paying(&third.keys, path())) };
+    let plan = moving(paying(&third.keys, path())).repair(true);
     let (tx, entries) = third.keys.signed(kits, &plan);
     tx.assert_accepted(&entries);
     let (account, _) = plan.successors(&tx).unwrap();

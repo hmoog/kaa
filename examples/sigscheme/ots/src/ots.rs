@@ -7,16 +7,14 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, SigningHash, kcc20::Transfer};
-use kaa_devkit_wallet::{Coin, Result, Word};
-use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, kcc20::Transfer};
+use kaa_devkit_wallet::{Coin, Result, TransactionExt, Word};
+use kaspa_consensus_core::{Hash, tx::Transaction};
 
 use crate::{OtsState, Signature, Spend, SpendMessage};
 
 /// The live output of one one-time-signature sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ots {
     /// Its covenant ID: what an account names, or a policy.
     pub id: Hash,
@@ -173,20 +171,25 @@ impl SigScheme for Ots {
 
     /// The sigscheme, the account, the guard the key opens, the guard the sigscheme holds
     /// afterwards and `m`.
-    fn message(spend: &Spend, m: SigningHash) -> Result<SpendMessage> {
+    fn message(spend: &Spend, m: Word) -> Result<SpendMessage> {
         Ok(SpendMessage {
             controller_id: spend.signer.id.as_bytes(),
             account_id: spend.account.id.as_bytes(),
             guard: spend.signer.state.guard,
             previous: spend.next.guard,
-            sighash: m.bytes(),
+            sighash: m,
         })
     }
 
-    /// The index of the account's input, the next guard, the signature, `m` and the helper
+    /// The index of the account's input in `tx`, the next guard, the signature, `m` and the helper
     /// signature over `m`.
-    fn arguments(spend: &Spend, signature: &Signature, m: Word) -> Result<Vec<ArgValue>> {
-        let account_input = i64::try_from(spend.account_index())?;
+    fn arguments(
+        spend: &Spend,
+        tx: &Transaction,
+        signature: &Signature,
+        m: Word,
+    ) -> Result<Vec<ArgValue>> {
+        let account_input = i64::try_from(tx.input_index(&spend.account.coin.outpoint)?)?;
         Ok(args![
             account_input,
             spend.next.guard,

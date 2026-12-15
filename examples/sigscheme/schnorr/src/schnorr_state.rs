@@ -5,11 +5,9 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
 use secp256k1::Keypair;
-use serde::{Deserialize, Serialize};
 
 /// What a Schnorr sigscheme holds: the key that signs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SchnorrState {
     /// An x-only public key, as BIP-340 and the script engine take it. The script holds whatever
     /// 32 bytes it is given: 32 bytes that are no key on the curve are installed like a key,

@@ -23,7 +23,6 @@ kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signatures over the engine's signing hash: see src/signing.rs.
 secp256k1.workspace = true
-serde.workspace     = true
 
 [dev-dependencies]
 # The Argent compiler, for the tests that compile a fixture of their own.

@@ -7,8 +7,8 @@
 //! it out and the run of a transaction in the script engine, is the crate `kaa-devkit-wallet`,
 //! which needs no Argent. This crate builds the transactions: the [`Kit`], the [`Controller`] trait
 //! every controller implements, what the kit adds to an opened account ([`AccountCoinExt`]) and to
-//! a compiled app ([`ArtifactExt`]), the [`Spend`] builder every sigscheme signs with, and KCC-20
-//! tokens ([`kcc20`]). It knows no controller.
+//! a compiled app ([`ArtifactExt`]), the [`Spend`] every sigscheme signs, what the kit reads off a
+//! transaction context ([`TxContextExt`]), and KCC-20 tokens ([`kcc20`]). It knows no controller.
 //!
 //! Experimental research code. See `README.md` and `docs/controllers.md`.
 
@@ -20,10 +20,8 @@ mod controller;
 pub mod kcc20;
 mod kit;
 mod sig_scheme;
-mod signer;
-mod signing_hash;
 pub mod spend;
-mod transaction_changed;
+mod tx_context_ext;
 
 pub use account_coin_ext::AccountCoinExt;
 pub use artifact_ext::ArtifactExt;
@@ -32,7 +30,5 @@ pub use contracts::Contracts;
 pub use controller::Controller;
 pub use kit::Kit;
 pub use sig_scheme::SigScheme;
-pub use signer::Signer;
-pub use signing_hash::SigningHash;
 pub use spend::Spend;
-pub use transaction_changed::TransactionChanged;
+pub use tx_context_ext::TxContextExt;

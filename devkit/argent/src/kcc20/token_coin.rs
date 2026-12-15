@@ -2,13 +2,11 @@
 
 use kaa_devkit_wallet::{Coin, Result};
 use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
 
 use crate::kcc20::TokenState;
 
 /// A token output and the state it holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenCoin {
     /// The token output.
     pub coin: Coin,

@@ -6,13 +6,8 @@ use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, UtxoEntry},
 };
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
 use crate::{AccountExt, Coin, P2sh, Result, TransactionExt};
-
-mod stored_account_coin;
-
-use stored_account_coin::StoredAccountCoin;
 
 /// An opened account as it stands: its ID, the coin of its live output, and the account's script
 /// that output holds.
@@ -165,24 +160,5 @@ impl AccountCoin {
             coin: Coin::continued(tx, index, self.id, "account")?,
             account: *next,
         })
-    }
-}
-
-impl Serialize for AccountCoin {
-    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let controller = self.account.controller;
-        if self.account != Account::new(controller) {
-            return Err(ser::Error::custom("an account with edited code is not stored"));
-        }
-        StoredAccountCoin { id: self.id, coin: self.coin.clone(), controller }.serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for AccountCoin {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let stored = StoredAccountCoin::deserialize(deserializer)?;
-        let account = Account::new(stored.controller);
-        account.check_names_a_controller().map_err(de::Error::custom)?;
-        Ok(AccountCoin { id: stored.id, coin: stored.coin, account })
     }
 }

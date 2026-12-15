@@ -18,7 +18,7 @@ use kaa_core_account::Account;
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -32,6 +32,22 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 use secp256k1::Keypair;
 
+/// A transaction made of one spend that a Schnorr sigscheme signs.
+pub type Plan = kaa_testing::Plan<Schnorr>;
+
+/// Signing a [`Plan`] with a key the test holds.
+pub trait PlanExt {
+    /// The plan's message signed by `key`, after every check. Whether `key` is the one the
+    /// controller holds is for the script to say.
+    fn sign(&self, kit: &Kit<'_>, key: &Keypair) -> Result<[u8; Schnorr::SIGNATURE_LEN]>;
+}
+
+impl PlanExt for Plan {
+    fn sign(&self, kit: &Kit<'_>, key: &Keypair) -> Result<[u8; Schnorr::SIGNATURE_LEN]> {
+        Schnorr::sign(key, &self.message(kit)?)
+    }
+}
+
 /// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;
 
@@ -39,7 +55,7 @@ pub const DEPOSIT: u64 = 10 * KAS;
 pub const AT_ACCOUNT: usize = 0;
 /// Where the controller stands beside an account that names it, and its successor. The account's
 /// script asks for it there.
-pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
+pub const AT_CONTROLLER: usize = 1;
 /// The coin of a payment, and the first output after the successors.
 pub const AT_COIN: usize = 2;
 pub const AT_PAYEE: usize = 2;
@@ -177,27 +193,21 @@ pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
 impl Scene {
     /// A spend of the coin at the account's address to `outputs`, with no path. The controller
     /// comes back holding `next_key`.
-    pub fn plan(&self, next_key: Word, outputs: Vec<TransactionOutput>) -> Spend {
-        Spend {
-            account: self.account.clone(),
-            path: vec![],
-            repair: false,
-            signer: self.controller.clone(),
-            next_controller: None,
-            close: false,
-            next: SchnorrState { key: next_key },
-            coins: vec![self.coin.clone()],
-            outputs,
-            transfers: vec![],
-            lock_time: 0,
-            beside: vec![],
-            output_order: vec![],
-        }
+    pub fn plan(&self, next_key: Word, outputs: Vec<TransactionOutput>) -> Plan {
+        Plan::new(
+            Spend::new(
+                self.account.clone(),
+                self.controller.clone(),
+                SchnorrState { key: next_key },
+            )
+            .coins(vec![self.coin.clone()]),
+        )
+        .outputs(outputs)
     }
 
     /// The payment most tests start from: 6 KAS to whoever built it and the rest, less the fee,
     /// back at the account's address. The key stays.
-    pub fn payment(&self) -> Spend {
+    pub fn payment(&self) -> Plan {
         let change = TransactionOutput::new(
             DEPOSIT - 6 * KAS - FEE,
             self.kit.framework.address(self.account.id).unwrap().script_public_key(),
@@ -207,9 +217,9 @@ impl Scene {
 
     /// `plan` signed by the owner and assembled by the library, with the spent entries. The library
     /// runs every input when it assembles, so this is for a transaction that passes.
-    pub fn signed(&self, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
-        let signature = plan.sign(&self.kit, &self.owner).unwrap();
-        (plan.assemble(&self.kit, &signature).unwrap(), plan.entries())
+    pub fn signed(&self, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
+        let tx = plan.assemble_with(&self.kit, |m| Schnorr::sign(&self.owner, m)).unwrap();
+        (tx, plan.entries())
     }
 }
 

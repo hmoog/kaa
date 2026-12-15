@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{
-    Artifact, ArtifactBundle, ArtifactValue, InputSigScript, TxBuilder, TxContext,
+    Artifact, ArtifactBundle, ArtifactValue, BuilderError, InputSigScript, TxBuilder, TxContext,
     artifact_app_alias,
 };
 use kaa_devkit_wallet::{Coin, Framework, Result, TransactionExt};
@@ -16,7 +16,7 @@ use kaspa_consensus_core::{
 };
 
 use crate::{
-    ArtifactExt,
+    ArtifactExt, TxContextExt,
     kcc20::{Token, TokenCoin},
 };
 
@@ -152,7 +152,7 @@ impl Kit<'_> {
         let context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
             .actor_genesis_output(0, "launch::singleton", actor, state, reserve);
-        self.launched(context, funding, change)
+        self.launched(context, change)
     }
 
     /// As [`Kit::launch`], for an output under `script`, which belongs to no app: how an account is
@@ -168,15 +168,14 @@ impl Kit<'_> {
         let context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
             .genesis_output(0, "launch::singleton", script, reserve);
-        self.launched(context, funding, change)
+        self.launched(context, change)
     }
 
-    /// Finish a launch: append the `change` outputs, which belong to no covenant, build the
-    /// transaction and commit its storage mass.
+    /// Finish a launch: append the `change` outputs, which belong to no covenant, and assemble the
+    /// transaction.
     fn launched(
         &self,
         mut context: TxContext<'_>,
-        funding: &Coin,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         for output in change {
@@ -185,8 +184,30 @@ impl Kit<'_> {
             }
             context = context.output(output.script_public_key.clone(), None, output.value);
         }
-        let mut tx = self.build(&context)?;
-        tx.commit_storage_mass(std::slice::from_ref(&funding.utxo))?;
+        self.assemble(&context)
+    }
+
+    /// Build `context` with the Argent runtime, which fills every witness, runs every input in the
+    /// script engine and commits its compute budget, then commit the storage mass. A spend in the
+    /// context signs here ([`crate::Spend::append`]), and what it refuses comes back as its own
+    /// reason.
+    pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
+        let mut tx = self.build(context).map_err(|error| -> Box<dyn std::error::Error> {
+            match error {
+                BuilderError::EntryArgsCallback { source, .. } => source,
+                error => error.into(),
+            }
+        })?;
+        tx.commit_storage_mass(&context.entries())?;
+        Ok(tx)
+    }
+
+    /// [`Kit::assemble`], and require what a node's mempool would: every script passes under its
+    /// committed budget, mass is within limits, and the fee reaches the default relay floor. This
+    /// is the library's own arithmetic, not a node's.
+    pub fn prove(&self, context: &TxContext<'_>) -> Result<Transaction> {
+        let tx = self.assemble(context)?;
+        tx.check_relay(&context.entries())?;
         Ok(tx)
     }
 }

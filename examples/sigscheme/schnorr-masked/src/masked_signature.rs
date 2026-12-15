@@ -1,6 +1,5 @@
 //! A signature with the key it reveals.
 
-use kaa_devkit_argent::SigningHash;
 use kaa_devkit_wallet::Word;
 
 use crate::SigningError;
@@ -24,13 +23,14 @@ impl MaskedSignature {
 
     /// A BIP-340 signature of `m` by `secret`, without auxiliary randomness, so that the same key
     /// and `m` always give the same 64 bytes, and the public key it reveals. The script appends the
-    /// hash type byte itself. `m` comes from a spend's checks: there is no other way to get one.
-    pub fn sign(secret: &Word, m: &SigningHash) -> Result<Self, SigningError> {
+    /// hash type byte itself. Sign only the `m` a spend's checks give: what the signing function of
+    /// [`kaa_devkit_argent::Spend::append`] is called with.
+    pub fn sign(secret: &Word, m: &Word) -> Result<Self, SigningError> {
         let keypair = Self::keypair(secret)?;
         Ok(Self {
             key: keypair.x_only_public_key().0.serialize(),
             signature: secp256k1::SECP256K1
-                .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), &keypair)
+                .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair)
                 .serialize(),
         })
     }

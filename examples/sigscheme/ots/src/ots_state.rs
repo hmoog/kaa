@@ -4,11 +4,9 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
-use serde::{Deserialize, Serialize};
 
 /// What a one-time-signature sigscheme holds: the guard of its key chain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OtsState {
     /// `link(previous guard, next one-time public key)` ([`crate::SigningKey::link`]). The chain's
     /// last key commits to a zero predecessor.

@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, path::Path};
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    AccountCoinExt, Controller, Kit,
+    AccountCoinExt, Controller, Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
@@ -30,8 +30,8 @@ use kaspa_consensus_core::{
 const KAS: u64 = 100_000_000;
 /// Where the sigscheme stands when the account names it directly, and the first input and output
 /// behind it. Every payment measured here has that layout.
-const OTS_INPUT: usize = AccountCoin::CONTROLLER_INPUT;
-const FIRST_FREE: usize = AccountCoin::CONTROLLER_INPUT + 1;
+const OTS_INPUT: usize = 1;
+const FIRST_FREE: usize = 2;
 /// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
 /// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
 /// last table varies it.
@@ -169,7 +169,13 @@ fn deposit(
 
 /// A payment from `count` deposits to `payees` outputs of an ordinary script: 60 KAS of each
 /// deposit, in equal parts, with the rest back at the account's address.
-fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize) -> Result<Spend> {
+fn payment(
+    kit: &Kit<'_>,
+    opened: &Opened,
+    tag: u8,
+    count: usize,
+    payees: usize,
+) -> Result<(Spend, Vec<TransactionOutput>)> {
     let mut coins = Vec::with_capacity(count);
     for index in 0..count {
         coins.push(Coin::from_output(
@@ -185,29 +191,42 @@ fn payment(kit: &Kit<'_>, opened: &Opened, tag: u8, count: usize, payees: usize)
         kept - FEE,
         kit.framework.address(opened.account.id)?.script_public_key(),
     ));
-    Ok(Spend {
-        account: opened.account.clone(),
-        path: vec![],
-        repair: false,
-        signer: opened.signer.clone(),
-        next_controller: None,
-        close: false,
-        next: OtsState { guard: opened.guards[1] },
-        coins,
-        outputs,
-        transfers: vec![],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    })
+    let spend = opened
+        .account
+        .spend(opened.signer.clone(), OtsState { guard: opened.guards[1] })
+        .coins(coins);
+    Ok((spend, outputs))
 }
 
-fn sign(
+/// The transaction of `spend`, with `outputs` after the outputs the spend makes. The spend signs
+/// with the chain's first key, with no journal, when the transaction is built.
+fn context<'a>(
+    kit: &'a Kit<'_>,
+    opened: &Opened,
+    spend: &Spend,
+    outputs: &[TransactionOutput],
+) -> Result<TxContext<'a>> {
+    let seed = opened.seeds[0];
+    let context = spend.append(TxContext::new(), kit, move |message| {
+        Ok(SigningKey::from_seed(seed).sign(&message.bytes()?))
+    })?;
+    Ok(outputs.iter().fold(context, |context, output| {
+        context.output(output.script_public_key.clone(), output.covenant, output.value)
+    }))
+}
+
+/// [`context`] built and run in the script engine, and the entries it spends. With `relay`, what a
+/// node's mempool would require is checked as well.
+fn built(
     kit: &Kit<'_>,
     opened: &Opened,
-    plan: &Spend,
-) -> Result<kaa_examples_sigscheme_ots::Signature> {
-    Ok(SigningKey::from_seed(opened.seeds[0]).sign(&plan.message(kit)?.bytes()?))
+    spend: &Spend,
+    outputs: &[TransactionOutput],
+    relay: bool,
+) -> Result<(Transaction, Vec<UtxoEntry>)> {
+    let context = context(kit, opened, spend, outputs)?;
+    let tx = if relay { kit.prove(&context)? } else { kit.assemble(&context)? };
+    Ok((tx, context.entries()))
 }
 
 // ---------------------------------------------------------------------------
@@ -385,7 +404,7 @@ fn token_spend(
     paid: u64,
     with_coin: bool,
     sompi: u64,
-) -> Result<(Opened, Spend)> {
+) -> Result<(Opened, Spend, Vec<TransactionOutput>)> {
     let opened = open(kit, tag, RESERVE)?;
     let account = opened.account.id;
     let mut inputs = Vec::new();
@@ -418,22 +437,12 @@ fn token_spend(
         outputs[0].value -= FEE;
         (vec![], vec![])
     };
-    let plan = Spend {
-        account: opened.account.clone(),
-        path: vec![],
-        repair: false,
-        signer: opened.signer.clone(),
-        next_controller: None,
-        close: false,
-        next: OtsState { guard: opened.guards[1] },
-        coins,
-        outputs: change,
-        transfers: vec![Transfer { inputs, outputs }],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    };
-    Ok((opened, plan))
+    let spend = opened
+        .account
+        .spend(opened.signer.clone(), OtsState { guard: opened.guards[1] })
+        .coins(coins)
+        .transfers(vec![Transfer { inputs, outputs }]);
+    Ok((opened, spend, change))
 }
 
 fn thousands(number: u64) -> String {
@@ -514,10 +523,9 @@ fn main() -> Result<()> {
     // outputs.
     for (index, count) in [1, 2, 4, 8, 14, 30].into_iter().enumerate() {
         let opened = open(&kit, 0x20 + 8 * index as u8, RESERVE)?;
-        let plan = payment(&kit, &opened, 0x24 + 8 * index as u8, count, 1)?;
-        let signature = sign(&kit, &opened, &plan)?;
-        let tx = plan.prove(&kit, &signature)?;
-        let measured = Measurement::take(&tx, &plan.entries())?;
+        let (spend, outputs) = payment(&kit, &opened, 0x24 + 8 * index as u8, count, 1)?;
+        let (tx, entries) = built(&kit, &opened, &spend, &outputs, true)?;
+        let measured = Measurement::take(&tx, &entries)?;
         println!(
             "| {count} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             measured.inputs,
@@ -532,6 +540,8 @@ fn main() -> Result<()> {
         );
         sizes.push((count as u64, measured.estimated_tx_bytes, measured.compute_mass));
         if count == 1 {
+            let message = spend.message(&kit, &context(&kit, &opened, &spend, &outputs)?)?;
+            let signature = SigningKey::from_seed(opened.seeds[0]).sign(&message.bytes()?);
             one_coin = Some((measured, signature.proof.len()));
         }
     }
@@ -665,7 +675,7 @@ fn main() -> Result<()> {
     ];
     let mut token_inputs = Vec::new();
     for (index, (name, form, held, paid, with_coin)) in rows.into_iter().enumerate() {
-        let (opened, plan) = token_spend(
+        let (opened, spend, outputs) = token_spend(
             &token_kit,
             &mut minter,
             0x48 + 3 * index as u8,
@@ -675,8 +685,8 @@ fn main() -> Result<()> {
             with_coin,
             TOKEN_SOMPI,
         )?;
-        let tx = plan.prove(&token_kit, &sign(&token_kit, &opened, &plan)?)?;
-        let measured = Measurement::take(&tx, &plan.entries())?;
+        let (tx, entries) = built(&token_kit, &opened, &spend, &outputs, true)?;
+        let measured = Measurement::take(&tx, &entries)?;
         println!(
             "| {name} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             measured.inputs,
@@ -715,7 +725,7 @@ fn main() -> Result<()> {
     println!("| KAS in each token output | Storage mass | Relay fee floor (sompi) | Txs/block |");
     println!("| ---: | ---: | ---: | ---: |");
     for (index, sompi) in [1, 2, 5, 10, 20].into_iter().enumerate() {
-        let (opened, plan) = token_spend(
+        let (opened, spend, outputs) = token_spend(
             &token_kit,
             &mut minter,
             0xf0 + 3 * index as u8,
@@ -725,8 +735,8 @@ fn main() -> Result<()> {
             true,
             sompi * KAS,
         )?;
-        let tx = plan.assemble(&token_kit, &sign(&token_kit, &opened, &plan)?)?;
-        let measured = Measurement::take(&tx, &plan.entries())?;
+        let (tx, entries) = built(&token_kit, &opened, &spend, &outputs, false)?;
+        let measured = Measurement::take(&tx, &entries)?;
         println!(
             "| {sompi} | {} | {} | {} |",
             thousands(measured.storage_mass),
@@ -746,9 +756,9 @@ fn main() -> Result<()> {
     let shapes = [(1, 1), (6, 1), (14, 1), (30, 1), (1, 5), (1, 13), (1, 29)];
     for (index, (count, payees)) in shapes.into_iter().enumerate() {
         let opened = open(&kit, 0x80 + 8 * index as u8, RESERVE)?;
-        let plan = payment(&kit, &opened, 0x84 + 8 * index as u8, count, payees)?;
-        let tx = plan.assemble(&kit, &sign(&kit, &opened, &plan)?)?;
-        let measured = Measurement::take(&tx, &plan.entries())?;
+        let (spend, outputs) = payment(&kit, &opened, 0x84 + 8 * index as u8, count, payees)?;
+        let (tx, entries) = built(&kit, &opened, &spend, &outputs, false)?;
+        let measured = Measurement::take(&tx, &entries)?;
         println!(
             "| {} | {} | {} | {} | {} |",
             measured.inputs,
@@ -766,9 +776,9 @@ fn main() -> Result<()> {
     println!("| ---: | ---: | ---: | ---: |");
     for (index, reserve) in [1, 2, 5, 10, 20, 50].into_iter().enumerate() {
         let opened = open(&kit, 0xc0 + 8 * index as u8, reserve * KAS)?;
-        let plan = payment(&kit, &opened, 0xc4 + 8 * index as u8, 1, 1)?;
-        let tx = plan.assemble(&kit, &sign(&kit, &opened, &plan)?)?;
-        let measured = Measurement::take(&tx, &plan.entries())?;
+        let (spend, outputs) = payment(&kit, &opened, 0xc4 + 8 * index as u8, 1, 1)?;
+        let (tx, entries) = built(&kit, &opened, &spend, &outputs, false)?;
+        let measured = Measurement::take(&tx, &entries)?;
         println!(
             "| {reserve} | {} | {} | {} |",
             thousands(measured.storage_mass),

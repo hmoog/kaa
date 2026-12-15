@@ -4,7 +4,6 @@ use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
-use serde::{Deserialize, Serialize};
 
 use crate::{Coin, Result, TransactionExt};
 
@@ -16,8 +15,7 @@ use crate::{Coin, Result, TransactionExt};
 /// that spends it is complete before anything is signed, and the library of a sigscheme can lay a
 /// policy into the transaction it signs without knowing the policy's script. The policy's own crate
 /// makes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
     /// Its covenant ID: what the account or the policy before it names.
     pub id: Hash,
@@ -35,17 +33,14 @@ pub struct Policy {
     /// a coin outside every covenant, does not come back in that sense, and the script refuses it.
     /// At input 0 the script asks nothing. A library that lays the policy in refuses a layout that
     /// breaks it: see [`Policy::check_laid_in`].
-    #[serde(default)]
     pub holds_input_before: bool,
     /// The controller the policy's script asks for among the inputs, as the policy's library knows
     /// it: the next policy on the way to the controller that signs, or that controller. `None` if
     /// its library does not say. A spend refuses a policy that asks for a controller the spend
     /// does not hold, and a policy on no account's way.
-    #[serde(default)]
     pub asks_for: Option<Hash>,
     /// The covenant IDs the policy's successor names, as the policy's library knows them. A spend
     /// refuses a policy that comes back changed and names an account of the spend.
-    #[serde(default)]
     pub names: Vec<Hash>,
 }
 

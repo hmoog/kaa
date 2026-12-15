@@ -21,7 +21,6 @@ kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signing: the caller's key signs the engine's signing hash.
 secp256k1.workspace = true
-serde.workspace     = true
 
 [dev-dependencies]
 # This crate with its test hooks, for its own tests.
