@@ -12,9 +12,11 @@ use crate::Account;
 /// A rule of the account's script: one block of [`Account::CODE`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountRule {
-    /// The input right after the account carries the covenant ID of the controller it names.
-    ControllerFollowsAccount,
-    /// A next controller that reads as false, such as zero, goes to the branch that closes.
+    /// An input carries the covenant ID of the controller the account names, and its signature
+    /// script starts with the account's request ([`crate::Request`]): the account's input index,
+    /// and whether the account names the same controller next.
+    ControllerCarriesRequest,
+    /// A next controller that reads as true is named. Anything else goes to the branch that closes.
     NextIsNonzero,
     /// The next controller is 32 bytes, the size of a covenant ID.
     NextIs32Bytes,
@@ -24,7 +26,8 @@ pub enum AccountRule {
     ValueIsKept,
     /// The successor holds the account's script naming `next`.
     SuccessorNamesNext,
-    /// In the branch for zero, the account's input authorizes no output.
+    /// In the branch that closes, the witness pushed nothing for the next controller, and the
+    /// account's input authorizes no output.
     NoSuccessor,
 }
 
@@ -54,9 +57,22 @@ impl AccountRule {
     const fn body(self) -> &'static [Asm] {
         match self {
             // [next, controller] -> [next]
-            AccountRule::ControllerFollowsAccount => &[Ops(&[OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify])],
-            // [next] -> [next, next], or [next] when it reads as false
-            AccountRule::NextIsNonzero => &[Ops(&[OpIfDup])],
+            AccountRule::ControllerCarriesRequest => &[
+                // [next, controller] -> [next, controller, spent]: `next` is `controller`.
+                Ops(&[Op2Dup, OpEqual]),
+                // [next, controller, spent] -> [next, controller, 2 * index + spent]
+                Ops(&[OpTxInputIndex, OpDup, OpAdd, OpAdd]),
+                // [next, controller, number] -> [next, controller, request]: the opcode that pushes
+                // two bytes, which is the byte 2, then the number in two bytes.
+                Ops(&[Op2, OpTuck, OpNum2Bin, OpCat]),
+                // [next, controller, request] -> [next, request, j]: the first input of the
+                // controller's covenant ID. Without one the script fails here.
+                Ops(&[OpSwap, Op0, OpCovInputIdx]),
+                // [next, request, j] -> [next]: the signature script of input `j` starts with it.
+                Ops(&[Op0, Op3, OpTxInputScriptSigSubstr, OpEqualVerify]),
+            ],
+            // [next] -> [next, next]: the copy picks the branch.
+            AccountRule::NextIsNonzero => &[Ops(&[OpDup])],
             // [next] -> [next]
             AccountRule::NextIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
             // [next] -> [next]
@@ -77,8 +93,10 @@ impl AccountRule {
                     Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
                 ]
             },
-            // [] -> [true or false]
-            AccountRule::NoSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpNot])],
+            // [next] -> [true or false]: the count of authorized outputs is zero, which the engine
+            // writes as no bytes, and `next` is those same no bytes. A zero of any other length
+            // fails here, so no witness that spends an account starts with a push of two bytes.
+            AccountRule::NoSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpEqual])],
         }
     }
 }

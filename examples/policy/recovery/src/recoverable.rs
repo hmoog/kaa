@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::ArtifactValue;
+use kaa_core_account::Request;
 use kaa_devkit_argent::{Contracts, Controller, Kit};
 use kaa_devkit_wallet::{Coin, Policy, Result};
 use kaspa_consensus_core::Hash;
@@ -60,49 +61,62 @@ impl Recoverable {
         contract: "Policy",
     };
 
-    /// The signature script that takes the spend path of a recovery policy holding `state`. It
-    /// holds nothing: the path asks for the spend controller among the inputs, and that controller
-    /// decides.
-    pub fn unlock_spend(kit: &Kit<'_>, state: &RecoverableState) -> Result<Vec<u8>> {
-        kit.unlock(Self::ACTOR, state.artifact(), "spend", &[])
+    /// The request a policy handed to a spend starts with, until the spend writes the one of the
+    /// policy's caller there ([`Policy::signature_script`]).
+    const UNASKED: Request = Request::new(0, false).unwrap();
+
+    /// The signature script that takes the spend entry of a recovery policy holding `state`,
+    /// beside the caller that asks `request` of it. It holds nothing else: the entry asks the spend
+    /// controller, and that controller decides. The entry answers no caller that is changed.
+    pub fn unlock_spend(
+        kit: &Kit<'_>,
+        state: &RecoverableState,
+        request: &Request,
+    ) -> Result<Vec<u8>> {
+        let args = [ArtifactValue::Bytes(request.number.to_vec())];
+        kit.unlock(Self::ACTOR, state.artifact(), "spend", &args)
     }
 
-    /// The signature script that takes the recovery path of a recovery policy holding `state` and
-    /// leaves it holding `next`. It holds no secret: the path asks for the recovery controller
-    /// among the inputs, and that controller decides.
+    /// The signature script that takes the recover entry of a recovery policy holding `state`,
+    /// beside the caller that asks `request` of it, and leaves it holding `next`. It holds no
+    /// secret: the entry asks the recovery controller, and that controller decides.
     pub fn unlock_recovery(
         kit: &Kit<'_>,
         state: &RecoverableState,
+        request: &Request,
         next: &RecoverableState,
     ) -> Result<Vec<u8>> {
         let args = [
+            ArtifactValue::Bytes(request.number.to_vec()),
             ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
             ArtifactValue::Bytes(next.recovery_id().as_bytes().to_vec()),
         ];
         kit.unlock(Self::ACTOR, state.artifact(), "recover", &args)
     }
 
-    /// This recovery policy on its spend path: spent beside its spend controller and returned as it
-    /// is. For the spend builder of kaa-core-account, which lays the policy in. The path asks that
-    /// the input right before it come back as it was, so the policy says so:
-    /// [`Policy::holds_input_before`].
+    /// This recovery policy through its spend entry: it asks its spend controller and comes back
+    /// as it is. For the spend builder of kaa-devkit-argent, which lays the policy in. The entry
+    /// answers a caller that is only spent, so the policy says so: [`Policy::answers_change`].
     pub fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy> {
         self.check(kit)?;
         Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: Self::unlock_spend(kit, &self.state)?,
+            unlock: Self::unlock_spend(kit, &self.state, &Self::UNASKED)?,
             script: self.coin.utxo.script_public_key.clone(),
-            holds_input_before: true,
+            changed: false,
+            answers_change: false,
             asks_for: Some(self.state.spend),
             names: self.state.named(),
         })
     }
 
-    /// This recovery policy on its recovery path: spent beside its recovery controller, or beside
-    /// its spend controller while it names no recovery controller yet, and returned naming `next`.
-    /// Refused if [`RecoverableState::check`] refuses `next`, and for a policy whose recovery path
-    /// never opens.
+    /// This recovery policy through its recover entry: it asks its recovery controller, or its
+    /// spend controller while it names no recovery controller yet, and comes back naming `next`.
+    /// The entry answers any caller. It asks about a change if `next` is not what the policy holds
+    /// or its caller is changed, and about a spend otherwise. Refused if
+    /// [`RecoverableState::check`] refuses `next`, and for a policy whose recover entry never
+    /// opens.
     pub fn recovery_policy(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;
@@ -110,12 +124,14 @@ impl Recoverable {
             .state
             .recoverer()
             .ok_or("the recovery path of this recovery policy never opens")?;
+        let script = Self::script(kit, next)?;
         Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: Self::unlock_recovery(kit, &self.state, next)?,
-            script: Self::script(kit, next)?,
-            holds_input_before: false,
+            unlock: Self::unlock_recovery(kit, &self.state, &Self::UNASKED, next)?,
+            changed: script != self.coin.utxo.script_public_key,
+            script,
+            answers_change: true,
             asks_for: Some(recoverer),
             names: next.named(),
         })

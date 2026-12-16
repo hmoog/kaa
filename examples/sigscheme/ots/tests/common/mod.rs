@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, InputSigScript, TxContext, args};
+use kaa_core_account::Request;
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
@@ -314,6 +315,12 @@ impl Raw {
         )
     }
 
+    /// The account's request, which the controller's witness starts with: the account stands at
+    /// input 0, and is changed if it names another controller next, or none.
+    pub fn request(&self) -> Request {
+        self.account.account.request(AT_ACCOUNT as u16, self.next_controller).unwrap()
+    }
+
     /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.
     pub fn sighash(&self) -> Word {
         self.unsigned().signing_hash(&self.entries(), AT_OTS).unwrap()
@@ -361,6 +368,7 @@ impl Raw {
                 unlock: Ots::unlock_with_helper(
                     kit,
                     &self.signer.state,
+                    &self.request(),
                     AT_ACCOUNT,
                     self.previous,
                     signature,
@@ -387,7 +395,7 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
 
 /// Put into input `at` of `tx` the witness of the controller `signer` with `signature` over a
 /// message with `m`, for the account at input `account`, the helper signature over `m`, and
-/// `previous` for its successor.
+/// `previous` for its successor. It starts with the request of that account, only spent.
 #[allow(clippy::too_many_arguments)]
 pub fn put_witness(
     kit: &Kit<'_>,
@@ -399,8 +407,25 @@ pub fn put_witness(
     signature: &Signature,
     m: Word,
 ) {
+    let request = Request::new(account as u16, false).unwrap();
+    put_witness_asked(kit, tx, at, account, signer, previous, signature, m, &request);
+}
+
+/// [`put_witness`] with a witness that starts with `request`.
+#[allow(clippy::too_many_arguments)]
+pub fn put_witness_asked(
+    kit: &Kit<'_>,
+    tx: &mut Transaction,
+    at: usize,
+    account: usize,
+    signer: &OtsState,
+    previous: Word,
+    signature: &Signature,
+    m: Word,
+    request: &Request,
+) {
     tx.inputs[at].signature_script =
-        Ots::unlock(kit, signer, account, previous, signature, m).unwrap();
+        Ots::unlock(kit, signer, request, account, previous, signature, m).unwrap();
     tx.finalize();
 }
 

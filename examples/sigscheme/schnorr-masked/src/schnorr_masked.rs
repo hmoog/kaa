@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
+use kaa_core_account::Request;
 use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme};
 use kaa_devkit_wallet::{Coin, Result, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
@@ -68,15 +69,18 @@ impl SchnorrMasked {
     }
 
     /// The signature script that spends a controller holding `state` with `signature`, the key it
-    /// reveals and the signature by it, and leaves it holding `next`. This is the direct form of
-    /// what [`crate::Spend`] builds through the Argent runtime.
+    /// reveals and the signature by it, beside the caller that asks `request` of it, and leaves it
+    /// holding `next`. This is the direct form of what [`crate::Spend`] builds through the Argent
+    /// runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &SchnorrMaskedState,
+        request: &Request,
         signature: &MaskedSignature,
         next: &SchnorrMaskedState,
     ) -> Result<Vec<u8>> {
         let args = [
+            ArtifactValue::Bytes(request.number.to_vec()),
             ArtifactValue::Bytes(signature.key.to_vec()),
             ArtifactValue::Bytes(signature.signature.to_vec()),
             ArtifactValue::Bytes(next.commitment.to_vec()),

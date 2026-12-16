@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 682" width="960" height="682" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">Repairs through a chain of recovery</title>
-  <desc id="d">Left: account A names level 1. Each level is a recovery policy. Level 1 names sigscheme S1 for spending and level 2 for recovery, level 2 names sigscheme S2 and level 3, level 3 names sigscheme S3 and no recovery controller, ever. Each of S1, S2 and S3 is a one-time-signature sigscheme. Right: the inputs of two repairs, in order. Level 2 repairs level 1: level 2 on its spend path at input 0, the account, level 1 on its recovery path, S2, which signs, and a coin of A. Level 3 repairs levels 1 and 2: level 3 on its spend path at input 0, the account, level 1 and level 2 on their recovery paths, S3, which signs, and a coin of A. The account and the level on its spend path come back as they were, and each level on its recovery path comes back naming a fresh sigscheme. The account is in these repairs because a coin of A pays the fee: a repair needs no account.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
+  <title id="t">A payment and a repair through a chain of recovery</title>
+  <desc id="d">Left: account A names level 1. Each level is a recovery policy. Level 1 names sigscheme S1 for spending and level 2 for recovery, level 2 names sigscheme S2 for spending and sigscheme S3 for recovery. Each of S1, S2 and S3 is a one-time-signature sigscheme. Right: the inputs of two transactions, in order. S2 pays, with S1 lost: the account, level 1 on its recovery path, level 2 on its spend path, S2, which signs, and a coin of A. Every one of them comes back as it was. S3 repairs level 1: the account, level 1 on its recovery path, which comes back naming a fresh sigscheme, level 2 on its recovery path, S3, which signs, and a coin of A. The account is in the repair because a coin of A pays the fee: a repair needs no account.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
   </defs>
-  <rect x="0.5" y="0.5" width="959" height="681" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
-  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">A CHAIN OF THREE LEVELS</text>
-  <text x="490" y="34" font-size="12" font-weight="600" fill="#52606d">TWO REPAIRS</text>
+  <rect x="0.5" y="0.5" width="959" height="659" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
+  <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">A CHAIN OF TWO LEVELS</text>
+  <text x="490" y="34" font-size="12" font-weight="600" fill="#52606d">TWO TRANSACTIONS</text>
   <text x="490" y="52" font-size="13" fill="#52606d">The inputs of each, in order.</text>
   <rect x="30" y="60" width="214" height="52" rx="8" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.5"/>
   <text x="44" y="82.5" font-size="15" font-weight="600">Account A</text>
@@ -28,7 +28,7 @@
   <rect x="30" y="308" width="214" height="76" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
   <text x="44" y="333.5" font-size="15" font-weight="600">Level 2</text>
   <text x="44" y="351.5" font-size="13">spend: S2</text>
-  <text x="44" y="369.5" font-size="13">recovery: level 3</text>
+  <text x="44" y="369.5" font-size="13">recovery: S3</text>
   <rect x="300" y="320" width="168" height="52" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="314" y="342.5" font-size="15" font-weight="600">Sigscheme S2</text>
   <text x="314" y="360.5" font-size="13">one-time signatures</text>
@@ -36,61 +36,52 @@
   <text x="255.0" y="337.0" font-size="12" fill="#52606d">spend</text>
   <path d="M137.0,386 L137.0,442" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="146.0" y="418.0" font-size="12" fill="#52606d">recovery</text>
-  <rect x="30" y="444" width="214" height="76" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
-  <text x="44" y="469.5" font-size="15" font-weight="600">Level 3</text>
-  <text x="44" y="487.5" font-size="13">spend: S3</text>
-  <text x="44" y="505.5" font-size="13">recovery: never</text>
-  <rect x="300" y="456" width="168" height="52" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="314" y="478.5" font-size="15" font-weight="600">Sigscheme S3</text>
-  <text x="314" y="496.5" font-size="13">one-time signatures</text>
-  <path d="M246,482 L298,482" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="255.0" y="473.0" font-size="12" fill="#52606d">spend</text>
+  <rect x="30" y="444" width="214" height="52" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
+  <text x="44" y="466.5" font-size="15" font-weight="600">Sigscheme S3</text>
+  <text x="44" y="484.5" font-size="13">one-time signatures</text>
 
-  <!-- the two repairs -->
+  <!-- the two transactions -->
   <rect x="490" y="60" width="440" height="206" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
-  <text x="506" y="86" font-size="14" font-weight="600">Level 2 repairs level 1</text>
+  <text x="506" y="86" font-size="14" font-weight="600">S2 pays, with S1 lost</text>
   <text x="914" y="86" font-size="13" text-anchor="end" fill="#52606d">5 inputs</text>
-  <rect x="506" y="98" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
-  <text x="518" y="115.5" font-size="13" font-weight="600">0  Level 2, spend path</text>
+  <rect x="506" y="98" width="408" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
+  <text x="518" y="115.5" font-size="13" font-weight="600">0  Account A</text>
   <text x="716" y="115.5" font-size="13">comes back as it was</text>
-  <rect x="506" y="130" width="408" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
-  <text x="518" y="147.5" font-size="13" font-weight="600">1  Account A</text>
+  <rect x="506" y="130" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
+  <text x="518" y="147.5" font-size="13" font-weight="600">1  Level 1, recovery path</text>
   <text x="716" y="147.5" font-size="13">comes back as it was</text>
   <rect x="506" y="162" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
-  <text x="518" y="179.5" font-size="13" font-weight="600">2  Level 1, recovery path</text>
-  <text x="716" y="179.5" font-size="13">names a fresh sigscheme</text>
+  <text x="518" y="179.5" font-size="13" font-weight="600">2  Level 2, spend path</text>
+  <text x="716" y="179.5" font-size="13">comes back as it was</text>
   <rect x="506" y="194" width="408" height="26" rx="6" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.2"/>
   <text x="518" y="211.5" font-size="13" font-weight="600">3  Sigscheme S2</text>
   <text x="716" y="211.5" font-size="13">signs the whole transaction</text>
   <rect x="506" y="226" width="408" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
   <text x="518" y="243.5" font-size="13" font-weight="600">4  Coin of A</text>
-  <text x="716" y="243.5" font-size="13">pays the fee</text>
-  <rect x="490" y="282" width="440" height="238" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
-  <text x="506" y="308" font-size="14" font-weight="600">Level 3 repairs levels 1 and 2</text>
-  <text x="914" y="308" font-size="13" text-anchor="end" fill="#52606d">6 inputs</text>
-  <rect x="506" y="320" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
-  <text x="518" y="337.5" font-size="13" font-weight="600">0  Level 3, spend path</text>
+  <text x="716" y="243.5" font-size="13">is paid out</text>
+  <rect x="490" y="282" width="440" height="206" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
+  <text x="506" y="308" font-size="14" font-weight="600">S3 repairs level 1</text>
+  <text x="914" y="308" font-size="13" text-anchor="end" fill="#52606d">5 inputs</text>
+  <rect x="506" y="320" width="408" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
+  <text x="518" y="337.5" font-size="13" font-weight="600">0  Account A</text>
   <text x="716" y="337.5" font-size="13">comes back as it was</text>
-  <rect x="506" y="352" width="408" height="26" rx="6" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
-  <text x="518" y="369.5" font-size="13" font-weight="600">1  Account A</text>
-  <text x="716" y="369.5" font-size="13">comes back as it was</text>
+  <rect x="506" y="352" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
+  <text x="518" y="369.5" font-size="13" font-weight="600">1  Level 1, recovery path</text>
+  <text x="716" y="369.5" font-size="13">names a fresh sigscheme</text>
   <rect x="506" y="384" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
-  <text x="518" y="401.5" font-size="13" font-weight="600">2  Level 1, recovery path</text>
-  <text x="716" y="401.5" font-size="13">names a fresh sigscheme</text>
-  <rect x="506" y="416" width="408" height="26" rx="6" fill="#f3ecff" stroke="#7446c9" stroke-width="1.2"/>
-  <text x="518" y="433.5" font-size="13" font-weight="600">3  Level 2, recovery path</text>
-  <text x="716" y="433.5" font-size="13">names a fresh sigscheme</text>
-  <rect x="506" y="448" width="408" height="26" rx="6" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.2"/>
-  <text x="518" y="465.5" font-size="13" font-weight="600">4  Sigscheme S3</text>
-  <text x="716" y="465.5" font-size="13">signs the whole transaction</text>
-  <rect x="506" y="480" width="408" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
-  <text x="518" y="497.5" font-size="13" font-weight="600">5  Coin of A</text>
-  <text x="716" y="497.5" font-size="13">pays the fee</text>
+  <text x="518" y="401.5" font-size="13" font-weight="600">2  Level 2, recovery path</text>
+  <text x="716" y="401.5" font-size="13">comes back as it was</text>
+  <rect x="506" y="416" width="408" height="26" rx="6" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.2"/>
+  <text x="518" y="433.5" font-size="13" font-weight="600">3  Sigscheme S3</text>
+  <text x="716" y="433.5" font-size="13">signs the whole transaction</text>
+  <rect x="506" y="448" width="408" height="26" rx="6" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
+  <text x="518" y="465.5" font-size="13" font-weight="600">4  Coin of A</text>
+  <text x="716" y="465.5" font-size="13">pays the fee</text>
 
   <!-- notes -->
-  <text x="30" y="566" font-size="13" fill="#52606d">A level's recovery path asks only that the level below it is among the inputs. So level 3 also repairs level 1.</text>
-  <text x="30" y="588" font-size="13" fill="#52606d">The lower level whose sigscheme signs takes its spend path at input 0, where no input stands before it to hold.</text>
-  <text x="30" y="610" font-size="13" fill="#52606d">The account stands right before level 1, the level it names. One signature covers every input and every output.</text>
-  <text x="30" y="632" font-size="13" fill="#52606d">Level 3 names no recovery controller, ever: its recovery slot holds zero, which no input carries, so nothing repairs it.</text>
-  <text x="30" y="654" font-size="13" fill="#52606d">The account is in these repairs because a coin of A pays the fee. A repair needs no account.</text>
+  <text x="30" y="548" font-size="13" fill="#52606d">Each controller carries the request of the input that asks it: that input's index, and whether it is changed.</text>
+  <text x="30" y="570" font-size="13" fill="#52606d">A level on its recovery path that comes back as it was asks the level below about a spend. That level's spend path answers.</text>
+  <text x="30" y="592" font-size="13" fill="#52606d">A level that is changed asks about a change. Only a recovery path answers one, so the question goes down to S3.</text>
+  <text x="30" y="614" font-size="13" fill="#52606d">S2 pays and changes nothing. S3 is the one sigscheme that changes a level, moves the account or closes it.</text>
+  <text x="30" y="636" font-size="13" fill="#52606d">The account is in the repair because a coin of A pays the fee. A repair needs no account.</text>
 </svg>

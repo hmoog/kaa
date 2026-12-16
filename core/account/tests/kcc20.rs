@@ -27,7 +27,7 @@
 
 mod common;
 
-use argent_runtime::{EntryCall, InputSigScript, TxContext};
+use argent_runtime::{InputSigScript, TxContext};
 use common::*;
 use kaa_core_account::{AccountRule, AddressRule};
 use kaa_devkit_argent::{
@@ -568,7 +568,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
         .actor_input(
             OPEN,
             controller.state(),
-            EntryCall::new("spend"),
+            open_call(asked(1, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,
@@ -925,7 +925,7 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     let (tx, entries) = beside_another_controller(&token_kit());
     assert_rejected(&tx, &entries, ACCOUNT);
     let (tx, entries) =
-        beside_another_controller(&token_kit().without_rule(AccountRule::ControllerFollowsAccount));
+        beside_another_controller(&token_kit().without_rule(AccountRule::ControllerCarriesRequest));
     tx.assert_accepted(&entries);
 }
 

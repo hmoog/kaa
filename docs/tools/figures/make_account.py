@@ -26,7 +26,7 @@ def notes(f, y, lines, step=22):
 
 # ---------------------------------------------------------------- tokens
 f = Fig("tokens", 960, 580, "A transaction of an account that moves KAS and KCC-20 tokens, and which script checks what",
-        "Inputs: the account, its controller right after it, a coin and a token output whose owner is the account ID. "
+        "Inputs: the account, its controller, a coin and a token output whose owner is the account ID. "
         "Outputs, in any order: the successors of the account and the controller, change, tokens for a payee and token "
         "change back to the account ID. The token's script checks its own amounts and asks for an input of its owner's "
         "covenant, which is the account. The coin asks for the account too, the account for its controller, and the "
@@ -36,7 +36,7 @@ f.text(50, 50, "One spend", 13, bold=True, fill=MUTED)
 header(f, 50, 82, "Inputs")
 header(f, 500, 82, "Outputs, in any order")
 ins = [("account", "Account A", "at any input"),
-       ("controller", "Controller C", "right after the account"),
+       ("controller", "Controller C", "its witness starts with the account's request"),
        ("coin", "Coin, 10 KAS", "at any other input"),
        ("token", "Token input, 500 tokens", "token T, owner = the account ID A")]
 outs = [("account", "Account A", "same script and value, bound to the account's input"),
@@ -54,7 +54,7 @@ f.text(50, 362, "to A. It involves neither the account nor its controller.", 13,
 f.comment("who checks what")
 checks = [("token", "The token checks", "its own rules: 500 in, 500 out, and that its owner, the account, is an input."),
           ("coin", "The coin checks", "the account is an input of this transaction. Nothing else."),
-          ("account", "The account checks", "its controller stands right after it, and it comes back bound to its input."),
+          ("account", "The account checks", "its controller is an input and carries its request, and it comes back bound to its input."),
           ("controller", "The controller checks", "everything else. It authenticates every output, token outputs included.")]
 for i, (kind, title, line) in enumerate(checks):
     y = 404 + i * 30

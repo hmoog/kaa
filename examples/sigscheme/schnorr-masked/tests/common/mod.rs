@@ -8,7 +8,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::InputSigScript;
-use kaa_core_account::Account;
+use kaa_core_account::{Account, Request};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
@@ -340,8 +340,15 @@ pub fn sign_ordinary_inputs(tx: &mut Transaction, entries: &[UtxoEntry]) {
     }
 }
 
-/// Write the witness of the controller at input `index`, holding `state`: the key `key`,
-/// `signature` and the commitment `next`.
+/// The request of an account at input 0 that is only spent: what the controller's witness starts
+/// with in most transactions here.
+pub const ONLY_SPENT: Request = Request::new(0, false).unwrap();
+
+/// The request of an account at input 0 that names another controller next, or none.
+pub const CHANGED: Request = Request::new(0, true).unwrap();
+
+/// Write the witness of the controller at input `index`, holding `state`: [`ONLY_SPENT`], the key
+/// `key`, `signature` and the commitment `next`.
 pub fn put_controller_witness(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -351,9 +358,25 @@ pub fn put_controller_witness(
     signature: &[u8; 64],
     next: &SchnorrMaskedState,
 ) {
+    put_controller_witness_asked(kit, tx, index, state, key, signature, next, &ONLY_SPENT);
+}
+
+/// [`put_controller_witness`] with a witness that starts with `request`.
+#[allow(clippy::too_many_arguments)]
+pub fn put_controller_witness_asked(
+    kit: &Kit<'_>,
+    tx: &mut Transaction,
+    index: usize,
+    state: &SchnorrMaskedState,
+    key: &Word,
+    signature: &[u8; 64],
+    next: &SchnorrMaskedState,
+    request: &Request,
+) {
     tx.inputs[index].signature_script = SchnorrMasked::unlock(
         kit,
         state,
+        request,
         &MaskedSignature { key: *key, signature: *signature },
         next,
     )
@@ -375,6 +398,7 @@ pub fn witness_with_signature(
     let encoded = SchnorrMasked::unlock(
         kit,
         state,
+        &ONLY_SPENT,
         &MaskedSignature { key: *key, signature: STAND_IN },
         next,
     )
@@ -396,8 +420,8 @@ pub fn witness_with_signature(
 }
 
 /// Sign the controller at input `index` with `key`, over the engine's signing hash of exactly `tx`,
-/// and write its witness. This is what the holder of the key does: it signs whatever transaction it
-/// is shown.
+/// and write its witness, which starts with [`ONLY_SPENT`]. This is what the holder of the key
+/// does: it signs whatever transaction it is shown.
 pub fn sign_controller(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -407,8 +431,24 @@ pub fn sign_controller(
     key: Key,
     next: &SchnorrMaskedState,
 ) {
+    sign_controller_asked(kit, tx, entries, index, state, key, next, &ONLY_SPENT);
+}
+
+/// [`sign_controller`] with a witness that starts with `request`.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_controller_asked(
+    kit: &Kit<'_>,
+    tx: &mut Transaction,
+    entries: &[UtxoEntry],
+    index: usize,
+    state: &SchnorrMaskedState,
+    key: Key,
+    next: &SchnorrMaskedState,
+    request: &Request,
+) {
     let m = tx.signing_hash(entries, index).unwrap();
-    put_controller_witness(kit, tx, index, state, &key.public(), &key.sign(&m), next);
+    let (public, signature) = (key.public(), key.sign(&m));
+    put_controller_witness_asked(kit, tx, index, state, &public, &signature, next, request);
 }
 
 /// Every order of `n` things: each a list of `0..n`.

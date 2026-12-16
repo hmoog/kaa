@@ -94,6 +94,7 @@ impl Scene {
             fresh.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
                 &self.kit,
                 &self.signer.state,
+                &self.raw.request(),
                 AT_ACCOUNT,
                 self.raw.previous,
                 &self.signature,
@@ -575,37 +576,33 @@ fn signed_as_it_stands(
 }
 
 #[test]
-fn the_account_and_its_controller_stand_together() {
+fn the_account_and_its_controller_stand_where_the_key_signed_them() {
     let scene = scene();
     // The account and its controller in each other's place. Both refuse. The account at input 1
-    // asks for the controller it names at input 2, and finds a coin. The controller signed another
-    // order of the inputs, and its witness points at input 0 for the account, which now carries the
-    // controller itself.
+    // asks the controller it names, whose witness starts with the request of input 0. The
+    // controller signed another order of the inputs, and its witness points at input 0 for the
+    // account, which now carries the controller itself.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, AT_OTS);
     tx.assert_rejected(&entries, AT_ACCOUNT);
     tx.assert_rejected(&entries, AT_OTS);
 
-    // The account behind the coins, as the last input. No input stands after it, and it refuses.
-    // The controller finds no account at input 0, where its witness points.
+    // The account behind the coins, as the last input. The controller's witness still starts with
+    // the request of input 0, and the account refuses. The controller finds no account at input 0,
+    // where its witness points.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, SECOND_COIN);
     tx.assert_rejected(&entries, SECOND_COIN);
     tx.assert_rejected(&entries, AT_OTS);
 
-    // The controller behind a coin. The account looks for the controller it names right after it
-    // and finds the coin. The controller signed another order.
+    // The controller behind a coin. The account finds it there by its covenant ID, with the
+    // request of input 0, and passes: no rule keeps the two side by side. The controller signed
+    // another order, and refuses alone.
     let (tx, entries) = exchanged(&scene, AT_OTS, FIRST_COIN);
-    tx.assert_rejected(&entries, AT_ACCOUNT);
-    tx.assert_rejected(&entries, FIRST_COIN);
-    // The owner's key signs that order. The controller is content at input 2: its script lets it
-    // stand at any input, and its successor, still output 1, is bound to it. What refuses now is
-    // the account alone. It asks for the controller it names right after it, and that rule is what
-    // keeps the two side by side.
+    assert_rejected_only_at(&tx, &entries, FIRST_COIN);
+    // The owner's key signs that order, and every input passes. The controller's script lets it
+    // stand at any input, its successor, still output 1, is bound to it, and the signature covers
+    // where every input and every output stands.
     let signed = signed_as_it_stands(&scene, &tx, &entries, FIRST_COIN);
-    // The coin at input 1, the controller at input 2 and the other coin.
-    for index in 1..entries.len() {
-        signed.run(&entries, index).unwrap();
-    }
-    signed.assert_rejected(&entries, AT_ACCOUNT);
+    signed.assert_accepted(&entries);
 
     // The same signing of the transaction as the owner built it gives the owner's signature back.
     assert_eq!(
@@ -820,6 +817,7 @@ fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Trans
     let encoded = Ots::unlock_with_helper(
         &scene.kit,
         &scene.signer.state,
+        &scene.raw.request(),
         AT_ACCOUNT,
         scene.raw.previous,
         &scene.signature,

@@ -2,9 +2,10 @@
 
 What the one-time-signature sigscheme guarantees, the tests that show
 it, what it assumes, and what is not verified. That an asset moves only
-in a transaction that spends its account, and the account only with the
-controller it names at the input right after it, is the framework's
-guarantee ([kaa-core-account](../../../../core/account/README.md)). What a recovery
+in a transaction that spends its account, and the account only beside
+the controller it names, which carries the account's request, is the
+framework's guarantee
+([kaa-core-account](../../../../core/account/README.md)). What a recovery
 policy in front of the sigscheme adds is
 [kaa-examples-policy-recovery](../../../policy/recovery/README.md)'s.
 
@@ -81,11 +82,11 @@ between, which names one output and has no rule about the account.
 | Property | Test |
 | --- | --- |
 | A signature does not serve another sigscheme that holds the same guard, or another account that names the same sigscheme. | `a_signature_cannot_be_used_on_another_controller_with_the_same_guard`, `the_controller_id_alone_separates_otherwise_identical_transactions`, `a_signature_cannot_be_used_for_another_account_that_names_the_same_controller`, `the_account_id_alone_separates_otherwise_identical_transactions` |
-| The witness says where the account stands, and the signature holds it there. The library refuses an index that does not point at the account. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`, `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` |
-| The sigscheme stands right after its account, by the account's rule. | `the_account_and_its_controller_stand_together` |
+| The witness says where the account stands, and the signature holds it there. A request that names another input than the account's is refused by the account. The library refuses an index that does not point at the account. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`, `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` |
+| The account and the sigscheme stand where the key signed them. Moved under the owner's witness, the sigscheme refuses, and the account as well where the request no longer names its input. The account finds the sigscheme behind a coin by its covenant ID, and under a signature over that order every input passes. | `the_account_and_its_controller_stand_where_the_key_signed_them` |
 | Nothing of an account leaves without the account: with it left out, or an ordinary coin in its place, the coins refuse. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
 | A coin follows only its own account, even where the owner's key signs. | `a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` |
-| Two accounts with sigschemes of their own pay in one transaction, and each signature is needed. Two accounts that name one sigscheme never act in one transaction. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` |
+| Two accounts with sigschemes of their own pay in one transaction, and each signature is needed. Two accounts that name one sigscheme never act in one transaction: in every order of the inputs, signed for either account, the other account refuses. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` |
 
 ### The key chain decides the account
 
@@ -103,7 +104,7 @@ between, which names one output and has no rule about the account.
 | --- | --- |
 | The sigscheme signs from behind one policy and from behind two, and its signature covers every policy. | `the_controller_signs_from_behind_a_policy_it_does_not_know`, `the_controller_signs_from_behind_two_policies`, `the_signature_covers_every_policy` |
 | A token moves from behind a policy. | `a_token_moves_from_behind_a_policy` |
-| The library refuses what it can see is wrong with a path: a first policy the account does not name, a controller twice, a policy without its covenant ID, a policy that comes back changed in a spend that is no repair, and a policy that holds the input before it behind an input that changes. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` |
+| The library refuses what it can see is wrong with a path: a first policy the account does not name, a controller twice, a policy without its covenant ID, and a policy that is asked about a change and whose witness answers none. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none` |
 | `Wallet::authorize` runs a path before it binds a key. `Wallet::sign` does not, and a key it binds to a transaction a policy refuses is used up. | `the_journal_runs_a_path_before_it_binds_a_key` |
 
 ### Tokens
@@ -225,8 +226,8 @@ A row that shows something else says so.
 - **A real policy in this crate.** Paths are exercised here with a
   fixture. With the recovery policy they are exercised in
   kaa-examples-policy-recovery.
-- **What a repair changes.** A spend that says it is a repair is signed
-  for every changed policy on an account's way to the sigscheme. Nothing
-  checks what their new names lead to.
+- **What a repair changes.** A spend is signed for every changed policy
+  on the account's way to the sigscheme. Nothing checks what their new
+  names lead to.
 - **Tokens** of any program but the reference one, behind a recovery
   policy, or in a repair.

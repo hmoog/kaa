@@ -92,12 +92,6 @@ impl<S: SigScheme> Plan<S> {
         self
     }
 
-    /// The plan with the repair switch set to `repair`.
-    pub fn repair(mut self, repair: bool) -> Self {
-        self.spend.repair = repair;
-        self
-    }
-
     /// The plan with another signing controller.
     pub fn signer(mut self, signer: S) -> Self {
         self.spend.signer = signer;
@@ -134,7 +128,7 @@ impl<S: SigScheme> Plan<S> {
         self
     }
 
-    /// Where the account stands: input 0, unless the spend puts policies in front of it.
+    /// Where the account stands: input 0.
     pub fn account_index(&self) -> usize {
         self.index_of(&self.spend.account.coin.outpoint)
     }

@@ -62,7 +62,7 @@ contract SigScheme(byte[32] init_guard) {
         return(blake3(gen__glob_ends));
     }
 
-    entry authorize(int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) {
+    entry authorize(byte[2] request, int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
         byte[32] id = OpInputCovenantId(this.activeInputIndex);

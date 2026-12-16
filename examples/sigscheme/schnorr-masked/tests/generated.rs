@@ -12,7 +12,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 163;
+const SCRIPT_BYTES: usize = 170;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -115,14 +115,15 @@ fn the_script_size_is_the_recorded_one() {
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a masked Schnorr sigscheme.
-    // One entry, which takes the key, the signature and the next commitment, in that order.
+    // One entry, which takes its caller's request, the key, the signature and the next commitment,
+    // in that order.
     let contracts = &built().scripts.artifact.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
-    assert_eq!(params, ["key", "signature", "next_commitment"]);
+    assert_eq!(params, ["request", "key", "signature", "next_commitment"]);
     assert_eq!(built().scripts.artifact.app, "KaaExamplesSigschemeSchnorrMasked");
     assert_eq!(SchnorrMasked::ACTOR, "kaa_examples_sigscheme_schnorr_masked::SigScheme");
 
@@ -131,7 +132,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\n    entry ").count(), 1);
     assert_eq!(
         source
-            .matches("\n    entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {")
+            .matches("\n    entry authorize(byte[2] request, byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {")
             .count(),
         1
     );
@@ -246,7 +247,7 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
             three[1].1.as_str()
         })
         .collect();
-    assert_eq!(sized, ["OpData1 0x20", "OpData1 0x40", "OpData1 0x20"]);
+    assert_eq!(sized, ["Op2", "OpData1 0x20", "OpData1 0x40", "OpData1 0x20"]);
 
     let hashed: Vec<usize> = ops
         .iter()

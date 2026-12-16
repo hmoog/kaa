@@ -43,16 +43,16 @@ struct Recorded {
 }
 
 const RECORDED: Recorded = Recorded {
-    script_bytes: 137,
+    script_bytes: 144,
     opening: (301, 1_671, 1_204, 1_502),
-    witness_bytes: [123, 242, 35],
-    script_units: [783, 101_399, 102],
-    tx_bytes: 935,
-    compute_mass: 3_405,
-    transient_mass: 3_740,
+    witness_bytes: [136, 252, 35],
+    script_units: [906, 101_444, 102],
+    tx_bytes: 958,
+    compute_mass: 3_428,
+    transient_mass: 3_832,
     storage_mass: 2_631,
-    relay_fee_floor: 340_500,
-    per_block: 146,
+    relay_fee_floor: 342_800,
+    per_block: 145,
 };
 
 fn thousands(number: u64) -> String {
@@ -105,7 +105,6 @@ fn what_the_reference_payment_costs() {
         spend: Spend {
             account: account.clone(),
             path: vec![],
-            repair: false,
             signer: controller.clone(),
             next_controller: None,
             close: false,

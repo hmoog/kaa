@@ -3,20 +3,20 @@
 //!
 //! A [`Spend`] is started from the account ([`AccountCoinExt::spend`]) with the sigscheme that
 //! signs and what that sigscheme holds afterwards. The caller adds the policies between the account
-//! and the sigscheme, the repair switch, the coins and the token transfers. [`Spend::append`] lays
-//! the spend into an Argent [`TxContext`], before, between or after whatever else the transaction
-//! holds, with the function that signs. [`Kit::assemble`] or [`Kit::prove`] builds the transaction,
-//! and the spend signs while it is built: every check of the library runs on that transaction, and
-//! only then is the signing function called with what the sigscheme's key signs. A signing library
-//! signs only a transaction in which every covenant among the inputs is one the spend spends.
-//! [`Spend::message`] gives the same message beforehand, for a signer that wants to see it first.
+//! and the sigscheme, the coins and the token transfers. [`Spend::append`] lays the spend into an
+//! Argent [`TxContext`], before, between or after whatever else the transaction holds, with the
+//! function that signs. [`Kit::assemble`] or [`Kit::prove`] builds the transaction, and the spend
+//! signs while it is built: every check of the library runs on that transaction, and only then is
+//! the signing function called with what the sigscheme's key signs. A signing library signs only a
+//! transaction in which every covenant among the inputs is one the spend spends. [`Spend::message`]
+//! gives the same message beforehand, for a signer that wants to see it first.
 //!
 //! What differs from one sigscheme to another is small, and is the [`SigScheme`] trait: what its
 //! key signs, given the engine's signing hash of its input, the arguments of its witness, and what
 //! it refuses beyond the checks here.
 
-use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext};
-use kaa_core_account::{Account, Address};
+use argent_runtime::{ArgValue, ArtifactValue, EntryArgs, EntryCall, TxContext};
+use kaa_core_account::{Account, Address, Request};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
@@ -35,12 +35,12 @@ use crate::{AccountCoinExt, Kit, SigScheme, kcc20::Transfer};
 /// transfers.
 ///
 /// [`Spend::append`] lays the inputs out in this order: the account, the path, the signing
-/// controller, the coins and then the token outputs. So the controller the account names stands
-/// right after it. A spend that changes a policy of the path puts every later policy that comes
-/// back as it was in front of the account instead, in the order of the path. Each successor is
-/// appended as an output when its input is, bound to that input. A successor is found by its
-/// binding wherever it stands, so the caller may move the outputs, but those of one token transfer
-/// keep their order: the token's leader checks them in order.
+/// controller, the coins and then the token outputs. Each controller's witness starts with the
+/// request of the input before it, its caller ([`Request`]): that input's index, and whether it is
+/// changed or was itself asked about a change. Each successor is appended as an output when its
+/// input is, bound to that input. A successor is found by its binding wherever it stands, so the
+/// caller may move the outputs, but those of one token transfer keep their order: the token's
+/// leader checks them in order.
 ///
 /// The signature covers the whole transaction. So the spend refuses to sign in a transaction with
 /// an input of a covenant it does not spend, or a coin at the account's address that it does not
@@ -49,29 +49,17 @@ use crate::{AccountCoinExt, Kit, SigScheme, kcc20::Transfer};
 pub struct Spend<S: SigScheme> {
     /// The account the spend spends.
     pub account: AccountCoin,
-    /// The controllers between the account and the one that signs. The account names the first,
-    /// each is meant to name the next, and the last to name `signer`. Empty when the account names
-    /// `signer` itself.
-    ///
-    /// The account's script puts the first right after the account. A later policy that comes back
-    /// as it was may require that the input right before it comes back with the script it had, as
-    /// the spend path of kaa-examples-policy-recovery does. In a spend that changes no policy
-    /// every input before it does. In one that changes a policy, every such policy stands in
-    /// front of the account, first or right after another such policy.
+    /// The controllers between the account and the one that signs, in order. The account names the
+    /// first, each is meant to name the next, and the last to name `signer`. Empty when the
+    /// account names `signer` itself.
     ///
     /// The library of the sigscheme does not know their scripts. The crate of each makes its
-    /// policy, and says what the policy asks for and names ([`Policy::asks_for`],
-    /// [`Policy::names`]) as far as it knows: the spend reads that, and whether a policy comes
-    /// back as it was (see `repair`). A policy's script passes wherever the output it names is
-    /// among the inputs, whether or not the account leads to it.
+    /// policy, and says as far as it knows what the policy asks and names, whether it is changed,
+    /// and whether it answers a change ([`Policy::asks_for`], [`Policy::names`],
+    /// [`Policy::changed`], [`Policy::answers_change`]): the spend reads that. A policy's script
+    /// passes wherever the controller it asks carries its request, whether or not the account
+    /// leads to it.
     pub path: Vec<Policy>,
-    /// Whether a policy may come back under another script than it has. A policy that comes back
-    /// as it was leaves its controller exactly as the transaction found it, so a spend without
-    /// this changes no controller but the one that signs, and the account only as
-    /// `next_controller` says. A policy that changes what its controller holds is a repair, of
-    /// this account's controller or of somebody else's that names `signer`, and the key signs
-    /// for it only when the spend says so.
-    pub repair: bool,
     /// The controller that signs.
     pub signer: S,
     /// What the signing controller holds afterwards.
@@ -80,10 +68,10 @@ pub struct Spend<S: SigScheme> {
     /// another one is allowed is up to the path: the signature covers the account's successor
     /// either way.
     pub next_controller: Option<Hash>,
-    /// Whether the spend closes the account: it names zero next, is spent for the last time and
-    /// does not come back. Its value goes wherever the signature sends it, like everything else
-    /// the spend takes. The account then has no successor. Coins paid to its address
-    /// afterwards, and tokens it still holds, are released by nothing.
+    /// Whether the spend closes the account: it names no controller next, is spent for the last
+    /// time and does not come back. Its value goes wherever the signature sends it, like
+    /// everything else the spend takes. The account then has no successor. Coins paid to its
+    /// address afterwards, and tokens it still holds, are released by nothing.
     pub close: bool,
     /// The account's coins at its address, each with sequence zero.
     pub coins: Vec<Coin>,
@@ -98,7 +86,6 @@ impl<S: SigScheme> Spend<S> {
         Self {
             account,
             path: vec![],
-            repair: false,
             signer,
             next,
             next_controller: None,
@@ -111,12 +98,6 @@ impl<S: SigScheme> Spend<S> {
     /// The policies between the account and the signer.
     pub fn path(mut self, path: Vec<Policy>) -> Self {
         self.path = path;
-        self
-    }
-
-    /// Whether a policy may come back changed.
-    pub fn repair(mut self, repair: bool) -> Self {
-        self.repair = repair;
         self
     }
 
@@ -148,33 +129,34 @@ impl<S: SigScheme> Spend<S> {
     // What the spend holds
     // -----------------------------------------------------------------------
 
-    /// Whether policy `at` of the path stands in front of the account: in a spend that changes a
-    /// policy, every policy after the first that comes back as it was.
-    fn leads(&self, at: usize, policy: &Policy) -> bool {
-        at > 0 && !policy.changed() && self.path.iter().any(Policy::changed)
+    /// Whether the spend changes the account: the account closes, or comes back naming another
+    /// controller. The account's script says the same to the controller it names.
+    fn changes_account(&self) -> bool {
+        self.close
+            || self.next_controller.is_some_and(|next| next != self.account.account.controller)
     }
 
-    /// What stands before the signing controller, in input order: the policies in front of the
-    /// account, the account, the other policies. A policy is given by its place in the path, the
-    /// account by `None`.
-    fn laid_out(&self) -> Vec<Option<usize>> {
-        let (front, behind): (Vec<usize>, Vec<usize>) =
-            (0..self.path.len()).partition(|at| self.leads(*at, &self.path[*at]));
-        front.into_iter().map(Some).chain([None]).chain(behind.into_iter().map(Some)).collect()
+    /// What each controller of the spend is asked when the account stands at input `account`: the
+    /// request for each policy of the path, then the one for the signing controller. Each is asked
+    /// by the input before it, about a change if the account is changed or a policy before it is.
+    fn requests(&self, account: usize) -> Result<Vec<Request>> {
+        let mut changed = self.changes_account();
+        let mut requests = Vec::with_capacity(self.path.len() + 1);
+        for at in 0..=self.path.len() {
+            let request = Request::new(u16::try_from(account + at)?, changed)
+                .ok_or("the spend stands too far back among the inputs for a request")?;
+            requests.push(request);
+            changed |= self.path.get(at).is_some_and(|policy| policy.changed);
+        }
+        Ok(requests)
     }
 
-    /// Every coin the spend spends, in the order [`Spend::append`] lays them in: what stands before
-    /// the signing controller, the signing controller, the coins at the account's address, then the
-    /// token outputs the transfers spend.
+    /// Every coin the spend spends, in the order [`Spend::append`] lays them in: the account, the
+    /// path, the signing controller, the coins at the account's address, then the token outputs the
+    /// transfers spend.
     pub fn inputs(&self) -> Vec<&Coin> {
-        let mut coins: Vec<&Coin> = self
-            .laid_out()
-            .into_iter()
-            .map(|part| match part {
-                None => &self.account.coin,
-                Some(at) => &self.path[at].coin,
-            })
-            .collect();
+        let mut coins: Vec<&Coin> = vec![&self.account.coin];
+        coins.extend(self.path.iter().map(|policy| &policy.coin));
         coins.push(self.signer.coin());
         coins.extend(&self.coins);
         coins.extend(
@@ -214,39 +196,41 @@ impl<S: SigScheme> Spend<S> {
     /// Check what a signer must know of the spend itself before it uses a key: the account and the
     /// signing controller are the live outputs they claim to be, the account names the first
     /// controller of the path, or the signing controller when there is no path, every policy
-    /// carries its covenant ID, no controller stands twice, a policy that comes back changed is
-    /// signed for only in a spend that says it is a repair, no policy is an account, every policy
-    /// is on the account's way to the signing controller, neither the account nor a policy that
-    /// changes names the account, every coin is at the account's address, the token's own rules
-    /// will accept each transfer, and the sigscheme has no objection of its own
-    /// ([`SigScheme::check_spend`]). Signing adds the checks of the transaction the spend stands
-    /// in.
+    /// carries its covenant ID, no controller stands twice, every policy that is asked about a
+    /// change answers one, no policy is an account, every policy is on the account's way to the
+    /// signing controller, neither the account nor a policy that is changed names the account,
+    /// every coin is at the account's address, the token's own rules will accept each transfer, and
+    /// the sigscheme has no objection of its own ([`SigScheme::check_spend`]). Signing adds the
+    /// checks of the transaction the spend stands in.
     ///
     /// The scripts enforce part of this. The rest are mistakes a caller can make that the scripts
-    /// accept: the repair switch, an account the caller did not name, a policy off the account's
-    /// way, a name. Checking here gives a signer a reason instead of a failed execution, or instead
-    /// of a signature over more than it meant to sign.
+    /// accept: an account the caller did not name, a policy off the account's way, a name. Checking
+    /// here gives a signer a reason instead of a failed execution, or instead of a signature over
+    /// more than it meant to sign.
     ///
-    /// What a policy names and asks for is known here only as far as the policy's library says it
-    /// ([`Policy::asks_for`], [`Policy::names`]). The policy's own script refuses a transaction
-    /// without the output it asks for, and [`Kit::assemble`] runs it.
+    /// What a policy names, asks and answers is known here only as far as the policy's library says
+    /// it. The policy's own script refuses a transaction without the controller it asks, and
+    /// [`Kit::assemble`] runs it.
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
         self.account.check()?;
         self.check_close()?;
         self.signer.check(kit)?;
         let mut seen = vec![self.account.id, self.signer.id()];
-        for policy in &self.path {
+        let mut changed = self.changes_account();
+        for (at, policy) in self.path.iter().enumerate() {
             if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
                 return Err("a policy of the path does not carry its covenant ID".into());
             }
             if seen.contains(&policy.id) {
                 return Err("a controller stands in the transaction once".into());
             }
-            if policy.changed() && !self.repair {
-                return Err(
-                    "a policy comes back changed, and the spend does not say it is a repair".into(),
-                );
+            if changed && !policy.answers_change {
+                return Err(format!(
+                    "policy {at} of the path is asked about a change, and its witness answers none"
+                )
+                .into());
             }
+            changed |= policy.changed;
             seen.push(policy.id);
         }
         let named = self.path.first().map_or(self.signer.id(), |policy| policy.id);
@@ -264,18 +248,14 @@ impl<S: SigScheme> Spend<S> {
         S::check_spend(self, kit)
     }
 
-    /// A spend that closes the account names no controller for it, and takes no path whose first
-    /// policy keeps the account: that policy's script asks that the account come back as it was.
-    /// Without a close, the account comes back naming a controller it may name.
+    /// A spend that closes the account names no controller for it. Without a close, the account
+    /// comes back naming a controller it may name.
     fn check_close(&self) -> Result<()> {
         if !self.close {
             return self.next_account().map(|_| ());
         }
         if self.next_controller.is_some() {
             return Err("a spend that closes the account names no controller for it".into());
-        }
-        if self.path.first().is_some_and(|policy| policy.holds_input_before) {
-            return Err("the policy the account names keeps the account as it was, and this path cannot close it".into());
         }
         Ok(())
     }
@@ -341,14 +321,12 @@ impl<S: SigScheme> Spend<S> {
         Ok(())
     }
 
-    /// No policy that comes back changed names the account ([`Policy::names`]). A controller that
-    /// names the account it serves asks for that account where it asks for a controller, and the
-    /// account is always among the inputs when it is spent: the path that names it is open to
-    /// anybody. That the account does not come back naming itself is [`Spend::next_account`]'s to
-    /// refuse.
+    /// No policy that is changed names the account ([`Policy::names`]). An account is no
+    /// controller: its witness starts with no request, so the entry that names it never opens. That
+    /// the account does not come back naming itself is [`Spend::next_account`]'s to refuse.
     fn check_names(&self) -> Result<()> {
         for (at, policy) in self.path.iter().enumerate() {
-            if policy.changed() && policy.names.contains(&self.account.id) {
+            if policy.changed && policy.names.contains(&self.account.id) {
                 return Err(format!("policy {at} of the path comes back naming the account").into());
             }
         }
@@ -360,9 +338,10 @@ impl<S: SigScheme> Spend<S> {
     ///
     /// - it spends every input of the spend once, and its covenant bindings are what the engine
     ///   accepts;
-    /// - the account is followed by the controller it names and comes back as one output bound to
-    ///   it ([`AccountCoin::check_paired`]), or closes ([`AccountCoin::check_closed`]), and each
-    ///   policy stands where its script asks ([`Policy::check_laid_in`]);
+    /// - the controller the account names is among the inputs, and the account comes back as one
+    ///   output bound to it ([`AccountCoin::check_paired`]), or closes
+    ///   ([`AccountCoin::check_closed`]), and each policy comes back as one output bound to it
+    ///   ([`Policy::check_laid_in`]);
     /// - no other input belongs to a covenant or is a coin at the account's address: the signature
     ///   covers the whole transaction, and either would move under it;
     /// - the outputs that continue a lineage of the spend are the successors and token outputs the
@@ -492,7 +471,7 @@ impl<S: SigScheme> Spend<S> {
 
     /// Append the spend to `context`, after [`Spend::check`]: its inputs as the next inputs, in the
     /// order the type describes, each with sequence zero, and the outputs it makes as the next
-    /// outputs.
+    /// outputs. Each controller's witness starts with the request of the input before it.
     ///
     /// The spend signs when the context is built ([`Kit::assemble`], [`Kit::prove`]): every check
     /// of the transaction runs on the one being built, and only then is `sign` called with what the
@@ -511,24 +490,23 @@ impl<S: SigScheme> Spend<S> {
         Self: 'a,
     {
         self.check(kit)?;
-        for part in self.laid_out() {
-            context = match part {
-                None if self.close => self.account.enter_closing(context),
-                None => self.account.enter(context, &self.next_account()?)?,
-                Some(at) => {
-                    let policy = &self.path[at];
-                    let successor = policy.successor_output(context.inputs.len());
-                    context
-                        .input(
-                            policy.coin.outpoint,
-                            policy.coin.utxo.clone(),
-                            policy.unlock.clone(),
-                            0,
-                        )
-                        .output(successor.script_public_key, successor.covenant, successor.value)
-                }
-            };
+        let mut requests = self.requests(context.inputs.len())?.into_iter();
+        context = match self.close {
+            true => self.account.enter_closing(context),
+            false => self.account.enter(context, &self.next_account()?)?,
+        };
+        for (policy, request) in self.path.iter().zip(&mut requests) {
+            let successor = policy.successor_output(context.inputs.len());
+            context = context
+                .input(
+                    policy.coin.outpoint,
+                    policy.coin.utxo.clone(),
+                    policy.signature_script(&request)?,
+                    0,
+                )
+                .output(successor.script_public_key, successor.covenant, successor.value);
         }
+        let request = requests.next().ok_or("the signing controller is asked a request")?;
         let index = u16::try_from(context.inputs.len())?;
         let signer = self.signer.coin();
         let spend = self.clone();
@@ -536,7 +514,9 @@ impl<S: SigScheme> Spend<S> {
             name: S::ENTRY.into(),
             // The runtime calls this with the transaction it builds, before any witness is in it.
             args: EntryArgs::WithTransaction(Box::new(move |unsigned, _| {
-                spend.signed(kit, unsigned, &sign).map_err(|error| error.to_string().into())
+                spend
+                    .signed(kit, unsigned, &request, &sign)
+                    .map_err(|error| error.to_string().into())
             })),
         };
         context = context
@@ -579,17 +559,21 @@ impl<S: SigScheme> Spend<S> {
         tx.signing_hash(&entries, tx.input_index(&self.signer.coin().outpoint)?)
     }
 
-    /// The arguments of the signing controller's witness in the transaction `unsigned`: every check
-    /// of that transaction, then the signature `sign` makes over what the key signs.
+    /// The arguments of the signing controller's witness in the transaction `unsigned`: `request`,
+    /// what its caller asks, then what the sigscheme adds after every check of that transaction,
+    /// with the signature `sign` makes over what the key signs.
     fn signed(
         &self,
         kit: &Kit<'_>,
         unsigned: &MutableTransaction<Transaction>,
+        request: &Request,
         sign: &impl Fn(&S::Message) -> Result<S::Signature>,
     ) -> Result<Vec<ArgValue>> {
         let m = self.checked(kit, unsigned)?;
         let signature = sign(&S::message(self, m)?)?;
-        S::arguments(self, &unsigned.tx, &signature, m)
+        let mut arguments = vec![ArgValue::Value(ArtifactValue::Bytes(request.number.to_vec()))];
+        arguments.extend(S::arguments(self, &unsigned.tx, &signature, m)?);
+        Ok(arguments)
     }
 
     /// What the signing controller's key signs for this spend in the transaction `context`

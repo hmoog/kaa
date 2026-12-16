@@ -74,11 +74,12 @@ signs, and it must be nonzero and differ from the current guard.
 ## The witness
 
 ```
-authorize(account_input, previous, salt, proof, m, helper)
+authorize(request, account_input, previous, salt, proof, m, helper)
 ```
 
 | Argument | Size | Meaning |
 | --- | --- | --- |
+| `request` | 2 bytes | The [request](../../../../core/account/README.md#the-request) of whatever names the sigscheme: the account, or the policy in front of it. Every controller's entry takes it first. The script does not read it. |
 | `account_input` | integer | The input at which the account stands. Its covenant ID goes into the message. |
 | `previous` | 32 bytes | The guard the sigscheme holds afterwards. The name is kaspa-ots-chain's: the chain is built from its last key backwards, so the guard that comes next was built before. |
 | `salt` | 32 bytes | The signature's salt. |
@@ -89,14 +90,16 @@ authorize(account_input, previous, salt, proof, m, helper)
 The signature script holds, in this order:
 
 ```
-push(account_input) || push(previous) || push(salt) || push(proof) || push(m) || push(helper) || push(dispatch tag) || push(script)
+push(request) || push(account_input) || push(previous) || push(salt) || push(proof) || push(m) || push(helper) || push(dispatch tag) || push(script)
 ```
 
-`push(x)` is the engine's canonical data push. The dispatch tag is the
+`push(x)` is the engine's canonical data push, and `push(request)` the
+three bytes the caller compares: the opcode that pushes two bytes, then
+the two. The dispatch tag is the
 four bytes by which the compiled script selects its entry, and the
 script is the compiled script with its state. The compiled script checks
 the length of each fixed-size argument on entry. `Ots::unlock` builds
-the witness. With the account at input 0 it is 8,757 bytes.
+the witness. With the account at input 0 it is 8,767 bytes.
 
 ## The message
 
@@ -248,8 +251,10 @@ The one entry, `authorize`, in order:
 The script fixes no input and no output for itself. Its successor is the
 one output bound to its input, wherever the key signed it, and the
 account's input is whatever the witness names. The account's script is
-what requires the controller it names right after the account, and
-behind policies the sigscheme stands one input further back for each.
+what requires the controller it names among the inputs, with the
+account's request at the start of its witness, and behind policies each
+asks the next the same way. The sigscheme answers every request: its
+signature covers the successor of whatever asks.
 The script reads no other input or output, and the signing hash covers
 as many as the transaction has: nothing in the script bounds a
 transaction, the mass limits do.

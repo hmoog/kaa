@@ -26,8 +26,10 @@ mod account;
 mod account_rule;
 mod address;
 mod address_rule;
+mod request;
 
 pub use account::Account;
 pub use account_rule::AccountRule;
 pub use address::Address;
 pub use address_rule::AddressRule;
+pub use request::Request;

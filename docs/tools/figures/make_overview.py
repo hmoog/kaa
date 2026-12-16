@@ -60,11 +60,12 @@ figs.append(f)
 
 # ---------------------------------------------------------------- 2. controller
 f = Fig("controller", 960, 320, "The account requires its controller, and the controller decides",
-        "Three outputs in a row. An asset requires the account. The account names its controller and requires it right after "
-        "itself. The controller's script decides whether the transaction is fine. The account checks no signature.")
+        "Three outputs in a row. An asset requires the account. The account names its controller and requires it among the "
+        "inputs, carrying the account's request. The controller's script decides whether the transaction is fine. The account "
+        "checks no signature.")
 W, H, Y = 270, 108, 60
 f.box(30, Y, W, H, "coin", "Asset", ["a coin or a token of A", "requires the account"])
-f.box(345, Y, W, H, "account", "Account A", ["names its controller C", "requires C right after it", "checks no signature"])
+f.box(345, Y, W, H, "account", "Account A", ["names its controller C", "requires C, with its request", "checks no signature"])
 f.box(660, Y, W, H, "controller", "Controller C", ["its script decides whether", "the transaction is fine"])
 f.arrow([(302, Y + H / 2), (343, Y + H / 2)])
 f.arrow([(617, Y + H / 2), (658, Y + H / 2)])
@@ -78,16 +79,16 @@ figs.append(f)
 
 # ---------------------------------------------------------------- 3. transaction
 f = Fig("transaction", 960, 480, "A payment and which script checks what",
-        "Inputs: the account, its controller right after it, here a sigscheme, and two coins. Outputs: the successors of the "
-        "account and the controller, a payment and change. The account checks that its controller stands right after it and that "
-        "it comes back bound to its input with its value. Each coin checks only that the account is an input. The controller "
+        "Inputs: the account, its controller, here a sigscheme, and two coins. Outputs: the successors of the "
+        "account and the controller, a payment and change. The account checks that its controller is an input and carries its "
+        "request, and that it comes back bound to its input with its value. Each coin checks only that the account is an input. The controller "
         "checks everything else.")
 f.rect(30, 22, 900, 330, "frame", rx=10)
 f.text(50, 50, "One payment", 13, bold=True, fill=MUTED)
-header(f, 50, 82, "Inputs")
+header(f, 50, 82, "Inputs, in any order")
 header(f, 500, 82, "Outputs, in any order")
 ins = [("account", "Account A", "at any input"),
-       ("sigscheme", "Controller C, a sigscheme", "right after the account"),
+       ("sigscheme", "Controller C, a sigscheme", "its witness starts with the account's request"),
        ("coin", "Coin, 10 KAS", "at any other input"),
        ("coin", "Coin, 5 KAS", "any number of them")]
 outs = [("account", "Account A", "same script and value, bound to the account's input"),
@@ -98,7 +99,7 @@ for i, (kind, title, line) in enumerate(ins):
     f.box(50, 96 + i * 62, 380, 52, kind, title, [line])
 for i, (kind, title, line) in enumerate(outs):
     f.box(500, 96 + i * 62, 410, 52, kind, title, [line])
-checks = [("account", "The account checks", "its controller stands right after it, and it comes back bound to its input with its value"),
+checks = [("account", "The account checks", "its controller is an input and carries its request, and it comes back bound to its input with its value"),
           ("coin", "Each coin checks", "the account is an input of this transaction. Nothing else."),
           ("sigscheme", "The controller checks", "everything else: a signature over the whole transaction, the controller the account names next")]
 for i, (kind, title, line) in enumerate(checks):
@@ -141,21 +142,23 @@ figs.append(f)
 # ---------------------------------------------------------------- 5. composition
 f = Fig("composition", 960, 582, "Policies compose",
         "A tree of names. Account A names the recovery policy P1. P1 names sigscheme S1 for spending and the recovery policy P2 "
-        "for recovery. P2 names sigscheme S2 for spending and no recovery controller, ever. S1 signs payments. If S1's keys "
-        "are lost, P1 is repaired through P2, which is spent beside S2. Nothing repairs P2.")
+        "for recovery. P2 names sigscheme S2 for spending and sigscheme S3 for recovery. S1 signs payments. If S1's keys "
+        "are lost, S2 still pays, through P1 and P2. S3 repairs P1 and P2: it is the one sigscheme that changes a name.")
 f.box(355, 30, 250, 64, "account", "Account A", ["names P1"])
 f.box(355, 134, 250, 80, "policy", "Recovery policy P1", ["spend: S1", "recovery: P2"])
 f.box(80, 264, 320, 76, "sigscheme", "Sigscheme S1", ["one-time signatures", "signs every payment"])
-f.box(560, 254, 320, 96, "policy", "Recovery policy P2", ["spend: S2", "recovery: never"])
-f.box(420, 396, 250, 76, "sigscheme", "Sigscheme S2", ["a backup key", "signs repairs of P1"])
+f.box(560, 254, 320, 96, "policy", "Recovery policy P2", ["spend: S2", "recovery: S3"])
+f.box(420, 396, 250, 76, "sigscheme", "Sigscheme S2", ["a backup key", "pays when S1 is lost"])
+f.box(690, 396, 240, 76, "sigscheme", "Sigscheme S3", ["the recovery key", "repairs P1 and P2"])
 labelled(f, [(480, 96), (480, 132)], "names", dx=26, dy=4)
 labelled(f, [(400, 200), (280, 262)], "spend", dx=-26)
 labelled(f, [(560, 200), (690, 252)], "recovery", dx=30)
 labelled(f, [(650, 352), (560, 394)], "spend", dx=-24)
+labelled(f, [(790, 352), (810, 394)], "recovery", dx=36)
 notes(f, 504, [
-    "A payment spends A beside P1, and P1 beside S1. A repair spends P1 beside P2, and P2 beside S2:",
-    "the backup key gives P1 a new spend controller. Each arrow points to the controller that must be spent beside.",
-    "P2 names no recovery controller, ever: its recovery slot holds zero, which no input carries, so nothing repairs P2.",
+    "A payment asks P1, and P1 asks S1. With S1 lost, P1 asks P2 about a spend, and P2 asks S2: the backup key pays.",
+    "A repair is a change: P1 asks P2 about it, and P2 answers a change only through S3, which gives P1 a new spend controller.",
+    "Each arrow points to the controller that is asked. S2 changes nothing, and S3 is the one sigscheme that changes a name.",
 ])
 figs.append(f)
 
@@ -163,25 +166,27 @@ figs.append(f)
 # ---------------------------------------------------------------- 5b. paths
 f = Fig("paths", 960, 450, "Only the path a transaction takes is in it",
         "The tree of the previous figure twice. Left, a payment: the account A, the recovery policy P1 and the sigscheme S1 are "
-        "inputs. P2 and S2 are not in the transaction and add nothing to it. Right, a repair of P1: P1 on its "
-        "recovery path, P2 on its spend path and S2 are inputs. The account need not be in it.")
+        "inputs. P2, S2 and S3 are not in the transaction and add nothing to it. Right, a repair of P1: P1 and P2 on their "
+        "recovery paths and S3 are inputs. The account need not be in it.")
 BLUE = "#2b6cd4"
 nodes = {
     "A": (157, 70, 120, "account", "Account A"),
     "P1": (157, 140, 120, "policy", "Policy P1"),
     "S1": (30, 220, 136, "sigscheme", "Sigscheme S1"),
     "P2": (275, 220, 130, "policy", "Policy P2"),
-    "S2": (156, 300, 136, "sigscheme", "Sigscheme S2"),
+    "S2": (140, 300, 136, "sigscheme", "Sigscheme S2"),
+    "S3": (288, 300, 136, "sigscheme", "Sigscheme S3"),
 }
 edges = {
     ("A", "P1"): [(217, 112), (217, 138)],
     ("P1", "S1"): [(190, 182), (110, 218)],
     ("P1", "P2"): [(245, 182), (330, 218)],
-    ("P2", "S2"): [(310, 262), (240, 298)],
+    ("P2", "S2"): [(310, 262), (230, 298)],
+    ("P2", "S3"): [(350, 262), (356, 298)],
 }
 for px, title, on, foot in [
     (30, "A payment", {"A", "P1", "S1"}, "In it: A, P1 and S1. The recovery side adds nothing."),
-    (495, "A repair of P1", {"P1", "P2", "S2"}, "In it: P1, P2 and S2. The account need not be."),
+    (495, "A repair of P1", {"P1", "P2", "S3"}, "In it: P1, P2 and S3. The account need not be."),
 ]:
     f.rect(px, 22, 435, 370, "frame", rx=10)
     f.text(px + 20, 50, title, 13, bold=True, fill=MUTED)
@@ -206,12 +211,12 @@ figs.append(f)
 
 # ---------------------------------------------------------------- 6. recovery
 f = Fig("recovery", 960, 380, "The two paths of the recovery policy",
-        "Left, the spend path: the recovery policy P is spent beside its spend controller S and comes back as it was, and so "
-        "does the account right before it. Right, the recovery path: P is spent beside its recovery controller R and comes back "
+        "Left, the spend path: the recovery policy P asks its spend controller S, for an account that is only spent, and "
+        "comes back as it was. Right, the recovery path: P asks its recovery controller R and comes back "
         "holding two new names. Each controller approves the whole transaction it is in.")
 for px, title, beside, beside_lines, after_lines, foot in [
     (30, "Spend path", "Spend controller S", ["approves the transaction"], ["spend: S", "recovery: R"],
-     "P and the account before it come back as they were."),
+     "P and the account that names it come back as they were."),
     (495, "Recovery path", "Recovery controller R", ["approves the transaction,", "the new names included"], ["spend: S2", "recovery: R2"],
      "P comes back holding the two names R approved."),
 ]:
@@ -221,7 +226,7 @@ for px, title, beside, beside_lines, after_lines, foot in [
     f.box(px + 245, 74, 170, 92, "policy", "Policy P", after_lines)
     f.arrow([(px + 192, 120), (px + 243, 120)])
     f.box(px + 20, 220, 230, 70, "controller", beside, beside_lines)
-    labelled(f, [(px + 105, 168), (px + 105, 218)], "spent beside", dx=50, dy=4)
+    labelled(f, [(px + 105, 168), (px + 105, 218)], "asks", dx=24, dy=4)
     f.text(px + 20, 322, foot, 13, fill=MUTED, limit=395)
 figs.append(f)
 

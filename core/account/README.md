@@ -18,7 +18,7 @@ a fixed size.
 ### The account
 
 [`src/account.rs`](src/account.rs) and
-[`src/account_rule.rs`](src/account_rule.rs), 88 bytes. The account's state is one
+[`src/account_rule.rs`](src/account_rule.rs), 101 bytes. The account's state is one
 covenant ID, that of its controller, held in the slot of its script. Its witness (the
 data in the spending input's signature script, before the script itself)
 gives the controller the account names next. The outputs that carry one
@@ -29,17 +29,18 @@ The account's rules:
 
 | Rule | What it is for |
 | --- | --- |
-| The input right after the account carries the covenant ID it names. | The account follows that output and nothing else. It also pairs the two, so a policy finds the account it serves at the input right before its own. |
-| A next controller of zero closes the account, and a closed account authorizes no output. | Zero is the covenant ID every ordinary coin reads as, and an ordinary coin can stand right after the account: an account naming zero would follow any coin. So zero closes it, and it never comes to name zero. |
+| An input carries the covenant ID the account names, and its signature script starts with the account's [request](#the-request). | The account follows that output and nothing else, wherever the two stand, and tells it what the account does. |
+| A next controller that reads as true is named. Anything else goes to the branch that closes, which takes the empty push alone, and a closed account authorizes no output. | No input counts as an input of covenant zero, so zero names no controller, and an account never comes to name it. The close takes one form, so no witness that spends an account starts with a push of two bytes: an account's witness is never a [request](#the-request). |
 | Otherwise, the next controller is 32 bytes. | The successor's script is that name, pushed with the opcode its length makes, followed by the account's own code. Another length names no controller, and some make an opcode that is no push: the name then runs as code, and could make the successor a script anybody spends. |
 | The account comes back as exactly one output, bound to its input under the account ID. | The lineage stays one output, so "an input with the account ID" always means the account. |
 | That successor keeps the account's value. | Nobody drains the account's reserve or pads it. |
 | That successor holds the account script with the next controller. | The lineage stays an account. |
 
-The account checks no signature and reads no other input or output. It
-does not decide whether the controller it names may change: the
-controller right after it decides, and the successor is authenticated
-by that controller or, if it is a policy, by what it names. The
+The account checks no signature. Of the other inputs it reads only the
+start of its controller's signature script, and it reads no other
+output. It does not decide whether the controller it names may change:
+its controller decides, and the successor is authenticated by that
+controller or, if it is a policy, by what it names. The
 successor may stand at any output. A script finds it as the first output
 the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and
 kaa-devkit-wallet with `Coin::continued`. The account checks its successor's
@@ -48,13 +49,61 @@ its size, then the rest of its own script, which it reads back from the
 end of its own signature script, hashed into a P2SH script.
 
 **Closing.** Beside its controller the account can close: its witness
-names zero, and it has no successor. Its reserve goes wherever the
+pushes nothing for the next controller, and it has no successor. Zero in
+any other length, 32 zero bytes included, neither names a controller nor
+closes: the account refuses it. Its reserve goes wherever the
 controller approves, with whatever else the transaction takes. Nothing is
 released at the address afterwards: a coin paid there later, and a token
 that still names the account ID, stay where they are for good. So a
 wallet takes the coins and moves the tokens in the closing transaction
 itself, and tells its senders. Behind a recovery policy only the recovery
-path closes the account, because the spend path keeps it as it was.
+path closes the account, because the spend path answers no account that
+is changed.
+
+### The request
+
+[`src/request.rs`](src/request.rs). The account does not only require
+its controller among the inputs. It requires that the controller's
+signature script start with the account's request, three bytes:
+
+| Bytes | What they are |
+| --- | --- |
+| `0x02` | `OpData2`, the opcode that pushes two bytes. |
+| two bytes | The number `2 * index + spent`, little-endian. `index` is the input the account stands at. `spent` is 1 if the account is only spent: it comes back naming the same controller. It is 0 if the account is changed: it comes back naming another controller, or closes. |
+
+An account at input 0 that makes a payment asks with `02 01 00`, and one
+that names another controller with `02 00 00`. The set bit says "the
+same" because a script tells that in one opcode, and "another" in two.
+
+So the first argument of every controller's entry is the request of its
+caller, and a controller reads from its own witness which input relies
+on it and for what. The witness is written by whoever builds the
+transaction, and the caller holds it to the truth: the account refuses
+a controller whose witness starts with anything else. Three things
+follow:
+
+- **A controller answers one caller in a transaction.** Its witness
+  starts with one request, which names one input. Two accounts that name
+  one controller are never spent in one transaction.
+- **A controller decides what it answers.** A sigscheme answers every
+  request: its signature covers the account's successor, which is what
+  the request is about. A policy may answer only a caller that is only
+  spent, as the recovery policy's spend path does.
+- **A policy asks the same way.** It requires that the controller it
+  names carry the policy's own request, about a change if the policy is
+  changed or its caller is. So what the account does reaches every
+  controller on the path ([policies](docs/controllers.md#policies)).
+
+No signature covers the request, and none has to: a request that says
+anything but what its caller does is refused by that caller. An account
+is no controller: its own witness starts with the controller it names
+next, 33 bytes, or with the empty push that closes it, and never with
+a push of two bytes. So the ID of an account in the place of a
+controller's is a dead name ([names](docs/controllers.md#names)). Spent
+without its caller, a controller's witness is held to nothing, and
+nothing relies on what the controller answers there. The number fits two
+bytes as a positive number, so a caller stands at input 16,383 or before
+it (`Request::LAST_CALLER`).
 
 Each rule is tested by removing it from a copy of the script:
 [docs/security.md](docs/security.md#each-rule-is-necessary).
@@ -71,9 +120,8 @@ wallet pays the address, and a payment touches nothing of the account.
 
 One rule is enough. Once the opening is checked, the account's lineage
 is one output, so the input with the account ID is the account, and the
-account is spent only with the controller it names right after it. So
-an asset moves only where that controller decides: the framework's
-guarantee.
+account is spent only beside the controller it names. So an asset moves
+only where that controller decides: the framework's guarantee.
 
 The address depends on the account ID alone. It stays when the account
 comes to name another controller. Anyone who has the account ID derives
@@ -89,10 +137,9 @@ The account and the address are written opcode by opcode. That is a
 deliberate exception: every other script here is written in Argent, and
 the pinned compiler is the source of truth for it. A payment reveals
 both scripts, so every payment pays for their size. Compiled from
-Argent, the account was 147 bytes with a witness of 187, and the address
-59 bytes with a coin's witness of 65. Written by hand, they are 88 and
-34 bytes, with witnesses of 123 and 35: a payment of one coin is 94
-bytes smaller.
+Argent, the address is 59 bytes with a coin's witness of 65. Written by
+hand it is 34 bytes with a witness of 35, and the account is 101 bytes
+with a witness of 136.
 
 Writing by hand gives up the compiler's checks, among them its rule
 that an entry which emits a successor authorizes exactly one output.
@@ -140,8 +187,9 @@ No script of the account can make this check: a script runs when its
 output is spent, not when it is created, and the funding transaction may
 spend any output. A bad opening is not caught later:
 
-- An account opened naming zero follows any ordinary coin from its first
-  spend on. The rule that zero closes guards only what a spend installs.
+- An account opened naming zero is frozen from the start: no input counts
+  as an input of covenant zero. The rule that keeps an account from
+  naming zero guards only what a spend installs.
 - The address script cannot tell a genuine account ID from any other 32
   bytes. Under a lineage that started with two outputs, or with another
   script, the coins at its address leave beside any output of that
@@ -165,15 +213,19 @@ payment. In general:
 | Place | What stands there | Required by |
 | --- | --- | --- |
 | Any input | The account | no rule |
-| The input right after the account | The controller it names | the account |
+| Any other input | The controller it names, whose witness starts with the account's request | the account |
 | Any other input | The account's coins and tokens, and whatever else the controller allows | the controller |
 | Any output | The account's successor, bound to the account's input, or none when it closes | the account |
 | Any other output | Whatever the controller allows | the controller |
 
-- **Several accounts** act in one transaction, each right before its own
-  controller.
-- **Coins** stand at any other input, in front of the account or behind
-  its controller. One account input releases any number of them.
+- **Several accounts** act in one transaction, each beside a controller
+  of its own.
+- **Coins** stand at any other input. One account input releases any
+  number of them.
+
+kaa-devkit-argent lays a spend out in one order: the account, each policy
+on its path right after the input that asks it, the sigscheme, then the
+coins and tokens.
 
 ## Using it
 
@@ -183,7 +235,8 @@ talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: its script, 88 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, and `redeem_script()` is its own bytes, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, assembled at compile time by [kaa-core-txscript](../txscript/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `pay_to_script_hash` is the script public key its output holds, of version 0: the P2SH of the script, 35 bytes (`PAY_TO_SCRIPT_HASH_LEN`). Each of three methods gives the signature script that spends the account, an array of fixed size: 123 bytes when it names a controller next (`NAMING_SIGNATURE_SCRIPT_LEN`), 91 when it closes (`CLOSING_SIGNATURE_SCRIPT_LEN`). `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` spends it for the last time: it does not come back. `update_controller` takes any covenant ID, as the script does: naming zero closes the account, and kaa-devkit-wallet refuses it. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `Account::default()` names zero, which no account comes to hold. |
+| `Account` | The account: its script, 101 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, and `redeem_script()` is its own bytes, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, assembled at compile time by [kaa-core-txscript](../txscript/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `pay_to_script_hash` is the script public key its output holds, of version 0: the P2SH of the script, 35 bytes (`PAY_TO_SCRIPT_HASH_LEN`). Each of three methods gives the signature script that spends the account, an array of fixed size: 136 bytes when it names a controller next (`NAMING_SIGNATURE_SCRIPT_LEN`), 104 when it closes (`CLOSING_SIGNATURE_SCRIPT_LEN`). `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` spends it for the last time: it does not come back. `update_controller` takes any covenant ID. The script refuses to name zero, and kaa-devkit-wallet refuses it before that. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `request(index, next)` is the request of the account spent at input `index` and naming `next` afterwards: what its controller's signature script starts with. `Account::default()` names zero, which no account comes to hold. |
+| `Request` | The request, three bytes: `push` is `OpData2` and `number` the two bytes of `2 * index + spent`, where `spent` is 1 for a caller that is not changed. `Request::new(caller, changed)` gives it, or `None` for a caller behind input 16,383 (`LAST_CALLER`), and `script()` is its bytes: what the signature script of the controller asked starts with. A controller written in Argent takes it as the first argument of every entry, a `byte[2]`. |
 | `Address` | The address: its script, 34 bytes, field by field as an account is: `push`, `account_id` and `code`, and `CODE` the code of every standard address. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-wallet refuses. `pay_to_script_hash` is what coins are paid to, 35 bytes (`PAY_TO_SCRIPT_HASH_LEN`), and `signature_script` what spends a coin there, 35 bytes too (`SIGNATURE_SCRIPT_LEN`). |
 | `P2sh` of [kaa-devkit-wallet](../../devkit/wallet/README.md) | The same scripts in Kaspa's own types, which need `std`: `script_public_key()` and `p2sh(prefix)`, the address a wallet hands out. |
 | `AccountRule`, `AddressRule` | The rules, each with what it checks, its code (`code`), and where that stands in the code (`block`). |
@@ -218,15 +271,15 @@ accounts. `IsStandard` of kaa-testing tells an edited copy apart.
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, at input 0 | 123 | 783 |
+| The account, only spent, at input 0 | 136 | 906 |
 | Each coin | 35 | 102 |
 
 Script units are what Rusty Kaspa's script engine meters when it runs an
 input, and each input commits a budget of them. Each further coin adds
 89 bytes to the transaction. These numbers are the same under every
-controller, and `tests/costs.rs` pins them. At input 1, where a repair
-puts it, the account runs 791 units. What the controller adds depends
-on it. A token transfer costs what the token's program costs:
+controller, and `tests/costs.rs` pins them. What the controller adds
+depends on it, and its witness starts with the three bytes of the
+request. A token transfer costs what the token's program costs:
 [docs/tokens.md](docs/tokens.md#what-it-costs).
 
 ## Limits
@@ -236,9 +289,9 @@ on it. A token transfer costs what the token's program costs:
   framework has no rule of its own for that
   ([such a rule would be a second controller](docs/open-questions.md#1-no-way-out-past-the-controller)).
 - **Two accounts that name one controller never act in one
-  transaction**, because each needs it at the input right after itself.
-  Behind policies, one sigscheme can sign for several accounts in one
-  transaction. The signing library builds no such transaction.
+  transaction**, because its witness starts with the request of one of
+  them. The same holds behind policies: a sigscheme that two policies
+  name answers one of them.
 - **The opening is checked off chain.** Nothing on chain ties an account
   ID to a genuine account.
 - **A fixed reserve.** The account keeps the value it was opened with
@@ -256,7 +309,8 @@ assumed and what is not verified.
 | [`src/account.rs`](src/account.rs) | `Account`: its script field by field, the push of the controller, the controller and the code, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-core-txscript](../txscript/README.md), and the signature scripts that recreate the account, change its controller and close it. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in kaa-core-txscript's `Asm`: opcodes, pushes and numbers. Each rule is a block labeled with its place among the rules. |
 | [`src/address.rs`](src/address.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address` and `AddressRule`: the same for the address. |
-| [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller right after it, its successor, the controller it names. |
+| [`src/request.rs`](src/request.rs) | `Request`: what a caller asks of the controller it relies on. |
+| [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller and the request it carries, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |
 | [`tests/checks.rs`](tests/checks.rs) | What the library refuses before anything is signed: the account's checks and the devkit's. |
@@ -264,7 +318,7 @@ assumed and what is not verified.
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
-| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 88 and 34 bytes, the address as the hash of the address script with the account ID in it, and code put in place of a rule. |
+| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 101 and 34 bytes, the address as the hash of the address script with the account ID in it, and code put in place of a rule. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures, beside those every crate shares in [kaa-testing](../../testing/README.md). Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

@@ -8,21 +8,24 @@
 //!
 //! | Rule | Entry | Test | What gets through without it |
 //! | --- | --- | --- | --- |
-//! | `require(spend.co_spent());` | `spend` | `without_the_spend_rule_the_spend_path_asks_for_nobody` | A payment with nothing beside the controller: no spend controller has seen it. |
-//! | `require(recovery.co_spent());` | `recover` | `without_the_recovery_rule_anybody_replaces_both_names` | A recovery with nothing beside the controller. A stranger installs two names of their own and then pays. |
-//! | `require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);` | `spend` | `without_the_pin_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say over it afterwards. The copy keeps the `if (this.activeInputIndex > 0)` around the rule, with nothing in it. |
+//! | `require(int(request) % 2 == 1);` | `spend` | `without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say over it afterwards. |
+//! | `require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == ...);` | `spend` | `without_the_spend_rule_the_spend_path_asks_nobody` | A payment with nothing beside the controller: no spend controller has seen it. |
 //! | `require(next.value == self.value);` | `spend` | `without_the_value_rules_the_controllers_value_leaves_on_either_path` | A spend that pays part of the controller's value to whoever builds it. |
+//! | `require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == ...);` | `recover` | `without_the_recovery_rule_anybody_replaces_both_names` | A recovery with nothing beside the controller. A stranger installs two names of their own and then pays. |
 //! | `require(next.value == self.value);` | `recover` | the same test | A recovery that does the same. |
 //!
 //! `every_require_of_the_source_is_in_the_table` counts the `require`s of the source against this
 //! table.
 //!
-//! Two more tests say what the rule about the input before the controller rests on.
-//! `with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input` compares the
-//! condition around it with a copy that refuses input 0 instead.
-//! `with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor` puts an output with the
-//! account's script at output 0 and the account's real successor further back: the pin finds the
-//! real one by its binding.
+//! The recover entry also works out what it asks its controller: about a change if its caller is
+//! changed or the policy itself is, and about a spend otherwise. Those lines are no `require`, and
+//! two more tests take each half out, in a chain of two levels where the lower level's spend
+//! controller is asked:
+//!
+//! - `without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_account`: a copy
+//!   that never passes its caller's change on.
+//! - `without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_names`: a copy
+//!   that does not count its own change.
 //!
 //! Where a successor stands is no rule of the script: it is the one output bound to its input, at
 //! any index. Every rule follows it there
@@ -37,25 +40,24 @@
 //! `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script` and
 //! `a_recovery_installs_the_names_its_witness_gives` in `tests/paths.rs`.
 //!
-//! **Both slots hold a fixture that checks nothing here** (`tests/contracts/open.ag`), except in
-//! the test of the condition, whose repairs are signed by key chains of kaa-examples-sigscheme-ots.
-//! Anybody can build every other transaction below, so each refusal is the recovery policy's own.
+//! **Every slot holds a fixture that checks nothing here** (`tests/contracts/open.ag`), or another
+//! recovery policy. Anybody can build every transaction below, so each refusal is the recovery
+//! policy's own.
 //!
 //! Every result is an execution in Rusty Kaspa's script engine with covenant rules on. That is not
 //! acceptance by a node. Nothing is submitted anywhere.
 
 mod common;
-mod keys;
 
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result};
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::Result;
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{
     Hash,
-    tx::{Transaction, TransactionOutput, UtxoEntry},
+    tx::{Transaction, UtxoEntry},
 };
 
 // ---------------------------------------------------------------------------
@@ -86,23 +88,29 @@ impl fmt::Display for Cut {
     }
 }
 
-const SPEND_RULE: Cut = Cut {
-    text: "require(spend.co_spent());",
-    count: 1,
-    entry: "spend",
-    replacement: "",
-    compiled: "require(OpCovInputCount(spend) > 0);",
-};
+/// The spend path's request to the spend controller: a spend, by the input the policy stands at.
+const SPEND_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));";
+const SPEND_RULE: Cut =
+    Cut { text: SPEND_TEXT, count: 1, entry: "spend", replacement: "", compiled: SPEND_TEXT };
+/// The recovery path's request to the recovery controller: a change or a spend, by the input the
+/// policy stands at.
+const RECOVERY_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));";
 const RECOVERY_RULE: Cut = Cut {
-    text: "require(recovery.co_spent());",
+    text: RECOVERY_TEXT,
     count: 1,
     entry: "recover",
     replacement: "",
-    compiled: "require(OpCovInputCount(recovery) > 0);",
+    compiled: RECOVERY_TEXT,
 };
-const PIN_TEXT: &str = "require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);";
-const PIN: Cut =
-    Cut { text: PIN_TEXT, count: 1, entry: "spend", replacement: "", compiled: PIN_TEXT };
+/// The spend path answers a caller that is only spent.
+const ONLY_SPENT_TEXT: &str = "require(int(request) % 2 == 1);";
+const ONLY_SPENT: Cut = Cut {
+    text: ONLY_SPENT_TEXT,
+    count: 1,
+    entry: "spend",
+    replacement: "",
+    compiled: ONLY_SPENT_TEXT,
+};
 
 /// The value rule stands once in each entry. The compiler insists that an entry mentions the value
 /// of what it emits, so the rule is replaced and not just removed.
@@ -119,7 +127,8 @@ const VALUE_IN_SPEND: Cut = Cut {
 const VALUE_IN_RECOVER: Cut = Cut { entry: "recover", ..VALUE_IN_SPEND };
 
 /// Every `require` of the source.
-const CUTS: [&Cut; 5] = [&SPEND_RULE, &PIN, &VALUE_IN_SPEND, &RECOVERY_RULE, &VALUE_IN_RECOVER];
+const CUTS: [&Cut; 5] =
+    [&ONLY_SPENT, &SPEND_RULE, &VALUE_IN_SPEND, &RECOVERY_RULE, &VALUE_IN_RECOVER];
 
 /// Where entry declarations start in the source.
 const ENTRY: &str = "\n    entry ";
@@ -284,12 +293,12 @@ fn every_require_of_the_source_is_in_the_table() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn without_the_spend_rule_the_spend_path_asks_for_nobody() {
-    // Shows: `require(spend.co_spent());` is what ties the spend path to the spend controller. The
-    // transaction is the account, the controller on its spend path and a coin, which leaves to
-    // whoever built it. Nothing stands where the spend controller would. In these tests the spend
-    // controller is a fixture that anybody could put there. The copy does not ask for it, so it
-    // would pass by a spend controller that verifies a signature just as well.
+fn without_the_spend_rule_the_spend_path_asks_nobody() {
+    // Shows: the request to the spend controller is what ties the spend path to it. The transaction
+    // is the account, the controller on its spend path and a coin, which leaves to whoever built
+    // it. Nothing stands where the spend controller would. In these tests the spend controller is a
+    // fixture that anybody could put there. The copy does not ask it, so it would pass by a spend
+    // controller that verifies a signature just as well.
     let unseen = |scene: &Scene| scene.payment(None).build();
     let (shipped, weak) = shipped_and_without(&SPEND_RULE);
     let (tx, entries) = unseen(&shipped);
@@ -300,9 +309,9 @@ fn without_the_spend_rule_the_spend_path_asks_for_nobody() {
 
 #[test]
 fn without_the_recovery_rule_anybody_replaces_both_names() {
-    // Shows: `require(recovery.co_spent());` is what ties the recovery path to the recovery
-    // controller. The transaction is a coin that pays the fee and the controller on its recovery
-    // path, coming back with two names a stranger picked.
+    // Shows: the request to the recovery controller is what ties the recovery path to it. The
+    // transaction is a coin that pays the fee and the controller on its recovery path, coming back
+    // with two names a stranger picked.
     let theirs = |scene: &Scene| RecoverableState {
         spend: scene.unnamed.id,
         recovery: Recovery::Controller(scene.unnamed.id),
@@ -330,20 +339,21 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn without_the_pin_the_spend_path_moves_the_account() {
-    // Shows: the pin, `require(tx.outputs[OpAuthOutputIdx(0, 0)].scriptPubKey ==
-    // tx.inputs[0].scriptPubKey);` with the controller at input 1, is what keeps the account naming
-    // this controller on the spend path. The transaction is a payment beside the spend controller
-    // in which the account comes back naming another controller. The account's own script allows
-    // that.
+fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account() {
+    // Shows: `require(int(request) % 2 == 1);` is what keeps the account naming this controller on
+    // the spend path. The transaction is a payment beside the spend controller in which the account
+    // comes back naming another controller. The account's own script allows that, and holds the
+    // controller's witness to the account's request, which is about a change.
     let elsewhere = |scene: &Scene| scene.kit.framework.account(scene.unnamed.id).unwrap();
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
         layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller);
         layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere(scene));
+        layout.inputs[AT_CONTROLLER] =
+            Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
         layout.build()
     };
-    let (shipped, weak) = shipped_and_without(&PIN);
+    let (shipped, weak) = shipped_and_without(&ONLY_SPENT);
     let (tx, entries) = moving(&shipped);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let (tx, entries) = moving(&weak);
@@ -357,168 +367,145 @@ fn without_the_pin_the_spend_path_moves_the_account() {
     tx.assert_accepted(&entries);
 }
 
-/// The condition around the pin as the source spells it, and the pin inside it.
-const CONDITION: &str = "if (this.activeInputIndex > 0) {
-            require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
+// ---------------------------------------------------------------------------
+// What the recovery path asks
+// ---------------------------------------------------------------------------
+
+/// The line of the recover entry that reads the caller's change.
+const CALLERS_CHANGE: &str = "int spent = int(request) % 2;";
+/// The lines of the recover entry that count the policy's own change.
+const OWN_CHANGE: &str = "if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
+            spent = 0;
         }";
 
-/// What stands beside the four parts of the repair below, if anything.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Fifth {
-    Nothing,
-    /// A coin of whoever pays the fee, whose change comes back to its own script. It belongs to no
-    /// covenant, so the engine counts no output for it.
-    Coin,
-    /// The fixture that checks nothing: a covenant input that comes back as it was.
-    Fixture,
-}
-
-#[test]
-fn with_input_0_refused_a_repair_through_a_lower_level_needs_one_more_input() {
-    // Shows what the condition around the pin is for. At input 0 nothing stands before the
-    // controller, and no account that names it can be in the transaction. A copy that refuses input
-    // 0 instead (`require(this.activeInputIndex > 0);` before the pin) costs fewer bytes and
-    // refuses no transaction that moves an account. But a level on its spend path then needs an
-    // input right before it whose first authorized output holds the script it had.
-    //
-    // The repair: the account, the first level on its recovery path, the second level on its spend
-    // path and the second level's key chain, whose guard moves on. The account must stand right
-    // before the first level, and nothing else comes back as it was. In all 24 orders the copy
-    // refuses at least one input. The shipped script accepts the two orders with the second level
-    // at input 0, which is where the signing library puts it. Parts are numbered: 0 the account, 1
-    // the first level, 2 the second level, 3 its key chain, 4 a coin or a fixture.
+/// The scripts with `from` of `policy.ag` replaced by `to`, in a kit that also knows the fixture.
+fn edited(from: &str, to: &str) -> Kit<'static> {
     let work = tempfile::tempdir().unwrap();
-    let refusing_input_0 = Recoverable::CONTRACTS.compile_edited(work.path(), |name, source| {
-        Ok(if name == SOURCE {
-            assert_eq!(source.matches(CONDITION).count(), 1);
-            source.replace(
-                CONDITION,
-                "require(this.activeInputIndex > 0);
-        require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);",
-            )
-        } else {
-            source
+    let copy = Recoverable::CONTRACTS
+        .compile_edited(work.path(), |name, source| {
+            Ok(if name == SOURCE {
+                assert_eq!(source.matches(from).count(), 1, "`{from}` must occur exactly once");
+                source.replace(from, to)
+            } else {
+                source
+            })
         })
-    })
-    .unwrap();
-    let copy: &'static Compiled = Box::leak(Box::new(refusing_input_0));
-    let (shipped_bytes, copy_bytes) = (scripts().script_len().unwrap(), copy.script_len().unwrap());
-    println!("recovery policy: shipped {shipped_bytes} bytes, refusing input 0 {copy_bytes} bytes");
-    assert!(copy_bytes < shipped_bytes);
+        .unwrap();
+    assert_ne!(silverscript(work.path()), shipped_silverscript());
+    // Leaked so that the kit can outlive this function. Tests only.
+    kit_of(Box::leak(Box::new(copy)))
+}
 
-    let accepted = |scripts: &'static Compiled, fifth: Fifth| {
-        let ots = keys::ots_scripts();
-        let kits = keys::Kits {
-            rec: scripts.kit(&[&ots.artifact, open_fixture()]).unwrap(),
-            ots: ots.kit(&[&scripts.artifact]).unwrap(),
-        };
-        let kit = &kits.rec;
-        let fresh = keys::Keys::open(&kits, 0x93);
-        let second_keys = keys::Keys::open(&kits, 0x92);
-        let second = open_recoverable(kit, 0x92, second_keys.id(), Recovery::Never);
-        let first_keys = keys::Keys::open(&kits, 0x91);
-        let first = open_recoverable(kit, 0x91, first_keys.id(), Recovery::Controller(second.id));
-        let account = open_account_naming(kit, 0x91, first.id);
-        let next =
-            RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(second.id) };
-        let fixture = Fixture::open(kit, 0x95);
-        let part = |which: usize, at: usize| match which {
-            0 => (
-                Extra::account(&account, account.account.controller),
-                account.coin.back(account.coin.utxo.script_public_key.clone(), account.id, at),
+/// An account behind two levels: its controller names a fixture for spending and a second recovery
+/// policy for recovery, which names fixtures of its own.
+struct Two {
+    kit: Kit<'static>,
+    account: kaa_devkit_wallet::AccountCoin,
+    first: Recoverable,
+    second: Recoverable,
+    /// The output the second level names for spending.
+    lower_spender: Fixture,
+    /// An output nobody names.
+    unnamed: Fixture,
+}
+
+fn two(kit: Kit<'static>) -> Two {
+    let (spender, lower_spender, lower_recoverer, unnamed) = (
+        Fixture::open(&kit, 0x71),
+        Fixture::open(&kit, 0x72),
+        Fixture::open(&kit, 0x73),
+        Fixture::open(&kit, 0x74),
+    );
+    let second =
+        open_recoverable(&kit, 0x82, lower_spender.id, Recovery::Controller(lower_recoverer.id));
+    let first = open_recoverable(&kit, 0x81, spender.id, Recovery::Controller(second.id));
+    let account = open_account_naming(&kit, 0x91, first.id);
+    Two { kit, account, first, second, lower_spender, unnamed }
+}
+
+impl Two {
+    /// The account at input 0, coming back naming `controller`, the first level on its recovery
+    /// path at input 1, coming back holding `next`, the second level on its spend path at input 2
+    /// and its spend controller at input 3. A coin of whoever builds it pays the fee. The first
+    /// level reads the account's true request, and the second level is asked `request` by it. The
+    /// second level asks its spend controller about a spend.
+    fn through_the_lower_spend_path(
+        &self,
+        controller: Hash,
+        next: &RecoverableState,
+        request: kaa_core_account::Request,
+    ) -> Built {
+        let kit = &self.kit;
+        let state = kit.framework.account(controller).unwrap();
+        let moved = controller != self.account.account.controller;
+        Layout::paired(vec![
+            (Extra::account(&self.account, controller), account_output(&self.account, &state)),
+            (
+                Extra::recovering_asked(kit, &self.first, next, asked(0, moved)),
+                recoverable_output(kit, &self.first, next, 1),
             ),
-            1 => {
-                (Extra::recovering(kit, &first, &next), recoverable_output(kit, &first, &next, at))
-            }
-            2 => {
-                (Extra::spending(kit, &second), recoverable_output(kit, &second, &second.state, at))
-            }
-            3 => second_keys.by_hand(&kits, at),
-            _ if fifth == Fifth::Coin => payer(),
-            _ => (fixture.input(), fixture.output(at)),
-        };
-        let parts = if fifth == Fifth::Nothing { 4 } else { 5 };
-        let mut accepted = vec![];
-        for order in orders(parts) {
-            let place = |which: usize| order.iter().position(|part| *part == which).unwrap();
-            let (mut tx, entries) = Layout::paired(
-                order.iter().enumerate().map(|(at, which)| part(*which, at)).collect(),
-            )
-            .build();
-            second_keys.sign_exactly(&kits, &mut tx, &entries, place(3), place(0));
-            if (0..entries.len()).all(|index| tx.run(&entries, index).is_ok()) {
-                accepted.push(order.clone());
-            }
-        }
-        accepted
-    };
-    let mut shipped = accepted(scripts(), Fifth::Nothing);
-    shipped.sort();
-    assert_eq!(shipped, [vec![2, 0, 1, 3], vec![2, 3, 0, 1]]);
-    assert!(accepted(copy, Fifth::Nothing).is_empty());
-    // A coin of whoever pays the fee does not help the copy: it belongs to no covenant, so the
-    // engine counts no output for it, and the second level right after it refuses. Beside a
-    // covenant input that comes back as it was, the fixture, the copy has layouts: the second level
-    // right after it.
-    assert!(accepted(copy, Fifth::Coin).is_empty());
-    let with_fixture = accepted(copy, Fifth::Fixture);
-    assert!(!with_fixture.is_empty());
-    assert!(with_fixture.iter().all(|order| order.windows(2).any(|pair| pair == [4, 2])));
+            (
+                Extra::spending_asked(kit, &self.second, request),
+                recoverable_output(kit, &self.second, &self.second.state, 2),
+            ),
+            (self.lower_spender.input_asked(asked(2, false)), self.lower_spender.output(3)),
+            payer(),
+        ])
+        .build()
+    }
 }
 
 #[test]
-fn with_a_decoy_at_the_accounts_index_the_pin_holds_the_real_successor() {
-    // Shows: the pin finds the account's successor by its binding, not by its place. A decoy, an
-    // output outside every covenant that holds the account's script as it was, stands at output 0,
-    // the account's index, and in four other places. The account's real successor stands elsewhere.
-    // Naming another controller, it is refused by the controller wherever the two stand. Naming
-    // this controller, the transaction passes, and the library finds the real successor and lays
-    // the controller in.
-    let scene = scene();
-    let kit = &scene.kit;
-    let account: &AccountCoin = &scene.account;
-    let policy = scene.controller.spend_policy(kit).unwrap();
-    let elsewhere = kit.framework.account(scene.unnamed.id).unwrap();
-    for (state, moved) in [(elsewhere, true), (account.account, false)] {
-        let payer = Coin::ordinary(0xe1, 3 * KAS);
-        let inputs = vec![
-            Extra::account(account, state.controller),
-            Extra::spending(kit, &scene.controller),
-            scene.spender.input(),
-            Extra::ordinary(payer),
-        ];
-        // Parts: 0 the decoy, 1 the account's real successor, 2 the controller's, 3 the fixture's,
-        // 4 the change.
-        let parts = [
-            TransactionOutput::new(
-                account.coin.utxo.amount,
-                account.coin.utxo.script_public_key.clone(),
-            ),
-            account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT),
-            scene.controller_out(),
-            scene.spender.output(AT_NAMED),
-            pay(3 * KAS - RESERVE - FEE),
-        ];
-        for order in
-            [[0, 2, 3, 1, 4], [1, 2, 3, 0, 4], [0, 2, 3, 4, 1], [2, 3, 1, 4, 0], [3, 1, 0, 2, 4]]
-        {
-            let outputs = order.iter().map(|part| parts[*part].clone()).collect();
-            let (tx, entries) = Layout { inputs: inputs.clone(), outputs }.build();
-            let real_at = order.iter().position(|part| *part == 1).unwrap();
-            if moved {
-                tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
-                assert!(policy.check_laid_in(&tx, &entries, AT_CONTROLLER).is_err());
-            } else {
-                tx.assert_accepted(&entries);
-                policy.check_laid_in(&tx, &entries, AT_CONTROLLER).unwrap();
-                assert_eq!(
-                    account.successor(&state, &tx, AT_ACCOUNT).unwrap().coin.outpoint.index
-                        as usize,
-                    real_at
-                );
-            }
-        }
-    }
+fn without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_account() {
+    // Shows: the recover entry passes its caller's change on. The account comes back naming another
+    // controller, the first level takes its recovery path with its names as they are, and the
+    // second level takes its spend path beside its spend controller. The shipped first level asks
+    // the second about a change. Asked about a spend, the first level refuses, and asked about a
+    // change, the second does: its spend path answers none. A copy that asks about a spend whatever
+    // its caller says lets the lower level's spend controller move the account.
+    let moving = |scene: &Two, changed: bool| {
+        let names = scene.first.state;
+        scene.through_the_lower_spend_path(scene.unnamed.id, &names, asked(1, changed))
+    };
+    let shipped = two(kit());
+    let (tx, entries) = moving(&shipped, false);
+    tx.assert_refused_by(&entries, &[1]);
+    let (tx, entries) = moving(&shipped, true);
+    tx.assert_refused_by(&entries, &[2]);
+
+    let weak = two(edited(CALLERS_CHANGE, "int spent = 1;"));
+    let (tx, entries) = moving(&weak, false);
+    tx.assert_accepted(&entries);
+}
+
+#[test]
+fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_names() {
+    // Shows: the recover entry counts its own change. The account comes back as it is, the first
+    // level takes its recovery path and comes back naming another spend controller, and the second
+    // level takes its spend path beside its spend controller. The shipped first level asks the
+    // second about a change, as above. A copy that does not count its own change lets the lower
+    // level's spend controller replace the names of the level above it.
+    let renaming = |scene: &Two, changed: bool| {
+        let next = RecoverableState { spend: scene.unnamed.id, ..scene.first.state };
+        let controller = scene.account.account.controller;
+        scene.through_the_lower_spend_path(controller, &next, asked(1, changed))
+    };
+    let shipped = two(kit());
+    let (tx, entries) = renaming(&shipped, false);
+    tx.assert_refused_by(&entries, &[1]);
+    let (tx, entries) = renaming(&shipped, true);
+    tx.assert_refused_by(&entries, &[2]);
+
+    let weak = two(edited(OWN_CHANGE, ""));
+    let (tx, entries) = renaming(&weak, false);
+    tx.assert_accepted(&entries);
+
+    // What both copies leave alone: with nothing changed, the lower level's spend controller pays
+    // from the account through the shipped scripts too. That is what a lower level is for.
+    let names = shipped.first.state;
+    let controller = shipped.account.account.controller;
+    let (tx, entries) = shipped.through_the_lower_spend_path(controller, &names, asked(1, false));
+    tx.assert_accepted(&entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -640,6 +627,8 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
     moving.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
+    moving.inputs[AT_CONTROLLER] =
+        Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, lowered, moving, unseen] {
         let (tx, entries) = attempt.build();
@@ -649,8 +638,12 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     // On the recovery path: other names than the witness gives, a lower value and a missing
     // recovery controller.
     let mut renamed = misplaced_recovery(&scene);
-    renamed.outputs[AT_NAMED] =
-        recoverable_output(&scene.kit, &scene.controller, &names, AT_CONTROLLER);
+    renamed.outputs[AT_NAMED] = recoverable_output(
+        &scene.kit,
+        &scene.controller,
+        &RecoverableState { recovery: Recovery::Controller(scene.unnamed.id), ..next },
+        AT_CONTROLLER,
+    );
     let mut lowered = misplaced_recovery(&scene);
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[0].value += KAS;

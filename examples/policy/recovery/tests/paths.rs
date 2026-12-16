@@ -1,7 +1,10 @@
 //! The two paths of the recovery policy, and a recovery slot that names no recovery controller.
 //!
 //! A recovery policy names two outputs by covenant ID: its spend controller and its recovery
-//! controller. Each of its two paths asks for one of them among the inputs of the transaction.
+//! controller. Each of its two paths asks one of them: that controller is among the inputs of the
+//! transaction, and its witness starts with the policy's request, which names the input the policy
+//! stands at and says whether the policy asks about a change or about a spend. The policy's own
+//! witness starts with the request of its caller, the account that names it.
 //!
 //! **Both slots hold a fixture that checks nothing here** (`tests/contracts/open.ag`). Anybody can
 //! build every transaction below, so whatever still holds is enforced by the recovery policy's
@@ -9,8 +12,8 @@
 //! What a real spend or a real recovery may do is the business of the controller that stands in the
 //! slot.
 //!
-//! The file has five parts: the opening, the spend path, the recovery path, a recovery slot that
-//! names no recovery controller, not yet or never, and what the script does not refuse.
+//! The file has six parts: the opening, the spend path, the recovery path, the requests, a recovery
+//! slot that names no recovery controller, not yet or never, and what the script does not refuse.
 //!
 //! Every result is an execution in Rusty Kaspa's script engine with covenant rules on. That is not
 //! acceptance by a node. Nothing is submitted anywhere.
@@ -23,6 +26,7 @@ use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::Coin;
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
+use kaspa_txscript_errors::TxScriptError;
 
 // ---------------------------------------------------------------------------
 // The opening
@@ -83,11 +87,12 @@ fn beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_
         assert_eq!(after.utxo.covenant_id, Some(id));
     }
 
-    // The controller's witness holds no secret and nothing about the transaction. It is the same
-    // bytes for every spend, and anybody can write it.
+    // The controller's witness holds no secret: the request of the account, which says where the
+    // account stands and that it is only spent. Anybody can write it.
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
-        Recoverable::unlock_spend(&scene.kit, &scene.controller.state).unwrap()
+        Recoverable::unlock_spend(&scene.kit, &scene.controller.state, &asked(AT_ACCOUNT, false))
+            .unwrap()
     );
 
     // The library reads both successors, and they pay again.
@@ -126,12 +131,19 @@ fn only_the_output_it_names_for_spending_opens_the_spend_path() {
 #[test]
 fn the_spend_path_does_not_move_the_account() {
     // Shows: on the spend path the account cannot come back naming another controller. The
-    // account's own script allows that, because its controller decides. The controller refuses.
+    // account's own script allows that, because its controller decides, and it says so to the
+    // controller: its request is about a change. The spend path answers no change, and the
+    // controller refuses. With the request of an account that is only spent in the controller's
+    // witness, the controller passes, and the account refuses: that request is not its own.
     let scene = scene();
     let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
     layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
     layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
+    let (tx, entries) = layout.build();
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
+    layout.inputs[AT_CONTROLLER] =
+        Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
     let (tx, entries) = layout.build();
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
@@ -176,19 +188,40 @@ fn the_spend_path_keeps_the_controllers_value() {
 }
 
 #[test]
-fn the_spend_path_does_not_say_where_the_spend_controller_stands() {
-    // Shows: the path asks for an input of the named lineage anywhere in the transaction. Here the
-    // spend controller is the last input, behind the coin. A controller that cares where it stands
-    // fixes its own place.
+fn a_payment_passes_wherever_its_inputs_stand() {
+    // Shows: no script says where an input stands. The account, the controller, its spend
+    // controller and the coin in all 24 orders, each successor at the output of its input's index.
+    // The controller's witness starts with the request of the account where it stands, and the
+    // spend controller's with the request of the controller where it stands. Every order passes.
     let scene = scene();
-    let layout = Layout::paired(vec![
-        (scene.account_in(), scene.account_out()),
-        (Extra::spending(&scene.kit, &scene.controller), scene.controller_out()),
-        (scene.coin_in(), pay(10 * KAS - FEE)),
-        (scene.spender.input(), scene.spender.output(3)),
-    ]);
-    let (tx, entries) = layout.build();
-    tx.assert_accepted(&entries);
+    let mut passed = 0;
+    for order in orders(4) {
+        let place = |which: usize| order.iter().position(|part| *part == which).unwrap();
+        let part = |which: usize| match which {
+            0 => (
+                scene.account_in(),
+                account_output_at(&scene.account, &scene.account.account, place(0)),
+            ),
+            1 => (
+                Extra::spending_asked(&scene.kit, &scene.controller, asked(place(0), false)),
+                recoverable_output(
+                    &scene.kit,
+                    &scene.controller,
+                    &scene.controller.state,
+                    place(1),
+                ),
+            ),
+            2 => {
+                (scene.spender.input_asked(asked(place(1), false)), scene.spender.output(place(2)))
+            }
+            _ => (scene.coin_in(), pay(10 * KAS - FEE)),
+        };
+        let (tx, entries) =
+            Layout::paired(order.iter().map(|which| part(*which)).collect()).build();
+        tx.assert_accepted(&entries);
+        passed += 1;
+    }
+    assert_eq!(passed, 24);
 }
 
 // ---------------------------------------------------------------------------
@@ -268,6 +301,7 @@ fn a_recovery_installs_the_names_its_witness_gives() {
     let (tx, entries) = scene.recovery(&next, Some(&scene.recoverer)).build();
     tx.assert_accepted(&entries);
 
+    // Whatever the recovery controller is asked: about a change, or about a spend.
     for held in [
         scene.controller.state,
         RecoverableState {
@@ -275,11 +309,14 @@ fn a_recovery_installs_the_names_its_witness_gives() {
             recovery: Recovery::Controller(scene.unnamed.id),
         },
     ] {
-        let mut layout = scene.recovery(&next, Some(&scene.recoverer));
-        layout.outputs[AT_CONTROLLER] =
-            recoverable_output(&scene.kit, &scene.controller, &held, AT_CONTROLLER);
-        let (tx, entries) = layout.build();
-        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+        for changed in [true, false] {
+            let mut layout = scene.recovery(&next, Some(&scene.recoverer));
+            layout.outputs[AT_CONTROLLER] =
+                recoverable_output(&scene.kit, &scene.controller, &held, AT_CONTROLLER);
+            layout.inputs[AT_NAMED] = scene.recoverer.input_asked(asked(AT_CONTROLLER, changed));
+            let (tx, entries) = layout.build();
+            tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+        }
     }
 }
 
@@ -406,27 +443,42 @@ fn a_spend_path_that_names_zero_opens_for_nothing() {
 
 #[test]
 fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
-    // Shows: the spend path holds the input right before the policy, and a closing account comes
-    // back as nothing. So beside the spend controller the account does not close: the policy
-    // refuses. Beside the recovery controller it closes, and the coin at its address leaves with
-    // its reserve.
+    // Shows: an account that closes is changed, and says so in its request. The spend path answers
+    // no change. So beside the spend controller the account does not close: the policy refuses.
+    // Beside the recovery controller, which is asked about a change in turn, it closes, and the
+    // coin at its address leaves with its reserve.
     let scene = scene();
     let mut closing = scene.payment(Some(&scene.spender));
     closing.inputs[AT_ACCOUNT] = Extra::closing(&scene.account);
     closing.outputs[AT_ACCOUNT] = pay(RESERVE);
+    // With the request of an account that is only spent, the account refuses.
+    let (tx, entries) = closing.build();
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
+    closing.inputs[AT_CONTROLLER] =
+        Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
     let (tx, entries) = closing.build();
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let names = scene.controller.state;
-    let layout = Layout::paired(vec![
-        (Extra::closing(&scene.account), pay(RESERVE)),
-        (Extra::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
-        (scene.recoverer.input(), scene.recoverer.output(AT_NAMED)),
-        (scene.coin_in(), pay(10 * KAS - FEE)),
-    ]);
-    let (tx, entries) = layout.build();
+    let recovering =
+        Extra::recovering_asked(&scene.kit, &scene.controller, &names, asked(AT_ACCOUNT, true));
+    let closed = |recoverer: Extra| {
+        Layout::paired(vec![
+            (Extra::closing(&scene.account), pay(RESERVE)),
+            (recovering.clone(), scene.controller_out()),
+            (recoverer, scene.recoverer.output(AT_NAMED)),
+            (scene.coin_in(), pay(10 * KAS - FEE)),
+        ])
+        .build()
+    };
+    let (tx, entries) = closed(scene.recoverer.input_asked(asked(AT_CONTROLLER, true)));
     tx.assert_accepted(&entries);
     scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
+
+    // The policy passes the account's change on: with the recovery controller asked about a spend,
+    // the policy refuses.
+    let (tx, entries) = closed(scene.recoverer.input());
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -445,7 +497,7 @@ fn a_recovery_keeps_the_controllers_value() {
 
 #[test]
 fn a_recovery_may_also_move_the_account_to_another_controller() {
-    // Shows: the recovery path does not hold the account in place. Beside the recovery controller
+    // Shows: the recovery path answers an account that is changed. Beside the recovery controller
     // the account may come back naming any controller. So whatever stands in the recovery slot
     // controls the account outright: it installs a spend controller, or it takes the account
     // elsewhere. That is also how an account leaves this controller for another one.
@@ -457,8 +509,11 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
             Extra::account(&scene.account, elsewhere.controller),
             account_output(&scene.account, &elsewhere),
         ),
-        (Extra::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
-        (scene.recoverer.input(), scene.recoverer.output(AT_NAMED)),
+        (
+            Extra::recovering_asked(&scene.kit, &scene.controller, &names, asked(AT_ACCOUNT, true)),
+            scene.controller_out(),
+        ),
+        (scene.recoverer.input_asked(asked(AT_CONTROLLER, true)), scene.recoverer.output(AT_NAMED)),
         payer(),
     ]);
     let (moving, entries) = layout.build();
@@ -472,8 +527,8 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     tx.assert_accepted(&entries);
 
     // The controller it left does not speak for it afterwards. The controller's own script passes
-    // beside its spend controller. The account refuses: what stands at input 1 is not what it
-    // names.
+    // beside its spend controller. The account refuses: the controller it names is not among the
+    // inputs.
     let controller = scene.controller.successor(&names, &moving, AT_CONTROLLER).unwrap();
     let left = Scene { account: moved, controller, ..scene };
     let (tx, entries) = left.payment(Some(&left.spender)).build();
@@ -484,9 +539,9 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
 fn the_recovery_path_also_spends_what_the_account_holds() {
     // Shows: the recovery path does not look at the rest of the transaction. Beside the recovery
     // controller, with both names left as they were, the coin at the account's address leaves to
-    // whoever built the transaction. Whatever stands in the recovery slot does everything the spend
-    // controller does, and more. Without the recovery controller the same transaction is refused by
-    // the controller.
+    // whoever built the transaction. Nothing is changed, so the recovery controller is asked about
+    // a spend. Whatever stands in the recovery slot does everything the spend controller does, and
+    // more. Without the recovery controller the same transaction is refused by the controller.
     let scene = scene();
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
@@ -569,6 +624,125 @@ fn on_either_path_the_controller_comes_back_as_one_output_of_its_own_script() {
             let (tx, entries) = broken.build();
             tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The requests
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_spend_controller_carries_the_policys_request() {
+    // Shows: the spend path asks its controller about a spend, by the input the policy stands at.
+    // The spend controller's witness starts with exactly that request. With the request of another
+    // input, the account's or its own, or with a request about a change, the policy refuses.
+    let scene = scene();
+    for request in [asked(AT_ACCOUNT, false), asked(AT_NAMED, false), asked(AT_CONTROLLER, true)] {
+        let mut layout = scene.payment(Some(&scene.spender));
+        layout.inputs[AT_NAMED] = scene.spender.input_asked(request);
+        let (tx, entries) = layout.build();
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    }
+}
+
+#[test]
+fn the_recovery_controller_carries_the_policys_request() {
+    // Shows: the recovery path asks its controller about a change if the policy comes back holding
+    // other names, or if its caller is changed, and about a spend otherwise. The recovery
+    // controller's witness starts with exactly that request.
+    let scene = scene();
+    let names = scene.controller.state;
+    let next = scene.renamed(scene.unnamed.id);
+
+    // The names stay, and no caller is in the transaction: a spend. The names change: a change.
+    for (state, changes) in [(names, false), (next, true)] {
+        for changed in [false, true] {
+            let mut layout = scene.recovery(&state, Some(&scene.recoverer));
+            layout.inputs[AT_NAMED] = scene.recoverer.input_asked(asked(AT_CONTROLLER, changed));
+            let (tx, entries) = layout.build();
+            match changed == changes {
+                true => tx.assert_accepted(&entries),
+                false => tx.assert_refused_by(&entries, &[AT_CONTROLLER]),
+            }
+        }
+    }
+
+    // The request names the input the policy stands at, and no other.
+    for caller in [0, AT_NAMED] {
+        let mut layout = scene.recovery(&next, Some(&scene.recoverer));
+        layout.inputs[AT_NAMED] = scene.recoverer.input_asked(asked(caller, true));
+        let (tx, entries) = layout.build();
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    }
+
+    // The names stay and the policy's own witness says that its caller is changed: a change.
+    let caller_changed = |changed: bool| {
+        Layout::paired(vec![
+            payer(),
+            (
+                Extra::recovering_asked(&scene.kit, &scene.controller, &names, asked(0, true)),
+                scene.controller_out(),
+            ),
+            (
+                scene.recoverer.input_asked(asked(AT_CONTROLLER, changed)),
+                scene.recoverer.output(AT_NAMED),
+            ),
+        ])
+        .build()
+    };
+    let (tx, entries) = caller_changed(true);
+    tx.assert_accepted(&entries);
+    let (tx, entries) = caller_changed(false);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+}
+
+#[test]
+fn the_account_checks_the_request_its_controller_reads() {
+    // Shows: the policy reads its caller's request from its own witness, which anybody writes. It
+    // is the account that holds the witness to the truth: the account refuses unless the policy's
+    // witness starts with the account's request. Here the policy's witness names another input, on
+    // either path. The policy passes, and the account refuses.
+    let scene = scene();
+    let mut layout = scene.payment(Some(&scene.spender));
+    layout.inputs[AT_CONTROLLER] =
+        Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_NAMED, false));
+    let (tx, entries) = layout.build();
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
+
+    let names = scene.controller.state;
+    let layout = Layout::paired(vec![
+        (scene.account_in(), scene.account_out()),
+        (
+            Extra::recovering_asked(&scene.kit, &scene.controller, &names, asked(AT_NAMED, false)),
+            scene.controller_out(),
+        ),
+        (scene.recoverer.input(), scene.recoverer.output(AT_NAMED)),
+        (scene.coin_in(), pay(10 * KAS - FEE)),
+    ]);
+    let (tx, entries) = layout.build();
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
+}
+
+#[test]
+fn spent_without_its_caller_the_policy_answers_whatever_its_witness_says() {
+    // Shows: without the account in the transaction nobody holds the policy's witness to anything.
+    // The policy passes on its spend path with any request about a spend, beside its spend
+    // controller. Nothing relies on that: the policy comes back as it was, and no account is spent.
+    // A request about a change it refuses there whoever writes it.
+    let scene = scene();
+    let alone = |request| {
+        Layout::paired(vec![
+            payer(),
+            (Extra::spending_asked(&scene.kit, &scene.controller, request), scene.controller_out()),
+            (scene.spender.input(), scene.spender.output(AT_NAMED)),
+        ])
+        .build()
+    };
+    for caller in [0, AT_CONTROLLER, AT_NAMED, 7] {
+        let (tx, entries) = alone(asked(caller, false));
+        tx.assert_accepted(&entries);
+        let (tx, entries) = alone(asked(caller, true));
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
 
@@ -679,19 +853,19 @@ fn the_library_names_zero_and_the_spend_controller_only_by_their_names() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() {
+fn a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_opens_the_recovery_path()
+ {
     // Shows: the script does not refuse a recovery that writes the controller's own covenant ID
-    // into a slot. A path asks for an input of the covenant it names, and the controller is itself
-    // such an input. So that path is open afterwards with nothing beside the controller. Only what
-    // opens the recovery path can install such a name: it is a mistake of whoever writes the names
-    // of a recovery, not a way in for a stranger. The library's `recovery_policy` refuses to make
-    // such a policy. The script does not, and a witness built without that function installs the
-    // name.
-    //
-    // An account that names itself is frozen, because the account asks for its controller at input
-    // 1 and stands at input 0. This script asks for its two outputs at any input.
+    // into a slot. A path asks the input of the covenant it names, and the controller is itself
+    // such an input: it would have to carry its own request. Only what opens the recovery path can
+    // install such a name: it is a mistake of whoever writes the names of a recovery, not a way in
+    // for a stranger. The library's `recovery_policy` refuses to make such a policy. The script
+    // does not, and a witness built without that function installs the name.
 
-    // The controller's own ID in the spend slot: anybody pays.
+    // The controller's own ID in the spend slot. Beside the account the controller's witness
+    // starts with the account's request, which names the account's input, and its own request
+    // names its own input. The two are never the same, so no account is spent through that path:
+    // with the account's request the controller refuses, and with its own the account does.
     let scene = scene();
     let own = scene.renamed(scene.controller.id);
     let why = "a recovery policy does not name itself";
@@ -700,12 +874,22 @@ fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() 
     tx.assert_accepted(&entries);
     let renewed = scene.controller.successor(&own, &tx, AT_CONTROLLER).unwrap();
     renewed.check(&scene.kit).unwrap();
-    let open = Scene { controller: renewed, ..scene };
-    let (tx, entries) = open.payment(None).build();
+    let closed = Scene { controller: renewed, ..scene };
+    let (tx, entries) = closed.payment(None).build();
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    let mut layout = closed.payment(None);
+    layout.inputs[AT_CONTROLLER] =
+        Extra::spending_asked(&closed.kit, &closed.controller, asked(AT_CONTROLLER, false));
+    let (tx, entries) = layout.build();
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
+    // The recovery controller repairs it as before.
+    let repaired = closed.renamed(closed.spender.id);
+    let (tx, entries) = closed.recovery(&repaired, Some(&closed.recoverer)).build();
     tx.assert_accepted(&entries);
 
-    // The controller's own ID in the recovery slot: anybody installs two names, and what they name
-    // then pays.
+    // The controller's own ID in the recovery slot. Spent without the account, the controller
+    // carries whatever request its witness gives, its own included: anybody installs two names,
+    // and what they name then pays.
     let scene = common::scene();
     let own = RecoverableState {
         recovery: Recovery::Controller(scene.controller.id),
@@ -720,7 +904,10 @@ fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() 
         spend: open.unnamed.id,
         recovery: Recovery::Controller(open.unnamed.id),
     };
-    let (tx, entries) = open.recovery(&theirs, None).build();
+    let mut layout = open.recovery(&theirs, None);
+    layout.inputs[AT_CONTROLLER] =
+        Extra::recovering_asked(&open.kit, &open.controller, &theirs, asked(AT_CONTROLLER, true));
+    let (tx, entries) = layout.build();
     tx.assert_accepted(&entries);
     let taken = open.controller.successor(&theirs, &tx, AT_CONTROLLER).unwrap();
     let taken = Scene { controller: taken, ..open };
@@ -729,10 +916,11 @@ fn a_recovery_that_installs_the_controllers_own_id_opens_that_path_to_anybody() 
 }
 
 #[test]
-fn a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody() {
-    // The same mistake with another name. The account is an input of every payment, so a spend path
-    // that names the account's own ID asks for nothing but the account. Anybody pays from then on,
-    // with no further controller in the transaction.
+fn a_recovery_that_installs_the_accounts_id_closes_the_spend_path() {
+    // The same mistake with another name. The account is an input of every payment, and it is no
+    // controller: its witness starts with the controller it names next, not with a request. So a
+    // spend path that names the account's own ID never opens, and nobody pays until the recovery
+    // controller installs another name.
     //
     // `recovery_policy` refuses the controller's own ID and cannot refuse this one: it does not
     // know which account the controller serves. The spend builder knows the accounts of a spend,
@@ -756,10 +944,29 @@ fn a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody() {
     let renewed = scene.controller.successor(&named, &tx, AT_CONTROLLER).unwrap();
     renewed.check_named_by(&scene.kit, &scene.account).unwrap();
 
-    // The account, its controller and the coin, and nobody who decides.
-    let open = Scene { controller: renewed, ..scene };
-    let (tx, entries) = open.payment(None).build();
+    // The account, its controller and the coin: the controller refuses.
+    let closed = Scene { controller: renewed, ..scene };
+    let (tx, entries) = closed.payment(None).build();
     assert_eq!(entries.len(), 3);
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    // With the controller's request pushed in front of the account's witness, the controller
+    // passes. The engine refuses the account: its script takes no further argument, and one is
+    // left on the stack.
+    let mut layout = closed.payment(None);
+    let request = asked(AT_CONTROLLER, false);
+    layout.inputs[AT_ACCOUNT].unlock =
+        [request.script(), &layout.inputs[AT_ACCOUNT].unlock[..]].concat();
+    let (tx, entries) = layout.build();
+    tx.run(&entries, AT_CONTROLLER).unwrap();
+    assert!(matches!(tx.run(&entries, AT_ACCOUNT), Err(TxScriptError::CleanStack(1))));
+
+    // The recovery controller installs a spend controller, and that one pays.
+    let repaired = closed.renamed(closed.spender.id);
+    let (tx, entries) = closed.recovery(&repaired, Some(&closed.recoverer)).build();
+    tx.assert_accepted(&entries);
+    let controller = closed.controller.successor(&repaired, &tx, AT_CONTROLLER).unwrap();
+    let again = Scene { controller, ..closed };
+    let (tx, entries) = again.payment(Some(&again.spender)).build();
     tx.assert_accepted(&entries);
 }
 

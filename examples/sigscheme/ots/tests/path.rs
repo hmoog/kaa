@@ -7,8 +7,8 @@
 //! This crate ships no policy and its library knows none. A [`Spend`] takes them as a path of
 //! [`Policy`]s: for each one its output, the script that spends it and the script of its successor,
 //! made by whoever wrote it. The tests use the fixture in `tests/contracts/pass.ag`, which names
-//! one output and asks for it among the inputs. A real one is kaa-examples-policy-recovery, and the
-//! tests of the two together are in that crate.
+//! one controller and asks it what its own caller asks. A real one is
+//! kaa-examples-policy-recovery, and the tests of the two together are in that crate.
 //!
 //! What is shown:
 //!
@@ -16,9 +16,9 @@
 //!   successor stands at the output of the same index;
 //! - the signature covers every policy, input and output, like everything else in the transaction;
 //! - a token of the account moves from behind a policy;
-//! - the library refuses what it can see is wrong with a path, a policy that comes back changed
-//!   among it unless the spend says it is a repair, and the journal runs the rest in the script
-//!   engine before it binds a key.
+//! - the library refuses what it can see is wrong with a path, a policy that is asked about a
+//!   change and answers none among it, and the journal runs the rest in the script engine before it
+//!   binds a key.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node. Every key is a public test value.
@@ -29,17 +29,26 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
+use kaa_core_account::Request;
 use kaa_devkit_argent::{
     ArtifactExt, Controller, Kit,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, Policy, TransactionExt};
 use kaa_examples_sigscheme_ots::{Ots, OtsState, SpendMessage, Wallet};
-use kaspa_consensus_core::{Hash, tx::CovenantBinding};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{CovenantBinding, Transaction},
+};
 
 // ---------------------------------------------------------------------------
 // The fixture
 // ---------------------------------------------------------------------------
+
+/// The request of a caller at input `caller`.
+fn asked(caller: u16, changed: bool) -> Request {
+    Request::new(caller, changed).unwrap()
+}
 
 const PASS: &str = "kaa_pass_fixture::Pass";
 const PASS_CONTRACT: &str = "Pass";
@@ -89,16 +98,20 @@ impl Pass {
         Self { id, coin, named }
     }
 
-    /// The fixture as a policy: what its author hands to the library of whatever signs.
+    /// The fixture as a policy: what its author hands to the library of whatever signs. Its
+    /// witness holds a request and nothing else, it comes back as it is, and it passes every
+    /// request on, one about a change included.
     fn policy(&self) -> Policy {
+        let request = [ArtifactValue::Bytes(asked(0, false).number.to_vec())];
         Policy {
             id: self.id,
             coin: self.coin.clone(),
             unlock: pass_policy()
-                .entry_witness(PASS_CONTRACT, Self::state(self.named), "pass", &[])
+                .entry_witness(PASS_CONTRACT, Self::state(self.named), "pass", &request)
                 .unwrap(),
             script: self.coin.utxo.script_public_key.clone(),
-            holds_input_before: false,
+            changed: false,
+            answers_change: true,
             asks_for: Some(self.named),
             names: vec![self.named],
         }
@@ -173,9 +186,11 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     let again = policy.successor(&tx, 1).unwrap();
     assert_eq!(again.utxo, policy.coin.utxo);
 
-    // The policy's witness holds no signature and nothing about the transaction. The work is in the
-    // controller that signs.
-    assert_eq!(tx.inputs[1].signature_script, policy.unlock);
+    // The policy's witness holds the account's request, no signature and nothing else about the
+    // transaction. The witness of the controller that signs starts with the policy's request. The
+    // work is in the controller that signs.
+    assert_eq!(tx.inputs[1].signature_script, policy.signature_script(&asked(0, false)).unwrap());
+    assert_eq!(tx.inputs[2].signature_script[..3], *asked(1, false).script());
     let units: Vec<u64> =
         (0..entries.len()).map(|index| tx.run(&entries, index).unwrap()).collect();
     assert!(units[2] > 50 * units[1], "{units:?}");
@@ -185,7 +200,6 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
         .clone()
         .account(account)
         .path(vec![Policy { coin: again, ..policy.clone() }])
-        .repair(false)
         .signer(signer)
         .next(OtsState { guard: chain.after(1) })
         .coins(vec![])
@@ -205,9 +219,9 @@ fn the_controller_signs_from_behind_two_policies() {
     assert_eq!(tx.inputs.len(), 5);
     tx.assert_accepted(&plan.entries());
 
-    // The account asks for the first policy at the input right after it, input 1 here. Behind that
-    // the order is the library's: no script here fixes it. With the two policies exchanged the
-    // library refuses the plan.
+    // The account finds the first policy by its covenant ID, and each policy finds the controller
+    // it names the same way. No script fixes the order: it is the library's. With the two policies
+    // exchanged the library refuses the plan.
     let mut swapped = plan.clone();
     swapped.path.swap(0, 1);
     assert_eq!(
@@ -215,9 +229,8 @@ fn the_controller_signs_from_behind_two_policies() {
         "the account does not name the first controller of the path"
     );
 
-    // Built by hand in that order, and signed for exactly as it stands, the account refuses: it
-    // finds the wrong controller beside it. Every other input passes. A policy asks for the output
-    // it names among the inputs, wherever that stands.
+    // Built by hand in that order, and signed for exactly as it stands. The policy the account
+    // names is at input 2 now, and the one that names the sigscheme at input 1.
     let (mut tx, mut entries) = (tx, plan.entries());
     tx.inputs.swap(1, 2);
     tx.outputs.swap(1, 2);
@@ -234,11 +247,23 @@ fn the_controller_signs_from_behind_two_policies() {
         sighash: m,
     };
     let signature = chain.key(0).sign(&message.bytes().unwrap());
-    put_witness(&kit, &mut tx, 3, AT_ACCOUNT, &scene.signer.state, chain.after(0), &signature, m);
-    tx.assert_rejected(&entries, AT_ACCOUNT);
-    for index in 1..entries.len() {
+    let sign = |tx: &mut Transaction, request: Request| {
+        let state = &scene.signer.state;
+        put_witness_asked(&kit, tx, 3, AT_ACCOUNT, state, chain.after(0), &signature, m, &request)
+    };
+    // With the requests of the first order, two of them name an input where their caller no
+    // longer stands, and those two callers refuse: the policy at input 1 and the one at input 2.
+    sign(&mut tx, asked(2, false));
+    for index in [1, 2] {
+        tx.assert_rejected(&entries, index);
+    }
+    for index in [0, 3, 4] {
         tx.run(&entries, index).unwrap();
     }
+    // With each request naming the input where its caller stands, every input passes.
+    tx.inputs[1].signature_script[..3].copy_from_slice(asked(2, false).script());
+    sign(&mut tx, asked(1, false));
+    tx.assert_accepted(&entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -382,20 +407,14 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     forged.path[0].coin = Coin::ordinary(0x59, RESERVE);
     assert_eq!(refusal(&forged), "a policy of the path does not carry its covenant ID");
 
-    // A policy that comes back under another script than it has. The library does not know what
-    // that does to the policy's controller, or whose controller it is: a policy passes wherever the
-    // output it names is among the inputs. It signs for one only when the spend says that it is a
-    // repair. This fixture has no such path, so its own script refuses the transaction then.
+    // A policy that comes back under another script than it has. Whether that is a change is the
+    // policy's own to say, and the library has no objection: the signature covers the successor.
+    // This fixture has no entry that changes it, so its own script refuses the transaction.
     let mut changing = scene.payment(&chain);
     changing.path[0].script = kit.actor_script(PASS, Pass::state(other.id)).unwrap();
-    assert!(changing.path[0].changed());
-    assert_eq!(
-        refusal(&changing),
-        "a policy comes back changed, and the spend does not say it is a repair"
-    );
-    let said = changing.repair(true);
-    let message = said.message(&kit).unwrap();
-    assert!(said.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).is_err());
+    changing.path[0].changed = true;
+    let message = changing.message(&kit).unwrap();
+    assert!(changing.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).is_err());
 
     // A path in front of a controller the account names itself.
     let (account, signer) = open_account(&kit, 0x5a, chain.head());
@@ -405,39 +424,71 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
 }
 
 #[test]
-fn the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes() {
-    // A policy may say that its script asks the input right before it to come back as it was, as
-    // the spend path of a recovery policy does. The fixture's own script asks nothing, so each
-    // refusal here is the library's alone, and the same plans without the flag pass in the script
-    // engine.
+fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() {
+    // A policy may say that the entry its witness takes answers no caller that is changed, as the
+    // spend entry of a recovery policy does. The fixture's own script passes every request on, so
+    // each refusal here is the library's alone, and the same plans without the flag pass in the
+    // script engine.
     let kit = path_kit();
     let chain = Chain::new(0x60, 4);
     let scene = behind(&kit, 0x61, 2, &chain);
-    let holding = |mut plan: Plan, at: usize| {
-        plan.path[at].holds_input_before = true;
+    let unanswering = |mut plan: Plan, at: usize| {
+        plan.path[at].answers_change = false;
         plan
     };
     let signed = |plan: &Plan| {
         plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().bytes().unwrap()))
     };
+    let requests = |tx: &Transaction| -> Vec<Vec<u8>> {
+        (1..=3).map(|index| tx.inputs[index].signature_script[..3].to_vec()).collect()
+    };
 
-    // The account comes back as it was: the first policy may hold it.
-    holding(scene.payment(&chain), 0).message(&kit).unwrap();
+    // The account comes back as it was: nobody is asked about a change.
+    for at in [0, 1] {
+        unanswering(scene.payment(&chain), at).message(&kit).unwrap();
+    }
+    let tx = signed(&scene.payment(&chain)).unwrap();
+    assert_eq!(
+        requests(&tx),
+        [asked(0, false), asked(1, false), asked(2, false)]
+            .map(|request| request.script().to_vec())
+    );
 
-    // The account moves to name the signing controller itself. The first policy stands right after
-    // it and holds it: refused.
+    // The account moves to name the signing controller itself: it is changed, the first policy is
+    // asked about a change, and so is the second, because the first passes the question on. Either
+    // one that answers none is refused. Without the flag the scripts accept, and every request
+    // says so.
     let moving = scene.payment(&chain).next_controller(Some(scene.signer.id));
-    let refusal = holding(moving.clone(), 0).message(&kit).unwrap_err().to_string();
-    assert!(refusal.contains("the policy at input 1 holds the input before it"), "{refusal}");
-    signed(&moving).unwrap();
+    for at in [0, 1] {
+        assert_eq!(
+            unanswering(moving.clone(), at).message(&kit).unwrap_err().to_string(),
+            format!(
+                "policy {at} of the path is asked about a change, and its witness answers none"
+            )
+        );
+    }
+    let tx = signed(&moving).unwrap();
+    assert_eq!(
+        requests(&tx),
+        [asked(0, true), asked(1, true), asked(2, true)].map(|request| request.script().to_vec())
+    );
 
-    // The first policy changes and the second holds the input before it. The library puts the
-    // second in front of the account, at input 0, where nothing is asked, and signs. The fixture's
-    // own script refuses to change, as the test above shows, so this plan is not run.
-    let mut repairing = holding(scene.payment(&chain).repair(true), 1);
-    repairing.path[0].script = kit.actor_script(PASS, Pass::state(scene.signer.id)).unwrap();
-    assert_eq!((repairing.policy_indexes(), repairing.account_index()), (vec![2, 0], 1));
-    repairing.message(&kit).unwrap();
+    // The same for an account that closes.
+    let closing = scene.payment(&chain).close(true);
+    assert_eq!(
+        unanswering(closing, 0).message(&kit).unwrap_err().to_string(),
+        "policy 0 of the path is asked about a change, and its witness answers none"
+    );
+
+    // The first policy says it is changed: the second is asked about a change, and the first is
+    // not. The fixture's own script has no entry that changes it, so this plan is not run.
+    let mut changed = scene.payment(&chain);
+    changed.path[0].changed = true;
+    unanswering(changed.clone(), 0).message(&kit).unwrap();
+    assert_eq!(
+        unanswering(changed, 1).message(&kit).unwrap_err().to_string(),
+        "policy 1 of the path is asked about a change, and its witness answers none"
+    );
 }
 
 #[test]
@@ -489,6 +540,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
             unlock: Ots::unlock(
                 &kit,
                 &signer.state,
+                &asked(1, false),
                 AT_ACCOUNT,
                 previous,
                 &signature,

@@ -115,9 +115,11 @@ fn only_the_key_changes_the_accounts_successor() {
     // Shows: the account's successor at output 0, and with it the controller the account names
     // next, is fixed by the signature. Somebody who holds the signed payment changes it to name
     // another controller: with the account's witness as it was, the account and the controller
-    // refuse. With the account's witness changed to match, the account passes and the controller
-    // refuses. When the key signs that change, every input passes, and the account names the other
-    // controller from then on.
+    // refuse. With the account's witness changed to match, the account asks about a change, and the
+    // request in the controller's witness says it is only spent: both still refuse. No signature
+    // covers that request, so the same somebody rewrites it too. Then the account passes and the
+    // controller refuses: its signature covers the account's successor. When the key signs that
+    // change, every input passes, and the account names the other controller from then on.
     let scene = scene(0x35);
     let kit = &scene.kit;
     let elsewhere = open_controller(kit, 0x36, public(0x36));
@@ -135,6 +137,9 @@ fn only_the_key_changes_the_accounts_successor() {
         &[],
         &[],
     );
+    renamed.assert_refused_by(&entries, &[AT_ACCOUNT, AT_CONTROLLER]);
+    assert_eq!(renamed.inputs[AT_CONTROLLER].signature_script[..3], *ONLY_SPENT.script());
+    renamed.inputs[AT_CONTROLLER].signature_script[..3].copy_from_slice(CHANGED.script());
     renamed.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let plan = scene.payment().next_controller(Some(elsewhere.id));

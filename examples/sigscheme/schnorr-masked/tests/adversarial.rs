@@ -148,8 +148,10 @@ fn a_changed_amount_or_fee_is_refused() {
 fn the_successors_cannot_be_changed() {
     // Shows: the account's successor and the controller's successor are signed like every output.
     // The account comes back naming another controller only if the key signs that: with the
-    // account's witness and output 0 changed to match, the controller refuses. The controller's
-    // successor with less value is refused by the controller as well.
+    // account's witness and output 0 changed to match, the account asks about a change, and the
+    // request in the controller's witness says it is only spent, so both refuse. No signature
+    // covers that request. With it rewritten too, the account passes and the controller refuses.
+    // The controller's successor with less value is refused by the controller as well.
     let paid = paid();
     let scene = &paid.scene;
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
@@ -160,7 +162,10 @@ fn the_successors_cannot_be_changed() {
             updated.update_controller(moved.controller).to_vec();
         tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
     });
-    bent.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
+    bent.assert_refused_by(&paid.entries, &[AT_ACCOUNT, AT_CONTROLLER]);
+    let mut asked = bent;
+    asked.inputs[AT_CONTROLLER].signature_script[..3].copy_from_slice(CHANGED.script());
+    asked.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
 
     let lower = paid.bent(|tx| {
         tx.outputs[AT_CONTROLLER].value -= KAS;

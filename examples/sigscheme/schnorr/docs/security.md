@@ -2,9 +2,10 @@
 
 What the Schnorr sigscheme guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a
-transaction that spends its account, and the account only with the
-controller it names at the input right after it, is the framework's
-guarantee ([kaa-core-account](../../../../core/account/README.md)).
+transaction that spends its account, and the account only beside the
+controller it names, which carries the account's request, is the
+framework's guarantee
+([kaa-core-account](../../../../core/account/README.md)).
 
 ## What it guarantees
 
@@ -29,7 +30,7 @@ input 1 and a coin input 2.
 | An account pays by one signature, and the account and the sigscheme come back with their values. Change at the address is spent again under the same key. | `an_account_pays_by_one_schnorr_signature`, `a_payment_may_keep_part_of_the_coin_at_the_address` |
 | An opening is one output of this script holding the key, and an account is opened on it. Two accounts name one sigscheme. | `the_controller_is_opened_as_one_output_that_holds_its_key`, `an_account_is_opened_on_the_controller_and_verified` |
 | The same key over the same spend gives the same signature, and the assembled transaction has the hash that was signed. | `signing_is_deterministic_and_the_hash_survives_assembly` |
-| The witness is the signature, the next key, the dispatch tag and the script, 242 bytes, with no hash type byte. | `the_witness_holds_the_signature_the_next_key_and_the_script` |
+| The witness is the request, the signature, the next key, the dispatch tag and the script, 252 bytes, with no hash type byte. | `the_witness_holds_the_request_the_signature_the_next_key_and_the_script` |
 | A signed payment cannot be changed: not an output, not an amount or the fee, not the lock time. Nothing can be added or left out. | `an_output_redirected_after_signing_is_refused`, `a_changed_amount_or_fee_is_refused`, `nothing_can_be_added_to_or_taken_from_the_signed_transaction`, `a_lock_time_is_signed_and_carried` |
 | No other signature takes its place: not one by another key, not one made for another transaction, not one under a weaker hash type, not one of another length. | `a_signature_by_another_key_is_refused`, `a_signature_made_for_another_transaction_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type`, `signatures_of_the_wrong_length_are_refused` |
 | A signature does not serve another account that names the same sigscheme, nor another sigscheme that holds the same key. | `the_same_signature_beside_another_account_that_names_the_same_controller_is_refused`, `the_same_signature_does_not_serve_another_controller_with_the_same_key` |
@@ -45,9 +46,9 @@ input 1 and a coin input 2.
 | Without the value rule, the key can take the sigscheme's own value. Nobody without the key gains: the rule keeps the reserve the sigscheme was opened with. | `without_the_value_rule_the_key_can_take_the_controllers_value` |
 | The successor may stand at another output than its input's index, where the key signed it, and nobody else changes it. | `the_successor_stands_where_the_key_signed_it` |
 | The cases above cover every `require` of the script. | `every_require_of_the_source_is_in_the_table` |
-| Behind a recovery policy the sigscheme signs a payment as the spend controller, a repair as the recovery controller, and a repair through a lower level as the spend controller of the second level. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `a_repair_through_a_lower_level_passes` |
+| Behind a recovery policy the sigscheme signs a payment as the spend controller and a repair as the recovery controller. As the spend controller of a second level it pays through the first level and cannot change it, and as the recovery controller of the second level it repairs the first. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_path` |
 | One signature moves KCC-20 tokens of the account beside a payment in KAS. | `one_signature_moves_kas_and_tokens` |
-| The checked-in Silverscript is current. The script has one actor with one entry, one `OpCheckSig` with the byte for "all" appended, and 137 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_emits_one_signature_check_with_the_type_byte_appended`, `the_script_size_is_the_recorded_one` |
+| The checked-in Silverscript is current. The script has one actor with one entry, one `OpCheckSig` with the byte for "all" appended, and 144 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_emits_one_signature_check_with_the_type_byte_appended`, `the_script_size_is_the_recorded_one` |
 | The reference payment costs what the [README](../README.md#what-it-costs) says. | `what_the_reference_payment_costs` |
 
 ## Assumptions

@@ -11,7 +11,7 @@ use argent_runtime::{
     Artifact, ArtifactValue, BuilderError, EntryCall, InputSigScript, TxContext, args,
     covenant_engine_flags, state,
 };
-use kaa_core_account::Account;
+use kaa_core_account::{Account, Request};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
@@ -70,10 +70,17 @@ impl Controller {
         kit.actor_script(OPEN, self.state()).unwrap()
     }
 
-    /// The signature script that spends this controller. It holds nothing: an open controller asks
-    /// for nothing.
+    /// The signature script that spends this controller beside an account at input 0 that is only
+    /// spent: [`Controller::unlock_asked`] with that account's request.
     pub fn unlock(&self) -> Vec<u8> {
-        open_type().entry_witness(OPEN_CONTRACT, self.state(), "spend", &[]).unwrap()
+        self.unlock_asked(asked(0, false))
+    }
+
+    /// The signature script that spends this controller beside the caller that asks `request` of
+    /// it. It holds nothing else: an open controller answers every request.
+    pub fn unlock_asked(&self, request: Request) -> Vec<u8> {
+        let args = [ArtifactValue::Bytes(request.number.to_vec())];
+        open_type().entry_witness(OPEN_CONTRACT, self.state(), "spend", &args).unwrap()
     }
 
     /// The controller after a transaction that returns it as output 1.
@@ -134,6 +141,16 @@ pub fn pay(value: u64) -> TransactionOutput {
     TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
+/// The request of the caller at input `caller`, changed or only spent.
+pub fn asked(caller: u16, changed: bool) -> Request {
+    Request::new(caller, changed).unwrap()
+}
+
+/// The open controller's entry, called with `request` of its caller.
+pub fn open_call(request: Request) -> EntryCall<'static> {
+    EntryCall::new("spend").args(args![ArtifactValue::Bytes(request.number.to_vec())])
+}
+
 /// A transaction of `account` beside `controller`, built through the Argent runtime: the account
 /// and the controller as inputs 0 and 1, their successors as outputs 0 and 1, then `coins` and
 /// `outputs`. The account comes back naming `next_controller`, or the controller it named.
@@ -153,7 +170,7 @@ pub fn spend(
         .actor_input(
             OPEN,
             controller.state(),
-            EntryCall::new("spend"),
+            open_call(account.account.request(0, next.controller).unwrap()),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,
@@ -196,8 +213,14 @@ impl Extra {
         }
     }
 
+    /// The controller beside an account at input 0 that is only spent.
     pub fn controller(controller: &Controller) -> Self {
         Self { unlock: controller.unlock(), coin: controller.coin.clone() }
+    }
+
+    /// The controller beside the caller that asks `request` of it.
+    pub fn controller_asked(controller: &Controller, request: Request) -> Self {
+        Self { unlock: controller.unlock_asked(request), coin: controller.coin.clone() }
     }
 
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
@@ -461,7 +484,7 @@ pub fn try_token_spend(
         .actor_input(
             OPEN,
             controller.state(),
-            EntryCall::new("spend"),
+            open_call(asked(0, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,

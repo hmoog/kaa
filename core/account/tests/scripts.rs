@@ -20,14 +20,31 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
     let mut script = vec![OpData32];
     script.extend(controller);
     script.extend([
-        // The input right after the account carries that controller.
+        // The account is only spent when it names the same controller next.
+        Op2Dup,
+        OpEqual,
+        // Its request: twice its input index and that flag, in two bytes, behind the opcode that
+        // pushes two bytes, which is the byte 2.
         OpTxInputIndex,
-        Op1Add,
-        OpInputCovenantId,
+        OpDup,
+        OpAdd,
+        OpAdd,
+        Op2,
+        OpTuck,
+        OpNum2Bin,
+        OpCat,
+        // The signature script of the first input that carries that controller's covenant ID
+        // starts with it.
+        OpSwap,
+        Op0,
+        OpCovInputIdx,
+        Op0,
+        Op3,
+        OpTxInputScriptSigSubstr,
         OpEqualVerify,
-        // Zero, or anything else that reads as false, is taken by the branch and closes the
-        // account.
-        OpIfDup,
+        // A next controller that reads as true is named. Anything else goes to the branch that
+        // closes.
+        OpDup,
         OpIf,
         // The next controller is 32 bytes.
         OpSize,
@@ -48,7 +65,7 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxInputAmount,
         OpNumEqualVerify,
         // That output holds this script, naming the next controller: the push of it, with the
-        // opcode its size makes, then the last 55 bytes of this input's signature script, which
+        // opcode its size makes, then the last 68 bytes of this input's signature script, which
         // end with this script's tail.
         OpSwap,
         OpSize,
@@ -59,7 +76,7 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxInputScriptSigLen,
         OpDup,
         OpData1,
-        0x80 | 55,
+        0x80 | 68,
         OpAdd,
         OpSwap,
         OpTxInputScriptSigSubstr,
@@ -79,10 +96,11 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxOutputSpk,
         OpEqual,
         OpElse,
-        // Closed, it authorizes no output.
+        // Closed, it authorizes no output, and the witness pushed nothing for the next controller:
+        // the count is zero, which the engine writes as no bytes, and the two are the same bytes.
         OpTxInputIndex,
         OpAuthOutputCount,
-        OpNot,
+        OpEqual,
         OpEndIf,
     ]);
     script
@@ -104,10 +122,10 @@ fn the_account_script_is_this_listing() {
     let controller = Hash::from_bytes([0x5a; 32]);
     let account = Account::new(controller);
     assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
-    assert_eq!(size_of::<Account>(), 88);
-    // Field by field: the push of the controller, the controller, and the 55 bytes of code that the
+    assert_eq!(size_of::<Account>(), 101);
+    // Field by field: the push of the controller, the controller, and the 68 bytes of code that the
     // script reads back.
-    assert_eq!((account.push, account.controller, account.code.len()), (OpData32, controller, 55));
+    assert_eq!((account.push, account.controller, account.code.len()), (OpData32, controller, 68));
     assert_eq!(
         account.script_public_key(),
         pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
@@ -169,7 +187,7 @@ fn each_signature_script_spends_the_account_as_it_was() {
     // Recreated, the account names the same controller and stays as it is.
     assert_eq!(
         account.recreate()[..],
-        [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 88], &spent].concat()
+        [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 101], &spent].concat()
     );
     assert_eq!(account, Account::new(first));
     // Updated, it names the next controller, and afterwards holds it.
@@ -177,23 +195,23 @@ fn each_signature_script_spends_the_account_as_it_was() {
     assert_eq!(account, Account::new(next));
     assert_eq!(
         signature_script[..],
-        [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 88], &spent].concat()
+        [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 101], &spent].concat()
     );
-    assert_eq!(signature_script.len(), 123);
-    // The close pushes an empty item, which reads as zero, then the script.
+    assert_eq!(signature_script.len(), 136);
+    // The close pushes an empty item, the one form the account closes for, then the script.
     let closing = account.close();
     assert_eq!(
         closing[..],
-        [&[OpFalse][..], &[OpPushData1, 88], &account_listing(&next.as_bytes())].concat()
+        [&[OpFalse][..], &[OpPushData1, 101], &account_listing(&next.as_bytes())].concat()
     );
-    assert_eq!(closing.len(), 91);
+    assert_eq!(closing.len(), 104);
 }
 
 #[test]
 fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
     // Each is its script field by field, with an alignment of one and no padding: its bytes are its
     // script.
-    assert_eq!((size_of::<Account>(), align_of::<Account>()), (88, 1));
+    assert_eq!((size_of::<Account>(), align_of::<Account>()), (101, 1));
     assert_eq!((size_of::<Address>(), align_of::<Address>()), (34, 1));
     let controller = Hash::from_bytes([0x66; 32]);
     let account = Account::new(controller);
@@ -236,13 +254,31 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // Code put in place of a rule is padded with `OpNop` to the rule's block in the code, so the
     // code keeps its length, which the script holds. Nothing else changes.
     let account = Account::new(Hash::from_bytes([0x61; 32]));
-    let block = AccountRule::ControllerFollowsAccount.block();
+    let block = AccountRule::ControllerCarriesRequest.block();
     assert_eq!(
-        AccountRule::ControllerFollowsAccount.code(),
-        [OpTxInputIndex, Op1Add, OpInputCovenantId, OpEqualVerify]
+        AccountRule::ControllerCarriesRequest.code(),
+        [
+            Op2Dup,
+            OpEqual,
+            OpTxInputIndex,
+            OpDup,
+            OpAdd,
+            OpAdd,
+            Op2,
+            OpTuck,
+            OpNum2Bin,
+            OpCat,
+            OpSwap,
+            Op0,
+            OpCovInputIdx,
+            Op0,
+            Op3,
+            OpTxInputScriptSigSubstr,
+            OpEqualVerify
+        ]
     );
-    assert_eq!(account.code[block.clone()], *AccountRule::ControllerFollowsAccount.code());
-    let edited = account.replacing(AccountRule::ControllerFollowsAccount, &[OpDrop]);
+    assert_eq!(account.code[block.clone()], *AccountRule::ControllerCarriesRequest.code());
+    let edited = account.replacing(AccountRule::ControllerCarriesRequest, &[OpDrop]);
     assert!(!edited.is_standard());
     assert_eq!(edited.code[block.start], OpDrop);
     assert!(edited.code[block.start + 1..block.end].iter().all(|byte| *byte == OpNop));
@@ -253,7 +289,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     let mut successor = edited;
     successor.update_controller(next);
     assert_eq!(successor.code, edited.code);
-    let kit = kit().replacing(AccountRule::ControllerFollowsAccount, &[OpDrop]);
+    let kit = kit().replacing(AccountRule::ControllerCarriesRequest, &[OpDrop]);
     assert_eq!(kit.framework.account(next).unwrap(), successor);
     // The address likewise.
     let address =
@@ -265,7 +301,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
 #[test]
 #[should_panic(expected = "the code is longer than the block of the rule it stands in")]
 fn code_longer_than_the_rule_is_refused() {
-    let block = AccountRule::ControllerFollowsAccount.block();
+    let block = AccountRule::ControllerCarriesRequest.block();
     let _ = Account::default()
-        .replacing(AccountRule::ControllerFollowsAccount, &vec![OpNop; block.len() + 1]);
+        .replacing(AccountRule::ControllerCarriesRequest, &vec![OpNop; block.len() + 1]);
 }

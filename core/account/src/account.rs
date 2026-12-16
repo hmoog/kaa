@@ -2,7 +2,8 @@
 //!
 //! Its ID is the output's covenant ID, which consensus derives from the opening, so the script does
 //! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
-//! the account names next, and zero closes the account.
+//! the account names next, and an empty push closes the account. The controller it names stands at
+//! any input and carries the account's request ([`crate::Request`]).
 
 use core::mem::offset_of;
 
@@ -15,7 +16,10 @@ use kaa_core_txscript::{
 use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::AccountRule::{self, *};
+use crate::{
+    AccountRule::{self, *},
+    Request,
+};
 
 /// An account's script, field by field. It is plain bytes without padding, so any bytes of its size
 /// read as an account.
@@ -28,7 +32,7 @@ pub struct Account {
     /// The covenant ID of the controller the account names.
     pub controller: Hash,
     /// The code of the rules: [`Account::CODE`] in a standard account.
-    pub code: [u8; 55],
+    pub code: [u8; 68],
 }
 
 impl Default for Account {
@@ -44,7 +48,7 @@ impl Account {
         { size_of::<Account>() - offset_of!(Account, code) },
         { AccountRule::COUNT },
     > = Asm::assemble(&[
-        ControllerFollowsAccount.asm(),
+        ControllerCarriesRequest.asm(),
         If {
             condition: &[NextIsNonzero.asm()],
             then: &[
@@ -105,8 +109,16 @@ impl Account {
 
     /// The signature script that spends the account for the last time.
     pub fn close(&self) -> [u8; Self::CLOSING_SIGNATURE_SCRIPT_LEN] {
-        // The witness: an empty push, which reads as false.
+        // The witness: an empty push, the one form the account closes for.
         p2sh::signature_script(&[OpFalse], self.redeem_script())
+    }
+
+    /// What the account asks of its controller when it is spent at input `index` and names `next`
+    /// afterwards: it is changed when `next` is another controller than it names. An account that
+    /// closes is changed too: `next` is then anything but the controller it names, such as zero.
+    /// `None` behind [`Request::LAST_CALLER`], where the account cannot be spent.
+    pub fn request(&self, index: u16, next: Hash) -> Option<Request> {
+        Request::new(index, next != self.controller)
     }
 
     /// The signature script that spends the account naming `next`.

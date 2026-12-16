@@ -406,13 +406,17 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
                     updated,
                     "{at}"
                 );
-                // Nothing else asks for an authorized output of this input, and nothing asks where
-                // the successor stands.
-                let asked = body
-                    .iter()
-                    .filter(|line| line.contains("OpAuthOutputIdx(this.activeInputIndex, "))
-                    .count();
-                assert_eq!(asked, 1, "{at}");
+                // Nothing asks for another authorized output of this input than its first and only
+                // one, the successor, and nothing asks where the successor stands. The compiler
+                // asks once. The recover entry of the recovery policy asks once more, in its own
+                // source: it reads its successor's script to tell whether it comes back changed.
+                let count = |asked: &str| -> usize {
+                    body.iter().map(|line| line.matches(asked).count()).sum()
+                };
+                let asked = count("OpAuthOutputIdx(this.activeInputIndex, ");
+                assert_eq!(asked, count("OpAuthOutputIdx(this.activeInputIndex, 0)"), "{at}");
+                let own = path.contains("policy/recovery") && name == "recover";
+                assert_eq!(asked, 1 + own as usize, "{at}");
                 assert!(!body.iter().any(|line| line.contains("gen__next_output_idx ==")), "{at}");
             } else {
                 assert_eq!(

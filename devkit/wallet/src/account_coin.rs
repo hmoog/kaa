@@ -62,14 +62,14 @@ impl AccountCoin {
     }
 
     /// Where each of `accounts` stands in `tx`, which spends `entries` in input order, checked
-    /// against the account's script before anything is signed: each account is one input, the input
-    /// right after it carries the covenant ID it names, and exactly one output carries its ID,
-    /// bound to its input, at any index. The script refuses the rest anyway. Checking here gives a
-    /// reason instead of a failed execution.
+    /// against the account's script before anything is signed: each account is one input, an input
+    /// carries the covenant ID it names, and exactly one output carries its ID, bound to its input,
+    /// at any index. The script refuses the rest anyway, and asks as well that the controller's
+    /// witness start with the account's request, which no unsigned transaction shows. Checking
+    /// here gives a reason instead of a failed execution.
     ///
-    /// Refused as well: two of `accounts` that name one controller. A controller is one input, and
-    /// it stands right after one account only, so the scripts refuse that transaction in every
-    /// order of its inputs.
+    /// Refused as well: two of `accounts` that name one controller. A controller is one input and
+    /// carries one request, so it answers one account, and the scripts refuse that transaction.
     pub fn check_paired(
         tx: &Transaction,
         entries: &[UtxoEntry],
@@ -96,21 +96,28 @@ impl AccountCoin {
                 (None, _) => return Err("the account is not an input of this transaction".into()),
                 (Some(_), Some(_)) => return Err("the account is spent twice".into()),
             };
-            if entries.get(index + 1).and_then(|entry| entry.covenant_id)
-                != Some(account.account.controller)
-            {
-                return Err(format!("the input right after the account at input {index} is not the controller it names").into());
-            }
+            account.check_controller_spent(entries, index)?;
             Coin::continued_at(&tx.outputs, index, account.id, "account")?;
             indexes.push(index);
         }
         Ok(indexes)
     }
 
+    /// Whether an input of a transaction that spends `entries` carries the covenant ID the account
+    /// names, for the account spent at input `index`.
+    fn check_controller_spent(&self, entries: &[UtxoEntry], index: usize) -> Result<()> {
+        if !entries.iter().any(|entry| entry.covenant_id == Some(self.account.controller)) {
+            return Err(format!(
+                "the controller the account at input {index} names is not among the inputs"
+            )
+            .into());
+        }
+        Ok(())
+    }
+
     /// Whether `tx`, which spends `entries` in input order, closes the account spent at input
-    /// `index`, as its script asks: the input right after it carries the covenant ID it names, and
-    /// no output carries the account ID. Checking here gives a reason instead of a failed
-    /// execution.
+    /// `index`, as its script asks: an input carries the covenant ID it names, and no output
+    /// carries the account ID. Checking here gives a reason instead of a failed execution.
     pub fn check_closed(
         &self,
         tx: &Transaction,
@@ -119,14 +126,7 @@ impl AccountCoin {
     ) -> Result<()> {
         tx.check_entries(entries)?;
         self.check_input(tx, index)?;
-        if entries.get(index + 1).and_then(|entry| entry.covenant_id)
-            != Some(self.account.controller)
-        {
-            return Err(format!(
-                "the input right after the account at input {index} is not the controller it names"
-            )
-            .into());
-        }
+        self.check_controller_spent(entries, index)?;
         if tx
             .outputs
             .iter()
