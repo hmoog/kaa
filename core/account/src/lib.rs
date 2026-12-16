@@ -30,5 +30,5 @@ pub use account::Account;
 pub use account_rule::AccountRule;
 pub use address::Address;
 pub use address_rule::AddressRule;
-pub use kaa_core_txscript::p2sh::RedeemScript;
+pub use kaa_core_txscript::RedeemScript;
 pub use request::Request;

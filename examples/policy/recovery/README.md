@@ -238,7 +238,8 @@ assumed and what is not verified.
 | [`contracts/policy.ag`](contracts/policy.ag) | The script. |
 | [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/recoverable.rs`](src/recoverable.rs) | `Recoverable` and `RecoverableExt`. |
+| [`src/recoverable.rs`](src/recoverable.rs) | `Recoverable`. |
+| [`src/recoverable_ext.rs`](src/recoverable_ext.rs) | `RecoverableExt`. |
 | [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |

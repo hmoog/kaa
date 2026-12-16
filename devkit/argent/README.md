@@ -146,7 +146,8 @@ acceptance by a node: mempool policy and relay are not exercised.
 | [`src/account_coin_ext.rs`](src/account_coin_ext.rs) | `AccountCoinExt`. |
 | [`src/artifact_ext.rs`](src/artifact_ext.rs) | `ArtifactExt`. |
 | [`src/contracts.rs`](src/contracts.rs) | `Contracts`. |
-| [`src/controller.rs`](src/controller.rs) | The `Controller` trait and `Live`. |
+| [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
+| [`src/live.rs`](src/live.rs) | `Live`, one output of a controller. |
 | [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs) | The `SigScheme` trait. |
 | [`src/tx_context_ext.rs`](src/tx_context_ext.rs) | `TxContextExt`. |

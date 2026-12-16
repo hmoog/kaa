@@ -17,12 +17,12 @@
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.
 
-mod message;
 mod one_time_signature;
 mod ots;
+mod spend_message;
 mod wallet;
 
-pub use message::SpendMessage;
 pub use one_time_signature::{Signature, SigningKey};
 pub use ots::Ots;
+pub use spend_message::SpendMessage;
 pub use wallet::{Authorized, SlotStatus, Wallet};

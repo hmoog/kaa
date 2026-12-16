@@ -1,12 +1,12 @@
-//! Pay to script hash, as Kaspa writes it: the script public key that holds a script's hash, and
-//! the signature script that reveals the script.
+//! A script that outputs pay to by its hash, as Kaspa writes pay to script hash: the script public
+//! key that holds the script's hash, and the signature script that reveals the script.
 
 use kaspa_hashes::blake2b_simd::Params;
 
 use crate::opcodes::{OpBlake2b, OpData32, OpEqual, OpPushData1};
 
 /// The length of a P2SH script public key: `OpBlake2b`, the push of a 32-byte hash, `OpEqual`.
-pub const SCRIPT_PUBLIC_KEY_LEN: usize = 35;
+const SCRIPT_PUBLIC_KEY_LEN: usize = 35;
 
 /// A script that outputs pay to by its hash.
 pub trait RedeemScript {
@@ -24,12 +24,13 @@ pub trait RedeemScript {
     }
 
     /// The signature script that spends a P2SH output of the script, of 2 to 255 bytes: `witness`,
-    /// then the push of the script. `N` is its length ([`signature_script_len`]), checked.
+    /// then the push of the script. `N` is its length
+    /// ([`pay_to_script_hash_signature_script_len`]), checked.
     fn pay_to_script_hash_signature_script<const N: usize>(&self, witness: &[u8]) -> [u8; N] {
         let redeem_script = self.redeem_script();
         let len = redeem_script.len();
         assert_eq!(
-            signature_script_len(witness.len(), len),
+            pay_to_script_hash_signature_script_len(witness.len(), len),
             N,
             "a signature script is as long as its parts"
         );
@@ -52,9 +53,12 @@ impl RedeemScript for [u8] {
     }
 }
 
-/// The length of the signature script of a witness of `witness` bytes and a redeem script of
-/// `redeem_script` bytes, 2 to 255.
-pub const fn signature_script_len(witness: usize, redeem_script: usize) -> usize {
+/// The length of the signature script that spends a P2SH output with a witness of `witness` bytes
+/// and a redeem script of `redeem_script` bytes, 2 to 255.
+pub const fn pay_to_script_hash_signature_script_len(
+    witness: usize,
+    redeem_script: usize,
+) -> usize {
     witness + push_len(redeem_script) + redeem_script
 }
 

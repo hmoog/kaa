@@ -1,7 +1,6 @@
-//! `kaa_core_txscript::p2sh` writes the script public key and the signature script kaspa-txscript
-//! does.
+//! `RedeemScript` writes the script public key and the signature script kaspa-txscript does.
 
-use kaa_core_txscript::p2sh::{self, RedeemScript};
+use kaa_core_txscript::{RedeemScript, pay_to_script_hash_signature_script_len};
 use kaspa_txscript::{pay_to_script_hash_script, pay_to_script_hash_signature_script};
 
 /// A redeem script of `len` bytes, each its place.
@@ -20,7 +19,7 @@ macro_rules! same {
     ($(($witness:literal, $redeem_script:literal)),* $(,)?) => {$({
         let witness = [0xAB; $witness];
         let redeem_script = redeem_script($redeem_script);
-        const LEN: usize = p2sh::signature_script_len($witness, $redeem_script);
+        const LEN: usize = pay_to_script_hash_signature_script_len($witness, $redeem_script);
         let ours = redeem_script.pay_to_script_hash_signature_script::<LEN>(&witness);
         assert_eq!(ours[..], kaspas(&witness, &redeem_script), "{} and {}", $witness, $redeem_script);
     })*};
@@ -55,7 +54,7 @@ fn a_signature_script_is_the_one_kaspa_writes() {
         for witness in [0, 1, 33] {
             let kaspas = kaspas(&vec![0; witness], &redeem_script(len));
             assert_eq!(
-                p2sh::signature_script_len(witness, len),
+                pay_to_script_hash_signature_script_len(witness, len),
                 kaspas.len(),
                 "{witness} and {len}"
             );

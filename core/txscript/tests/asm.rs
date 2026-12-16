@@ -6,10 +6,7 @@
 //! without a transaction.
 
 use kaa_core_txscript::{
-    Asm::{
-        self, AsPush, AuthorizedOutput, Block, If, Num, Ops, PayToScriptHash, Push,
-        SignatureScriptTail,
-    },
+    Asm::{self, AsPush, AuthorizedOutput, Block, If, Num, Ops, OwnCode, PayToScriptHash, Push},
     Assembled,
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
@@ -18,7 +15,7 @@ use kaspa_txscript::{
     caches::Cache,
     opcodes::codes::{
         Op0, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse,
-        OpEndIf, OpEqual, OpIf, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex,
+        OpEndIf, OpEqual, OpIf, OpNop, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex,
         OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
     },
     pay_to_script_hash_script,
@@ -210,10 +207,13 @@ fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
     }
 }
 
+/// Opcodes that do nothing, which pad code to a length.
+static NOPS: [u8; 32_758] = [OpNop; 32_758];
+
 #[test]
-fn a_signature_script_tail_reads_back_from_the_end() {
-    // This input, its signature script's length twice, the length taken from one, and the bytes
-    // between: the number as Kaspa writes it.
+fn own_code_reads_back_as_many_bytes_as_the_whole_code_has() {
+    // This input, its signature script's length twice, the code's length taken from one, and the
+    // bytes between: the number as Kaspa writes it.
     let listing = |len: usize| {
         let number = ScriptBuilder::new().add_i64(-(len as i64)).unwrap().drain();
         [
@@ -223,12 +223,25 @@ fn a_signature_script_tail_reads_back_from_the_end() {
         ]
         .concat()
     };
-    for len in [1, 16, 17, 55, 127, 128, 255, 256, 70_000] {
-        assert_eq!(Asm::len(&[SignatureScriptTail(len)]), listing(len).len(), "{len}");
+    // Code padded to both sides of each width of that number. Where the number takes another byte
+    // the code grows by it, so no code is 128 or 32,768 bytes long.
+    for (padding, len) in [(0, 9), (118, 127), (119, 129), (32_757, 32_767), (32_758, 32_769)] {
+        assert_eq!(Asm::len(&[Ops(&NOPS[..padding]), OwnCode]), len, "{padding}");
+        assert_eq!(padding + listing(len).len(), len, "{padding}");
     }
-    const CODE: &[Asm] = &[SignatureScriptTail(55), SignatureScriptTail(200)];
-    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.bytes[..], [listing(55), listing(200)].concat());
+    // Twice, in a block and in both arms of a branch, it is the length of all of the code both
+    // times.
+    const CODE: &[Asm] = &[
+        Ops(&[OpNop; 119]),
+        If { condition: &[], then: &[Block { label: 0, body: &[OwnCode] }], otherwise: &[OwnCode] },
+    ];
+    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 1> = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.bytes.len(), 142);
+    assert_eq!(
+        ASSEMBLED.bytes[..],
+        [&NOPS[..119], &[OpIf], &listing(142), &[OpElse], &listing(142), &[OpEndIf]].concat()
+    );
+    assert_eq!(ASSEMBLED.bytes[ASSEMBLED.block(0)], listing(142));
 }
 
 #[test]

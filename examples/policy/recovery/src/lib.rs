@@ -24,7 +24,9 @@
 //! see `README.md`.
 
 mod recoverable;
+mod recoverable_ext;
 mod recovery;
 
-pub use recoverable::{Recoverable, RecoverableExt};
+pub use recoverable::Recoverable;
+pub use recoverable_ext::RecoverableExt;
 pub use recovery::Recovery;

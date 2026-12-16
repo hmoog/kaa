@@ -7,9 +7,9 @@
 
 use kaa_core_txscript::{
     Asm::{self, AuthorizedOutput, If},
-    Assembled,
+    Assembled, RedeemScript,
     opcodes::{OpData32, OpFalse},
-    p2sh::{self, RedeemScript},
+    pay_to_script_hash_signature_script_len,
 };
 use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -33,43 +33,7 @@ pub struct Account {
     pub code: [u8; Account::CODE_LEN],
 }
 
-impl Default for Account {
-    /// The standard account naming zero.
-    fn default() -> Self {
-        Account { push: OpData32, controller: Hash::default(), code: Account::CODE.bytes }
-    }
-}
-
 impl Account {
-    /// The length of [`Account::CODE`].
-    pub const CODE_LEN: usize = 68;
-
-    /// The code of every standard account, and where each rule stands in it.
-    pub const CODE: Assembled<{ Account::CODE_LEN }, { AccountRule::COUNT }> = Asm::assemble(&[
-        ControllerCarriesRequest.asm(),
-        If {
-            condition: &[NextIsNonzero.asm()],
-            then: &[
-                NextIs32Bytes.asm(),
-                OneSuccessor.asm(),
-                AuthorizedOutput(0),
-                ValueIsKept.asm(),
-                SuccessorNamesNext.asm(),
-            ],
-            otherwise: &[NoSuccessor.asm()],
-        },
-    ]);
-
-    /// The length of [`Account::signature_script`]: the push of the next controller, then the push
-    /// of the script.
-    pub const SIGNATURE_SCRIPT_LEN: usize =
-        p2sh::signature_script_len(1 + size_of::<Hash>(), size_of::<Self>());
-
-    /// The length of [`Account::closing_signature_script`]: an empty push, then the push of the
-    /// script.
-    pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize =
-        p2sh::signature_script_len(1, size_of::<Self>());
-
     /// The standard account naming `controller`.
     pub fn new(controller: Hash) -> Self {
         Account { controller, ..Account::default() }
@@ -94,10 +58,50 @@ impl Account {
     pub fn request(&self, index: u16, next: Hash) -> Option<Request> {
         Request::new(index, next != self.controller)
     }
+
+    /// The length of [`Account::signature_script`]: the push of the next controller, then the push
+    /// of the script.
+    pub const SIGNATURE_SCRIPT_LEN: usize =
+        pay_to_script_hash_signature_script_len(1 + size_of::<Hash>(), size_of::<Self>());
+
+    /// The length of [`Account::closing_signature_script`]: an empty push, then the push of the
+    /// script.
+    pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize =
+        pay_to_script_hash_signature_script_len(1, size_of::<Self>());
+
+    /// The code of every standard account, and where each rule stands in it.
+    pub const CODE: Assembled<{ Account::CODE_LEN }, { AccountRule::COUNT }> =
+        Asm::assemble(Account::ASM);
+
+    /// The length of [`Account::CODE`].
+    pub const CODE_LEN: usize = Asm::len(Account::ASM);
+
+    /// The code of every standard account, unassembled.
+    const ASM: &[Asm] = &[
+        ControllerCarriesRequest.asm(),
+        If {
+            condition: &[NextIsNonzero.asm()],
+            then: &[
+                NextIs32Bytes.asm(),
+                OneSuccessor.asm(),
+                AuthorizedOutput(0),
+                ValueIsKept.asm(),
+                SuccessorNamesNext.asm(),
+            ],
+            otherwise: &[NoSuccessor.asm()],
+        },
+    ];
 }
 
 impl RedeemScript for Account {
     fn redeem_script(&self) -> &[u8] {
         self.as_bytes()
+    }
+}
+
+impl Default for Account {
+    /// The standard account naming zero.
+    fn default() -> Self {
+        Account { push: OpData32, controller: Hash::default(), code: Account::CODE.bytes }
     }
 }

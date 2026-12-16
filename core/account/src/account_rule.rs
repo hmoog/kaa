@@ -3,7 +3,7 @@
 use core::ops::Range;
 
 use kaa_core_txscript::{
-    Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail},
+    Asm::{self, AsPush, Num, Ops, OwnCode, PayToScriptHash},
     opcodes::*,
 };
 
@@ -77,7 +77,7 @@ impl AccountRule {
                 // [next, i] -> [i, slot]: the push of `next`, 32 bytes by NextIs32Bytes.
                 Ops(&[OpSwap]), AsPush,
                 // [i, slot] -> [i, script]: the slot, then this input's own code.
-                SignatureScriptTail(Account::CODE_LEN), Ops(&[OpCat]),
+                OwnCode, Ops(&[OpCat]),
                 // [i, script] -> [i, P2SH script]
                 PayToScriptHash,
                 // [i, P2SH script] -> [true or false]: the successor holds it.

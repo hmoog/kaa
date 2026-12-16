@@ -1,11 +1,11 @@
-//! The recovery policy: what it holds, and what it hands to a spend.
+//! What a recovery policy holds.
 
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, IntoArtifactValue, state};
 use kaa_core_account::Request;
-use kaa_devkit_argent::{Contracts, Controller, Kit, Live};
-use kaa_devkit_wallet::{Policy, Result};
+use kaa_devkit_argent::{Contracts, Controller, Kit};
+use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::Hash;
 
 use crate::Recovery;
@@ -20,9 +20,9 @@ pub struct Recoverable {
 }
 
 impl Recoverable {
-    /// The placeholder request of a policy's signature script, which [`Policy::signature_script`]
-    /// replaces with the caller's.
-    const UNASKED: Request = Request::new(0, false).unwrap();
+    /// The placeholder request of a policy's signature script, which
+    /// [`kaa_devkit_wallet::Policy::signature_script`] replaces with the caller's.
+    pub(crate) const UNASKED: Request = Request::new(0, false).unwrap();
 
     /// The covenant ID the recovery slot holds.
     pub fn recovery_id(&self) -> Hash {
@@ -113,54 +113,5 @@ impl Controller for Recoverable {
             return Err("a recovery policy does not name itself".into());
         }
         Ok(())
-    }
-}
-
-/// What a live recovery policy hands to a spend: itself as a [`Policy`], through either entry.
-pub trait RecoverableExt {
-    /// This recovery policy through its spend entry, which answers no caller that is changed: it
-    /// asks its spend controller and comes back as it is. Refused if [`Live::check`] refuses it.
-    fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy>;
-
-    /// This recovery policy through its recover entry, which answers any caller: it asks its
-    /// recovery controller, or its spend controller while it names no recovery controller yet, and
-    /// comes back naming `next`. Refused if [`Live::check`] refuses it, if [`Controller::check`]
-    /// refuses `next`, and for a policy whose recover entry never opens.
-    fn recovery_policy(&self, kit: &Kit<'_>, next: &Recoverable) -> Result<Policy>;
-}
-
-impl RecoverableExt for Live<Recoverable> {
-    fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy> {
-        self.check(kit)?;
-        Ok(Policy {
-            id: self.id,
-            coin: self.coin.clone(),
-            unlock: self.state.unlock_spend(kit, &Recoverable::UNASKED)?,
-            script: self.coin.utxo.script_public_key.clone(),
-            changed: false,
-            answers_change: false,
-            asks_for: Some(self.state.spend),
-            names: self.state.named(),
-        })
-    }
-
-    fn recovery_policy(&self, kit: &Kit<'_>, next: &Recoverable) -> Result<Policy> {
-        self.check(kit)?;
-        next.check(self.id)?;
-        let recoverer = self
-            .state
-            .recoverer()
-            .ok_or("the recovery path of this recovery policy never opens")?;
-        let script = next.script(kit)?;
-        Ok(Policy {
-            id: self.id,
-            coin: self.coin.clone(),
-            unlock: self.state.unlock_recovery(kit, &Recoverable::UNASKED, next)?,
-            changed: script != self.coin.utxo.script_public_key,
-            script,
-            answers_change: true,
-            asks_for: Some(recoverer),
-            names: next.named(),
-        })
     }
 }
