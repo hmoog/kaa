@@ -12,7 +12,8 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_devkit_argent::Controller;
+use kaa_core_account::AccountOperation::Keep;
+use kaa_devkit_argent::{Controller, LiveExt};
 use kaa_devkit_wallet::{Coin, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::tx::Transaction;
@@ -27,7 +28,7 @@ fn after(scene: &Scene, plan: &Plan, tx: &Transaction, next_key: Word) -> Plan {
     plan.clone()
         .account(account)
         .signer(signer)
-        .next(Schnorr { key: next_key })
+        .next_state(Schnorr { key: next_key })
         .outputs(vec![pay(KAS), rest])
         .coins(vec![change])
 }
@@ -112,7 +113,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     let old = second.sign(kit, &scene.owner).unwrap();
     assert!(second.assemble(kit, &old).is_err());
     let mut tx = paid.clone();
-    put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next.key);
+    put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next_state.key);
     tx.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -133,7 +134,7 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
     let fresh = second.sign(kit, &scene.owner).unwrap();
     let paid = second.prove(kit, &fresh).unwrap();
     let mut replayed = paid.clone();
-    put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next.key);
+    put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next_state.key);
     replayed.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -158,7 +159,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
         kit,
         &mut tx,
         &entries,
-        Some((account, account.account.controller)),
+        Some((account, Keep)),
         &[(AT_COIN, account.id)],
         &[],
     );
@@ -175,12 +176,12 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
         kit,
         &mut tx,
         &entries,
-        Some((account, account.account.controller)),
+        Some((account, Keep)),
         &[(AT_COIN, account.id)],
         &[],
     );
     for signer in [&scene.owner, &key(0x4a)] {
-        sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next.key);
+        sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next_state.key);
         assert!(matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
         tx.assert_passes(&entries, AT_ACCOUNT);
         tx.assert_passes(&entries, AT_COIN);
@@ -200,7 +201,7 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let funding = Coin::funding(0x4b, 1, RESERVE + FEE);
     let refused = state.genesis(&kit, &funding, InputSigScript::ordinary(), RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
-    let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.artifact()).unwrap();
+    let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.values()).unwrap();
     let opening = kit.launch(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
     assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().to_string(), why);
 }

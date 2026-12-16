@@ -14,7 +14,7 @@ use silverscript_abi::encode_entry_sig_script;
 pub trait ArtifactExt {
     /// The signature script that spends an output of `contract`, holding `state`, through `entry`
     /// with `args`: what [`TxBuilder`] builds for an actor input.
-    fn entry_witness(
+    fn entry_signature_script(
         &self,
         contract: &str,
         state: BTreeMap<String, ArtifactValue>,
@@ -24,7 +24,7 @@ pub trait ArtifactExt {
 }
 
 impl ArtifactExt for Artifact {
-    fn entry_witness(
+    fn entry_signature_script(
         &self,
         contract: &str,
         state: BTreeMap<String, ArtifactValue>,

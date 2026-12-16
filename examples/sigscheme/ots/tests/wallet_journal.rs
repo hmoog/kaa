@@ -16,8 +16,9 @@ use std::{
 
 use argent_runtime::{Artifact, InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_argent::{Controller, Kit, Live, TxContextExt};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation::ChangeController};
+use kaa_devkit_argent::{Controller, Kit, TxContextExt};
+use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, SigningKey, SlotStatus, SpendMessage, Wallet};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -40,7 +41,7 @@ impl Fixture {
     }
 }
 
-type Funded = (Fixture, Kit<'static>, AccountCoin, Live<Ots>, Plan, Plan);
+type Funded = (Fixture, Kit<'static>, Live<Account>, Live<Ots>, Plan, Plan);
 
 /// A wallet, an account that names a controller opened with the wallet's head, and two spends of
 /// the account's one 10 KAS coin. The account and the controller are returned in that order.
@@ -254,7 +255,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
     assert_eq!(wallet.previous(guards[2], None).unwrap(), guards[1]);
     assert_eq!(wallet.previous(guards[1], None).unwrap(), guards[0]);
     assert_eq!(wallet.next(&signer.state).unwrap(), Ots { guard: guards[1] });
-    assert_eq!(plan.next.guard, guards[1]);
+    assert_eq!(plan.next_state.guard, guards[1]);
 
     // The journal's signature is the one that slot's key gives with no journal, and the script
     // takes it.
@@ -315,7 +316,7 @@ fn authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signa
         SlotStatus { slot: 3, bound: true, terminal: false }
     );
     assert_eq!(
-        wallet.status(Some(plan.next.guard)).unwrap(),
+        wallet.status(Some(plan.next_state.guard)).unwrap(),
         SlotStatus { slot: 2, bound: false, terminal: false }
     );
 }
@@ -365,9 +366,9 @@ fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
     refused_as(kit.prove(&context), FREE);
     assert!(free(&wallet));
 
-    /// An ordinary payment of `coin`, with the witness `unlock`.
-    fn ordinary<'a>(coin: &Coin, unlock: InputSigScript<'a>) -> TxContext<'a> {
-        TxContext::new().input(coin.outpoint, coin.utxo.clone(), unlock, 0).output(
+    /// An ordinary payment of `coin`, with the witness `signature_script`.
+    fn ordinary<'a>(coin: &Coin, signature_script: InputSigScript<'a>) -> TxContext<'a> {
+        TxContext::new().input(coin.outpoint, coin.utxo.clone(), signature_script, 0).output(
             ScriptPublicKey::ordinary(),
             None,
             KAS - FEE,
@@ -432,7 +433,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize_plan(&kit, &theirs), "not an unbound coin at this account's address");
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
-    misdescribed.account.account.controller = Hash::from_bytes([0x55; 32]);
+    misdescribed.account.state.controller = Hash::from_bytes([0x55; 32]);
     refused(wallet.authorize_plan(&kit, &misdescribed), "account UTXO does not hold");
     let mut misdescribed = plan.clone();
     misdescribed.signer.id = account.id;
@@ -442,7 +443,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     );
     // A controller said to hold a guard its output does not hold: the next of this chain, or one
     // the wallet has never seen.
-    for claimed in [plan.next.guard, [0x55; 32]] {
+    for claimed in [plan.next_state.guard, [0x55; 32]] {
         let mut misdescribed = plan.clone();
         misdescribed.signer.state.guard = claimed;
         refused(
@@ -472,7 +473,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize_plan(&kit, &foreign_chain), NO_KEY);
     // A successor the chain does not allow: the guard it already holds, zero, a later guard of its
     // own, or a guard from elsewhere.
-    let later = wallet.previous(plan.next.guard, None).unwrap();
+    let later = wallet.previous(plan.next_state.guard, None).unwrap();
     for (previous, reason) in [
         (state.guard, "cannot stay in place"),
         ([0; 32], "nonzero guard"),
@@ -480,7 +481,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
         ([0x44; 32], NOT_NEXT),
     ] {
         let mut skipped = plan.clone();
-        skipped.next.guard = previous;
+        skipped.next_state.guard = previous;
         refused(wallet.authorize_plan(&kit, &skipped), reason);
     }
 
@@ -613,7 +614,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
         "only the last key of a chain can install a replacement",
     );
     let mut early = plan.clone();
-    early.next.guard = fresh_wallet.head();
+    early.next_state.guard = fresh_wallet.head();
     refused(wallet.authorize_plan(&kit, &early), NOT_NEXT);
     assert!(!wallet.status(None).unwrap().bound);
     // The script says the same to a signer with no journal: the key's guard commits to the guard
@@ -652,10 +653,10 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     // The controller is the same output with another guard. The account is as it was: it names the
     // controller by covenant ID, and no ID changed.
     assert_eq!((rolled.id, rolled.state), (signer.id, Ots { guard: fresh_wallet.head() }));
-    assert_eq!((rolled_account.id, rolled_account.account), (account.id, account.account));
+    assert_eq!((rolled_account.id, rolled_account.state), (account.id, account.state));
     // A rollover is one message like any other: another head is refused.
     let mut elsewhere = rollover.clone();
-    elsewhere.next.guard = [0x44; 32];
+    elsewhere.next_state.guard = [0x44; 32];
     refused(wallet.authorize_plan(&kit, &elsewhere), BOUND);
 
     // The old wallet has nothing left to sign with. The fresh one continues.
@@ -671,7 +672,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
 fn a_key_of_the_chain_can_move_the_account() {
     // An account that names this controller directly belongs to its key chain altogether: the
     // signature covers the account's successor, and nothing else has a say. So a plan has a word
-    // for where the account goes, `next_controller`, and `authorize` signs a move like any other
+    // for where the account goes, `change_controller`, and `authorize` signs a move like any other
     // spend.
     //
     // Behind a recovery policy (kaa-examples-policy-recovery) that is not so: its spend path
@@ -686,14 +687,14 @@ fn a_key_of_the_chain_can_move_the_account() {
 
     // A plan that names a controller for the account to go to is not taken for the plan that leaves
     // the account where it is: it is another message.
-    let moving = stays.clone().next_controller(target.id);
+    let moving = stays.clone().change_controller(target.id);
     assert_ne!(moving, stays);
     let message = moving.message(&kit).unwrap();
     assert_ne!(message, stays.message(&kit).unwrap());
     // It is the same payment with one change: the account's successor names the other controller.
     let honest = Raw::honest(&kit, &stays);
     let mut layout = honest.clone();
-    layout.next_controller = target.id;
+    layout.operation = ChangeController(target.id);
     layout.outputs[AT_ACCOUNT].script_public_key =
         kit.framework.account(target.id).unwrap().script_public_key();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
@@ -704,7 +705,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     released.transaction.execute(&moving.entries()).unwrap();
     layout.build(&kit, &released.signature).assert_accepted(&layout.entries());
     let (moved, left_behind) = moving.successors(&released.transaction).unwrap();
-    assert_eq!((moved.id, moved.account), (account.id, kit.framework.account(target.id).unwrap()));
+    assert_eq!((moved.id, moved.state), (account.id, kit.framework.account(target.id).unwrap()));
     // With the account's successor put back as it was, the controller refuses: the key signed the
     // other transaction.
     refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_OTS);
@@ -777,7 +778,7 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
         wallet.status(Some(guard)).unwrap(),
         SlotStatus { slot: 3, bound: true, terminal: false }
     );
-    assert!(!wallet.status(Some(plan.next.guard)).unwrap().bound);
+    assert!(!wallet.status(Some(plan.next_state.guard)).unwrap().bound);
     assert_eq!(wallet.pending(guard).unwrap().unwrap(), first.transaction);
 }
 
@@ -804,8 +805,8 @@ fn an_interrupted_payment_is_sent_again_from_the_stored_transaction() {
     assert_eq!(rebuilt.signature, released.signature);
     refused(wallet.authorize_plan(&kit, &other), BOUND);
     // Keys further down the chain are untouched.
-    assert!(!wallet.status(Some(plan.next.guard)).unwrap().bound);
-    assert!(wallet.pending(plan.next.guard).unwrap().is_none());
+    assert!(!wallet.status(Some(plan.next_state.guard)).unwrap().bound);
+    assert!(wallet.pending(plan.next_state.guard).unwrap().is_none());
 }
 
 #[test]
@@ -1033,7 +1034,7 @@ fn a_record_from_another_journal_or_another_slot_does_not_verify() {
     poke(&ours.path, record_offset(2, 1), &our_record);
     let wallet = Wallet::open(&ours.path).unwrap();
     assert!(wallet.status(None).unwrap().bound);
-    refused(wallet.status(Some(plan.next.guard)), DAMAGED);
+    refused(wallet.status(Some(plan.next_state.guard)), DAMAGED);
     // And our own free record of the other slot does not free this one.
     let free_last = pristine[record_offset(2, 1) as usize..record_offset(2, 2) as usize].to_vec();
     drop(wallet);
@@ -1150,8 +1151,8 @@ fn no_secret_appears_in_errors_debug_output_or_stored_transactions() {
     seen.push(error(wallet.sign_plan(&kit, &other)));
     seen.push(error(wallet.status(Some([0x99; 32]))));
     seen.push(error(wallet.previous(guard, Some([0x44; 32]))));
-    seen.push(error(wallet.previous(plan.next.guard, None)));
-    seen.push(error(wallet.previous(plan.next.guard, Some(guard))));
+    seen.push(error(wallet.previous(plan.next_state.guard, None)));
+    seen.push(error(wallet.previous(plan.next_state.guard, Some(guard))));
     let mut overspend = plan.clone();
     overspend.outputs[0].value = 11 * KAS;
     seen.push(error(wallet.authorize_plan(&kit, &overspend)));
@@ -1254,7 +1255,7 @@ fn a_stopped_chain_stays_stopped() {
     let replacement = open_ots(&kit, 0x7c, fresh.head());
     let previous = fresh.previous(fresh.head(), None).unwrap();
     let repair = (spend(&account, &replacement, previous, vec![coin], vec![pay(10 * KAS - FEE)]))
-        .next_controller(replacement.id);
+        .change_controller(replacement.id);
     refused_as(fresh.authorize_plan(&kit, &repair), "the account does not name this controller");
     assert!(!fresh.status(None).unwrap().bound);
     let layout = Raw::honest(&kit, &repair);

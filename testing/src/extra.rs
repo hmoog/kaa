@@ -1,7 +1,8 @@
 //! An input of a transaction built by hand, and the transaction built from such inputs.
 
+use kaa_core_account::{Account, AccountOperation};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_devkit_wallet::{Coin, Live};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -17,22 +18,14 @@ pub struct Extra {
     /// The coin the input spends.
     pub coin: Coin,
     /// The signature script, empty while the witness is not written.
-    pub unlock: Vec<u8>,
+    pub signature_script: Vec<u8>,
 }
 
 impl Extra {
-    /// `account` with the witness that names `next_controller` for its successor.
-    pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
+    /// `account` with the witness of `operation`, whatever it names.
+    pub fn account(account: &Live<Account>, operation: AccountOperation) -> Self {
         Self {
-            unlock: account.account.signature_script(next_controller).to_vec(),
-            coin: account.coin.clone(),
-        }
-    }
-
-    /// `account` spent for the last time: its witness pushes nothing for the next controller.
-    pub fn closing(account: &AccountCoin) -> Self {
-        Self {
-            unlock: account.account.closing_signature_script().to_vec(),
+            signature_script: account.state.signature_script(operation).to_vec(),
             coin: account.coin.clone(),
         }
     }
@@ -40,14 +33,19 @@ impl Extra {
     /// `coin` at the address of the account `account_id`, with the witness of that address.
     pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
         Self {
-            unlock: kit.framework.address(account_id).unwrap().signature_script().to_vec(),
+            signature_script: kit
+                .framework
+                .address(account_id)
+                .unwrap()
+                .signature_script()
+                .to_vec(),
             coin,
         }
     }
 
     /// `coin` with no witness yet.
     pub fn unsigned(coin: Coin) -> Self {
-        Self { coin, unlock: vec![] }
+        Self { coin, signature_script: vec![] }
     }
 
     /// The ordinary coin `coin` with no witness yet: [`raw`] signs it.
@@ -76,7 +74,7 @@ pub fn raw_with(
         .map(|input| {
             TransactionInput::new_with_compute_budget(
                 input.coin.outpoint,
-                input.unlock.clone(),
+                input.signature_script.clone(),
                 0,
                 0,
             )

@@ -69,8 +69,8 @@ A wallet follows this flow:
 1. **Open.** `Wallet::create` makes a journal, and `Wallet::head` is the
    first guard of its key chain. `Ots::genesis` opens a sigscheme holding
    that guard, and `Ots::verify_genesis` checks the opening.
-   `AccountCoin::genesis` opens the account that names the sigscheme, and
-   `AccountCoin::verify_genesis` checks it. The address follows from the
+   `Kit::launch_account` opens the account that names the sigscheme, and
+   `AccountExt::verify_genesis` checks it. The address follows from the
    account ID.
 2. **Pay.** `Wallet::next` gives what the sigscheme holds after the
    payment: the next guard of the chain. The payment is a `Spend`, laid into an Argent
@@ -82,7 +82,7 @@ A wallet follows this flow:
    sigscheme one key on.
 
    ```rust
-   let spend = account.spend(&signer, wallet.next(&signer.state)?).coins(coins);
+   let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).coins(coins);
    let context = TxContext::new().spend(&kit, &spend, &wallet)?.output(payee, None, amount);
    let authorized = wallet.authorize(&kit, &context)?;
    let (account, signer) = spend.successors(&authorized.transaction)?;
@@ -90,7 +90,7 @@ A wallet follows this flow:
 
 3. **Renew the keys.** The last key installs the head of a fresh
    journal's chain: `wallet.previous(guard, Some(fresh.head()))`.
-4. **Change the controller.** `Spend::next_controller` points the account
+4. **Change the controller.** `Spend::change_controller` points the account
    at another controller, such as a
    [recovery policy](../../policy/recovery/README.md). The account ID, the
    address and every asset stay.

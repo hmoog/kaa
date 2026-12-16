@@ -52,8 +52,9 @@ mod common;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit, Live};
-use kaa_devkit_wallet::Result;
+use kaa_core_account::{Account, AccountOperation::ChangeController};
+use kaa_devkit_argent::{Controller, Kit, LiveExt};
+use kaa_devkit_wallet::{Live, Result};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -198,7 +199,7 @@ fn weakened(cut: &Cut) -> Kit<'static> {
         spend: Hash::from_bytes([1; 32]),
         recovery: Recovery::Controller(Hash::from_bytes([2; 32])),
     };
-    assert_ne!(names.script(&weak).unwrap(), names.script(&kit()).unwrap());
+    assert_ne!(names.script_public_key(&weak).unwrap(), names.script_public_key(&kit()).unwrap());
     weak
 }
 
@@ -290,7 +291,8 @@ fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_accou
     let elsewhere = |scene: &Scene| scene.kit.framework.account(scene.unnamed.id).unwrap();
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
-        layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller);
+        layout.inputs[AT_ACCOUNT] =
+            Extra::account(&scene.account, ChangeController(elsewhere(scene).controller));
         layout.outputs[AT_ACCOUNT] =
             scene.account.successor_output(&elsewhere(scene), AT_ACCOUNT).unwrap();
         layout.inputs[AT_CONTROLLER] =
@@ -333,7 +335,7 @@ fn edited(from: &str, to: &str) -> Kit<'static> {
 /// policy for recovery, which names fixtures of its own.
 struct Two {
     kit: Kit<'static>,
-    account: kaa_devkit_wallet::AccountCoin,
+    account: kaa_devkit_wallet::Live<Account>,
     first: Live<Recoverable>,
     second: Live<Recoverable>,
     /// The output the second level names for spending.
@@ -370,10 +372,10 @@ impl Two {
     ) -> Built {
         let kit = &self.kit;
         let state = kit.framework.account(controller).unwrap();
-        let moved = controller != self.account.account.controller;
+        let moved = controller != self.account.state.controller;
         Layout::paired(vec![
             (
-                Extra::account(&self.account, controller),
+                Extra::account(&self.account, ChangeController(controller)),
                 self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
             ),
             (
@@ -423,7 +425,7 @@ fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_n
     // level's spend controller replace the names of the level above it.
     let renaming = |scene: &Two, changed: bool| {
         let next = Recoverable { spend: scene.unnamed.id, ..scene.first.state };
-        let controller = scene.account.account.controller;
+        let controller = scene.account.state.controller;
         scene.through_the_lower_spend_path(controller, &next, asked(1, changed))
     };
     let shipped = two(kit());
@@ -439,7 +441,7 @@ fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_n
     // What both copies leave alone: with nothing changed, the lower level's spend controller pays
     // from the account through the shipped scripts too. That is what a lower level is for.
     let names = shipped.first.state;
-    let controller = shipped.account.account.controller;
+    let controller = shipped.account.state.controller;
     let (tx, entries) = shipped.through_the_lower_spend_path(controller, &names, asked(1, false));
     tx.assert_accepted(&entries);
 }
@@ -558,7 +560,8 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
     let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
-    moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
+    moving.inputs[AT_ACCOUNT] =
+        Extra::account(&scene.account, ChangeController(elsewhere.controller));
     moving.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
     moving.inputs[AT_CONTROLLER] =
         Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));

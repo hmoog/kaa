@@ -77,7 +77,7 @@ exactly one copy of the file:
 let wallet = Wallet::create(path, 64)?;                  // 64 one-time keys from a fresh random master
 let state = Ots { guard: wallet.head() };                // open the sigscheme holding this guard
 
-let spend = account.spend(&signer, wallet.next(&signer.state)?).coins(coins);
+let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).coins(coins);
 // The spend signs through the journal when the transaction is built.
 let context = TxContext::new().spend(&kit, &spend, &wallet)?.output(payee, None, amount);
 let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds one key
@@ -124,7 +124,7 @@ exists, is unused and is yours. A wrong head freezes the sigscheme.
 
 ### Moving the account
 
-`Spend::next_controller` points the account at another controller. The
+`Spend::change_controller` points the account at another controller. The
 journal signs such a spend like any other and binds one key to it. Where
 the account names this sigscheme directly, nothing else has a say. The
 library refuses zero and the account's own ID as the next controller.

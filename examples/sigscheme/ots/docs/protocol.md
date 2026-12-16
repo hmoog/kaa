@@ -99,8 +99,8 @@ three bytes the caller compares: the opcode that pushes two bytes, then
 the two. The dispatch tag is the
 four bytes by which the compiled script selects its entry, and the
 script is the compiled script with its state. The compiled script checks
-the length of each fixed-size argument on entry. `Ots::unlock` builds
-the witness. With the account at input 0 it is 8,767 bytes.
+the length of each fixed-size argument on entry. `Ots::signature_script`
+builds the witness. With the account at input 0 it is 8,767 bytes.
 
 ## The message
 

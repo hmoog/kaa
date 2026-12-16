@@ -15,7 +15,7 @@ pub trait P2sh: RedeemScript {
     }
 
     /// The address of [`P2sh::script_public_key`] on the network of `prefix`.
-    fn p2sh(&self, prefix: Prefix) -> kaspa_addresses::Address {
+    fn p2sh_address(&self, prefix: Prefix) -> kaspa_addresses::Address {
         extract_script_pub_key_address(&self.script_public_key(), prefix)
             .expect("a P2SH script has an address")
     }

@@ -13,8 +13,8 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Controller, Live};
-use kaa_devkit_wallet::{AccountCoin, P2sh};
+use kaa_devkit_argent::Controller;
+use kaa_devkit_wallet::{Live, P2sh};
 use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
@@ -61,7 +61,8 @@ fn a_signature_is_useless_after_the_guard_moves() {
     // one already used.
     let mut stale = replay.clone();
     stale.previous = chain.after(0);
-    stale.outputs[AT_OTS].script_public_key = Ots { guard: chain.after(0) }.script(&kit).unwrap();
+    stale.outputs[AT_OTS].script_public_key =
+        Ots { guard: chain.after(0) }.script_public_key(&kit).unwrap();
     stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_OTS);
 
     // The next key does sign it.
@@ -152,7 +153,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     let (first, signer) = open_account(&kit, 0x71, chain.head());
     let second = kit.open_account(0x72, signer.id);
     assert_ne!(first.id, second.id);
-    assert_eq!(first.account, second.account);
+    assert_eq!(first.state, second.state);
 
     // The owner signs a payment out of the first.
     let plan = spend(
@@ -213,7 +214,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     // and inside the engine's signing hash as the covenant ID of the account's successor.
     let twin_id = Hash::from_bytes([0x33; 32]);
     let mut twin = raw.clone();
-    twin.account = AccountCoin { id: twin_id, ..raw.account.clone() };
+    twin.account = Live { id: twin_id, ..raw.account.clone() };
     twin.account.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_ACCOUNT].covenant = Some(CovenantBinding::new(AT_ACCOUNT as u16, twin_id));
     let mut twin_coin = coin;
@@ -313,13 +314,14 @@ fn the_guard_must_move() {
     // Zero. No key opens it, so the account would be stuck.
     let mut zero = honest.clone();
     zero.previous = [0; 32];
-    zero.outputs[AT_OTS].script_public_key = Ots { guard: [0; 32] }.script(&kit).unwrap();
+    zero.outputs[AT_OTS].script_public_key =
+        Ots { guard: [0; 32] }.script_public_key(&kit).unwrap();
     (zero.owner_signed(&kit, chain.key(0))).assert_rejected(&zero.entries(), AT_OTS);
 
     // The library refuses both before a key is used.
     for previous in [chain.head(), [0; 32]] {
         let mut plan = plan.clone();
-        plan.next.guard = previous;
+        plan.next_state.guard = previous;
         assert!(plan.check(&kit).is_err());
         assert!(plan.message(&kit).is_err());
     }
@@ -372,7 +374,8 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
     let mut stolen = raw.clone();
     stolen.previous = other.head();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
-    stolen.outputs[AT_OTS].script_public_key = Ots { guard: other.head() }.script(&kit).unwrap();
+    stolen.outputs[AT_OTS].script_public_key =
+        Ots { guard: other.head() }.script_public_key(&kit).unwrap();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
 }
 
@@ -398,7 +401,7 @@ fn a_key_before_the_last_installs_only_its_chains_next_guard() {
     for guard in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
         jump.previous = guard;
-        jump.outputs[AT_OTS].script_public_key = Ots { guard }.script(&kit).unwrap();
+        jump.outputs[AT_OTS].script_public_key = Ots { guard }.script_public_key(&kit).unwrap();
         (jump.owner_signed(&kit, chain.key(0))).assert_rejected(&jump.entries(), AT_OTS);
     }
 }
@@ -422,7 +425,8 @@ fn keys_sign_in_chain_order() {
     (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_OTS);
     let mut ahead = honest.clone();
     ahead.previous = chain.after(1);
-    ahead.outputs[AT_OTS].script_public_key = Ots { guard: chain.after(1) }.script(&kit).unwrap();
+    ahead.outputs[AT_OTS].script_public_key =
+        Ots { guard: chain.after(1) }.script_public_key(&kit).unwrap();
     (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_OTS);
     // The last key likewise.
     (honest.owner_signed(&kit, chain.key(2))).assert_rejected(&honest.entries(), AT_OTS);

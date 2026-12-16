@@ -1,45 +1,30 @@
-//! An opened account: its ID, its coin and its script, and the checks of a transaction that spends
-//! it.
+//! One live output of a covenant, and the checks of an opened account.
 
-use kaa_core_account::Account;
+use kaa_core_account::{Account, AccountOperation};
 use kaspa_consensus_core::{
     Hash,
-    tx::{Transaction, UtxoEntry},
+    tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
 use crate::{AccountExt, Coin, P2sh, Result, TransactionExt};
 
-/// An opened account as it stands: its ID, the coin of its live output, and the account's script
-/// that output holds.
+/// One live output of a covenant: its covenant ID, its coin and what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AccountCoin {
-    /// Its covenant ID: the account ID.
+pub struct Live<T> {
+    /// Its covenant ID. An account's is the account ID.
     pub id: Hash,
     /// The coin of its live output.
     pub coin: Coin,
-    /// The account's script, naming its controller.
-    pub account: Account,
+    /// What the output holds. An account's is its script, naming its controller.
+    pub state: T,
 }
 
-impl AccountCoin {
-    /// Verify the singleton account in an accepted funding transaction and return it with its
-    /// account ID.
-    ///
-    /// The output must hold `account`. The controller it names is not checked.
-    ///
-    /// The caller must separately establish that the transaction was accepted on the intended
-    /// network, and must pin the returned account ID. Anyone can fund another genuine account that
-    /// names the same controller.
-    pub fn verify_genesis(tx: &Transaction, account: &Account) -> Result<Self> {
-        account.check_names_a_controller()?;
-        let (id, coin) = tx.verify_singleton_genesis(&account.script_public_key(), "account")?;
-        Ok(AccountCoin { id, coin, account: *account })
-    }
-
+/// An opened account as it stands.
+impl Live<Account> {
     /// Whether this is the live account output it claims to be.
     pub fn check(&self) -> Result<()> {
-        self.coin.check_live(self.id, &self.account.script_public_key(), "account")?;
-        self.account.check_names_a_controller()
+        self.coin.check_live(self.id, &self.state.script_public_key(), "account")?;
+        self.state.check_names_a_controller()
     }
 
     /// Whether the account stands at input `index` of `tx`.
@@ -63,13 +48,11 @@ impl AccountCoin {
     pub fn check_paired(
         tx: &Transaction,
         entries: &[UtxoEntry],
-        accounts: &[&AccountCoin],
+        accounts: &[&Live<Account>],
     ) -> Result<Vec<usize>> {
         tx.check_entries(entries)?;
         for (at, account) in accounts.iter().enumerate() {
-            if accounts[..at]
-                .iter()
-                .any(|other| other.account.controller == account.account.controller)
+            if accounts[..at].iter().any(|other| other.state.controller == account.state.controller)
             {
                 return Err("two accounts in one transaction name one controller".into());
             }
@@ -112,29 +95,36 @@ impl AccountCoin {
         Ok(())
     }
 
-    /// The account it holds next when it names `controller` from then on, its code unchanged: what
-    /// its successor holds. Refused for the account's own ID, as an account that names itself can
-    /// never be spent again, and for zero, which names no controller.
-    pub fn next_account(&self, controller: Hash) -> Result<Account> {
-        if controller == self.id {
-            return Err("an account does not name itself".into());
+    /// What the account holds after `operation` ([`Account::next_account`]), or `None` if the
+    /// operation closes it. Refused if the account would name its own ID or zero.
+    pub fn next_account(&self, operation: AccountOperation) -> Result<Option<Account>> {
+        let next = self.state.next_account(operation);
+        if let Some(next) = next {
+            if next.controller == self.id {
+                return Err("an account does not name itself".into());
+            }
+            next.check_names_a_controller()?;
         }
-        let next = Account { controller, ..self.account };
-        next.check_names_a_controller()?;
         Ok(next)
     }
 
     /// The account after the transaction `tx` that spent it and leaves it holding `next`: its
     /// successor is the output bound to its input, wherever it stands.
-    pub fn successor(&self, next: &Account, tx: &Transaction) -> Result<AccountCoin> {
+    pub fn successor(&self, next: &Account, tx: &Transaction) -> Result<Self> {
         let coin = self.coin.successor(tx, self.id, "account")?;
-        Ok(AccountCoin { id: self.id, coin, account: *next })
+        Ok(Live { id: self.id, coin, state: *next })
+    }
+
+    /// The output of the account's successor holding `next`, for an account spent at input `index`:
+    /// bound to that input.
+    pub fn successor_output(&self, next: &Account, index: usize) -> Result<TransactionOutput> {
+        self.coin.successor_output(next.script_public_key(), self.id, index)
     }
 
     /// Whether an input of a transaction that spends `entries` carries the covenant ID the account
     /// names, for the account spent at input `index`.
     fn check_controller_spent(&self, entries: &[UtxoEntry], index: usize) -> Result<()> {
-        if !entries.iter().any(|entry| entry.covenant_id == Some(self.account.controller)) {
+        if !entries.iter().any(|entry| entry.covenant_id == Some(self.state.controller)) {
             return Err(format!(
                 "the controller the account at input {index} names is not among the inputs"
             )

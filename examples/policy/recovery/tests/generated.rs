@@ -15,7 +15,7 @@ use std::{fs, path::Path, sync::OnceLock};
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
 use kaa_examples_policy_recovery::Recoverable;
-use kaa_testing::assert_silverscript_current;
+use kaa_testing::{ControllerTestExt, assert_silverscript_current};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

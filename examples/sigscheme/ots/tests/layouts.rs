@@ -17,9 +17,9 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_core_account::Request;
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
+use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_wallet::{Coin, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots::{Ots, Signature, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
@@ -40,13 +40,13 @@ impl Signer {
 
     /// As an input, with no witness yet, and its successor at output `at`.
     fn pair(&self, kit: &Kit<'_>, at: usize) -> (Extra, TransactionOutput) {
-        let script = Ots { guard: self.previous() }.script(kit).unwrap();
+        let script = Ots { guard: self.previous() }.script_public_key(kit).unwrap();
         let output = TransactionOutput::with_covenant(
             self.controller.coin.utxo.amount,
             script,
             Some(CovenantBinding::new(at as u16, self.controller.id)),
         );
-        (Extra { coin: self.controller.coin.clone(), unlock: vec![] }, output)
+        (Extra { coin: self.controller.coin.clone(), signature_script: vec![] }, output)
     }
 
     /// The first key's signature over the message for `account`, with the signing hash `m`.
@@ -95,7 +95,7 @@ impl Signer {
             ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
         scripts()
-            .entry_witness(
+            .entry_signature_script(
                 "SigScheme",
                 state! { guard: self.controller.state.guard },
                 "authorize",
@@ -135,7 +135,7 @@ impl Signer {
 }
 
 /// An account that names a fresh controller of its own, and one coin of 10 KAS.
-fn opened(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Signer, kaa_devkit_wallet::Coin) {
+fn opened(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Signer, kaa_devkit_wallet::Coin) {
     let chain = Chain::new(tag, 2);
     let (account, controller) = open_account(kit, tag, chain.head());
     let coin = kit.deposit(account.id, tag, 10 * KAS);
@@ -143,20 +143,20 @@ fn opened(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Signer, kaa_devkit_wallet::Co
 }
 
 /// The account as it is, and its successor at output `at`.
-fn kept(account: &AccountCoin, at: usize) -> (Extra, TransactionOutput) {
-    let unlock = account.account.signature_script(account.account.controller);
+fn kept(account: &Live<Account>, at: usize) -> (Extra, TransactionOutput) {
+    let signature_script = account.state.signature_script(Keep);
     let output = TransactionOutput::with_covenant(
         account.coin.utxo.amount,
-        account.account.script_public_key(),
+        account.state.script_public_key(),
         Some(CovenantBinding::new(at as u16, account.id)),
     );
-    (Extra { coin: account.coin.clone(), unlock: unlock.to_vec() }, output)
+    (Extra { coin: account.coin.clone(), signature_script: signature_script.to_vec() }, output)
 }
 
 /// The coin of `account`, paid out in full less the fee.
 fn paid(
     kit: &Kit<'_>,
-    account: &AccountCoin,
+    account: &Live<Account>,
     coin: &kaa_devkit_wallet::Coin,
 ) -> (Extra, TransactionOutput) {
     (
@@ -258,7 +258,7 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
         paid(&kit, &account, &coin),
     ]);
     account.check_input(&tx, 1).unwrap();
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
     for pointed in [0, 2, 3, 4] {
         let refusal = account.check_input(&tx, pointed).unwrap_err().to_string();
         assert_eq!(
@@ -280,7 +280,7 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
         paid(&kit, &account, &coin),
         paid(&kit, &second, &second_coin),
     ]);
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
     account.check_input(&tx, 0).unwrap();
     second.check_input(&tx, 2).unwrap();
     assert!(account.check_input(&tx, 2).is_err());
@@ -393,9 +393,8 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
                 "inputs in the order {order:?}, signed for account {answered}"
             );
             // The library refuses the two accounts before it looks at the order.
-            let refusal = AccountCoin::check_paired(&tx, &entries, &[&first, &second])
-                .unwrap_err()
-                .to_string();
+            let refusal =
+                Live::check_paired(&tx, &entries, &[&first, &second]).unwrap_err().to_string();
             assert_eq!(refusal, "two accounts in one transaction name one controller");
             signed += 1;
         }

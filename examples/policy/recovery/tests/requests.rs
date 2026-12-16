@@ -25,9 +25,9 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_core_account::Account;
-use kaa_devkit_argent::{Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy};
+use kaa_core_account::{Account, AccountOperation::ChangeController};
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -140,19 +140,22 @@ fn sweep(
 /// `elsewhere`.
 fn account_at(
     kit: &Kit<'_>,
-    account: &AccountCoin,
+    account: &Live<Account>,
     elsewhere: Option<Hash>,
     at: usize,
 ) -> (Extra, TransactionOutput) {
     let state = match elsewhere {
         Some(controller) => kit.framework.account(controller).unwrap(),
-        None => account.account,
+        None => account.state,
     };
-    (Extra::account(account, state.controller), account.successor_output(&state, at).unwrap())
+    (
+        Extra::account(account, ChangeController(state.controller)),
+        account.successor_output(&state, at).unwrap(),
+    )
 }
 
 /// The coin at the account's address, and its value less the fee back at the account's address.
-fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
+fn coin_back(kit: &Kit<'_>, account: &Live<Account>, coin: &Coin) -> (Extra, TransactionOutput) {
     let change = kit.change(account.id, coin.utxo.amount - FEE);
     (Extra::address(kit, account.id, coin.clone()), change)
 }
@@ -168,7 +171,7 @@ struct Chained {
     kit: Kit<'static>,
     first: Level,
     second: Level,
-    account: AccountCoin,
+    account: Live<Account>,
     coin: Coin,
     theirs: Keys,
 }
@@ -309,13 +312,16 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
 
 /// `account` handed to a signing library as a policy, coming back holding `next`: what a caller who
 /// does not name the account would do to put it in a transaction.
-fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
+fn as_policy(account: &Live<Account>, next: &Account) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: account.account.signature_script(next.controller).to_vec(),
-        script: next.script_public_key(),
-        changed: next.controller != account.account.controller,
+        signature_script_after_request: account
+            .state
+            .signature_script(ChangeController(next.controller))
+            .to_vec(),
+        next_script_public_key: next.script_public_key(),
+        changed: next.controller != account.state.controller,
         answers_change: true,
         asks_for: None,
         names: vec![],
@@ -382,7 +388,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     );
     let smuggled = plan.clone().path(vec![
         plan.path[0].clone(),
-        as_policy(&second, &second.account),
+        as_policy(&second, &second.state),
         plan.path[1].clone(),
     ]);
     assert_eq!(
@@ -447,8 +453,9 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     let (mut tx, entries) = Layout::paired(vec![moved, recovering, shared.by_hand(kit, 2)]).build();
     shared.sign_exactly(kit, &mut tx, &entries, 2, 0, asked(1, true));
     tx.assert_accepted(&entries);
-    let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx).unwrap();
-    assert_eq!(moved.account.controller, theirs.id());
+    let next = second.next_account(ChangeController(theirs.id())).unwrap().unwrap();
+    let moved = second.successor(&next, &tx).unwrap();
+    assert_eq!(moved.state.controller, theirs.id());
 
     // The signing library builds neither: a spend is of one account. The first controller asks for
     // the key chain, and the second controller on its recovery path stands after it. The second

@@ -119,7 +119,7 @@ recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `unlock_spend` and `unlock_recovery` give the two witnesses, each for the request of the policy's caller, for a transaction built by hand. |
+| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the request of the policy's caller, for a transaction built by hand. |
 | `RecoverableExt::spend_policy` | A live recovery policy on its spend path: for a payment by its spend controller. |
 | `RecoverableExt::recovery_policy` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
 
@@ -153,7 +153,7 @@ let fallback = vec![level1.recovery_policy(&kit, &level1.state)?, level2.spend_p
 let repair = vec![level1.recovery_policy(&kit, &next)?, level2.recovery_policy(&kit, &level2.state)?];
 
 // signer, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots
-let spend = account.spend(&signer, wallet.next(&signer.state)?).path(payment).coins(coins);
+let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).path(payment).coins(coins);
 // `fallback` is signed by level 2's spend controller, `repair` by its recovery controller.
 ```
 

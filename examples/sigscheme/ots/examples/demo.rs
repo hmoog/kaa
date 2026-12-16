@@ -15,15 +15,15 @@
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    AccountCoinExt, Controller, Kit, Live, TxContextExt,
+    Controller, Kit, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::{
-    CoinTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt, Measurement,
-    MutableTransactionTestExt, ScriptPublicKeyTestExt, TokenStateTestExt, TokenTestExt,
-    TransactionTestExt,
+    CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
+    LiveTestExt, Measurement, MutableTransactionTestExt, ScriptPublicKeyTestExt, TokenStateTestExt,
+    TokenTestExt, TransactionTestExt,
 };
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
@@ -92,14 +92,14 @@ fn mint_to_ordinary_key(kit: &Kit<'_>, token: &Token) -> Result<TokenCoin> {
         .actor_input(
             minter.as_str(),
             allowance(21_000_000),
-            EntryCall::new("mint").args(args![state.artifact()?]),
+            EntryCall::new("mint").args(args![state.values()?]),
             launched.outpoint,
             launched.utxo.clone(),
             0,
         )
         .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
         .actor_output(minter.as_str(), allowance(21_000_000 - 500), binding, launched.utxo.amount)
-        .actor_output(token.actor(), state.artifact()?, binding, TOKEN_SOMPI);
+        .actor_output(token.actor(), state.values()?, binding, TOKEN_SOMPI);
     let tx = kit.build(&mint)?;
     tx.execute(&[launched.utxo, coin.utxo])?;
     Ok(TokenCoin { coin: Coin::from_output(&tx, 1)?, state })
@@ -113,7 +113,7 @@ fn key_transfer(
     to: TokenState,
 ) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let coin = Coin::ordinary(0xa3, KAS + FEE);
-    let next = vec![to.artifact()?];
+    let next = vec![to.values()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         // The path byte, then the signature and its type without the push.
         let mut witness = vec![Transfer::PATH_NORMAL];
@@ -123,7 +123,7 @@ fn key_transfer(
     let context = TxContext::new()
         .actor_input(
             token.actor(),
-            from.state.artifact()?,
+            from.state.values()?,
             call,
             from.coin.outpoint,
             from.coin.utxo.clone(),
@@ -132,7 +132,7 @@ fn key_transfer(
         .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
         .actor_output(
             token.actor(),
-            to.artifact()?,
+            to.values()?,
             CovenantBinding::new(0, from.token_id()?),
             from.coin.utxo.amount,
         )
@@ -189,16 +189,15 @@ fn main() -> Result<()> {
 
     step(4, "Open the account that names the sigscheme, and verify it");
     let state = kit.framework.account(signer.id)?;
-    let opening = AccountCoin::genesis(
-        &kit,
+    let opening = kit.launch_account(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
         &state,
         RESERVE,
         &[],
     )?;
-    let account = AccountCoin::verify_genesis(&opening, &state)?;
-    let address = kit.framework.address(account.id)?.p2sh(Prefix::Testnet);
+    let account = state.verify_genesis(&opening)?;
+    let address = kit.framework.address(account.id)?.p2sh_address(Prefix::Testnet);
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
@@ -216,7 +215,8 @@ fn main() -> Result<()> {
     // The spend says what the signature authorizes. Appended to a transaction, it lays in the
     // account, the sigscheme and the coins, and the successors of the first two. The payee and the
     // change follow as ordinary outputs.
-    let spend = account.spend(&signer, wallet.next(&signer.state)?).coins(vec![first, second]);
+    let spend =
+        Spend::new(&account, &signer, wallet.next(&signer.state)?).coins(vec![first, second]);
     let context = TxContext::new().spend(&kit, &spend, &wallet)?;
     let to_payee = context.outputs.len();
     let context = context
@@ -299,8 +299,7 @@ fn main() -> Result<()> {
             TokenOutput { state: kept, value: TOKEN_SOMPI / 2 },
         ],
     };
-    let spend = account
-        .spend(&signer, wallet.next(&signer.state)?)
+    let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?)
         .coins(vec![change])
         .transfers(vec![transfer]);
     let context = TxContext::new().spend(&kit, &spend, &wallet)?;
@@ -319,7 +318,7 @@ fn main() -> Result<()> {
     let tokens_to_payee = to_payee - 2;
     let mut tampered = paid.clone();
     tampered.outputs[tokens_to_payee].script_public_key =
-        token.script(&kit, &TokenState { owner: [0x66; 32], ..paid_tokens })?;
+        token.script_public_key(&kit, &TokenState { owner: [0x66; 32], ..paid_tokens })?;
     tampered.finalize();
     let refused = tampered.run(&entries, paid.input_index(&signer.coin.outpoint)?).is_err();
     println!(
@@ -333,9 +332,8 @@ fn main() -> Result<()> {
         Wallet::create_with_master(&work.path().join("second.wallet"), 4, SECOND_MASTER)?;
     let second_signer = open_ots(&kit, 0xb1, second_wallet.head())?;
     println!("   second sigscheme ID {}", short(&second_signer.id.as_bytes()));
-    let spend = account
-        .spend(&signer, wallet.next(&signer.state)?)
-        .next_controller(second_signer.id)
+    let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?)
+        .change_controller(second_signer.id)
         .coins(vec![change]);
     let context = TxContext::new().spend(&kit, &spend, &wallet)?.change(&kit, account.id, FEE)?;
     let handed = wallet.authorize(&kit, &context)?.transaction;
@@ -348,7 +346,7 @@ fn main() -> Result<()> {
     );
     println!(
         "   Its address stayed: {}",
-        kit.framework.address(moved.id)?.p2sh(Prefix::Testnet) == address
+        kit.framework.address(moved.id)?.p2sh_address(Prefix::Testnet) == address
     );
     println!(
         "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
@@ -356,7 +354,8 @@ fn main() -> Result<()> {
     let change = Coin::from_output(&handed, context.outputs.len() as u32 - 1)?;
     // A payment of 1 KAS from the account by `signer`, whose journal is `wallet`.
     let pay = |wallet: &Wallet, signer: &Live<Ots>| -> Result<(Transaction, Vec<UtxoEntry>)> {
-        let spend = moved.spend(signer, wallet.next(&signer.state)?).coins(vec![change.clone()]);
+        let spend =
+            Spend::new(&moved, signer, wallet.next(&signer.state)?).coins(vec![change.clone()]);
         let context = TxContext::new()
             .spend(&kit, &spend, wallet)?
             .output(ScriptPublicKey::ordinary(), None, KAS)

@@ -344,7 +344,7 @@ and the devkit is what wallets and controllers build with. Each crate is
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
 In every crate each type has a file of its own, named after it:
-`AccountCoin` is in `devkit/wallet/src/account_coin.rs`.
+`Framework` is in `devkit/wallet/src/framework.rs`.
 
 The library of every example depends on `kaa-core-account`, `kaa-devkit-wallet` and
 `kaa-devkit-argent`, and on no other crate here, and no crate of the framework depends on an

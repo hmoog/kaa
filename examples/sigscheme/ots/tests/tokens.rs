@@ -20,11 +20,12 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
+use kaa_core_account::Account;
 use kaa_devkit_argent::{
-    Kit, Live,
+    Kit,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
+use kaa_devkit_wallet::{Coin, Live, P2sh};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
@@ -37,7 +38,7 @@ use kaspa_txscript_errors::TxScriptError;
 /// An account on a ten-key chain with one 10 KAS coin, and a token it can be paid in.
 struct Scene {
     chain: Chain,
-    account: AccountCoin,
+    account: Live<Account>,
     /// The controller the account names.
     signer: Live<Ots>,
     coin: Coin,
@@ -137,7 +138,7 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that knows the address and nothing else pays to it. The script hash in it is the
     // token output's owner, under the KCC-2 scheme `p2sh/v1`. The account holds and moves such
     // tokens as well.
-    let address = kit.framework.address(account).unwrap().p2sh(Prefix::Testnet);
+    let address = kit.framework.address(account).unwrap().p2sh_address(Prefix::Testnet);
     let at_address = scene.address(&kit, 300);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(
@@ -236,7 +237,7 @@ fn one_signature_moves_kas_and_tokens() {
     // What the account kept moves again under its next key. The account came back as it was, and
     // its controller one key on.
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
-    assert_eq!((next_account.id, next_account.account), (account, scene.account.account));
+    assert_eq!((next_account.id, next_account.state), (account, scene.account.state));
     assert_eq!((next_signer.id, next_signer.state.guard), (scene.signer.id, scene.chain.after(0)));
     let coin = Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let outputs = vec![kit.change(account, 5 * KAS - 2 * TOKEN_FEE)];
@@ -319,7 +320,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
         let mut layout = Raw::honest(&kit, &bare.clone().transfers(vec![]));
         layout.extras.push(Extra {
             coin: held.coin.clone(),
-            unlock: token_witness(&held.state, Some(&all_to_bob.outputs), &[pointed]),
+            signature_script: token_witness(&held.state, Some(&all_to_bob.outputs), &[pointed]),
         });
         layout.extras.push(Extra::ordinary(Coin::ordinary(0xa1, 10 * KAS)));
         layout.outputs.extend(token_outputs(
@@ -630,8 +631,10 @@ fn loot(
         (scene.by_id(kit, tag, 500), &[])
     };
     let taken = [TokenOutput::of(TokenState::key_held(&THIEF, 500))];
-    let token =
-        Extra { coin: held.coin.clone(), unlock: token_witness(&held.state, Some(&taken), owner) };
+    let token = Extra {
+        coin: held.coin.clone(),
+        signature_script: token_witness(&held.state, Some(&taken), owner),
+    };
     (token, token_outputs(kit, &taken, leader, scene.minter.token_id))
 }
 
@@ -681,7 +684,8 @@ fn no_token_rides_along_unsigned() {
     let mut extra = TokenOutput::of(TokenState::key_held(&THIEF, 0));
     extra.value = TOKEN_FEE / 2;
     let mut more = layout.clone();
-    more.extras[TOKEN - FIRST_FREE].unlock = token_witness(&held.state, Some(&[paid, extra]), &[]);
+    more.extras[TOKEN - FIRST_FREE].signature_script =
+        token_witness(&held.state, Some(&[paid, extra]), &[]);
     more.outputs.extend(token_outputs(&kit, &[extra], TOKEN, scene.minter.token_id));
     let tx = more.build(&kit, &signature);
     let entries = more.entries();
@@ -715,7 +719,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
         spend(&scene.account, &scene.signer, fresh.head(), vec![scene.coin.clone()], vec![back]);
     let tx = rekey.prove(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
     let (same_account, signer) = rekey.successors(&tx).unwrap();
-    assert_eq!((same_account.id, same_account.account), (account, scene.account.account));
+    assert_eq!((same_account.id, same_account.state), (account, scene.account.state));
     assert_eq!(signer.state.guard, fresh.head());
     let coin = Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
 
@@ -736,7 +740,8 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // for it.
     let other_chain = Chain::new(0x60, 3);
     let other = open_ots(&kit, 0x78, other_chain.head());
-    let foreign = transfer.clone().signer(other.clone()).next(Ots { guard: other_chain.after(0) });
+    let foreign =
+        transfer.clone().signer(other.clone()).next_state(Ots { guard: other_chain.after(0) });
     assert!(foreign.check(&kit).is_err());
     assert!(foreign.message(&kit).is_err());
     // Signed all the same, by hand, with a key of that controller's chain, the same transfer has
@@ -759,14 +764,14 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // above also hands the account to the other controller, and keeps 200 of the tokens for the
     // account.
     let kept = scene.covenant(200);
-    let mut handed = transfer.clone().next_controller(other.id);
+    let mut handed = transfer.clone().change_controller(other.id);
     handed.transfers[0].outputs =
         vec![TokenOutput::of(TokenState::key_held(&BOB, 500)), TokenOutput::of(kept)];
     handed.outputs = vec![kit.change(account, coin.utxo.amount - TOKEN_FEE)];
     let tx = handed.prove(&kit, &signature(&kit, &handed, fresh.key(0))).unwrap();
     tx.assert_accepted(&handed.entries());
     let (moved, left_behind) = handed.successors(&tx).unwrap();
-    assert_eq!((moved.id, moved.account.controller), (account, other.id));
+    assert_eq!((moved.id, moved.state.controller), (account, other.id));
 
     // The tokens it kept name the account ID, and the ID is what it was. Who signs for them has
     // changed. The chain that signed the move has keys left and no account any more: the library
@@ -792,7 +797,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
-    let plan = late.signer(other).next(Ots { guard: other_chain.after(0) });
+    let plan = late.signer(other).next_state(Ots { guard: other_chain.after(0) });
     let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
@@ -934,7 +939,7 @@ fn top_up(
         TokenState { amount: open.state.amount + added, ..open.state },
         TokenState { amount: alice.state.amount - added, ..alice.state },
     ];
-    let next: Vec<_> = after.iter().map(|state| state.artifact().unwrap()).collect();
+    let next: Vec<_> = after.iter().map(|state| state.values().unwrap()).collect();
     let lead = EntryCall::new("transfer").args(args![next.clone(), vec![Transfer::PATH_BORROW]]);
     let follow = EntryCall::new("transfer_delegator")
         .args_with(|tx, index| args![tx.signature_by(index, &ALICE)]);
@@ -943,7 +948,7 @@ fn top_up(
     let context = TxContext::new()
         .actor_input(
             Token::reference().actor(),
-            open.state.artifact().unwrap(),
+            open.state.values().unwrap(),
             lead,
             open.coin.outpoint,
             open.coin.utxo.clone(),
@@ -951,7 +956,7 @@ fn top_up(
         )
         .actor_input(
             Token::reference().actor(),
-            alice.state.artifact().unwrap(),
+            alice.state.values().unwrap(),
             follow,
             alice.coin.outpoint,
             alice.coin.utxo.clone(),

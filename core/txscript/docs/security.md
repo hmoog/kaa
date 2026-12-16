@@ -32,6 +32,7 @@ account and the address.
 | The script public key of every redeem script of 0 to 300 bytes is the one `pay_to_script_hash_script` gives, of version 0. | `a_script_public_key_is_the_one_kaspa_writes` |
 | The signature script is the one `pay_to_script_hash_signature_script` gives, at both ends of each push form and with witnesses of 0, 1 and 33 bytes, and `pay_to_script_hash_signature_script_len` is its length for every redeem script of 2 to 255 bytes. | `a_signature_script_is_the_one_kaspa_writes` |
 | A redeem script of 1 or 256 bytes, and an `N` that is not the signature script's length, are refused. | `a_redeem_script_of_one_byte_is_refused`, `a_redeem_script_of_256_bytes_is_refused`, `a_signature_script_of_another_length_is_refused` |
+| A `SignatureScript` is the bytes it was given, of every length up to its own, two are equal when their bytes are, and bytes that do not fit are refused. | `a_signature_script_held_in_place_is_its_bytes`, `a_signature_script_longer_than_its_place_is_refused` |
 | Code that is not the length asked for, a label left out, and a label used twice are refused. | `code_shorter_than_its_bytes_is_refused`, `a_label_without_its_block_is_refused`, `a_label_stands_once` |
 
 ## Not verified

@@ -7,6 +7,7 @@
 mod common;
 
 use common::*;
+use kaa_core_account::AccountOperation::Keep;
 use kaa_devkit_argent::kcc20::{Token, TokenOutput, TokenState, Transfer};
 use kaa_testing::Measurement;
 
@@ -18,9 +19,9 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
         (0..3).map(|index| kit.deposit(account.id, 0x20 + index, 5 * KAS)).collect();
 
     let (one, entries) =
-        spend(&kit, &account, &controller, None, &coins[..1], &[pay(5 * KAS - FEE)]);
+        spend(&kit, &account, &controller, Keep, &coins[..1], &[pay(5 * KAS - FEE)]);
     let one = Measurement::take(&one, &entries).unwrap();
-    let (three, entries) = spend(&kit, &account, &controller, None, &coins, &[pay(15 * KAS - FEE)]);
+    let (three, entries) = spend(&kit, &account, &controller, Keep, &coins, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
     // The account's witness: its 101-byte script, which holds the controller ID, the one it names

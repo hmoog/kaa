@@ -9,7 +9,8 @@ use argent_runtime::{
     Artifact, ArtifactBundle, ArtifactValue, BuilderError, InputSigScript, TxBuilder, TxContext,
     artifact_app_alias,
 };
-use kaa_devkit_wallet::{Coin, Framework, Result, TransactionExt};
+use kaa_core_account::Account;
+use kaa_devkit_wallet::{AccountExt, Coin, Framework, P2sh, Result, TransactionExt};
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput};
 
 use crate::{
@@ -18,8 +19,8 @@ use crate::{
 };
 
 /// The Argent runtime's transaction builder over the apps it was given: sigschemes, policies and
-/// token programs. It adds the witness that spends an output of any of its apps ([`Kit::unlock`])
-/// and the opening of a new lineage ([`Kit::launch`]).
+/// token programs. It adds the signature script that spends an output of any of its apps
+/// ([`Kit::signature_script`]) and the opening of a new lineage ([`Kit::launch`]).
 ///
 /// The account and its address belong to no app: their scripts are kaa-core-account's, as the kit's
 /// [`Kit::framework`] gives them.
@@ -58,7 +59,7 @@ impl<'a> Kit<'a> {
 impl Kit<'_> {
     /// The signature script that spends an output of `actor` holding `state` through `entry` with
     /// `args`. `actor` is qualified by its app, which must be one of this kit's.
-    pub fn unlock(
+    pub fn signature_script(
         &self,
         actor: &str,
         state: BTreeMap<String, ArtifactValue>,
@@ -71,26 +72,26 @@ impl Kit<'_> {
             if artifact_app_alias(&artifact.app) == app
                 && artifact.sil_abi.contracts.contains_key(contract)
             {
-                return artifact.entry_witness(contract, state, entry, args);
+                return artifact.entry_signature_script(contract, state, entry, args);
             }
         }
         Err(format!("no app of this kit holds {actor}").into())
     }
 
-    /// Fund one new output under `script`: the first output of a lineage of its own. `funding` is
-    /// input 0 and authorizes it, and it is output 0. `change` outputs, which belong to no
-    /// covenant, follow it.
+    /// Fund one new output under `script_public_key`: the first output of a lineage of its own.
+    /// `funding` is input 0, spent by `signature_script`, and authorizes it, and it is output 0.
+    /// `change` outputs, which belong to no covenant, follow it.
     pub fn launch(
         &self,
         funding: &Coin,
-        unlock: InputSigScript<'_>,
-        script: ScriptPublicKey,
+        signature_script: InputSigScript<'_>,
+        script_public_key: ScriptPublicKey,
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let mut context = TxContext::new()
-            .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
-            .genesis_output(0, "launch::singleton", script, reserve);
+            .input(funding.outpoint, funding.utxo.clone(), signature_script, 0)
+            .genesis_output(0, "launch::singleton", script_public_key, reserve);
         for output in change {
             if output.covenant.is_some() {
                 return Err("this output cannot belong to a covenant".into());
@@ -98,6 +99,20 @@ impl Kit<'_> {
             context = context.output(output.script_public_key.clone(), None, output.value);
         }
         self.assemble(&context)
+    }
+
+    /// [`Kit::launch`] of the account `account`, which names a controller already open. Refused if
+    /// it names zero.
+    pub fn launch_account(
+        &self,
+        funding: &Coin,
+        signature_script: InputSigScript<'_>,
+        account: &Account,
+        reserve: u64,
+        change: &[TransactionOutput],
+    ) -> Result<Transaction> {
+        account.check_names_a_controller()?;
+        self.launch(funding, signature_script, account.script_public_key(), reserve, change)
     }
 
     /// Build `context` with the Argent runtime, which fills every witness, runs every input in the
@@ -124,7 +139,7 @@ impl Kit<'_> {
     /// The registered token program that produced `coin`'s script.
     pub(crate) fn token_of(&self, coin: &TokenCoin) -> Result<&Token> {
         for token in &self.tokens {
-            if token.script(self, &coin.state)? == coin.coin.utxo.script_public_key {
+            if token.script_public_key(self, &coin.state)? == coin.coin.utxo.script_public_key {
                 return Ok(token);
             }
         }

@@ -18,8 +18,8 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_devkit_argent::{AccountCoinExt, Controller};
-use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
+use kaa_devkit_argent::{Controller, Spend};
+use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::{ScriptPublicKey, TransactionOutput};
@@ -66,19 +66,13 @@ fn what_the_reference_payment_costs() {
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = kit.framework.account(controller.id).unwrap();
-    let account_tx = AccountCoin::genesis(
-        &kit,
-        &account_coin,
-        InputSigScript::ordinary(),
-        &account_state,
-        RESERVE_20,
-        &[],
-    )
-    .unwrap();
-    let account = AccountCoin::verify_genesis(&account_tx, &account_state).unwrap();
+    let account_tx = kit
+        .launch_account(&account_coin, InputSigScript::ordinary(), &account_state, RESERVE_20, &[])
+        .unwrap();
+    let account = account_state.verify_genesis(&account_tx).unwrap();
     let coin = kit.deposit(account.id, 0x62, COIN_100);
 
-    let plan = Plan::new(account.spend(&controller, state)).coins(vec![coin]).outputs(vec![
+    let plan = Plan::new(Spend::new(&account, &controller, state)).coins(vec![coin]).outputs(vec![
         TransactionOutput::new(60 * KAS, ScriptPublicKey::ordinary()),
         kit.change(account.id, COIN_100 - 60 * KAS - FEE),
     ]);

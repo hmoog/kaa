@@ -10,9 +10,9 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
-use kaa_core_account::Request;
-use kaa_devkit_argent::{Controller, Kit, Live, SigScheme};
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Result, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation::ChangeController, Request};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
+use kaa_devkit_wallet::{Coin, Live, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, SpendMessage, Wallet};
 use kaspa_consensus_core::{
@@ -84,7 +84,7 @@ impl Chain {
 /// The signature script that spends a sigscheme holding `state` with `signature` over a message
 /// with `m` and the helper signature over `m`, beside the caller that asks `request` of it, for the
 /// account at input `account_input`, and leaves it holding the guard `previous`.
-fn unlock(
+fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     request: &Request,
@@ -101,7 +101,7 @@ fn unlock(
         ArtifactValue::Bytes(m.to_vec()),
         ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
     ];
-    state.unlock(kit, Ots::ENTRY, request, &args).unwrap()
+    state.signature_script(kit, Ots::ENTRY, request, &args).unwrap()
 }
 
 /// A key chain and the one-time-signature sigscheme that holds its next guard.
@@ -134,13 +134,13 @@ impl Keys {
     /// stand between the account and this chain's controller, and the account comes back as it is.
     pub fn plan(
         &self,
-        account: &AccountCoin,
+        account: &Live<Account>,
         path: Vec<Policy>,
         coins: Vec<Coin>,
         outputs: Vec<TransactionOutput>,
     ) -> Plan {
         let next = Ots { guard: self.chain.after(self.used) };
-        Plan::new(account.spend(&self.signer, next).path(path).coins(coins)).outputs(outputs)
+        Plan::new(Spend::new(account, &self.signer, next).path(path).coins(coins)).outputs(outputs)
     }
 
     /// `plan` signed by the next key and assembled by the signing library, with the spent entries.
@@ -182,21 +182,22 @@ impl Keys {
             plan.transfers.is_empty() && plan.lock_time == 0,
             "built by hand without tokens and without a lock time"
         );
-        let next = plan.next_account().unwrap();
+        let next = plan.next_account().unwrap().unwrap();
         // Each input where the signing library puts it, with the request of the input before it.
-        let mut changed = next.controller != plan.account.account.controller;
+        let mut changed = next.controller != plan.account.state.controller;
         let mut inputs = vec![None; plan.signer_index()];
-        inputs[plan.account_index()] = Some(Extra::account(&plan.account, next.controller));
+        inputs[plan.account_index()] =
+            Some(Extra::account(&plan.account, ChangeController(next.controller)));
         let mut caller = plan.account_index();
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
-            let unlock = policy.signature_script(&asked(caller, changed)).unwrap();
-            inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock });
+            let signature_script = policy.signature_script(&asked(caller, changed));
+            inputs[at] = Some(Extra { coin: policy.coin.clone(), signature_script });
             changed |= policy.changed;
             caller = at;
         }
         let request = asked(caller, changed);
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
-        inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
+        inputs.push(Extra { coin: plan.signer.coin.clone(), signature_script: vec![] });
         inputs.extend(
             plan.coins.iter().map(|coin| Extra::address(kit, plan.account.id, coin.clone())),
         );
@@ -204,12 +205,12 @@ impl Keys {
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
         let m = tx.signing_hash(&entries, at).unwrap();
-        tx.inputs[at].signature_script = unlock(
+        tx.inputs[at].signature_script = signature_script(
             kit,
             &plan.signer.state,
             &request,
             plan.account_index(),
-            plan.next.guard,
+            plan.next_state.guard,
             signature,
             m,
         );
@@ -242,16 +243,16 @@ impl Keys {
         };
         let signature = self.key().sign(&message.bytes().unwrap());
         tx.inputs[index].signature_script =
-            unlock(kit, &self.signer.state, &request, account, previous, &signature, m);
+            signature_script(kit, &self.signer.state, &request, account, previous, &signature, m);
         tx.finalize();
     }
 
     /// This chain's controller as an input with no witness yet, and its successor one key on at
     /// output `index`: the parts of a transaction built by hand, for [`Keys::sign_exactly`].
     pub fn by_hand(&self, kit: &Kit<'_>, index: usize) -> (Extra, TransactionOutput) {
-        let script = Ots { guard: self.chain.after(self.used) }.script(kit).unwrap();
+        let script = Ots { guard: self.chain.after(self.used) }.script_public_key(kit).unwrap();
         (
-            Extra { coin: self.signer.coin.clone(), unlock: vec![] },
+            Extra { coin: self.signer.coin.clone(), signature_script: vec![] },
             self.signer.coin.back(script, self.signer.id, index),
         )
     }
@@ -293,7 +294,7 @@ pub fn unchecked(kit: &Kit<'_>, plan: &Plan) -> SpendMessage {
         controller_id: plan.signer.id.as_bytes(),
         account_id: plan.account.id.as_bytes(),
         guard: plan.signer.state.guard,
-        previous: plan.next.guard,
+        previous: plan.next_state.guard,
         sighash: plan
             .unsigned(kit)
             .unwrap()

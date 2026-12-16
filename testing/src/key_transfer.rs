@@ -35,7 +35,7 @@ pub fn key_transfer_with(
     let created: u64 =
         to.iter().map(|output| output.value).chain(also.iter().map(|output| output.value)).sum();
     let funding = Coin::ordinary(tag, created + FEE);
-    let next: Vec<_> = to.iter().map(|output| output.state.artifact().unwrap()).collect();
+    let next: Vec<_> = to.iter().map(|output| output.state.values().unwrap()).collect();
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         let mut witness = vec![Transfer::PATH_NORMAL];
         witness.extend(tx.signature_by(index, secret));
@@ -45,7 +45,7 @@ pub fn key_transfer_with(
     let mut context = TxContext::new()
         .actor_input(
             Token::reference().actor(),
-            from.state.artifact().unwrap(),
+            from.state.values().unwrap(),
             call,
             from.coin.outpoint,
             from.coin.utxo.clone(),
@@ -55,7 +55,7 @@ pub fn key_transfer_with(
     for output in to {
         context = context.actor_output(
             Token::reference().actor(),
-            output.state.artifact().unwrap(),
+            output.state.values().unwrap(),
             binding,
             output.value,
         );

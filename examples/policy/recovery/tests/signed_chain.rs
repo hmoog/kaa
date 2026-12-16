@@ -24,8 +24,9 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy};
+use kaa_core_account::Account;
+use kaa_devkit_argent::{Kit, LiveExt};
+use kaa_devkit_wallet::{Coin, Live, Policy};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaa_examples_sigscheme_ots::Ots;
 use kaspa_consensus_core::{
@@ -42,7 +43,7 @@ struct Chained {
     second: Level,
     third: Level,
     last: Keys,
-    account: AccountCoin,
+    account: Live<Account>,
     coin: Coin,
 }
 
@@ -113,8 +114,9 @@ fn the_key_chain_of_a_lower_level_pays_through_the_levels_above_it() {
     assert_eq!(entries.len(), 5);
     tx.assert_accepted(&entries);
     for (policy, at) in payment.path.iter().zip(payment.policy_indexes()) {
-        assert_eq!(policy.successor(&tx).unwrap().utxo.script_public_key, policy.script);
-        assert_eq!(policy.script, entries[at].script_public_key);
+        let successor = policy.successor(&tx).unwrap();
+        assert_eq!(successor.utxo.script_public_key, policy.next_script_public_key);
+        assert_eq!(policy.next_script_public_key, entries[at].script_public_key);
     }
 
     // The third level's chain, one level further down.
@@ -281,7 +283,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let theirs = Keys::open(kit, 0xb1);
     let levels = [&scene.first, &scene.second, &scene.third];
     let taken = |level: &Level| level.renamed(kit, &theirs).1;
-    let moving = |plan: Plan| plan.next_controller(theirs.id());
+    let moving = |plan: Plan| plan.change_controller(theirs.id());
     let answers_none = |at: usize| {
         format!("policy {at} of the path is asked about a change, and its witness answers none")
     };
@@ -332,7 +334,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let (tx, entries) = last.signed(kit, &plan);
     tx.assert_accepted(&entries);
     let (account, _) = plan.successors(&tx).unwrap();
-    assert_eq!(account.account.controller, theirs.id());
+    assert_eq!(account.state.controller, theirs.id());
 }
 
 #[test]

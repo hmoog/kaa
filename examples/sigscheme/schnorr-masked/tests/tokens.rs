@@ -14,7 +14,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::{
-    Kit,
+    Kit, Spend,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::Coin;
@@ -55,7 +55,7 @@ fn one_signature_moves_kas_and_tokens() {
             TokenOutput::of(kept),
         ],
     };
-    let plan = Plan::new(account.spend(&controller, Key(0x82).state()))
+    let plan = Plan::new(Spend::new(&account, &controller, Key(0x82).state()))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
@@ -74,7 +74,7 @@ fn one_signature_moves_kas_and_tokens() {
         inputs: vec![kept],
         outputs: vec![TokenOutput::of(TokenState::key_held(&Key(0xb2).secret(), 100))],
     };
-    let next = Plan::new(account.spend(&controller, Key(0x83).state()))
+    let next = Plan::new(Spend::new(&account, &controller, Key(0x83).state()))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
@@ -107,7 +107,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
         ],
     };
     let outputs = vec![kit.change(account.id, 10 * KAS - TOKEN_FEE - TokenOutput::SOMPI)];
-    let plan = Plan::new(account.spend(&controller, next))
+    let plan = Plan::new(Spend::new(&account, &controller, next))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);

@@ -21,14 +21,15 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_core_account::Account;
+use kaa_devkit_argent::Kit;
+use kaa_devkit_wallet::{Coin, Live};
 use kaa_examples_sigscheme_ots::Ots;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 /// `count` deposits that together hold `total`.
-fn deposits(kit: &Kit<'_>, account: &AccountCoin, count: usize, total: u64) -> Vec<Coin> {
+fn deposits(kit: &Kit<'_>, account: &Live<Account>, count: usize, total: u64) -> Vec<Coin> {
     (0..count).map(|i| kit.deposit(account.id, 0x80 + i as u8, total / count as u64)).collect()
 }
 
@@ -46,7 +47,7 @@ fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
 /// limits and the relay fee floor.
 fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
-    let (account, signer): (AccountCoin, Live<Ots>) = open_account(kit, 0x71, chain.head());
+    let (account, signer): (Live<Account>, Live<Ots>) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, count, total);
     let outputs = payments(&coins, payees);
     let plan: Plan = spend(&account, &signer, chain.after(0), coins, outputs);

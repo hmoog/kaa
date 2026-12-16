@@ -22,9 +22,13 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_core_account::{Account, AccountRule, Address, AddressRule};
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Close},
+    AccountRule, Address, AddressRule,
+};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
+use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -85,14 +89,6 @@ fn asked_about_a_change(controller: &Controller) -> Extra {
     Extra::controller_asked(controller, asked(0, true))
 }
 
-/// The account spent for the last time: its witness pushes nothing for the next controller.
-fn closing(account: &AccountCoin) -> Extra {
-    Extra {
-        unlock: account.account.closing_signature_script().to_vec(),
-        coin: account.coin.clone(),
-    }
-}
-
 /// A script anybody can spend: P2SH of a script that pushes true.
 fn loose_script() -> kaspa_consensus_core::tx::ScriptPublicKey {
     pay_to_script_hash_script(&[Op1])
@@ -116,8 +112,11 @@ fn stolen(
     let loose = Coin::from_output(tx, index).unwrap();
     assert_eq!(loose.utxo.covenant_id, Some(id));
     let value = loose.utxo.amount + coin.utxo.amount;
-    let unlock = pay_to_script_hash_signature_script(vec![Op1], vec![]).unwrap();
-    raw(&[Extra { coin: loose, unlock }, Extra::address(kit, id, coin)], &[taken(value - FEE)])
+    let signature_script = pay_to_script_hash_signature_script(vec![Op1], vec![]).unwrap();
+    raw(
+        &[Extra { coin: loose, signature_script }, Extra::address(kit, id, coin)],
+        &[taken(value - FEE)],
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +155,10 @@ fn the_account_follows_only_the_controller_it_names() {
         let coin = kit.deposit(account.id, 0x22, 5 * KAS);
         let theirs = open_controller(kit, 0x23);
         let (tx, entries) = raw(
-            &[Extra::account(&account, theirs.id), Extra::address(kit, account.id, coin)],
+            &[
+                Extra::account(&account, ChangeController(theirs.id)),
+                Extra::address(kit, account.id, coin),
+            ],
             &[
                 account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0),
                 taken(5 * KAS - FEE),
@@ -296,11 +298,11 @@ fn the_controller_named_next_is_32_bytes() {
     let (account, tx, _) = attack(&copy);
     let coin = copy.deposit(account.id, 0x32, 5 * KAS);
     let successor = Coin::from_output(&tx, 0).unwrap();
-    let unlock =
+    let signature_script =
         pay_to_script_hash_signature_script(successor_redeem(&account, &too_long()), vec![])
             .unwrap();
     let (tx, entries) = raw(
-        &[Extra { coin: successor, unlock }, Extra::address(&copy, account.id, coin)],
+        &[Extra { coin: successor, signature_script }, Extra::address(&copy, account.id, coin)],
         &[taken(RESERVE + 5 * KAS - FEE)],
     );
     tx.assert_accepted(&entries);
@@ -319,8 +321,8 @@ fn too_long() -> Vec<u8> {
 
 /// The successor's script when the account named `next`: `next` pushed with the one byte its length
 /// makes as a number, as `OpSize` pushes it, then `next` and the account's code.
-fn successor_redeem(account: &AccountCoin, next: &[u8]) -> Vec<u8> {
-    [&[u8::try_from(next.len()).unwrap()][..], next, &account.account.code].concat()
+fn successor_redeem(account: &Live<Account>, next: &[u8]) -> Vec<u8> {
+    [&[u8::try_from(next.len()).unwrap()][..], next, &account.state.code].concat()
 }
 
 #[test]
@@ -432,7 +434,7 @@ fn a_closed_account_does_not_come_back() {
     let attack = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x81);
         let (tx, entries) = raw(
-            &[closing(&account), asked_about_a_change(&controller)],
+            &[Extra::account(&account, Close), asked_about_a_change(&controller)],
             &[loose(account.id, RESERVE, 0), controller_output(kit, &controller, 1)],
         );
         (account, tx, entries)
@@ -465,7 +467,10 @@ fn an_account_closes_for_the_empty_push_alone() {
         let (account, controller) = open_account(kit, 0x85);
         let own = kit.framework.account(account.id).unwrap();
         let (tx, entries) = raw(
-            &[Extra::account(&account, account.id), asked_about_a_change(&controller)],
+            &[
+                Extra::account(&account, ChangeController(account.id)),
+                asked_about_a_change(&controller),
+            ],
             &[account_output(&account, &own, RESERVE, 0), controller_output(kit, &controller, 1)],
         );
         tx.assert_accepted(&entries);
@@ -490,12 +495,12 @@ fn an_account_closes_for_the_empty_push_alone() {
     let kit = kit();
     let account = names_itself(&kit);
     let theirs = open_controller(&kit, 0x87);
-    let again = account_output(&account, &account.account, RESERVE, 0);
+    let again = account_output(&account, &account.state, RESERVE, 0);
     let moved = account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0);
     for (spent, outputs) in [
-        (Extra::account(&account, account.id), vec![again]),
-        (Extra::account(&account, theirs.id), vec![moved]),
-        (closing(&account), vec![]),
+        (Extra::account(&account, ChangeController(account.id)), vec![again]),
+        (Extra::account(&account, ChangeController(theirs.id)), vec![moved]),
+        (Extra::account(&account, Close), vec![]),
     ] {
         let outputs = [outputs, vec![taken(KAS - FEE)]].concat();
         let (tx, entries) = raw(&[spent, Extra::ordinary(Coin::ordinary(0x88, KAS))], &outputs);
@@ -515,17 +520,17 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
     let coin = kit.deposit(account.id, 0x92, 5 * KAS);
-    let closes = |unlock: Vec<u8>| {
+    let closes = |signature_script: Vec<u8>| {
         raw(
             &[
-                Extra { unlock, coin: account.coin.clone() },
+                Extra { signature_script, coin: account.coin.clone() },
                 asked_about_a_change(&controller),
                 Extra::address(&kit, account.id, coin.clone()),
             ],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         )
     };
-    let (tx, entries) = closes(account.account.closing_signature_script().to_vec());
+    let (tx, entries) = closes(account.state.signature_script(Close).to_vec());
     tx.assert_accepted(&entries);
     assert!(
         !tx.outputs
@@ -541,13 +546,13 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // The empty push is the one form it closes for. Zero in any other length reads as false too,
     // and is refused: 32 zero bytes, as `signature_script` pushes them when it is handed zero, two
     // zero bytes, one, and the zero with a sign.
-    for unlock in [
-        account.account.signature_script(Hash::default()).to_vec(),
-        account_pushing(&account, vec![0x02, 0x00, 0x00]).unlock,
-        account_pushing(&account, vec![0x01, 0x00]).unlock,
-        account_pushing(&account, vec![0x01, 0x80]).unlock,
+    for signature_script in [
+        account.state.signature_script(ChangeController(Hash::default())).to_vec(),
+        account_pushing(&account, vec![0x02, 0x00, 0x00]).signature_script,
+        account_pushing(&account, vec![0x01, 0x00]).signature_script,
+        account_pushing(&account, vec![0x01, 0x80]).signature_script,
     ] {
-        let (tx, entries) = closes(unlock);
+        let (tx, entries) = closes(signature_script);
         assert_rejected(&tx, &entries, 0);
         tx.assert_passes(&entries, 1);
     }
@@ -556,12 +561,12 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // account stays as it is.
     let (account, controller) = open_account(&kit, 0x94);
     let (tx, entries) = raw(
-        &[closing(&account), Extra::ordinary(Coin::ordinary(0x95, KAS))],
+        &[Extra::account(&account, Close), Extra::ordinary(Coin::ordinary(0x95, KAS))],
         &[taken(RESERVE + KAS - FEE)],
     );
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
-        &[closing(&account), Extra::controller(&controller)],
+        &[Extra::account(&account, Close), Extra::controller(&controller)],
         &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
     );
     assert_rejected(&tx, &entries, 0);
@@ -587,7 +592,7 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
                 None,
             ),
         };
-        (AccountCoin { coin, ..account }, controller)
+        (Live { coin, ..account }, controller)
     };
     let kit = kit();
 
@@ -611,12 +616,12 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     // What it does pass is a close, which authorizes nothing: the controller it names sweeps it, as
     // it closes an account. Without that controller, nobody does.
     let (tx, entries) = raw(
-        &[closing(&copy), asked_about_a_change(&controller)],
+        &[Extra::account(&copy, Close), asked_about_a_change(&controller)],
         &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
     );
     tx.assert_accepted(&entries);
     let (tx, entries) = raw(
-        &[closing(&copy), Extra::ordinary(Coin::ordinary(0xa3, KAS))],
+        &[Extra::account(&copy, Close), Extra::ordinary(Coin::ordinary(0xa3, KAS))],
         &[taken(RESERVE + KAS - FEE)],
     );
     assert_rejected(&tx, &entries, 0);

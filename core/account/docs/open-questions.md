@@ -15,7 +15,7 @@ Several accounts act in one transaction, each beside a controller of
 its own. A `Spend` covers one account and one sigscheme, and signs
 beside no input of another covenant. A transaction of several accounts
 is built by hand: the library checks such a layout
-(`AccountCoin::check_paired`) but does not make one. Who lays out such a
+(`Live<Account>::check_paired`) but does not make one. Who lays out such a
 transaction, who pays its fee, and in which order the controllers sign
 are not settled.
 

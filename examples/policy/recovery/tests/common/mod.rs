@@ -17,11 +17,9 @@
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_core_account::Request;
-/// What the devkit adds to an account: its opening, its place in a transaction and a `Spend`.
-pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_wallet::{Coin, Live, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -99,10 +97,10 @@ impl Fixture {
     /// fixture answers every request.
     pub fn input_asked(&self, request: Request) -> Extra {
         let args = [ArtifactValue::Bytes(request.number.to_vec())];
-        let unlock = open_fixture()
-            .entry_witness(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
+        let signature_script = open_fixture()
+            .entry_signature_script(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
             .unwrap();
-        Extra { coin: self.coin.clone(), unlock }
+        Extra { coin: self.coin.clone(), signature_script }
     }
 
     /// Its successor, admitted by input `input`.
@@ -154,13 +152,14 @@ pub fn open_recoverable_unchecked(
         .launch(
             &Coin::funding(tag, 2, RESERVE + FEE),
             InputSigScript::ordinary(),
-            kit.script_public_key_for_actor(Recoverable::ACTOR, state.artifact()).unwrap(),
+            kit.script_public_key_for_actor(Recoverable::ACTOR, state.values()).unwrap(),
             RESERVE,
             &[],
         )
         .unwrap();
-    let (id, coin) =
-        opening.verify_singleton_genesis(&state.script(kit).unwrap(), "controller").unwrap();
+    let (id, coin) = opening
+        .verify_singleton_genesis(&state.script_public_key(kit).unwrap(), "controller")
+        .unwrap();
     (opening, Live { id, coin, state })
 }
 
@@ -179,7 +178,7 @@ pub trait ExtraExt {
     /// witness holds nothing else.
     fn spending_asked(kit: &Kit<'_>, controller: &Live<Recoverable>, request: Request) -> Extra {
         Extra {
-            unlock: controller.state.unlock_spend(kit, &request).unwrap(),
+            signature_script: controller.state.spend_signature_script(kit, &request).unwrap(),
             coin: controller.coin.clone(),
         }
     }
@@ -198,7 +197,10 @@ pub trait ExtraExt {
         request: Request,
     ) -> Extra {
         Extra {
-            unlock: controller.state.unlock_recovery(kit, &request, next).unwrap(),
+            signature_script: controller
+                .state
+                .recovery_signature_script(kit, &request, next)
+                .unwrap(),
             coin: controller.coin.clone(),
         }
     }
@@ -212,15 +214,15 @@ impl ExtraExt for Extra {}
 /// the output of its index, and the payment is the last output.
 pub fn payment(
     kit: &Kit<'_>,
-    account: &AccountCoin,
+    account: &Live<Account>,
     controller: &Live<Recoverable>,
     beside: Option<&Fixture>,
     coin: &Coin,
 ) -> Layout {
     let mut pairs = vec![
         (
-            Extra::account(account, account.account.controller),
-            account.successor_output(&account.account, AT_ACCOUNT).unwrap(),
+            Extra::account(account, Keep),
+            account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
         (Extra::spending(kit, controller), controller.back(kit, &controller.state, AT_CONTROLLER)),
     ];
@@ -236,14 +238,14 @@ pub fn payment(
 /// transaction.
 pub fn direct_payment(
     kit: &Kit<'_>,
-    account: &AccountCoin,
+    account: &Live<Account>,
     controller: &Fixture,
     coin: &Coin,
 ) -> Layout {
     Layout::paired(vec![
         (
-            Extra::account(account, account.account.controller),
-            account.successor_output(&account.account, AT_ACCOUNT).unwrap(),
+            Extra::account(account, Keep),
+            account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
         (controller.input_asked(asked(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
         (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
@@ -263,7 +265,7 @@ pub fn payer() -> (Extra, TransactionOutput) {
 /// for recovery. A third fixture output is named by nobody. The account holds one coin of 10 KAS.
 pub struct Scene {
     pub kit: Kit<'static>,
-    pub account: AccountCoin,
+    pub account: Live<Account>,
     pub controller: Live<Recoverable>,
     /// The output the controller names for spending.
     pub spender: Fixture,
@@ -293,12 +295,12 @@ pub fn scene_with(kit: Kit<'static>) -> Scene {
 impl Scene {
     /// The account as input 0, coming back as it is.
     pub fn account_in(&self) -> Extra {
-        Extra::account(&self.account, self.account.account.controller)
+        Extra::account(&self.account, Keep)
     }
 
     /// The account's successor as it was.
     pub fn account_out(&self) -> TransactionOutput {
-        self.account.successor_output(&self.account.account, AT_ACCOUNT).unwrap()
+        self.account.successor_output(&self.account.state, AT_ACCOUNT).unwrap()
     }
 
     pub fn coin_in(&self) -> Extra {

@@ -22,8 +22,9 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_devkit_argent::{Controller, Live};
-use kaa_devkit_wallet::Coin;
+use kaa_core_account::AccountOperation::{ChangeController, Close};
+use kaa_devkit_argent::{Controller, LiveExt};
+use kaa_devkit_wallet::{Coin, Live};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
@@ -84,11 +85,15 @@ fn beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_
     // account stands and that it is only spent. Anybody can write it.
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
-        scene.controller.state.unlock_spend(&scene.kit, &asked(AT_ACCOUNT, false)).unwrap()
+        scene
+            .controller
+            .state
+            .spend_signature_script(&scene.kit, &asked(AT_ACCOUNT, false))
+            .unwrap()
     );
 
     // The library reads both successors, and they pay again.
-    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
+    let account = scene.account.successor(&scene.account.state, &tx).unwrap();
     let controller = scene.controller.successor(&scene.controller.state, &tx).unwrap();
     controller.check_named_by(&scene.kit, &account).unwrap();
     let spender = scene.spender.successor(&tx, AT_NAMED);
@@ -129,7 +134,8 @@ fn the_spend_path_does_not_move_the_account() {
     let scene = scene();
     let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
-    layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
+    layout.inputs[AT_ACCOUNT] =
+        Extra::account(&scene.account, ChangeController(elsewhere.controller));
     layout.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
     let (tx, entries) = layout.build();
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
@@ -190,7 +196,7 @@ fn a_payment_passes_wherever_its_inputs_stand() {
         let part = |which: usize| match which {
             0 => (
                 scene.account_in(),
-                scene.account.successor_output(&scene.account.account, place(0)).unwrap(),
+                scene.account.successor_output(&scene.account.state, place(0)).unwrap(),
             ),
             1 => (
                 Extra::spending_asked(&scene.kit, &scene.controller, asked(place(0), false)),
@@ -425,7 +431,7 @@ fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
     // coin at its address leaves with its reserve.
     let scene = scene();
     let mut closing = scene.payment(Some(&scene.spender));
-    closing.inputs[AT_ACCOUNT] = Extra::closing(&scene.account);
+    closing.inputs[AT_ACCOUNT] = Extra::account(&scene.account, Close);
     closing.outputs[AT_ACCOUNT] = pay(RESERVE);
     // With the request of an account that is only spent, the account refuses.
     let (tx, entries) = closing.build();
@@ -440,7 +446,7 @@ fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
         Extra::recovering_asked(&scene.kit, &scene.controller, &names, asked(AT_ACCOUNT, true));
     let closed = |recoverer: Extra| {
         Layout::paired(vec![
-            (Extra::closing(&scene.account), pay(RESERVE)),
+            (Extra::account(&scene.account, Close), pay(RESERVE)),
             (recovering.clone(), scene.controller_out()),
             (recoverer, scene.recoverer.output(AT_NAMED)),
             (scene.coin_in(), pay(10 * KAS - FEE)),
@@ -482,7 +488,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
         (
-            Extra::account(&scene.account, elsewhere.controller),
+            Extra::account(&scene.account, ChangeController(elsewhere.controller)),
             scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap(),
         ),
         (
@@ -925,8 +931,8 @@ fn a_recovery_that_installs_the_accounts_id_closes_the_spend_path() {
     // on the stack.
     let mut layout = closed.payment(None);
     let request = asked(AT_CONTROLLER, false);
-    layout.inputs[AT_ACCOUNT].unlock =
-        [request.script(), &layout.inputs[AT_ACCOUNT].unlock[..]].concat();
+    layout.inputs[AT_ACCOUNT].signature_script =
+        [request.script(), &layout.inputs[AT_ACCOUNT].signature_script[..]].concat();
     let (tx, entries) = layout.build();
     tx.run(&entries, AT_CONTROLLER).unwrap();
     assert!(matches!(tx.run(&entries, AT_ACCOUNT), Err(TxScriptError::CleanStack(1))));
@@ -965,7 +971,10 @@ fn one_output_in_both_slots_opens_both_paths() {
     assert_eq!(both.verify_genesis(&scene.kit, &opening).unwrap_err().to_string(), why);
     assert_eq!(scene.controller.recovery_policy(&scene.kit, &both).unwrap_err().to_string(), why);
     let not_yet = Recoverable { spend: scene.unnamed.id, recovery: Recovery::NotYet };
-    assert_eq!(not_yet.script(&scene.kit).unwrap(), both.script(&scene.kit).unwrap());
+    assert_eq!(
+        not_yet.script_public_key(&scene.kit).unwrap(),
+        both.script_public_key(&scene.kit).unwrap()
+    );
     not_yet.verify_genesis(&scene.kit, &opening).unwrap();
     scene.controller.recovery_policy(&scene.kit, &not_yet).unwrap();
 

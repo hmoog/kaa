@@ -11,8 +11,9 @@ use std::cell::Cell;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_argent::{AccountCoinExt, Controller, Live, SigScheme, TxContextExt};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_core_account::Account;
+use kaa_devkit_argent::{Controller, LiveExt, SigScheme, TxContextExt};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -39,7 +40,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
 
     // Another key is another script.
     let other = Schnorr { key: public(0x12) };
-    assert_ne!(other.script(&kit).unwrap(), state.script(&kit).unwrap());
+    assert_ne!(other.script_public_key(&kit).unwrap(), state.script_public_key(&kit).unwrap());
     assert!(other.verify_genesis(&kit, &tx).is_err());
     assert!(controller.check(&kit).is_ok());
     let claimed = Live { state: other, ..controller.clone() };
@@ -57,8 +58,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     assert!(state.verify_genesis(&kit, &doubled).is_err());
 
     // The account's opening is no opening of a controller.
-    let account = AccountCoin::genesis(
-        &kit,
+    let account = kit.launch_account(
         &funding,
         InputSigScript::ordinary(),
         &kit.framework.account(controller.id).unwrap(),
@@ -75,17 +75,16 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     let kit = kit();
     let controller = open_controller(&kit, 0x13, public(0x13));
     let state = kit.framework.account(controller.id).unwrap();
-    let tx = AccountCoin::genesis(
-        &kit,
-        &Coin::funding(0x13, 3, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &state,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
-    let account =
-        AccountCoin::verify_genesis(&tx, &kit.framework.account(controller.id).unwrap()).unwrap();
+    let tx = kit
+        .launch_account(
+            &Coin::funding(0x13, 3, RESERVE + FEE),
+            InputSigScript::ordinary(),
+            &state,
+            RESERVE,
+            &[],
+        )
+        .unwrap();
+    let account = kit.framework.account(controller.id).unwrap().verify_genesis(&tx).unwrap();
     controller.check_named_by(&kit, &account).unwrap();
     let second = kit.open_account(0x14, controller.id);
     controller.check_named_by(&kit, &second).unwrap();
@@ -112,7 +111,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     tx.assert_accepted(&entries);
 
     let state = &scene.controller.state;
-    let witness = unlock(kit, state, &ONLY_SPENT, &signature, state.key);
+    let witness = signature_script(kit, state, &ONLY_SPENT, &signature, state.key);
     assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, witness);
 
     let (account, controller) = plan.successors(&tx).unwrap();
@@ -126,11 +125,11 @@ fn an_account_pays_by_one_schnorr_signature() {
 
 #[test]
 fn a_spend_may_close_the_account_for_good() {
-    // Shows: a spend that closes the account names no controller for it. The account has no
-    // successor, so in the builder's order every output after the controller's stands one place
-    // earlier, and the account's reserve leaves with the coin at its address, wherever the
-    // signature sends them. The controller comes back as ever. The library refuses a close that
-    // also names a next controller, and has no successor of the account to give.
+    // Shows: a spend that closes the account has no next account. The account has no successor, so
+    // in the builder's order every output after the controller's stands one place earlier, and the
+    // account's reserve leaves with the coin at its address, wherever the signature sends them. The
+    // controller comes back as ever. The library has no successor of the account to give, and a
+    // spend that is given a next controller afterwards closes no longer.
     let scene = scene(0x19);
     let kit = &scene.kit;
     let plan = scene.plan(scene.controller.state.key, vec![pay(RESERVE + DEPOSIT - FEE)]).close();
@@ -146,19 +145,17 @@ fn a_spend_may_close_the_account_for_good() {
         tx.outputs[plan.output_index(plan.first_output()).unwrap()].value,
         RESERVE + DEPOSIT - FEE
     );
-    let controller = plan.signer.successor(&plan.next, &tx).unwrap();
+    let controller = plan.signer.successor(&plan.next_state, &tx).unwrap();
     assert_eq!(controller.state, scene.controller.state);
+    assert_eq!(plan.next_account().unwrap(), None);
     assert_eq!(
-        plan.next_account().unwrap_err().to_string(),
-        "the spend closes the account: it holds nothing afterwards"
+        plan.successors(&tx).unwrap_err().to_string(),
+        "the spend closes the account: it has no successor"
     );
-    assert!(plan.successors(&tx).is_err());
 
-    let named = plan.clone().next_controller(scene.controller.id);
-    assert_eq!(
-        named.check(kit).unwrap_err().to_string(),
-        "a spend that closes the account names no controller for it"
-    );
+    let named = plan.clone().change_controller(scene.controller.id);
+    named.check(kit).unwrap();
+    assert_eq!(named.next_account().unwrap(), Some(scene.account.state));
 }
 
 #[test]
@@ -208,7 +205,7 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
 }
 
 /// A second account, of another controller.
-fn other_account(scene: &Scene) -> AccountCoin {
+fn other_account(scene: &Scene) -> Live<Account> {
     let controller = open_controller(&scene.kit, 0x1c, public(0x1c));
     scene.kit.open_account(0x1c, controller.id)
 }

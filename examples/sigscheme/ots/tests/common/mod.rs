@@ -4,14 +4,12 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
-use kaa_core_account::Request;
-/// What the devkit adds to an account: its opening, its place in a transaction and a `Spend`.
-pub use kaa_devkit_argent::AccountCoinExt;
+use kaa_core_account::{Account, AccountOperation, Request};
 use kaa_devkit_argent::{
-    ArtifactExt, Controller, Kit, Live,
+    ArtifactExt, Controller, Kit, Spend,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{Coin, Live, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, Wallet};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -97,20 +95,20 @@ pub fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Live<Ots> {
 
 /// Open an account that names a one-time-signature sigscheme holding `guard`, and return both
 /// verified.
-pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (AccountCoin, Live<Ots>) {
+pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Live<Account>, Live<Ots>) {
     let signer = open_ots(kit, tag, guard);
     (kit.open_account(tag, signer.id), signer)
 }
 
 /// A spend of `account`, which names `signer`, that leaves the account as it is.
 pub fn spend(
-    account: &AccountCoin,
+    account: &Live<Account>,
     signer: &Live<Ots>,
     previous: Word,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
-    Plan::new(account.spend(signer, Ots { guard: previous }).coins(coins)).outputs(outputs)
+    Plan::new(Spend::new(account, signer, Ots { guard: previous }).coins(coins)).outputs(outputs)
 }
 
 /// Sign a spend with a raw one-time key. No journal: tests only.
@@ -127,10 +125,9 @@ pub fn signed(kit: &Kit<'_>, spend: &Plan, key: SigningKey) -> Transaction {
 /// piece, so that a test can change one piece.
 #[derive(Clone)]
 pub struct Raw {
-    pub account: AccountCoin,
-    /// The controller the account's witness names for its successor. The honest spend names the
-    /// one the account holds.
-    pub next_controller: Hash,
+    pub account: Live<Account>,
+    /// What the account's witness says. The honest spend keeps the account.
+    pub operation: AccountOperation,
     pub signer: Live<Ots>,
     /// The `previous` word of the witness: the guard the successor holds.
     pub previous: Word,
@@ -150,12 +147,12 @@ impl Raw {
         let mut outputs = vec![
             TransactionOutput::with_covenant(
                 plan.account.coin.utxo.amount,
-                plan.next_account().unwrap().script_public_key(),
+                plan.next_account().unwrap().unwrap().script_public_key(),
                 Some(CovenantBinding::new(AT_ACCOUNT as u16, account)),
             ),
             TransactionOutput::with_covenant(
                 plan.signer.coin.utxo.amount,
-                plan.next.script(kit).unwrap(),
+                plan.next_state.script_public_key(kit).unwrap(),
                 Some(CovenantBinding::new(AT_OTS as u16, plan.signer.id)),
             ),
         ];
@@ -169,13 +166,13 @@ impl Raw {
         extras.extend(
             token_coins(&plan.transfers)
                 .zip(witnesses)
-                .map(|(coin, unlock)| Extra { coin: coin.clone(), unlock }),
+                .map(|(coin, signature_script)| Extra { coin: coin.clone(), signature_script }),
         );
         Self {
             account: plan.account.clone(),
-            next_controller: plan.next_account().unwrap().controller,
+            operation: plan.account_operation,
             signer: plan.signer.clone(),
-            previous: plan.next.guard,
+            previous: plan.next_state.guard,
             extras,
             outputs,
             lock_time: plan.lock_time,
@@ -208,7 +205,7 @@ impl Raw {
     /// The account's request, which the controller's witness starts with: the account stands at
     /// input 0, and is changed if it names another controller next, or none.
     pub fn request(&self) -> Request {
-        self.account.account.request(AT_ACCOUNT as u16, self.next_controller).unwrap()
+        self.account.state.request(AT_ACCOUNT as u16, self.operation).unwrap()
     }
 
     /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.
@@ -239,11 +236,11 @@ impl Raw {
         let mut inputs = vec![
             Extra {
                 coin: self.account.coin.clone(),
-                unlock: self.account.account.signature_script(self.next_controller).to_vec(),
+                signature_script: self.account.state.signature_script(self.operation).to_vec(),
             },
             Extra {
                 coin: self.signer.coin.clone(),
-                unlock: unlock(
+                signature_script: signature_script(
                     kit,
                     &self.signer.state,
                     &self.request(),
@@ -277,7 +274,7 @@ impl Raw {
 /// asks `request` of it, for the account at input `account_input`, and leaves it holding the guard
 /// `previous`.
 #[allow(clippy::too_many_arguments)]
-pub fn unlock(
+pub fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     request: &Request,
@@ -295,7 +292,7 @@ pub fn unlock(
         ArtifactValue::Bytes(m.to_vec()),
         ArtifactValue::Bytes(helper.to_vec()),
     ];
-    state.unlock(kit, "authorize", request, &args)
+    state.signature_script(kit, "authorize", request, &args)
 }
 
 /// The engine's signing hash of input `index`: the `m` a controller spent there signs.
@@ -336,7 +333,7 @@ pub fn put_witness_asked(
 ) {
     let helper = Ots::helper_signature(&m);
     tx.inputs[at].signature_script =
-        unlock(kit, signer, request, account, previous, signature, m, &helper).unwrap();
+        signature_script(kit, signer, request, account, previous, signature, m, &helper).unwrap();
     tx.finalize();
 }
 
@@ -384,7 +381,7 @@ pub fn token_witness(state: &TokenState, outputs: Option<&[TokenOutput]>, owner:
     let (entry, arguments) = match outputs {
         Some(outputs) => {
             let next: Vec<_> =
-                outputs.iter().map(|output| output.state.artifact().unwrap()).collect();
+                outputs.iter().map(|output| output.state.values().unwrap()).collect();
             ("transfer", args![next, [&[Transfer::PATH_NORMAL], owner].concat()])
         }
         None => ("transfer_delegator", args![owner.to_vec()]),
@@ -398,7 +395,7 @@ pub fn token_witness(state: &TokenState, outputs: Option<&[TokenOutput]>, owner:
         .collect();
     Token::reference()
         .artifact
-        .entry_witness("KCC20", state.artifact().unwrap(), entry, &arguments)
+        .entry_signature_script("KCC20", state.values().unwrap(), entry, &arguments)
         .unwrap()
 }
 
@@ -437,7 +434,7 @@ pub fn token_outputs(
         .map(|output| {
             TransactionOutput::with_covenant(
                 output.value,
-                Token::reference().script(kit, &output.state).unwrap(),
+                Token::reference().script_public_key(kit, &output.state).unwrap(),
                 binding,
             )
         })

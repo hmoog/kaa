@@ -23,7 +23,7 @@ impl Schnorr {
 }
 
 impl Controller for Schnorr {
-    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+    fn values(&self) -> BTreeMap<String, ArtifactValue> {
         state! { key: self.key }
     }
 
@@ -37,7 +37,7 @@ impl Controller for Schnorr {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
-    const WHAT: &'static str = "Schnorr sigscheme";
+    const NAME: &'static str = "Schnorr sigscheme";
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
         sources: &["sigscheme.ag"],
@@ -62,7 +62,7 @@ impl SigScheme for Schnorr {
         signature: &[u8; SCHNORR_SIGNATURE_SIZE],
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
-        Ok(args![*signature, spend.next.key])
+        Ok(args![*signature, spend.next_state.key])
     }
 
     type Key = Keypair;

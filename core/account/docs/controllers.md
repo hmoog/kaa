@@ -287,7 +287,7 @@ names nobody, as the recovery policy does for a recovery slot that never
 opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
-refuse some mistakes before anything is signed: `AccountCoin::next_account` refuses
+refuse some mistakes before anything is signed: `Live<Account>::next_account` refuses
 zero and the account's own ID, `Framework::address` refuses account ID
 zero, and a spend refuses an account that comes back naming itself, a
 changed policy that names the account, and an output to a script the
@@ -312,18 +312,18 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 
 | To | Use |
 | --- | --- |
-| Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script`, `genesis`, `verify_genesis` and `unlock`, and its output is a `Live`, with `check`, `check_named_by` and `successor`. |
+| Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_request`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
 | Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
-| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the request, which the spend puts first, and its own refusals in `check_spend`. `AccountCoin::spend` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
-| Stand on the path, as a policy | Hand out a `Policy`: its output, its witness, the script of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` writes the request of its caller into the witness. |
+| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the request, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
+| Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the request it starts with (`Controller::signature_script_after_request`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the request of its caller first. |
 | Ask and be asked | `Request` of kaa-core-account: `Request::new(caller, changed)` and its `script`, and `Account::request` for what an account asks. |
 | Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
-| Build a transaction by hand | `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with its caller's request as the first argument of its entry, and `AccountCoin::check_paired` on the result before signing. |
-| Commit to the account's successor | `AccountCoin::successor_output` |
+| Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with its caller's request as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
+| Commit to the account's successor | `Live<Account>::successor_output` |
 | Add coins and tokens | `Framework::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
-| Build what the runtime refuses, in a test | `ArtifactExt::entry_witness` of kaa-devkit-argent |
+| Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
 | Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Contracts::compile_edited` of kaa-devkit-argent. For a rule of the account or the address, `without_rule` of kaa-testing. |
 
 ## Testing one

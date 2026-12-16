@@ -8,7 +8,8 @@
 //! - [`ScriptPublicKeyTestExt`], [`CoinTestExt`] and [`InputSigScriptTestExt`]: the public test
 //!   keys, ordinary coins and their witness. [`pay()`] is an ordinary payment.
 //! - [`KitTestExt`]: openings of controllers and accounts, deposits to an account's address, and
-//!   change back to it. [`LiveTestExt`] is what comes back for a controller.
+//!   change back to it. [`LiveTestExt`] is what comes back for a controller and whether an account
+//!   names it, and [`ControllerTestExt`] the length of a controller's script.
 //! - [`TokenTestExt`], [`TokenStateTestExt`], [`TokenOutputTestExt`], [`TokenCoinTestExt`],
 //!   [`MutableTransactionTestExt`] and [`Minter`]: the KCC-20 reference token, compiled from its
 //!   source, and what a test does with it. [`key_transfer()`] and [`key_transfer_with`] move it for
@@ -27,6 +28,7 @@
 
 mod amounts;
 mod coin_test_ext;
+mod controller_test_ext;
 mod extra;
 mod input_sig_script_test_ext;
 mod is_standard;
@@ -54,6 +56,7 @@ mod without_rule;
 
 pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
 pub use coin_test_ext::CoinTestExt;
+pub use controller_test_ext::ControllerTestExt;
 pub use extra::{Extra, raw, raw_with};
 pub use input_sig_script_test_ext::InputSigScriptTestExt;
 pub use is_standard::IsStandard;

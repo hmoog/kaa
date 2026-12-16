@@ -3,10 +3,9 @@
 use std::ops::{Deref, DerefMut};
 
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{
-    AccountCoinExt, Kit, Live, SigScheme, Spend, TxContextExt, kcc20::Transfer,
-};
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Result, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation};
+use kaa_devkit_argent::{Kit, SigScheme, Spend, TxContextExt, kcc20::Transfer};
+use kaa_devkit_wallet::{Coin, Live, Policy, Result, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -61,7 +60,7 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// The plan with another account.
-    pub fn account(mut self, account: AccountCoin) -> Self {
+    pub fn account(mut self, account: Live<Account>) -> Self {
         self.spend.account = account;
         self
     }
@@ -79,20 +78,21 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// The plan with another state for the signing controller afterwards.
-    pub fn next(mut self, next: S) -> Self {
-        self.spend.next = next;
+    pub fn next_state(mut self, next_state: S) -> Self {
+        self.spend.next_state = next_state;
         self
     }
 
-    /// The plan with the account naming `controller` afterwards.
-    pub fn next_controller(mut self, controller: Hash) -> Self {
-        self.spend.next_controller = Some(controller);
+    /// The plan with the account naming `controller` afterwards, whatever it did to the account
+    /// before.
+    pub fn change_controller(mut self, controller: Hash) -> Self {
+        self.spend.account_operation = AccountOperation::ChangeController(controller);
         self
     }
 
-    /// The plan with the account closing.
+    /// The plan with the account closing, whatever it did to the account before.
     pub fn close(mut self) -> Self {
-        self.spend.close = true;
+        self.spend.account_operation = AccountOperation::Close;
         self
     }
 
@@ -131,7 +131,7 @@ impl<S: SigScheme> Plan<S> {
     /// The first output after the successors in the plan's order: [`Plan::first_free`], or one less
     /// when the spend closes the account, which has no successor.
     pub fn first_output(&self) -> usize {
-        self.first_free() - usize::from(self.spend.close)
+        self.first_free() - usize::from(self.spend.account_operation == AccountOperation::Close)
     }
 
     /// How many outputs the transaction has.
@@ -173,8 +173,7 @@ impl<S: SigScheme> Plan<S> {
 
         // The successors of the account and of each policy, bound to their inputs.
         let mut outputs = Vec::new();
-        if !spend.close {
-            let next = spend.next_account()?;
+        if let Some(next) = spend.next_account()? {
             outputs.push(spend.account.successor_output(&next, self.account_index())?);
         }
         for (policy, index) in spend.path.iter().zip(self.policy_indexes()) {
@@ -182,7 +181,7 @@ impl<S: SigScheme> Plan<S> {
         }
 
         // The signing controller's successor.
-        let script = spend.next.script(kit)?;
+        let script = spend.next_state.script_public_key(kit)?;
         let signer = &spend.signer;
         outputs.push(signer.coin.successor_output(script, signer.id, self.signer_index())?);
 

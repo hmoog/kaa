@@ -347,12 +347,14 @@ fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue])
         )
         .unwrap();
     let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
-    let unlock =
-        fixture.artifact.entry_witness(fixture.contract, fixture_state(), entry, args).unwrap();
+    let signature_script = fixture
+        .artifact
+        .entry_signature_script(fixture.contract, fixture_state(), entry, args)
+        .unwrap();
     let mut successor =
         TransactionOutput::new(coin.utxo.amount, coin.utxo.script_public_key.clone());
     successor.covenant = Some(CovenantBinding::new(0, id));
-    let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor]);
+    let (tx, entries) = raw(&[Extra { coin, signature_script }], &[successor]);
     tx.run(&entries, 0).is_ok()
 }
 

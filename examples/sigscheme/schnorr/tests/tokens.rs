@@ -14,7 +14,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::{
-    AccountCoinExt, Kit,
+    Kit, Spend,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::Coin;
@@ -56,7 +56,7 @@ fn one_signature_moves_kas_and_tokens() {
             TokenOutput::of(kept),
         ],
     };
-    let plan = Plan::new(account.spend(&controller, controller.state))
+    let plan = Plan::new(Spend::new(&account, &controller, controller.state))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
@@ -75,7 +75,7 @@ fn one_signature_moves_kas_and_tokens() {
         inputs: vec![kept],
         outputs: vec![TokenOutput::of(TokenState::key_held(&[0xb2; 32], 100))],
     };
-    let next = Plan::new(account.spend(&controller, controller.state))
+    let next = Plan::new(Spend::new(&account, &controller, controller.state))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
