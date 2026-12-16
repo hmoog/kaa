@@ -18,9 +18,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_argent::{Controller, Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
     hashing::{
@@ -46,7 +46,7 @@ struct Scene {
     kit: Kit<'static>,
     chain: Chain,
     account: AccountCoin,
-    signer: Ots,
+    signer: Live<Ots>,
     raw: Raw,
     signature: Signature,
     tx: Transaction,
@@ -91,7 +91,7 @@ impl Scene {
         }
         for m in [signed, new] {
             let mut fresh = tx.clone();
-            fresh.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
+            fresh.inputs[AT_OTS].signature_script = unlock(
                 &self.kit,
                 &self.signer.state,
                 &self.raw.request(),
@@ -321,7 +321,7 @@ fn the_controllers_successor_cannot_be_changed() {
     let scene = scene();
     let kit = &scene.kit;
     let other = Chain::new(0x60, 2).head();
-    let other_script = Ots::script(kit, &OtsState { guard: other }).unwrap();
+    let other_script = Ots { guard: other }.script(kit).unwrap();
 
     // Another guard in output 1 while the witness names the signed one. The script rebuilds its
     // successor from the witness and finds another.
@@ -593,9 +593,9 @@ fn the_account_and_its_controller_stand_where_the_key_signed_them() {
     tx.assert_rejected(&entries, SECOND_COIN);
     tx.assert_rejected(&entries, AT_OTS);
 
-    // The controller behind a coin. The account finds it there by its covenant ID, with the
-    // request of input 0, and passes: no rule keeps the two side by side. The controller signed
-    // another order, and refuses alone.
+    // The controller behind a coin. The account finds it there by its covenant ID, with the request
+    // of input 0, and passes: no rule keeps the two side by side. The controller signed another
+    // order, and refuses alone.
     let (tx, entries) = exchanged(&scene, AT_OTS, FIRST_COIN);
     assert_rejected_only_at(&tx, &entries, FIRST_COIN);
     // The owner's key signs that order, and every input passes. The controller's script lets it
@@ -624,11 +624,8 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
     // finds it there.
     let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
     tx.assert_accepted(&entries);
-    let next = OtsState { guard: scene.raw.previous };
-    assert_eq!(
-        scene.signer.successor(&next, &tx, AT_OTS).unwrap().coin.outpoint.index as usize,
-        PAYEE
-    );
+    let next = Ots { guard: scene.raw.previous };
+    assert_eq!(scene.signer.successor(&next, &tx).unwrap().coin.outpoint.index as usize, PAYEE);
 }
 
 #[test]
@@ -671,7 +668,7 @@ fn the_account_cannot_be_left_out() {
         Extra { coin: scene.signer.coin.clone(), unlock: vec![] },
         Extra::ordinary(Coin::ordinary(0xe7, KAS)),
     ];
-    let moved_on = Ots::script(&scene.kit, &OtsState { guard: scene.raw.previous }).unwrap();
+    let moved_on = Ots { guard: scene.raw.previous }.script(&scene.kit).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(
             scene.signer.coin.utxo.amount,
@@ -680,7 +677,7 @@ fn the_account_cannot_be_left_out() {
         ),
         TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
     ];
-    let (tx, entries) = raw(&inputs, &outputs, &[], 0);
+    let (tx, entries) = raw(&inputs, &outputs);
     let tx = signed_as_it_stands(&scene, &tx, &entries, 0);
     assert_eq!(entries.len(), 2);
     tx.assert_accepted(&entries);
@@ -699,7 +696,7 @@ fn with_front(
     inputs.extend(scene.raw.extras.iter().cloned());
     let mut outputs = scene.raw.outputs.clone();
     outputs[AT_ACCOUNT] = first;
-    let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
+    let (mut tx, entries) = raw(&inputs, &outputs);
     let m = sighash(&tx, &entries, AT_OTS);
     put_witness(
         &scene.kit,
@@ -747,8 +744,11 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     let kit = &scene.kit;
     // A second account that names the same controller. Nothing in a script forbids it: an account
     // names whatever its opener chose.
-    let second = open_account_naming(kit, 0x7d, scene.signer.id);
-    let front = Extra { coin: second.coin.clone(), unlock: second.account.recreate().to_vec() };
+    let second = kit.open_account(0x7d, scene.signer.id);
+    let front = Extra {
+        coin: second.coin.clone(),
+        unlock: second.account.signature_script(second.account.controller).to_vec(),
+    };
     let first = TransactionOutput::with_covenant(
         RESERVE,
         second.account.script_public_key(),
@@ -814,7 +814,7 @@ fn redirected(scene: &Scene) -> Transaction {
 /// of whatever length. A witness is only pushes, and the engine reads it as written.
 fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Transaction {
     const STAND_IN: [u8; 64] = [0x5a; 64];
-    let encoded = Ots::unlock_with_helper(
+    let encoded = unlock(
         &scene.kit,
         &scene.signer.state,
         &scene.raw.request(),

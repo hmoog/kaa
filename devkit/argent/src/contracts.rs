@@ -2,26 +2,23 @@
 
 use std::path::Path;
 
+use argent_runtime::Artifact;
 use kaa_devkit_wallet::Result;
 
-use crate::Compiled;
-
-/// The Argent sources of a controller's crate: the folder they are in, each source, the app first,
-/// and the contract of the app that is the controller.
+/// The Argent sources of a controller's crate: the folder they are in and each source, the app
+/// first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Contracts {
     /// The folder of the sources, the crate's `contracts/`, as an absolute path.
     pub folder: &'static str,
-    /// Every source, relative to [`Contracts::folder`]: the app first, then what it imports.
+    /// Every source, relative to [`Contracts::folder`]: the app first.
     pub sources: &'static [&'static str],
-    /// The contract of the app that is the controller.
-    pub contract: &'static str,
 }
 
 impl Contracts {
     /// Compile the app. The compiler writes the artifact and its generated Silverscript under
     /// `out`, in a folder named after the app's source.
-    pub fn compile(&self, out: &Path) -> Result<Compiled> {
+    pub fn compile(&self, out: &Path) -> Result<Artifact> {
         self.compile_from(Path::new(self.folder), out)
     }
 
@@ -32,7 +29,7 @@ impl Contracts {
         &self,
         work: &Path,
         edit: impl Fn(&str, String) -> Result<String>,
-    ) -> Result<Compiled> {
+    ) -> Result<Artifact> {
         let contracts = work.join("contracts");
         std::fs::create_dir_all(&contracts)?;
         for name in self.sources {
@@ -43,12 +40,9 @@ impl Contracts {
     }
 
     /// Compile the app of the sources in `folder`, laid out as [`Contracts::folder`] is.
-    fn compile_from(&self, folder: &Path, out: &Path) -> Result<Compiled> {
+    fn compile_from(&self, folder: &Path, out: &Path) -> Result<Artifact> {
         let app = self.sources.first().ok_or("a crate's contracts name their app")?;
         let name = Path::new(app).file_stem().ok_or("an app's source has a file name")?;
-        Ok(Compiled {
-            artifact: argent::build_file(folder.join(app), out.join(name))?,
-            contract: self.contract,
-        })
+        Ok(argent::build_file(folder.join(app), out.join(name))?)
     }
 }

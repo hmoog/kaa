@@ -8,7 +8,7 @@
 mod common;
 
 use common::*;
-use kaa_core_account::{Account, AccountRule, Address, AddressRule};
+use kaa_core_account::{Account, AccountRule, Address, AddressRule, RedeemScript};
 use kaa_devkit_wallet::P2sh;
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
@@ -183,27 +183,22 @@ fn each_signature_script_spends_the_account_as_it_was() {
     let first = Hash::from_bytes([0x64; 32]);
     let next = Hash::from_bytes([0x65; 32]);
     let spent = account_listing(&first.as_bytes());
-    let mut account = Account::new(first);
-    // Recreated, the account names the same controller and stays as it is.
+    let account = Account::new(first);
+    // Naming the same controller next, the account comes back as it is.
     assert_eq!(
-        account.recreate()[..],
+        account.signature_script(first)[..],
         [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 101], &spent].concat()
     );
-    assert_eq!(account, Account::new(first));
-    // Updated, it names the next controller, and afterwards holds it.
-    let signature_script = account.update_controller(next);
-    assert_eq!(account, Account::new(next));
+    // Naming another, the witness pushes that one, then the script as it was.
+    let signature_script = account.signature_script(next);
     assert_eq!(
         signature_script[..],
         [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 101], &spent].concat()
     );
     assert_eq!(signature_script.len(), 136);
     // The close pushes an empty item, the one form the account closes for, then the script.
-    let closing = account.close();
-    assert_eq!(
-        closing[..],
-        [&[OpFalse][..], &[OpPushData1, 101], &account_listing(&next.as_bytes())].concat()
-    );
+    let closing = account.closing_signature_script();
+    assert_eq!(closing[..], [&[OpFalse][..], &[OpPushData1, 101], &spent].concat());
     assert_eq!(closing.len(), 104);
 }
 
@@ -218,14 +213,14 @@ fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
     assert_eq!(account.as_bytes(), account_listing(&controller.as_bytes()));
     // A signature script ends with the account's script, here after 35 bytes, an odd offset. The
     // account is read there, in place.
-    let signature_script = account.recreate();
+    let signature_script = account.signature_script(controller);
     let (witness, read) = Account::ref_from_suffix(&signature_script).unwrap();
     assert_eq!((witness.len(), *read, read.controller), (35, account, controller));
     assert!(Account::ref_from_bytes(&signature_script[36..]).is_err());
     // Written in place, the next controller lands in those bytes, and nothing before them changes.
     let next = Hash::from_bytes([0x67; 32]);
     let mut bytes = signature_script;
-    Account::mut_from_suffix(&mut bytes).unwrap().1.update_controller(next);
+    Account::mut_from_suffix(&mut bytes).unwrap().1.controller = next;
     assert_eq!(bytes[..35], signature_script[..35]);
     assert_eq!(*Account::ref_from_suffix(&bytes).unwrap().1, Account::new(next));
     // The address likewise.
@@ -244,9 +239,7 @@ fn the_default_is_the_standard_script_with_zero_in_the_slot() {
     assert_eq!(Address::default().redeem_script(), address_listing(&[0; 32]));
     assert_eq!(Address::default().account_id, Hash::default());
     let controller = Hash::from_bytes([0x60; 32]);
-    let mut account = Account::default();
-    account.update_controller(controller);
-    assert_eq!(account, Account::new(controller));
+    assert_eq!(Account { controller, ..Account::default() }, Account::new(controller));
 }
 
 #[test]
@@ -256,7 +249,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     let account = Account::new(Hash::from_bytes([0x61; 32]));
     let block = AccountRule::ControllerCarriesRequest.block();
     assert_eq!(
-        AccountRule::ControllerCarriesRequest.code(),
+        Account::CODE.bytes[block.clone()],
         [
             Op2Dup,
             OpEqual,
@@ -277,7 +270,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
             OpEqualVerify
         ]
     );
-    assert_eq!(account.code[block.clone()], *AccountRule::ControllerCarriesRequest.code());
+    assert_eq!(account.code, Account::CODE.bytes);
     let edited = account.replacing(AccountRule::ControllerCarriesRequest, &[OpDrop]);
     assert!(!edited.is_standard());
     assert_eq!(edited.code[block.start], OpDrop);
@@ -286,9 +279,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     assert_eq!(Account { code: account.code, ..edited }, account);
     // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
-    let mut successor = edited;
-    successor.update_controller(next);
-    assert_eq!(successor.code, edited.code);
+    let successor = Account { controller: next, ..edited };
     let kit = kit().replacing(AccountRule::ControllerCarriesRequest, &[OpDrop]);
     assert_eq!(kit.framework.account(next).unwrap(), successor);
     // The address likewise.

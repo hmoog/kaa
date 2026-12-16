@@ -87,7 +87,10 @@ fn asked_about_a_change(controller: &Controller) -> Extra {
 
 /// The account spent for the last time: its witness pushes nothing for the next controller.
 fn closing(account: &AccountCoin) -> Extra {
-    Extra { unlock: account.account.close().to_vec(), coin: account.coin.clone() }
+    Extra {
+        unlock: account.account.closing_signature_script().to_vec(),
+        coin: account.coin.clone(),
+    }
 }
 
 /// A script anybody can spend: P2SH of a script that pushes true.
@@ -227,7 +230,7 @@ fn an_account_never_comes_to_name_zero() {
     assert!(kit.framework.account(Hash::default()).is_err());
     let script = zero_output(&kit, Hash::from_bytes([1; 32]), 0).script_public_key;
     let funded = kit
-        .launch_script(
+        .launch(
             &Coin::funding(0x55, 3, RESERVE + FEE),
             InputSigScript::ordinary(),
             script.clone(),
@@ -466,7 +469,7 @@ fn an_account_closes_for_the_empty_push_alone() {
             &[account_output(&account, &own, RESERVE, 0), controller_output(kit, &controller, 1)],
         );
         tx.assert_accepted(&entries);
-        account.successor(&own, &tx, 0).unwrap()
+        account.successor(&own, &tx).unwrap()
     };
     admits(&weak, |kit| {
         let account = names_itself(kit);
@@ -522,7 +525,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         )
     };
-    let (tx, entries) = closes(account.account.close().to_vec());
+    let (tx, entries) = closes(account.account.closing_signature_script().to_vec());
     tx.assert_accepted(&entries);
     assert!(
         !tx.outputs
@@ -536,11 +539,10 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     assert_rejected(&tx, &entries, 0);
 
     // The empty push is the one form it closes for. Zero in any other length reads as false too,
-    // and is refused: 32 zero bytes, as `update_controller` pushes them when it is handed zero, two
+    // and is refused: 32 zero bytes, as `signature_script` pushes them when it is handed zero, two
     // zero bytes, one, and the zero with a sign.
-    let mut spent = account.account;
     for unlock in [
-        spent.update_controller(Hash::default()).to_vec(),
+        account.account.signature_script(Hash::default()).to_vec(),
         account_pushing(&account, vec![0x02, 0x00, 0x00]).unlock,
         account_pushing(&account, vec![0x01, 0x00]).unlock,
         account_pushing(&account, vec![0x01, 0x80]).unlock,

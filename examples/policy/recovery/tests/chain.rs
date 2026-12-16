@@ -32,9 +32,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
-use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_devkit_argent::{Controller, Kit, Live};
+use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -52,7 +52,7 @@ struct Level {
     spend_controller: Fixture,
     /// It names `spend_controller` for spending and the controller of the level below for
     /// recovery.
-    controller: Recoverable,
+    controller: Live<Recoverable>,
 }
 
 impl Level {
@@ -63,8 +63,8 @@ impl Level {
     }
 
     /// The level with `spend` for its spend controller and its recovery controller as it is.
-    fn renamed(&self, spend: &Fixture) -> RecoverableState {
-        RecoverableState { spend: spend.id, ..self.controller.state }
+    fn renamed(&self, spend: &Fixture) -> Recoverable {
+        Recoverable { spend: spend.id, ..self.controller.state }
     }
 }
 
@@ -73,7 +73,7 @@ impl Level {
 #[derive(Clone, Copy)]
 enum Path {
     Spend,
-    Recover(RecoverableState),
+    Recover(Recoverable),
 }
 
 /// An account behind three levels. The account names the first level's controller. Each level names
@@ -100,17 +100,14 @@ fn chained_ending(kit: Kit<'static>, end: Recovery, last: Fixture) -> Chained {
     let third = Level::open(&kit, 0x13, end);
     let second = Level::open(&kit, 0x12, Recovery::Controller(third.controller.id));
     let first = Level::open(&kit, 0x11, Recovery::Controller(second.controller.id));
-    let account = open_account_naming(&kit, 0x41, first.controller.id);
+    let account = kit.open_account(0x41, first.controller.id);
     let coin = kit.deposit(account.id, 0x51, 10 * KAS);
     Chained { kit, first, second, third, last, account, coin }
 }
 
 /// `coin` of `account` as an input, and its value back at the account's address less the fee.
 fn paying_the_fee(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(
-        coin.utxo.amount - FEE,
-        kit.framework.address(account.id).unwrap().script_public_key(),
-    );
+    let change = kit.change(account.id, coin.utxo.amount - FEE);
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -127,11 +124,11 @@ fn level_at(
     match path {
         Path::Spend => (
             Extra::spending_asked(kit, controller, request),
-            recoverable_output(kit, controller, &controller.state, at),
+            controller.back(kit, &controller.state, at),
         ),
         Path::Recover(next) => (
             Extra::recovering_asked(kit, controller, &next, request),
-            recoverable_output(kit, controller, &next, at),
+            controller.back(kit, &next, at),
         ),
     }
 }
@@ -173,7 +170,10 @@ impl Chained {
     /// The account at input 0, coming back naming `controller`.
     fn account_naming(&self, controller: Hash) -> (Extra, TransactionOutput) {
         let state = self.kit.framework.account(controller).unwrap();
-        (Extra::account(&self.account, controller), account_output(&self.account, &state))
+        (
+            Extra::account(&self.account, controller),
+            self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
+        )
     }
 
     /// [`through`] with the account as the caller, coming back naming `controller`, and a coin of
@@ -204,8 +204,8 @@ impl Chained {
 fn the_spend_controller_of_a_lower_level_pays_through_the_levels_above_it() {
     // Shows: a lower level is one more controller that spends. The first level takes its recovery
     // path and comes back as it was, which asks the second level about a spend, and the second
-    // level answers through its spend path beside its spend controller. The same one level
-    // further down. Two and three controllers of one script stand in one transaction.
+    // level answers through its spend path beside its spend controller. The same one level further
+    // down. Two and three controllers of one script stand in one transaction.
     let scene = chained();
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
     let layout = scene
@@ -240,10 +240,9 @@ fn the_spend_controller_of_a_lower_level_pays_through_the_levels_above_it() {
 fn the_spend_controller_of_a_lower_level_changes_nothing_above_it() {
     // Shows: a level that is changed, or whose caller is, asks its recovery controller about a
     // change, and the spend path of the level below answers none. So beside the second level's
-    // spend controller the first level keeps its names and the account stays. With the true
-    // request in its witness the second level refuses. With the request of a caller that is only
-    // spent there, the second level passes, and the first level refuses: that request is not its
-    // own.
+    // spend controller the first level keeps its names and the account stays. With the true request
+    // in its witness the second level refuses. With the request of a caller that is only spent
+    // there, the second level passes, and the first level refuses: that request is not its own.
     let scene = chained();
     let kit = &scene.kit;
     let (first, second) = (&scene.first, &scene.second);
@@ -296,12 +295,12 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
     assert_eq!(entries.len(), 6);
     tx.assert_accepted(&entries);
 
-    // The account is the one it was, and each level names its fresh spend controller and the
-    // level below as before.
-    let account = scene.account.successor(&scene.account.account, &tx, 0).unwrap();
+    // The account is the one it was, and each level names its fresh spend controller and the level
+    // below as before.
+    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
     let renewed = |level: &Level, at: usize| Level {
         spend_controller: fresh[at - 1].clone(),
-        controller: level.controller.successor(&next[at - 1], &tx, at).unwrap(),
+        controller: level.controller.successor(&next[at - 1], &tx).unwrap(),
     };
     let (first, second, third) = (renewed(first, 1), renewed(second, 2), renewed(third, 3));
     first.controller.check_named_by(kit, &account).unwrap();
@@ -347,7 +346,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
     ];
     let (tx, entries) = after.spend(away.id, &way, &after.last).build();
     tx.assert_accepted(&entries);
-    let moved = after.account.successor(&kit.framework.account(away.id).unwrap(), &tx, 0).unwrap();
+    let moved = after.account.successor(&kit.framework.account(away.id).unwrap(), &tx).unwrap();
     assert_eq!(moved.account.controller, away.id);
 
     // And it pays, asked about a spend: nothing is changed.
@@ -396,8 +395,8 @@ fn a_lower_level_is_repaired_without_the_account() {
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
     let fresh = Fixture::open(kit, 0x61);
     let next = second.renamed(&fresh);
-    // A coin of whoever builds it stands at input 0. No caller holds the second level's witness
-    // to a request there.
+    // A coin of whoever builds it stands at input 0. No caller holds the second level's witness to
+    // a request there.
     let repair = |decider: &Fixture, lowest: Path| {
         let way = [(second, Path::Recover(next)), (third, lowest)];
         through(kit, payer(), false, &way, decider, payer_of(0xef)).build()
@@ -418,7 +417,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     // The account and the first level's controller are the outputs they were before.
     let renewed = Level {
         spend_controller: fresh,
-        controller: second.controller.successor(&next, &tx, 1).unwrap(),
+        controller: second.controller.successor(&next, &tx).unwrap(),
     };
     assert_eq!(Recovery::Controller(renewed.controller.id), first.controller.state.recovery);
     let way = [(first, Chained::passing(first)), (&renewed, Path::Spend)];
@@ -435,9 +434,9 @@ fn payer_of(tag: u8) -> (Extra, TransactionOutput) {
 #[test]
 fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
     // Shows: the chain ends. Here the third level names `Recovery::Never`, so its recovery slot
-    // holds zero, and no input carries covenant ID zero. The library refuses the path, and past
-    // the library the script does. Then no controller is ever asked about a change and answers:
-    // every spend controller pays, and nothing replaces a name or moves the account.
+    // holds zero, and no input carries covenant ID zero. The library refuses the path, and past the
+    // library the script does. Then no controller is ever asked about a change and answers: every
+    // spend controller pays, and nothing replaces a name or moves the account.
     let kit = kit();
     let unnamed = Fixture::open(&kit, 0x14);
     let scene = chained_ending(kit, Recovery::Never, unnamed);
@@ -462,8 +461,8 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
         tx.assert_accepted(&entries);
     }
 
-    // A change reaches the third level, whose spend path answers none and whose recovery path
-    // never opens: beside its spend controller and beside an output nobody names.
+    // A change reaches the third level, whose spend path answers none and whose recovery path never
+    // opens: beside its spend controller and beside an output nobody names.
     let renamed = Path::Recover(first.renamed(&fresh));
     let way = [(first, renamed), (second, passing(second)), (third, Path::Spend)];
     let (tx, entries) = scene.kept(&way, &third.spend_controller).build();
@@ -483,10 +482,10 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
 fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
     // Shows: the script fixes no input index and no output index. The second level's spend
     // controller pays through the first level: the account, the two levels, the spend controller
-    // and the coin in all 120 orders, each controller carrying the request of its caller where
-    // that one stands. Every order passes, with the outputs in the order of the inputs and
-    // reversed: each successor is bound to its input wherever it stands, and the library finds
-    // both levels' successors there.
+    // and the coin in all 120 orders, each controller carrying the request of its caller where that
+    // one stands. Every order passes, with the outputs in the order of the inputs and reversed:
+    // each successor is bound to its input wherever it stands, and the library finds both levels'
+    // successors there.
     let scene = chained();
     let kit = &scene.kit;
     let (first, second) = (&scene.first, &scene.second);
@@ -496,7 +495,7 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
         let part = |which: usize| match which {
             0 => (
                 Extra::account(&scene.account, scene.account.account.controller),
-                account_output_at(&scene.account, &scene.account.account, place(0)),
+                scene.account.successor_output(&scene.account.account, place(0)).unwrap(),
             ),
             1 => level_at(kit, first, Chained::passing(first), asked(place(0), false), place(1)),
             2 => level_at(kit, second, Path::Spend, asked(place(1), false), place(2)),
@@ -516,8 +515,7 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
             tx.assert_accepted(&entries);
             let at = |input: usize| if reversed { 4 - input } else { input };
             for (level, which) in [(first, 1), (second, 2)] {
-                let found =
-                    level.controller.successor(&level.controller.state, &tx, place(which)).unwrap();
+                let found = level.controller.successor(&level.controller.state, &tx).unwrap();
                 assert_eq!(found.coin.outpoint.index as usize, at(place(which)));
             }
             passed += 1;
@@ -557,7 +555,7 @@ fn what_the_controller_costs() {
     // budget, so no mass is given. Every controller that decides is the fixture, so the totals say
     // nothing about an account behind a controller that verifies a signature. The controller's own
     // share does: its script, its witness on each path, and what one more level adds.
-    let bytes = scripts().script_len().unwrap();
+    let bytes = Recoverable::script_len(scripts()).unwrap();
     println!("script: recovery policy {bytes} bytes");
 
     // A payment of one coin through the controller, with the fixture in the spend slot.
@@ -567,7 +565,7 @@ fn what_the_controller_costs() {
     let through = size(&through, &entries);
     // The same payment by an account that names the fixture directly.
     let named = Fixture::open(kit, 0x25);
-    let account = open_account_naming(kit, 0x42, named.id);
+    let account = kit.open_account(0x42, named.id);
     let coin = kit.deposit(account.id, 0x52, 10 * KAS);
     let (direct, entries) = direct_payment(kit, &account, &named, &coin).build();
     let direct = size(&direct, &entries);

@@ -33,7 +33,7 @@ exactly one copy of the file:
   floor. Only then does it bind the key. A transaction that fails leaves
   the key free, and its signature never leaves the process.
 - **No free key outside that run.** A spend signs through
-  `Wallet::signer` when its transaction is built. That function signs
+  `Wallet::sign_message` when its transaction is built. That function signs
   with a key bound to exactly the message it is given, and with a free
   key only while `Wallet::authorize` builds the transaction, for one
   message.
@@ -75,12 +75,11 @@ exactly one copy of the file:
 
 ```rust
 let wallet = Wallet::create(path, 64)?;                  // 64 one-time keys from a fresh random master
-let state = OtsState { guard: wallet.head() };           // open the sigscheme holding this guard
+let state = Ots { guard: wallet.head() };                // open the sigscheme holding this guard
 
-let previous = wallet.previous(signer.state.guard, None)?;
-let spend = account.spend(signer, OtsState { guard: previous }).coins(coins);
+let spend = account.spend(&signer, wallet.next(&signer.state)?).coins(coins);
 // The spend signs through the journal when the transaction is built.
-let context = spend.append(TxContext::new(), &kit, wallet.signer())?.output(payee, None, amount);
+let context = TxContext::new().spend(&kit, &spend, &wallet)?.output(payee, None, amount);
 let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds one key
 ```
 
@@ -89,8 +88,9 @@ let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds 
 | `Wallet::create(path, slots)` | A new journal with a fresh random master and between 1 and 4,096 keys. Refuses to overwrite a file. |
 | `Wallet::open(path)`, `Wallet::try_open(path)` | Open and lock the file exclusively. `open` waits for another signer, `try_open` refuses at once. The lock holds until the value is dropped. |
 | `Wallet::head()` | The first guard: to open a sigscheme with, or for another chain's last key to install. |
-| `Wallet::previous(guard, replacement)` | The guard that follows `guard`: the `previous` of the spend by the key that opens `guard`. |
-| `Wallet::signer()` | The function a spend signs through, handed to `Spend::append`. It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
+| `Wallet::next(now)` | What a sigscheme holding `now` holds after the key that opens its guard signs: the next guard of the chain. Refused for the last key, which installs a replacement through `previous`. |
+| `Wallet::previous(guard, replacement)` | The guard that follows `guard`: the `previous` of the spend by the key that opens `guard`. The chain is built from its last key backwards, so the next guard is the previous one in build order. |
+| `Wallet::sign_message(message)` | What a spend signs through: the journal is the key of the sigscheme (`TxContextExt::spend`). It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
 | `Wallet::authorize(kit, context)` | Build the transaction, in which the spend checks it and signs, run it, bind the key, return the transaction. The way to sign. |
 | `Wallet::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Building the context afterwards signs the same message again. |
 | `Wallet::pending(guard)` | The stored transaction of a bound key, to send an interrupted payment again. |
@@ -102,7 +102,7 @@ nothing.
 
 Both `authorize` and `sign` take the transaction, never a bare message:
 a message carries the signing hash of a transaction the journal cannot
-see, and so could cover an account the caller did not name. `signer` is
+see, and so could cover an account the caller did not name. `sign_message` is
 handed a message by the spend, and signs it with a free key only while
 `authorize` builds the transaction it is for. A transaction in which no
 spend signs through the journal binds no key, and `authorize` refuses

@@ -1,117 +1,104 @@
-//! The masked Schnorr sigscheme as a controller, and what it adds to the spend builder.
+//! The masked Schnorr sigscheme: what it holds, and what it adds to a [`Spend`].
 
 use std::collections::BTreeMap;
 
-use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_core_account::Request;
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme};
-use kaa_devkit_wallet::{Coin, Result, Word};
+use argent_runtime::{ArgValue, ArtifactValue, args, state};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Spend};
+use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
+use secp256k1::{Keypair, Message, SECP256K1};
 
-use crate::{MaskedSignature, SchnorrMaskedState, Spend};
+use crate::MaskedSignature;
 
-/// The live output of one masked Schnorr sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq)]
+// A format that changes gets a new byte, and a byte that is retired is never used again. A script
+// computes the commitment too, with the same byte: in `key_commitment` of contracts/commitment.ag,
+// and written out in contracts/sigscheme.ag, this crate's own script.
+/// The tag of the commitment to a key, the one tag of this crate: one byte.
+const KEY: u8 = 0x01;
+
+/// What a masked Schnorr sigscheme holds: the commitment to the key that spends it next,
+/// [`SchnorrMasked::commitment`] of that key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SchnorrMasked {
-    /// Its covenant ID: what an account or a policy names.
-    pub id: Hash,
-    /// The coin of its live output.
-    pub coin: Coin,
-    /// What it holds: the commitment to the key that spends it next.
-    pub state: SchnorrMaskedState,
-}
-
-impl Controller for SchnorrMasked {
-    type State = SchnorrMaskedState;
-    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
-    const WHAT: &'static str = "masked Schnorr sigscheme";
-
-    fn new(id: Hash, coin: Coin, state: SchnorrMaskedState) -> Self {
-        Self { id, coin, state }
-    }
-
-    fn id(&self) -> Hash {
-        self.id
-    }
-
-    fn coin(&self) -> &Coin {
-        &self.coin
-    }
-
-    fn state(&self) -> &SchnorrMaskedState {
-        &self.state
-    }
-
-    fn artifact(state: &SchnorrMaskedState) -> BTreeMap<String, ArtifactValue> {
-        state.artifact()
-    }
-
-    /// [`SchnorrMaskedState::check`].
-    fn check_state(state: &SchnorrMaskedState, _id: Hash) -> Result<()> {
-        state.check()
-    }
+    /// The commitment to the x-only public key that spends the sigscheme next.
+    pub commitment: Word,
 }
 
 impl SchnorrMasked {
-    /// The Argent sources of the sigscheme. `commitment.ag` holds the commitment as a function for
-    /// other crates to import. `sigscheme.ag` writes it out and imports nothing.
-    pub const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag", "commitment.ag"],
-        contract: "SigScheme",
-    };
-
-    /// The signature by the secret key `secret` over the signing hash `m`, with the key it reveals
-    /// ([`MaskedSignature::sign`]).
-    pub fn sign(secret: &Word, m: &Word) -> Result<MaskedSignature> {
-        Ok(MaskedSignature::sign(secret, m)?)
+    /// The state that commits to the x-only public key of `keypair`.
+    pub fn of_key(keypair: &Keypair) -> Self {
+        Self { commitment: Self::commitment(&keypair.x_only_public_key().0.serialize()) }
     }
 
-    /// The signature script that spends a controller holding `state` with `signature`, the key it
-    /// reveals and the signature by it, beside the caller that asks `request` of it, and leaves it
-    /// holding `next`.
-    pub fn unlock(
-        kit: &Kit<'_>,
-        state: &SchnorrMaskedState,
-        request: &Request,
-        signature: &MaskedSignature,
-        next: &SchnorrMaskedState,
-    ) -> Result<Vec<u8>> {
-        let args = [
-            ArtifactValue::Bytes(request.number.to_vec()),
-            ArtifactValue::Bytes(signature.key.to_vec()),
-            ArtifactValue::Bytes(signature.signature.to_vec()),
-            ArtifactValue::Bytes(next.commitment.to_vec()),
-        ];
-        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
+    /// The commitment to the x-only public key `key`: `BLAKE3(KEY || key)`, all 32 bytes, where
+    /// `KEY` is this crate's one-byte key tag.
+    pub fn commitment(key: &Word) -> Word {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(&[KEY]);
+        hasher.update(key);
+        *hasher.finalize().as_bytes()
+    }
+}
+
+impl Controller for SchnorrMasked {
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
+    const WHAT: &'static str = "masked Schnorr sigscheme";
+    /// `sigscheme.ag`, the app, imports nothing. `commitment.ag` is the commitment as a function.
+    const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "commitment.ag"],
+    };
+
+    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+        state! { commitment: self.commitment }
+    }
+
+    /// Refuses a zero commitment.
+    fn check(&self, _id: Hash) -> Result<()> {
+        // The script holds any 32 bytes. Zero is what a wallet writes when it forgot to write
+        // anything, and it is the commitment of no key anybody holds: a controller holding it never
+        // signs again.
+        if self.commitment == [0; 32] {
+            return Err("a masked Schnorr sigscheme holds a nonzero commitment".into());
+        }
+        Ok(())
     }
 }
 
 impl SigScheme for SchnorrMasked {
+    type Key = Keypair;
     /// The engine's signing hash of the controller's input, hash type "all", which the script
     /// fixes.
     type Message = Word;
     type Signature = MaskedSignature;
-    const ENTRY: &'static str = "authorize";
 
-    /// The next commitment is nonzero ([`SchnorrMaskedState::check`]) and not the one the
-    /// controller holds, which the script refuses as well: the key that signs now is revealed by
-    /// this spend.
-    fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
-        spend.next.check()?;
+    /// Refuses a next commitment that is the one the controller holds.
+    fn check_spend(spend: &Spend<Self>, _kit: &Kit<'_>) -> Result<()> {
+        // The script refuses it as well: the key that signs now is revealed by this spend.
         if spend.next == spend.signer.state {
             return Err("the next commitment is the one the controller holds".into());
         }
         Ok(())
     }
 
-    fn message(_spend: &Spend, m: Word) -> Result<Word> {
+    fn message(_spend: &Spend<Self>, m: Word) -> Result<Word> {
         Ok(m)
+    }
+
+    /// The x-only public key of `keypair` and its BIP-340 signature without auxiliary randomness:
+    /// the same key and the same signing hash always give the same 64 bytes.
+    fn sign(keypair: &Keypair, m: &Word) -> Result<MaskedSignature> {
+        Ok(MaskedSignature {
+            key: keypair.x_only_public_key().0.serialize(),
+            signature: SECP256K1
+                .sign_schnorr_no_aux_rand(&Message::from_digest(*m), keypair)
+                .serialize(),
+        })
     }
 
     /// The key, the signature and the next commitment.
     fn arguments(
-        spend: &Spend,
+        spend: &Spend<Self>,
         _tx: &Transaction,
         signature: &MaskedSignature,
         _m: Word,

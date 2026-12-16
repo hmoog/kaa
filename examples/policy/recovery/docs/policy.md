@@ -222,7 +222,7 @@ levels is opened in this order:
 4. the names can be the two controllers of the policy: the spend
    controller is not zero, a recovery controller is neither zero nor the
    spend controller, since no recovery controller has names of its own,
-   and neither is the policy's own ID (`RecoverableState::check`).
+   and neither is the policy's own ID (`Recoverable::check`).
 
 An opening says what a lineage started as. Every later output of the
 lineage holds the same script, and the names move on with every repair.

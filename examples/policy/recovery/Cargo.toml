@@ -31,6 +31,5 @@ kaa-testing.workspace = true
 # that put one in the slots. The library itself knows no sigscheme.
 kaa-examples-sigscheme-ots.workspace = true
 kaspa-addresses.workspace            = true
-kaspa-txscript.workspace             = true
 kaspa-txscript-errors.workspace      = true
 tempfile.workspace                   = true

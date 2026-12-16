@@ -120,11 +120,9 @@ recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `RecoverableState`, `Recovery` | The two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. |
-| `Recoverable` | The live output of a recovery policy, a `Controller` of kaa-devkit-argent. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). |
-| `Recoverable::spend_policy` | The recovery policy on its spend path: for a payment by its spend controller. |
-| `Recoverable::recovery_policy` | The recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
-| `Recoverable::unlock_spend`, `Recoverable::unlock_recovery` | The two witnesses, each for the request of the policy's caller, for a transaction built by hand. |
+| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `unlock_spend` and `unlock_recovery` give the two witnesses, each for the request of the policy's caller, for a transaction built by hand. |
+| `RecoverableExt::spend_policy` | A live recovery policy on its spend path: for a payment by its spend controller. |
+| `RecoverableExt::recovery_policy` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
 
 1. **Open.** Open the controllers it names first, since it holds their
    IDs. Then open the recovery policy and verify the opening. An account
@@ -132,46 +130,46 @@ recovery policy to that spend as a `Policy`.
    behind it in a transaction its present controller signs, and keeps
    its ID and its address.
 2. **Pay.** The spend's path is the policy that
-   `Recoverable::spend_policy` makes. The spend lays in the account,
+   `RecoverableExt::spend_policy` makes. The spend lays in the account,
    the policy, the sigscheme that signs and the coins, in that order,
    and writes each controller the request of the input before it.
 3. **Pay with the spend controller of a lower level.** The path is one
-   entry for each level down to that one: `Recoverable::recovery_policy`
+   entry for each level down to that one: `RecoverableExt::recovery_policy`
    with the names it holds for every level above, then
-   `Recoverable::spend_policy` of the level whose spend controller
+   `RecoverableExt::spend_policy` of the level whose spend controller
    signs.
-4. **Repair.** The path is `Recoverable::recovery_policy` for every
+4. **Repair.** The path is `RecoverableExt::recovery_policy` for every
    level down to the last, with new names for each level that is
    changed and the names it holds for the others. The recovery
    controller of the last level signs. The same path moves or closes
    the account.
 
 ```rust
-// scripts, signing: the compiled scripts of this crate and of kaa-examples-sigscheme-ots
-// level1, level2: two levels of a chain, each a Recoverable; the account names level 1
-// next: the RecoverableState level 1 holds after the repair
-let rec = scripts.kit(&[&signing.artifact])?;
-let payment = vec![level1.spend_policy(&rec)?];
-let fallback = vec![level1.recovery_policy(&rec, &level1.state)?, level2.spend_policy(&rec)?];
-let repair = vec![level1.recovery_policy(&rec, &next)?, level2.recovery_policy(&rec, &level2.state)?];
+// policy, signing: the compiled apps of this crate and of kaa-examples-sigscheme-ots
+// level1, level2: two levels of a chain, each a Live<Recoverable>; the account names level 1
+// next: the Recoverable level 1 holds after the repair
+let kit = Kit::new(&[&policy, &signing])?;
+let payment = vec![level1.spend_policy(&kit)?];
+let fallback = vec![level1.recovery_policy(&kit, &level1.state)?, level2.spend_policy(&kit)?];
+let repair = vec![level1.recovery_policy(&kit, &next)?, level2.recovery_policy(&kit, &level2.state)?];
 
-// signer, previous: level 1's spend controller and its next guard, as in kaa-examples-sigscheme-ots
-let spend = account.spend(signer, OtsState { guard: previous }).path(payment).coins(coins);
+// signer, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots
+let spend = account.spend(&signer, wallet.next(&signer.state)?).path(payment).coins(coins);
 // `fallback` is signed by level 2's spend controller, `repair` by its recovery controller.
 ```
 
 What the libraries refuse before anything is signed:
 
-- `Recoverable::spend_policy` and `Recoverable::recovery_policy` refuse
+- `RecoverableExt::spend_policy` and `RecoverableExt::recovery_policy` refuse
   a recovery policy that is not the live output it claims to be:
   another covenant ID than its output carries, or other names than its
   script holds.
-- `RecoverableState::check` refuses names that cannot be the two
+- `Recoverable::check` refuses names that cannot be the two
   controllers of the policy: zero for spending, zero or the spend
   controller as a recovery controller, which have names of their own,
   and the policy's own ID. `Recoverable::genesis`,
-  `Recoverable::verify_genesis` and `Recoverable::recovery_policy` run
-  it. `Recoverable::recovery_policy` refuses a policy whose recovery
+  `Recoverable::verify_genesis` and `RecoverableExt::recovery_policy` run
+  it. `RecoverableExt::recovery_policy` refuses a policy whose recovery
   path never opens.
 - The spend refuses what
   [kaa-core-account](../../../core/account/docs/security.md#what-the-library-refuses)
@@ -240,7 +238,7 @@ assumed and what is not verified.
 | [`contracts/policy.ag`](contracts/policy.ag) | The script. |
 | [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/recoverable.rs`](src/recoverable.rs), [`src/recoverable_state.rs`](src/recoverable_state.rs) | `Recoverable` and `RecoverableState`. |
+| [`src/recoverable.rs`](src/recoverable.rs) | `Recoverable` and `RecoverableExt`. |
 | [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |

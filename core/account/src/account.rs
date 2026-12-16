@@ -5,13 +5,11 @@
 //! the account names next, and an empty push closes the account. The controller it names stands at
 //! any input and carries the account's request ([`Request`]).
 
-use core::mem::offset_of;
-
 use kaa_core_txscript::{
     Asm::{self, AuthorizedOutput, If},
     Assembled,
     opcodes::{OpData32, OpFalse},
-    p2sh,
+    p2sh::{self, RedeemScript},
 };
 use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -32,7 +30,7 @@ pub struct Account {
     /// The covenant ID of the controller the account names.
     pub controller: Hash,
     /// The code of the rules: [`Account::CODE`] in a standard account.
-    pub code: [u8; 68],
+    pub code: [u8; Account::CODE_LEN],
 }
 
 impl Default for Account {
@@ -43,11 +41,11 @@ impl Default for Account {
 }
 
 impl Account {
+    /// The length of [`Account::CODE`].
+    pub const CODE_LEN: usize = 68;
+
     /// The code of every standard account, and where each rule stands in it.
-    pub const CODE: Assembled<
-        { size_of::<Account>() - offset_of!(Account, code) },
-        { AccountRule::COUNT },
-    > = Asm::assemble(&[
+    pub const CODE: Assembled<{ Account::CODE_LEN }, { AccountRule::COUNT }> = Asm::assemble(&[
         ControllerCarriesRequest.asm(),
         If {
             condition: &[NextIsNonzero.asm()],
@@ -62,16 +60,13 @@ impl Account {
         },
     ]);
 
-    /// The length of [`Account::pay_to_script_hash`]: `OpBlake2b`, the push of the script's hash,
-    /// `OpEqual`.
-    pub const PAY_TO_SCRIPT_HASH_LEN: usize = p2sh::SCRIPT_PUBLIC_KEY_LEN;
-
-    /// The length of [`Account::recreate`] and [`Account::update_controller`]: the push of the next
-    /// controller, then the push of the script.
-    pub const NAMING_SIGNATURE_SCRIPT_LEN: usize =
+    /// The length of [`Account::signature_script`]: the push of the next controller, then the push
+    /// of the script.
+    pub const SIGNATURE_SCRIPT_LEN: usize =
         p2sh::signature_script_len(1 + size_of::<Hash>(), size_of::<Self>());
 
-    /// The length of [`Account::close`]: an empty push, then the push of the script.
+    /// The length of [`Account::closing_signature_script`]: an empty push, then the push of the
+    /// script.
     pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize =
         p2sh::signature_script_len(1, size_of::<Self>());
 
@@ -80,37 +75,18 @@ impl Account {
         Account { controller, ..Account::default() }
     }
 
-    /// The account's script: its bytes.
-    pub fn redeem_script(&self) -> &[u8] {
-        self.as_bytes()
-    }
-
-    /// The script public key of the account's output, of version 0: the P2SH of
-    /// [`Account::redeem_script`].
-    pub fn pay_to_script_hash(&self) -> [u8; Self::PAY_TO_SCRIPT_HASH_LEN] {
-        p2sh::script_public_key(self.redeem_script())
-    }
-
-    /// The signature script that spends the account and names the same controller next.
-    pub fn recreate(&self) -> [u8; Self::NAMING_SIGNATURE_SCRIPT_LEN] {
-        self.naming(self.controller)
-    }
-
-    /// Sets the controller to `controller` and returns the signature script that names it next.
-    pub fn update_controller(
-        &mut self,
-        controller: Hash,
-    ) -> [u8; Self::NAMING_SIGNATURE_SCRIPT_LEN] {
-        // The spend reveals the account as it was, so its script is built before the change.
-        let signature_script = self.naming(controller);
-        self.controller = controller;
-        signature_script
+    /// The signature script that spends the account naming `next` afterwards.
+    pub fn signature_script(&self, next: Hash) -> [u8; Self::SIGNATURE_SCRIPT_LEN] {
+        // The witness: the push of the next controller.
+        let mut witness = [OpData32; 1 + size_of::<Hash>()];
+        witness[1..].copy_from_slice(&next.as_bytes());
+        self.pay_to_script_hash_signature_script(&witness)
     }
 
     /// The signature script that spends the account for the last time.
-    pub fn close(&self) -> [u8; Self::CLOSING_SIGNATURE_SCRIPT_LEN] {
+    pub fn closing_signature_script(&self) -> [u8; Self::CLOSING_SIGNATURE_SCRIPT_LEN] {
         // The witness: an empty push, the one form the account closes for.
-        p2sh::signature_script(&[OpFalse], self.redeem_script())
+        self.pay_to_script_hash_signature_script(&[OpFalse])
     }
 
     /// The request of the account spent at input `index` naming `next` afterwards, or `None` behind
@@ -118,12 +94,10 @@ impl Account {
     pub fn request(&self, index: u16, next: Hash) -> Option<Request> {
         Request::new(index, next != self.controller)
     }
+}
 
-    /// The signature script that spends the account naming `next`.
-    fn naming(&self, next: Hash) -> [u8; Self::NAMING_SIGNATURE_SCRIPT_LEN] {
-        // The witness: the push of the next controller.
-        let mut witness = [OpData32; 1 + size_of::<Hash>()];
-        witness[1..].copy_from_slice(&next.as_bytes());
-        p2sh::signature_script(&witness, self.redeem_script())
+impl RedeemScript for Account {
+    fn redeem_script(&self) -> &[u8] {
+        self.as_bytes()
     }
 }

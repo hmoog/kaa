@@ -2,30 +2,27 @@
 //!
 //! An [`Ots`] holds the guard of a chain of one-time keys, and one signature of the next key covers
 //! the exact transaction. The signature scheme, its verifier and its key chain are copied from
-//! kaspa-ots-chain, with tags of this crate's own: [`one_time_signature`] and `contracts/ots.ag`.
+//! kaspa-ots-chain, with tags of this crate's own: `src/one_time_signature.rs` and
+//! `contracts/ots.ag`.
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, and then its key signs everything the account does. Or a policy names it, and then
-//! it signs whatever that policy lets it. This crate knows no policy. A [`Spend`] takes the
-//! policies between the account and this sigscheme as a path of [`kaa_devkit_wallet::Policy`]s,
-//! which the crate of each makes.
+//! it signs whatever that policy lets it. This crate knows no policy. A
+//! [`kaa_devkit_argent::Spend`] takes the policies between the account and this sigscheme as a path
+//! of [`kaa_devkit_wallet::Policy`]s, which the crate of each makes.
 //!
-//! This crate holds the script, the bytes a signature covers, what this sigscheme adds to
-//! kaa-devkit-argent's spend builder ([`kaa_devkit_argent::SigScheme`]) and a signing journal for
-//! the keys.
+//! This crate holds the script, the bytes a signature covers, what this sigscheme adds to a
+//! [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]) and a signing journal for the
+//! keys.
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.
 
-pub mod message;
-pub mod one_time_signature;
+mod message;
+mod one_time_signature;
 mod ots;
-mod ots_state;
-pub mod spend;
-pub mod wallet;
+mod wallet;
 
-pub use message::{MessageBytes, MessageError, SpendMessage};
+pub use message::SpendMessage;
 pub use one_time_signature::{Signature, SigningKey};
 pub use ots::Ots;
-pub use ots_state::OtsState;
-pub use spend::Spend;
 pub use wallet::{Authorized, SlotStatus, Wallet};

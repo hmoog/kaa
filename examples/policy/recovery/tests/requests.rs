@@ -26,14 +26,14 @@ mod keys;
 
 use common::*;
 use kaa_core_account::Account;
-use kaa_devkit_argent::Kit;
+use kaa_devkit_argent::{Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy};
-use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
-use keys::{Keys, Kits, Plan, agreeing, paid_out, repaired};
+use keys::{Keys, Level, Plan, agreeing, repaired};
 
 // ---------------------------------------------------------------------------
 // Every order
@@ -148,15 +148,12 @@ fn account_at(
         Some(controller) => kit.framework.account(controller).unwrap(),
         None => account.account,
     };
-    (Extra::account(account, state.controller), account_output_at(account, &state, at))
+    (Extra::account(account, state.controller), account.successor_output(&state, at).unwrap())
 }
 
 /// The coin at the account's address, and its value less the fee back at the account's address.
 fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
-    let change = TransactionOutput::new(
-        coin.utxo.amount - FEE,
-        kit.framework.address(account.id).unwrap().script_public_key(),
-    );
+    let change = kit.change(account.id, coin.utxo.amount - FEE);
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
@@ -164,17 +161,11 @@ fn coin_back(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, Trans
 // Two levels with a key chain at each
 // ---------------------------------------------------------------------------
 
-/// One level of a chain: a key chain, and the recovery policy that names it for spending.
-struct Level {
-    keys: Keys,
-    controller: Recoverable,
-}
-
 /// An account behind two levels with a key chain at each, and a third key chain that the second
 /// level names for recovery. The account holds one coin of 10 KAS. `theirs` is a key chain nobody
 /// names: where a thief would move the account.
 struct Chained {
-    kits: Kits,
+    kit: Kit<'static>,
     first: Level,
     second: Level,
     account: AccountCoin,
@@ -183,19 +174,14 @@ struct Chained {
 }
 
 fn chained(tag: u8) -> Chained {
-    let kits = keys::kits();
-    let level = |tag: u8, below: Recovery| {
-        let keys = Keys::open(&kits, tag);
-        let controller = keys::recoverable(&kits, tag, keys.id(), below);
-        Level { keys, controller }
-    };
-    let last = Keys::open(&kits, tag + 0x20);
-    let second = level(tag + 0x10, Recovery::Controller(last.id()));
-    let first = level(tag, Recovery::Controller(second.controller.id));
-    let account = open_account_naming(&kits.rec, tag, first.controller.id);
-    let coin = kits.rec.deposit(account.id, tag, 10 * KAS);
-    let theirs = Keys::open(&kits, tag + 0x30);
-    Chained { kits, first, second, account, coin, theirs }
+    let kit = keys::signing_kit();
+    let last = Keys::open(&kit, tag + 0x20);
+    let second = Level::open(&kit, tag + 0x10, Recovery::Controller(last.id()));
+    let first = Level::open(&kit, tag, Recovery::Controller(second.controller.id));
+    let account = kit.open_account(tag, first.controller.id);
+    let coin = kit.deposit(account.id, tag, 10 * KAS);
+    let theirs = Keys::open(&kit, tag + 0x30);
+    Chained { kit, first, second, account, coin, theirs }
 }
 
 /// What a sweep changes beside the payment.
@@ -216,10 +202,10 @@ impl Chained {
         at: usize,
         request: kaa_core_account::Request,
     ) -> (Extra, TransactionOutput) {
-        let kit = &self.kits.rec;
+        let kit = &self.kit;
         (
             Extra::spending_asked(kit, &level.controller, request),
-            recoverable_output(kit, &level.controller, &level.controller.state, at),
+            level.controller.back(kit, &level.controller.state, at),
         )
     }
 
@@ -231,20 +217,17 @@ impl Chained {
         at: usize,
         request: kaa_core_account::Request,
     ) -> (Extra, TransactionOutput) {
-        let kit = &self.kits.rec;
+        let kit = &self.kit;
         let controller = &self.first.controller;
         let next = match taken {
-            true => RecoverableState { spend: self.theirs.id(), ..controller.state },
+            true => Recoverable { spend: self.theirs.id(), ..controller.state },
             false => controller.state,
         };
-        (
-            Extra::recovering_asked(kit, controller, &next, request),
-            recoverable_output(kit, controller, &next, at),
-        )
+        (Extra::recovering_asked(kit, controller, &next, request), controller.back(kit, &next, at))
     }
 
     fn account_at(&self, at: usize, moved: bool) -> (Extra, TransactionOutput) {
-        account_at(&self.kits.rec, &self.account, moved.then(|| self.theirs.id()), at)
+        account_at(&self.kit, &self.account, moved.then(|| self.theirs.id()), at)
     }
 }
 
@@ -263,21 +246,18 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
     // order of its outputs is `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` in
     // kaa-examples-sigscheme-schnorr-masked.)
     let scene = chained(0x10);
-    let kits = &scene.kits;
+    let kit = &scene.kit;
     let run = |moved: bool| {
         let part = |which: usize, place: &[usize]| match which {
             0 => scene.account_at(place[0], moved),
             1 => scene.agreeing(&scene.first, place[1], asked(place[0], moved)),
-            2 => scene.first.keys.by_hand(kits, place[2]),
+            2 => scene.first.keys.by_hand(kit, place[2]),
             3 => payer(),
-            _ => (
-                Extra::address(&kits.rec, scene.account.id, scene.coin.clone()),
-                pay(10 * KAS - FEE),
-            ),
+            _ => (Extra::address(kit, scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
             let request = asked(place[1], false);
-            scene.first.keys.sign_exactly(kits, tx, entries, place[2], place[0], request);
+            scene.first.keys.sign_exactly(kit, tx, entries, place[2], place[0], request);
         };
         let refused: &[usize] = if moved { &[1] } else { &[] };
         sweep(5, 2, refused, rotations(5), part, sign)
@@ -298,7 +278,7 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
     // level asks the second about a change, and the second level's spend path refuses in every
     // layout.
     let scene = chained(0x20);
-    let kits = &scene.kits;
+    let kit = &scene.kit;
     let run = |change: Change| {
         let moved = change == Change::Account;
         let asks_change = change != Change::Nothing;
@@ -308,12 +288,12 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
                 scene.first_passing(change == Change::FirstLevel, place[1], asked(place[0], moved))
             }
             2 => scene.agreeing(&scene.second, place[2], asked(place[1], asks_change)),
-            3 => scene.second.keys.by_hand(kits, place[3]),
-            _ => coin_back(&kits.rec, &scene.account, &scene.coin),
+            3 => scene.second.keys.by_hand(kit, place[3]),
+            _ => coin_back(kit, &scene.account, &scene.coin),
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
             let request = asked(place[2], false);
-            scene.second.keys.sign_exactly(kits, tx, entries, place[3], place[0], request);
+            scene.second.keys.sign_exactly(kit, tx, entries, place[3], place[0], request);
         };
         let refused: &[usize] = if asks_change { &[2] } else { &[] };
         sweep(5, 3, refused, rotations(5), part, sign)
@@ -330,11 +310,10 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
 /// `account` handed to a signing library as a policy, coming back holding `next`: what a caller who
 /// does not name the account would do to put it in a transaction.
 fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
-    let mut updated = account.account;
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        unlock: updated.update_controller(next.controller).to_vec(),
+        unlock: account.account.signature_script(next.controller).to_vec(),
         script: next.script_public_key(),
         changed: next.controller != account.account.controller,
         answers_change: true,
@@ -344,8 +323,8 @@ fn as_policy(account: &AccountCoin, next: &Account) -> Policy {
 }
 
 /// The refusal of `plan`'s signing library, as text.
-fn refusal(kits: &Kits, plan: &Plan) -> String {
-    plan.message(&kits.ots).unwrap_err().to_string()
+fn refusal(kit: &Kit<'_>, plan: &Plan) -> String {
+    plan.message(kit).unwrap_err().to_string()
 }
 
 #[test]
@@ -355,22 +334,21 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     // input, and the key chain's witness starts with one request. So the key chain answers one of
     // the two, the other controller refuses, and nothing else does: one signature does not spend
     // from both accounts.
-    let kits = keys::kits();
-    let spending = Keys::open(&kits, 0x50);
-    let rescue = Keys::open(&kits, 0x58);
+    let kit = &keys::signing_kit();
+    let spending = Keys::open(kit, 0x50);
+    let rescue = Keys::open(kit, 0x58);
     let first_controller =
-        keys::recoverable(&kits, 0x50, spending.id(), Recovery::Controller(rescue.id()));
+        open_recoverable(kit, 0x50, spending.id(), Recovery::Controller(rescue.id()));
     let second_controller =
-        keys::recoverable(&kits, 0x51, spending.id(), Recovery::Controller(rescue.id()));
-    let first = open_account_naming(&kits.rec, 0x50, first_controller.id);
-    let second = open_account_naming(&kits.rec, 0x51, second_controller.id);
-    let first_coin = kits.rec.deposit(first.id, 0x50, 10 * KAS);
-    let second_coin = kits.rec.deposit(second.id, 0x51, 10 * KAS);
-    let kit = &kits.rec;
-    let agreeing = |controller: &Recoverable, at: usize| {
+        open_recoverable(kit, 0x51, spending.id(), Recovery::Controller(rescue.id()));
+    let first = kit.open_account(0x50, first_controller.id);
+    let second = kit.open_account(0x51, second_controller.id);
+    let first_coin = kit.deposit(first.id, 0x50, 10 * KAS);
+    let second_coin = kit.deposit(second.id, 0x51, 10 * KAS);
+    let agreeing = |controller: &Live<Recoverable>, at: usize| {
         (
             Extra::spending_asked(kit, controller, asked(at - 1, false)),
-            recoverable_output(kit, controller, &controller.state, at),
+            controller.back(kit, &controller.state, at),
         )
     };
     let both = || {
@@ -379,7 +357,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
             agreeing(&first_controller, 1),
             account_at(kit, &second, None, 2),
             agreeing(&second_controller, 3),
-            spending.by_hand(&kits, 4),
+            spending.by_hand(kit, 4),
             (Extra::address(kit, first.id, first_coin.clone()), pay(10 * KAS - FEE)),
             (Extra::address(kit, second.id, second_coin.clone()), pay(10 * KAS - FEE)),
         ])
@@ -387,20 +365,20 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     };
     for (answered, refusing) in [(1, 3), (3, 1)] {
         let (mut tx, entries) = both();
-        spending.sign_exactly(&kits, &mut tx, &entries, 4, answered - 1, asked(answered, false));
+        spending.sign_exactly(kit, &mut tx, &entries, 4, answered - 1, asked(answered, false));
         tx.assert_refused_by(&entries, &[refusing]);
     }
 
     // The signing library does not build it: a spend is of one account. Asked to pay from the first
-    // account through both controllers, it refuses: the second controller is not on the account's
-    // way to the key chain. The second account handed over as a policy is an account the spend does
-    // not name.
+    // account through both controllers, it refuses: the first controller asks for the key chain,
+    // and the second stands after it. The second account handed over as a policy is an account the
+    // spend does not name.
     let first_path =
-        vec![keys::agreeing(&kits, &first_controller), keys::agreeing(&kits, &second_controller)];
-    let plan = spending.plan(&first, first_path, vec![first_coin], vec![paid_out(20 * KAS - FEE)]);
+        vec![keys::agreeing(kit, &first_controller), keys::agreeing(kit, &second_controller)];
+    let plan = spending.plan(&first, first_path, vec![first_coin], vec![pay(20 * KAS - FEE)]);
     assert_eq!(
-        refusal(&kits, &plan),
-        "policy 1 of the path is not on the account's way to the signing controller"
+        refusal(kit, &plan),
+        "policy 0 of the path does not ask for the controller after it"
     );
     let smuggled = plan.clone().path(vec![
         plan.path[0].clone(),
@@ -408,7 +386,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
         plan.path[1].clone(),
     ]);
     assert_eq!(
-        refusal(&kits, &smuggled),
+        refusal(kit, &smuggled),
         "policy 1 of the path is an account, and the spend does not name it"
     );
 }
@@ -422,17 +400,16 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     // account it does not: the first controller asks it about a spend and the second about a
     // change, each by its own input, and its witness starts with one request. Whichever it carries,
     // the other controller refuses.
-    let kits = keys::kits();
-    let kit = &kits.rec;
-    let shared = Keys::open(&kits, 0x60);
+    let kit = &keys::signing_kit();
+    let shared = Keys::open(kit, 0x60);
     let (rescue, other, theirs) =
-        (Keys::open(&kits, 0x61), Keys::open(&kits, 0x62), Keys::open(&kits, 0x63));
+        (Keys::open(kit, 0x61), Keys::open(kit, 0x62), Keys::open(kit, 0x63));
     let first_controller =
-        keys::recoverable(&kits, 0x60, shared.id(), Recovery::Controller(rescue.id()));
+        open_recoverable(kit, 0x60, shared.id(), Recovery::Controller(rescue.id()));
     let second_controller =
-        keys::recoverable(&kits, 0x61, other.id(), Recovery::Controller(shared.id()));
-    let first = open_account_naming(kit, 0x60, first_controller.id);
-    let second = open_account_naming(kit, 0x61, second_controller.id);
+        open_recoverable(kit, 0x61, other.id(), Recovery::Controller(shared.id()));
+    let first = kit.open_account(0x60, first_controller.id);
+    let second = kit.open_account(0x61, second_controller.id);
     let coin = kit.deposit(first.id, 0x60, 10 * KAS);
     let names = second_controller.state;
     let second_moved = |at: usize| {
@@ -440,7 +417,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
             account_at(kit, &second, Some(theirs.id()), at),
             (
                 Extra::recovering_asked(kit, &second_controller, &names, asked(at, true)),
-                recoverable_output(kit, &second_controller, &names, at + 1),
+                second_controller.back(kit, &names, at + 1),
             ),
         ]
     };
@@ -450,39 +427,39 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
             account_at(kit, &first, None, 0),
             (
                 Extra::spending(kit, &first_controller),
-                recoverable_output(kit, &first_controller, &first_controller.state, 1),
+                first_controller.back(kit, &first_controller.state, 1),
             ),
             moved.clone(),
             recovering.clone(),
-            shared.by_hand(&kits, 4),
+            shared.by_hand(kit, 4),
             (Extra::address(kit, first.id, coin.clone()), pay(10 * KAS - FEE)),
         ])
         .build()
     };
     for (request, account, refusing) in [(asked(1, false), 0, 3), (asked(3, true), 2, 1)] {
         let (mut tx, entries) = both();
-        shared.sign_exactly(&kits, &mut tx, &entries, 4, account, request);
+        shared.sign_exactly(kit, &mut tx, &entries, 4, account, request);
         tx.assert_refused_by(&entries, &[refusing]);
     }
 
     // By itself it moves the second account: that is what a key chain named for recovery is.
     let [moved, recovering] = second_moved(0);
-    let (mut tx, entries) =
-        Layout::paired(vec![moved, recovering, shared.by_hand(&kits, 2)]).build();
-    shared.sign_exactly(&kits, &mut tx, &entries, 2, 0, asked(1, true));
+    let (mut tx, entries) = Layout::paired(vec![moved, recovering, shared.by_hand(kit, 2)]).build();
+    shared.sign_exactly(kit, &mut tx, &entries, 2, 0, asked(1, true));
     tx.assert_accepted(&entries);
-    let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx, 0).unwrap();
+    let moved = second.successor(&second.next_account(theirs.id()).unwrap(), &tx).unwrap();
     assert_eq!(moved.account.controller, theirs.id());
 
-    // The signing library builds neither: a spend is of one account. The second controller on its
-    // recovery path is not on the account's way to the key chain. The second account handed over as
-    // a policy, coming back naming the signer's choice, is an account the spend does not name.
+    // The signing library builds neither: a spend is of one account. The first controller asks for
+    // the key chain, and the second controller on its recovery path stands after it. The second
+    // account handed over as a policy, coming back naming the signer's choice, is an account the
+    // spend does not name.
     let first_path =
-        vec![agreeing(&kits, &first_controller), repaired(&kits, &second_controller, &names)];
-    let plan = shared.plan(&first, first_path, vec![coin], vec![paid_out(10 * KAS - FEE)]);
+        vec![agreeing(kit, &first_controller), repaired(kit, &second_controller, &names)];
+    let plan = shared.plan(&first, first_path, vec![coin], vec![pay(10 * KAS - FEE)]);
     assert_eq!(
-        refusal(&kits, &plan),
-        "policy 1 of the path is not on the account's way to the signing controller"
+        refusal(kit, &plan),
+        "policy 0 of the path does not ask for the controller after it"
     );
     let taken = kit.framework.account(theirs.id()).unwrap();
     let smuggled = plan.clone().path(vec![
@@ -491,7 +468,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         plan.path[1].clone(),
     ]);
     assert_eq!(
-        refusal(&kits, &smuggled),
+        refusal(kit, &smuggled),
         "policy 1 of the path is an account, and the spend does not name it"
     );
 }

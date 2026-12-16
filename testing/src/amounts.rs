@@ -9,3 +9,7 @@ pub const RESERVE: u64 = 2 * KAS;
 
 /// The fee a test transaction pays.
 pub const FEE: u64 = 5_000_000;
+
+/// The fee a test transaction that moves tokens pays: a token input carries the token program in
+/// its witness, about 4 KB.
+pub const TOKEN_FEE: u64 = 3 * FEE;

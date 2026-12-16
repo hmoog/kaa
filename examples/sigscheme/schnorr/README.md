@@ -60,9 +60,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `SchnorrState` | What the sigscheme holds: the key. `SchnorrState::of_key` takes it from a `secp256k1::Keypair`. |
-| `Schnorr` | One live Schnorr sigscheme, as a `Controller` of kaa-devkit-argent: `genesis` opens one, `verify_genesis` checks an opening, `successor` reads it after a spend. `Schnorr::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). |
-| `Spend` | `kaa_devkit_argent::Spend<Schnorr>`: one spend of an account that this sigscheme signs. |
+| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` reads it after a spend. `Schnorr::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
 
 A wallet follows this flow:
 
@@ -70,13 +68,13 @@ A wallet follows this flow:
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
    the account that names its covenant ID (`AccountCoin::genesis` with
    `Framework::account`) and checks it (`AccountCoin::verify_genesis`).
-2. **Pay.** `account.spend(controller, next)` starts a `Spend`, where
+2. **Pay.** `account.spend(&controller, next)` starts a `Spend`, where
    `next` is what the sigscheme holds afterwards: the same key, or a new
    one that replaces it. `coins` and `transfers` add what the spend
-   takes. `append` lays the spend into an Argent `TxContext` with the
-   function that signs, here `Schnorr::sign` with the caller's `Keypair`
-   (the crate holds no key), and the caller adds the payees to that
-   context. `Kit::prove` builds the transaction, in which the spend
+   takes. `TxContextExt::spend` lays the spend into an Argent `TxContext`
+   with the key that signs, the caller's `Keypair` (the crate holds no
+   key), and the caller adds the payees and the change to that context.
+   `Kit::prove` builds the transaction, in which the spend
    checks it and signs, and runs it. `successors` gives the account and
    the sigscheme afterwards.
 3. **Change the controller.** `next_controller` points the account at
@@ -90,16 +88,23 @@ input before it
 ([kaa-examples-policy-recovery](../../policy/recovery/README.md)).
 
 ```rust
-let kit = scripts.kit(&[])?;
-let state = SchnorrState::of_key(&keypair);
-let opening = Schnorr::genesis(&kit, &funding, unlock, &state, reserve, &[])?;
-let controller = Schnorr::verify_genesis(&opening, &kit, &state)?;
+use argent_runtime::TxContext;
+use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, TxContextExt};
+use kaa_examples_sigscheme_schnorr::Schnorr;
 
-let spend = account.spend(controller, next).coins(coins);
+let app = Schnorr::CONTRACTS.compile(build_dir)?;
+let kit = Kit::new(&[&app])?;
+let state = Schnorr::of_key(&keypair);
+let opening = state.genesis(&kit, &funding, unlock, reserve, &[])?;
+let controller = state.verify_genesis(&kit, &opening)?;
+
+// `account` is the opened account that names `controller.id`.
+let spend = account.spend(&controller, state).coins(coins);
 // The key signs when the transaction is built: 64 bytes, the same for the same transaction.
-let context = spend
-    .append(TxContext::new(), &kit, |m| Schnorr::sign(&keypair, m))?
-    .output(payee, None, amount);
+let context = TxContext::new()
+    .spend(&kit, &spend, &keypair)?
+    .output(payee, None, amount)
+    .change(&kit, account.id, fee)?;
 let tx = kit.prove(&context)?; // checks, signs, runs every input, checks the relay fee floor
 let (account, controller) = spend.successors(&tx)?;
 ```
@@ -156,8 +161,7 @@ assumed and what is not verified.
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/schnorr.rs`](src/schnorr.rs), [`src/schnorr_state.rs`](src/schnorr_state.rs) | `Schnorr` and `SchnorrState`, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next key. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`. |
+| [`src/schnorr.rs`](src/schnorr.rs) | `Schnorr`: what the sigscheme holds, and what it adds to the devkit's `Spend`: its signature, its witness and its check of a key. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, a payment, the witness and the library's checks. |
 | [`tests/refusals.rs`](tests/refusals.rs) | A signed payment cannot be changed, and no other signature takes its place. |
 | [`tests/binding.rs`](tests/binding.rs) | The signature binds the account without the script reading it. |
@@ -167,5 +171,5 @@ assumed and what is not verified.
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and its opcodes. |
 | [`tests/costs.rs`](tests/costs.rs) | The cost table above. |
-| [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: public test keys, openings, and the check of which inputs refuse a transaction. |
+| [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: the test keys, openings, the scene of one account, and transactions and witnesses written by hand. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |

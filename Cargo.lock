@@ -1906,7 +1906,6 @@ version = "0.1.0"
 dependencies = [
  "argent",
  "argent-runtime",
- "hex",
  "kaa-core-txscript",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
@@ -1916,7 +1915,6 @@ dependencies = [
  "kaspa-hashes",
  "kaspa-txscript",
  "kaspa-txscript-errors",
- "secp256k1",
  "serde_json",
  "tempfile",
  "zerocopy",
@@ -1971,7 +1969,6 @@ dependencies = [
  "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
- "kaspa-txscript",
  "kaspa-txscript-errors",
  "tempfile",
 ]
@@ -2024,7 +2021,6 @@ dependencies = [
  "argent",
  "argent-runtime",
  "blake3",
- "hex",
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",

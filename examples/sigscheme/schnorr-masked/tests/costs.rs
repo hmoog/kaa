@@ -16,10 +16,9 @@ mod common;
 use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
-use kaspa_consensus_core::tx::TransactionOutput;
 
 const RESERVE_20: u64 = 20 * KAS;
 const DEPOSIT: u64 = 100 * KAS;
@@ -57,16 +56,16 @@ fn what_the_reference_payment_costs() {
     let (key, next) = (Key(0x11), Key(0x12));
 
     let state = key.state();
-    let opening = SchnorrMasked::genesis(
-        &kit,
-        &Coin::funding(0x20, 1, RESERVE_20 + FEE),
-        InputSigScript::ordinary(),
-        &state,
-        RESERVE_20,
-        &[],
-    )
-    .unwrap();
-    let signer = SchnorrMasked::verify_genesis(&opening, &kit, &state).unwrap();
+    let opening = state
+        .genesis(
+            &kit,
+            &Coin::funding(0x20, 1, RESERVE_20 + FEE),
+            InputSigScript::ordinary(),
+            RESERVE_20,
+            &[],
+        )
+        .unwrap();
+    let signer = state.verify_genesis(&kit, &opening).unwrap();
     let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening = AccountCoin::genesis(
         &kit,
@@ -82,13 +81,7 @@ fn what_the_reference_payment_costs() {
             .unwrap();
     let coin = kit.deposit(account.id, 0x21, DEPOSIT);
 
-    let outputs = vec![
-        pay(PAID),
-        TransactionOutput::new(
-            DEPOSIT - PAID - FEE,
-            kit.framework.address(account.id).unwrap().script_public_key(),
-        ),
-    ];
+    let outputs = vec![pay(PAID), kit.change(account.id, DEPOSIT - PAID - FEE)];
     let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
     let tx = plan.prove(&kit, &key.signed(&m)).unwrap();
@@ -105,7 +98,7 @@ fn what_the_reference_payment_costs() {
     assert_eq!(Coin::from_output(&tx, AT_CONTROLLER as u32).unwrap().utxo.amount, RESERVE_20);
 
     let recorded = Recorded {
-        script_bytes: scripts().script_len().unwrap(),
+        script_bytes: SchnorrMasked::script_len(scripts()).unwrap(),
         controller_witness_bytes: measured.input_script_bytes[AT_CONTROLLER],
         tx_bytes: measured.estimated_tx_bytes,
         controller_script_units: measured.script_units[AT_CONTROLLER],

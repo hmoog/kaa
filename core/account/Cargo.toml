@@ -19,7 +19,6 @@ zerocopy.workspace = true
 # The compiler, for the test fixtures in tests/contracts/.
 argent.workspace                = true
 argent-runtime.workspace        = true
-hex.workspace                   = true
 kaa-devkit-argent.workspace     = true
 kaa-devkit-wallet.workspace     = true
 kaa-testing.workspace           = true
@@ -27,7 +26,5 @@ kaspa-addresses.workspace       = true
 kaspa-consensus-core.workspace  = true
 kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true
-# Test keys only: the token fixtures need a key holder's public key.
-secp256k1.workspace  = true
-serde_json.workspace = true
-tempfile.workspace   = true
+serde_json.workspace            = true
+tempfile.workspace              = true

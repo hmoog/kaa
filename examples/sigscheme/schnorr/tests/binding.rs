@@ -13,9 +13,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_wallet::{AccountCoin, Coin};
-use kaa_examples_sigscheme_schnorr::SchnorrState;
+use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 /// `plan` built by hand, input for input and output for output what the library would build, with
@@ -41,7 +41,7 @@ fn built_with(scene: &Scene, plan: &Plan, signature: &[u8]) -> (Transaction, Vec
 
 /// A second account that names the controller of `scene`, with a coin of the same value.
 fn second_account(scene: &Scene, tag: u8) -> (AccountCoin, Coin) {
-    let account = open_account_naming(&scene.kit, tag, scene.controller.id);
+    let account = scene.kit.open_account(tag, scene.controller.id);
     let coin = scene.kit.deposit(account.id, tag, DEPOSIT);
     (account, coin)
 }
@@ -87,7 +87,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let kit = &scene.kit;
     let twin = open_controller(kit, 0x34, scene.controller.state.key);
     assert_eq!(twin.coin.utxo.script_public_key, scene.controller.coin.utxo.script_public_key);
-    let account = open_account_naming(kit, 0x34, twin.id);
+    let account = kit.open_account(0x34, twin.id);
     let coin = kit.deposit(account.id, 0x34, DEPOSIT);
     let plan = scene.payment();
     let signature = plan.sign(kit, &scene.owner).unwrap();
@@ -126,7 +126,7 @@ fn only_the_key_changes_the_accounts_successor() {
     let moved = kit.framework.account(elsewhere.id).unwrap();
     let (tx, entries) = scene.signed(&scene.payment());
     let mut renamed = tx.clone();
-    renamed.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
+    renamed.outputs[AT_ACCOUNT] = scene.account.successor_output(&moved, AT_ACCOUNT).unwrap();
     renamed.finalize();
     renamed.assert_refused_by(&entries, &[AT_ACCOUNT, AT_CONTROLLER]);
     put_framework_witnesses(
@@ -142,7 +142,7 @@ fn only_the_key_changes_the_accounts_successor() {
     renamed.inputs[AT_CONTROLLER].signature_script[..3].copy_from_slice(CHANGED.script());
     renamed.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
-    let plan = scene.payment().next_controller(Some(elsewhere.id));
+    let plan = scene.payment().next_controller(elsewhere.id);
     let (tx, entries) = scene.signed(&plan);
     tx.assert_accepted(&entries);
     let (account, controller) = plan.successors(&tx).unwrap();
@@ -157,13 +157,13 @@ fn only_the_key_changes_the_accounts_successor() {
         .clone()
         .account(account.clone())
         .signer(elsewhere.clone())
-        .next(SchnorrState { key: elsewhere.state.key })
+        .next(Schnorr { key: elsewhere.state.key })
         .coins(vec![change.clone()])
-        .outputs(vec![paid_out(change.utxo.amount - FEE)]);
+        .outputs(vec![pay(change.utxo.amount - FEE)]);
     let (paid, entries) =
         (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
     paid.assert_accepted(&entries);
-    let stale = next.signer(controller.clone()).next(SchnorrState { key: controller.state.key });
+    let stale = next.signer(controller.clone()).next(Schnorr { key: controller.state.key });
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
@@ -202,7 +202,7 @@ fn the_script_reads_no_account() {
 
     let (mut first, entries) = unsigned(
         &[&controller.coin, &coin],
-        vec![controller_output(kit, controller, controller.state.key, 0), change()],
+        vec![controller.back(kit, &controller.state, 0), change()],
     );
     sign_exactly(kit, &mut first, &entries, 0, controller, &scene.owner, controller.state.key);
     first.sign_ordinary(&entries, 1);
@@ -210,7 +210,7 @@ fn the_script_reads_no_account() {
 
     let (mut second, entries) = unsigned(
         &[&coin, &controller.coin],
-        vec![change(), controller_output(kit, controller, controller.state.key, 1)],
+        vec![change(), controller.back(kit, &controller.state, 1)],
     );
     sign_exactly(kit, &mut second, &entries, 1, controller, &scene.owner, controller.state.key);
     second.sign_ordinary(&entries, 0);
@@ -221,7 +221,7 @@ fn the_script_reads_no_account() {
         &[&coin, &controller.coin, &scene.coin],
         vec![
             change(),
-            controller_output(kit, controller, controller.state.key, 1),
+            controller.back(kit, &controller.state, 1),
             TransactionOutput::new(DEPOSIT, ScriptPublicKey::ordinary()),
         ],
     );

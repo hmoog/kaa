@@ -47,12 +47,16 @@ rule are where its block stands, and a test puts other code in that
 block to show what the rule stops.
 
 `p2sh` writes, outside a script, the bytes that `PayToScriptHash`
-builds and `SignatureScriptTail` reads inside one:
+builds and `SignatureScriptTail` reads inside one. Its trait
+`RedeemScript` is a script that outputs pay to by its hash: it asks for
+the script's bytes (`redeem_script`) and gives the rest, under the names
+Kaspa uses. It is implemented for a slice of bytes, and
+kaa-core-account implements it for its two scripts.
 
 | Item | What it is |
 | --- | --- |
-| `script_public_key(redeem_script)` | The script public key, of version 0, that pays to the script's hash: `OpBlake2b`, the push of the hash, `OpEqual`, 35 bytes (`SCRIPT_PUBLIC_KEY_LEN`). The one Kaspa's `pay_to_script_hash_script` gives. |
-| `signature_script::<N>(witness, redeem_script)` | The signature script that spends that output: the witness, then the push of the script. The one Kaspa's `pay_to_script_hash_signature_script` gives. `N` is its length, checked. |
+| `RedeemScript::pay_to_script_hash_script()` | The script public key, of version 0, that pays to the script's hash: `OpBlake2b`, the push of the hash, `OpEqual`, 35 bytes (`SCRIPT_PUBLIC_KEY_LEN`). The one Kaspa's `pay_to_script_hash_script` gives. |
+| `RedeemScript::pay_to_script_hash_signature_script::<N>(witness)` | The signature script that spends that output: the witness, then the push of the script. The one Kaspa's `pay_to_script_hash_signature_script` gives. `N` is its length, checked. |
 | `signature_script_len(witness, redeem_script)` | That length, from the lengths of the two, as a `const fn` for `N`. |
 
 ## Using it
@@ -62,7 +66,7 @@ use kaa_core_txscript::{
     Asm::{self, Block, If, Num, Ops, Push},
     Assembled,
     opcodes::*,
-    p2sh,
+    p2sh::{self, RedeemScript},
 };
 
 const CODE: &[Asm] = &[
@@ -77,10 +81,11 @@ const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
 // ASSEMBLED.bytes is OpDup OpNot OpIf OpData1 32 OpElse Op0 OpEndIf, and
 // ASSEMBLED.blocks is [0..1, 1..2].
 
-let script_public_key = p2sh::script_public_key(&ASSEMBLED.bytes);
+let script_public_key = ASSEMBLED.bytes.pay_to_script_hash_script();
 // The signature script that spends it: an empty witness, then the push of the code.
 const SIGNATURE_SCRIPT_LEN: usize = p2sh::signature_script_len(0, Asm::len(CODE));
-let signature_script = p2sh::signature_script::<SIGNATURE_SCRIPT_LEN>(&[], &ASSEMBLED.bytes);
+let signature_script: [u8; SIGNATURE_SCRIPT_LEN] =
+    ASSEMBLED.bytes.pay_to_script_hash_signature_script(&[]);
 ```
 
 ## Limits

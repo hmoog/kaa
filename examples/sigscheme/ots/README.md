@@ -61,9 +61,8 @@ The library adds this sigscheme to `Spend` of
 
 | Item | What it is |
 | --- | --- |
-| `Ots`, `OtsState` | The live sigscheme and its guard. `Ots` is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, `Ots::verify_genesis` checks an opening. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). |
-| `Spend` | What one signature of this sigscheme authorizes, started with `AccountCoin::spend`: `Spend` of kaa-devkit-argent with this sigscheme as the signer. |
-| `Wallet` | The signing journal of one key chain. `Wallet::signer` is the function a spend signs through. |
+| `Ots` | What the sigscheme holds: its guard. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too, and its key is the `Wallet`. |
+| `Wallet` | The signing journal of one key chain: what a spend of this sigscheme signs with, through `Wallet::sign_message`. |
 
 A wallet follows this flow:
 
@@ -73,20 +72,18 @@ A wallet follows this flow:
    `AccountCoin::genesis` opens the account that names the sigscheme, and
    `AccountCoin::verify_genesis` checks it. The address follows from the
    account ID.
-2. **Pay.** `Wallet::previous` gives the next guard: the chain is built
-   from its last key backwards, so the next guard is the previous one in
-   build order. The payment is a `Spend`, appended to an Argent
-   `TxContext` with the journal's signing function, and the payees are
-   added to that context. `Wallet::authorize` builds the transaction, in
+2. **Pay.** `Wallet::next` gives what the sigscheme holds after the
+   payment: the next guard of the chain. The payment is a `Spend`, laid into an Argent
+   `TxContext` with the journal as its key (`TxContextExt::spend`), and
+   the payees are added to that context. `Wallet::authorize` builds the transaction, in
    which the spend checks it and the key signs, runs the whole
    transaction in the script engine, binds the key and returns the
    transaction. `Spend::successors` reads back the account and the
    sigscheme one key on.
 
    ```rust
-   let previous = wallet.previous(signer.state.guard, None)?;
-   let spend = account.spend(signer, OtsState { guard: previous }).coins(coins);
-   let context = spend.append(TxContext::new(), &kit, wallet.signer())?.output(payee, None, amount);
+   let spend = account.spend(&signer, wallet.next(&signer.state)?).coins(coins);
+   let context = TxContext::new().spend(&kit, &spend, &wallet)?.output(payee, None, amount);
    let authorized = wallet.authorize(&kit, &context)?;
    let (account, signer) = spend.successors(&authorized.transaction)?;
    ```
@@ -160,9 +157,8 @@ assumed and what is not verified.
 | [`contracts/ots.ag`](contracts/ots.ag) | The verifier of the one-time signature and each tagged hash a script computes, as functions other crates can import. |
 | [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots --test generated` rewrites it. |
 | [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature: verifier and tags, and the signing key and the signature, one file each. |
-| [`src/message.rs`](src/message.rs), [`src/message/`](src/message) | The signed message, `SpendMessage`, and the helper signature. |
-| [`src/ots.rs`](src/ots.rs), [`src/ots_state.rs`](src/ots_state.rs) | `Ots` and `OtsState`: opening and spending the sigscheme, and what it adds to the devkit's `Spend`. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`. |
+| [`src/message.rs`](src/message.rs) | The signed message, `SpendMessage`. |
+| [`src/ots.rs`](src/ots.rs) | `Ots`: what the sigscheme holds, its helper key, and what it adds to the devkit's `Spend`. |
 | [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |
 | [`examples/`](examples) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
 | [`tests/spend.rs`](tests/spend.rs) | The life of an account: open, receive, pay, renew the keys, change the controller. |

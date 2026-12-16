@@ -89,23 +89,18 @@ impl Token {
     /// The token of `config` whose program is `artifact`.
     fn of(config: Configuration, artifact: Artifact) -> Result<Self> {
         let (transfer, delegator) = (config.entrypoints.transfer, config.entrypoints.delegator);
-        let mut contracts = artifact
-            .sil_abi
-            .contracts
-            .iter()
-            .filter(|(_, contract)| {
-                contract.entry(&transfer).is_some() && contract.entry(&delegator).is_some()
-            })
-            .map(|(name, _)| name);
-        let contract = contracts
-            .next()
-            .ok_or("the artifact has no contract with the configured transfer entrypoints")?;
-        if contracts.next().is_some() {
-            return Err(
-                "more than one contract in the artifact has the configured transfer entrypoints"
-                    .into(),
-            );
+        let mut contract = None;
+        for (name, compiled) in &artifact.sil_abi.contracts {
+            let transfers =
+                compiled.entry(&transfer).is_some() && compiled.entry(&delegator).is_some();
+            if transfers && contract.replace(name).is_some() {
+                return Err("more than one contract in the artifact has the configured transfer \
+                            entrypoints"
+                    .into());
+            }
         }
+        let contract = contract
+            .ok_or("the artifact has no contract with the configured transfer entrypoints")?;
         if config.max_token_inputs == 0 || config.max_token_outputs == 0 {
             return Err("a token must allow at least one input and one output".into());
         }
@@ -128,6 +123,6 @@ impl Token {
 
     /// The script of a token output holding `state`.
     pub fn script(&self, kit: &Kit<'_>, state: &TokenState) -> Result<ScriptPublicKey> {
-        kit.actor_script(self.actor.as_str(), state.artifact()?)
+        Ok(kit.script_public_key_for_actor(self.actor.as_str(), state.artifact()?)?)
     }
 }

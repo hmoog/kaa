@@ -8,7 +8,7 @@ use crate::{
 };
 
 /// A single-use signing handle. Reconstructing it from a reused seed bypasses the type-level
-/// protection. A wallet must durably retire the key before release.
+/// protection.
 pub struct SigningKey {
     /// The 32 secret bytes every chain start and the nonce key derive from.
     seed: Word,
@@ -46,17 +46,22 @@ impl SigningKey {
             let salt = Self::salt(&nonce_key, attempt);
             let digits = Signature::digits_of(&Signature::spend_digest(&salt, message));
             if Signature::has_target_sum(&digits) {
-                return Signature { salt, proof: self.chain_values(&digits) };
+                return Signature { salt, proof: self.proof(&digits) };
             }
         }
         panic!("exhausted all 2^64 fixed-sum signature nonce trials");
     }
 
-    /// The value of each chain at its digit, in order: the proof of a signature over a digest with
-    /// these digits, whatever their sum. A test hook: values for a second set of digits can reveal
-    /// enough to forge.
-    #[doc(hidden)]
+    /// The value of each chain at its digit, in order, whatever the sum of `digits`.
+    // Only behind the feature: values for a second set of digits can reveal enough to forge.
+    #[cfg(feature = "test-hooks")]
     pub fn chain_values(&self, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
+        self.proof(digits)
+    }
+
+    /// The value of each chain at its digit, in order: the proof of a signature over a digest with
+    /// these digits.
+    fn proof(&self, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
         let mut proof = Vec::with_capacity(Signature::PROOF_LEN);
         for (index, digit) in digits.iter().enumerate() {
             proof.extend_from_slice(&Self::chain(self.start(index as u8), *digit));
@@ -96,7 +101,7 @@ impl SigningKey {
     }
 
     /// Keyed BLAKE3 of `pieces`, one after the other, under `key`.
-    fn keyed_hash(key: &Word, pieces: &[&[u8]]) -> Word {
+    pub(crate) fn keyed_hash(key: &Word, pieces: &[&[u8]]) -> Word {
         let mut hasher = blake3::Hasher::new_keyed(key);
         for piece in pieces {
             hasher.update(piece);

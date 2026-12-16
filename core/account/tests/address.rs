@@ -8,9 +8,8 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_core_account::Address;
-use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
+use kaa_core_account::{Address, RedeemScript};
+use kaa_devkit_wallet::{AccountCoin, Coin, Framework, P2sh};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -40,14 +39,14 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     assert_eq!(pay_to_address_script(&mainnet), script);
 
     // Two accounts have two addresses, even when both name one controller.
-    let sibling = open_account_naming(&kit, 0x12, first.id);
+    let sibling = kit.open_account(0x12, first.id);
     assert_eq!(sibling.account, account.account);
     assert_ne!(kit.framework.address(sibling.id).unwrap().script_public_key(), script);
     assert_ne!(kit.framework.address(sibling.id).unwrap().p2sh(Prefix::Testnet), address);
 
-    // No controller is in the script. A kit that knows no controller derives the same.
-    let bare = Kit::new(&[]).unwrap();
-    assert_eq!(bare.framework.address(account.id).unwrap().script_public_key(), script);
+    // No controller is in the script. The framework alone, with no kit, derives the same.
+    let bare = Framework::default();
+    assert_eq!(bare.address(account.id).unwrap().script_public_key(), script);
 
     // The account is pointed at another controller. Its script changes and its ID does not, so its
     // address does not.
@@ -55,7 +54,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     let second = open_controller(&kit, 0x14);
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     tx.assert_accepted(&entries);
-    let moved = account.successor(&account.next_account(second.id).unwrap(), &tx, 0).unwrap();
+    let moved = account.successor(&account.next_account(second.id).unwrap(), &tx).unwrap();
     assert_eq!(moved.id, account.id);
     assert_ne!(moved.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
     assert_eq!(kit.framework.address(moved.id).unwrap().p2sh(Prefix::Testnet), address);
@@ -217,7 +216,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
 
     // Beside another account that names the very same controller. A coin belongs to an account, and
     // not to a controller.
-    let sibling = open_account_naming(&kit, 0x37, controller.id);
+    let sibling = kit.open_account(0x37, controller.id);
     let (mut inputs, outputs) = honest(&kit, &sibling, &controller, &[], &[taken(5 * KAS - FEE)]);
     inputs.push(held);
     let (tx, entries) = raw(&inputs, &outputs);
@@ -292,7 +291,7 @@ fn one_account_input_releases_many_coins_wherever_they_stand() {
 fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x61);
-    let other = open_account_naming(&kit, 0x62, controller.id);
+    let other = kit.open_account(0x62, controller.id);
     let coin = kit.deposit(account.id, 0x63, 5 * KAS);
     kit.framework.check_coins(account.id, &[]).unwrap();
     kit.framework.check_coins(account.id, std::slice::from_ref(&coin)).unwrap();
@@ -310,7 +309,7 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     // The right script on a coin that carries a covenant ID. Anybody can fund one: here the address
     // script is the first output of a lineage of its own.
     let funded = kit
-        .launch_script(
+        .launch(
             &Coin::funding(0x66, 1, 5 * KAS + FEE),
             InputSigScript::ordinary(),
             kit.framework.address(account.id).unwrap().script_public_key(),
@@ -342,7 +341,7 @@ fn a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x84);
     let funded = kit
-        .launch_script(
+        .launch(
             &Coin::funding(0x85, 1, 5 * KAS + FEE),
             InputSigScript::ordinary(),
             kit.framework.address(account.id).unwrap().script_public_key(),
@@ -394,7 +393,10 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     // There is no signature in it. No input is an ordinary coin, and each witness is rebuilt here
     // from public values by a function that takes no key.
     assert_eq!(tx.inputs.len(), 3);
-    assert_eq!(tx.inputs[0].signature_script, account.account.recreate());
+    assert_eq!(
+        tx.inputs[0].signature_script,
+        account.account.signature_script(account.account.controller)
+    );
     assert_eq!(tx.inputs[1].signature_script, controller.unlock());
     assert_eq!(
         tx.inputs[2].signature_script,

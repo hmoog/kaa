@@ -13,7 +13,7 @@ mod common;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy};
+use kaa_devkit_wallet::{AccountCoin, Coin, Policy, TransactionExt};
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 fn coin(tag: u8) -> Extra {
@@ -36,7 +36,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
     let kept = |at: u16| account_output(&account, &account.account, RESERVE, at);
     let me = || Extra::account(&account, account.account.controller);
     // The controller beside the account at input `index`.
-    let asked_by = |index: u16| Extra::controller_asked(&controller, asked(index, false));
+    let asked_by = |index: usize| Extra::controller_asked(&controller, asked(index, false));
 
     // Behind a coin, with its controller right after it: the library finds it at input 1, and the
     // scripts accept.
@@ -123,13 +123,13 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
 fn the_library_refuses_two_accounts_that_name_one_controller() {
     let kit = kit();
     let (first, controller) = open_account(&kit, 0xa1);
-    let second = open_account_naming(&kit, 0xa2, controller.id);
+    let second = kit.open_account(0xa2, controller.id);
     let one = |account: &AccountCoin| Extra::account(account, account.account.controller);
 
     // Both accounts beside the one controller, in either order. The library refuses before looking
     // at the layout, and the scripts refuse each: the controller carries one request, that of the
-    // account at input 0 or that of the account at input 2, and the other account does not find
-    // its own.
+    // account at input 0 or that of the account at input 2, and the other account does not find its
+    // own.
     for (a, b) in [(&first, &second), (&second, &first)] {
         for (answered, refusing) in [(0, 2), (2, 0)] {
             let (tx, entries) = raw(
@@ -141,7 +141,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
                 ],
             );
             refused(&tx, &entries, &[a, b], "two accounts in one transaction name one controller");
-            tx.assert_passes(&entries, usize::from(answered));
+            tx.assert_passes(&entries, answered);
             assert_rejected(&tx, &entries, refusing);
         }
     }
@@ -186,7 +186,7 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
         assert_eq!((entered.inputs.len(), entered.outputs.len()), (input + 1, output + 1));
         let tx = kit.build_unsigned(&entered).unwrap().tx;
         assert_eq!(tx.inputs[input].previous_outpoint, account.coin.outpoint);
-        assert_eq!(tx.outputs[output], account.successor_output(&account.account, input));
+        assert_eq!(tx.outputs[output], account.successor_output(&account.account, input).unwrap());
     }
     // A successor that names no controller is refused.
     assert!(account.enter(paid(), &zero_account(&kit)).is_err());
@@ -215,11 +215,11 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
             controller_output(&kit, &controller, 1),
         ],
     );
-    policy.check_laid_in(&tx, &entries, 1).unwrap();
+    policy.check_laid_in(&tx, 1).unwrap();
     tx.assert_accepted(&entries);
 
     // The policy at another input than the library says.
-    let error = policy.check_laid_in(&tx, &entries, 0).unwrap_err().to_string();
+    let error = policy.check_laid_in(&tx, 0).unwrap_err().to_string();
     assert!(error.contains("input 0 is not the policy laid in there"), "{error}");
 
     // Its successor at another output than its own index: the library finds it by its binding.
@@ -227,7 +227,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
         &[coin(0xc4), Extra::controller(&controller)],
         &[change(), controller_output(&kit, &controller, 1)],
     );
-    policy.check_laid_in(&tx, &entries, 1).unwrap();
+    policy.check_laid_in(&tx, 1).unwrap();
     tx.assert_accepted(&entries);
 
     // The library writes the request of the policy's caller in the place of the one the witness
@@ -236,29 +236,54 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
     let asking = policy.signature_script(&request).unwrap();
     assert_eq!(asking, controller.unlock_asked(request));
     assert_eq!(asking[..3], *request.script());
-    let unasked = Policy { unlock: account.account.recreate().to_vec(), ..policy.clone() };
+    let unasked = Policy {
+        unlock: account.account.signature_script(account.account.controller).to_vec(),
+        ..policy.clone()
+    };
     let error = unasked.signature_script(&request).unwrap_err().to_string();
     assert!(error.contains("the witness of a policy starts with a request"), "{error}");
 
     // The policy's successor: none, bound to another input, or two.
-    let (tx, entries) = raw(&[coin(0xc5), Extra::controller(&controller)], &[change()]);
-    let error = policy.check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
+    let (tx, _) = raw(&[coin(0xc5), Extra::controller(&controller)], &[change()]);
+    let error = policy.check_laid_in(&tx, 1).unwrap_err().to_string();
     assert!(error.contains("no output continues the policy spent at input 1"), "{error}");
-    let (tx, entries) = raw(
+    let (tx, _) = raw(
         &[coin(0xc6), Extra::controller(&controller)],
         &[controller_output(&kit, &controller, 0)],
     );
-    let error = policy.check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
+    let error = policy.check_laid_in(&tx, 1).unwrap_err().to_string();
     assert!(
         error.contains(
             "output 0 continues the policy, and is not bound to input 1, where it is spent"
         ),
         "{error}"
     );
-    let (tx, entries) = raw(
+    let (tx, _) = raw(
         &[coin(0xc7), Extra::controller(&controller)],
         &[controller_output(&kit, &controller, 1), controller_output(&kit, &controller, 1)],
     );
-    let error = policy.check_laid_in(&tx, &entries, 1).unwrap_err().to_string();
+    let error = policy.check_laid_in(&tx, 1).unwrap_err().to_string();
     assert!(error.contains("2 outputs continue the policy spent at input 1"), "{error}");
+}
+
+#[test]
+fn the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take() {
+    // An outpoint spent twice would count its coin twice.
+    let (tx, entries) = raw(&[coin(1), coin(1)], &[change()]);
+    let error = tx.fee(&entries).unwrap_err().to_string();
+    assert!(error.ends_with("is spent twice"), "{error}");
+
+    // The storage mass divides by the number of inputs and by every amount.
+    let no_mass = "storage mass needs an input and nonzero amounts";
+    let (mut empty, entries) = raw(&[], &[change()]);
+    assert_eq!(empty.commit_storage_mass(&entries).unwrap_err().to_string(), no_mass);
+    let nothing = TransactionOutput::new(0, ScriptPublicKey::ordinary());
+    let (mut paying_nothing, entries) = raw(&[coin(1)], &[nothing]);
+    assert_eq!(paying_nothing.commit_storage_mass(&entries).unwrap_err().to_string(), no_mass);
+
+    // The relay floor counts the committed storage mass, which is the transaction's to set: the
+    // largest one gives the largest floor.
+    let (heavy, _) = raw(&[coin(1)], &[change()]);
+    heavy.set_storage_mass(u64::MAX);
+    assert_eq!(heavy.relay_fee_floor(), u64::MAX);
 }

@@ -6,17 +6,27 @@ only.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/transaction_test_ext.rs`](src/transaction_test_ext.rs) | `TransactionTestExt`: runs an input of a transaction in Rusty Kaspa's script engine with a budget or none (`run_with`, `run`), asserts that inputs pass (`assert_passes`, `assert_accepted`) or that exactly the given ones are refused by their own scripts (`assert_rejected`, `assert_refused_by`), checks that the covenant bindings are well formed (`well_bound`, `assert_well_bound`), and signs an ordinary input (`sign_ordinary`). |
-| [`src/budget.rs`](src/budget.rs), [`src/measurement.rs`](src/measurement.rs) | `Budget`, and `Measurement`: a transaction's size, mass and relay fee floor. |
-| [`src/amounts.rs`](src/amounts.rs) | `KAS`, and the `RESERVE` and `FEE` of the tests. |
+| [`src/transaction_test_ext.rs`](src/transaction_test_ext.rs) | `TransactionTestExt`: runs an input of a transaction in Rusty Kaspa's script engine with no budget limit (`run`), asserts that inputs pass (`assert_passes`, `assert_accepted`) or that exactly the given ones are refused by their own scripts (`assert_rejected`, `assert_refused_by`), checks that the covenant bindings are well formed (`well_bound`, `assert_well_bound`), and signs an ordinary input (`sign_ordinary`). |
+| [`src/measurement.rs`](src/measurement.rs) | `Measurement`: a transaction's size, mass and relay fee floor. |
+| [`src/amounts.rs`](src/amounts.rs) | `KAS`, and the `RESERVE`, `FEE` and `TOKEN_FEE` of the tests. |
+| [`src/secrets.rs`](src/secrets.rs) | The secret keys of the tests: `GENERATOR_SECRET`, which the ordinary coins pay to, and `ALICE`, `BOB` and `THIEF`, the token holders and a key that holds no token. |
 | [`src/script_public_key_test_ext.rs`](src/script_public_key_test_ext.rs), [`src/coin_test_ext.rs`](src/coin_test_ext.rs), [`src/input_sig_script_test_ext.rs`](src/input_sig_script_test_ext.rs) | The public test keys and ordinary coins: `ScriptPublicKey::ordinary` and `other`, `Coin::funding` and `ordinary`, and `InputSigScript::ordinary`, their witness. `back` is what comes back for a coin in its lineage. |
-| [`src/kit_test_ext.rs`](src/kit_test_ext.rs) | `KitTestExt`: deposits to an account's address (`deposit`, `deposit_tx`), and `change` back to it. |
-| [`src/plan.rs`](src/plan.rs) | `Plan`: a transaction made of one `Spend` of kaa-devkit-argent, with the outputs after its successors, a lock time and an order of the outputs. It says where each part stands, builds the transaction through `Spend::append` and `Kit::assemble` or `Kit::prove`, and lays the same transaction out by hand, without a check, for a test that changes it into one the library would not build. |
+| [`src/pay.rs`](src/pay.rs) | `pay`: an ordinary payment. |
+| [`src/kit_test_ext.rs`](src/kit_test_ext.rs) | `KitTestExt`: opens a controller (`open`) or an account (`open_account`) holding `RESERVE`, deposits to an account's address (`deposit`, `deposit_tx`), and `change` back to it. |
+| [`src/live_test_ext.rs`](src/live_test_ext.rs) | `LiveTestExt`: `back`, what comes back for a controller in its lineage. |
+| [`src/plan.rs`](src/plan.rs) | `Plan`: a transaction made of one `Spend` of kaa-devkit-argent, with the outputs after its successors, a lock time and an order of the outputs. It says where each part stands, builds the transaction through `TxContextExt::spend_with` and `Kit::assemble` or `Kit::prove`, and lays the same transaction out by hand, without a check, for a test that changes it into one the library would not build. |
+| [`src/extra.rs`](src/extra.rs) | `Extra`: an input and the signature script that spends it, for an account (`account`, `closing`), a coin at an account's address (`address`) or a coin with no witness yet (`unsigned`, `ordinary`). `raw` and `raw_with` lay such inputs and given outputs out as a transaction, with nothing run, and sign the ordinary coins. |
+| [`src/layout.rs`](src/layout.rs) | `Layout`: the inputs and the outputs of a transaction that is not built yet. |
+| [`src/requests.rs`](src/requests.rs) | `asked`: the request of the caller at an input, changed or only spent. `ONLY_SPENT` and `CHANGED` are those of an account at input 0. |
+| [`src/orders.rs`](src/orders.rs) | `orders`: every order of a number of things. |
 | [`src/without_rule.rs`](src/without_rule.rs) | `WithoutRule`: `without_rule` on an `Account`, an `Address` or a `Kit` takes one rule out of the script, and `replacing` puts given code in its place, for a test that shows what the rule stops. |
 | [`src/is_standard.rs`](src/is_standard.rs) | `IsStandard`: whether an `Account` or an `Address` is the standard one, its standard script with its own covenant ID in the slot. The framework makes no other. |
 | [`src/token_test_ext.rs`](src/token_test_ext.rs) | `TokenTestExt`: the KCC-20 reference token, compiled from its source and accepted only if it is the program it publishes (`Token::reference`, `rebuild`, `compile`). Needs the submodule `upstream/kcc20-reference`. |
 | [`src/token_state_test_ext.rs`](src/token_state_test_ext.rs), [`src/token_output_test_ext.rs`](src/token_output_test_ext.rs), [`src/token_coin_test_ext.rs`](src/token_coin_test_ext.rs), [`src/mutable_transaction_test_ext.rs`](src/mutable_transaction_test_ext.rs) | What a test does with the token: `TokenState::key_held`, `TokenOutput::of`, `TokenCoin::from_output`, and `signature_by`, the signature a key holder's witness carries. |
 | [`src/minter.rs`](src/minter.rs) | `Minter`, which mints the reference token. |
+| [`src/key_transfer.rs`](src/key_transfer.rs) | `key_transfer` and `key_transfer_with`: an ordinary transfer of the reference token by a key holder, paid by an ordinary coin. |
+| [`src/transfers.rs`](src/transfers.rs) | The transfers of one transaction: the token outputs they create (`tokens_created`), the token coins they spend (`token_coins`), and `left_over`, what remains of a coin of 10 KAS that pays for one. |
+| [`src/silverscript.rs`](src/silverscript.rs) | `assert_silverscript_current`: the Silverscript in a crate's `contracts/generated` is what the compiler writes for its contracts, and nothing else lives there. |
 
 Every key and coin here is a public test value. Never use one with real
 funds.

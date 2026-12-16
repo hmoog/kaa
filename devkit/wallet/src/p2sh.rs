@@ -1,15 +1,18 @@
-//! The scripts of kaa-core-account in Kaspa's own types.
+//! Pay to script hash in Kaspa's own types.
 
-use kaa_core_account::{Account, Address};
+use kaa_core_account::RedeemScript;
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::tx::ScriptPublicKey;
 use kaspa_txscript::{extract_script_pub_key_address, script_class::ScriptClass};
 
-/// A script of kaa-core-account as an output that pays to its hash: its script public key and its
-/// address, in Kaspa's types.
-pub trait P2sh {
+/// A script as an output that pays to its hash: its script public key and its address, in Kaspa's
+/// types.
+pub trait P2sh: RedeemScript {
     /// The script public key that pays to the script's hash.
-    fn script_public_key(&self) -> ScriptPublicKey;
+    fn script_public_key(&self) -> ScriptPublicKey {
+        let script = self.pay_to_script_hash_script().to_vec();
+        ScriptPublicKey::from_vec(ScriptClass::ScriptHash.version(), script)
+    }
 
     /// The address of [`P2sh::script_public_key`] on the network of `prefix`.
     fn p2sh(&self, prefix: Prefix) -> kaspa_addresses::Address {
@@ -18,20 +21,4 @@ pub trait P2sh {
     }
 }
 
-impl P2sh for Account {
-    fn script_public_key(&self) -> ScriptPublicKey {
-        ScriptPublicKey::from_vec(
-            ScriptClass::ScriptHash.version(),
-            self.pay_to_script_hash().to_vec(),
-        )
-    }
-}
-
-impl P2sh for Address {
-    fn script_public_key(&self) -> ScriptPublicKey {
-        ScriptPublicKey::from_vec(
-            ScriptClass::ScriptHash.version(),
-            self.pay_to_script_hash().to_vec(),
-        )
-    }
-}
+impl<T: RedeemScript + ?Sized> P2sh for T {}

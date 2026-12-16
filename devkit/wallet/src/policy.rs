@@ -1,12 +1,12 @@
-//! A policy on a spend's path, as its crate hands it out.
+//! A policy on a spend's path.
 
 use kaa_core_account::Request;
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
+    tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::{Coin, Result, TransactionExt};
+use crate::{Coin, Result};
 
 /// A controller on the path from the account to the sigscheme that decides: the account names it,
 /// or the policy before it does, and it names what follows. A sigscheme is a controller that checks
@@ -14,7 +14,6 @@ use crate::{Coin, Result, TransactionExt};
 ///
 /// A policy checks no signature. It asks the controller it names, which is among the inputs. So the
 /// script that spends it is complete before anything is signed, but for the request of its caller.
-/// The policy's own crate makes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
     /// Its covenant ID: what the account or the policy before it names.
@@ -52,30 +51,19 @@ impl Policy {
 
     /// The successor of the policy spent at input `index`: its script and its value, bound to that
     /// input. It may stand at any output.
-    pub fn successor_output(&self, index: usize) -> TransactionOutput {
-        TransactionOutput {
-            value: self.coin.utxo.amount,
-            script_public_key: self.script.clone(),
-            covenant: Some(CovenantBinding::new(index as u16, self.id)),
-        }
+    pub fn successor_output(&self, index: usize) -> Result<TransactionOutput> {
+        self.coin.successor_output(self.script.clone(), self.id, index)
     }
 
-    /// The policy's output after a transaction that spent it at input `index`: the output bound to
-    /// that input, wherever it stands.
-    pub fn successor(&self, tx: &Transaction, index: usize) -> Result<Coin> {
-        Coin::continued(tx, index, self.id, "policy")
+    /// The policy's output after the transaction `tx` that spent it: the output bound to its input,
+    /// wherever it stands.
+    pub fn successor(&self, tx: &Transaction) -> Result<Coin> {
+        self.coin.successor(tx, self.id, "policy")
     }
 
-    /// Whether `tx`, which spends `entries` in input order, lays the policy in at input `index`:
-    /// the policy is that input, and one output is its successor, bound to that input wherever it
-    /// stands.
-    pub fn check_laid_in(
-        &self,
-        tx: &Transaction,
-        entries: &[UtxoEntry],
-        index: usize,
-    ) -> Result<()> {
-        tx.check_entries(entries)?;
+    /// Whether `tx` lays the policy in at input `index`: the policy is that input, and one output
+    /// is its successor, bound to that input wherever it stands.
+    pub fn check_laid_in(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!("input {index} is not the policy laid in there").into());
         }

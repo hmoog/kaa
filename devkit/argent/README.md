@@ -28,14 +28,15 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
-| `Kit` | A transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the script and witness of an output of any of its apps (`actor_script`, `unlock`), opens new lineages (`launch`, `launch_script`), and appends coins (`address_input`). `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `prove` checks the relay fee as well. |
+| `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the witness of an output of any of its apps (`unlock`), and opens a new lineage under a script (`launch`). `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `prove` checks the relay fee as well. |
 | `AccountCoinExt` | What the kit adds to an `AccountCoin` of kaa-devkit-wallet: `genesis` opens one, `enter` and `enter_closing` lay it into a transaction as the next input, `successor_output` gives its successor's output, and `spend` starts a spend. |
-| `Contracts`, `Compiled` | A controller's Argent sources, which its crate holds as a constant `CONTRACTS`, and the app they compile to. `Contracts::compile` compiles them; `compile_edited`, under the feature `test-hooks` that only tests turn on, compiles a copy with one rule taken out. `Compiled::kit` puts the app into a `Kit` beside the apps of the other controllers a transaction contains, `kit_holding` adds KCC-20 token programs, and `script_len` gives the length of the controller's script. |
+| `Contracts` | A controller's Argent sources, which its `Controller` implementation holds as `CONTRACTS`. `compile` compiles them to the app, an Argent `Artifact`, which goes into a `Kit` beside the apps of the other controllers a transaction contains; `compile_edited`, under the feature `test-hooks` that only tests turn on, compiles a copy with one rule taken out. |
 | `ArtifactExt` | What the kit asks of a compiled app: `entry_witness`, the witness that spends an output of any of its contracts, which `Kit::unlock` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
-| `Controller` | The trait every controller's crate implements for its live output: its script, opening, the check of an opening and of a live output, and its successor. |
-| `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash, the arguments of its witness, and what it refuses beyond the spend's own checks. |
-| `Spend` | What one signature of a sigscheme authorizes: an account, the policies between it and the sigscheme, the sigscheme, coins and token transfers. `append` lays it into an Argent `TxContext`, and it signs when that context is built. |
-| `TxContextExt` | What the kit reads off a `TxContext`: `entries`, the UTXO entries it spends, in input order. |
+| `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its sources, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). A state then has its script (`script`), its opening and the check of one (`genesis`, `verify_genesis`), and the witness that spends it through any entry (`unlock`), and `script_len` gives the length of the controller's script in a compiled app. |
+| `Live` | One output of a controller: its covenant ID, its coin and what it holds. `check` checks a live output, `check_named_by` also that an account names it, and `successor` gives it after a transaction that spent it. |
+| `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
+| `Spend` | What one signature of a sigscheme authorizes: an account, the policies between it and the sigscheme, the sigscheme, coins and token transfers. It signs when the context it was laid into is built. |
+| `TxContextExt` | What the kit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it with the key that signs, `spend_with` with a function that signs, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](../../core/account/docs/tokens.md)). |
 
 A wallet follows this flow:
@@ -53,12 +54,13 @@ A wallet follows this flow:
 3. **Pay.** `AccountCoin::spend` starts a `Spend` with the sigscheme that
    signs and what it holds afterwards. The caller adds the policies
    between the account and the sigscheme (`path`), coins and token
-   transfers. `Spend::append` lays the spend into an Argent `TxContext`,
-   with the function that signs. The rest of the transaction is the
-   caller's to add to that context: the payees, change, a lock time, an
-   ordinary coin that pays the fee. `Kit::prove` builds the transaction,
-   in which the spend checks it and signs, and `Spend::successors` gives
-   the account and the sigscheme afterwards.
+   transfers. `TxContextExt::spend` lays the spend into an Argent
+   `TxContext`, with the key that signs. The rest of the transaction is
+   the caller's to add to that context: the payees, the change
+   (`TxContextExt::change`), a lock time, an ordinary coin that pays the
+   fee. `Kit::prove` builds the transaction, in which the spend checks it
+   and signs, and `Spend::successors` gives the account and the sigscheme
+   afterwards.
 4. **Change the controller.** `Spend::next_controller` makes the account
    come back naming another controller. The current controller approves
    that like any other part of the spend.
@@ -67,16 +69,22 @@ A wallet follows this flow:
    outputs of the transaction say.
 
 ```rust
+use argent_runtime::TxContext;
+use kaa_devkit_argent::{AccountCoinExt, Kit, TxContextExt};
+use kaa_devkit_wallet::{AccountCoin, P2sh};
+
 let kit = Kit::new(&[&sigscheme_app])?;  // the compiled apps of the controllers in use
-let initial = kit.framework.account(controller.id())?;
+let initial = kit.framework.account(controller.id)?;  // `controller` is a `Live` sigscheme
 // `funding` is any output the wallet can unlock, and `unlock` unlocks it.
 let opening = AccountCoin::genesis(&kit, &funding, unlock, &initial, reserve, &[])?;
 let account = AccountCoin::verify_genesis(&opening, &initial)?;
 let address = kit.framework.address(account.id)?.p2sh(Prefix::Mainnet);
 
-let spend = account.spend(controller, next_state).coins(coins);
-// `sign` signs what the sigscheme's key signs, as the sigscheme's crate gives it.
-let context = spend.append(TxContext::new(), &kit, sign)?.output(payee, None, amount);
+let spend = account.spend(&controller, next_state).coins(coins);
+let context = TxContext::new()
+    .spend(&kit, &spend, &key)?  // `key` is what the sigscheme signs with
+    .output(payee, None, amount)
+    .change(&kit, account.id, fee)?;
 let tx = kit.prove(&context)?;  // checks, signs, runs every input, checks the relay fee
 let (account, controller) = spend.successors(&tx)?;
 ```
@@ -84,7 +92,7 @@ let (account, controller) = spend.successors(&tx)?;
 The [Schnorr sigscheme](../../examples/sigscheme/schnorr/README.md) shows the whole
 flow with a real controller, from its opening on.
 
-`Spend::append` lays the account in as the next input of the context,
+`TxContextExt::spend` lays the account in as the next input of the context,
 the policies of the path after it and the sigscheme behind them, then
 the coins and the token inputs. Each successor is appended as an output
 bound to its input, and is found by that binding wherever it stands, so
@@ -104,7 +112,8 @@ signature covers the whole transaction, so the spend refuses to sign
 beside an input of a covenant it does not spend, or a coin at the
 account's address that it does not take. A signer whose key is
 elsewhere takes `Spend::message` of the finished context first and
-passes a function that returns the signature it got.
+passes `TxContextExt::spend_with` a function that returns the signature
+it got.
 
 ### The run in the script engine
 
@@ -136,8 +145,8 @@ acceptance by a node: mempool policy and relay are not exercised.
 | [`src/kit.rs`](src/kit.rs) | `Kit`. |
 | [`src/account_coin_ext.rs`](src/account_coin_ext.rs) | `AccountCoinExt`. |
 | [`src/artifact_ext.rs`](src/artifact_ext.rs) | `ArtifactExt`. |
-| [`src/contracts.rs`](src/contracts.rs), [`src/compiled.rs`](src/compiled.rs) | `Contracts` and `Compiled`. |
-| [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
+| [`src/contracts.rs`](src/contracts.rs) | `Contracts`. |
+| [`src/controller.rs`](src/controller.rs) | The `Controller` trait and `Live`. |
 | [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs) | The `SigScheme` trait. |
 | [`src/tx_context_ext.rs`](src/tx_context_ext.rs) | `TxContextExt`. |

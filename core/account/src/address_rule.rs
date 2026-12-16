@@ -20,12 +20,6 @@ impl AddressRule {
     /// The number of rules.
     pub(crate) const COUNT: usize = AddressRule::AccountIsSpent as usize + 1;
 
-    /// The rule's code in [`Address::CODE`].
-    pub const fn code(self) -> &'static [u8] {
-        let block = self.block();
-        const { &Address::CODE.bytes }.split_at(block.end).0.split_at(block.start).1
-    }
-
     /// Where the rule's code stands in the address's code ([`Address::code`]).
     pub const fn block(self) -> Range<usize> {
         Address::CODE.block(self as usize)

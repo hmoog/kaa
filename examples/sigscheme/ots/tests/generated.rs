@@ -27,41 +27,14 @@ fn read(name: &str) -> String {
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
 fn checked_in_silverscript_is_current() {
-    let build = tempfile::tempdir().unwrap();
-    let ots = Ots::CONTRACTS.compile(build.path()).unwrap();
-    let generated = root().join("contracts/generated");
-    let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
-    let mut names = Vec::new();
-    for name in ots.artifact.sil_abi.contracts.keys() {
-        let fresh =
-            fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil")))
-                .unwrap();
-        let path = generated.join(format!("{name}.sil"));
-        if update {
-            fs::create_dir_all(&generated).unwrap();
-            fs::write(&path, &fresh).unwrap();
-        }
-        let stored =
-            fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing", path.display()));
-        assert!(stored == fresh, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
-        names.push(format!("{name}.sil"));
-    }
-    assert_eq!(names, ["SigScheme.sil"]);
-    // Nothing else lives there.
-    let mut present: Vec<String> = fs::read_dir(&generated)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    present.sort();
-    names.sort();
-    assert_eq!(present, names);
+    assert_silverscript_current(&Ots::CONTRACTS, &["SigScheme.sil"]);
 }
 
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // One actor: nothing else can ever sit in the lineage of a one-time-signature sigscheme. One
     // entry: there is one way to spend it, and it asks for a signature over the whole transaction.
-    let contracts = &scripts().artifact.sil_abi.contracts;
+    let contracts = &scripts().sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     assert_eq!(contracts["SigScheme"].entries.keys().collect::<Vec<_>>(), ["authorize"]);
     assert!(Ots::ACTOR.ends_with("::SigScheme"));
@@ -163,16 +136,13 @@ fn the_verifier_is_imported_from_its_own_file() {
 
 #[test]
 fn the_script_size_is_the_recorded_one() {
-    assert_eq!(scripts().script_len().unwrap(), SCRIPT_BYTES);
-    assert_eq!(
-        scripts().artifact.sil_abi.contracts["SigScheme"].compiled.bytecode.len(),
-        SCRIPT_BYTES
-    );
+    assert_eq!(Ots::script_len(scripts()).unwrap(), SCRIPT_BYTES);
+    assert_eq!(scripts().sil_abi.contracts["SigScheme"].compiled.bytecode.len(), SCRIPT_BYTES);
 }
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &scripts().artifact.sil_abi.contracts["SigScheme"].compiled.bytecode;
+    let bytecode = &scripts().sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()

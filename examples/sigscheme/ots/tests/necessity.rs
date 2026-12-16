@@ -81,12 +81,12 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use argent_runtime::TxBuilder;
+use argent_runtime::{Artifact, TxBuilder};
 use common::*;
 use kaa_core_account::AccountRule;
-use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_argent::{Controller, Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin, Word};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey, SpendMessage};
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
@@ -137,7 +137,7 @@ impl Cut {
 
 /// A weakened build of the script.
 struct Weak {
-    ots: Compiled,
+    ots: Artifact,
     /// The rule taken out of the account's script, when a cut is made there.
     account_rule: Option<AccountRule>,
     removed: Vec<&'static str>,
@@ -198,7 +198,7 @@ type Attack = (Transaction, Vec<UtxoEntry>, usize);
 
 impl Weak {
     fn kit(&'static self) -> Kit<'static> {
-        let kit = self.ots.kit(&[]).unwrap();
+        let kit = Kit::new(&[&self.ots]).unwrap();
         match self.account_rule {
             Some(rule) => kit.without_rule(rule),
             None => kit,
@@ -377,7 +377,7 @@ fn sign(kit: &Kit<'_>, layout: &Raw, chain: &Chain, index: usize, fields: Fields
 
 /// An account on a three-key chain with one 10 KAS coin: the account, the controller it names,
 /// which holds the chain, and the coin.
-fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Ots, Coin) {
+fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Live<Ots>, Coin) {
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(kit, 0x71, chain.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
@@ -414,7 +414,7 @@ fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
     tx.finalize();
     if let Some(helper) = helper {
         let (m, helper) = helper(layout.sighash(), sighash(&tx, &entries, AT_OTS));
-        tx.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
+        tx.inputs[AT_OTS].signature_script = unlock(
             kit,
             &layout.signer.state,
             &layout.request(),
@@ -445,7 +445,7 @@ fn terminal_installs(kit: &Kit<'_>, previous: Word) -> Attack {
 
 /// The script of a controller holding `guard`.
 fn holding(kit: &Kit<'_>, guard: Word) -> ScriptPublicKey {
-    Ots::script(kit, &OtsState { guard }).unwrap()
+    Ots { guard }.script(kit).unwrap()
 }
 
 #[test]
@@ -483,8 +483,8 @@ fn a_zero_guard_cannot_be_installed() {
     let chain = Chain::new(0x10, 1);
     let (tx, _, _) = terminal_installs(&kit, [0; 32]);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let account = account.successor(&account.account, &tx, 0).unwrap();
-    let signer = signer.successor(&OtsState { guard: [0; 32] }, &tx, AT_OTS).unwrap();
+    let account = account.successor(&account.account, &tx).unwrap();
+    let signer = signer.successor(&Ots { guard: [0; 32] }, &tx).unwrap();
     let coin = kit.deposit(account.id, 0x73, 5 * KAS);
     let fresh = Chain::new(0x40, 2);
     let layout = Raw::honest(
@@ -517,8 +517,8 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
     let tx = layout.owner_signed(&kit, chain.key(0));
     tx.assert_accepted(&layout.entries());
 
-    let account = account.successor(&account.account, &tx, 0).unwrap();
-    let again = signer.successor(&signer.state, &tx, AT_OTS).unwrap();
+    let account = account.successor(&account.account, &tx).unwrap();
+    let again = signer.successor(&signer.state, &tx).unwrap();
     assert_eq!(again.coin.utxo.script_public_key, signer.coin.utxo.script_public_key);
     let layout = Raw::honest(
         &kit,
@@ -643,7 +643,7 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
             Extra::ordinary(front),
             Extra {
                 coin: signer.coin.clone(),
-                unlock: Ots::unlock(
+                unlock: unlock(
                     kit,
                     &signer.state,
                     &layout.request(),
@@ -651,11 +651,12 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
                     layout.previous,
                     &signature,
                     m,
+                    &Ots::helper_signature(&m),
                 )
                 .unwrap(),
             },
         ];
-        let (tx, entries) = raw(&inputs, &layout.outputs, &[], 0);
+        let (tx, entries) = raw(&inputs, &layout.outputs);
         assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
         (tx, entries, AT_OTS)
     });
@@ -673,8 +674,8 @@ fn two_sign(
     kit: &Kit<'_>,
     account: &AccountCoin,
     coin: Coin,
-    front: (&Ots, &Chain),
-    behind: (&Ots, &Chain),
+    front: (&Live<Ots>, &Chain),
+    behind: (&Live<Ots>, &Chain),
 ) -> (Transaction, Vec<UtxoEntry>) {
     let mut layout = Raw::honest(
         kit,
@@ -701,7 +702,7 @@ fn two_sign(
         sighash: m,
     };
     let signature = chain.key(0).sign(&theirs.bytes().unwrap());
-    layout.extras[0].unlock = Ots::unlock(
+    layout.extras[0].unlock = unlock(
         kit,
         &other.state,
         &layout.request(),
@@ -709,6 +710,7 @@ fn two_sign(
         chain.after(0),
         &signature,
         m,
+        &Ots::helper_signature(&m),
     )
     .unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
@@ -865,10 +867,10 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
 }
 
 /// Two accounts that name one controller, each with a 10 KAS coin.
-fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(AccountCoin, Coin); 2]) {
+fn shared(kit: &Kit<'_>) -> (Chain, Live<Ots>, [(AccountCoin, Coin); 2]) {
     let chain = Chain::new(0x10, 3);
     let (first, signer) = open_account(kit, 0x71, chain.head());
-    let second = open_account_naming(kit, 0x81, signer.id);
+    let second = kit.open_account(0x81, signer.id);
     let held = [(first, 0x72), (second, 0x82)].map(|(account, tag)| {
         let coin = kit.deposit(account.id, tag, 10 * KAS);
         (account, coin)

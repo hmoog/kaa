@@ -63,12 +63,11 @@ security.
 
 The crate is used as the
 [Schnorr sigscheme](../schnorr/README.md#using-it) is, with
-`SchnorrMasked` and `SchnorrMaskedState` in place of `Schnorr` and
-`SchnorrState`. What differs:
+`SchnorrMasked` in place of `Schnorr`. What differs:
 
-- A key is a 32-byte secret key (`Word`). `public_key` gives its x-only
-  public key, `SchnorrMaskedState::of_key` the state that commits to a
-  public key, and `commitment` the hash itself.
+- `SchnorrMasked::of_key` gives the state that commits to the x-only
+  public key of a `secp256k1::Keypair`, and `SchnorrMasked::commitment`
+  the hash itself for an x-only public key.
 - `SchnorrMasked::sign` returns a `MaskedSignature`: the key it reveals
   and the 64-byte signature.
 - The library refuses a next commitment equal to the current one, and
@@ -76,12 +75,13 @@ The crate is used as the
   keys that have signed.
 
 ```rust
-let next = SchnorrMaskedState::of_key(&MaskedSignature::public_key(&next_secret)?);
-let spend = account.spend(controller, next).coins(coins);
-// The signature reveals MaskedSignature::public_key(&secret).
-let context = spend
-    .append(TxContext::new(), &kit, |m| SchnorrMasked::sign(&secret, m))?
-    .output(payee, None, amount);
+let next = SchnorrMasked::of_key(&next_keypair);
+let spend = account.spend(&controller, next).coins(coins);
+// The signature reveals the x-only public key of `keypair`.
+let context = TxContext::new()
+    .spend(&kit, &spend, &keypair)?
+    .output(payee, None, amount)
+    .change(&kit, account.id, fee)?;
 let tx = kit.prove(&context)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
@@ -135,10 +135,8 @@ assumed and what is not verified.
 | [`contracts/commitment.ag`](contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
 | [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked --test generated` rewrites it. |
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/schnorr_masked.rs`](src/schnorr_masked.rs) | `SchnorrMasked`, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
-| [`src/schnorr_masked_state.rs`](src/schnorr_masked_state.rs) | `SchnorrMaskedState` and its `commitment`, the only place in Rust that spells the tag. |
-| [`src/masked_signature.rs`](src/masked_signature.rs), [`src/signing_error.rs`](src/signing_error.rs) | `MaskedSignature`, with the `public_key` a spend reveals, and `SigningError`. |
-| [`src/spend.rs`](src/spend.rs) | `Spend`. |
+| [`src/schnorr_masked.rs`](src/schnorr_masked.rs) | `SchnorrMasked`: what the sigscheme holds, with its `commitment`, the only place in Rust that spells the tag, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
+| [`src/masked_signature.rs`](src/masked_signature.rs) | `MaskedSignature`: the key a spend reveals and the signature by it. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
@@ -146,6 +144,6 @@ assumed and what is not verified.
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size, its opcodes and the tag. |
 | [`tests/costs.rs`](tests/costs.rs) | The cost table above. |
-| [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: public test keys, openings, and the check of which inputs refuse a transaction. |
+| [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: the test keys, openings, and transactions and witnesses written by hand. |
 | [`tests/contracts/key_commitment.ag`](tests/contracts/key_commitment.ag) | A fixture that runs `key_commitment` against the library's bytes. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |

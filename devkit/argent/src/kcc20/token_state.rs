@@ -6,7 +6,7 @@ use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::Hash;
 
-use crate::{Kit, kcc20::Hold};
+use crate::Kit;
 
 /// The KCC-20 state of one token output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,14 +73,12 @@ impl TokenState {
         })
     }
 
-    /// How `account` holds a token output with this state, or `None` if it does not.
-    pub(super) fn hold(&self, kit: &Kit<'_>, account: Hash) -> Result<Option<Hold>> {
+    /// Whether `account` holds a token output with this state: by its ID, or at its address.
+    pub(super) fn is_held(&self, kit: &Kit<'_>, account: Hash) -> Result<bool> {
         Ok(match self.owner_scheme {
-            Self::OWNER_COVENANT_ID if self.owner == account.as_bytes() => Some(Hold::Account),
-            Self::OWNER_P2SH if self.owner == kit.framework.address_commitment(account)? => {
-                Some(Hold::Address)
-            }
-            _ => None,
+            Self::OWNER_COVENANT_ID => self.owner == account.as_bytes(),
+            Self::OWNER_P2SH => self.owner == kit.framework.address_commitment(account)?,
+            _ => false,
         })
     }
 

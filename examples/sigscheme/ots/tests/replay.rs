@@ -13,9 +13,9 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::Controller;
+use kaa_devkit_argent::{Controller, Live};
 use kaa_devkit_wallet::{AccountCoin, P2sh};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, SpendMessage, message::MessageError};
+use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint},
@@ -61,8 +61,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
     // one already used.
     let mut stale = replay.clone();
     stale.previous = chain.after(0);
-    stale.outputs[AT_OTS].script_public_key =
-        Ots::script(&kit, &OtsState { guard: chain.after(0) }).unwrap();
+    stale.outputs[AT_OTS].script_public_key = Ots { guard: chain.after(0) }.script(&kit).unwrap();
     stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_OTS);
 
     // The next key does sign it.
@@ -128,7 +127,7 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     // engine's signing hash as the covenant ID of output 1.
     let twin_id = Hash::from_bytes([0x44; 32]);
     let mut twin = raw.clone();
-    twin.signer = Ots { id: twin_id, ..raw.signer.clone() };
+    twin.signer = Live { id: twin_id, ..raw.signer.clone() };
     twin.signer.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, twin_id));
     assert_eq!(outpoints(&twin), outpoints(&raw));
@@ -151,7 +150,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     // Two accounts name one controller. Nothing in a script forbids it: an account names whatever
     // its opener chose.
     let (first, signer) = open_account(&kit, 0x71, chain.head());
-    let second = open_account_naming(&kit, 0x72, signer.id);
+    let second = kit.open_account(0x72, signer.id);
     assert_ne!(first.id, second.id);
     assert_eq!(first.account, second.account);
 
@@ -314,8 +313,7 @@ fn the_guard_must_move() {
     // Zero. No key opens it, so the account would be stuck.
     let mut zero = honest.clone();
     zero.previous = [0; 32];
-    zero.outputs[AT_OTS].script_public_key =
-        Ots::script(&kit, &OtsState { guard: [0; 32] }).unwrap();
+    zero.outputs[AT_OTS].script_public_key = Ots { guard: [0; 32] }.script(&kit).unwrap();
     (zero.owner_signed(&kit, chain.key(0))).assert_rejected(&zero.entries(), AT_OTS);
 
     // The library refuses both before a key is used.
@@ -326,13 +324,14 @@ fn the_guard_must_move() {
         assert!(plan.message(&kit).is_err());
     }
     let message = plan.message(&kit).unwrap();
+    let refusal = |message: SpendMessage| message.bytes().unwrap_err().to_string();
     assert_eq!(
-        SpendMessage { previous: message.guard, ..message }.bytes(),
-        Err(MessageError::GuardUnchanged)
+        refusal(SpendMessage { previous: message.guard, ..message }),
+        "a one-time guard cannot stay in place"
     );
     assert_eq!(
-        SpendMessage { previous: [0; 32], ..message }.bytes(),
-        Err(MessageError::ZeroWord("successor guard"))
+        refusal(SpendMessage { previous: [0; 32], ..message }),
+        "successor guard must be nonzero"
     );
 }
 
@@ -366,15 +365,14 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
     let tx = raw.build(&kit, &signature);
     tx.assert_accepted(&raw.entries());
     let (_, renewed) = plan.successors(&tx).unwrap();
-    assert_eq!(renewed.state, OtsState { guard: fresh.head() });
+    assert_eq!(renewed.state, Ots { guard: fresh.head() });
 
     // Somebody substitutes a head of their own. With it the account would be theirs. The head is
     // part of what the key signed.
     let mut stolen = raw.clone();
     stolen.previous = other.head();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
-    stolen.outputs[AT_OTS].script_public_key =
-        Ots::script(&kit, &OtsState { guard: other.head() }).unwrap();
+    stolen.outputs[AT_OTS].script_public_key = Ots { guard: other.head() }.script(&kit).unwrap();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
 }
 
@@ -400,7 +398,7 @@ fn a_key_before_the_last_installs_only_its_chains_next_guard() {
     for guard in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
         jump.previous = guard;
-        jump.outputs[AT_OTS].script_public_key = Ots::script(&kit, &OtsState { guard }).unwrap();
+        jump.outputs[AT_OTS].script_public_key = Ots { guard }.script(&kit).unwrap();
         (jump.owner_signed(&kit, chain.key(0))).assert_rejected(&jump.entries(), AT_OTS);
     }
 }
@@ -424,8 +422,7 @@ fn keys_sign_in_chain_order() {
     (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_OTS);
     let mut ahead = honest.clone();
     ahead.previous = chain.after(1);
-    ahead.outputs[AT_OTS].script_public_key =
-        Ots::script(&kit, &OtsState { guard: chain.after(1) }).unwrap();
+    ahead.outputs[AT_OTS].script_public_key = Ots { guard: chain.after(1) }.script(&kit).unwrap();
     (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_OTS);
     // The last key likewise.
     (honest.owner_signed(&kit, chain.key(2))).assert_rejected(&honest.entries(), AT_OTS);

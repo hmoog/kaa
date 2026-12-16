@@ -14,14 +14,11 @@ use std::{
     sync::OnceLock,
 };
 
-use argent_runtime::{InputSigScript, TxContext};
+use argent_runtime::{Artifact, InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_argent::{Compiled, Kit, TxContextExt};
+use kaa_devkit_argent::{Controller, Kit, Live, TxContextExt};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_ots::{
-    Ots, OtsState, SigningKey, SpendMessage,
-    wallet::{SlotStatus, Wallet},
-};
+use kaa_examples_sigscheme_ots::{Ots, SigningKey, SlotStatus, SpendMessage, Wallet};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     Hash,
@@ -46,7 +43,7 @@ impl Fixture {
     }
 }
 
-type Funded = (Fixture, Kit<'static>, AccountCoin, Ots, Plan, Plan);
+type Funded = (Fixture, Kit<'static>, AccountCoin, Live<Ots>, Plan, Plan);
 
 /// A wallet, an account that names a controller opened with the wallet's head, and two spends of
 /// the account's one 10 KAS coin. The account and the controller are returned in that order.
@@ -285,6 +282,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
     assert_eq!(signer.state.guard, guards[2]);
     assert_eq!(wallet.previous(guards[2], None).unwrap(), guards[1]);
     assert_eq!(wallet.previous(guards[1], None).unwrap(), guards[0]);
+    assert_eq!(wallet.next(&signer.state).unwrap(), Ots { guard: guards[1] });
     assert_eq!(plan.next.guard, guards[1]);
 
     // The journal's signature is the one that slot's key gives with no journal, and the script
@@ -392,7 +390,7 @@ fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
     let wallet = Wallet::open(&fixture.path).unwrap();
     let free = |wallet: &Wallet| !wallet.status(Some(signer.state.guard)).unwrap().bound;
 
-    let context = plan.context(&kit, wallet.signer()).unwrap();
+    let context = plan.context(&kit, |message| wallet.sign_message(message)).unwrap();
     refused_as(kit.prove(&context), FREE);
     assert!(free(&wallet));
 
@@ -419,9 +417,9 @@ fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
     let mut secret = [0; 32];
     secret[31] = 1;
     let witness = InputSigScript::with_transaction(|tx, index| {
-        let sign = wallet.signer();
         for message in [&first, &second] {
-            asked.borrow_mut().push(sign(message).map_err(|error| error.to_string()));
+            let signed = wallet.sign_message(message);
+            asked.borrow_mut().push(signed.map_err(|error| error.to_string()));
         }
         sign_input(&tx.as_verifiable(), index, &secret, SIG_HASH_ALL)
     });
@@ -432,7 +430,8 @@ fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
     // The key is bound to the first message. Its transaction signs wherever it is built.
     assert_eq!(wallet.authorize(&kit, &context).unwrap().signature, authorized.signature);
     kit.prove(&context).unwrap().execute(&context.entries()).unwrap();
-    refused(kit.prove(&other.context(&kit, wallet.signer()).unwrap()), BOUND);
+    let rebuilt = other.context(&kit, |message| wallet.sign_message(message)).unwrap();
+    refused(kit.prove(&rebuilt), BOUND);
 }
 
 #[test]
@@ -462,7 +461,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     refused(wallet.authorize_plan(&kit, &theirs), "not an unbound coin at this account's address");
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
-    misdescribed.account.account.update_controller(Hash::from_bytes([0x55; 32]));
+    misdescribed.account.account.controller = Hash::from_bytes([0x55; 32]);
     refused(wallet.authorize_plan(&kit, &misdescribed), "account UTXO does not hold");
     let mut misdescribed = plan.clone();
     misdescribed.signer.id = account.id;
@@ -524,9 +523,9 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
 
 /// The script with two words of its message exchanged: a script that expects another message than
 /// this crate signs.
-fn odd_script() -> &'static Compiled {
+fn odd_script() -> &'static Artifact {
     const WORDS: &str = "byte[](id + account + guard";
-    static BUILT: OnceLock<(tempfile::TempDir, Compiled)> = OnceLock::new();
+    static BUILT: OnceLock<(tempfile::TempDir, Artifact)> = OnceLock::new();
     &BUILT
         .get_or_init(|| {
             let directory = tempfile::tempdir().unwrap();
@@ -553,7 +552,7 @@ fn a_spend_the_script_would_refuse_is_never_released() {
     // The wallet and the controller's script must agree on the message. Here they do not. Every
     // check a wallet can make from the outside passes. Only running the transaction shows it, and
     // the wallet runs it before it binds the key.
-    let kit = odd_script().kit(&[]).unwrap();
+    let kit = Kit::new(&[odd_script()]).unwrap();
     let fixture = Fixture::new();
     let wallet = Wallet::create(&fixture.path, 3).unwrap();
     let (account, signer) = open_account(&kit, 0x71, wallet.head());
@@ -608,7 +607,7 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
         released.transaction.execute(&plan.entries()).unwrap();
         (account, signer) = plan.successors(&released.transaction).unwrap();
         // The controller is one key on, and so is the journal, in every later process.
-        assert_eq!(signer.state, OtsState { guard: guards[step + 1] });
+        assert_eq!(signer.state, Ots { guard: guards[step + 1] });
         drop(wallet);
         wallet = Wallet::open(&fixture.path).unwrap();
         assert!(wallet.status(Some(guard)).unwrap().bound);
@@ -663,6 +662,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     // The last key has no next guard. It installs one from outside, and never one of this wallet's
     // own: that would ask a key to sign twice.
     refused(wallet.previous(guard, None), "the last key of a chain must install a replacement");
+    refused(wallet.next(&signer.state), "the last key of a chain must install a replacement");
     for own in [[0; 32], head, guard] {
         refused(wallet.previous(guard, Some(own)), NOT_NEW);
     }
@@ -680,7 +680,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     let (rolled_account, rolled) = rollover.successors(&released.transaction).unwrap();
     // The controller is the same output with another guard. The account is as it was: it names the
     // controller by covenant ID, and no ID changed.
-    assert_eq!((rolled.id, rolled.state), (signer.id, OtsState { guard: fresh_wallet.head() }));
+    assert_eq!((rolled.id, rolled.state), (signer.id, Ots { guard: fresh_wallet.head() }));
     assert_eq!((rolled_account.id, rolled_account.account), (account.id, account.account));
     // A rollover is one message like any other: another head is refused.
     let mut elsewhere = rollover.clone();
@@ -715,7 +715,7 @@ fn a_key_of_the_chain_can_move_the_account() {
 
     // A plan that names a controller for the account to go to is not taken for the plan that leaves
     // the account where it is: it is another message.
-    let moving = stays.clone().next_controller(Some(target.id));
+    let moving = stays.clone().next_controller(target.id);
     assert_ne!(moving, stays);
     let message = moving.message(&kit).unwrap();
     assert_ne!(message, stays.message(&kit).unwrap());
@@ -1283,7 +1283,7 @@ fn a_stopped_chain_stays_stopped() {
     let replacement = open_ots(&kit, 0x7c, fresh.head());
     let previous = fresh.previous(fresh.head(), None).unwrap();
     let repair = (spend(&account, &replacement, previous, vec![coin], vec![pay(10 * KAS - FEE)]))
-        .next_controller(Some(replacement.id));
+        .next_controller(replacement.id);
     refused_as(fresh.authorize_plan(&kit, &repair), "the account does not name this controller");
     assert!(!fresh.status(None).unwrap().bound);
     let layout = Raw::honest(&kit, &repair);

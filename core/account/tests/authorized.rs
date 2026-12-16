@@ -525,7 +525,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
         let (tx, entries) = raw(&inputs, &outputs);
         tx.assert_accepted(&entries);
         assert_eq!(
-            account.successor(&account.account, &tx, 0).unwrap().coin.outpoint.index as usize,
+            account.successor(&account.account, &tx).unwrap().coin.outpoint.index as usize,
             successor
         );
         // A reader that expects the successor anywhere else is refused.

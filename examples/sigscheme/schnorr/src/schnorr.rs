@@ -1,120 +1,72 @@
-//! The Schnorr sigscheme as a controller, and what it adds to the spend builder.
+//! The Schnorr sigscheme: what it holds, and what it adds to a [`Spend`].
 
 use std::collections::BTreeMap;
 
-use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_core_account::Request;
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme};
-use kaa_devkit_wallet::{Coin, Result, Word};
+use argent_runtime::{ArgValue, ArtifactValue, args, state};
+use kaa_devkit_argent::{Contracts, Controller, SigScheme, Spend};
+use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
-use secp256k1::Keypair;
+use secp256k1::{Keypair, Message, SECP256K1, XOnlyPublicKey, constants::SCHNORR_SIGNATURE_SIZE};
 
-use crate::{SchnorrState, Spend};
-
-/// The live output of one Schnorr sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a Schnorr sigscheme holds: the key that signs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Schnorr {
-    /// Its covenant ID: what an account or a policy names.
-    pub id: Hash,
-    /// The coin of its live output.
-    pub coin: Coin,
-    /// What it holds: its key.
-    pub state: SchnorrState,
-}
-
-impl Controller for Schnorr {
-    type State = SchnorrState;
-    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
-    const WHAT: &'static str = "Schnorr sigscheme";
-
-    fn new(id: Hash, coin: Coin, state: SchnorrState) -> Self {
-        Self { id, coin, state }
-    }
-
-    fn id(&self) -> Hash {
-        self.id
-    }
-
-    fn coin(&self) -> &Coin {
-        &self.coin
-    }
-
-    fn state(&self) -> &SchnorrState {
-        &self.state
-    }
-
-    fn artifact(state: &SchnorrState) -> BTreeMap<String, ArtifactValue> {
-        state.artifact()
-    }
-
-    /// [`SchnorrState::check`].
-    fn check_state(state: &SchnorrState, _id: Hash) -> Result<()> {
-        state.check()
-    }
+    /// An x-only public key, as BIP-340 and the script engine take it.
+    pub key: Word,
 }
 
 impl Schnorr {
-    /// The Argent sources of the sigscheme.
-    pub const CONTRACTS: Contracts = Contracts {
+    /// The state that holds the x-only public key of `keypair`.
+    pub fn of_key(keypair: &Keypair) -> Self {
+        Self { key: keypair.x_only_public_key().0.serialize() }
+    }
+}
+
+impl Controller for Schnorr {
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
+    const WHAT: &'static str = "Schnorr sigscheme";
+    const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
         sources: &["sigscheme.ag"],
-        contract: "SigScheme",
     };
 
-    /// The length of a signature in the witness: BIP-340, without a hash type byte. The script
-    /// appends the byte for "all" itself.
-    pub const SIGNATURE_LEN: usize = 64;
-
-    /// A BIP-340 signature by `keypair` over the signing hash `m`, without auxiliary randomness:
-    /// the same key and the same signing hash always give the same 64 bytes.
-    pub fn sign(keypair: &Keypair, m: &Word) -> Result<[u8; Schnorr::SIGNATURE_LEN]> {
-        Ok(secp256k1::SECP256K1
-            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair)
-            .serialize())
+    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+        state! { key: self.key }
     }
 
-    /// The signature script that spends a controller holding `state` with `signature`, beside the
-    /// caller that asks `request` of it, and leaves it holding `next_key`.
-    pub fn unlock(
-        kit: &Kit<'_>,
-        state: &SchnorrState,
-        request: &Request,
-        signature: &[u8; Schnorr::SIGNATURE_LEN],
-        next_key: Word,
-    ) -> Result<Vec<u8>> {
-        let args = [
-            ArtifactValue::Bytes(request.number.to_vec()),
-            ArtifactValue::Bytes(signature.to_vec()),
-            ArtifactValue::Bytes(next_key.to_vec()),
-        ];
-        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
+    /// Refuses a key that is no x-only public key of secp256k1.
+    fn check(&self, _id: Hash) -> Result<()> {
+        // The script holds any 32 bytes, and no signature verifies under 32 bytes that are no key:
+        // a controller holding them never signs again.
+        XOnlyPublicKey::from_slice(&self.key)
+            .map_err(|_| "the key is not an x-only public key of secp256k1")?;
+        Ok(())
     }
 }
 
 impl SigScheme for Schnorr {
+    type Key = Keypair;
     /// The engine's signing hash of the controller's input, hash type "all", which the script
     /// fixes.
     type Message = Word;
-    type Signature = [u8; Schnorr::SIGNATURE_LEN];
-    const ENTRY: &'static str = "authorize";
+    /// The 64 bytes of BIP-340, without the hash type byte, which the script appends for "all".
+    type Signature = [u8; SCHNORR_SIGNATURE_SIZE];
 
-    /// The next key must be a key: [`SchnorrState::check`].
-    fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {
-        spend
-            .next
-            .check()
-            .map_err(|_| "the next key is not an x-only public key of secp256k1".into())
+    fn message(_spend: &Spend<Self>, m: Word) -> Result<Word> {
+        Ok(m)
     }
 
-    fn message(_spend: &Spend, m: Word) -> Result<Word> {
-        Ok(m)
+    /// A BIP-340 signature without auxiliary randomness: the same key and the same signing hash
+    /// always give the same 64 bytes.
+    fn sign(keypair: &Keypair, m: &Word) -> Result<[u8; SCHNORR_SIGNATURE_SIZE]> {
+        Ok(SECP256K1.sign_schnorr_no_aux_rand(&Message::from_digest(*m), keypair).serialize())
     }
 
     /// The signature and the next key.
     fn arguments(
-        spend: &Spend,
+        spend: &Spend<Self>,
         _tx: &Transaction,
-        signature: &[u8; Schnorr::SIGNATURE_LEN],
+        signature: &[u8; SCHNORR_SIGNATURE_SIZE],
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next.key])

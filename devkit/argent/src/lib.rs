@@ -6,28 +6,27 @@
 //! and checks, an opened account, its coins, the check of an opening, a policy as its crate hands
 //! it out and the run of a transaction in the script engine, is the crate `kaa-devkit-wallet`,
 //! which needs no Argent. This crate builds the transactions: the [`Kit`], the [`Controller`] trait
-//! every controller implements, what the kit adds to an opened account ([`AccountCoinExt`]) and to
-//! a compiled app ([`ArtifactExt`]), the [`Spend`] every sigscheme signs, what the kit reads off a
-//! transaction context ([`TxContextExt`]), and KCC-20 tokens ([`kcc20`]). It knows no controller.
+//! every controller implements and its output ([`Live`]), what the kit adds to an opened account
+//! ([`AccountCoinExt`]) and to a compiled app ([`ArtifactExt`]), the [`Spend`] every sigscheme
+//! signs, what the kit adds to a transaction context ([`TxContextExt`]), and KCC-20 tokens
+//! ([`kcc20`]). It knows no controller.
 //!
-//! Experimental research code. See `README.md` and `docs/controllers.md`.
+//! Experimental research code. See `README.md`.
 
 mod account_coin_ext;
 mod artifact_ext;
-mod compiled;
 mod contracts;
 mod controller;
 pub mod kcc20;
 mod kit;
 mod sig_scheme;
-pub mod spend;
+mod spend;
 mod tx_context_ext;
 
 pub use account_coin_ext::AccountCoinExt;
 pub use artifact_ext::ArtifactExt;
-pub use compiled::Compiled;
 pub use contracts::Contracts;
-pub use controller::Controller;
+pub use controller::{Controller, Live};
 pub use kit::Kit;
 pub use sig_scheme::SigScheme;
 pub use spend::Spend;

@@ -21,7 +21,7 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::Kit;
+use kaa_devkit_argent::{Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin};
 use kaa_examples_sigscheme_ots::Ots;
 use kaa_testing::Measurement;
@@ -46,7 +46,7 @@ fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
 /// limits and the relay fee floor.
 fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
-    let (account, signer): (AccountCoin, Ots) = open_account(kit, 0x71, chain.head());
+    let (account, signer): (AccountCoin, Live<Ots>) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, count, total);
     let outputs = payments(&coins, payees);
     let plan: Plan = spend(&account, &signer, chain.after(0), coins, outputs);

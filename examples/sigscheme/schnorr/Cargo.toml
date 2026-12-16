@@ -15,7 +15,6 @@ test-hooks = ["kaa-devkit-argent/test-hooks"]
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 argent-runtime.workspace       = true
-kaa-core-account.workspace     = true
 kaa-devkit-argent.workspace    = true
 kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
@@ -26,7 +25,10 @@ secp256k1.workspace = true
 # This crate with its test hooks, for its own tests.
 kaa-examples-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
 
-kaa-testing.workspace = true
+# The account and the request it makes of its controller, for the tests
+# that write an output or a witness by hand.
+kaa-core-account.workspace = true
+kaa-testing.workspace      = true
 # The recovery policy, for the tests that put this controller in one of
 # its slots (tests/composition.rs). The library knows no policy.
 kaa-examples-policy-recovery.workspace = true

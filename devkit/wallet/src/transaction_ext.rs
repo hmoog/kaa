@@ -45,7 +45,7 @@ pub trait TransactionExt {
 
     /// The engine's signing hash of input `index`, with hash type "all": what `OpCheckSig` checks a
     /// signature against. It does not cover the witnesses, the committed compute budgets or the
-    /// storage mass, so it can be taken before they are set.
+    /// storage mass.
     fn signing_hash(&self, entries: &[UtxoEntry], index: usize) -> Result<Word>;
 
     /// Sompi the inputs hold beyond the outputs: the miner's fee. Refused for a transaction no node
@@ -86,17 +86,13 @@ impl TransactionExt for Transaction {
     }
 
     fn input_index(&self, outpoint: &TransactionOutpoint) -> Result<usize> {
-        let mut spending = self
-            .inputs
-            .iter()
-            .enumerate()
-            .filter(|(_, input)| input.previous_outpoint == *outpoint)
-            .map(|(index, _)| index);
-        match (spending.next(), spending.next()) {
-            (Some(index), None) => Ok(index),
-            (None, _) => Err(format!("no input spends {outpoint}").into()),
-            (Some(_), Some(_)) => Err(format!("{outpoint} is spent twice").into()),
+        let mut index = None;
+        for (at, input) in self.inputs.iter().enumerate() {
+            if input.previous_outpoint == *outpoint && index.replace(at).is_some() {
+                return Err(format!("{outpoint} is spent twice").into());
+            }
         }
+        index.ok_or_else(|| format!("no input spends {outpoint}").into())
     }
 
     fn verify_singleton_genesis(
@@ -142,17 +138,12 @@ impl TransactionExt for Transaction {
     }
 
     fn signing_hash(&self, entries: &[UtxoEntry], index: usize) -> Result<Word> {
-        if self.inputs.len() != entries.len() || index >= entries.len() {
-            return Err("one spent UTXO entry is required per input".into());
+        let populated = populate(self, entries)?;
+        if index >= entries.len() {
+            return Err(format!("the transaction has no input {index}").into());
         }
         let reused = SigHashReusedValuesUnsync::new();
-        Ok(calc_schnorr_signature_hash(
-            &PopulatedTransaction::new(self, entries.to_vec()),
-            index,
-            SIG_HASH_ALL,
-            &reused,
-        )
-        .as_bytes())
+        Ok(calc_schnorr_signature_hash(&populated, index, SIG_HASH_ALL, &reused).as_bytes())
     }
 
     fn fee(&self, entries: &[UtxoEntry]) -> Result<u64> {
@@ -160,27 +151,17 @@ impl TransactionExt for Transaction {
         fn total(values: impl Iterator<Item = u64>) -> Result<u64> {
             let mut sum = 0u64;
             for value in values {
-                if value == 0 || value > MAX_SOMPI {
+                sum = sum.saturating_add(value);
+                if value == 0 || sum > MAX_SOMPI {
                     return Err("an amount is zero or exceeds the Kaspa supply".into());
                 }
-                sum = sum
-                    .checked_add(value)
-                    .filter(|sum| *sum <= MAX_SOMPI)
-                    .ok_or("an amount is zero or exceeds the Kaspa supply")?;
             }
             Ok(sum)
         }
 
-        if self.inputs.len() != entries.len() {
-            return Err("one spent UTXO entry is required per input".into());
-        }
-        for (index, input) in self.inputs.iter().enumerate() {
-            if self.inputs[..index]
-                .iter()
-                .any(|earlier| earlier.previous_outpoint == input.previous_outpoint)
-            {
-                return Err(format!("outpoint {} appears twice", input.previous_outpoint).into());
-            }
+        self.check_entries(entries)?;
+        for input in &self.inputs {
+            self.input_index(&input.previous_outpoint)?;
         }
         let spent = total(entries.iter().map(|entry| entry.amount))?;
         let created = total(self.outputs.iter().map(|output| output.value))?;
@@ -188,9 +169,16 @@ impl TransactionExt for Transaction {
     }
 
     fn commit_storage_mass(&mut self, entries: &[UtxoEntry]) -> Result<()> {
+        // Upstream's storage mass divides by every amount and by the number of inputs.
+        if self.inputs.is_empty()
+            || self.outputs.iter().any(|output| output.value == 0)
+            || entries.iter().any(|entry| entry.amount == 0)
+        {
+            return Err("storage mass needs an input and nonzero amounts".into());
+        }
         let calculator = MassCalculator::new_with_consensus_params(&MAINNET_PARAMS);
         let storage = calculator
-            .calc_contextual_masses(&PopulatedTransaction::new(self, entries.to_vec()))
+            .calc_contextual_masses(&populate(self, entries)?)
             .ok_or("invalid storage mass")?
             .storage_mass;
         if storage > MAINNET_PARAMS.block_mass_limits.storage {
@@ -207,38 +195,23 @@ impl TransactionExt for Transaction {
         index: usize,
         limit: ScriptUnits,
     ) -> std::result::Result<u64, TxScriptError> {
-        if self.inputs.len() != entries.len() || index >= entries.len() {
-            return Err(TxScriptError::InvalidState(
-                "one spent UTXO entry is required per input".into(),
-            ));
+        let (populated, covenants) = engine_context(self, entries)?;
+        if index >= entries.len() {
+            return Err(TxScriptError::InvalidState(format!(
+                "the transaction has no input {index}"
+            )));
         }
-        let cache = Cache::new(0);
-        let reused = SigHashReusedValuesUnsync::new();
-        let populated = PopulatedTransaction::new(self, entries.to_vec());
-        let covenants = CovenantsContext::from_tx(&populated).map_err(TxScriptError::from)?;
-        let mut vm = TxScriptEngine::from_transaction_input_with_script_units_limit(
-            &populated,
-            &self.inputs[index],
-            index,
-            &entries[index],
-            EngineCtx::new(&cache).with_reused(&reused).with_covenants_ctx(&covenants),
-            EngineFlags::default(),
-            limit,
-        );
-        vm.execute()?;
-        Ok(vm.used_script_units().0)
+        run(&populated, &covenants, index, limit)
     }
 
     fn execute(&self, entries: &[UtxoEntry]) -> std::result::Result<Vec<u64>, TxScriptError> {
-        (0..entries.len())
-            .map(|index| {
-                self.execute_input(
-                    entries,
-                    index,
-                    self.inputs[index].compute_commit.allowed_script_units(),
-                )
-            })
-            .collect()
+        let (populated, covenants) = engine_context(self, entries)?;
+        let mut used = Vec::with_capacity(self.inputs.len());
+        for (index, input) in self.inputs.iter().enumerate() {
+            let limit = input.compute_commit.allowed_script_units();
+            used.push(run(&populated, &covenants, index, limit)?);
+        }
+        Ok(used)
     }
 
     fn relay_fee_floor(&self) -> u64 {
@@ -247,15 +220,12 @@ impl TransactionExt for Transaction {
             calculator.calc_non_contextual_masses(self),
             ContextualMasses::new(self.storage_mass()),
         );
-        masses.normalized_max(&MAINNET_PARAMS.block_mass_limits.cofactors()) * 100
+        masses.normalized_max(&MAINNET_PARAMS.block_mass_limits.cofactors()).saturating_mul(100)
     }
 
     fn check_relay(&self, entries: &[UtxoEntry]) -> Result<()> {
         self.execute(entries)?;
-        let spent: u64 = entries.iter().map(|entry| entry.amount).sum();
-        let created: u64 = self.outputs.iter().map(|output| output.value).sum();
-        let paid = spent.checked_sub(created).ok_or("outputs exceed inputs")?;
-        let floor = self.relay_fee_floor();
+        let (paid, floor) = (self.fee(entries)?, self.relay_fee_floor());
         if paid < floor {
             return Err(format!(
                 "fee of {paid} sompi is below the default relay floor of {floor} sompi"
@@ -264,4 +234,44 @@ impl TransactionExt for Transaction {
         }
         Ok(())
     }
+}
+
+/// `tx` with the UTXO entries it spends. Refused unless `entries` holds one per input.
+fn populate<'a>(tx: &'a Transaction, entries: &[UtxoEntry]) -> Result<PopulatedTransaction<'a>> {
+    tx.check_entries(entries)?;
+    Ok(PopulatedTransaction::new(tx, entries.to_vec()))
+}
+
+/// What the script engine runs an input of `tx` in: the transaction with the UTXO entries it
+/// spends, and its covenants.
+fn engine_context<'a>(
+    tx: &'a Transaction,
+    entries: &[UtxoEntry],
+) -> std::result::Result<(PopulatedTransaction<'a>, CovenantsContext), TxScriptError> {
+    let populated =
+        populate(tx, entries).map_err(|error| TxScriptError::InvalidState(error.to_string()))?;
+    let covenants = CovenantsContext::from_tx(&populated).map_err(TxScriptError::from)?;
+    Ok((populated, covenants))
+}
+
+/// The script units input `index` of `populated` uses in the script engine, with at most `limit`.
+fn run(
+    populated: &PopulatedTransaction<'_>,
+    covenants: &CovenantsContext,
+    index: usize,
+    limit: ScriptUnits,
+) -> std::result::Result<u64, TxScriptError> {
+    let cache = Cache::new(0);
+    let reused = SigHashReusedValuesUnsync::new();
+    let mut vm = TxScriptEngine::from_transaction_input_with_script_units_limit(
+        populated,
+        &populated.tx.inputs[index],
+        index,
+        &populated.entries[index],
+        EngineCtx::new(&cache).with_reused(&reused).with_covenants_ctx(covenants),
+        EngineFlags::default(),
+        limit,
+    );
+    vm.execute()?;
+    Ok(vm.used_script_units().0)
 }

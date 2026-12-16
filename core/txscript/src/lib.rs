@@ -7,12 +7,11 @@
 //! A script written by hand is a run of bytes, and a reader has to tell opcodes from pushed data.
 //! [`Asm`] writes it as opcodes, pushes, numbers, labeled blocks, branches and four Kaspa idioms
 //! built in, and assembles it into bytes at compile time. Each labeled block is noted where it
-//! stands, so that a script can name the runs of its code, and a test can put other code in place
-//! of one. The assembler knows nothing of what the code is for: `kaa-core-account` writes the
-//! account's script in it.
+//! stands, so that a script can name the runs of its code. The assembler knows nothing of what the
+//! code is for.
 //!
 //! It runs without `std` and allocates nothing, so it builds for a zkVM too. kaspa-txscript, which
-//! needs `std`, has the same opcodes and P2SH, and the tests compare these with kaspa-txscript's.
+//! needs `std`, has the same opcodes and P2SH.
 //!
 //! Experimental research code. See `README.md`.
 

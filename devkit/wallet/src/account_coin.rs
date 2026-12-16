@@ -25,8 +25,7 @@ impl AccountCoin {
     /// Verify the singleton account in an accepted funding transaction and return it with its
     /// account ID.
     ///
-    /// The output must hold `account`. Verify the controller it names first, with its own crate's
-    /// check: an account is exactly as sound as the output it names.
+    /// The output must hold `account`. The controller it names is not checked.
     ///
     /// The caller must separately establish that the transaction was accepted on the intended
     /// network, and must pin the returned account ID. Anyone can fund another genuine account that
@@ -39,13 +38,7 @@ impl AccountCoin {
 
     /// Whether this is the live account output it claims to be.
     pub fn check(&self) -> Result<()> {
-        let utxo = &self.coin.utxo;
-        if utxo.covenant_id != Some(self.id) || self.id == Hash::default() {
-            return Err("account UTXO does not carry the account ID".into());
-        }
-        if utxo.script_public_key != self.account.script_public_key() {
-            return Err("account UTXO does not hold the stated controller".into());
-        }
+        self.coin.check_live(self.id, &self.account.script_public_key(), "account")?;
         self.account.check_names_a_controller()
     }
 
@@ -83,16 +76,13 @@ impl AccountCoin {
         }
         let mut indexes = Vec::with_capacity(accounts.len());
         for account in accounts {
-            let mut spent = tx
-                .inputs
-                .iter()
-                .enumerate()
-                .filter(|(_, input)| input.previous_outpoint == account.coin.outpoint);
-            let index = match (spent.next(), spent.next()) {
-                (Some((index, _)), None) => index,
-                (None, _) => return Err("the account is not an input of this transaction".into()),
-                (Some(_), Some(_)) => return Err("the account is spent twice".into()),
-            };
+            let mut index = None;
+            for (at, input) in tx.inputs.iter().enumerate() {
+                if input.previous_outpoint == account.coin.outpoint && index.replace(at).is_some() {
+                    return Err("the account is spent twice".into());
+                }
+            }
+            let index = index.ok_or("the account is not an input of this transaction")?;
             account.check_controller_spent(entries, index)?;
             Coin::continued_at(&tx.outputs, index, account.id, "account")?;
             indexes.push(index);
@@ -134,10 +124,9 @@ impl AccountCoin {
         Ok(())
     }
 
-    /// The account it holds next when it names `controller` from then on
-    /// ([`Account::update_controller`]), its code unchanged: what its successor holds. Refused for
-    /// the account's own ID, as an account that names itself can never be spent again, and for
-    /// zero, which names no controller.
+    /// The account it holds next when it names `controller` from then on, its code unchanged: what
+    /// its successor holds. Refused for the account's own ID, as an account that names itself can
+    /// never be spent again, and for zero, which names no controller.
     pub fn next_account(&self, controller: Hash) -> Result<Account> {
         if controller == self.id {
             return Err("an account does not name itself".into());
@@ -147,13 +136,10 @@ impl AccountCoin {
         Ok(next)
     }
 
-    /// The account after a transaction that spent it at input `index` and leaves it holding `next`:
-    /// its successor is the output bound to that input, wherever it stands.
-    pub fn successor(&self, next: &Account, tx: &Transaction, index: usize) -> Result<AccountCoin> {
-        Ok(AccountCoin {
-            id: self.id,
-            coin: Coin::continued(tx, index, self.id, "account")?,
-            account: *next,
-        })
+    /// The account after the transaction `tx` that spent it and leaves it holding `next`: its
+    /// successor is the output bound to its input, wherever it stands.
+    pub fn successor(&self, next: &Account, tx: &Transaction) -> Result<AccountCoin> {
+        let coin = self.coin.successor(tx, self.id, "account")?;
+        Ok(AccountCoin { id: self.id, coin, account: *next })
     }
 }

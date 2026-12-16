@@ -7,8 +7,8 @@
 //! directly.
 //!
 //! The library assembles it, runs every input in Rusty Kaspa's script engine under its committed
-//! budget and commits the storage mass. The masses are kaa-core-account's `Measurement::take` with
-//! the pinned mainnet parameters. These are offline measurements: nothing is submitted anywhere.
+//! budget and commits the storage mass. The masses are kaa-testing's `Measurement::take` with the
+//! pinned mainnet parameters. These are offline measurements: nothing is submitted anywhere.
 //!
 //! Run with `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture` to see the
 //! table. The test fails if a number changes: read the change, then record the new number here and
@@ -18,9 +18,9 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
+use kaa_devkit_argent::{AccountCoinExt, Controller};
+use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
+use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::{ScriptPublicKey, TransactionOutput};
 
@@ -71,20 +71,13 @@ fn thousands(number: u64) -> String {
 fn what_the_reference_payment_costs() {
     let kit = kit();
     let owner = key(0x61);
-    let state = SchnorrState { key: public(0x61) };
+    let state = Schnorr { key: public(0x61) };
 
     // The two openings, measured as the benchmark measures them.
     let controller_coin = Coin::funding(0x61, 1, RESERVE_20 + FEE);
-    let controller_tx = Schnorr::genesis(
-        &kit,
-        &controller_coin,
-        InputSigScript::ordinary(),
-        &state,
-        RESERVE_20,
-        &[],
-    )
-    .unwrap();
-    let controller = Schnorr::verify_genesis(&controller_tx, &kit, &state).unwrap();
+    let controller_tx =
+        state.genesis(&kit, &controller_coin, InputSigScript::ordinary(), RESERVE_20, &[]).unwrap();
+    let controller = state.verify_genesis(&kit, &controller_tx).unwrap();
     let opening =
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
@@ -101,27 +94,10 @@ fn what_the_reference_payment_costs() {
     let account = AccountCoin::verify_genesis(&account_tx, &account_state).unwrap();
     let coin = kit.deposit(account.id, 0x62, COIN_100);
 
-    let plan = Plan {
-        spend: Spend {
-            account: account.clone(),
-            path: vec![],
-            signer: controller.clone(),
-            next_controller: None,
-            close: false,
-            next: SchnorrState { key: state.key },
-            coins: vec![coin],
-            transfers: vec![],
-        },
-        outputs: vec![
-            TransactionOutput::new(60 * KAS, ScriptPublicKey::ordinary()),
-            TransactionOutput::new(
-                COIN_100 - 60 * KAS - FEE,
-                kit.framework.address(account.id).unwrap().script_public_key(),
-            ),
-        ],
-        lock_time: 0,
-        output_order: vec![],
-    };
+    let plan = Plan::new(account.spend(&controller, state)).coins(vec![coin]).outputs(vec![
+        TransactionOutput::new(60 * KAS, ScriptPublicKey::ordinary()),
+        kit.change(account.id, COIN_100 - 60 * KAS - FEE),
+    ]);
     let signature = plan.sign(&kit, &owner).unwrap();
     let mut tx = plan.prove(&kit, &signature).unwrap();
     // `prove` committed the storage mass already. Committing it again changes nothing.
@@ -133,7 +109,7 @@ fn what_the_reference_payment_costs() {
     assert_eq!((measured.inputs, measured.outputs), (3, 4));
     assert_eq!(measured.fee_sompi, FEE);
 
-    let script_bytes = scripts().script_len().unwrap();
+    let script_bytes = Schnorr::script_len(scripts()).unwrap();
     println!("| What | Measured |\n| --- | ---: |");
     println!("| Script of the Schnorr sigscheme | {} bytes |", thousands(script_bytes as u64));
     println!(
