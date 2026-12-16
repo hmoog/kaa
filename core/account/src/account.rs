@@ -3,7 +3,7 @@
 //! Its ID is the output's covenant ID, which consensus derives from the opening, so the script does
 //! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
 //! the account names next, and an empty push closes the account. The controller it names stands at
-//! any input and carries the account's request ([`crate::Request`]).
+//! any input and carries the account's request ([`Request`]).
 
 use core::mem::offset_of;
 
@@ -113,10 +113,8 @@ impl Account {
         p2sh::signature_script(&[OpFalse], self.redeem_script())
     }
 
-    /// What the account asks of its controller when it is spent at input `index` and names `next`
-    /// afterwards: it is changed when `next` is another controller than it names. An account that
-    /// closes is changed too: `next` is then anything but the controller it names, such as zero.
-    /// `None` behind [`Request::LAST_CALLER`], where the account cannot be spent.
+    /// The request of the account spent at input `index` naming `next` afterwards, or `None` behind
+    /// [`Request::LAST_CALLER`]. The account is changed if `next` is not the controller it names.
     pub fn request(&self, index: u16, next: Hash) -> Option<Request> {
         Request::new(index, next != self.controller)
     }

@@ -13,8 +13,7 @@ use crate::Account;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountRule {
     /// An input carries the covenant ID of the controller the account names, and its signature
-    /// script starts with the account's request ([`crate::Request`]): the account's input index,
-    /// and whether the account names the same controller next.
+    /// script starts with the account's request ([`crate::Request`]).
     ControllerCarriesRequest,
     /// A next controller that reads as true is named. Anything else goes to the branch that closes.
     NextIsNonzero,
@@ -93,9 +92,8 @@ impl AccountRule {
                     Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
                 ]
             },
-            // [next] -> [true or false]: the count of authorized outputs is zero, which the engine
-            // writes as no bytes, and `next` is those same no bytes. A zero of any other length
-            // fails here, so no witness that spends an account starts with a push of two bytes.
+            // [next] -> [true or false]: `next` is the count of authorized outputs byte for byte,
+            // and both are empty.
             AccountRule::NoSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpEqual])],
         }
     }
