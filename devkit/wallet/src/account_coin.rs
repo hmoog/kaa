@@ -49,8 +49,7 @@ impl AccountCoin {
         self.account.check_names_a_controller()
     }
 
-    /// Whether the account stands at input `index` of `tx`. A controller whose witness says where
-    /// its account stands, as the one-time-signature sigscheme's does, needs this to hold.
+    /// Whether the account stands at input `index` of `tx`.
     pub fn check_input(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
             return Err(format!(
@@ -61,15 +60,13 @@ impl AccountCoin {
         Ok(())
     }
 
-    /// Where each of `accounts` stands in `tx`, which spends `entries` in input order, checked
-    /// against the account's script before anything is signed: each account is one input, an input
-    /// carries the covenant ID it names, and exactly one output carries its ID, bound to its input,
-    /// at any index. The script refuses the rest anyway, and asks as well that the controller's
-    /// witness start with the account's request, which no unsigned transaction shows. Checking
-    /// here gives a reason instead of a failed execution.
+    /// Where each of `accounts` stands in `tx`, which spends `entries` in input order, checked as
+    /// the account's script asks: each account is one input, an input carries the covenant ID it
+    /// names, and exactly one output carries its ID, bound to its input, at any index. Refused as
+    /// well: two of `accounts` that name one controller.
     ///
-    /// Refused as well: two of `accounts` that name one controller. A controller is one input and
-    /// carries one request, so it answers one account, and the scripts refuse that transaction.
+    /// Not checked: that the controller's witness starts with the account's request, which no
+    /// unsigned transaction shows.
     pub fn check_paired(
         tx: &Transaction,
         entries: &[UtxoEntry],
@@ -117,7 +114,7 @@ impl AccountCoin {
 
     /// Whether `tx`, which spends `entries` in input order, closes the account spent at input
     /// `index`, as its script asks: an input carries the covenant ID it names, and no output
-    /// carries the account ID. Checking here gives a reason instead of a failed execution.
+    /// carries the account ID.
     pub fn check_closed(
         &self,
         tx: &Transaction,
@@ -138,11 +135,9 @@ impl AccountCoin {
     }
 
     /// The account it holds next when it names `controller` from then on
-    /// ([`Account::update_controller`]), its code unchanged: what its successor holds.
-    ///
-    /// The script takes any covenant ID, and this refuses two: the account's own ID, as an account
-    /// that names itself can never be spent again, and zero, which closes the account
-    /// ([`Account::close`] does that on purpose).
+    /// ([`Account::update_controller`]), its code unchanged: what its successor holds. Refused for
+    /// the account's own ID, as an account that names itself can never be spent again, and for
+    /// zero, which names no controller.
     pub fn next_account(&self, controller: Hash) -> Result<Account> {
         if controller == self.id {
             return Err("an account does not name itself".into());

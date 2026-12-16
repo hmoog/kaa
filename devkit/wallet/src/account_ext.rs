@@ -7,9 +7,8 @@ use crate::Result;
 
 /// What a wallet asks of an [`Account`], which kaa-core-account defines and guards nothing.
 pub trait AccountExt {
-    /// Whether the account names a controller, refused for zero. Its bytes are open, and zero in
-    /// the slot, as [`Account::default`] holds, is an account that is frozen: no input counts as an
-    /// input of covenant zero.
+    /// Whether the account names a controller, refused for zero: an account that names zero, as
+    /// [`Account::default`] does, is frozen.
     fn check_names_a_controller(&self) -> Result<()>;
 }
 

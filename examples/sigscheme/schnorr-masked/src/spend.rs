@@ -1,9 +1,10 @@
-//! One transaction of an account, signed by a masked Schnorr sigscheme: a payment, or whatever else
-//! the controllers between the account and this one let its key do.
+//! The spend of an account that a masked Schnorr sigscheme signs: a payment, or whatever else the
+//! controllers between the account and this one let its key do.
 //!
-//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. This file says what is this
-//! controller's own: its key signs the engine's signing hash of its input, and its witness carries
-//! the key, the signature and the next commitment.
+//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. What this sigscheme adds to it
+//! is its [`SigScheme`](kaa_devkit_argent::SigScheme) implementation on [`SchnorrMasked`]: its key
+//! signs the engine's signing hash of its input, and its witness carries the key, the signature and
+//! the next commitment.
 
 use crate::SchnorrMasked;
 

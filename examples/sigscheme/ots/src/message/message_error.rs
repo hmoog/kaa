@@ -5,7 +5,7 @@
 pub enum MessageError {
     /// A word of the message is zero: the one named.
     ZeroWord(&'static str),
-    /// The guard would stay in place. A one-time key signs once.
+    /// The guard would stay in place.
     GuardUnchanged,
 }
 

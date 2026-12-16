@@ -13,36 +13,27 @@ use crate::{Coin, Result, TransactionExt};
 /// a signature and names no other controller.
 ///
 /// A policy checks no signature. It asks the controller it names, which is among the inputs. So the
-/// script that spends it is complete before anything is signed, but for the request of its caller,
-/// and the library of a sigscheme can lay a policy into the transaction it signs without knowing
-/// the policy's script. The policy's own crate makes it.
+/// script that spends it is complete before anything is signed, but for the request of its caller.
+/// The policy's own crate makes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
     /// Its covenant ID: what the account or the policy before it names.
     pub id: Hash,
     /// The coin of its live output.
     pub coin: Coin,
-    /// The signature script that spends it, starting with a request, as every controller's does
-    /// ([`Request`]). Whoever lays the policy in writes the request of the policy's caller there:
-    /// see [`Policy::signature_script`].
+    /// The signature script that spends it. It starts with a request ([`Request`]), which
+    /// [`Policy::signature_script`] replaces with the caller's.
     pub unlock: Vec<u8>,
-    /// The script of its successor. The successor is bound to the input the policy is spent at,
-    /// may stand at any output, and keeps the policy's value.
+    /// The script of its successor.
     pub script: ScriptPublicKey,
-    /// Whether the policy is changed, by its own rules. A policy that is changed, or whose caller
-    /// is, asks the controller it relies on about a change.
+    /// Whether the policy is changed, by its own rules.
     pub changed: bool,
-    /// Whether the entry the witness takes answers a caller that is changed. The spend entry of a
-    /// recovery policy does not: an account that names the policy comes back naming it. A spend
-    /// refuses a policy that is asked about a change and does not answer one.
+    /// Whether the entry the witness takes answers a caller that is changed.
     pub answers_change: bool,
-    /// The controller the policy's script asks, as the policy's library knows it: the next policy
-    /// on the way to the controller that signs, or that controller. `None` if its library does not
-    /// say. A spend refuses a policy that asks a controller the spend does not hold, and a policy
-    /// on no account's way.
+    /// The controller the policy's script asks, or `None` if its library does not say: the next
+    /// policy on the way to the controller that signs, or that controller.
     pub asks_for: Option<Hash>,
-    /// The covenant IDs the policy's successor names, as the policy's library knows them. A spend
-    /// refuses a policy that is changed and names the account of the spend.
+    /// The covenant IDs the policy's successor names, as the policy's library knows them.
     pub names: Vec<Hash>,
 }
 
@@ -59,8 +50,8 @@ impl Policy {
         Ok(signature_script)
     }
 
-    /// The successor of the policy spent at input `index`, bound to that input, as a sigscheme that
-    /// signs outputs commits to it. It may stand at any output.
+    /// The successor of the policy spent at input `index`: its script and its value, bound to that
+    /// input. It may stand at any output.
     pub fn successor_output(&self, index: usize) -> TransactionOutput {
         TransactionOutput {
             value: self.coin.utxo.amount,

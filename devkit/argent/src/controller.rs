@@ -51,9 +51,8 @@ pub trait Controller: Sized {
     /// `state` as the Argent runtime takes it.
     fn artifact(state: &Self::State) -> BTreeMap<String, ArtifactValue>;
 
-    /// What the controller's library refuses in a state it opens, verifies or installs, for the
-    /// controller with covenant ID `id`. The script holds whatever it is given. Nothing is refused
-    /// unless the crate says so.
+    /// What the controller's library refuses in a state, for the controller with covenant ID `id`:
+    /// nothing, unless its crate says so.
     fn check_state(_state: &Self::State, _id: Hash) -> Result<()> {
         Ok(())
     }
@@ -66,8 +65,6 @@ pub trait Controller: Sized {
     /// Fund a new controller holding `initial`. `funding` is input 0 and authorizes the single
     /// output, which is output 0. `change` outputs follow it. Refused if
     /// [`Controller::check_state`] refuses `initial` for the covenant ID the opening gives it.
-    ///
-    /// Open a controller before whatever will name it, which needs its covenant ID.
     fn genesis(
         kit: &Kit<'_>,
         funding: &Coin,
@@ -86,16 +83,10 @@ pub trait Controller: Sized {
         Ok(tx)
     }
 
-    /// Verify the singleton controller in an accepted funding transaction and return it with its
-    /// covenant ID.
-    ///
-    /// "This output is such a controller holding `state`" means exactly that this check passed: the
-    /// lineage starts with one output, and that output holds the controller's script with `state`.
-    /// Every later output of the lineage holds the same script if each entry of the script returns
-    /// one successor of itself.
-    ///
-    /// The caller must separately establish that the transaction was accepted on the intended
-    /// network.
+    /// The controller that the funding transaction `tx` opens holding `state`, with its covenant
+    /// ID: the lineage starts with one output, and that output holds the controller's script with
+    /// `state`. Refused if [`Controller::check_state`] refuses `state`. Whether `tx` was accepted
+    /// on the intended network is not checked.
     fn verify_genesis(tx: &Transaction, kit: &Kit<'_>, state: &Self::State) -> Result<Self> {
         let (id, coin) = tx.verify_singleton_genesis(&Self::script(kit, state)?, Self::WHAT)?;
         Self::check_state(state, id)?;

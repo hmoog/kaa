@@ -14,13 +14,12 @@ pub struct OtsState {
 }
 
 impl OtsState {
-    /// The state as the Argent runtime takes it, for code that builds a transaction with this
-    /// sigscheme in it.
+    /// The state as the Argent runtime takes it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { guard: self.guard }
     }
 
-    /// Whether the guard can be one. A script holds whatever 32 bytes it is given.
+    /// Refuses a zero guard. A script holds whatever 32 bytes it is given.
     pub fn check(&self) -> Result<()> {
         if self.guard == [0; 32] {
             return Err("a one-time-signature sigscheme needs a nonzero guard".into());

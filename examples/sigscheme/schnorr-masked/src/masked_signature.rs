@@ -15,8 +15,7 @@ pub struct MaskedSignature {
 }
 
 impl MaskedSignature {
-    /// The x-only public key of `secret`: what a spend reveals, and what
-    /// [`crate::SchnorrMaskedState::commitment`] is taken of.
+    /// The x-only public key of `secret`, refused for a secret that is no valid key.
     pub fn public_key(secret: &Word) -> Result<Word, SigningError> {
         Ok(Self::keypair(secret)?.x_only_public_key().0.serialize())
     }

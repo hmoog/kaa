@@ -21,7 +21,7 @@ impl Compiled {
         self.kit_holding(others, &[])
     }
 
-    /// As [`Compiled::kit`], for a wallet that also moves tokens of these KCC-20 programs.
+    /// As [`Compiled::kit`], with the KCC-20 token programs `tokens`.
     pub fn kit_holding<'a>(
         &'a self,
         others: &[&'a Artifact],

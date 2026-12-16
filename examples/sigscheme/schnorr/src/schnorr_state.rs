@@ -9,9 +9,7 @@ use secp256k1::Keypair;
 /// What a Schnorr sigscheme holds: the key that signs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SchnorrState {
-    /// An x-only public key, as BIP-340 and the script engine take it. The script holds whatever
-    /// 32 bytes it is given: 32 bytes that are no key on the curve are installed like a key,
-    /// and nothing signs for them. This crate refuses them ([`SchnorrState::check`]).
+    /// An x-only public key, as BIP-340 and the script engine take it.
     pub key: Word,
 }
 
@@ -30,8 +28,7 @@ impl SchnorrState {
         Ok(())
     }
 
-    /// The state as the Argent runtime takes it, for code that builds a transaction with this
-    /// controller in it.
+    /// The state as the Argent runtime takes it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { key: self.key }
     }

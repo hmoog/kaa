@@ -37,13 +37,6 @@ pub trait TransactionExt {
     /// the covenant ID consensus derives for a lineage that starts with it alone. Returns that ID
     /// and the output. `what` names the lineage in errors. The transaction may carry ordinary
     /// change at any index.
-    ///
-    /// The account's safety argument starts here. Coins at the account's address trust any input
-    /// that carries the account's covenant ID, and the account trusts any input that carries the
-    /// covenant ID of the controller it names. Each of those lineages must therefore begin with one
-    /// output running the expected script and nothing else: "this controller runs script T" means
-    /// exactly that its opening passed here with T. This follows the bootstrap check in
-    /// kaspa-ots-chain's `advanced_genesis`.
     fn verify_singleton_genesis(
         &self,
         script: &ScriptPublicKey,
@@ -163,6 +156,7 @@ impl TransactionExt for Transaction {
     }
 
     fn fee(&self, entries: &[UtxoEntry]) -> Result<u64> {
+        /// The sum of `values`. Refused for a zero amount and for a sum beyond the Kaspa supply.
         fn total(values: impl Iterator<Item = u64>) -> Result<u64> {
             let mut sum = 0u64;
             for value in values {

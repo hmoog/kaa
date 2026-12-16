@@ -62,16 +62,14 @@ impl SchnorrMasked {
     };
 
     /// The signature by the secret key `secret` over the signing hash `m`, with the key it reveals
-    /// ([`MaskedSignature::sign`]). It is the signing function a [`crate::Spend`] takes for a key
-    /// the caller holds.
+    /// ([`MaskedSignature::sign`]).
     pub fn sign(secret: &Word, m: &Word) -> Result<MaskedSignature> {
         Ok(MaskedSignature::sign(secret, m)?)
     }
 
     /// The signature script that spends a controller holding `state` with `signature`, the key it
     /// reveals and the signature by it, beside the caller that asks `request` of it, and leaves it
-    /// holding `next`. This is the direct form of what [`crate::Spend`] builds through the Argent
-    /// runtime.
+    /// holding `next`.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &SchnorrMaskedState,
@@ -96,7 +94,7 @@ impl SigScheme for SchnorrMasked {
     type Signature = MaskedSignature;
     const ENTRY: &'static str = "authorize";
 
-    /// The next commitment is nonzero ([`crate::SchnorrMaskedState::check`]) and not the one the
+    /// The next commitment is nonzero ([`SchnorrMaskedState::check`]) and not the one the
     /// controller holds, which the script refuses as well: the key that signs now is revealed by
     /// this spend.
     fn check_spend(spend: &Spend, _kit: &Kit<'_>) -> Result<()> {

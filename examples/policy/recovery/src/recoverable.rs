@@ -10,8 +10,7 @@ use kaspa_consensus_core::Hash;
 
 use crate::RecoverableState;
 
-/// The live output of one recovery policy: what an account names, or what another recovery policy
-/// names for its recovery path.
+/// The live output of one recovery policy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recoverable {
     /// Its covenant ID.
@@ -61,13 +60,12 @@ impl Recoverable {
         contract: "Policy",
     };
 
-    /// The request a policy handed to a spend starts with, until the spend writes the one of the
-    /// policy's caller there ([`Policy::signature_script`]).
+    /// The placeholder request of a policy's signature script, which [`Policy::signature_script`]
+    /// replaces with the caller's.
     const UNASKED: Request = Request::new(0, false).unwrap();
 
-    /// The signature script that takes the spend entry of a recovery policy holding `state`,
-    /// beside the caller that asks `request` of it. It holds nothing else: the entry asks the spend
-    /// controller, and that controller decides. The entry answers no caller that is changed.
+    /// The signature script that takes the spend entry of a recovery policy holding `state`, beside
+    /// the caller that asks `request` of it. The entry answers no caller that is changed.
     pub fn unlock_spend(
         kit: &Kit<'_>,
         state: &RecoverableState,
@@ -78,8 +76,7 @@ impl Recoverable {
     }
 
     /// The signature script that takes the recover entry of a recovery policy holding `state`,
-    /// beside the caller that asks `request` of it, and leaves it holding `next`. It holds no
-    /// secret: the entry asks the recovery controller, and that controller decides.
+    /// beside the caller that asks `request` of it, and leaves it holding `next`.
     pub fn unlock_recovery(
         kit: &Kit<'_>,
         state: &RecoverableState,
@@ -94,9 +91,8 @@ impl Recoverable {
         kit.unlock(Self::ACTOR, state.artifact(), "recover", &args)
     }
 
-    /// This recovery policy through its spend entry: it asks its spend controller and comes back
-    /// as it is. For the spend builder of kaa-devkit-argent, which lays the policy in. The entry
-    /// answers a caller that is only spent, so the policy says so: [`Policy::answers_change`].
+    /// This recovery policy through its spend entry, which answers no caller that is changed: it
+    /// asks its spend controller and comes back as it is.
     pub fn spend_policy(&self, kit: &Kit<'_>) -> Result<Policy> {
         self.check(kit)?;
         Ok(Policy {
@@ -111,12 +107,10 @@ impl Recoverable {
         })
     }
 
-    /// This recovery policy through its recover entry: it asks its recovery controller, or its
-    /// spend controller while it names no recovery controller yet, and comes back naming `next`.
-    /// The entry answers any caller. It asks about a change if `next` is not what the policy holds
-    /// or its caller is changed, and about a spend otherwise. Refused if
-    /// [`RecoverableState::check`] refuses `next`, and for a policy whose recover entry never
-    /// opens.
+    /// This recovery policy through its recover entry, which answers any caller: it asks its
+    /// recovery controller, or its spend controller while it names no recovery controller yet, and
+    /// comes back naming `next`. Refused if [`RecoverableState::check`] refuses `next`, and for a
+    /// policy whose recover entry never opens.
     pub fn recovery_policy(&self, kit: &Kit<'_>, next: &RecoverableState) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;

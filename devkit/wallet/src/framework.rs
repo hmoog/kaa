@@ -7,9 +7,8 @@ use kaspa_txscript::script_class::ScriptClass;
 use crate::{AccountExt, Coin, P2sh, Result, Word};
 
 /// The account and the address a wallet opens, pays and spends, but for what stands in their slots:
-/// the standard ones, unless a test that shows what a rule stops puts other code in place of the
-/// rule. It gives an account or an address only for something nonzero in the slot, and checks the
-/// coins at an address.
+/// the standard ones by default. It gives an account or an address only for something nonzero in
+/// the slot, and checks the coins at an address.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Framework {
     /// What every account is, but for the controller in its slot.

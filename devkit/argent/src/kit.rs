@@ -20,11 +20,9 @@ use crate::{
     kcc20::{Token, TokenCoin},
 };
 
-/// A transaction builder over the apps it was given: sigschemes, policies and token programs. Every
-/// library of this workspace takes the same kit. It derives the script of an output of any of its
-/// apps ([`Kit::actor_script`]), the witness that spends one ([`Kit::unlock`]) and the opening of a
-/// new lineage ([`Kit::launch`]). Each controller's crate calls these with its own actor and state:
-/// see [`crate::Controller`].
+/// A transaction builder over the apps it was given: sigschemes, policies and token programs. It
+/// derives the script of an output of any of its apps ([`Kit::actor_script`]), the witness that
+/// spends one ([`Kit::unlock`]) and the opening of a new lineage ([`Kit::launch`]).
 ///
 /// The account and its address belong to no app: their scripts are kaa-core-account's, as the kit's
 /// [`Kit::framework`] gives them.
@@ -54,8 +52,7 @@ impl<'a> Kit<'a> {
         Self::holding(others, &[])
     }
 
-    /// As [`Kit::new`], for a wallet that also moves tokens of these KCC-20 programs. A token
-    /// program is somebody else's app: nothing of the account is compiled with it.
+    /// As [`Kit::new`], with the KCC-20 token programs `tokens`.
     pub fn holding(others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Self> {
         let apps: Vec<&'a Artifact> =
             others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
@@ -90,8 +87,7 @@ impl Kit<'_> {
     }
 
     /// The signature script that spends an output of `actor` holding `state` through `entry` with
-    /// `args`: the entry's witness, with the actor's app, which must be one of this kit's. `actor`
-    /// is qualified by its app unless it is the account.
+    /// `args`. `actor` is qualified by its app, which must be one of this kit's.
     pub fn unlock(
         &self,
         actor: &str,
@@ -137,9 +133,6 @@ impl Kit<'_> {
 
     /// Fund one new output of `actor` holding `state`: the first output of a lineage of its own.
     /// `funding` is input 0 and authorizes it, and it is output 0. `change` outputs follow it.
-    ///
-    /// This is how an account is opened, and how a controller's crate opens a controller. Whoever
-    /// relies on the result checks it with [`TransactionExt::verify_singleton_genesis`].
     pub fn launch(
         &self,
         funding: &Coin,
@@ -155,8 +148,7 @@ impl Kit<'_> {
         self.launched(context, change)
     }
 
-    /// As [`Kit::launch`], for an output under `script`, which belongs to no app: how an account is
-    /// opened.
+    /// As [`Kit::launch`], for an output under `script`, which belongs to no app.
     pub fn launch_script(
         &self,
         funding: &Coin,
@@ -188,9 +180,8 @@ impl Kit<'_> {
     }
 
     /// Build `context` with the Argent runtime, which fills every witness, runs every input in the
-    /// script engine and commits its compute budget, then commit the storage mass. A spend in the
-    /// context signs here ([`crate::Spend::append`]), and what it refuses comes back as its own
-    /// reason.
+    /// script engine and commits its compute budget, then commit the storage mass. What a witness
+    /// callback of the context refuses comes back as its own reason.
     pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
         let mut tx = self.build(context).map_err(|error| -> Box<dyn std::error::Error> {
             match error {

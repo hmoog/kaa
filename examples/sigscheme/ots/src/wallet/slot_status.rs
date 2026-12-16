@@ -3,10 +3,10 @@
 /// Where a guard sits in the chain and whether its key is already committed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotStatus {
-    /// Slots count down from the head. Slot 1 holds the last key.
+    /// The slot of the guard. Slots count down from the head, and slot 1 holds the last key.
     pub slot: u32,
-    /// A signature for this slot may exist outside the wallet.
+    /// Whether a signature for the slot may exist outside the wallet.
     pub bound: bool,
-    /// The last key of the chain. It can only install a replacement.
+    /// Whether the slot holds the last key of the chain.
     pub terminal: bool,
 }

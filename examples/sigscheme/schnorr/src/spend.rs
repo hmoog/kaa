@@ -1,9 +1,9 @@
-//! One transaction of an account, signed by a Schnorr sigscheme: a payment, or whatever else the
+//! The spend of an account that a Schnorr sigscheme signs: a payment, or whatever else the
 //! controllers between the account and this one let its key do.
 //!
-//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. This file says what is this
-//! controller's own: its key signs the engine's signing hash of its input, and its witness carries
-//! the signature and the next key.
+//! The builder is kaa-devkit-argent's [`kaa_devkit_argent::Spend`]. What this sigscheme adds to it
+//! is its [`SigScheme`](kaa_devkit_argent::SigScheme) implementation on [`Schnorr`]: its key signs
+//! the engine's signing hash of its input, and its witness carries the signature and the next key.
 
 use crate::Schnorr;
 

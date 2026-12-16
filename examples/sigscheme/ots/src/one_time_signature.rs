@@ -39,7 +39,7 @@ const CHAIN_END: u8 = 15;
 // again.
 //
 // A script computes these three too, with the same bytes: in the function of the same name in
-// contracts/ots.ag (the key commitment in `recover_key`), for other crates, and written out in
+// contracts/ots.ag (the key commitment in `recover_key`), and written out in
 // contracts/sigscheme.ag, this crate's own script.
 /// The digest a one-time key signs: [`Signature::spend_digest`].
 const SPEND: u8 = 0x01;

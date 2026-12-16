@@ -25,11 +25,8 @@ impl Contracts {
         self.compile_from(Path::new(self.folder), out)
     }
 
-    /// Copy the sources into `work` after passing each through `edit`, and compile the copy. Tests
-    /// use this to remove one rule and show what it stops. A copy is another script: whatever is
-    /// opened with it is not a controller of the crate.
-    ///
-    /// Only with the feature `test-hooks`, which only the tests turn on.
+    /// Copy the sources into `work` after passing each through `edit`, and compile the copy. Only
+    /// with the feature `test-hooks`.
     #[cfg(feature = "test-hooks")]
     pub fn compile_edited(
         &self,

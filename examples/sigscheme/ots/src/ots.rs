@@ -57,8 +57,7 @@ impl Controller for Ots {
 }
 
 impl Ots {
-    /// The Argent sources of the sigscheme. `sigscheme.ag` imports `ots.ag`, the verifier, for its
-    /// two helpers, and writes the tagged hashes and the body of the verifier out itself.
+    /// The Argent sources of the sigscheme: `sigscheme.ag`, and `ots.ag`, the verifier it imports.
     pub const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
         sources: &["sigscheme.ag", "ots.ag"],
@@ -83,8 +82,7 @@ impl Ots {
     ];
 
     /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
-    /// randomness, so the same `m` always gives the same 64 bytes. The script appends the hash type
-    /// byte itself.
+    /// randomness, so the same `m` always gives the same 64 bytes. It holds no hash type byte.
     pub fn helper_signature(m: &Word) -> [u8; 64] {
         let keypair =
             secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Self::HELPER_SECRET)
@@ -95,10 +93,8 @@ impl Ots {
     }
 
     /// The signature script that spends a sigscheme holding `state` with `signature` over a message
-    /// with `m`, beside the caller that asks `request` of it, for the account at input
-    /// `account_input`, and leaves it holding the guard `previous`. It carries the helper signature
-    /// over `m`. This is the direct form of what [`crate::Spend`] builds through the Argent
-    /// runtime.
+    /// with `m` and the helper signature over `m`, beside the caller that asks `request` of it, for
+    /// the account at input `account_input`, and leaves it holding the guard `previous`.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &OtsState,
@@ -120,8 +116,7 @@ impl Ots {
         )
     }
 
-    /// As [`Ots::unlock`], with `helper` in the place of the helper signature. Tests use it to
-    /// present a wrong one. Only with the feature `test-hooks`, which only the tests turn on.
+    /// [`Ots::unlock`] with `helper` as the helper signature. Only with the feature `test-hooks`.
     #[cfg(feature = "test-hooks")]
     #[allow(clippy::too_many_arguments)]
     pub fn unlock_with_helper(
