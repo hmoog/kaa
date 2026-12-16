@@ -49,13 +49,6 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     );
 }
 
-/// Script units the account's entry uses, as the pinned engine counts them.
-const ACCOUNT_UNITS: u64 = 906;
-/// Script units the address's entry uses.
-const COIN_UNITS: u64 = 102;
-/// Transaction bytes one more coin at the address adds.
-const COIN_TX_BYTES: u64 = 89;
-
 #[test]
 fn a_token_transfer_costs_what_the_token_program_costs() {
     let kit = token_kit();
@@ -181,6 +174,13 @@ struct Numbers {
     /// Transaction bytes each further token input adds.
     delegator_tx_bytes: u64,
 }
+
+/// Script units the account's entry uses, as the pinned engine counts them.
+const ACCOUNT_UNITS: u64 = 906;
+/// Script units the address's entry uses.
+const COIN_UNITS: u64 = 102;
+/// Transaction bytes one more coin at the address adds.
+const COIN_TX_BYTES: u64 = 89;
 
 const TOKEN_NUMBERS: Numbers = Numbers {
     program: 4031,

@@ -27,9 +27,6 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, UtxoEntry},
 };
 
-/// A public test master. A journal made from it protects nothing.
-const MASTER: Word = [0xa7; 32];
-
 struct Fixture {
     _directory: tempfile::TempDir,
     path: PathBuf,
@@ -125,32 +122,6 @@ fn poke(path: &Path, offset: u64, bytes: &[u8]) {
 fn peek(path: &Path, offset: u64, length: u64) -> Vec<u8> {
     fs::read(path).unwrap()[offset as usize..(offset + length) as usize].to_vec()
 }
-
-/// Why the journal refuses, as its errors say it.
-const BOUND: &str = "slot already bound to a different";
-const FREE: &str =
-    "the key is not bound to this message: Wallet::authorize runs the transaction and binds it";
-const ONE_MESSAGE: &str = "the journal signs one message in a transaction";
-const NOTHING_SIGNED: &str = "no spend of the transaction signs through this journal";
-const DAMAGED: &str = "damaged reservation";
-const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
-const NO_KEY: &str = "this wallet holds no key for the current guard";
-const NOT_NEXT: &str = "successor is not this chain's next guard";
-const TOO_EARLY: &str = "an earlier key of this chain has not signed yet";
-const LOCKED: &str = "locked by another signer";
-
-// The file, as src/wallet.rs lays it out.
-/// What the file starts with: the crate's name and the version of the format.
-const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
-/// Where the slot count, the master and the guard table's tag start.
-const COUNT: u64 = MAGIC.len() as u64;
-const MASTER_AT: u64 = COUNT + 4;
-const TABLE_TAG: u64 = MASTER_AT + 32;
-/// Magic, slot count, master, guard table tag.
-const HEADER: u64 = TABLE_TAG + 32;
-const MESSAGE: u64 = SpendMessage::LEN as u64;
-/// Free or bound, the message, where the stored transaction starts and its length, the tag.
-const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;
 
 fn record_offset(slots: u64, slot: u64) -> u64 {
     HEADER + 32 * slots + (slot - 1) * RECORD
@@ -1289,3 +1260,32 @@ fn a_stopped_chain_stays_stopped() {
     let layout = Raw::honest(&kit, &repair);
     refused_only_by(&layout.owner_signed(&kit, slot_key(&FRESH, 3)), &layout.entries(), AT_ACCOUNT);
 }
+
+/// A public test master. A journal made from it protects nothing.
+const MASTER: Word = [0xa7; 32];
+
+/// Why the journal refuses, as its errors say it.
+const BOUND: &str = "slot already bound to a different";
+const FREE: &str =
+    "the key is not bound to this message: Wallet::authorize runs the transaction and binds it";
+const ONE_MESSAGE: &str = "the journal signs one message in a transaction";
+const NOTHING_SIGNED: &str = "no spend of the transaction signs through this journal";
+const DAMAGED: &str = "damaged reservation";
+const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
+const NO_KEY: &str = "this wallet holds no key for the current guard";
+const NOT_NEXT: &str = "successor is not this chain's next guard";
+const TOO_EARLY: &str = "an earlier key of this chain has not signed yet";
+const LOCKED: &str = "locked by another signer";
+
+// The file, as src/wallet.rs lays it out.
+/// What the file starts with: the crate's name and the version of the format.
+const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
+/// Where the slot count, the master and the guard table's tag start.
+const COUNT: u64 = MAGIC.len() as u64;
+const MASTER_AT: u64 = COUNT + 4;
+const TABLE_TAG: u64 = MASTER_AT + 32;
+/// Magic, slot count, master, guard table tag.
+const HEADER: u64 = TABLE_TAG + 32;
+const MESSAGE: u64 = SpendMessage::LEN as u64;
+/// Free or bound, the message, where the stored transaction starts and its length, the tag.
+const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;

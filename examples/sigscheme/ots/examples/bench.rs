@@ -25,26 +25,6 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-/// Where the sigscheme stands when the account names it directly, and the first input and output
-/// behind it. Every payment measured here has that layout.
-const OTS_INPUT: usize = 1;
-const FIRST_FREE: usize = 2;
-/// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
-/// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
-/// last table varies it.
-const RESERVE: u64 = 20 * KAS;
-const DEPOSIT: u64 = 100 * KAS;
-/// Sompi each token output carries. A token output is a UTXO like any other, and storage mass
-/// penalizes small ones, so the tables use the same amount as the reserves. The last token table
-/// varies it.
-const TOKEN_SOMPI: u64 = 20 * KAS;
-
-/// kaspa-ots-chain at 1ceab42, docs/receive-vault.md, "What fits in a block". These are that
-/// project's published numbers. Nothing here measures them.
-const UPSTREAM_VAULT_SCRIPT: usize = 7_073;
-const UPSTREAM_SELF_PAID: Row =
-    Row { bytes: 9_530, compute: 12_060, transient: 38_120, storage: 1_011, per_block: 26 };
-
 struct Row {
     bytes: u64,
     compute: u64,
@@ -190,26 +170,6 @@ struct Minter<'a> {
 }
 
 impl<'a> Minter<'a> {
-    const LIMIT: u64 = 1_000_000;
-
-    fn actor(token: &Token, name: &str) -> String {
-        format!("{}::{name}", token.actor().split("::").next().unwrap_or_default())
-    }
-
-    /// The key the minter and the seed name as their owner: the generator key.
-    fn owner() -> Word {
-        TokenState::key_held(&GENERATOR_SECRET, 0).owner
-    }
-
-    fn state(remaining: u64) -> BTreeMap<String, ArtifactValue> {
-        state! {
-            remaining: remaining as i64,
-            mint_amount: Self::LIMIT as i64,
-            owner: Self::owner(),
-            extension_commitment: [0u8; 32]
-        }
-    }
-
     fn launch(kit: &Kit<'_>, token: &'a Token, tag: u8) -> Result<Self> {
         let supply = 21 * Self::LIMIT;
         let coin = Coin::ordinary(tag, 2 * KAS + FEE);
@@ -237,6 +197,24 @@ impl<'a> Minter<'a> {
             coin,
             remaining: supply,
         })
+    }
+
+    fn actor(token: &Token, name: &str) -> String {
+        format!("{}::{name}", token.actor().split("::").next().unwrap_or_default())
+    }
+
+    /// The key the minter and the seed name as their owner: the generator key.
+    fn owner() -> Word {
+        TokenState::key_held(&GENERATOR_SECRET, 0).owner
+    }
+
+    fn state(remaining: u64) -> BTreeMap<String, ArtifactValue> {
+        state! {
+            remaining: remaining as i64,
+            mint_amount: Self::LIMIT as i64,
+            owner: Self::owner(),
+            extension_commitment: [0u8; 32]
+        }
     }
 
     /// Mint `state.amount` tokens into a new output holding `state` and carrying `sompi`.
@@ -269,6 +247,8 @@ impl<'a> Minter<'a> {
         self.remaining = left;
         Ok(TokenCoin { coin: Coin::from_output(&tx, 1)?, state })
     }
+
+    const LIMIT: u64 = 1_000_000;
 }
 
 /// An ordinary KCC-20 transfer by the generator key: `from` is spent with its signature and `to` is
@@ -427,8 +407,6 @@ fn storage_row(label: impl Display, measured: &Measurement) -> String {
         measured.mass_only_txs_per_block
     )
 }
-
-const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Transient mass | Storage mass | Txs/block |\n| --- | ---: | ---: | ---: | ---: | ---: |";
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
@@ -710,3 +688,25 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+
+/// Where the sigscheme stands when the account names it directly, and the first input and output
+/// behind it. Every payment measured here has that layout.
+const OTS_INPUT: usize = 1;
+const FIRST_FREE: usize = 2;
+/// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
+/// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
+/// last table varies it.
+const RESERVE: u64 = 20 * KAS;
+const DEPOSIT: u64 = 100 * KAS;
+/// Sompi each token output carries. A token output is a UTXO like any other, and storage mass
+/// penalizes small ones, so the tables use the same amount as the reserves. The last token table
+/// varies it.
+const TOKEN_SOMPI: u64 = 20 * KAS;
+
+/// kaspa-ots-chain at 1ceab42, docs/receive-vault.md, "What fits in a block". These are that
+/// project's published numbers. Nothing here measures them.
+const UPSTREAM_VAULT_SCRIPT: usize = 7_073;
+const UPSTREAM_SELF_PAID: Row =
+    Row { bytes: 9_530, compute: 12_060, transient: 38_120, storage: 1_011, per_block: 26 };
+
+const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Transient mass | Storage mass | Txs/block |\n| --- | ---: | ---: | ---: | ---: | ---: |";

@@ -20,10 +20,6 @@ use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
 
-const RESERVE_20: u64 = 20 * KAS;
-const DEPOSIT: u64 = 100 * KAS;
-const PAID: u64 = 60 * KAS;
-
 /// What the test prints, in order, and asserts.
 #[derive(Debug, PartialEq, Eq)]
 struct Recorded {
@@ -37,18 +33,6 @@ struct Recorded {
     relay_fee_floor_sompi: u64,
     txs_per_block: u64,
 }
-
-const RECORDED: Recorded = Recorded {
-    script_bytes: 170,
-    controller_witness_bytes: 311,
-    tx_bytes: 1017,
-    controller_script_units: 101_864,
-    compute_mass: 3487,
-    transient_mass: 4068,
-    storage_mass: 2631,
-    relay_fee_floor_sompi: 348_700,
-    txs_per_block: 143,
-};
 
 #[test]
 fn what_the_reference_payment_costs() {
@@ -124,3 +108,19 @@ fn what_the_reference_payment_costs() {
     }
     assert_eq!(recorded, RECORDED);
 }
+
+const RESERVE_20: u64 = 20 * KAS;
+const DEPOSIT: u64 = 100 * KAS;
+const PAID: u64 = 60 * KAS;
+
+const RECORDED: Recorded = Recorded {
+    script_bytes: 170,
+    controller_witness_bytes: 311,
+    tx_bytes: 1017,
+    controller_script_units: 101_864,
+    compute_mass: 3487,
+    transient_mass: 4068,
+    storage_mass: 2631,
+    relay_fee_floor_sompi: 348_700,
+    txs_per_block: 143,
+};

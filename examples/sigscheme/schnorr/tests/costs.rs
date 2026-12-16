@@ -24,9 +24,6 @@ use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::{ScriptPublicKey, TransactionOutput};
 
-const RESERVE_20: u64 = 20 * KAS;
-const COIN_100: u64 = 100 * KAS;
-
 /// What the run measured, recorded.
 struct Recorded {
     script_bytes: usize,
@@ -41,19 +38,6 @@ struct Recorded {
     relay_fee_floor: u64,
     per_block: u64,
 }
-
-const RECORDED: Recorded = Recorded {
-    script_bytes: 144,
-    opening: (301, 1_671, 1_204, 1_502),
-    witness_bytes: [136, 252, 35],
-    script_units: [906, 101_444, 102],
-    tx_bytes: 958,
-    compute_mass: 3_428,
-    transient_mass: 3_832,
-    storage_mass: 2_631,
-    relay_fee_floor: 342_800,
-    per_block: 145,
-};
 
 fn thousands(number: u64) -> String {
     let digits = number.to_string();
@@ -163,3 +147,19 @@ fn what_the_reference_payment_costs() {
     assert_eq!(measured.relay_fee_floor_sompi, RECORDED.relay_fee_floor);
     assert_eq!(measured.mass_only_txs_per_block, RECORDED.per_block);
 }
+
+const RESERVE_20: u64 = 20 * KAS;
+const COIN_100: u64 = 100 * KAS;
+
+const RECORDED: Recorded = Recorded {
+    script_bytes: 144,
+    opening: (301, 1_671, 1_204, 1_502),
+    witness_bytes: [136, 252, 35],
+    script_units: [906, 101_444, 102],
+    tx_bytes: 958,
+    compute_mass: 3_428,
+    transient_mass: 3_832,
+    storage_mass: 2_631,
+    relay_fee_floor: 342_800,
+    per_block: 145,
+};

@@ -28,10 +28,6 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-const POLICY: &str = "kaa_policy_fixture::Policy";
-const POLICY_CONTRACT: &str = "Policy";
-const AT_POLICY: usize = 1;
-
 fn policy_app() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -591,3 +587,7 @@ fn what_the_policy_costs() {
         recovery.inputs[AT_POLICY].signature_script.len()
     );
 }
+
+const POLICY: &str = "kaa_policy_fixture::Policy";
+const POLICY_CONTRACT: &str = "Policy";
+const AT_POLICY: usize = 1;

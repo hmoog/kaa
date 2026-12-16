@@ -5,15 +5,6 @@ use kaa_devkit_wallet::Word;
 
 use crate::TokenTestExt;
 
-/// The x-only public key of a test secret.
-pub(crate) fn x_only(secret: &[u8; 32]) -> Word {
-    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret)
-        .unwrap()
-        .x_only_public_key()
-        .0
-        .serialize()
-}
-
 /// The token states of the tests.
 pub trait TokenStateTestExt {
     /// `amount` tokens owned by the key of `secret`, closed to borrowed receive.
@@ -31,4 +22,13 @@ impl TokenStateTestExt for TokenState {
             extension_commitment: Token::EXTENSION,
         }
     }
+}
+
+/// The x-only public key of a test secret.
+pub(crate) fn x_only(secret: &[u8; 32]) -> Word {
+    secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret)
+        .unwrap()
+        .x_only_public_key()
+        .0
+        .serialize()
 }

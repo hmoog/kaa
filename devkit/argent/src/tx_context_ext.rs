@@ -9,9 +9,6 @@ use crate::{Kit, SigScheme, Spend};
 /// What the kit adds to a [`TxContext`]: the spend of an account, coins at its address and its
 /// change.
 pub trait TxContextExt<'a>: Sized {
-    /// The UTXO entries the context spends, in input order.
-    fn entries(&self) -> Vec<UtxoEntry>;
-
     /// As [`TxContextExt::spend_with`], signed by `key` ([`SigScheme::sign`]).
     fn spend<S: SigScheme + 'a>(
         self,
@@ -42,21 +39,12 @@ pub trait TxContextExt<'a>: Sized {
     /// Append an output at the address of `account_id` that holds what the inputs hold beyond the
     /// outputs and `fee`, unless that is nothing. Refused if they hold less.
     fn change(self, kit: &Kit<'_>, account_id: Hash, fee: u64) -> Result<Self>;
+
+    /// The UTXO entries the context spends, in input order.
+    fn entries(&self) -> Vec<UtxoEntry>;
 }
 
 impl<'a> TxContextExt<'a> for TxContext<'a> {
-    fn entries(&self) -> Vec<UtxoEntry> {
-        self.inputs
-            .iter()
-            .map(|input| match input {
-                ContextInput::Actor(input) | ContextInput::UnboundActor(input) => {
-                    input.utxo.clone()
-                }
-                ContextInput::Ordinary(input) => input.utxo.clone(),
-            })
-            .collect()
-    }
-
     fn spend_with<S: SigScheme + 'a>(
         self,
         kit: &'a Kit<'_>,
@@ -85,5 +73,17 @@ impl<'a> TxContextExt<'a> for TxContext<'a> {
                 Ok(self.output(kit.framework.address(account_id)?.script_public_key(), None, rest))
             }
         }
+    }
+
+    fn entries(&self) -> Vec<UtxoEntry> {
+        self.inputs
+            .iter()
+            .map(|input| match input {
+                ContextInput::Actor(input) | ContextInput::UnboundActor(input) => {
+                    input.utxo.clone()
+                }
+                ContextInput::Ordinary(input) => input.utxo.clone(),
+            })
+            .collect()
     }
 }

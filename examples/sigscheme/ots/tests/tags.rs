@@ -73,17 +73,6 @@ fn sources_but(except: &str) -> Vec<String> {
     files
 }
 
-/// Each tag of `src/one_time_signature.rs`, the Rust function that spells it, and the function of
-/// `contracts/ots.ag` that spells it, for a hash a script computes.
-const TAGS: [(&str, &str, Option<&str>); 6] = [
-    ("SPEND", "spend_digest", Some("spend_digest")),
-    ("LINK", "link", Some("link")),
-    ("KEY", "key_hasher", Some("recover_key")),
-    ("START", "start", None),
-    ("NONCE", "nonce_key", None),
-    ("SALT", "salt", None),
-];
-
 /// The name of the function whose body holds line `at`: the nearest `fn` above it.
 fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
     let line = lines[..at]
@@ -428,3 +417,14 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
         assert!(!key_is(flipped(pk)), "{}", fixture.contract);
     }
 }
+
+/// Each tag of `src/one_time_signature.rs`, the Rust function that spells it, and the function of
+/// `contracts/ots.ag` that spells it, for a hash a script computes.
+const TAGS: [(&str, &str, Option<&str>); 6] = [
+    ("SPEND", "spend_digest", Some("spend_digest")),
+    ("LINK", "link", Some("link")),
+    ("KEY", "key_hasher", Some("recover_key")),
+    ("START", "start", None),
+    ("NONCE", "nonce_key", None),
+    ("SALT", "salt", None),
+];

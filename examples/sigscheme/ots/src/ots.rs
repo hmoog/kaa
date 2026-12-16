@@ -23,6 +23,14 @@ pub struct Ots {
 }
 
 impl Ots {
+    /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
+    /// randomness, so the same `m` always gives the same 64 bytes. It holds no hash type byte.
+    pub fn helper_signature(m: &Word) -> [u8; 64] {
+        let keypair = Keypair::from_seckey_slice(SECP256K1, &Self::HELPER_SECRET)
+            .expect("1 is a valid secret key");
+        SECP256K1.sign_schnorr_no_aux_rand(&Message::from_digest(*m), &keypair).serialize()
+    }
+
     /// The private key of the helper key: 1. It is public by design and approves nothing. Anyone
     /// can sign with it. A helper signature only shows the script that the `m` of a witness is the
     /// engine's signing hash of the transaction (docs/protocol.md).
@@ -31,25 +39,9 @@ impl Ots {
     /// The helper key's x-only public key, as the script holds it: the x coordinate of the
     /// secp256k1 generator.
     pub const HELPER_PUBLIC_KEY: Word = secp256k1::constants::GENERATOR_X;
-
-    /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
-    /// randomness, so the same `m` always gives the same 64 bytes. It holds no hash type byte.
-    pub fn helper_signature(m: &Word) -> [u8; 64] {
-        let keypair = Keypair::from_seckey_slice(SECP256K1, &Self::HELPER_SECRET)
-            .expect("1 is a valid secret key");
-        SECP256K1.sign_schnorr_no_aux_rand(&Message::from_digest(*m), &keypair).serialize()
-    }
 }
 
 impl Controller for Ots {
-    const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
-    const WHAT: &'static str = "one-time-signature sigscheme";
-    /// `sigscheme.ag`, and `ots.ag`, the verifier it imports.
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag", "ots.ag"],
-    };
-
     fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { guard: self.guard }
     }
@@ -62,14 +54,17 @@ impl Controller for Ots {
         }
         Ok(())
     }
+
+    const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
+    const WHAT: &'static str = "one-time-signature sigscheme";
+    /// `sigscheme.ag`, and `ots.ag`, the verifier it imports.
+    const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "ots.ag"],
+    };
 }
 
 impl SigScheme for Ots {
-    /// The signing journal of the key chain.
-    type Key = Wallet;
-    type Message = SpendMessage;
-    type Signature = Signature;
-
     /// Refuses a guard that stays in place, and a token input that is open to borrowed receive.
     fn check_spend(spend: &Spend<Self>, kit: &Kit<'_>) -> Result<()> {
         if spend.next.guard == spend.signer.state.guard {
@@ -114,4 +109,9 @@ impl SigScheme for Ots {
             Self::helper_signature(&m)
         ])
     }
+
+    /// The signing journal of the key chain.
+    type Key = Wallet;
+    type Message = SpendMessage;
+    type Signature = Signature;
 }

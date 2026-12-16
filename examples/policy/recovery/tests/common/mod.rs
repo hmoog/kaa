@@ -31,14 +31,6 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput},
 };
 
-/// Where the scenes below put the account, as an input and as an output. No script fixes a place: a
-/// controller is found by its covenant ID, and a successor by its binding.
-pub const AT_ACCOUNT: usize = 0;
-/// Where the scenes below put the recovery policy the account names.
-pub const AT_CONTROLLER: usize = 1;
-/// Where the scenes below put the controller that a path asks.
-pub const AT_NAMED: usize = 2;
-
 // ---------------------------------------------------------------------------
 // Compiled
 // ---------------------------------------------------------------------------
@@ -50,10 +42,6 @@ pub fn scripts() -> &'static Artifact {
         Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
     })
 }
-
-/// The fixture that checks nothing, qualified by its app.
-pub const OPEN: &str = "kaa_open_fixture::Open";
-const OPEN_CONTRACT: &str = "Open";
 
 /// The fixture, compiled as an app of its own.
 pub fn open_fixture() -> &'static Artifact {
@@ -102,15 +90,6 @@ impl Fixture {
         twin
     }
 
-    fn funded_by(kit: &Kit<'_>, tag: u8, coin: &Coin) -> Self {
-        let word = [tag; 32];
-        let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
-        let tx =
-            kit.launch(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
-        Self { id, coin, tag: word }
-    }
-
     /// As an input beside the recovery policy at input 1, which asks it about a spend.
     pub fn input(&self) -> Extra {
         self.input_asked(asked(AT_CONTROLLER, false))
@@ -136,6 +115,15 @@ impl Fixture {
         let coin = Coin::from_output(tx, index as u32).unwrap();
         assert_eq!(coin.utxo.covenant_id, Some(self.id));
         Self { id: self.id, coin, tag: self.tag }
+    }
+
+    fn funded_by(kit: &Kit<'_>, tag: u8, coin: &Coin) -> Self {
+        let word = [tag; 32];
+        let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
+        let tx =
+            kit.launch(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
+        Self { id, coin, tag: word }
     }
 }
 
@@ -353,3 +341,15 @@ impl Scene {
         Recoverable { spend, ..self.controller.state }
     }
 }
+
+/// Where the scenes below put the account, as an input and as an output. No script fixes a place: a
+/// controller is found by its covenant ID, and a successor by its binding.
+pub const AT_ACCOUNT: usize = 0;
+/// Where the scenes below put the recovery policy the account names.
+pub const AT_CONTROLLER: usize = 1;
+/// Where the scenes below put the controller that a path asks.
+pub const AT_NAMED: usize = 2;
+
+/// The fixture that checks nothing, qualified by its app.
+pub const OPEN: &str = "kaa_open_fixture::Open";
+const OPEN_CONTRACT: &str = "Open";

@@ -37,18 +37,6 @@ pub struct Measurement {
 }
 
 impl Measurement {
-    /// Whether the fee reaches the default relay floor.
-    pub fn check_relay_fee(&self) -> Result<()> {
-        if self.fee_sompi < self.relay_fee_floor_sompi {
-            return Err(format!(
-                "fee of {} sompi is below the default relay floor of {} sompi",
-                self.fee_sompi, self.relay_fee_floor_sompi
-            )
-            .into());
-        }
-        Ok(())
-    }
-
     /// Execute every input of `tx` under its committed budget and measure it.
     pub fn take(tx: &Transaction, entries: &[UtxoEntry]) -> Result<Self> {
         let script_units = tx.execute(entries)?;
@@ -83,5 +71,17 @@ impl Measurement {
             relay_fee_floor_sompi: tx.relay_fee_floor(),
             mass_only_txs_per_block: capacity,
         })
+    }
+
+    /// Whether the fee reaches the default relay floor.
+    pub fn check_relay_fee(&self) -> Result<()> {
+        if self.fee_sompi < self.relay_fee_floor_sompi {
+            return Err(format!(
+                "fee of {} sompi is below the default relay floor of {} sompi",
+                self.fee_sompi, self.relay_fee_floor_sompi
+            )
+            .into());
+        }
+        Ok(())
     }
 }

@@ -31,13 +31,6 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, UtxoEntry},
 };
 
-/// What the account and its sigscheme each hold. Storage mass penalizes smaller outputs:
-/// docs/costs.md.
-const RESERVE: u64 = 20 * KAS;
-/// Public demo masters. Never use a master anyone else knows.
-const FIRST_MASTER: Word = [0x11; 32];
-const SECOND_MASTER: Word = [0x22; 32];
-
 fn kas(sompi: u64) -> String {
     let text = format!("{}.{:08}", sompi / KAS, sompi % KAS);
     format!("{} KAS", text.trim_end_matches('0').trim_end_matches('.'))
@@ -64,9 +57,6 @@ fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     tx.execute(&[spent])?;
     Coin::from_output(&tx, 0)
 }
-
-/// What a token output carries in KAS. Storage mass penalizes smaller outputs: docs/costs.md.
-const TOKEN_SOMPI: u64 = 20 * KAS;
 
 /// Launch a token of the reference program and mint 500 to the ordinary key. The minter is public:
 /// it asks nobody.
@@ -399,3 +389,13 @@ fn main() -> Result<()> {
     );
     Ok(())
 }
+
+/// What the account and its sigscheme each hold. Storage mass penalizes smaller outputs:
+/// docs/costs.md.
+const RESERVE: u64 = 20 * KAS;
+/// Public demo masters. Never use a master anyone else knows.
+const FIRST_MASTER: Word = [0x11; 32];
+const SECOND_MASTER: Word = [0x22; 32];
+
+/// What a token output carries in KAS. Storage mass penalizes smaller outputs: docs/costs.md.
+const TOKEN_SOMPI: u64 = 20 * KAS;

@@ -29,29 +29,6 @@ pub struct Minter {
 }
 
 impl Minter {
-    /// The most tokens the minter issues at once.
-    pub const LIMIT: u64 = 1_000_000;
-
-    /// The reference token's app.
-    fn app() -> &'static str {
-        Token::reference().actor().split("::").next().unwrap()
-    }
-
-    /// The minter's actor.
-    fn actor() -> String {
-        format!("{}::PublicMint", Self::app())
-    }
-
-    /// The minter's state with `remaining` tokens left.
-    fn state(remaining: u64) -> BTreeMap<String, ArtifactValue> {
-        state! {
-            remaining: remaining as i64,
-            mint_amount: Self::LIMIT as i64,
-            owner: x_only(&[0x4d; 32]),
-            extension_commitment: Token::EXTENSION
-        }
-    }
-
     /// Launch a token as the reference describes: a minter holding the whole supply as its
     /// allowance and a seed, in one genesis group.
     pub fn launch(kit: &Kit<'_>, tag: u8) -> Self {
@@ -122,4 +99,27 @@ impl Minter {
         self.remaining = left;
         (tx, entries)
     }
+
+    /// The reference token's app.
+    fn app() -> &'static str {
+        Token::reference().actor().split("::").next().unwrap()
+    }
+
+    /// The minter's actor.
+    fn actor() -> String {
+        format!("{}::PublicMint", Self::app())
+    }
+
+    /// The minter's state with `remaining` tokens left.
+    fn state(remaining: u64) -> BTreeMap<String, ArtifactValue> {
+        state! {
+            remaining: remaining as i64,
+            mint_amount: Self::LIMIT as i64,
+            owner: x_only(&[0x4d; 32]),
+            extension_commitment: Token::EXTENSION
+        }
+    }
+
+    /// The most tokens the minter issues at once.
+    pub const LIMIT: u64 = 1_000_000;
 }

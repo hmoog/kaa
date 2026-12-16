@@ -78,12 +78,14 @@ impl Token {
         Self::of(config, artifact)
     }
 
-    /// The configuration file `configuration`, and the bytes of the program artifact it points to.
-    fn read(configuration: &Path) -> Result<(Configuration, Vec<u8>)> {
-        let config: Configuration = serde_json::from_slice(&std::fs::read(configuration)?)?;
-        let directory = configuration.parent().ok_or("the configuration file has no directory")?;
-        let published = std::fs::read(directory.join(&config.program.artifact))?;
-        Ok((config, published))
+    /// The name the runtime resolves the token actor by.
+    pub fn actor(&self) -> &str {
+        &self.actor
+    }
+
+    /// The script of a token output holding `state`.
+    pub fn script(&self, kit: &Kit<'_>, state: &TokenState) -> Result<ScriptPublicKey> {
+        Ok(kit.script_public_key_for_actor(self.actor.as_str(), state.artifact()?)?)
     }
 
     /// The token of `config` whose program is `artifact`.
@@ -116,13 +118,11 @@ impl Token {
         })
     }
 
-    /// The name the runtime resolves the token actor by.
-    pub fn actor(&self) -> &str {
-        &self.actor
-    }
-
-    /// The script of a token output holding `state`.
-    pub fn script(&self, kit: &Kit<'_>, state: &TokenState) -> Result<ScriptPublicKey> {
-        Ok(kit.script_public_key_for_actor(self.actor.as_str(), state.artifact()?)?)
+    /// The configuration file `configuration`, and the bytes of the program artifact it points to.
+    fn read(configuration: &Path) -> Result<(Configuration, Vec<u8>)> {
+        let config: Configuration = serde_json::from_slice(&std::fs::read(configuration)?)?;
+        let directory = configuration.parent().ok_or("the configuration file has no directory")?;
+        let published = std::fs::read(directory.join(&config.program.artifact))?;
+        Ok((config, published))
     }
 }

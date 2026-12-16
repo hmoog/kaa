@@ -14,9 +14,6 @@ use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
-/// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 144;
-
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -161,3 +158,6 @@ fn the_script_size_is_the_recorded_one() {
     println!("Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
 }
+
+/// The compiled script in bytes, with its state left blank.
+const SCRIPT_BYTES: usize = 144;

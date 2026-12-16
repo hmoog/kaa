@@ -96,15 +96,6 @@ use kaspa_consensus_core::{
     },
 };
 
-// ---------------------------------------------------------------------------
-// Weakened builds
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "sigscheme.ag";
-/// The account's script, in kaa-core-account. One case takes a rule out of it and says so: the
-/// cut's `from` names the rule.
-const ACCOUNT: &str = "the account's script";
-
 /// One rule to take out: in `file`, the text `from` becomes `to`. The text must occur exactly once,
 /// so that a stale cut cannot silently do nothing.
 #[derive(Clone, Copy)]
@@ -285,23 +276,6 @@ struct Fields {
     sighash: bool,
 }
 
-const ALL: Fields =
-    Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
-
-/// The cut that takes each field out of the script.
-const NO_SIGNER: Cut = cut(SOURCE, "byte[](id + account").with("byte[](account");
-const NO_ACCOUNT: Cut = cut(SOURCE, "byte[](id + account + guard").with("byte[](id + guard");
-const NO_GUARD: Cut = cut(SOURCE, " + account + guard + previous").with(" + account + previous");
-const NO_PREVIOUS: Cut = cut(SOURCE, " + guard + previous + m").with(" + guard + m");
-const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
-
-/// The two helper checks and the check of the one-time signature.
-const ENGINE_CHECK: Cut = cut(
-    SOURCE,
-    "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n",
-);
-const STACK_CHECK: Cut =
-    cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
 /// The check of the one-time signature: the digest a key signs, the key recovered from the proof
 /// and the link rule, as the script writes them out, from the line of the digest to the end of the
 /// link rule.
@@ -315,9 +289,6 @@ fn one_time_check() -> Cut {
     let end = start + source[start..].find(last).unwrap() + last.len();
     cut(SOURCE, Box::leak(source[start..end].to_string().into_boxed_str()))
 }
-/// The spend tag, out of the digest a key signs.
-const NO_TAG: Cut =
-    cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
 
 /// The message bytes for `layout` with only `fields` in them, assembled without the wallet-side
 /// sanity checks.
@@ -1101,3 +1072,34 @@ fn the_tag_separates_domains_and_nothing_else() {
         tx.assert_rejected(&layout.entries(), AT_OTS);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Weakened builds
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "sigscheme.ag";
+/// The account's script, in kaa-core-account. One case takes a rule out of it and says so: the
+/// cut's `from` names the rule.
+const ACCOUNT: &str = "the account's script";
+
+const ALL: Fields =
+    Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
+
+/// The cut that takes each field out of the script.
+const NO_SIGNER: Cut = cut(SOURCE, "byte[](id + account").with("byte[](account");
+const NO_ACCOUNT: Cut = cut(SOURCE, "byte[](id + account + guard").with("byte[](id + guard");
+const NO_GUARD: Cut = cut(SOURCE, " + account + guard + previous").with(" + account + previous");
+const NO_PREVIOUS: Cut = cut(SOURCE, " + guard + previous + m").with(" + guard + m");
+const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
+
+/// The two helper checks and the check of the one-time signature.
+const ENGINE_CHECK: Cut = cut(
+    SOURCE,
+    "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n",
+);
+const STACK_CHECK: Cut =
+    cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
+
+/// The spend tag, out of the digest a key signs.
+const NO_TAG: Cut =
+    cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");

@@ -31,9 +31,6 @@ pub enum AccountRule {
 }
 
 impl AccountRule {
-    /// The number of rules.
-    pub(crate) const COUNT: usize = AccountRule::NoSuccessor as usize + 1;
-
     /// Where the rule's code stands in the account's code ([`Account::code`]).
     pub const fn block(self) -> Range<usize> {
         Account::CODE.block(self as usize)
@@ -88,4 +85,7 @@ impl AccountRule {
             AccountRule::NoSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpEqual])],
         }
     }
+
+    /// The number of rules.
+    pub(crate) const COUNT: usize = AccountRule::NoSuccessor as usize + 1;
 }

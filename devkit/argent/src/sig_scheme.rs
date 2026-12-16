@@ -10,19 +10,6 @@ use crate::{Controller, Kit, Spend};
 /// the account's path ends in. Its crate says what its key signs, how it signs, what its witness
 /// carries, and what it refuses beyond the spend's own checks.
 pub trait SigScheme: Controller {
-    /// What signs: a key, or whatever holds one.
-    type Key: ?Sized;
-
-    /// What its key signs for a spend.
-    type Message;
-
-    /// What its witness carries of a signature.
-    type Signature;
-
-    /// The entry of its script that a spend calls. Its first argument is the request of the
-    /// sigscheme's caller, `byte[2]`, as every controller's entry takes it.
-    const ENTRY: &'static str = "authorize";
-
     /// What the sigscheme refuses in `spend` beyond what the spend checks: nothing, unless its
     /// crate says so.
     fn check_spend(_spend: &Spend<Self>, _kit: &Kit<'_>) -> Result<()> {
@@ -44,4 +31,17 @@ pub trait SigScheme: Controller {
         signature: &Self::Signature,
         m: Word,
     ) -> Result<Vec<ArgValue>>;
+
+    /// What signs: a key, or whatever holds one.
+    type Key: ?Sized;
+
+    /// What its key signs for a spend.
+    type Message;
+
+    /// What its witness carries of a signature.
+    type Signature;
+
+    /// The entry of its script that a spend calls. Its first argument is the request of the
+    /// sigscheme's caller, `byte[2]`, as every controller's entry takes it.
+    const ENTRY: &'static str = "authorize";
 }

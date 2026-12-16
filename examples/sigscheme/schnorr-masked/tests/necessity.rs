@@ -43,12 +43,6 @@ use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
-// ---------------------------------------------------------------------------
-// Copies with one rule removed
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "sigscheme.ag";
-
 /// One `require` of the source, and how a copy goes without it.
 #[derive(Debug)]
 struct Cut {
@@ -66,30 +60,6 @@ impl fmt::Display for Cut {
         write!(f, "`{}`", self.text)
     }
 }
-
-const COMMITMENT: Cut = Cut {
-    text: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
-    replacement: "",
-    compiled: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
-};
-const SIGNATURE: Cut = Cut {
-    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-    replacement: "",
-    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-};
-const ROTATION: Cut = Cut {
-    text: "require(next_commitment != commitment);",
-    replacement: "",
-    compiled: "require(next_commitment != commitment);",
-};
-const VALUE: Cut = Cut {
-    text: "require(next.value == self.value);",
-    replacement: "unrestricted(next.value);",
-    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
-};
-
-/// Every `require` of the source.
-const CUTS: [&Cut; 4] = [&COMMITMENT, &SIGNATURE, &ROTATION, &VALUE];
 
 fn source() -> String {
     fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE))
@@ -414,3 +384,33 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
         .to_string();
     assert!(error.contains("must reference output value `next.value`"), "{error}");
 }
+
+// ---------------------------------------------------------------------------
+// Copies with one rule removed
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "sigscheme.ag";
+
+const COMMITMENT: Cut = Cut {
+    text: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
+    replacement: "",
+    compiled: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
+};
+const SIGNATURE: Cut = Cut {
+    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+    replacement: "",
+    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+};
+const ROTATION: Cut = Cut {
+    text: "require(next_commitment != commitment);",
+    replacement: "",
+    compiled: "require(next_commitment != commitment);",
+};
+const VALUE: Cut = Cut {
+    text: "require(next.value == self.value);",
+    replacement: "unrestricted(next.value);",
+    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
+};
+
+/// Every `require` of the source.
+const CUTS: [&Cut; 4] = [&COMMITMENT, &SIGNATURE, &ROTATION, &VALUE];

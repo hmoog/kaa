@@ -35,13 +35,6 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-/// Where things sit in the spend of [`scene`]: the account, the controller it names and two coins,
-/// then the two successors, the payee and the change.
-const FIRST_COIN: usize = FIRST_FREE;
-const SECOND_COIN: usize = FIRST_FREE + 1;
-const PAYEE: usize = FIRST_FREE;
-const CHANGE: usize = FIRST_FREE + 1;
-
 struct Scene {
     kit: Kit<'static>,
     chain: Chain,
@@ -966,3 +959,10 @@ fn the_hash_leaves_out_the_amounts_of_the_other_inputs() {
     own[AT_OTS].amount += KAS;
     assert_ne!(sighash(&scene.tx, &own, AT_OTS), scene.raw.sighash());
 }
+
+/// Where things sit in the spend of [`scene`]: the account, the controller it names and two coins,
+/// then the two successors, the payee and the change.
+const FIRST_COIN: usize = FIRST_FREE;
+const SECOND_COIN: usize = FIRST_FREE + 1;
+const PAYEE: usize = FIRST_FREE;
+const CHANGE: usize = FIRST_FREE + 1;

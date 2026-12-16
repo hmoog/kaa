@@ -35,14 +35,6 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-/// Where the coin and the first token input of a spend with one coin sit: after the account and the
-/// controller it names.
-const ADDRESS: usize = FIRST_FREE;
-const TOKEN: usize = FIRST_FREE + 1;
-/// The first token output of such a spend when the coin's change is its only other output: the two
-/// successors and the change come first.
-const PAID: usize = FIRST_FREE + 1;
-
 /// An account on a ten-key chain with one 10 KAS coin, and a token it can be paid in.
 struct Scene {
     chain: Chain,
@@ -1184,3 +1176,11 @@ fn a_spend_with_tokens_has_no_bound() {
     short.outputs.push(last);
     short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
 }
+
+/// Where the coin and the first token input of a spend with one coin sit: after the account and the
+/// controller it names.
+const ADDRESS: usize = FIRST_FREE;
+const TOKEN: usize = FIRST_FREE + 1;
+/// The first token output of such a spend when the coin's change is its only other output: the two
+/// successors and the change come first.
+const PAID: usize = FIRST_FREE + 1;

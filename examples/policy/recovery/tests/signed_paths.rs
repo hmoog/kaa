@@ -40,9 +40,6 @@ use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
 use keys::{Plan, *};
 
-/// Where the signing controller stands behind one policy.
-const AT_SIGNER: usize = 2;
-
 /// An account whose controller names one key chain to spend and a second key chain to recover. It
 /// holds one coin of 10 KAS.
 struct Pair {
@@ -838,3 +835,6 @@ fn the_journal_assembles_a_repair_like_a_payment() {
     repaired.check(kit).unwrap();
     assert_eq!(repaired.state.spend, fresh.id());
 }
+
+/// Where the signing controller stands behind one policy.
+const AT_SIGNER: usize = 2;

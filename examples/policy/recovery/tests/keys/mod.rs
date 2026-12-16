@@ -127,10 +127,6 @@ impl Keys {
         Self { signer, used: self.used + 1, ..self }
     }
 
-    fn key(&self) -> SigningKey {
-        self.chain.key(self.used)
-    }
-
     /// The covenant ID a recovery policy names for these keys.
     pub fn id(&self) -> Hash {
         self.signer.id
@@ -260,6 +256,10 @@ impl Keys {
             Extra { coin: self.signer.coin.clone(), unlock: vec![] },
             self.signer.coin.back(script, self.signer.id, index),
         )
+    }
+
+    fn key(&self) -> SigningKey {
+        self.chain.key(self.used)
     }
 }
 

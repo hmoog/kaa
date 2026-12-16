@@ -51,13 +51,6 @@ struct Scene {
     recoverer: Live<SchnorrMasked>,
 }
 
-const SPEND_KEY: Key = Key(0x31);
-const RECOVERY_KEY: Key = Key(0x41);
-
-/// The request of a recovery policy at input 1 that is only spent: what the witness of the
-/// controller it asks starts with.
-const FROM_POLICY: Request = Request::new(1, false).unwrap();
-
 fn scene() -> Scene {
     let kit = kit_with_recovery();
     let spender = open_controller(&kit, 0x30, SPEND_KEY);
@@ -417,3 +410,10 @@ fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
     );
     assert_eq!(passes_in_every_order(kit, &repair, RECOVERY_KEY), 120);
 }
+
+const SPEND_KEY: Key = Key(0x31);
+const RECOVERY_KEY: Key = Key(0x41);
+
+/// The request of a recovery policy at input 1 that is only spent: what the witness of the
+/// controller it asks starts with.
+const FROM_POLICY: Request = Request::new(1, false).unwrap();

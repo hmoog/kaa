@@ -29,10 +29,6 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{opcodes::codes::OpData32, pay_to_script_hash_signature_script_with_flags};
 use kaspa_txscript_errors::TxScriptError;
 
-/// The open controller's actor, qualified by its app.
-pub const OPEN: &str = "kaa_open_type::Open";
-const OPEN_CONTRACT: &str = "Open";
-
 /// The open controller's script, compiled as an app of its own.
 pub fn open_type() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
@@ -393,3 +389,7 @@ pub fn refused_input(built: Result<(Transaction, Vec<UtxoEntry>), BuilderError>)
         Err(error) => panic!("the transaction failed for an unexpected reason: {error}"),
     }
 }
+
+/// The open controller's actor, qualified by its app.
+pub const OPEN: &str = "kaa_open_type::Open";
+const OPEN_CONTRACT: &str = "Open";

@@ -47,13 +47,6 @@ impl WalletTestExt for Wallet {
     }
 }
 
-/// Where each stands in a spend of an account that names the controller directly, as an input and
-/// as an output.
-pub const AT_ACCOUNT: usize = 0;
-pub const AT_OTS: usize = 1;
-/// The first input and the first output after those two.
-pub const FIRST_FREE: usize = 2;
-
 pub fn scripts() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
@@ -190,12 +183,6 @@ impl Raw {
         }
     }
 
-    fn coins(&self) -> impl Iterator<Item = &Coin> {
-        [&self.account.coin, &self.signer.coin]
-            .into_iter()
-            .chain(self.extras.iter().map(|extra| &extra.coin))
-    }
-
     pub fn entries(&self) -> Vec<UtxoEntry> {
         self.coins().map(|coin| coin.utxo.clone()).collect()
     }
@@ -276,6 +263,12 @@ impl Raw {
     /// Sign exactly this layout with `key`, as a careless or coerced owner might, and build it.
     pub fn owner_signed(&self, kit: &Kit<'_>, key: SigningKey) -> Transaction {
         self.build(kit, &key.sign(&self.message()))
+    }
+
+    fn coins(&self) -> impl Iterator<Item = &Coin> {
+        [&self.account.coin, &self.signer.coin]
+            .into_iter()
+            .chain(self.extras.iter().map(|extra| &extra.coin))
     }
 }
 
@@ -450,3 +443,10 @@ pub fn token_outputs(
         })
         .collect()
 }
+
+/// Where each stands in a spend of an account that names the controller directly, as an input and
+/// as an output.
+pub const AT_ACCOUNT: usize = 0;
+pub const AT_OTS: usize = 1;
+/// The first input and the first output after those two.
+pub const FIRST_FREE: usize = 2;

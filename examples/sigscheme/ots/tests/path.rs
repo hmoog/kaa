@@ -41,13 +41,6 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, Transaction},
 };
 
-// ---------------------------------------------------------------------------
-// The fixture
-// ---------------------------------------------------------------------------
-
-const PASS: &str = "kaa_pass_fixture::Pass";
-const PASS_CONTRACT: &str = "Pass";
-
 fn pass_policy() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -72,10 +65,6 @@ struct Pass {
 }
 
 impl Pass {
-    fn state(named: Hash) -> BTreeMap<String, ArtifactValue> {
-        state! { named: named.as_bytes() }
-    }
-
     /// Fund a fixture output that names `named` and return it verified.
     fn open(kit: &Kit<'_>, tag: u8, named: Hash) -> Self {
         let script = kit.script_public_key_for_actor(PASS, Self::state(named)).unwrap();
@@ -90,6 +79,10 @@ impl Pass {
             .unwrap();
         let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
         Self { id, coin, named }
+    }
+
+    fn state(named: Hash) -> BTreeMap<String, ArtifactValue> {
+        state! { named: named.as_bytes() }
     }
 
     /// The fixture as a policy: what its author hands to the library of whatever signs. Its witness
@@ -565,3 +558,10 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     authorized.transaction.assert_accepted(&plan.entries());
     assert!(wallet.status(None).unwrap().bound);
 }
+
+// ---------------------------------------------------------------------------
+// The fixture
+// ---------------------------------------------------------------------------
+
+const PASS: &str = "kaa_pass_fixture::Pass";
+const PASS_CONTRACT: &str = "Pass";

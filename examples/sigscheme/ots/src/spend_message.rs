@@ -23,12 +23,6 @@ pub struct SpendMessage {
 }
 
 impl SpendMessage {
-    /// The length of the message: five 32-byte words.
-    pub const LEN: usize = 5 * 32;
-
-    /// The refusal of a successor guard that is the guard the key opens.
-    pub(crate) const GUARD_UNCHANGED: &str = "a one-time guard cannot stay in place";
-
     /// The bytes of the message, `controller || account || guard || previous || m`, or an error if
     /// one of the first four words is zero or `previous` is `guard`.
     pub fn bytes(&self) -> Result<[u8; Self::LEN]> {
@@ -56,4 +50,10 @@ impl SpendMessage {
         debug_assert_eq!(at, Self::LEN);
         Ok(bytes)
     }
+
+    /// The length of the message: five 32-byte words.
+    pub const LEN: usize = 5 * 32;
+
+    /// The refusal of a successor guard that is the guard the key opens.
+    pub(crate) const GUARD_UNCHANGED: &str = "a one-time guard cannot stay in place";
 }

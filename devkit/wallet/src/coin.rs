@@ -43,6 +43,31 @@ impl Coin {
         Self::from_output(tx, Self::continued_at(&tx.outputs, input, id, what)? as u32)
     }
 
+    /// The successor of the covenant `id` spent as this coin at input `input`: an output of the
+    /// coin's value under `script`, bound to that input.
+    pub fn successor_output(
+        &self,
+        script: ScriptPublicKey,
+        id: Hash,
+        input: usize,
+    ) -> Result<TransactionOutput> {
+        let binding = CovenantBinding::new(u16::try_from(input)?, id);
+        Ok(TransactionOutput::with_covenant(self.utxo.amount, script, Some(binding)))
+    }
+
+    /// Whether this is a live output of the covenant `id` under `script`. Errors name it `what`.
+    pub fn check_live(&self, id: Hash, script: &ScriptPublicKey, what: &str) -> Result<()> {
+        if self.utxo.covenant_id != Some(id) || id == Hash::default() {
+            return Err(format!("{what} UTXO does not carry the stated covenant ID").into());
+        }
+        if self.utxo.script_public_key != *script {
+            return Err(
+                format!("{what} UTXO does not hold its script with the stated state").into()
+            );
+        }
+        Ok(())
+    }
+
     /// Where the successor of the covenant `id` spent at input `input` stands among `outputs`: the
     /// one output bound to that input under `id`, at whatever index. Refused unless exactly one
     /// output carries `id` and it is bound to `input`.
@@ -78,30 +103,5 @@ impl Coin {
             .into());
         }
         Ok(at)
-    }
-
-    /// The successor of the covenant `id` spent as this coin at input `input`: an output of the
-    /// coin's value under `script`, bound to that input.
-    pub fn successor_output(
-        &self,
-        script: ScriptPublicKey,
-        id: Hash,
-        input: usize,
-    ) -> Result<TransactionOutput> {
-        let binding = CovenantBinding::new(u16::try_from(input)?, id);
-        Ok(TransactionOutput::with_covenant(self.utxo.amount, script, Some(binding)))
-    }
-
-    /// Whether this is a live output of the covenant `id` under `script`. Errors name it `what`.
-    pub fn check_live(&self, id: Hash, script: &ScriptPublicKey, what: &str) -> Result<()> {
-        if self.utxo.covenant_id != Some(id) || id == Hash::default() {
-            return Err(format!("{what} UTXO does not carry the stated covenant ID").into());
-        }
-        if self.utxo.script_public_key != *script {
-            return Err(
-                format!("{what} UTXO does not hold its script with the stated state").into()
-            );
-        }
-        Ok(())
     }
 }

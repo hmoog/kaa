@@ -27,17 +27,67 @@ pub struct Transfer {
 }
 
 impl Transfer {
-    /// First byte of a leader's witness: an owner-authorized transfer.
-    pub const PATH_NORMAL: u8 = 0x00;
-    /// First byte of a leader's witness: a borrowed receive.
-    pub const PATH_BORROW: u8 = 0x01;
+    /// The token outputs as a transaction creates them whose leader, the transfer's first input,
+    /// stands at input `leader`: each bound to that input, in the transfer's order.
+    pub fn created(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<TransactionOutput>> {
+        let token = kit.token_of(self.leader()?)?;
+        let binding = Some(CovenantBinding::new(u16::try_from(leader)?, self.token_id()?));
+        let mut created = Vec::with_capacity(self.outputs.len());
+        for output in &self.outputs {
+            let script = token.script(kit, &output.state)?;
+            created.push(TransactionOutput::with_covenant(output.value, script, binding));
+        }
+        Ok(created)
+    }
 
-    /// The refusal of tokens held at the account's address without one of its coins.
-    const NEEDS_COIN: &'static str =
-        "tokens held at the account's address need one of its KAS coins among the inputs";
-    /// The refusal of two extension commitments in one transfer.
-    const ONE_EXTENSION: &'static str =
-        "every token output in a transfer shares one extension commitment";
+    /// Append the transfer to `context`: its inputs as the next inputs, the first running the
+    /// token's transfer entry and the others its delegator entry, each with sequence zero, and its
+    /// outputs as the next outputs, admitted by the first. `account` holds the tokens, and `coin`
+    /// is the input of a KAS coin at the account's address, which tokens held there need.
+    pub fn append<'a>(
+        &self,
+        mut context: TxContext<'a>,
+        kit: &Kit<'_>,
+        account: Hash,
+        coin: Option<usize>,
+    ) -> Result<TxContext<'a>> {
+        let token = kit.token_of(self.leader()?)?;
+        let leader = context.inputs.len();
+        let mut next = Vec::with_capacity(self.outputs.len());
+        for output in &self.outputs {
+            next.push(output.state.artifact()?);
+        }
+        for (position, input) in self.inputs.iter().enumerate() {
+            // What authenticates the owner: nothing for a covenant ID, and the index of the input
+            // that carries the script for a script hash.
+            let mut owner = Vec::new();
+            if input.state.owner_scheme == TokenState::OWNER_P2SH
+                && input.state.is_held(kit, account)?
+            {
+                owner.push(u8::try_from(coin.ok_or(Self::NEEDS_COIN)?)?);
+            }
+            let call = if position == 0 {
+                let mut witness = vec![Self::PATH_NORMAL];
+                witness.extend(owner);
+                EntryCall::new(token.transfer.as_str()).args(args![next.clone(), witness])
+            } else {
+                EntryCall::new(token.delegator.as_str()).args(args![owner])
+            };
+            context = context.actor_input(
+                token.actor.as_str(),
+                input.state.artifact()?,
+                call,
+                input.coin.outpoint,
+                input.coin.utxo.clone(),
+                0,
+            );
+        }
+        let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
+        for (output, state) in self.outputs.iter().zip(next) {
+            context = context.actor_output(token.actor.as_str(), state, binding, output.value);
+        }
+        Ok(context)
+    }
 
     /// `sum` and `amount` together, refused beyond what a script number holds.
     fn tally(sum: u64, amount: u64) -> Result<u64> {
@@ -142,67 +192,17 @@ impl Transfer {
         Ok(())
     }
 
-    /// The token outputs as a transaction creates them whose leader, the transfer's first input,
-    /// stands at input `leader`: each bound to that input, in the transfer's order.
-    pub fn created(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<TransactionOutput>> {
-        let token = kit.token_of(self.leader()?)?;
-        let binding = Some(CovenantBinding::new(u16::try_from(leader)?, self.token_id()?));
-        let mut created = Vec::with_capacity(self.outputs.len());
-        for output in &self.outputs {
-            let script = token.script(kit, &output.state)?;
-            created.push(TransactionOutput::with_covenant(output.value, script, binding));
-        }
-        Ok(created)
-    }
+    /// First byte of a leader's witness: an owner-authorized transfer.
+    pub const PATH_NORMAL: u8 = 0x00;
+    /// First byte of a leader's witness: a borrowed receive.
+    pub const PATH_BORROW: u8 = 0x01;
 
-    /// Append the transfer to `context`: its inputs as the next inputs, the first running the
-    /// token's transfer entry and the others its delegator entry, each with sequence zero, and its
-    /// outputs as the next outputs, admitted by the first. `account` holds the tokens, and `coin`
-    /// is the input of a KAS coin at the account's address, which tokens held there need.
-    pub fn append<'a>(
-        &self,
-        mut context: TxContext<'a>,
-        kit: &Kit<'_>,
-        account: Hash,
-        coin: Option<usize>,
-    ) -> Result<TxContext<'a>> {
-        let token = kit.token_of(self.leader()?)?;
-        let leader = context.inputs.len();
-        let mut next = Vec::with_capacity(self.outputs.len());
-        for output in &self.outputs {
-            next.push(output.state.artifact()?);
-        }
-        for (position, input) in self.inputs.iter().enumerate() {
-            // What authenticates the owner: nothing for a covenant ID, and the index of the input
-            // that carries the script for a script hash.
-            let mut owner = Vec::new();
-            if input.state.owner_scheme == TokenState::OWNER_P2SH
-                && input.state.is_held(kit, account)?
-            {
-                owner.push(u8::try_from(coin.ok_or(Self::NEEDS_COIN)?)?);
-            }
-            let call = if position == 0 {
-                let mut witness = vec![Self::PATH_NORMAL];
-                witness.extend(owner);
-                EntryCall::new(token.transfer.as_str()).args(args![next.clone(), witness])
-            } else {
-                EntryCall::new(token.delegator.as_str()).args(args![owner])
-            };
-            context = context.actor_input(
-                token.actor.as_str(),
-                input.state.artifact()?,
-                call,
-                input.coin.outpoint,
-                input.coin.utxo.clone(),
-                0,
-            );
-        }
-        let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
-        for (output, state) in self.outputs.iter().zip(next) {
-            context = context.actor_output(token.actor.as_str(), state, binding, output.value);
-        }
-        Ok(context)
-    }
+    /// The refusal of tokens held at the account's address without one of its coins.
+    const NEEDS_COIN: &'static str =
+        "tokens held at the account's address need one of its KAS coins among the inputs";
+    /// The refusal of two extension commitments in one transfer.
+    const ONE_EXTENSION: &'static str =
+        "every token output in a transfer shares one extension commitment";
 }
 
 /// The transfers of one transaction, all of the account's tokens it moves. These take every

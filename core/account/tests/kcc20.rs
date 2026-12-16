@@ -41,16 +41,6 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-/// Where the inputs sit when the transaction has one coin: the account, its controller, the coin,
-/// then the first token input.
-const ACCOUNT: usize = 0;
-const CONTROLLER: usize = 1;
-const ADDRESS: usize = 2;
-const TOKEN: usize = 3;
-/// The first token output of such a transaction when the coin's change is its only other output:
-/// the two successors and the change come first.
-const PAID: usize = 3;
-
 /// An account behind an open controller, one 10 KAS coin, and a token it can be given.
 struct Scene {
     account: AccountCoin,
@@ -1080,3 +1070,13 @@ fn the_token_keeps_its_own_rules() {
     tx.finalize();
     tx.assert_accepted(&entries);
 }
+
+/// Where the inputs sit when the transaction has one coin: the account, its controller, the coin,
+/// then the first token input.
+const ACCOUNT: usize = 0;
+const CONTROLLER: usize = 1;
+const ADDRESS: usize = 2;
+const TOKEN: usize = 3;
+/// The first token output of such a transaction when the coin's change is its only other output:
+/// the two successors and the change come first.
+const PAID: usize = 3;

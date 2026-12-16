@@ -20,10 +20,6 @@ pub struct Recoverable {
 }
 
 impl Recoverable {
-    /// The placeholder request of a policy's signature script, which
-    /// [`kaa_devkit_wallet::Policy::signature_script`] replaces with the caller's.
-    pub(crate) const UNASKED: Request = Request::new(0, false).unwrap();
-
     /// The covenant ID the recovery slot holds.
     pub fn recovery_id(&self) -> Hash {
         match self.recovery {
@@ -66,16 +62,13 @@ impl Recoverable {
         let names = [next.spend, next.recovery_id()].map(IntoArtifactValue::into_artifact_value);
         self.unlock(kit, "recover", request, &names)
     }
+
+    /// The placeholder request of a policy's signature script, which
+    /// [`kaa_devkit_wallet::Policy::signature_script`] replaces with the caller's.
+    pub(crate) const UNASKED: Request = Request::new(0, false).unwrap();
 }
 
 impl Controller for Recoverable {
-    const ACTOR: &'static str = "kaa_examples_policy_recovery::Policy";
-    const WHAT: &'static str = "recovery policy";
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["policy.ag"],
-    };
-
     fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend, recovery: self.recovery_id() }
     }
@@ -114,4 +107,11 @@ impl Controller for Recoverable {
         }
         Ok(())
     }
+
+    const ACTOR: &'static str = "kaa_examples_policy_recovery::Policy";
+    const WHAT: &'static str = "recovery policy";
+    const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["policy.ag"],
+    };
 }

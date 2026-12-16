@@ -37,10 +37,6 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
 
-/// What the account and each controller hold. Storage mass penalizes small outputs, and a
-/// transaction recreates every one it spends.
-const RESERVE: u64 = 20 * KAS;
-
 fn kas(sompi: u64) -> String {
     let text = format!("{}.{:08}", sompi / KAS, sompi % KAS);
     format!("{} KAS", text.trim_end_matches('0').trim_end_matches('.'))
@@ -380,3 +376,7 @@ fn main() -> Result<()> {
     );
     Ok(())
 }
+
+/// What the account and each controller hold. Storage mass penalizes small outputs, and a
+/// transaction recreates every one it spends.
+const RESERVE: u64 = 20 * KAS;

@@ -20,13 +20,6 @@ pub use kaa_testing::*;
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 use secp256k1::{Keypair, Message, SECP256K1};
 
-/// Where each stands in a spend of an account that names the controller directly, as an input and
-/// as an output. The account's script fixes both.
-pub const AT_ACCOUNT: usize = 0;
-pub const AT_CONTROLLER: usize = 1;
-/// The first input and the first output after those two.
-pub const FIRST_FREE: usize = 2;
-
 /// A transaction made of one spend that a masked Schnorr sigscheme signs.
 pub type Plan = kaa_testing::Plan<SchnorrMasked>;
 
@@ -348,3 +341,10 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMasked) -> Layout {
 pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)
 }
+
+/// Where each stands in a spend of an account that names the controller directly, as an input and
+/// as an output. The account's script fixes both.
+pub const AT_ACCOUNT: usize = 0;
+pub const AT_CONTROLLER: usize = 1;
+/// The first input and the first output after those two.
+pub const FIRST_FREE: usize = 2;

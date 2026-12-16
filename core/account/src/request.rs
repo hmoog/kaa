@@ -17,9 +17,6 @@ pub struct Request {
 }
 
 impl Request {
-    /// The last input a caller can stand at: the number stays positive in two bytes.
-    pub const LAST_CALLER: u16 = (i16::MAX as u16 - 1) / 2;
-
     /// The request of the caller at input `caller`, or `None` behind [`Request::LAST_CALLER`].
     pub const fn new(caller: u16, changed: bool) -> Option<Self> {
         if caller > Self::LAST_CALLER {
@@ -32,4 +29,7 @@ impl Request {
     pub fn script(&self) -> &[u8] {
         self.as_bytes()
     }
+
+    /// The last input a caller can stand at: the number stays positive in two bytes.
+    pub const LAST_CALLER: u16 = (i16::MAX as u16 - 1) / 2;
 }

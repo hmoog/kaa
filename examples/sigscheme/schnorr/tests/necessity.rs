@@ -50,12 +50,6 @@ use kaspa_consensus_core::{
     tx::{PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-// ---------------------------------------------------------------------------
-// Copies with one rule removed
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "sigscheme.ag";
-
 /// One `require` of the source, and how a copy goes without it.
 struct Cut {
     /// The rule as the source spells it.
@@ -66,19 +60,6 @@ struct Cut {
     /// the shipped one without this line.
     compiled: &'static str,
 }
-
-const SIGNATURE: Cut = Cut {
-    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-    replacement: "",
-    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-};
-const VALUE: Cut = Cut {
-    text: "require(next.value == self.value);",
-    replacement: "unrestricted(next.value);",
-    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
-};
-/// Every `require` of the source.
-const CUTS: [&Cut; 2] = [&SIGNATURE, &VALUE];
 
 impl Cut {
     /// Where in `source` the rule stands. It must stand there exactly once, so that a stale cut
@@ -418,3 +399,22 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
         redirected_under_none(&scene_with(kit_of(scripts), 0x56), true, Some(scripts));
     tx.assert_accepted(&entries);
 }
+
+// ---------------------------------------------------------------------------
+// Copies with one rule removed
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "sigscheme.ag";
+
+const SIGNATURE: Cut = Cut {
+    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+    replacement: "",
+    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+};
+const VALUE: Cut = Cut {
+    text: "require(next.value == self.value);",
+    replacement: "unrestricted(next.value);",
+    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
+};
+/// Every `require` of the source.
+const CUTS: [&Cut; 2] = [&SIGNATURE, &VALUE];

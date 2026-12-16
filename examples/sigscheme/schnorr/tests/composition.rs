@@ -28,9 +28,6 @@ use kaa_devkit_wallet::{AccountCoin, Coin};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 
-/// Where the Schnorr sigscheme stands behind one policy.
-const AT_SIGNER: usize = 2;
-
 fn recovery_scripts() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -295,3 +292,6 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
     tx.assert_accepted(&closing.entries());
     account.check_closed(&tx, &closing.entries(), 0).unwrap();
 }
+
+/// Where the Schnorr sigscheme stands behind one policy.
+const AT_SIGNER: usize = 2;

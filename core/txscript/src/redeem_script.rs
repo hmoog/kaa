@@ -5,9 +5,6 @@ use kaspa_hashes::blake2b_simd::Params;
 
 use crate::opcodes::{OpBlake2b, OpData32, OpEqual, OpPushData1};
 
-/// The length of a P2SH script public key: `OpBlake2b`, the push of a 32-byte hash, `OpEqual`.
-const SCRIPT_PUBLIC_KEY_LEN: usize = 35;
-
 /// A script that outputs pay to by its hash.
 pub trait RedeemScript {
     /// The script's bytes.
@@ -68,3 +65,6 @@ const fn push_len(len: usize) -> usize {
     assert!(2 <= len && len <= 255, "a redeem script here is 2 to 255 bytes");
     if len <= 75 { 1 } else { 2 }
 }
+
+/// The length of a P2SH script public key: `OpBlake2b`, the push of a 32-byte hash, `OpEqual`.
+const SCRIPT_PUBLIC_KEY_LEN: usize = 35;

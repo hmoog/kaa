@@ -45,19 +45,6 @@ impl PlanExt for Plan {
     }
 }
 
-/// What the coin of a [`Scene`] holds.
-pub const DEPOSIT: u64 = 10 * KAS;
-
-/// Where the account stands, as an input and as an output. The account's own script fixes it.
-pub const AT_ACCOUNT: usize = 0;
-/// Where the controller stands beside an account that names it, and its successor. The account's
-/// script asks for it there.
-pub const AT_CONTROLLER: usize = 1;
-/// The coin of a payment, and the first output after the successors.
-pub const AT_COIN: usize = 2;
-pub const AT_PAYEE: usize = 2;
-pub const AT_CHANGE: usize = 3;
-
 // ---------------------------------------------------------------------------
 // The script and keys
 // ---------------------------------------------------------------------------
@@ -266,3 +253,16 @@ pub fn put_framework_witnesses(
 pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SCHNORR_SIGNATURE_SIZE] {
     Schnorr::sign(keypair, m).unwrap()
 }
+
+/// What the coin of a [`Scene`] holds.
+pub const DEPOSIT: u64 = 10 * KAS;
+
+/// Where the account stands, as an input and as an output. The account's own script fixes it.
+pub const AT_ACCOUNT: usize = 0;
+/// Where the controller stands beside an account that names it, and its successor. The account's
+/// script asks for it there.
+pub const AT_CONTROLLER: usize = 1;
+/// The coin of a payment, and the first output after the successors.
+pub const AT_COIN: usize = 2;
+pub const AT_PAYEE: usize = 2;
+pub const AT_CHANGE: usize = 3;

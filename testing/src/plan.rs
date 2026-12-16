@@ -36,20 +36,6 @@ pub struct Plan<S: SigScheme> {
     pub output_order: Vec<usize>,
 }
 
-impl<S: SigScheme> Deref for Plan<S> {
-    type Target = Spend<S>;
-
-    fn deref(&self) -> &Spend<S> {
-        &self.spend
-    }
-}
-
-impl<S: SigScheme> DerefMut for Plan<S> {
-    fn deref_mut(&mut self) -> &mut Spend<S> {
-        &mut self.spend
-    }
-}
-
 impl<S: SigScheme> Plan<S> {
     /// A transaction of `spend` alone, with no further output and lock time zero.
     pub fn new(spend: Spend<S>) -> Self {
@@ -180,41 +166,6 @@ impl<S: SigScheme> Plan<S> {
         self.spend.inputs().into_iter().map(|coin| coin.utxo.clone()).collect()
     }
 
-    /// The input that spends `outpoint`.
-    fn index_of(&self, outpoint: &TransactionOutpoint) -> usize {
-        self.spend
-            .inputs()
-            .iter()
-            .position(|coin| coin.outpoint == *outpoint)
-            .expect("the spend spends it")
-    }
-
-    /// `outputs`, in the plan's order, put in [`Plan::output_order`].
-    fn ordered<T>(&self, outputs: Vec<T>) -> Result<Vec<T>> {
-        if self.output_order.is_empty() {
-            return Ok(outputs);
-        }
-
-        // The order holds every output of the plan once.
-        let mut order = self.output_order.clone();
-        order.sort_unstable();
-        if order != (0..outputs.len()).collect::<Vec<_>>() {
-            return Err(format!(
-                "the order of the outputs is no order of the plan's {} outputs: each must stand once",
-                outputs.len()
-            )
-            .into());
-        }
-
-        // Each output goes where the order puts it.
-        let mut slots: Vec<Option<T>> = outputs.into_iter().map(Some).collect();
-        Ok(self
-            .output_order
-            .iter()
-            .map(|at| slots[*at].take().expect("checked to be an order"))
-            .collect())
-    }
-
     /// The transaction without witnesses, compute budgets or storage mass, laid out by hand and
     /// with no check of the spend: what the engine's signing hash covers.
     pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
@@ -255,6 +206,41 @@ impl<S: SigScheme> Plan<S> {
             0,
             vec![],
         ))
+    }
+
+    /// The input that spends `outpoint`.
+    fn index_of(&self, outpoint: &TransactionOutpoint) -> usize {
+        self.spend
+            .inputs()
+            .iter()
+            .position(|coin| coin.outpoint == *outpoint)
+            .expect("the spend spends it")
+    }
+
+    /// `outputs`, in the plan's order, put in [`Plan::output_order`].
+    fn ordered<T>(&self, outputs: Vec<T>) -> Result<Vec<T>> {
+        if self.output_order.is_empty() {
+            return Ok(outputs);
+        }
+
+        // The order holds every output of the plan once.
+        let mut order = self.output_order.clone();
+        order.sort_unstable();
+        if order != (0..outputs.len()).collect::<Vec<_>>() {
+            return Err(format!(
+                "the order of the outputs is no order of the plan's {} outputs: each must stand once",
+                outputs.len()
+            )
+            .into());
+        }
+
+        // Each output goes where the order puts it.
+        let mut slots: Vec<Option<T>> = outputs.into_iter().map(Some).collect();
+        Ok(self
+            .output_order
+            .iter()
+            .map(|at| slots[*at].take().expect("checked to be an order"))
+            .collect())
     }
 }
 
@@ -324,5 +310,19 @@ impl<S: SigScheme + 'static> Plan<S> {
         S::Signature: Clone,
     {
         kit.prove(&self.context(kit, |_| Ok(signature.clone()))?)
+    }
+}
+
+impl<S: SigScheme> Deref for Plan<S> {
+    fn deref(&self) -> &Spend<S> {
+        &self.spend
+    }
+
+    type Target = Spend<S>;
+}
+
+impl<S: SigScheme> DerefMut for Plan<S> {
+    fn deref_mut(&mut self) -> &mut Spend<S> {
+        &mut self.spend
     }
 }

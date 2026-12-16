@@ -13,9 +13,6 @@ use kaa_examples_sigscheme_ots::Ots;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
-/// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6540;
-
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -190,3 +187,6 @@ fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
             .all(|(value, _)| *value != codes::OpCheckSig && *value != codes::OpCheckSigFromStack)
     );
 }
+
+/// The compiled script in bytes, with its state left blank.
+const SCRIPT_BYTES: usize = 6540;

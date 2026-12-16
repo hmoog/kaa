@@ -59,31 +59,6 @@ impl SigningKey {
         self.proof(digits)
     }
 
-    /// The value of each chain at its digit, in order: the proof of a signature over a digest with
-    /// these digits.
-    fn proof(&self, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
-        let mut proof = Vec::with_capacity(Signature::PROOF_LEN);
-        for (index, digit) in digits.iter().enumerate() {
-            proof.extend_from_slice(&Self::chain(self.start(index as u8), *digit));
-        }
-        proof
-    }
-
-    /// The start of chain `index`, under the seed.
-    fn start(&self, index: u8) -> Word {
-        Self::keyed_hash(&self.seed, &[&[START], &[index]])
-    }
-
-    /// The nonce key for `message`, under the seed: what the salt trials derive from.
-    fn nonce_key(&self, message: &[u8]) -> Word {
-        Self::keyed_hash(&self.seed, &[&[NONCE], message])
-    }
-
-    /// Salt trial `attempt` under `nonce_key`.
-    fn salt(nonce_key: &Word, attempt: u64) -> Word {
-        Self::keyed_hash(nonce_key, &[&[SALT], &attempt.to_le_bytes()])
-    }
-
     /// The hasher of the key commitment, `BLAKE3(KEY || end 0 || ... || end 63)`, with the tag in
     /// it: the chain ends follow.
     pub(super) fn key_hasher() -> blake3::Hasher {
@@ -107,5 +82,30 @@ impl SigningKey {
             hasher.update(piece);
         }
         *hasher.finalize().as_bytes()
+    }
+
+    /// The value of each chain at its digit, in order: the proof of a signature over a digest with
+    /// these digits.
+    fn proof(&self, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
+        let mut proof = Vec::with_capacity(Signature::PROOF_LEN);
+        for (index, digit) in digits.iter().enumerate() {
+            proof.extend_from_slice(&Self::chain(self.start(index as u8), *digit));
+        }
+        proof
+    }
+
+    /// The start of chain `index`, under the seed.
+    fn start(&self, index: u8) -> Word {
+        Self::keyed_hash(&self.seed, &[&[START], &[index]])
+    }
+
+    /// The nonce key for `message`, under the seed: what the salt trials derive from.
+    fn nonce_key(&self, message: &[u8]) -> Word {
+        Self::keyed_hash(&self.seed, &[&[NONCE], message])
+    }
+
+    /// Salt trial `attempt` under `nonce_key`.
+    fn salt(nonce_key: &Word, attempt: u64) -> Word {
+        Self::keyed_hash(nonce_key, &[&[SALT], &attempt.to_le_bytes()])
     }
 }

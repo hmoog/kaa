@@ -60,12 +60,6 @@ use kaspa_consensus_core::{
     tx::{Transaction, UtxoEntry},
 };
 
-// ---------------------------------------------------------------------------
-// Copies with one rule removed
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "policy.ag";
-
 /// One `require` of `policy.ag`, and how a copy goes without it.
 #[derive(Debug)]
 struct Cut {
@@ -87,51 +81,6 @@ impl fmt::Display for Cut {
         write!(f, "`{}` in entry `{}`", self.text, self.entry)
     }
 }
-
-/// The spend path's request to the spend controller: a spend, by the input the policy stands at.
-const SPEND_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));";
-const SPEND_RULE: Cut =
-    Cut { text: SPEND_TEXT, count: 1, entry: "spend", replacement: "", compiled: SPEND_TEXT };
-/// The recovery path's request to the recovery controller: a change or a spend, by the input the
-/// policy stands at.
-const RECOVERY_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));";
-const RECOVERY_RULE: Cut = Cut {
-    text: RECOVERY_TEXT,
-    count: 1,
-    entry: "recover",
-    replacement: "",
-    compiled: RECOVERY_TEXT,
-};
-/// The spend path answers a caller that is only spent.
-const ONLY_SPENT_TEXT: &str = "require(int(request) % 2 == 1);";
-const ONLY_SPENT: Cut = Cut {
-    text: ONLY_SPENT_TEXT,
-    count: 1,
-    entry: "spend",
-    replacement: "",
-    compiled: ONLY_SPENT_TEXT,
-};
-
-/// The value rule stands once in each entry. The compiler insists that an entry mentions the value
-/// of what it emits, so the rule is replaced and not just removed.
-const VALUE_TEXT: &str = "require(next.value == self.value);";
-const VALUE_COMPILED: &str =
-    "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);";
-const VALUE_IN_SPEND: Cut = Cut {
-    text: VALUE_TEXT,
-    count: 2,
-    entry: "spend",
-    replacement: "unrestricted(next.value);",
-    compiled: VALUE_COMPILED,
-};
-const VALUE_IN_RECOVER: Cut = Cut { entry: "recover", ..VALUE_IN_SPEND };
-
-/// Every `require` of the source.
-const CUTS: [&Cut; 5] =
-    [&ONLY_SPENT, &SPEND_RULE, &VALUE_IN_SPEND, &RECOVERY_RULE, &VALUE_IN_RECOVER];
-
-/// Where entry declarations start in the source.
-const ENTRY: &str = "\n    entry ";
 
 impl Cut {
     /// Where in `source` the rule stands that this cut removes. The text must stand in the source
@@ -361,17 +310,6 @@ fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_accou
     let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &coin).build();
     tx.assert_accepted(&entries);
 }
-
-// ---------------------------------------------------------------------------
-// What the recovery path asks
-// ---------------------------------------------------------------------------
-
-/// The line of the recover entry that reads the caller's change.
-const CALLERS_CHANGE: &str = "int spent = int(request) % 2;";
-/// The lines of the recover entry that count the policy's own change.
-const OWN_CHANGE: &str = "if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
-            spent = 0;
-        }";
 
 /// The scripts with `from` of `policy.ag` replaced by `to`, in a kit that also knows the fixture.
 fn edited(from: &str, to: &str) -> Kit<'static> {
@@ -647,3 +585,65 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Copies with one rule removed
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "policy.ag";
+
+/// The spend path's request to the spend controller: a spend, by the input the policy stands at.
+const SPEND_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));";
+const SPEND_RULE: Cut =
+    Cut { text: SPEND_TEXT, count: 1, entry: "spend", replacement: "", compiled: SPEND_TEXT };
+/// The recovery path's request to the recovery controller: a change or a spend, by the input the
+/// policy stands at.
+const RECOVERY_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));";
+const RECOVERY_RULE: Cut = Cut {
+    text: RECOVERY_TEXT,
+    count: 1,
+    entry: "recover",
+    replacement: "",
+    compiled: RECOVERY_TEXT,
+};
+/// The spend path answers a caller that is only spent.
+const ONLY_SPENT_TEXT: &str = "require(int(request) % 2 == 1);";
+const ONLY_SPENT: Cut = Cut {
+    text: ONLY_SPENT_TEXT,
+    count: 1,
+    entry: "spend",
+    replacement: "",
+    compiled: ONLY_SPENT_TEXT,
+};
+
+/// The value rule stands once in each entry. The compiler insists that an entry mentions the value
+/// of what it emits, so the rule is replaced and not just removed.
+const VALUE_TEXT: &str = "require(next.value == self.value);";
+const VALUE_COMPILED: &str =
+    "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);";
+const VALUE_IN_SPEND: Cut = Cut {
+    text: VALUE_TEXT,
+    count: 2,
+    entry: "spend",
+    replacement: "unrestricted(next.value);",
+    compiled: VALUE_COMPILED,
+};
+const VALUE_IN_RECOVER: Cut = Cut { entry: "recover", ..VALUE_IN_SPEND };
+
+/// Every `require` of the source.
+const CUTS: [&Cut; 5] =
+    [&ONLY_SPENT, &SPEND_RULE, &VALUE_IN_SPEND, &RECOVERY_RULE, &VALUE_IN_RECOVER];
+
+/// Where entry declarations start in the source.
+const ENTRY: &str = "\n    entry ";
+
+// ---------------------------------------------------------------------------
+// What the recovery path asks
+// ---------------------------------------------------------------------------
+
+/// The line of the recover entry that reads the caller's change.
+const CALLERS_CHANGE: &str = "int spent = int(request) % 2;";
+/// The lines of the recover entry that count the policy's own change.
+const OWN_CHANGE: &str = "if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
+            spent = 0;
+        }";

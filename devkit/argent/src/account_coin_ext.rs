@@ -22,6 +22,10 @@ pub trait AccountCoinExt {
         change: &[TransactionOutput],
     ) -> Result<Transaction>;
 
+    /// A [`Spend`] of this account that `signer` signs and leaves holding `next`, with no path, no
+    /// coins and no transfers.
+    fn spend<S: SigScheme>(&self, signer: &Live<S>, next: S) -> Spend<S>;
+
     /// Append the account to `context` as its next input, and its successor, holding `next` and
     /// bound to that input, as its next output. Refused if `next` names zero.
     fn enter<'a>(&self, context: TxContext<'a>, next: &Account) -> Result<TxContext<'a>>;
@@ -33,10 +37,6 @@ pub trait AccountCoinExt {
     /// The output of the account's successor holding `next`, for an account spent at input `index`:
     /// bound to that input.
     fn successor_output(&self, next: &Account, index: usize) -> Result<TransactionOutput>;
-
-    /// A [`Spend`] of this account that `signer` signs and leaves holding `next`, with no path, no
-    /// coins and no transfers.
-    fn spend<S: SigScheme>(&self, signer: &Live<S>, next: S) -> Spend<S>;
 }
 
 impl AccountCoinExt for AccountCoin {
@@ -50,6 +50,19 @@ impl AccountCoinExt for AccountCoin {
     ) -> Result<Transaction> {
         initial.check_names_a_controller()?;
         kit.launch(funding, unlock, initial.script_public_key(), reserve, change)
+    }
+
+    fn spend<S: SigScheme>(&self, signer: &Live<S>, next: S) -> Spend<S> {
+        Spend {
+            account: self.clone(),
+            path: vec![],
+            signer: signer.clone(),
+            next,
+            next_controller: None,
+            close: false,
+            coins: vec![],
+            transfers: vec![],
+        }
     }
 
     fn enter<'a>(&self, context: TxContext<'a>, next: &Account) -> Result<TxContext<'a>> {
@@ -70,18 +83,5 @@ impl AccountCoinExt for AccountCoin {
 
     fn successor_output(&self, next: &Account, index: usize) -> Result<TransactionOutput> {
         self.coin.successor_output(next.script_public_key(), self.id, index)
-    }
-
-    fn spend<S: SigScheme>(&self, signer: &Live<S>, next: S) -> Spend<S> {
-        Spend {
-            account: self.clone(),
-            path: vec![],
-            signer: signer.clone(),
-            next,
-            next_controller: None,
-            close: false,
-            coins: vec![],
-            transfers: vec![],
-        }
     }
 }

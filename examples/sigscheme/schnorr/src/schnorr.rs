@@ -23,13 +23,6 @@ impl Schnorr {
 }
 
 impl Controller for Schnorr {
-    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
-    const WHAT: &'static str = "Schnorr sigscheme";
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag"],
-    };
-
     fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { key: self.key }
     }
@@ -42,16 +35,16 @@ impl Controller for Schnorr {
             .map_err(|_| "the key is not an x-only public key of secp256k1")?;
         Ok(())
     }
+
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
+    const WHAT: &'static str = "Schnorr sigscheme";
+    const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag"],
+    };
 }
 
 impl SigScheme for Schnorr {
-    type Key = Keypair;
-    /// The engine's signing hash of the controller's input, hash type "all", which the script
-    /// fixes.
-    type Message = Word;
-    /// The 64 bytes of BIP-340, without the hash type byte, which the script appends for "all".
-    type Signature = [u8; SCHNORR_SIGNATURE_SIZE];
-
     fn message(_spend: &Spend<Self>, m: Word) -> Result<Word> {
         Ok(m)
     }
@@ -71,4 +64,11 @@ impl SigScheme for Schnorr {
     ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next.key])
     }
+
+    type Key = Keypair;
+    /// The engine's signing hash of the controller's input, hash type "all", which the script
+    /// fixes.
+    type Message = Word;
+    /// The 64 bytes of BIP-340, without the hash type byte, which the script appends for "all".
+    type Signature = [u8; SCHNORR_SIGNATURE_SIZE];
 }

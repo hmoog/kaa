@@ -90,18 +90,6 @@ impl AccountCoin {
         Ok(indexes)
     }
 
-    /// Whether an input of a transaction that spends `entries` carries the covenant ID the account
-    /// names, for the account spent at input `index`.
-    fn check_controller_spent(&self, entries: &[UtxoEntry], index: usize) -> Result<()> {
-        if !entries.iter().any(|entry| entry.covenant_id == Some(self.account.controller)) {
-            return Err(format!(
-                "the controller the account at input {index} names is not among the inputs"
-            )
-            .into());
-        }
-        Ok(())
-    }
-
     /// Whether `tx`, which spends `entries` in input order, closes the account spent at input
     /// `index`, as its script asks: an input carries the covenant ID it names, and no output
     /// carries the account ID.
@@ -141,5 +129,17 @@ impl AccountCoin {
     pub fn successor(&self, next: &Account, tx: &Transaction) -> Result<AccountCoin> {
         let coin = self.coin.successor(tx, self.id, "account")?;
         Ok(AccountCoin { id: self.id, coin, account: *next })
+    }
+
+    /// Whether an input of a transaction that spends `entries` carries the covenant ID the account
+    /// names, for the account spent at input `index`.
+    fn check_controller_spent(&self, entries: &[UtxoEntry], index: usize) -> Result<()> {
+        if !entries.iter().any(|entry| entry.covenant_id == Some(self.account.controller)) {
+            return Err(format!(
+                "the controller the account at input {index} names is not among the inputs"
+            )
+            .into());
+        }
+        Ok(())
     }
 }

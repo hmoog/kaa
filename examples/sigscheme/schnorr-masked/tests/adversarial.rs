@@ -28,11 +28,6 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-/// Where things sit in the payment of the scene: the payee and the change follow the two
-/// successors.
-const PAYEE: usize = FIRST_FREE;
-const CHANGE: usize = FIRST_FREE + 1;
-
 /// The scene, its payment signed by the owner's key, and the spent entries.
 struct Paid {
     scene: Scene,
@@ -411,3 +406,8 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
     assert_eq!(spent(&competing), spent(&paid.tx));
     assert_eq!(entries, paid.entries);
 }
+
+/// Where things sit in the payment of the scene: the payee and the change follow the two
+/// successors.
+const PAYEE: usize = FIRST_FREE;
+const CHANGE: usize = FIRST_FREE + 1;

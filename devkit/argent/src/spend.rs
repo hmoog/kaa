@@ -85,19 +85,6 @@ impl<S: SigScheme> Spend<S> {
         self
     }
 
-    /// Whether the spend changes the account: it closes, or comes back naming another controller.
-    fn changes_account(&self) -> bool {
-        self.close
-            || self.next_controller.is_some_and(|next| next != self.account.account.controller)
-    }
-
-    /// What the last input of `context` asks of the controller laid in after it, about a change if
-    /// `changed`: the account is changed, or a policy before that controller is.
-    fn request(context: &TxContext<'_>, changed: bool) -> Result<Request> {
-        Request::new(u16::try_from(context.inputs.len() - 1)?, changed)
-            .ok_or_else(|| "the spend stands too far back among the inputs for a request".into())
-    }
-
     /// Every coin the spend spends, in input order: the account, the path, the signing controller,
     /// the coins at the account's address, then the token outputs the transfers spend.
     pub fn inputs(&self) -> Vec<&Coin> {
@@ -177,6 +164,91 @@ impl<S: SigScheme> Spend<S> {
             .check(self.signer.id)
             .map_err(|error| format!("the next state is refused: {error}"))?;
         S::check_spend(self, kit)
+    }
+
+    /// What the signing controller's key signs for this spend in the transaction `context`
+    /// describes, after every check of the spend and of the transaction.
+    pub fn message(&self, kit: &Kit<'_>, context: &TxContext<'_>) -> Result<S::Message> {
+        self.check(kit)?;
+        S::message(self, self.checked(kit, &kit.build_unsigned(context)?)?)
+    }
+
+    /// [`TxContextExt::spend_with`] of this spend on `context`.
+    pub(crate) fn append<'a>(
+        &self,
+        mut context: TxContext<'a>,
+        kit: &'a Kit<'_>,
+        sign: impl Fn(&S::Message) -> Result<S::Signature> + 'a,
+    ) -> Result<TxContext<'a>>
+    where
+        Self: 'a,
+    {
+        self.check(kit)?;
+        let mut changed = self.changes_account();
+        context = match self.close {
+            true => self.account.enter_closing(context),
+            false => self.account.enter(context, &self.next_account()?)?,
+        };
+        for policy in &self.path {
+            let request = Self::request(&context, changed)?;
+            changed |= policy.changed;
+            let successor = policy.successor_output(context.inputs.len())?;
+            context = context
+                .input(
+                    policy.coin.outpoint,
+                    policy.coin.utxo.clone(),
+                    policy.signature_script(&request)?,
+                    0,
+                )
+                .output(successor.script_public_key, successor.covenant, successor.value);
+        }
+        let request = Self::request(&context, changed)?;
+        let index = u16::try_from(context.inputs.len())?;
+        let signer = &self.signer.coin;
+        let spend = self.clone();
+        let call = EntryCall {
+            name: S::ENTRY.into(),
+            // The runtime calls this with the transaction it builds, before any witness is in it.
+            args: EntryArgs::WithTransaction(Box::new(move |unsigned, _| {
+                spend.signed(kit, unsigned, &request, &sign)
+            })),
+        };
+        context = context
+            .actor_input(
+                S::ACTOR,
+                self.signer.state.artifact(),
+                call,
+                signer.outpoint,
+                signer.utxo.clone(),
+                0,
+            )
+            .actor_output(
+                S::ACTOR,
+                self.next.artifact(),
+                CovenantBinding::new(index, self.signer.id),
+                signer.utxo.amount,
+            );
+        let coin = (!self.coins.is_empty()).then_some(context.inputs.len());
+        for coin in &self.coins {
+            context = context.coin(kit, self.account.id, coin)?;
+        }
+        for transfer in &self.transfers {
+            context = transfer.append(context, kit, self.account.id, coin)?;
+        }
+        Ok(context)
+    }
+
+    /// Whether the spend changes the account: it closes, or comes back naming another controller.
+    fn changes_account(&self) -> bool {
+        self.close
+            || self.next_controller.is_some_and(|next| next != self.account.account.controller)
+    }
+
+    /// What the last input of `context` asks of the controller laid in after it, about a change if
+    /// `changed`: the account is changed, or a policy before that controller is.
+    fn request(context: &TxContext<'_>, changed: bool) -> Result<Request> {
+        Request::new(u16::try_from(context.inputs.len() - 1)?, changed)
+            .ok_or_else(|| "the spend stands too far back among the inputs for a request".into())
     }
 
     /// A spend that closes the account names no controller for it. Without a close, the account
@@ -371,71 +443,6 @@ impl<S: SigScheme> Spend<S> {
         Ok(())
     }
 
-    /// [`TxContextExt::spend_with`] of this spend on `context`.
-    pub(crate) fn append<'a>(
-        &self,
-        mut context: TxContext<'a>,
-        kit: &'a Kit<'_>,
-        sign: impl Fn(&S::Message) -> Result<S::Signature> + 'a,
-    ) -> Result<TxContext<'a>>
-    where
-        Self: 'a,
-    {
-        self.check(kit)?;
-        let mut changed = self.changes_account();
-        context = match self.close {
-            true => self.account.enter_closing(context),
-            false => self.account.enter(context, &self.next_account()?)?,
-        };
-        for policy in &self.path {
-            let request = Self::request(&context, changed)?;
-            changed |= policy.changed;
-            let successor = policy.successor_output(context.inputs.len())?;
-            context = context
-                .input(
-                    policy.coin.outpoint,
-                    policy.coin.utxo.clone(),
-                    policy.signature_script(&request)?,
-                    0,
-                )
-                .output(successor.script_public_key, successor.covenant, successor.value);
-        }
-        let request = Self::request(&context, changed)?;
-        let index = u16::try_from(context.inputs.len())?;
-        let signer = &self.signer.coin;
-        let spend = self.clone();
-        let call = EntryCall {
-            name: S::ENTRY.into(),
-            // The runtime calls this with the transaction it builds, before any witness is in it.
-            args: EntryArgs::WithTransaction(Box::new(move |unsigned, _| {
-                spend.signed(kit, unsigned, &request, &sign)
-            })),
-        };
-        context = context
-            .actor_input(
-                S::ACTOR,
-                self.signer.state.artifact(),
-                call,
-                signer.outpoint,
-                signer.utxo.clone(),
-                0,
-            )
-            .actor_output(
-                S::ACTOR,
-                self.next.artifact(),
-                CovenantBinding::new(index, self.signer.id),
-                signer.utxo.amount,
-            );
-        let coin = (!self.coins.is_empty()).then_some(context.inputs.len());
-        for coin in &self.coins {
-            context = context.coin(kit, self.account.id, coin)?;
-        }
-        for transfer in &self.transfers {
-            context = transfer.append(context, kit, self.account.id, coin)?;
-        }
-        Ok(context)
-    }
-
     /// Every check of the transaction `unsigned`, which holds no witness yet, then the engine's
     /// signing hash of the signing controller's input in it, hash type "all": what a signature over
     /// this spend covers.
@@ -463,12 +470,5 @@ impl<S: SigScheme> Spend<S> {
         let mut arguments = args![request.number];
         arguments.extend(S::arguments(self, &unsigned.tx, &signature, m)?);
         Ok(arguments)
-    }
-
-    /// What the signing controller's key signs for this spend in the transaction `context`
-    /// describes, after every check of the spend and of the transaction.
-    pub fn message(&self, kit: &Kit<'_>, context: &TxContext<'_>) -> Result<S::Message> {
-        self.check(kit)?;
-        S::message(self, self.checked(kit, &kit.build_unsigned(context)?)?)
     }
 }

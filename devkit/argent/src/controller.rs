@@ -26,15 +26,6 @@ use crate::{Contracts, Kit, Live};
 /// A controller's crate supplies its actor, its sources, how its state is written for the Argent
 /// runtime, and what its library refuses in a state. The rest is provided.
 pub trait Controller: Clone + Debug + PartialEq + Eq {
-    /// The actor, qualified by its app.
-    const ACTOR: &'static str;
-
-    /// What errors call it.
-    const WHAT: &'static str;
-
-    /// The Argent sources of the controller.
-    const CONTRACTS: Contracts;
-
     /// The state as the Argent runtime takes it.
     fn artifact(&self) -> BTreeMap<String, ArtifactValue>;
 
@@ -47,13 +38,6 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     /// The P2SH script of a controller holding this state.
     fn script(&self, kit: &Kit<'_>) -> Result<ScriptPublicKey> {
         Ok(kit.script_public_key_for_actor(Self::ACTOR, self.artifact())?)
-    }
-
-    /// The length of the controller's script in the compiled app `app`, with its state left blank.
-    fn script_len(app: &Artifact) -> Result<usize> {
-        let contract = Self::ACTOR.rsplit("::").next().unwrap_or(Self::ACTOR);
-        let compiled = app.sil_abi.contracts.get(contract);
-        Ok(compiled.ok_or_else(|| format!("missing {contract} contract"))?.compiled.bytecode.len())
     }
 
     /// The signature script that spends a controller holding this state through `entry`, beside the
@@ -96,4 +80,20 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
         self.check(id)?;
         Ok(Live { id, coin, state: self.clone() })
     }
+
+    /// The length of the controller's script in the compiled app `app`, with its state left blank.
+    fn script_len(app: &Artifact) -> Result<usize> {
+        let contract = Self::ACTOR.rsplit("::").next().unwrap_or(Self::ACTOR);
+        let compiled = app.sil_abi.contracts.get(contract);
+        Ok(compiled.ok_or_else(|| format!("missing {contract} contract"))?.compiled.bytecode.len())
+    }
+
+    /// The actor, qualified by its app.
+    const ACTOR: &'static str;
+
+    /// What errors call it.
+    const WHAT: &'static str;
+
+    /// The Argent sources of the controller.
+    const CONTRACTS: Contracts;
 }

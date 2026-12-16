@@ -13,9 +13,6 @@ use kaa_testing::assert_silverscript_current;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
-/// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 170;
-
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -297,3 +294,6 @@ fn opcodes() -> Vec<(u8, String)> {
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()
 }
+
+/// The compiled script in bytes, with its state left blank.
+const SCRIPT_BYTES: usize = 170;

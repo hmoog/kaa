@@ -17,9 +17,6 @@ use kaa_devkit_argent::Controller;
 use kaa_examples_policy_recovery::Recoverable;
 use kaa_testing::assert_silverscript_current;
 
-/// The size of the compiled script in bytes, as `Contracts::script_len` counts it.
-const SCRIPT_BYTES: usize = 286;
-
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -140,3 +137,6 @@ fn the_script_sizes_are_the_recorded_ones() {
     assert_eq!(bytes, SCRIPT_BYTES);
     assert_eq!(scripts.sil_abi.contracts["Policy"].compiled.bytecode.len(), SCRIPT_BYTES);
 }
+
+/// The size of the compiled script in bytes, as `Contracts::script_len` counts it.
+const SCRIPT_BYTES: usize = 286;

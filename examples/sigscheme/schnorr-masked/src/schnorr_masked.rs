@@ -10,12 +10,6 @@ use secp256k1::{Keypair, Message, SECP256K1};
 
 use crate::MaskedSignature;
 
-// A format that changes gets a new byte, and a byte that is retired is never used again. A script
-// computes the commitment too, with the same byte: in `key_commitment` of contracts/commitment.ag,
-// and written out in contracts/sigscheme.ag, this crate's own script.
-/// The tag of the commitment to a key, the one tag of this crate: one byte.
-const KEY: u8 = 0x01;
-
 /// What a masked Schnorr sigscheme holds: the commitment to the key that spends it next,
 /// [`SchnorrMasked::commitment`] of that key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,14 +35,6 @@ impl SchnorrMasked {
 }
 
 impl Controller for SchnorrMasked {
-    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
-    const WHAT: &'static str = "masked Schnorr sigscheme";
-    /// `sigscheme.ag`, the app, imports nothing. `commitment.ag` is the commitment as a function.
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag", "commitment.ag"],
-    };
-
     fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { commitment: self.commitment }
     }
@@ -63,15 +49,17 @@ impl Controller for SchnorrMasked {
         }
         Ok(())
     }
+
+    const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
+    const WHAT: &'static str = "masked Schnorr sigscheme";
+    /// `sigscheme.ag`, the app, imports nothing. `commitment.ag` is the commitment as a function.
+    const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "commitment.ag"],
+    };
 }
 
 impl SigScheme for SchnorrMasked {
-    type Key = Keypair;
-    /// The engine's signing hash of the controller's input, hash type "all", which the script
-    /// fixes.
-    type Message = Word;
-    type Signature = MaskedSignature;
-
     /// Refuses a next commitment that is the one the controller holds.
     fn check_spend(spend: &Spend<Self>, _kit: &Kit<'_>) -> Result<()> {
         // The script refuses it as well: the key that signs now is revealed by this spend.
@@ -105,4 +93,16 @@ impl SigScheme for SchnorrMasked {
     ) -> Result<Vec<ArgValue>> {
         Ok(args![signature.key, signature.signature, spend.next.commitment])
     }
+
+    type Key = Keypair;
+    /// The engine's signing hash of the controller's input, hash type "all", which the script
+    /// fixes.
+    type Message = Word;
+    type Signature = MaskedSignature;
 }
+
+// A format that changes gets a new byte, and a byte that is retired is never used again. A script
+// computes the commitment too, with the same byte: in `key_commitment` of contracts/commitment.ag,
+// and written out in contracts/sigscheme.ag, this crate's own script.
+/// The tag of the commitment to a key, the one tag of this crate: one byte.
+const KEY: u8 = 0x01;

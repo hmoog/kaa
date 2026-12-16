@@ -34,14 +34,6 @@ pub struct Kit<'a> {
     pub framework: Framework,
 }
 
-impl<'a> std::ops::Deref for Kit<'a> {
-    type Target = TxBuilder<'a>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.builder
-    }
-}
-
 impl<'a> Kit<'a> {
     /// A kit over the apps `apps`, at least one: the controllers in use, and whatever else a
     /// transaction of the account may contain.
@@ -142,4 +134,12 @@ impl Kit<'_> {
         )
         .into())
     }
+}
+
+impl<'a> std::ops::Deref for Kit<'a> {
+    fn deref(&self) -> &Self::Target {
+        &self.builder
+    }
+
+    type Target = TxBuilder<'a>;
 }
