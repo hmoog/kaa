@@ -205,8 +205,7 @@ impl Transfer {
         "every token output in a transfer shares one extension commitment";
 }
 
-/// The transfers of one transaction, all of the account's tokens it moves. These take every
-/// transfer of a transaction at once: the checks look across transfers.
+/// The checks across all the transfers of one transaction.
 impl Transfer {
     /// Check every transfer of a transaction. Each token appears in at most one transfer: a token's
     /// rules run once per transaction. `has_coin` says whether a coin at the account's address is

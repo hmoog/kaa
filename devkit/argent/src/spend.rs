@@ -10,9 +10,9 @@
 //! inputs is one the spend spends. [`Spend::message`] gives the same message beforehand, for a
 //! signer that wants to see it first.
 //!
-//! What differs from one sigscheme to another is small, and is the [`SigScheme`] trait: what its
-//! key signs, given the engine's signing hash of its input, how it signs, the arguments of its
-//! witness, and what it refuses beyond the checks here.
+//! What differs from one sigscheme to another is the [`SigScheme`] trait: what its key signs, given
+//! the engine's signing hash of its input, how it signs, the arguments of its witness, and what it
+//! refuses beyond the checks here.
 
 use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext, args};
 use kaa_core_account::{Account, Address, Request};

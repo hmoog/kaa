@@ -1,10 +1,10 @@
 //! Each rule of the two scripts is there for a reason, and the tests can tell.
 //!
-//! The scripts are written opcode by opcode in `src/account.rs` and `src/address.rs`, and each rule
-//! is one block of them. Every case takes one block out (`WithoutRule` of kaa-testing, which leaves
-//! `OpNop` in its place), then builds the transactions that rule stops against both. The real
-//! scripts must refuse them, and the weakened copy must accept every input of them. The two differ
-//! in that one block, so that block is what refuses.
+//! The scripts are written opcode by opcode in `src/account_rule.rs` and `src/address_rule.rs`, and
+//! each rule is one block of them. Every case takes one block out (`WithoutRule` of kaa-testing,
+//! which leaves `OpNop` in its place), then builds the transactions that rule stops against both.
+//! The real scripts must refuse them, and the weakened copy must accept every input of them. The
+//! two differ in that one block, so that block is what refuses.
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing. Nobody signs
 //! for an account below: whoever writes a transaction holds no key but the one to their own coins.

@@ -1,4 +1,4 @@
-//! Code as it is assembled.
+//! Assembled script code.
 
 use core::ops::Range;
 

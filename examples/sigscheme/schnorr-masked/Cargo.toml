@@ -33,8 +33,7 @@ kaa-examples-sigscheme-schnorr-masked = { path = ".", features = ["test-hooks"] 
 # that write an output or a witness by hand.
 kaa-core-account.workspace = true
 kaa-testing.workspace      = true
-# The policy in front of this controller in tests/composition.rs. The
-# library itself knows no policy.
+# The policy in front of this controller in tests/composition.rs.
 kaa-examples-policy-recovery.workspace = true
 kaspa-txscript.workspace               = true
 kaspa-txscript-errors.workspace        = true

@@ -1,13 +1,13 @@
 //! What every controller offers, whatever its script.
 //!
-//! A controller is an output whose script somebody else wrote: a sigscheme, which checks a
-//! signature and names no other controller, or a policy, which names other controllers and checks
-//! no signature. A policy that wants a signature names a sigscheme. Each controller's crate
+//! A controller is an output that an account or a policy names by covenant ID: a sigscheme, which
+//! checks a signature and names no other controller, or a policy, which names other controllers and
+//! checks no signature. A policy that wants a signature names a sigscheme. Each controller's crate
 //! implements [`Controller`] for what its controller holds, and [`Live`] is one output of it.
-//! Together they give every controller the same operations under the same names: its script, its
-//! opening, the check of an opening, the check of a live output, whether an account names it, its
-//! witness and its successor. What a controller does beyond that stays in its crate: a sigscheme
-//! implements [`crate::SigScheme`], and a policy's crate fills a [`kaa_devkit_wallet::Policy`].
+//! Together they give every controller the same operations: its script, its opening, the check of
+//! an opening, the check of a live output, whether an account names it, its witness and its
+//! successor. What a controller does beyond that stays in its crate: a sigscheme implements
+//! [`crate::SigScheme`], and a policy's crate fills a [`kaa_devkit_wallet::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 

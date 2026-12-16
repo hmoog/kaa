@@ -2,14 +2,13 @@
 
 What a wallet holds of a KAA account and checks before it signs, without
 the Argent runtime. The account itself, its script and its address, is
-[kaa-core-account](../../core/account/README.md), which builds and checks nothing.
-This crate holds the account and the address a wallet uses, with the
-guards around them, an opened account and the checks of a transaction
-that spends it, coins, the check of an opening, a policy as its crate
-hands it out, and the run of a finished transaction in Rusty Kaspa's
-script engine. It builds no transaction:
-[kaa-devkit-argent](../argent/README.md) does that, on the Argent
-runtime, and takes everything here as it is.
+[kaa-core-account](../../core/account/README.md). This crate holds the
+account and the address a wallet uses, with the guards around them, an
+opened account and the checks of a transaction that spends it, coins,
+the check of an opening, a policy as its crate hands it out, and the run
+of a finished transaction in Rusty Kaspa's script engine.
+[kaa-devkit-argent](../argent/README.md) builds the transactions, on the
+Argent runtime, and takes everything here as it is.
 
 Nothing here needs Argent, so a wallet whose controllers are written
 another way uses it as it is.

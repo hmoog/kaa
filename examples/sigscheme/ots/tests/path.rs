@@ -4,11 +4,11 @@
 //! tests of this crate. Here policies stand between the account and it. The account names the first
 //! of them, each names the next, and the last names the sigscheme. None of them checks a signature.
 //!
-//! This crate ships no policy and its library knows none. A [`Spend`] takes them as a path of
-//! [`Policy`]s: for each one its output, the script that spends it and the script of its successor,
-//! made by whoever wrote it. The tests use the fixture in `tests/contracts/pass.ag`, which names
-//! one controller and asks it what its own caller asks. A real one is kaa-examples-policy-recovery,
-//! and the tests of the two together are in that crate.
+//! This crate ships no policy. A [`Spend`] takes them as a path of [`Policy`]s: for each one its
+//! output, the script that spends it and the script of its successor, made by whoever wrote it. The
+//! tests use the fixture in `tests/contracts/pass.ag`, which names one controller and asks it what
+//! its own caller asks. A real one is kaa-examples-policy-recovery, and the tests of the two
+//! together are in that crate.
 //!
 //! What is shown:
 //!

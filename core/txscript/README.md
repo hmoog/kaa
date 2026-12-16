@@ -1,18 +1,16 @@
 # kaa-core-txscript
 
-Kaspa's transaction scripts, written without `std`. It writes scripts
-and runs none: it holds Kaspa's opcodes (`opcodes`), an assembler for
-script code (`Asm`), and pay to script hash (`RedeemScript`), and the
-script engine is kaspa-txscript's. It runs without `std` and allocates
-nothing, so it builds for a zkVM too.
-kaspa-txscript, which needs `std`, has the same opcodes and P2SH, and
-the tests compare these with kaspa-txscript's.
+Kaspa's transaction scripts, written without `std`. It holds Kaspa's
+opcodes (`opcodes`), an assembler for script code (`Asm`), and pay to
+script hash (`RedeemScript`), and the script engine is
+kaspa-txscript's. It runs without `std` and allocates nothing, so it
+builds for a zkVM too. kaspa-txscript, which needs `std`, has the same
+opcodes and P2SH, and the tests compare these with kaspa-txscript's.
 
 A script written by hand is a run of bytes, and its reader has to tell
 opcodes from pushed data and find where each check begins. `Asm` writes
 the code as opcodes, pushes, numbers, labeled blocks, branches and four
-Kaspa idioms built in, and assembles it into bytes at compile time. The
-assembler knows nothing of what the code is for:
+Kaspa idioms built in, and assembles it into bytes at compile time.
 [kaa-core-account](../account/README.md) writes the account's script in it,
 and pays to it with `RedeemScript`.
 
@@ -22,7 +20,7 @@ and pays to it with `RedeemScript`.
 
 | Form | What it writes |
 | --- | --- |
-| `Ops(&[..])` | The opcodes, as they are. |
+| `Ops(&[..])` | The opcodes, written out unchanged. |
 | `Push(&[..])` | The shortest push of the bytes, the one Kaspa's `ScriptBuilder::add_data` writes: `Op0` for nothing, `Op1` to `Op16` and `Op1Negate` for the single bytes they push, and otherwise the length as the opcode, then the bytes. At most 75 bytes. |
 | `Num(n)` | The push of a number as the script engine reads numbers, the one `ScriptBuilder::add_i64` writes. |
 | `Block { label, body }` | The code of `body`, noted under `label`. |

@@ -5,8 +5,7 @@ hand, and what a wallet derives from them. The [root
 README](../../README.md#how-it-works) tells the story: an asset requires
 its account, the account requires its controller, and the controller
 decides. This crate holds the account and the address, fixed for the
-life of every account, and nothing else: no controller, and no
-transaction builder. Sigschemes and policies are crates of their own,
+life of every account. Sigschemes and policies are crates of their own,
 and [docs/controllers.md](docs/controllers.md) says what one owes the
 framework. Transactions are built with
 [kaa-devkit-argent](../../devkit/argent/README.md). It runs without `std`
@@ -230,8 +229,6 @@ coins and tokens.
 ## Using it
 
 The crate is `Account` and `Address`, each a covenant ID and its code.
-It knows no controller, builds and checks no transaction, and does not
-talk to a node.
 
 | Item | What it is |
 | --- | --- |

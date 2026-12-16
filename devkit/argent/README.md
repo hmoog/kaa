@@ -2,15 +2,15 @@
 
 The kit a wallet and a controller's crate build transactions with, on
 the Argent runtime. The account itself, its script and its address, is
-[kaa-core-account](../../core/account/README.md), which builds and checks nothing.
-This crate opens accounts and controllers and checks their openings,
-lays them into a transaction, checks that transaction before anything is
-signed, signs through a sigscheme, moves tokens, and runs the finished
-transaction in Rusty Kaspa's script engine before it hands it out. It
-knows no controller. What a wallet holds of an account and checks, the
-account's live output, coins, the check of an opening, a policy and the
-run in the script engine, is [kaa-devkit-wallet](../wallet/README.md),
-which needs no Argent; this crate builds on it.
+[kaa-core-account](../../core/account/README.md). This crate opens
+accounts and controllers and checks their openings, lays them into a
+transaction, checks that transaction before anything is signed, signs
+through a sigscheme, moves tokens, and runs the finished transaction in
+Rusty Kaspa's script engine before it hands it out. What a wallet holds
+of an account and checks, the account's live output, coins, the check of
+an opening, a policy and the run in the script engine, is
+[kaa-devkit-wallet](../wallet/README.md), which needs no Argent; this
+crate builds on it.
 
 Every part of it is written in Argent's terms: a controller's state is
 handed over as Argent values, and transactions are built with the Argent

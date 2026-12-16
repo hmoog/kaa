@@ -1,4 +1,4 @@
-//! Script code written as what it does.
+//! An assembler for script code.
 
 use crate::{
     Assembled,
@@ -9,9 +9,9 @@ use crate::{
     },
 };
 
-/// Script code written as what it does: opcodes, pushes, numbers, labeled blocks and branches, and
-/// four Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time and notes
-/// where each labeled block stands.
+/// One piece of unassembled script code: opcodes, a push, a number, a labeled block, a branch, or
+/// one of four Kaspa idioms. [`Asm::assemble`] writes a run of them out into bytes at compile time
+/// and notes where each labeled block stands.
 ///
 /// ```
 /// use kaa_core_txscript::{
@@ -35,7 +35,7 @@ use crate::{
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Asm {
-    /// Opcodes, as they are.
+    /// Opcodes, written out unchanged.
     Ops(&'static [u8]),
     /// A push of the bytes, in the shortest form, the one Kaspa's `ScriptBuilder::add_data` writes.
     /// At most 75 bytes.

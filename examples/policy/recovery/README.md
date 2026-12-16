@@ -113,8 +113,7 @@ repair does not change.
 
 ## Using it
 
-The library knows no sigscheme. A signing library signs every
-transaction through `Spend` of
+A signing library signs every transaction through `Spend` of
 [kaa-devkit-argent](../../../devkit/argent/README.md), and this crate hands the
 recovery policy to that spend as a `Policy`.
 

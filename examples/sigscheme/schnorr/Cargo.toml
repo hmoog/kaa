@@ -30,7 +30,7 @@ kaa-examples-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
 kaa-core-account.workspace = true
 kaa-testing.workspace      = true
 # The recovery policy, for the tests that put this controller in one of
-# its slots (tests/composition.rs). The library knows no policy.
+# its slots (tests/composition.rs).
 kaa-examples-policy-recovery.workspace = true
 kaspa-txscript.workspace               = true
 kaspa-txscript-errors.workspace        = true

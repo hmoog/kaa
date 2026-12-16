@@ -137,7 +137,7 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
 
     twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
     // The twin's key holder could sign it: the controller has no objection of its own. The account
-    // has one. It still names the real controller and does not find it right after itself.
+    // has one. It still names the real controller, and no input carries that ID.
     let tx = twin.owner_signed(&kit, chain.key(0));
     tx.run(&twin.entries(), AT_OTS).unwrap();
     tx.assert_rejected(&twin.entries(), AT_ACCOUNT);
@@ -188,8 +188,8 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
     assert_eq!(second_inputs[AT_OTS], first_inputs[AT_OTS]);
     let tx = replay.build(&kit, &signature);
-    // The second account sees the controller it names right after it. The controller does not see
-    // what it signed.
+    // The second account finds the controller it names, with its request. The controller does not
+    // see what it signed.
     tx.run(&replay.entries(), AT_ACCOUNT).unwrap();
     tx.assert_rejected(&replay.entries(), AT_OTS);
     // The owner could sign it. The layout itself is fine.

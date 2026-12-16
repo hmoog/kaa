@@ -20,8 +20,7 @@
 //! a [`kaa_devkit_wallet::Policy`] for a [`kaa_devkit_argent::Spend`], which the library of
 //! whatever signs builds.
 //!
-//! This crate approves nothing, signs nothing and knows no sigscheme. Experimental research code:
-//! see `README.md`.
+//! Experimental research code. See `README.md`.
 
 mod recoverable;
 mod recoverable_ext;

@@ -2,10 +2,10 @@
 //!
 //! The account's script refuses a layout that does not pair it with its controller. The library
 //! checks the same before a signer uses a key, and gives a reason instead of a failed execution:
-//! [`AccountCoin::check_paired`] for a finished transaction, [`AccountCoin::enter`] for the place
-//! an account is appended at, and [`Policy::check_laid_in`] for a policy that asks the input before
-//! it to come back as it was. Each account layout the library refuses here is also run in the
-//! script engine, where the account's script refuses it too.
+//! [`AccountCoin::check_paired`] for a finished transaction, [`AccountCoinExt::enter`] for the
+//! place an account is appended at, and [`Policy::check_laid_in`] for a policy at its input with
+//! its one successor. Each account layout the library refuses here is also run in the script
+//! engine, where the account's script refuses it too.
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing.
 

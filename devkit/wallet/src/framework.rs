@@ -5,14 +5,15 @@ use kaspa_consensus_core::Hash;
 
 use crate::{AccountExt, Coin, P2sh, Result, Word};
 
-/// The account and the address a wallet opens, pays and spends, but for what stands in their slots:
-/// the standard ones by default. It gives an account or an address only for something nonzero in
-/// the slot, and checks the coins at an address.
+/// The account script and the address script a wallet opens, pays and spends, each as a template
+/// whose slot is still to be filled: the standard ones by default. It gives an account only for a
+/// nonzero controller and an address only for a nonzero account ID, and checks the coins at an
+/// address.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Framework {
-    /// What every account is, but for the controller in its slot.
+    /// The account every account is made from, by replacing its `controller`.
     pub account_template: Account,
-    /// What every address is, but for the account ID in its slot.
+    /// The address every address is made from, by replacing its `account_id`.
     pub address_template: Address,
 }
 

@@ -754,8 +754,8 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     tx.assert_rejected(&entries, AT_OTS);
 
     // The owner's key signs it. The controller verifies a signature and knows nothing of the
-    // account's address, so it passes. So does the second account, which sees the controller it
-    // names right after it. The first account's coins do not: their account is not in the
+    // account's address, so it passes. So does the second account, which finds the controller it
+    // names, with its request. The first account's coins do not: their account is not in the
     // transaction.
     let mut read = scene.raw.clone();
     read.account = second.clone();

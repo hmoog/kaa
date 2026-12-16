@@ -1,9 +1,10 @@
 //! The crate is two scripts, the account's of `src/account.rs` and the address script of
 //! `src/address.rs`, and nothing else.
 //!
-//! They are written opcode by opcode, not compiled. This file holds them once more as a listing, so
-//! that a change to either is a change here too, and pins their sizes. `tests/necessity.rs` shows
-//! what each rule is for.
+//! They are written opcode by opcode, rule by rule, in `src/account_rule.rs` and
+//! `src/address_rule.rs`, not compiled. This file holds them once more as a listing, so that a
+//! change to either is a change here too, and pins their sizes. `tests/necessity.rs` shows what
+//! each rule is for.
 
 mod common;
 

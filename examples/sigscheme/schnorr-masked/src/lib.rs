@@ -17,7 +17,7 @@
 //!
 //! This crate holds the script, the commitment and the signature ([`MaskedSignature`]), and what
 //! this controller adds to a [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]). Keys
-//! come from the caller. It fetches nothing and stores nothing.
+//! come from the caller.
 //!
 //! Experimental research code. See `README.md`.
 

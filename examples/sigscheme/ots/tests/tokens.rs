@@ -4,9 +4,8 @@
 //! only because the result is the published program byte for byte. It knows nothing about accounts.
 //! A token held by the account's covenant ID asks for an input of that lineage, which is the
 //! account. That is the framework's default form. A token held at the account's address asks for an
-//! input locked to that address, which is a coin at the account's address. That form is still
-//! accepted: it is what a sender pays who has only the address. Either way the token verifies no
-//! signature.
+//! input locked to that address, which is a coin at the account's address. That is the form a
+//! sender pays who has only the address. Either way the token verifies no signature.
 //!
 //! The one-time-signature sigscheme has no rule of its own for tokens. Its one signature covers
 //! every input and every output of the transaction, each output with the covenant ID it carries,

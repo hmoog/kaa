@@ -4,8 +4,7 @@
 //! A recovery policy holds no key. It names a spend controller and a recovery controller and is
 //! spent only beside one of them. Here a masked Schnorr sigscheme stands in a slot: the account at
 //! input 0, the recovery policy at input 1 on the path, the masked Schnorr sigscheme at input 2,
-//! and the coin at input 3. Both libraries work through one kit over the apps of both. The recovery
-//! crate is a dev-dependency of this one, and its library knows nothing of this crate.
+//! and the coin at input 3. Both libraries work through one kit over the apps of both.
 //!
 //! These tests sit in a file of their own because they depend on the recovery policy's script. The
 //! witness of each controller starts with the request of the input before it: the account asks the

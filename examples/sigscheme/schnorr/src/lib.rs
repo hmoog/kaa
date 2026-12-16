@@ -8,11 +8,11 @@
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, or a policy does. A [`kaa_devkit_argent::Spend`] takes the policies between the
 //! account and this sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of each
-//! makes. This crate knows no policy.
+//! makes.
 //!
 //! This crate holds the script, what its output holds, and what this controller adds to a
-//! [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]), the signature included. It
-//! holds no key: keys come from the caller.
+//! [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]), the signature included. Keys
+//! come from the caller.
 //!
 //! Experimental research code. See `README.md`.
 

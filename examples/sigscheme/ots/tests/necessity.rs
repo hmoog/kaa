@@ -52,18 +52,17 @@
 //! No rule says at which input the sigscheme stands. So a second one-time-signature sigscheme can
 //! sign along in the same transaction, each under its own ID. One case builds that transaction
 //! against the shipped script, with nothing cut, and every input passes. Nobody gains by it: each
-//! signature covers the whole transaction, and the account still asks for the controller it names
-//! right after it.
+//! signature covers the whole transaction, and the account still asks the controller it names.
 //!
 //! Rules with no attack found (and what covers for each):
 //!
 //! - `id != zero`: the entry returns a successor, and an input outside every covenant has none. The
 //!   engine counts only outputs that continue the input's own covenant.
 //! - the sigscheme ID in the message: the signing hash covers the sigscheme's outpoint and its
-//!   successor's covenant ID. And the account names one controller:
-//!   `require(OpInputCovenantId(this.activeInputIndex + 1) == controller)` in its script refuses
-//!   any other right after it. The field, the hash or that rule would each do alone. With all three
-//!   gone a signature passes with another sigscheme that holds the same guard.
+//!   successor's covenant ID. And the account names one controller: its rule
+//!   `ControllerCarriesRequest` asks the input that carries that ID and no other. The field, the
+//!   hash or that rule would each do alone. With all three gone a signature passes with another
+//!   sigscheme that holds the same guard.
 //! - the account ID in the message: the signing hash covers the account's outpoint and its
 //!   successor's covenant ID. Either would do alone.
 //! - the guard in the message: the signing hash covers the sigscheme's outpoint and the script it
@@ -827,10 +826,10 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
     build.refuses(orphaned);
     build.refuses(born);
 
-    // In these transactions the account at input 0 refuses as well: it asks for the ID it names
-    // right after it, and the copy carries none. That is no cover for the rule. A copy need not
-    // stand behind that account: whatever carries a covenant ID at the input its witness points at
-    // is an account to its script, and then only the copy's own script refuses.
+    // In these transactions the account at input 0 refuses as well: it asks for an input that
+    // carries the ID it names, and the copy carries none. That is no cover for the rule. A copy
+    // need not stand behind that account: whatever carries a covenant ID at the input its witness
+    // points at is an account to its script, and then only the copy's own script refuses.
     for attack in [orphaned(&kit()), born(&kit())] {
         attack.0.assert_rejected(&attack.1, AT_OTS);
         attack.0.assert_rejected(&attack.1, AT_ACCOUNT);

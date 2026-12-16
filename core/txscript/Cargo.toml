@@ -1,5 +1,5 @@
 [package]
-description            = "Kaspa's transaction scripts, written without std: the opcodes, code written as what it does and assembled at compile time, and pay to script hash"
+description            = "Kaspa's transaction scripts, written without std: the opcodes, an assembler that writes script code out at compile time, and pay to script hash"
 edition.workspace      = true
 license.workspace      = true
 name                   = "kaa-core-txscript"

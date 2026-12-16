@@ -18,9 +18,6 @@
 //!   the message holds no tag.
 //! - **One profile.** Only the profile this crate signs in is copied, the one kaspa-ots-chain calls
 //!   KOC2. Its `sign_v2` and `verify_v2` are [`SigningKey::sign`] and [`Signature::verify`] here.
-//! - **Names.** Each hash is a function of the type it belongs to. The hasher of the key commitment
-//!   is `key_hasher`, and the nonce key and a salt trial have a function each (`nonce_key`,
-//!   `salt`), where kaspa-ots-chain computes them in place.
 //!
 //! So the same seed gives another public key here than in kaspa-ots-chain, and no signature of the
 //! one verifies under the other.
