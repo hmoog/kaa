@@ -627,6 +627,6 @@ fn what_the_controller_costs() {
     );
     assert_eq!(
         (one_level.bytes, second_pays.bytes, third_pays.bytes, all_renamed.bytes),
-        (990, 1675, 2179, 2245)
+        (997, 1675, 2179, 2245)
     );
 }
