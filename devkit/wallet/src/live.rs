@@ -43,8 +43,8 @@ impl Live<Account> {
     /// names, and exactly one output carries its ID, bound to its input, at any index. Refused as
     /// well: two of `accounts` that name one controller.
     ///
-    /// Not checked: that the controller's witness starts with the account's request, which no
-    /// unsigned transaction shows.
+    /// Not checked: that the controller's witness starts with the reference to the account, which
+    /// no unsigned transaction shows.
     pub fn check_paired(
         tx: &Transaction,
         entries: &[UtxoEntry],

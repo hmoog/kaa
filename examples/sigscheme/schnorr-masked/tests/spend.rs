@@ -11,7 +11,7 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit, LiveExt};
 use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
@@ -263,11 +263,12 @@ fn plan_after(
 }
 
 #[test]
-fn the_witness_holds_the_request_the_key_the_signature_the_next_commitment_and_the_script() {
-    // Shows: the controller's witness is six pushes: its caller's request, the key, the signature,
-    // the next commitment, the four-byte dispatch tag and the script with its state. The script
-    // hashes to the controller's output script, and it holds the commitment, not the key. The
-    // witness the library assembles through the Argent runtime is byte for byte the one the kit
+fn the_witness_holds_the_caller_reference_the_key_the_signature_the_next_commitment_and_the_script()
+{
+    // Shows: the controller's witness is six pushes: the reference to its caller, the key, the
+    // signature, the next commitment, the four-byte dispatch tag and the script with its state. The
+    // script hashes to the controller's output script, and it holds the commitment, not the key.
+    // The witness the library assembles through the Argent runtime is byte for byte the one the kit
     // builds directly.
     let scene = scene();
     let plan = scene.payment();
@@ -542,13 +543,13 @@ fn the_key_points_the_account_at_another_controller() {
 #[test]
 fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs() {
     // Shows: two accounts, each naming a masked Schnorr sigscheme of its own, pay in one
-    // transaction. Each account stands before its controller, whose witness starts with that
-    // account's request, the two pairs in either order, and a coin of each follows. Five outputs:
-    // the four successors and one payment. In each of their 120 orders both keys sign exactly that
-    // transaction, every input passes, and the library pairs each account with its controller and
-    // finds every successor where it stands. Each successor is bound to its own input, so one in
-    // the place of another is no harm to either. Two successors exchanged after both keys signed
-    // are refused by both controllers.
+    // transaction. Each account stands before its controller, whose witness starts with the
+    // reference to that account, the two pairs in either order, and a coin of each follows. Five
+    // outputs: the four successors and one payment. In each of their 120 orders both keys sign
+    // exactly that transaction, every input passes, and the library pairs each account with its
+    // controller and finds every successor where it stands. Each successor is bound to its own
+    // input, so one in the place of another is no harm to either. Two successors exchanged after
+    // both keys signed are refused by both controllers.
     let kit = kit();
     let keys = [Key(0x81), Key(0x83)];
     let signers = [open_controller(&kit, 0x80, keys[0]), open_controller(&kit, 0x82, keys[1])];
@@ -586,7 +587,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
                     &signers[which].state,
                     keys[which],
                     &next[which],
-                    &Request::new(2 * at as u16, false).unwrap(),
+                    &CallerRef::new(2 * at as u16, false).unwrap(),
                 );
             }
             (tx, entries)

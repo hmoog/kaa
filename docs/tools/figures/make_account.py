@@ -36,7 +36,7 @@ f.text(50, 50, "One spend", 13, bold=True, fill=MUTED)
 header(f, 50, 82, "Inputs")
 header(f, 500, 82, "Outputs, in any order")
 ins = [("account", "Account A", "at any input"),
-       ("controller", "Controller C", "its witness starts with the account's request"),
+       ("controller", "Controller C", "its witness starts with the reference to the account"),
        ("coin", "Coin, 10 KAS", "at any other input"),
        ("token", "Token input, 500 tokens", "token T, owner = the account ID A")]
 outs = [("account", "Account A", "same script and value, bound to the account's input"),
@@ -54,7 +54,7 @@ f.text(50, 362, "to A. It involves neither the account nor its controller.", 13,
 f.comment("who checks what")
 checks = [("token", "The token checks", "its own rules: 500 in, 500 out, and that its owner, the account, is an input."),
           ("coin", "The coin checks", "the account is an input of this transaction. Nothing else."),
-          ("account", "The account checks", "its controller is an input and carries its request, and it comes back bound to its input."),
+          ("account", "The account checks", "its controller is an input and receives the reference to it, and it comes back bound to its input."),
           ("controller", "The controller checks", "everything else. It authenticates every output, token outputs included.")]
 for i, (kind, title, line) in enumerate(checks):
     y = 404 + i * 30

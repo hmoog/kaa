@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, IntoArtifactValue, state};
-use kaa_core_account::Request;
+use kaa_core_account::CallerRef;
 use kaa_devkit_argent::{Contracts, Controller, Kit};
 use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::Hash;
@@ -46,24 +46,24 @@ impl Recoverable {
     }
 
     /// The signature script that spends a policy holding these names through its spend entry,
-    /// beside the caller that asks `request` of it.
-    pub fn spend_signature_script(&self, kit: &Kit<'_>, request: &Request) -> Result<Vec<u8>> {
-        self.signature_script(kit, Self::SPEND, request, &[])
+    /// beside the caller that `caller_ref` names.
+    pub fn spend_signature_script(&self, kit: &Kit<'_>, caller_ref: &CallerRef) -> Result<Vec<u8>> {
+        self.signature_script(kit, Self::SPEND, caller_ref, &[])
     }
 
     /// The signature script that spends a policy holding these names through its recover entry,
-    /// beside the caller that asks `request` of it, and leaves it holding `next`.
+    /// beside the caller that `caller_ref` names, and leaves it holding `next`.
     pub fn recovery_signature_script(
         &self,
         kit: &Kit<'_>,
-        request: &Request,
+        caller_ref: &CallerRef,
         next: &Self,
     ) -> Result<Vec<u8>> {
-        self.signature_script(kit, Self::RECOVER, request, &next.recover_arguments())
+        self.signature_script(kit, Self::RECOVER, caller_ref, &next.recover_arguments())
     }
 
-    /// The arguments of the recover entry, after the request, that leave the policy holding these
-    /// names.
+    /// The arguments of the recover entry, after the caller reference, that leave the policy
+    /// holding these names.
     pub(crate) fn recover_arguments(&self) -> [ArtifactValue; 2] {
         [self.spend, self.recovery_id()].map(IntoArtifactValue::into_artifact_value)
     }
@@ -107,8 +107,9 @@ impl Controller for Recoverable {
         }
 
         // The policy's own ID in the spend slot closes the spend path: beside its caller the policy
-        // carries the caller's request, never its own. In the recovery slot it opens the recover
-        // entry to anybody: spent without its caller, it carries any request its witness gives.
+        // receives the reference to that caller, never one to itself. In the recovery slot it opens
+        // the recover entry to anybody: spent without its caller, it receives any caller reference
+        // its witness gives.
         if self.named().contains(&id) {
             return Err("a recovery policy does not name itself".into());
         }

@@ -7,8 +7,8 @@
 //! and the coin at input 3. Both libraries work through one kit over the apps of both.
 //!
 //! These tests sit in a file of their own because they depend on the recovery policy's script. The
-//! witness of each controller starts with the request of the input before it: the account asks the
-//! recovery policy, and the recovery policy asks the masked Schnorr sigscheme. The outputs of a
+//! witness of each controller starts with the reference to the input before it: the account asks
+//! the recovery policy, and the recovery policy asks the masked Schnorr sigscheme. The outputs of a
 //! spend stand in any order the caller gives
 //! (`every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes`). Every key is a public test
 //! value, and every input runs in Rusty Kaspa's script engine. Nothing is submitted anywhere.
@@ -22,7 +22,7 @@ use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Keep},
-    Request,
+    CallerRef,
 };
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
@@ -144,17 +144,18 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     let m = moving.unsigned(kit).unwrap().signing_hash(&moving.entries(), 2).unwrap();
     assert!(moving.assemble(kit, &SPEND_KEY.signed(&m)).is_err());
     // The same transaction by hand: the account's witness names the other controller, and the key
-    // signs it. With the account's request in the recovery policy's witness, which says the account
-    // is changed, only the recovery policy refuses. With a request that says the account is only
-    // spent, the recovery policy passes and the account refuses: that request is not its own.
-    for (request, refuses) in [(CHANGED, 1), (ONLY_SPENT, 0)] {
+    // signs it. With the reference to the account in the recovery policy's witness, which says the
+    // account is changed, only the recovery policy refuses. With a reference that says the account
+    // is only spent, the recovery policy passes and the account refuses: that reference is not the
+    // one to it.
+    for (caller_ref, refuses) in [(CHANGED, 1), (ONLY_SPENT, 0)] {
         let policy = &moving.path[0];
         let (mut by_hand, entries) = Layout {
             inputs: vec![
                 Extra::account(&scene.account, ChangeController(scene.spender.id)),
                 Extra {
                     coin: policy.coin.clone(),
-                    signature_script: policy.signature_script(&request),
+                    signature_script: policy.signature_script(&caller_ref),
                 },
                 Extra::unsigned(scene.spender.coin.clone()),
                 Extra::address(kit, scene.account.id, scene.coin.clone()),
@@ -228,7 +229,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
             Extra::account(&account, Keep),
             Extra {
                 coin: old.path[0].coin.clone(),
-                signature_script: old.path[0].signature_script(&asked(0, false)),
+                signature_script: old.path[0].signature_script(&caller_at(0, false)),
             },
             Extra::unsigned(scene.spender.coin.clone()),
             Extra::address(kit, account.id, old.coins[0].clone()),
@@ -420,6 +421,6 @@ fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
 const SPEND_KEY: Key = Key(0x31);
 const RECOVERY_KEY: Key = Key(0x41);
 
-/// The request of a recovery policy at input 1 that is only spent: what the witness of the
+/// The reference to a recovery policy at input 1 that is only spent: what the witness of the
 /// controller it asks starts with.
-const FROM_POLICY: Request = Request::new(1, false).unwrap();
+const FROM_POLICY: CallerRef = CallerRef::new(1, false).unwrap();

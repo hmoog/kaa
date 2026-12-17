@@ -13,7 +13,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
-use kaa_core_account::{Account, AccountOperation, Request};
+use kaa_core_account::{Account, AccountOperation, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
 use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
@@ -153,16 +153,16 @@ pub fn unsigned(coins: &[&Coin], outputs: Vec<TransactionOutput>) -> (Transactio
 }
 
 /// The signature script that spends a controller holding `state` with `signature`, beside the
-/// caller that asks `request` of it, and leaves it holding `next_key`.
+/// caller that `caller_ref` names, and leaves it holding `next_key`.
 pub fn signature_script(
     kit: &Kit<'_>,
     state: &Schnorr,
-    request: &Request,
+    caller_ref: &CallerRef,
     signature: &[u8; SCHNORR_SIGNATURE_SIZE],
     next_key: Word,
 ) -> Vec<u8> {
     let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-    state.signature_script(kit, "authorize", request, &args).unwrap()
+    state.signature_script(kit, "authorize", caller_ref, &args).unwrap()
 }
 
 /// Sign exactly `tx` at input `index` with `keypair`, as the controller `controller` that leaves

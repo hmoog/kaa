@@ -1,21 +1,23 @@
-//! Every controller answers the one caller whose request it carries: attempts to get around it.
+//! Every controller answers the one caller its witness names: attempts to get around it.
 //!
 //! No script says where an input stands. The account finds the controller it names by its covenant
-//! ID and requires that its witness start with the account's request: the input the account stands
-//! at, and whether the account is changed or only spent. A recovery policy asks the controller it
-//! names the same way. So each controller reads what its caller does, wherever the two stand, and a
-//! controller's witness starts with one request: it answers one caller in a transaction.
+//! ID and requires that its witness start with the reference to the account: the input the account
+//! stands at, and whether the account is changed or only spent. A recovery policy asks the
+//! controller it names the same way. So each controller reads what its caller does, wherever the
+//! two stand, and a controller's witness starts with one caller reference: it answers one caller in
+//! a transaction.
 //!
 //! The tests below lay out the inputs of a payment in every order, with the outputs in each
 //! rotation forwards and backwards, run the inputs, and compare which inputs refuse with what the
 //! rules say: nothing refuses a payment, and a level on its spend path refuses whenever its caller
 //! is changed. They do the same for a payment by the key chain of a second level. Then they show
-//! what one request per controller rules out: one key chain that two recovery policies name does
-//! not act for both accounts in one transaction, whatever the second one would have it do.
+//! what one caller reference per controller rules out: one key chain that two recovery policies
+//! name does not act for both accounts in one transaction, whatever the second one would have it
+//! do.
 //!
-//! The requests are covered by no signature and read by no sigscheme, so each sweep writes them as
-//! the library would, for where each caller stands. A request that says less than its caller does
-//! is refused by that caller (`the_key_chain_that_spends_cannot_move_the_account` in
+//! The caller references are covered by no signature and read by no sigscheme, so each sweep writes
+//! them as the library would, for where each caller stands. A reference that says less than its
+//! caller does is refused by that caller (`the_key_chain_that_spends_cannot_move_the_account` in
 //! `tests/signed_paths.rs`).
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
@@ -78,15 +80,16 @@ fn rotations(n: usize) -> Vec<Vec<usize>> {
 
 /// Lay out `parts` parts in every order. `part(which, place)` is part `which`, where `place` says
 /// at which input each part stands: its successor is bound to its own input and stands at the
-/// output of that index, and its witness starts with the request of its caller where that one
+/// output of that index, and its witness starts with the reference to its caller where that one
 /// stands. Part `signer` is a key chain, and `sign` writes its witness over the finished
 /// transaction. Every input runs, and the inputs that refuse must be where the parts of `refused`
 /// stand.
 ///
 /// Then the same inputs run with their outputs in each other order of `outputs`, each output still
 /// bound to its input. There the key chain signs nothing anew and its input does not run: no other
-/// script reads more of its witness than the request it starts with, and what it checks is its own
-/// signature over the whole transaction. Every other input runs, and the same inputs must refuse.
+/// script reads more of its witness than the caller reference it starts with, and what it checks is
+/// its own signature over the whole transaction. Every other input runs, and the same inputs must
+/// refuse.
 fn sweep(
     parts: usize,
     signer: usize,
@@ -120,7 +123,7 @@ fn sweep(
         for shuffle in &shuffles {
             let outputs = shuffle.iter().map(|output| layout.outputs[*output].clone()).collect();
             let (mut tx, entries) = Layout { inputs: layout.inputs.clone(), outputs }.build();
-            // The key chain keeps the witness signed above, which starts with the request its
+            // The key chain keeps the witness signed above, which starts with the reference its
             // caller reads.
             tx.inputs[place[signer]].signature_script = signed.clone();
             tx.finalize();
@@ -198,27 +201,27 @@ enum Change {
 }
 
 impl Chained {
-    /// `level` on its spend path at input `at`, asked `request`.
+    /// `level` on its spend path at input `at`, beside the caller that `caller_ref` names.
     fn agreeing(
         &self,
         level: &Level,
         at: usize,
-        request: kaa_core_account::Request,
+        caller_ref: kaa_core_account::CallerRef,
     ) -> (Extra, TransactionOutput) {
         let kit = &self.kit;
         (
-            Extra::spending_asked(kit, &level.controller, request),
+            Extra::spending_asked(kit, &level.controller, caller_ref),
             level.controller.back(kit, &level.controller.state, at),
         )
     }
 
-    /// The first level on its recovery path at input `at`, asked `request`: coming back as it is,
-    /// or naming `theirs` for spending.
+    /// The first level on its recovery path at input `at`, beside the caller that `caller_ref`
+    /// names: coming back as it is, or naming `theirs` for spending.
     fn first_passing(
         &self,
         taken: bool,
         at: usize,
-        request: kaa_core_account::Request,
+        caller_ref: kaa_core_account::CallerRef,
     ) -> (Extra, TransactionOutput) {
         let kit = &self.kit;
         let controller = &self.first.controller;
@@ -226,7 +229,10 @@ impl Chained {
             true => Recoverable { spend: self.theirs.id(), ..controller.state },
             false => controller.state,
         };
-        (Extra::recovering_asked(kit, controller, &next, request), controller.back(kit, &next, at))
+        (
+            Extra::recovering_asked(kit, controller, &next, caller_ref),
+            controller.back(kit, &next, at),
+        )
     }
 
     fn account_at(&self, at: usize, moved: bool) -> (Extra, TransactionOutput) {
@@ -253,14 +259,14 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
     let run = |moved: bool| {
         let part = |which: usize, place: &[usize]| match which {
             0 => scene.account_at(place[0], moved),
-            1 => scene.agreeing(&scene.first, place[1], asked(place[0], moved)),
+            1 => scene.agreeing(&scene.first, place[1], caller_at(place[0], moved)),
             2 => scene.first.keys.by_hand(kit, place[2]),
             3 => payer(),
             _ => (Extra::address(kit, scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
-            let request = asked(place[1], false);
-            scene.first.keys.sign_exactly(kit, tx, entries, place[2], place[0], request);
+            let caller_ref = caller_at(place[1], false);
+            scene.first.keys.sign_exactly(kit, tx, entries, place[2], place[0], caller_ref);
         };
         let refused: &[usize] = if moved { &[1] } else { &[] };
         sweep(5, 2, refused, rotations(5), part, sign)
@@ -287,16 +293,18 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
         let asks_change = change != Change::Nothing;
         let part = |which: usize, place: &[usize]| match which {
             0 => scene.account_at(place[0], moved),
-            1 => {
-                scene.first_passing(change == Change::FirstLevel, place[1], asked(place[0], moved))
-            }
-            2 => scene.agreeing(&scene.second, place[2], asked(place[1], asks_change)),
+            1 => scene.first_passing(
+                change == Change::FirstLevel,
+                place[1],
+                caller_at(place[0], moved),
+            ),
+            2 => scene.agreeing(&scene.second, place[2], caller_at(place[1], asks_change)),
             3 => scene.second.keys.by_hand(kit, place[3]),
             _ => coin_back(kit, &scene.account, &scene.coin),
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
-            let request = asked(place[2], false);
-            scene.second.keys.sign_exactly(kit, tx, entries, place[3], place[0], request);
+            let caller_ref = caller_at(place[2], false);
+            scene.second.keys.sign_exactly(kit, tx, entries, place[3], place[0], caller_ref);
         };
         let refused: &[usize] = if asks_change { &[2] } else { &[] };
         sweep(5, 3, refused, rotations(5), part, sign)
@@ -316,7 +324,7 @@ fn as_policy(account: &Live<Account>, next: &Account) -> Policy {
     Policy {
         id: account.id,
         coin: account.coin.clone(),
-        signature_script_after_request: account
+        signature_script_after_caller_ref: account
             .state
             .signature_script(ChangeController(next.controller))
             .to_vec(),
@@ -336,10 +344,10 @@ fn refusal(kit: &Kit<'_>, plan: &Plan) -> String {
 #[test]
 fn one_key_chain_answers_one_caller_in_a_transaction() {
     // Two accounts, each behind a recovery policy of its own, and both controllers name one key
-    // chain for spending. Each controller asks the key chain with a request that names its own
-    // input, and the key chain's witness starts with one request. So the key chain answers one of
-    // the two, the other controller refuses, and nothing else does: one signature does not spend
-    // from both accounts.
+    // chain for spending. Each controller requires that the key chain's witness start with the
+    // reference to its own input, and that witness starts with one caller reference. So the key
+    // chain answers one of the two, the other controller refuses, and nothing else does: one
+    // signature does not spend from both accounts.
     let kit = &keys::signing_kit();
     let spending = Keys::open(kit, 0x50);
     let rescue = Keys::open(kit, 0x58);
@@ -353,7 +361,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     let second_coin = kit.deposit(second.id, 0x51, 10 * KAS);
     let agreeing = |controller: &Live<Recoverable>, at: usize| {
         (
-            Extra::spending_asked(kit, controller, asked(at - 1, false)),
+            Extra::spending_asked(kit, controller, caller_at(at - 1, false)),
             controller.back(kit, &controller.state, at),
         )
     };
@@ -371,7 +379,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     };
     for (answered, refusing) in [(1, 3), (3, 1)] {
         let (mut tx, entries) = both();
-        spending.sign_exactly(kit, &mut tx, &entries, 4, answered - 1, asked(answered, false));
+        spending.sign_exactly(kit, &mut tx, &entries, 4, answered - 1, caller_at(answered, false));
         tx.assert_refused_by(&entries, &[refusing]);
     }
 
@@ -404,8 +412,8 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     // second account's. It is a master key for the second account: by itself it moves that account
     // to a key chain of the signer's choosing. In one transaction with a payment of the first
     // account it does not: the first controller asks it about a spend and the second about a
-    // change, each by its own input, and its witness starts with one request. Whichever it carries,
-    // the other controller refuses.
+    // change, each by its own input, and its witness starts with one caller reference. Whichever it
+    // carries, the other controller refuses.
     let kit = &keys::signing_kit();
     let shared = Keys::open(kit, 0x60);
     let (rescue, other, theirs) =
@@ -422,7 +430,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         [
             account_at(kit, &second, Some(theirs.id()), at),
             (
-                Extra::recovering_asked(kit, &second_controller, &names, asked(at, true)),
+                Extra::recovering_asked(kit, &second_controller, &names, caller_at(at, true)),
                 second_controller.back(kit, &names, at + 1),
             ),
         ]
@@ -442,16 +450,17 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         ])
         .build()
     };
-    for (request, account, refusing) in [(asked(1, false), 0, 3), (asked(3, true), 2, 1)] {
+    for (caller_ref, account, refusing) in [(caller_at(1, false), 0, 3), (caller_at(3, true), 2, 1)]
+    {
         let (mut tx, entries) = both();
-        shared.sign_exactly(kit, &mut tx, &entries, 4, account, request);
+        shared.sign_exactly(kit, &mut tx, &entries, 4, account, caller_ref);
         tx.assert_refused_by(&entries, &[refusing]);
     }
 
     // By itself it moves the second account: that is what a key chain named for recovery is.
     let [moved, recovering] = second_moved(0);
     let (mut tx, entries) = Layout::paired(vec![moved, recovering, shared.by_hand(kit, 2)]).build();
-    shared.sign_exactly(kit, &mut tx, &entries, 2, 0, asked(1, true));
+    shared.sign_exactly(kit, &mut tx, &entries, 2, 0, caller_at(1, true));
     tx.assert_accepted(&entries);
     let next = second.next_account(ChangeController(theirs.id())).unwrap().unwrap();
     let moved = second.successor(&next, &tx).unwrap();

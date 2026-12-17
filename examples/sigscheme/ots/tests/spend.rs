@@ -5,7 +5,7 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_core_account::{Address, Request};
+use kaa_core_account::{Address, CallerRef};
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
@@ -171,11 +171,11 @@ fn the_controller_genesis_is_one_output_of_this_script() {
             sighash: m,
         };
         let signature = chain.key(0).sign(&message.bytes().unwrap());
-        let request = Request::new(0, false).unwrap();
+        let caller_ref = CallerRef::new(0, false).unwrap();
         signature_script(
             &kit,
             &state,
-            &request,
+            &caller_ref,
             0,
             previous,
             &signature,

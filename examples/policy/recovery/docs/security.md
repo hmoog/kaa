@@ -3,15 +3,15 @@
 What the recovery policy guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a
 transaction that spends its account, and the account only beside the
-controller it names, which carries the account's request, is the
+controller it names, which receives the reference to the account, is the
 framework's guarantee
 ([kaa-core-account](../../../../core/account/README.md)).
 
 ## What it guarantees
 
 > A recovery policy is spent only beside one of the two outputs it
-> names, and that output carries the policy's request. On its spend
-> path it answers only a caller that is only spent, asks its spend
+> names, and that output receives the reference to the policy. On its
+> spend path it answers only a caller that is only spent, asks its spend
 > controller about a spend, and comes back as it was. On its recovery
 > path it answers every caller and comes back holding the two names its
 > witness gives. It asks its recovery controller about a change if its
@@ -21,12 +21,12 @@ framework's guarantee
 
 An account behind a recovery policy is exactly as sound as what stands
 in its slots, and in the slots of every level below. A path asks only
-that the output it names is among the inputs and carries its request.
-That shows the output is there and was asked, not that its owner agreed
-to the transaction. So a sigscheme in a slot must authenticate
-everything the transaction does with what the account holds. A recovery
-policy in a slot leaves that to the controllers it names in turn, down
-to the last level.
+that the output it names is among the inputs and receives the reference
+to the policy. That shows the output is there and was asked, not that
+its owner agreed to the transaction. So a sigscheme in a slot must
+authenticate everything the transaction does with what the account
+holds. A recovery policy in a slot leaves that to the controllers it
+names in turn, down to the last level.
 
 ## Who holds what
 
@@ -56,12 +56,12 @@ coins, and it moves the account to a controller of its choosing.
 
 It is a master key for every recovery policy that names it, not only for
 the one of the account a transaction is about. It answers one caller in
-a transaction, though: its witness starts with one request, which names
-one input. So one signature does not pay from a first account and
-repair the policy of a second account that names the same controller
-for recovery. That takes a transaction of its own. Whoever lets a key
-sign a repair reads all of it: which policies change, and what each new
-name is the ID of.
+a transaction, though: its witness starts with one caller reference,
+which names one input. So one signature does not pay from a first
+account and repair the policy of a second account that names the same
+controller for recovery. That takes a transaction of its own. Whoever
+lets a key sign a repair reads all of it: which policies change, and
+what each new name is the ID of.
 
 ## A replaced controller stays out until a repair names it again
 
@@ -105,9 +105,9 @@ a way in for a stranger. The libraries refuse what they can see:
 | Zero, in the recovery slot | shuts the recovery path for good | write it only as `Recovery::Never`, and refuse it as a recovery controller |
 | The spend controller, in the recovery slot | that output opens both paths | write it only as `Recovery::NotYet`, and refuse it as a recovery controller |
 | An output that does not exist | shuts the path that names it | let it pass |
-| The policy's own ID, in the spend slot | shuts the spend path for every account: beside the account the policy carries the account's request, never its own | refuse it |
-| The policy's own ID, in the recovery slot | opens the recovery path to anybody: spent without the account, the policy carries its own request | refuse it |
-| The ID of the account that names the policy | shuts that path: an account is no controller, and its witness starts with no request the policy asks | refuse it when the account is in the spend |
+| The policy's own ID, in the spend slot | shuts the spend path for every account: beside the account the policy receives the reference to the account, never one to itself | refuse it |
+| The policy's own ID, in the recovery slot | opens the recovery path to anybody: spent without the account, the policy receives a reference to itself | refuse it |
+| The ID of the account that names the policy | shuts that path: an account is no controller, and its witness starts with no reference to the policy | refuse it when the account is in the spend |
 | Two recovery policies that name each other for recovery | each answers the other, so both recovery paths open with nothing else in the transaction | let a repair install it |
 
 The last row is reasoning: no test runs it. The ID of another account
@@ -123,7 +123,7 @@ test that expects a refusal names the inputs that must refuse, and every
 other input must pass.
 
 The one exception: where the tests of every order of the inputs
-(`requests.rs`) also reorder the outputs after the sigscheme has signed,
+(`callers.rs`) also reorder the outputs after the sigscheme has signed,
 the sigscheme's input is not run. The engine and the compiler are the
 [pinned versions](../../../../docs/building.md#pinned-versions).
 Transactions built by hand run with no limit on script units and no
@@ -132,16 +132,17 @@ compute budgets, storage mass and the default relay fee floor by its own
 arithmetic. `paths.rs`, `chain.rs` and `necessity.rs` put a fixture that
 checks nothing in the slots, so what they show is the policy's own
 doing. The files that sign put the one-time-signature sigscheme of
-[kaa-examples-sigscheme-ots](../../../sigscheme/ots/README.md) in the slots.
+[kaa-examples-sigscheme-ots](../../../sigscheme/ots/README.md) in the
+slots.
 
 | Property | Test |
 | --- | --- |
 | An opening is one output that holds the policy's script with the two names stated. It is no opening of a policy with other names, nor of one that names no recovery controller, yet or ever. | `a_controller_is_opened_as_one_output_that_holds_the_two_names` |
 | The spend path opens beside the spend controller and beside no other output, not even one of the same script in another lineage. | `beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_were`, `only_the_output_it_names_for_spending_opens_the_spend_path` |
-| The spend controller carries the policy's request about a spend. With the request of another input, or one about a change, the policy refuses. The recovery controller carries its request too: about a change if the policy comes back holding other names or its caller is changed, and about a spend otherwise. | `the_spend_controller_carries_the_policys_request`, `the_recovery_controller_carries_the_policys_request` |
-| The policy reads its caller's request in its own witness, and the account holds that witness to the truth: with another request there, the policy passes and the account refuses. Spent without the account, the policy passes on its spend path with any request about a spend, comes back as it was, and refuses a request about a change. | `the_account_checks_the_request_its_controller_reads`, `spent_without_its_caller_the_policy_answers_whatever_its_witness_says` |
+| The spend controller receives the reference to the policy, as only spent. With the reference to another input, or one that says changed, the policy refuses. The recovery controller receives the reference to the policy too: as changed if the policy comes back holding other names or its caller is changed, and as only spent otherwise. | `the_spend_controller_receives_the_reference_to_the_policy`, `the_recovery_controller_receives_the_reference_to_the_policy` |
+| The policy reads the reference to its caller in its own witness, and the account holds that witness to the truth: with another reference there, the policy passes and the account refuses. Spent without the account, the policy passes on its spend path with any reference to a caller that is only spent, comes back as it was, and refuses one to a caller that is changed. | `the_account_checks_the_caller_reference_its_controller_reads`, `spent_without_its_caller_the_policy_answers_whatever_its_witness_says` |
 | On the spend path the account does not move, neither name changes, and the value stays. | `the_spend_path_does_not_move_the_account`, `the_spend_path_changes_neither_name`, `the_spend_path_keeps_the_controllers_value` |
-| A payment passes in each of the 24 orders of its inputs, each controller carrying the request of its caller where that one stands. | `a_payment_passes_wherever_its_inputs_stand` |
+| A payment passes in each of the 24 orders of its inputs, each controller receiving the reference to its caller where that one stands. | `a_payment_passes_wherever_its_inputs_stand` |
 | The recovery path opens beside the recovery controller and no other, needs neither the account nor the spend controller, and installs exactly the names of its witness. A spend controller that a repair replaced opens nothing, and a later repair installs it again. | `beside_its_recovery_controller_the_controller_comes_back_holding_two_new_names`, `only_the_output_it_names_for_recovery_opens_the_recovery_path`, `a_recovery_installs_the_names_its_witness_gives` |
 | On the recovery path the value stays, and the account may move and its coins leave. | `a_recovery_keeps_the_controllers_value`, `a_recovery_may_also_move_the_account_to_another_controller`, `the_recovery_path_also_spends_what_the_account_holds` |
 | On either path the policy comes back as one output of its own script, at any output. | `on_either_path_the_controller_comes_back_as_one_output_of_its_own_script`, `the_successor_stands_at_any_output_and_every_rule_follows_it` |
@@ -149,7 +150,7 @@ doing. The files that sign put the one-time-signature sigscheme of
 | The spend path does not let the account close: an account that closes is changed, and the spend path answers no change. The recovery path does. | `the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does` |
 | Names the script does not judge: zero and dead names, the policy's own ID, the account's ID, one output in both slots. The policy's own ID shuts the spend path and opens the recovery path to anybody, and the account's ID shuts the spend path. The libraries refuse zero for spending and the policy's own ID, and write zero and the spend controller in the recovery slot only by their names. A dead name and the account's ID pass `Recoverable::recovery_policy`, and the spend refuses the account's ID. | `a_recovery_that_installs_zero_closes_that_path_like_any_dead_name`, `a_spend_path_that_names_zero_opens_for_nothing`, `a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_opens_the_recovery_path`, `a_recovery_that_installs_the_accounts_id_closes_the_spend_path`, `one_output_in_both_slots_opens_both_paths` |
 | A payment and a repair against one state both pass and spend the same outputs. | `a_payment_and_a_recovery_spend_the_same_controller_output`, `a_payment_signed_before_a_repair_is_void_after_it` |
-| The spend controller of a lower level pays through the levels above it, which take their recovery paths and come back as they were. It changes nothing: with a level above coming back holding another name, or the account moved, the lower level's spend path refuses the true request, and the level above refuses any other. Nor does it change its own level. | `the_spend_controller_of_a_lower_level_pays_through_the_levels_above_it`, `the_spend_controller_of_a_lower_level_changes_nothing_above_it` |
+| The spend controller of a lower level pays through the levels above it, which take their recovery paths and come back as they were. It changes nothing: with a level above coming back holding another name, or the account moved, the lower level's spend path refuses the true reference, and the level above refuses any other. Nor does it change its own level. | `the_spend_controller_of_a_lower_level_pays_through_the_levels_above_it`, `the_spend_controller_of_a_lower_level_changes_nothing_above_it` |
 | The recovery controller of the last level renames all three levels in one transaction, moves the account, and pays. A lower level is repaired without the account and without the levels above it, and serves them afterwards as before. | `the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_account`, `a_lower_level_is_repaired_without_the_account` |
 | A level is asked only through the level that names it: not by the spend controller of the level below without that level, not by that level beside an output it does not name, and not by a level further down in its place. | `a_level_is_asked_only_through_the_controller_that_names_it` |
 | In a chain whose last level names no recovery controller, ever, every spend controller pays, and nothing replaces a name or moves the account. | `a_chain_that_ends_in_no_recovery_controller_only_spends` |
@@ -172,11 +173,11 @@ These tests compile copies of the script with one rule cut or replaced.
 
 | Property | Test |
 | --- | --- |
-| Without the request to the spend controller, a payment passes with nothing beside the policy. | `without_the_spend_rule_the_spend_path_asks_nobody` |
-| Without the request to the recovery controller, a stranger installs two names. | `without_the_recovery_rule_anybody_replaces_both_names` |
+| Without the rule that the spend controller receives the reference to the policy, a payment passes with nothing beside the policy. | `without_the_spend_rule_the_spend_path_asks_nobody` |
+| Without the rule that the recovery controller receives the reference to the policy, a stranger installs two names. | `without_the_recovery_rule_anybody_replaces_both_names` |
 | Without the rule that its caller is only spent, a payment beside the spend controller moves the account to another controller. | `without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account` |
-| Without its caller's change in the request of the recovery path, the spend controller of a lower level moves the account. | `without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_account` |
-| Without its own change in the request of the recovery path, the spend controller of a lower level replaces the names of the level above it. | `without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_names` |
+| Without its caller's change in the reference to it on the recovery path, the spend controller of a lower level moves the account. | `without_its_callers_change_passed_on_a_lower_spend_controller_moves_the_account` |
+| Without its own change in the reference to it on the recovery path, the spend controller of a lower level replaces the names of the level above it. | `without_its_own_change_passed_on_a_lower_spend_controller_replaces_the_names` |
 | Without the value rule, on either path, value leaves the policy. | `without_the_value_rules_the_controllers_value_leaves_on_either_path` |
 | These are every `require` of the script. | `every_require_of_the_source_is_in_the_table` |
 
@@ -202,9 +203,9 @@ These tests compile copies of the script with one rule cut or replaced.
   conflicting transactions confirms, and behavior under reorganization.
 - That no other transaction gets through. The tests are concrete
   transactions, not a proof.
-- That a request cannot be met by an input that is no controller, beyond
-  the cases the tests name. An account's witness never starts with a
-  request
+- That an input that is no controller cannot pass as the controller a
+  caller names, beyond the cases the tests name. An account's witness
+  never starts with a caller reference
   ([kaa-core-account](../../../../core/account/docs/controllers.md#names)).
 - Anything about a signature scheme. The tests take the
   one-time-signature sigscheme as it is.

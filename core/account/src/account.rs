@@ -3,7 +3,8 @@
 //! Its ID is the output's covenant ID, which consensus derives from the opening, so the script does
 //! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
 //! the account names next, and an empty push closes the account ([`AccountOperation`]). The
-//! controller it names stands at any input and carries the account's request ([`Request`]).
+//! controller it names stands at any input and receives the reference to the account
+//! ([`CallerRef`]).
 
 use kaa_core_txscript::{
     Asm::{self, AuthorizedOutput, If},
@@ -17,7 +18,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 use crate::{
     AccountOperation,
     AccountRule::{self, *},
-    Request,
+    CallerRef,
 };
 
 /// An account's script, field by field. It is plain bytes without padding, so any bytes of its size
@@ -73,10 +74,11 @@ impl Account {
         }
     }
 
-    /// The request of the account spent at input `index` for `operation`, or `None` behind
-    /// [`Request::LAST_CALLER`]. The account is changed unless it holds afterwards what it holds.
-    pub fn request(&self, index: u16, operation: AccountOperation) -> Option<Request> {
-        Request::new(index, self.next_account(operation) != Some(*self))
+    /// The reference to the account as the caller spent at input `index` for `operation`, or `None`
+    /// behind [`CallerRef::LAST_INDEX`]. The account is changed unless it holds afterwards what it
+    /// holds.
+    pub fn caller_ref(&self, index: u16, operation: AccountOperation) -> Option<CallerRef> {
+        CallerRef::new(index, self.next_account(operation) != Some(*self))
     }
 
     /// The length of [`Account::signature_script`] for an operation that does not close the
@@ -98,15 +100,15 @@ impl Account {
 
     /// The code of every standard account, unassembled.
     const ASM: &[Asm] = &[
-        ControllerCarriesRequest.asm(),
+        ControllerReceivesCallerRef.asm(),
         If {
-            condition: &[NextIsNonzero.asm()],
+            condition: &[NextControllerIsNonZero.asm()],
             then: &[
-                NextIs32Bytes.asm(),
+                NextControllerIs32Bytes.asm(),
                 OneSuccessor.asm(),
                 AuthorizedOutput(0),
-                ValueIsKept.asm(),
-                SuccessorNamesNext.asm(),
+                SuccessorKeepsValue.asm(),
+                SuccessorNamesNextController.asm(),
             ],
             otherwise: &[NoSuccessor.asm()],
         },

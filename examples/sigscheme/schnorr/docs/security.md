@@ -3,7 +3,7 @@
 What the Schnorr sigscheme guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a
 transaction that spends its account, and the account only beside the
-controller it names, which carries the account's request, is the
+controller it names, which receives the reference to the account, is the
 framework's guarantee
 ([kaa-core-account](../../../../core/account/README.md)).
 
@@ -30,7 +30,7 @@ input 1 and a coin input 2.
 | An account pays by one signature, and the account and the sigscheme come back with their values. Change at the address is spent again under the same key. | `an_account_pays_by_one_schnorr_signature`, `a_payment_may_keep_part_of_the_coin_at_the_address` |
 | An opening is one output of this script holding the key, and an account is opened on it. Two accounts name one sigscheme. | `the_controller_is_opened_as_one_output_that_holds_its_key`, `an_account_is_opened_on_the_controller_and_verified` |
 | The same key over the same spend gives the same signature, and the assembled transaction has the hash that was signed. | `signing_is_deterministic_and_the_hash_survives_assembly` |
-| The witness is the request, the signature, the next key, the dispatch tag and the script, 252 bytes, with no hash type byte. | `the_witness_holds_the_request_the_signature_the_next_key_and_the_script` |
+| The witness is the caller reference, the signature, the next key, the dispatch tag and the script, 252 bytes, with no hash type byte. | `the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_script` |
 | A signed payment cannot be changed: not an output, not an amount or the fee, not the lock time. Nothing can be added or left out. | `an_output_redirected_after_signing_is_refused`, `a_changed_amount_or_fee_is_refused`, `nothing_can_be_added_to_or_taken_from_the_signed_transaction`, `a_lock_time_is_signed_and_carried` |
 | No other signature takes its place: not one by another key, not one made for another transaction, not one under a weaker hash type, not one of another length. | `a_signature_by_another_key_is_refused`, `a_signature_made_for_another_transaction_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type`, `signatures_of_the_wrong_length_are_refused` |
 | A signature does not serve another account that names the same sigscheme, nor another sigscheme that holds the same key. | `the_same_signature_beside_another_account_that_names_the_same_controller_is_refused`, `the_same_signature_does_not_serve_another_controller_with_the_same_key` |

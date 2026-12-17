@@ -254,13 +254,13 @@ fn one_account_input_releases_many_coins_wherever_they_stand() {
     tx.assert_accepted(&entries);
 
     // A coin in front of the account passes as well, and so does the account behind it, beside a
-    // controller that carries the request of input 1.
+    // controller that receives the reference to input 1.
     let coin = Extra::address(&kit, account.id, coins[2].clone());
     let (tx, entries) = raw(
         &[
             coin.clone(),
             Extra::account(&account, Keep),
-            Extra::controller_asked(&controller, asked(1, false)),
+            Extra::controller_asked(&controller, caller_at(1, false)),
         ],
         &[
             taken(3 * KAS - FEE),

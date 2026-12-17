@@ -8,7 +8,7 @@
 //!
 //! | Rule | Entry | Test | What gets through without it |
 //! | --- | --- | --- | --- |
-//! | `require(int(request) % 2 == 1);` | `spend` | `without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say over it afterwards. |
+//! | `require(int(caller_ref) % 2 == 1);` | `spend` | `without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account` | A spend in which the account comes back naming another controller. The recovery controller has no say over it afterwards. |
 //! | `require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == ...);` | `spend` | `without_the_spend_rule_the_spend_path_asks_nobody` | A payment with nothing beside the controller: no spend controller has seen it. |
 //! | `require(next.value == self.value);` | `spend` | `without_the_value_rules_the_controllers_value_leaves_on_either_path` | A spend that pays part of the controller's value to whoever builds it. |
 //! | `require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == ...);` | `recover` | `without_the_recovery_rule_anybody_replaces_both_names` | A recovery with nothing beside the controller. A stranger installs two names of their own and then pays. |
@@ -22,10 +22,10 @@
 //! two more tests take each half out, in a chain of two levels where the lower level's spend
 //! controller is asked:
 //!
-//! - `without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_account`: a copy
-//!   that never passes its caller's change on.
-//! - `without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_names`: a copy
-//!   that does not count its own change.
+//! - `without_its_callers_change_passed_on_a_lower_spend_controller_moves_the_account`: a copy that
+//!   never passes its caller's change on.
+//! - `without_its_own_change_passed_on_a_lower_spend_controller_replaces_the_names`: a copy that
+//!   does not count its own change.
 //!
 //! Where a successor stands is no rule of the script: it is the one output bound to its input, at
 //! any index. Every rule follows it there
@@ -241,11 +241,11 @@ fn every_require_of_the_source_is_in_the_table() {
 
 #[test]
 fn without_the_spend_rule_the_spend_path_asks_nobody() {
-    // Shows: the request to the spend controller is what ties the spend path to it. The transaction
-    // is the account, the controller on its spend path and a coin, which leaves to whoever built
-    // it. Nothing stands where the spend controller would. In these tests the spend controller is a
-    // fixture that anybody could put there. The copy does not ask it, so it would pass by a spend
-    // controller that verifies a signature just as well.
+    // Shows: the rule that the spend controller receives the reference to the policy is what ties
+    // the spend path to it. The transaction is the account, the controller on its spend path and a
+    // coin, which leaves to whoever built it. Nothing stands where the spend controller would. In
+    // these tests the spend controller is a fixture that anybody could put there. The copy does not
+    // ask it, so it would pass by a spend controller that verifies a signature just as well.
     let unseen = |scene: &Scene| scene.payment(None).build();
     let (shipped, weak) = shipped_and_without(&SPEND_RULE);
     let (tx, entries) = unseen(&shipped);
@@ -256,9 +256,9 @@ fn without_the_spend_rule_the_spend_path_asks_nobody() {
 
 #[test]
 fn without_the_recovery_rule_anybody_replaces_both_names() {
-    // Shows: the request to the recovery controller is what ties the recovery path to it. The
-    // transaction is a coin that pays the fee and the controller on its recovery path, coming back
-    // with two names a stranger picked.
+    // Shows: the rule that the recovery controller receives the reference to the policy is what
+    // ties the recovery path to it. The transaction is a coin that pays the fee and the controller
+    // on its recovery path, coming back with two names a stranger picked.
     let theirs = |scene: &Scene| Recoverable {
         spend: scene.unnamed.id,
         recovery: Recovery::Controller(scene.unnamed.id),
@@ -284,10 +284,10 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
 
 #[test]
 fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account() {
-    // Shows: `require(int(request) % 2 == 1);` is what keeps the account naming this controller on
-    // the spend path. The transaction is a payment beside the spend controller in which the account
-    // comes back naming another controller. The account's own script allows that, and holds the
-    // controller's witness to the account's request, which is about a change.
+    // Shows: `require(int(caller_ref) % 2 == 1);` is what keeps the account naming this controller
+    // on the spend path. The transaction is a payment beside the spend controller in which the
+    // account comes back naming another controller. The account's own script allows that, and holds
+    // the controller's witness to the reference to the account, which says changed.
     let elsewhere = |scene: &Scene| scene.kit.framework.account(scene.unnamed.id).unwrap();
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
@@ -296,7 +296,7 @@ fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_accou
         layout.outputs[AT_ACCOUNT] =
             scene.account.successor_output(&elsewhere(scene), AT_ACCOUNT).unwrap();
         layout.inputs[AT_CONTROLLER] =
-            Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
+            Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
         layout.build()
     };
     let (shipped, weak) = shipped_and_without(&ONLY_SPENT);
@@ -362,13 +362,13 @@ impl Two {
     /// The account at input 0, coming back naming `controller`, the first level on its recovery
     /// path at input 1, coming back holding `next`, the second level on its spend path at input 2
     /// and its spend controller at input 3. A coin of whoever builds it pays the fee. The first
-    /// level reads the account's true request, and the second level is asked `request` by it. The
-    /// second level asks its spend controller about a spend.
+    /// level reads the true reference to the account, and the second level reads `caller_ref` as
+    /// the reference to the first. The second level asks its spend controller about a spend.
     fn through_the_lower_spend_path(
         &self,
         controller: Hash,
         next: &Recoverable,
-        request: kaa_core_account::Request,
+        caller_ref: kaa_core_account::CallerRef,
     ) -> Built {
         let kit = &self.kit;
         let state = kit.framework.account(controller).unwrap();
@@ -379,14 +379,14 @@ impl Two {
                 self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
             ),
             (
-                Extra::recovering_asked(kit, &self.first, next, asked(0, moved)),
+                Extra::recovering_asked(kit, &self.first, next, caller_at(0, moved)),
                 self.first.back(kit, next, 1),
             ),
             (
-                Extra::spending_asked(kit, &self.second, request),
+                Extra::spending_asked(kit, &self.second, caller_ref),
                 self.second.back(kit, &self.second.state, 2),
             ),
-            (self.lower_spender.input_asked(asked(2, false)), self.lower_spender.output(3)),
+            (self.lower_spender.input_asked(caller_at(2, false)), self.lower_spender.output(3)),
             payer(),
         ])
         .build()
@@ -394,7 +394,7 @@ impl Two {
 }
 
 #[test]
-fn without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_account() {
+fn without_its_callers_change_passed_on_a_lower_spend_controller_moves_the_account() {
     // Shows: the recover entry passes its caller's change on. The account comes back naming another
     // controller, the first level takes its recovery path with its names as they are, and the
     // second level takes its spend path beside its spend controller. The shipped first level asks
@@ -403,7 +403,7 @@ fn without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_
     // its caller says lets the lower level's spend controller move the account.
     let moving = |scene: &Two, changed: bool| {
         let names = scene.first.state;
-        scene.through_the_lower_spend_path(scene.unnamed.id, &names, asked(1, changed))
+        scene.through_the_lower_spend_path(scene.unnamed.id, &names, caller_at(1, changed))
     };
     let shipped = two(kit());
     let (tx, entries) = moving(&shipped, false);
@@ -417,7 +417,7 @@ fn without_the_callers_change_in_its_request_a_lower_spend_controller_moves_the_
 }
 
 #[test]
-fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_names() {
+fn without_its_own_change_passed_on_a_lower_spend_controller_replaces_the_names() {
     // Shows: the recover entry counts its own change. The account comes back as it is, the first
     // level takes its recovery path and comes back naming another spend controller, and the second
     // level takes its spend path beside its spend controller. The shipped first level asks the
@@ -426,7 +426,7 @@ fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_n
     let renaming = |scene: &Two, changed: bool| {
         let next = Recoverable { spend: scene.unnamed.id, ..scene.first.state };
         let controller = scene.account.state.controller;
-        scene.through_the_lower_spend_path(controller, &next, asked(1, changed))
+        scene.through_the_lower_spend_path(controller, &next, caller_at(1, changed))
     };
     let shipped = two(kit());
     let (tx, entries) = renaming(&shipped, false);
@@ -442,7 +442,8 @@ fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_n
     // from the account through the shipped scripts too. That is what a lower level is for.
     let names = shipped.first.state;
     let controller = shipped.account.state.controller;
-    let (tx, entries) = shipped.through_the_lower_spend_path(controller, &names, asked(1, false));
+    let (tx, entries) =
+        shipped.through_the_lower_spend_path(controller, &names, caller_at(1, false));
     tx.assert_accepted(&entries);
 }
 
@@ -564,7 +565,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
         Extra::account(&scene.account, ChangeController(elsewhere.controller));
     moving.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
     moving.inputs[AT_CONTROLLER] =
-        Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
+        Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, lowered, moving, unseen] {
         let (tx, entries) = attempt.build();
@@ -595,12 +596,13 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
 
 const SOURCE: &str = "policy.ag";
 
-/// The spend path's request to the spend controller: a spend, by the input the policy stands at.
+/// The spend path's rule that the spend controller receives the reference to the policy: as only
+/// spent, by the input the policy stands at.
 const SPEND_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));";
 const SPEND_RULE: Cut =
     Cut { text: SPEND_TEXT, count: 1, entry: "spend", replacement: "", compiled: SPEND_TEXT };
-/// The recovery path's request to the recovery controller: a change or a spend, by the input the
-/// policy stands at.
+/// The recovery path's rule that the recovery controller receives the reference to the policy: as
+/// changed or as only spent, by the input the policy stands at.
 const RECOVERY_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));";
 const RECOVERY_RULE: Cut = Cut {
     text: RECOVERY_TEXT,
@@ -610,7 +612,7 @@ const RECOVERY_RULE: Cut = Cut {
     compiled: RECOVERY_TEXT,
 };
 /// The spend path answers a caller that is only spent.
-const ONLY_SPENT_TEXT: &str = "require(int(request) % 2 == 1);";
+const ONLY_SPENT_TEXT: &str = "require(int(caller_ref) % 2 == 1);";
 const ONLY_SPENT: Cut = Cut {
     text: ONLY_SPENT_TEXT,
     count: 1,
@@ -645,7 +647,7 @@ const ENTRY: &str = "\n    entry ";
 // ---------------------------------------------------------------------------
 
 /// The line of the recover entry that reads the caller's change.
-const CALLERS_CHANGE: &str = "int spent = int(request) % 2;";
+const CALLERS_CHANGE: &str = "int spent = int(caller_ref) % 2;";
 /// The lines of the recover entry that count the policy's own change.
 const OWN_CHANGE: &str = "if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
             spent = 0;

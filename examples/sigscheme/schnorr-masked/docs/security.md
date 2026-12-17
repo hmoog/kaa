@@ -1,9 +1,9 @@
 # kaa-examples-sigscheme-schnorr-masked: security
 
 What the masked Schnorr sigscheme guarantees, the tests that show it,
-what it assumes, and what is not verified. That an asset moves only in
-a transaction that spends its account, and the account only beside the
-controller it names, which carries the account's request, is the
+what it assumes, and what is not verified. That an asset moves only in a
+transaction that spends its account, and the account only beside the
+controller it names, which receives the reference to the account, is the
 framework's guarantee
 ([kaa-core-account](../../../../core/account/README.md)).
 
@@ -31,7 +31,7 @@ input 1 and a coin input 2. Rules 1 to 4 are those of the
 | --- | --- |
 | The key is in no byte of the sigscheme's opening, of the opening of an account that names it, or of a payment to the account. | `the_opening_holds_the_commitment_and_not_the_key` |
 | A spend's witness holds the key it uses and only the commitment to the key it installs. The next spend reveals that key. | `the_installing_witness_carries_the_commitment_and_the_spending_witness_the_key` |
-| The witness is the request, the key, the signature, the next commitment, the dispatch tag and the script, 311 bytes, and the script holds the commitment, not the key. | `the_witness_holds_the_request_the_key_the_signature_the_next_commitment_and_the_script` |
+| The witness is the caller reference, the key, the signature, the next commitment, the dispatch tag and the script, 311 bytes, and the script holds the commitment, not the key. | `the_witness_holds_the_caller_reference_the_key_the_signature_the_next_commitment_and_the_script` |
 | Once a spend is accepted, the key it revealed does not open the successor it installed, and the next key does. | `the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds` |
 | A spend that leaves the commitment in place is refused by the script, also when the key signs exactly that, and by the library. | `the_same_commitment_again_is_refused` |
 | The script holds no history: key 1 installs key 2, key 2 installs key 1 again, and key 1, revealed in the first spend, opens the sigscheme once more. | `the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier` |

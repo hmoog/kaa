@@ -96,8 +96,8 @@ fn an_account_is_opened_on_the_controller_and_verified() {
 
 #[test]
 fn an_account_pays_by_one_schnorr_signature() {
-    // Shows: the payment passes in every input. The controller's witness holds the account's
-    // request, the 64-byte signature and the next key. The account comes back naming the
+    // Shows: the payment passes in every input. The controller's witness holds the reference to the
+    // account, the 64-byte signature and the next key. The account comes back naming the
     // controller, and the controller comes back at output 1 with its key and its value.
     let scene = scene(0x16);
     let kit = &scene.kit;
@@ -338,8 +338,8 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
 }
 
 #[test]
-fn the_witness_holds_the_request_the_signature_the_next_key_and_the_script() {
-    // Shows: the controller's witness is five pushes and nothing else: the 2-byte request of its
+fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_script() {
+    // Shows: the controller's witness is five pushes and nothing else: the 2-byte reference to its
     // caller, the 64-byte signature, the 32-byte next key, the 4-byte tag by which the compiled
     // script finds its entry, and the 144-byte script with the key it holds, whose P2SH is the
     // controller's output script. 252 bytes in all. It holds no hash type byte and no ID.

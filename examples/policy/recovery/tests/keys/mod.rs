@@ -10,7 +10,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
-use kaa_core_account::{Account, AccountOperation::ChangeController, Request};
+use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
@@ -82,12 +82,12 @@ impl Chain {
 }
 
 /// The signature script that spends a sigscheme holding `state` with `signature` over a message
-/// with `m` and the helper signature over `m`, beside the caller that asks `request` of it, for the
+/// with `m` and the helper signature over `m`, beside the caller that `caller_ref` names, for the
 /// account at input `account_input`, and leaves it holding the guard `previous`.
 fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
-    request: &Request,
+    caller_ref: &CallerRef,
     account_input: usize,
     previous: Word,
     signature: &Signature,
@@ -101,7 +101,7 @@ fn signature_script(
         ArtifactValue::Bytes(m.to_vec()),
         ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
     ];
-    state.signature_script(kit, Ots::ENTRY, request, &args).unwrap()
+    state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }
 
 /// A key chain and the one-time-signature sigscheme that holds its next guard.
@@ -169,9 +169,9 @@ impl Keys {
     /// `plan` built by hand, input for input and output for output what the signing library would
     /// build, with `signature` in the witness of this chain's controller whatever it was made for.
     /// Beside it the witness carries this transaction's own signing hash as `m` and the helper
-    /// signature over it. Every controller carries the request of the input before it, as the
-    /// library writes it: about a change if the account is changed or a policy before it is.
-    /// Nothing is run.
+    /// signature over it. Every controller receives the reference to the input before it, as the
+    /// library writes it: as changed if the account is changed or a policy before it is. Nothing is
+    /// run.
     pub fn built_with(
         &self,
         kit: &Kit<'_>,
@@ -183,19 +183,19 @@ impl Keys {
             "built by hand without tokens and without a lock time"
         );
         let next = plan.next_account().unwrap().unwrap();
-        // Each input where the signing library puts it, with the request of the input before it.
+        // Each input where the signing library puts it, with the reference to the input before it.
         let mut changed = next.controller != plan.account.state.controller;
         let mut inputs = vec![None; plan.signer_index()];
         inputs[plan.account_index()] =
             Some(Extra::account(&plan.account, ChangeController(next.controller)));
         let mut caller = plan.account_index();
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
-            let signature_script = policy.signature_script(&asked(caller, changed));
+            let signature_script = policy.signature_script(&caller_at(caller, changed));
             inputs[at] = Some(Extra { coin: policy.coin.clone(), signature_script });
             changed |= policy.changed;
             caller = at;
         }
-        let request = asked(caller, changed);
+        let caller_ref = caller_at(caller, changed);
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), signature_script: vec![] });
         inputs.extend(
@@ -208,7 +208,7 @@ impl Keys {
         tx.inputs[at].signature_script = signature_script(
             kit,
             &plan.signer.state,
-            &request,
+            &caller_ref,
             plan.account_index(),
             plan.next_state.guard,
             signature,
@@ -220,8 +220,8 @@ impl Keys {
 
     /// Sign exactly `tx` with the next key, as a careless or coerced holder of the chain might, for
     /// the account at input `account`, and write the witness of this chain's controller at input
-    /// `index`, which starts with `request`: the one of the input that names this controller. For a
-    /// transaction the signing library would not assemble.
+    /// `index`, which starts with `caller_ref`: the reference to the input that names this
+    /// controller. For a transaction the signing library would not assemble.
     pub fn sign_exactly(
         &self,
         kit: &Kit<'_>,
@@ -229,7 +229,7 @@ impl Keys {
         entries: &[UtxoEntry],
         index: usize,
         account: usize,
-        request: Request,
+        caller_ref: CallerRef,
     ) {
         let previous = self.chain.after(self.used);
         let m = tx.signing_hash(entries, index).unwrap();
@@ -242,8 +242,15 @@ impl Keys {
             sighash: m,
         };
         let signature = self.key().sign(&message.bytes().unwrap());
-        tx.inputs[index].signature_script =
-            signature_script(kit, &self.signer.state, &request, account, previous, &signature, m);
+        tx.inputs[index].signature_script = signature_script(
+            kit,
+            &self.signer.state,
+            &caller_ref,
+            account,
+            previous,
+            &signature,
+            m,
+        );
         tx.finalize();
     }
 

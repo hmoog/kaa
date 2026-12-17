@@ -1,6 +1,6 @@
 //! A policy on a spend's path.
 
-use kaa_core_account::Request;
+use kaa_core_account::CallerRef;
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
@@ -13,7 +13,7 @@ use crate::{Coin, Result};
 /// a signature and names no other controller.
 ///
 /// A policy checks no signature. It asks the controller it names, which is among the inputs. So the
-/// signature script that spends it is complete before anything is signed, but for the request of
+/// signature script that spends it is complete before anything is signed, but for the reference to
 /// its caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
@@ -21,8 +21,9 @@ pub struct Policy {
     pub id: Hash,
     /// The coin of its live output.
     pub coin: Coin,
-    /// The signature script that spends it, without the request ([`Request`]) it starts with.
-    pub signature_script_after_request: Vec<u8>,
+    /// The signature script that spends it, without the caller reference ([`CallerRef`]) it starts
+    /// with.
+    pub signature_script_after_caller_ref: Vec<u8>,
     /// The script public key of its successor.
     pub next_script_public_key: ScriptPublicKey,
     /// Whether the policy is changed, by its own rules.
@@ -37,10 +38,10 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// The signature script that spends the policy beside the caller that asks `request` of it: the
-    /// request, then [`Policy::signature_script_after_request`].
-    pub fn signature_script(&self, request: &Request) -> Vec<u8> {
-        [request.script(), &self.signature_script_after_request].concat()
+    /// The signature script that spends the policy beside the caller that `caller_ref` names: the
+    /// reference, then [`Policy::signature_script_after_caller_ref`].
+    pub fn signature_script(&self, caller_ref: &CallerRef) -> Vec<u8> {
+        [caller_ref.script(), &self.signature_script_after_caller_ref].concat()
     }
 
     /// The successor of the policy spent at input `index`: its script and its value, bound to that

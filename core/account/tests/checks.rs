@@ -16,7 +16,7 @@ use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
-    Request,
+    CallerRef,
 };
 use kaa_devkit_argent::TxContextExt;
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
@@ -45,7 +45,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
     let kept = |at: u16| account_output(&account, &account.state, RESERVE, at);
     let me = || Extra::account(&account, Keep);
     // The controller beside the account at input `index`.
-    let asked_by = |index: usize| Extra::controller_asked(&controller, asked(index, false));
+    let asked_by = |index: usize| Extra::controller_asked(&controller, caller_at(index, false));
 
     // Behind a coin, with its controller right after it: the library finds it at input 1, and the
     // scripts accept.
@@ -136,13 +136,13 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let one = |account: &Live<Account>| Extra::account(account, Keep);
 
     // Both accounts beside the one controller, in either order. The library refuses before looking
-    // at the layout, and the scripts refuse each: the controller carries one request, that of the
-    // account at input 0 or that of the account at input 2, and the other account does not find its
+    // at the layout, and the scripts refuse each: the controller receives one caller reference, to
+    // the account at input 0 or to the account at input 2, and the other account does not find its
     // own.
     for (a, b) in [(&first, &second), (&second, &first)] {
         for (answered, refusing) in [(0, 2), (2, 0)] {
             let (tx, entries) = raw(
-                &[one(a), Extra::controller_asked(&controller, asked(answered, false)), one(b)],
+                &[one(a), Extra::controller_asked(&controller, caller_at(answered, false)), one(b)],
                 &[
                     account_output(a, &a.state, RESERVE, 0),
                     controller_output(&kit, &controller, 1),
@@ -162,7 +162,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
             one(&first),
             Extra::controller(&controller),
             one(&other),
-            Extra::controller_asked(&own, asked(2, false)),
+            Extra::controller_asked(&own, caller_at(2, false)),
         ],
         &[
             account_output(&first, &first.state, RESERVE, 0),
@@ -206,13 +206,13 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
 }
 
 #[test]
-fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request() {
+fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0xc1);
     let policy = Policy {
         id: controller.id,
         coin: controller.coin.clone(),
-        signature_script_after_request: controller.signature_script()[size_of::<Request>()..]
+        signature_script_after_caller_ref: controller.signature_script()[size_of::<CallerRef>()..]
             .to_vec(),
         next_script_public_key: controller.script_public_key(&kit),
         changed: false,
@@ -244,11 +244,11 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
     policy.check_laid_in(&tx, 1).unwrap();
     tx.assert_accepted(&entries);
 
-    // The library writes the request of the policy's caller before the rest of its witness.
-    let request = asked(7, true);
-    let asking = policy.signature_script(&request);
-    assert_eq!(asking, controller.signature_script_asked(request));
-    assert_eq!(asking[..3], *request.script());
+    // The library writes the reference to the policy's caller before the rest of its witness.
+    let caller_ref = caller_at(7, true);
+    let asking = policy.signature_script(&caller_ref);
+    assert_eq!(asking, controller.signature_script_asked(caller_ref));
+    assert_eq!(asking[..3], *caller_ref.script());
 
     // The policy's successor: none, bound to another input, or two.
     let (tx, _) = raw(&[coin(0xc5), Extra::controller(&controller)], &[change()]);

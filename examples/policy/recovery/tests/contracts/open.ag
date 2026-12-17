@@ -9,8 +9,8 @@
 // It keeps the one rule a controller needs for its covenant ID to keep
 // meaning one output: every spend returns exactly one successor of the
 // same script. It also keeps its own value, so that a fixture lasts a
-// whole test. Its entry takes the caller's request first, as every
-// controller's entry does, and answers every request.
+// whole test. Its entry takes the reference to its caller first, as
+// every controller's entry does, and answers every caller.
 //
 // Never name an output of this script in a real account, and never in a
 // slot of a real recovery policy. Whoever does gives the account
@@ -21,7 +21,7 @@ state OpenState {
 }
 
 actor Open owns OpenState {
-    entry spend(byte[2] request) emits next: Open {
+    entry spend(byte[2] caller_ref) emits next: Open {
         require(next.value == self.value);
         become next <- self;
     }

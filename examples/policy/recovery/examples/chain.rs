@@ -20,7 +20,7 @@
 use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_core_account::{Account, Address, Request};
+use kaa_core_account::{Account, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend, TxContextExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy, Result};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
@@ -345,8 +345,8 @@ fn main() -> Result<()> {
     };
     println!("   The library refuses: {refusal}.");
     let payer = Coin::ordinary(0xb2, KAS);
-    let request = Request::new(0, false).ok_or("a request of input 0")?;
-    let signature_script = last.state.recovery_signature_script(&kit, &request, &next)?;
+    let caller_ref = CallerRef::new(0, false).ok_or("a caller reference to input 0")?;
+    let signature_script = last.state.recovery_signature_script(&kit, &caller_ref, &next)?;
     let inputs = vec![
         TransactionInput::new_with_compute_budget(payer.outpoint, vec![], 0, 0),
         TransactionInput::new_with_compute_budget(last.coin.outpoint, signature_script, 0, 0),

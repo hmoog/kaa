@@ -3,10 +3,10 @@
 What the one-time-signature sigscheme guarantees, the tests that show
 it, what it assumes, and what is not verified. That an asset moves only
 in a transaction that spends its account, and the account only beside
-the controller it names, which carries the account's request, is the
-framework's guarantee
-([kaa-core-account](../../../../core/account/README.md)). What a recovery
-policy in front of the sigscheme adds is
+the controller it names, which receives the reference to the account, is
+the framework's guarantee
+([kaa-core-account](../../../../core/account/README.md)). What a
+recovery policy in front of the sigscheme adds is
 [kaa-examples-policy-recovery](../../../policy/recovery/README.md)'s.
 
 ## What it guarantees
@@ -82,8 +82,8 @@ between, which names one output and has no rule about the account.
 | Property | Test |
 | --- | --- |
 | A signature does not serve another sigscheme that holds the same guard, or another account that names the same sigscheme. | `a_signature_cannot_be_used_on_another_controller_with_the_same_guard`, `the_controller_id_alone_separates_otherwise_identical_transactions`, `a_signature_cannot_be_used_for_another_account_that_names_the_same_controller`, `the_account_id_alone_separates_otherwise_identical_transactions` |
-| The witness says where the account stands, and the signature holds it there. A request that names another input than the account's is refused by the account. The library refuses an index that does not point at the account. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`, `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` |
-| The account and the sigscheme stand where the key signed them. Moved under the owner's witness, the sigscheme refuses, and the account as well where the request no longer names its input. The account finds the sigscheme behind a coin by its covenant ID, and under a signature over that order every input passes. | `the_account_and_its_controller_stand_where_the_key_signed_them` |
+| The witness says where the account stands, and the signature holds it there. A caller reference that names another input than the account's is refused by the account. The library refuses an index that does not point at the account. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`, `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` |
+| The account and the sigscheme stand where the key signed them. Moved under the owner's witness, the sigscheme refuses, and the account as well where the caller reference no longer names its input. The account finds the sigscheme behind a coin by its covenant ID, and under a signature over that order every input passes. | `the_account_and_its_controller_stand_where_the_key_signed_them` |
 | Nothing of an account leaves without the account: with it left out, or an ordinary coin in its place, the coins refuse. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
 | A coin follows only its own account, even where the owner's key signs. | `a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` |
 | Two accounts with sigschemes of their own pay in one transaction, and each signature is needed. Two accounts that name one sigscheme never act in one transaction: in every order of the inputs, signed for either account, the other account refuses. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` |

@@ -13,18 +13,18 @@ use crate::Account;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountRule {
     /// An input carries the covenant ID of the controller the account names, and its signature
-    /// script starts with the account's request ([`crate::Request`]).
-    ControllerCarriesRequest,
+    /// script starts with the reference to the account ([`crate::CallerRef`]).
+    ControllerReceivesCallerRef,
     /// A next controller that reads as true is named. Anything else goes to the branch that closes.
-    NextIsNonzero,
+    NextControllerIsNonZero,
     /// The next controller is 32 bytes, the size of a covenant ID.
-    NextIs32Bytes,
+    NextControllerIs32Bytes,
     /// The account's input authorizes exactly one output: its successor.
     OneSuccessor,
     /// The successor keeps the account's value.
-    ValueIsKept,
+    SuccessorKeepsValue,
     /// The successor holds the account's script naming `next`.
-    SuccessorNamesNext,
+    SuccessorNamesNextController,
     /// In the branch that closes, the witness pushed nothing for the next controller, and the
     /// account's input authorizes no output.
     NoSuccessor,
@@ -47,31 +47,31 @@ impl AccountRule {
     const fn body(self) -> &'static [Asm] {
         match self {
             // [next, controller] -> [next]
-            AccountRule::ControllerCarriesRequest => &[
+            AccountRule::ControllerReceivesCallerRef => &[
                 // [next, controller] -> [next, controller, spent]: `next` is `controller`.
                 Ops(&[Op2Dup, OpEqual]),
                 // [next, controller, spent] -> [next, controller, 2 * index + spent]
                 Ops(&[OpTxInputIndex, OpDup, OpAdd, OpAdd]),
-                // [next, controller, number] -> [next, controller, request]: the opcode that pushes
-                // two bytes, which is the byte 2, then the number in two bytes.
+                // [next, controller, number] -> [next, controller, caller_ref]: the opcode that
+                // pushes two bytes, which is the byte 2, then the number in two bytes.
                 Ops(&[Op2, OpTuck, OpNum2Bin, OpCat]),
-                // [next, controller, request] -> [next, request, j]: the first input of the
+                // [next, controller, caller_ref] -> [next, caller_ref, j]: the first input of the
                 // controller's covenant ID. Without one the script fails here.
                 Ops(&[OpSwap, Op0, OpCovInputIdx]),
-                // [next, request, j] -> [next]: the signature script of input `j` starts with it.
+                // [next, caller_ref, j] -> [next]: input `j`'s signature script starts with it.
                 Ops(&[Op0, Op3, OpTxInputScriptSigSubstr, OpEqualVerify]),
             ],
             // [next] -> [next, next]: the copy picks the branch.
-            AccountRule::NextIsNonzero => &[Ops(&[OpDup])],
+            AccountRule::NextControllerIsNonZero => &[Ops(&[OpDup])],
             // [next] -> [next]
-            AccountRule::NextIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
+            AccountRule::NextControllerIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
             // [next] -> [next]
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
             // [next, i] -> [next, i]
-            AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
+            AccountRule::SuccessorKeepsValue => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
             // [next, i] -> [true or false]
-            AccountRule::SuccessorNamesNext => &[
-                // [next, i] -> [i, slot]: the push of `next`, 32 bytes by NextIs32Bytes.
+            AccountRule::SuccessorNamesNextController => &[
+                // [next, i] -> [i, slot]: the push of `next`, 32 bytes by NextControllerIs32Bytes.
                 Ops(&[OpSwap]), AsPush,
                 // [i, slot] -> [i, script]: the slot, then this input's own code.
                 OwnCode, Ops(&[OpCat]),

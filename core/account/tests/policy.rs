@@ -1,9 +1,9 @@
 //! A policy: the rule an account has, one level down.
 //!
 //! An account asks its controller: the controller is an input of the transaction, and its witness
-//! starts with the account's request. The policy in `tests/contracts/policy.ag` does the same
-//! again: it names a spend controller and a recovery controller, and each of its two paths asks one
-//! of them. It holds no key and verifies nothing.
+//! starts with the reference to the account. The policy in `tests/contracts/policy.ag` does the
+//! same again: it names a spend controller and a recovery controller, and each of its two paths
+//! asks one of them. It holds no key and verifies nothing.
 //!
 //! **The two controllers it names are open controllers here, which check nothing.** So anybody
 //! builds every transaction below, and what the tests show is what the policy itself enforces. What
@@ -22,7 +22,7 @@ use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Keep},
-    Request,
+    CallerRef,
 };
 use kaa_devkit_argent::{ArtifactExt, Kit};
 use kaa_devkit_wallet::{Coin, Live, TransactionExt};
@@ -88,12 +88,12 @@ impl TestPolicy {
 
     /// The everyday path beside an account at input 0 that is only spent.
     fn spend(&self) -> Extra {
-        self.spend_asked(asked(0, false))
+        self.spend_asked(caller_at(0, false))
     }
 
-    /// The everyday path. The witness holds the request of the policy's caller and nothing else.
-    fn spend_asked(&self, request: Request) -> Extra {
-        let args = [ArtifactValue::Bytes(request.number.to_vec())];
+    /// The everyday path. The witness holds the reference to the policy's caller and nothing else.
+    fn spend_asked(&self, caller_ref: CallerRef) -> Extra {
+        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
         let signature_script = policy_app()
             .entry_signature_script(POLICY_CONTRACT, self.names.state(), "spend", &args)
             .unwrap();
@@ -102,14 +102,14 @@ impl TestPolicy {
 
     /// The recovery path beside an account at input 0 that is only spent.
     fn recover(&self, next: Names) -> Extra {
-        self.recover_asked(next, asked(0, false))
+        self.recover_asked(next, caller_at(0, false))
     }
 
-    /// The recovery path. The witness holds the request of the policy's caller and the two names to
-    /// install.
-    fn recover_asked(&self, next: Names, request: Request) -> Extra {
+    /// The recovery path. The witness holds the reference to the policy's caller and the two names
+    /// to install.
+    fn recover_asked(&self, next: Names, caller_ref: CallerRef) -> Extra {
         let args = [
-            ArtifactValue::Bytes(request.number.to_vec()),
+            ArtifactValue::Bytes(caller_ref.number.to_vec()),
             ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
             ArtifactValue::Bytes(next.recovery.as_bytes().to_vec()),
         ];
@@ -174,7 +174,7 @@ fn pulled(kit: &Kit<'_>, controller: &Controller, input: u16) -> TransactionOutp
 /// `controller` asked by the policy at input 1: on the spend path for a caller that is only spent,
 /// on the recovery path about a change.
 fn asked_by_policy(controller: &Controller, changed: bool) -> Extra {
-    Extra::controller_asked(controller, asked(1, changed))
+    Extra::controller_asked(controller, caller_at(1, changed))
 }
 
 impl Scene {
@@ -249,14 +249,14 @@ fn the_spend_path_takes_no_other_controller() {
         tx.assert_passes(&entries, 2);
         assert_rejected(&tx, &entries, AT_POLICY);
     }
-    // The spend controller with another request than the policy's: one that names another input,
-    // the account's or its own, or one about a change.
-    for request in [asked(0, false), asked(2, false), asked(1, true)] {
+    // The spend controller with another caller reference than the one to the policy: one that names
+    // another input, the account's or its own, or one that says changed.
+    for caller_ref in [caller_at(0, false), caller_at(2, false), caller_at(1, true)] {
         let (tx, entries) = raw(
             &[
                 scene.account_in(),
                 scene.policy.spend(),
-                Extra::controller_asked(&scene.spender, request),
+                Extra::controller_asked(&scene.spender, caller_ref),
                 scene.coin(),
             ],
             &[
@@ -291,15 +291,15 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     }
 
     // The account comes back naming another controller. The account itself allows that: its
-    // controller decides, and the account's request tells it. This policy refuses a request about a
-    // change on the spend path. With a request that says the account stays as it is, the policy
-    // passes and the account refuses: that request is not its own.
+    // controller decides, and the reference to the account tells it. This policy refuses a caller
+    // that is changed on the spend path. With a reference that says the account stays as it is, the
+    // policy passes and the account refuses: that reference is not the one to it.
     let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
-    for (request, refuses) in [(asked(0, true), AT_POLICY), (asked(0, false), 0)] {
+    for (caller_ref, refuses) in [(caller_at(0, true), AT_POLICY), (caller_at(0, false), 0)] {
         let (tx, entries) = raw(
             &[
                 Extra::account(&scene.account, ChangeController(scene.fresh.id)),
-                scene.policy.spend_asked(request),
+                scene.policy.spend_asked(caller_ref),
                 asked_by_policy(&scene.spender, false),
                 scene.coin(),
             ],
@@ -346,8 +346,8 @@ fn recovery_pulls_in_the_recovery_controller_and_replaces_the_spend_controller()
 
 #[test]
 fn the_recovery_path_may_move_the_account_away_from_the_policy() {
-    // The policy holds the account on the spend path only. On the recovery path it takes a request
-    // about a change, and the account may come back naming any controller, also one that is not
+    // The policy holds the account on the spend path only. On the recovery path it takes a caller
+    // that is changed, and the account may come back naming any controller, also one that is not
     // this policy. So the recovery controller is a master key twice over: it installs a spend
     // controller, and it can take the account elsewhere. That is also how an account moves to
     // another policy.
@@ -356,7 +356,7 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
     let (tx, entries) = raw(
         &[
             Extra::account(&scene.account, ChangeController(scene.fresh.id)),
-            scene.policy.recover_asked(scene.policy.names, asked(0, true)),
+            scene.policy.recover_asked(scene.policy.names, caller_at(0, true)),
             asked_by_policy(&scene.recoverer, true),
             Extra::ordinary(Coin::ordinary(0x61, KAS)),
         ],
@@ -374,8 +374,8 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
 fn recovery_needs_no_account_in_the_transaction() {
     // The policy asks the recovery controller and nobody else. A recovery that leaves the account
     // alone does not spend it, so the controller that is replaced is not in the transaction either,
-    // and its script is not revealed. Nobody asks the policy, and nobody reads the request its
-    // witness starts with.
+    // and its script is not revealed. Nobody asks the policy, and nobody reads the caller reference
+    // its witness starts with.
     let scene = scene();
     let next = Names { spend: scene.fresh.id, ..scene.policy.names };
     let (tx, entries) = raw(
@@ -412,11 +412,11 @@ fn the_recovery_path_takes_no_other_controller() {
     tx.outputs[1] = scene.policy.output(&scene.kit, Names { spend: scene.spender.id, ..next });
     tx.finalize();
     assert_rejected(&tx, &entries, AT_POLICY);
-    // The recovery controller with another request than the policy's: the policy is changed, and
-    // asks about a change.
-    for request in [asked(1, false), asked(0, true), asked(2, true)] {
+    // The recovery controller with another caller reference than the one to the policy: the policy
+    // is changed, and asks about a change.
+    for caller_ref in [caller_at(1, false), caller_at(0, true), caller_at(2, true)] {
         let mut tx = honest.clone();
-        tx.inputs[2].signature_script = scene.recoverer.signature_script_asked(request);
+        tx.inputs[2].signature_script = scene.recoverer.signature_script_asked(caller_ref);
         tx.finalize();
         tx.assert_passes(&entries, 2);
         assert_rejected(&tx, &entries, AT_POLICY);
@@ -510,8 +510,8 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
 #[test]
 fn the_policy_does_not_say_where_the_controller_stands() {
     // The policy finds the controller it names by its covenant ID, anywhere among the inputs, as
-    // the account finds the policy. Each one's request says at which input its caller stands, so
-    // nothing in the chain has a place of its own.
+    // the account finds the policy. The reference each one receives says at which input its caller
+    // stands, so nothing in the chain has a place of its own.
     let scene = scene();
     let (tx, entries) = raw(
         &[
@@ -530,7 +530,7 @@ fn the_policy_does_not_say_where_the_controller_stands() {
     tx.assert_accepted(&entries);
 
     // The chain in reverse: the spend controller, the policy, the account.
-    let reversed = |from_policy: Request, from_account: Request| {
+    let reversed = |from_policy: CallerRef, from_account: CallerRef| {
         raw(
             &[
                 Extra::controller_asked(&scene.spender, from_policy),
@@ -546,13 +546,13 @@ fn the_policy_does_not_say_where_the_controller_stands() {
             ],
         )
     };
-    let (tx, entries) = reversed(asked(1, false), asked(2, false));
+    let (tx, entries) = reversed(caller_at(1, false), caller_at(2, false));
     tx.assert_accepted(&entries);
-    // The requests of the first layout do not pass here: each names the input where its caller
-    // stood there.
-    let (tx, entries) = reversed(asked(1, false), asked(0, false));
+    // The caller references of the first layout do not pass here: each names the input where its
+    // caller stood there.
+    let (tx, entries) = reversed(caller_at(1, false), caller_at(0, false));
     assert_rejected(&tx, &entries, 2);
-    let (tx, entries) = reversed(asked(2, false), asked(2, false));
+    let (tx, entries) = reversed(caller_at(2, false), caller_at(2, false));
     assert_rejected(&tx, &entries, AT_POLICY);
 }
 

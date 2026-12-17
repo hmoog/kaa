@@ -22,7 +22,7 @@ pub trait SigScheme: Controller {
     /// The signature by `key` over `message`.
     fn sign(key: &Self::Key, message: &Self::Message) -> Result<Self::Signature>;
 
-    /// The arguments of [`SigScheme::ENTRY`] after the request of the sigscheme's caller, for
+    /// The arguments of [`SigScheme::ENTRY`] after the reference to the sigscheme's caller, for
     /// `spend` in the unsigned transaction `tx`, carrying `signature` over the message whose
     /// signing hash is `m`.
     fn arguments(
@@ -41,7 +41,7 @@ pub trait SigScheme: Controller {
     /// What its witness carries of a signature.
     type Signature;
 
-    /// The entry of its script that a spend calls. Its first argument is the request of the
+    /// The entry of its script that a spend calls. Its first argument is the reference to the
     /// sigscheme's caller, `byte[2]`, as every controller's entry takes it.
     const ENTRY: &'static str = "authorize";
 }

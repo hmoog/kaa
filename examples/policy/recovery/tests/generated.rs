@@ -63,14 +63,14 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     let entry = |name: &str, arguments: &[&str]| {
         (name.to_string(), arguments.iter().map(|argument| argument.to_string()).collect())
     };
-    // Each path takes the request of its caller, as every controller's entry does. The spend path
+    // Each path takes the reference to its caller, as every controller's entry does. The spend path
     // takes nothing else: its witness can carry no signature. The recovery path also takes the two
     // names it installs.
     assert_eq!(
         entries(scripts, "Policy"),
         [
-            entry("recover", &["request", "next_spend", "next_recovery"]),
-            entry("spend", &["request"])
+            entry("recover", &["caller_ref", "next_spend", "next_recovery"]),
+            entry("spend", &["caller_ref"])
         ]
     );
 
@@ -82,8 +82,8 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     let source = read("policy.ag");
     assert_eq!(source.matches("\n    entry ").count(), 2);
     for entry in [
-        "spend(byte[2] request)",
-        "recover(byte[2] request, byte[32] next_spend, byte[32] next_recovery)",
+        "spend(byte[2] caller_ref)",
+        "recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery)",
     ] {
         assert_eq!(
             source.matches(&format!("\n    entry {entry} emits next: Policy {{")).count(),

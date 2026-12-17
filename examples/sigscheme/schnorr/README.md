@@ -11,8 +11,8 @@ the account keeps its address.
 
 ## How it works
 
-The sigscheme's state is one 32-byte x-only public key. Its script
-has one entry, `authorize(request, signature, next_key)`, and accepts a
+The sigscheme's state is one 32-byte x-only public key. Its script has
+one entry, `authorize(caller_ref, signature, next_key)`, and accepts a
 spend only if:
 
 1. `signature`, 64 bytes, is a BIP-340 signature by the key over the
@@ -35,11 +35,11 @@ authenticates everything the transaction does, as
 payments, the fee, the controller the account names next and the key
 the sigscheme holds next.
 
-`request` is the
-[request](../../../core/account/README.md#the-request) of whatever names
-the sigscheme, which every controller's entry takes first. The script
-does not read it: the signature covers the caller's successor, so the
-sigscheme answers every request.
+`caller_ref` is the
+[reference](../../../core/account/README.md#the-caller-reference) to
+whatever names the sigscheme, which every controller's entry takes
+first. The script does not read it: the signature covers the caller's
+successor, so the sigscheme answers every caller.
 
 The script never reads the account. The signature covers the account's
 input and the account's successor like any other input and output, so
@@ -83,7 +83,7 @@ A wallet follows this flow:
    pays out its reserve.
 
 Behind policies, `path` puts them between the account and this
-sigscheme, and the spend writes each controller the request of the
+sigscheme, and the spend writes each controller the reference to the
 input before it
 ([kaa-examples-policy-recovery](../../policy/recovery/README.md)).
 
@@ -124,11 +124,11 @@ this sigscheme in its place:
 | Relay fee floor | 342,800 sompi |
 | Transactions per block, by mass alone | 145 |
 
-The witness is the request, the signature, the next key, the entry's
-dispatch tag and the script, each with its push, so replacing the key
-costs nothing extra. The same payment with the one-time-signature
-sigscheme is 9,473 bytes. The masses use the pinned mainnet parameters, and nothing was
-submitted to a node.
+The witness is the caller reference, the signature, the next key, the
+entry's dispatch tag and the script, each with its push, so replacing
+the key costs nothing extra. The same payment with the
+one-time-signature sigscheme is 9,473 bytes. The masses use the pinned
+mainnet parameters, and nothing was submitted to a node.
 `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture`
 prints every number.
 

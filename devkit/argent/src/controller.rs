@@ -12,7 +12,7 @@
 use std::{collections::BTreeMap, fmt::Debug};
 
 use argent_runtime::{ArtifactValue, InputSigScript};
-use kaa_core_account::Request;
+use kaa_core_account::CallerRef;
 use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
@@ -41,33 +41,35 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     }
 
     /// The signature script that spends a controller holding this state through `entry`, beside the
-    /// caller that asks `request` of it, with `args` after the request.
+    /// caller that `caller_ref` names, with `args` after the reference.
     fn signature_script(
         &self,
         kit: &Kit<'_>,
         entry: &str,
-        request: &Request,
+        caller_ref: &CallerRef,
         args: &[ArtifactValue],
     ) -> Result<Vec<u8>> {
-        let mut all = vec![ArtifactValue::Bytes(request.number.to_vec())];
+        let mut all = vec![ArtifactValue::Bytes(caller_ref.number.to_vec())];
         all.extend_from_slice(args);
         kit.signature_script(Self::ACTOR, self.values(), entry, &all)
     }
 
-    /// [`Controller::signature_script`] without the request it starts with: what follows the
-    /// request of whichever caller asks.
-    fn signature_script_after_request(
+    /// [`Controller::signature_script`] without the caller reference it starts with: what follows
+    /// the reference to whichever caller asks.
+    fn signature_script_after_caller_ref(
         &self,
         kit: &Kit<'_>,
         entry: &str,
         args: &[ArtifactValue],
     ) -> Result<Vec<u8>> {
-        /// A request that stands in the caller's place while the entry is encoded: every request
-        /// takes the same bytes.
-        const ANY: Request = Request::new(0, false).unwrap();
+        /// A caller reference in place of the real one while the entry is encoded: every caller
+        /// reference has the same length.
+        const ANY: CallerRef = CallerRef::new(0, false).unwrap();
         let script = self.signature_script(kit, entry, &ANY, args)?;
         let rest = script.strip_prefix(ANY.script());
-        Ok(rest.ok_or("the signature script of a controller starts with a request")?.to_vec())
+        Ok(rest
+            .ok_or("the signature script of a controller starts with a caller reference")?
+            .to_vec())
     }
 
     /// Fund a new controller holding this state. `funding` is input 0, spent by `signature_script`,

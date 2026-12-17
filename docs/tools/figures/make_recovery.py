@@ -93,7 +93,7 @@ transaction(end + 16, "S3 repairs level 1", [
 ])
 
 notes(f, 548, [
-    "Each controller carries the request of the input that asks it: that input's index, and whether it is changed.",
+    "Each controller receives the reference to the input that asks it: that input's index, and whether it is changed.",
     "A level on its recovery path that comes back as it was asks the level below about a spend. That level's spend path answers.",
     "A level that is changed asks about a change. Only a recovery path answers one, so the question goes down to S3.",
     "S2 pays and changes nothing. S3 is the one sigscheme that changes a level, moves the account or closes it.",

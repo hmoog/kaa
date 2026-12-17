@@ -24,7 +24,7 @@ impl RecoverableExt for Live<Recoverable> {
         Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
-            signature_script_after_request: self.state.signature_script_after_request(
+            signature_script_after_caller_ref: self.state.signature_script_after_caller_ref(
                 kit,
                 Recoverable::SPEND,
                 &[],
@@ -48,7 +48,7 @@ impl RecoverableExt for Live<Recoverable> {
         Ok(Policy {
             id: self.id,
             coin: self.coin.clone(),
-            signature_script_after_request: self.state.signature_script_after_request(
+            signature_script_after_caller_ref: self.state.signature_script_after_caller_ref(
                 kit,
                 Recoverable::RECOVER,
                 &next.recover_arguments(),
