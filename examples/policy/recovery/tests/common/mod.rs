@@ -92,7 +92,7 @@ impl Fixture {
     /// As an input beside the caller that `caller_ref` names. The witness holds nothing else: the
     /// fixture answers every caller.
     pub fn input_asked(&self, caller_ref: CallerRef) -> Extra {
-        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
+        let args = [ArtifactValue::Bytes(caller_ref.number().to_vec())];
         let signature_script = open_fixture()
             .entry_signature_script(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
             .unwrap();
@@ -115,7 +115,7 @@ impl Fixture {
         let word = [tag; 32];
         let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
         let tx =
-            kit.launch(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
+            kit.genesis(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
         let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
         Self { id, coin, tag: word }
     }
@@ -145,7 +145,7 @@ pub fn open_recoverable_unchecked(
     state: Recoverable,
 ) -> (Transaction, Live<Recoverable>) {
     let opening = kit
-        .launch(
+        .genesis(
             &Coin::funding(tag, 2, RESERVE + FEE),
             InputSigScript::ordinary(),
             kit.script_public_key_for_actor(Recoverable::ACTOR, state.values()).unwrap(),
@@ -229,26 +229,21 @@ pub fn payment(
     if let Some(beside) = beside {
         pairs.push((beside.input(), beside.output(AT_NAMED)));
     }
-    pairs.push((Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
+    pairs.push((Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
     Layout::paired(pairs)
 }
 
 /// The same payment by an account that names a fixture output directly: the account is input 0,
 /// `controller` is input 1, and the coin is the last input. No recovery policy is in the
 /// transaction.
-pub fn direct_payment(
-    kit: &Kit<'_>,
-    account: &Live<Account>,
-    controller: &Fixture,
-    coin: &Coin,
-) -> Layout {
+pub fn direct_payment(account: &Live<Account>, controller: &Fixture, coin: &Coin) -> Layout {
     Layout::paired(vec![
         (
             Extra::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
         (controller.input_asked(caller_at(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
-        (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
+        (Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
 
@@ -299,7 +294,7 @@ impl Scene {
     }
 
     pub fn coin_in(&self) -> Extra {
-        Extra::address(&self.kit, self.account.id, self.coin.clone())
+        Extra::address(self.account.id, self.coin.clone())
     }
 
     /// The controller's successor as it was, admitted by input 1.

@@ -4,7 +4,7 @@ use argent_runtime::ArgValue;
 use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::tx::Transaction;
 
-use crate::{Controller, Kit, Spend};
+use crate::{Controller, Spend};
 
 /// A controller that checks a signature and names no other controller, and signs a spend: the one
 /// the account's path ends in. Its crate says what its key signs, how it signs, what its witness
@@ -12,7 +12,7 @@ use crate::{Controller, Kit, Spend};
 pub trait SigScheme: Controller {
     /// What the sigscheme refuses in `spend` beyond what the spend checks: nothing, unless its
     /// crate says so.
-    fn check_spend(_spend: &Spend<Self>, _kit: &Kit<'_>) -> Result<()> {
+    fn check_spend(_spend: &Spend<Self>) -> Result<()> {
         Ok(())
     }
 

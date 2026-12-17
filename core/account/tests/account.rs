@@ -10,9 +10,9 @@ use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
-    CallerRef,
+    Address, CallerRef,
 };
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutput},
@@ -32,7 +32,7 @@ fn genesis_creates_one_verified_account() {
     assert_ne!(account.id, Hash::default());
     assert_ne!(account.id, controller.id);
     // Its state is the controller's ID and nothing else.
-    assert_eq!(account.state, kit.framework.account(controller.id).unwrap());
+    assert_eq!(account.state, Account::try_new(controller.id).unwrap());
     assert_eq!(account.coin.utxo.amount, RESERVE);
     account.check().unwrap();
 
@@ -45,33 +45,33 @@ fn genesis_creates_one_verified_account() {
 #[test]
 fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     let kit = kit();
-    let controller = open_controller(&kit, 0x11);
+    let controller = OpenController::open(&kit, 0x11);
     let opening = account_genesis(&kit, 0x11, controller.id);
-    let account = kit.framework.account(controller.id).unwrap().verify_genesis(&opening).unwrap();
+    let account = Account::try_new(controller.id).unwrap().verify_genesis(&opening).unwrap();
 
     // The account names another controller than the verifier expects.
-    let other = open_controller(&kit, 0x12);
-    assert!(kit.framework.account(other.id).unwrap().verify_genesis(&opening).is_err());
+    let other = OpenController::open(&kit, 0x12);
+    assert!(Account::try_new(other.id).unwrap().verify_genesis(&opening).is_err());
     // An account names an output. Zero is the covenant ID of every coin, and the library makes no
     // account that names it.
-    assert!(kit.framework.account(Hash::default()).is_err());
+    assert!(Account::try_new(Hash::default()).is_err());
 
     // A second output under the same ID: the lineage would not be a singleton, and "an input with
     // the account's ID" would not be one output.
     let mut twins = opening.clone();
     twins.outputs.push(twins.outputs[0].clone());
     twins.finalize();
-    assert!(kit.framework.account(controller.id).unwrap().verify_genesis(&twins).is_err());
+    assert!(Account::try_new(controller.id).unwrap().verify_genesis(&twins).is_err());
 
     // The ID commits to the output it starts with.
     let mut richer = opening.clone();
     richer.outputs[0].value += 1;
     richer.finalize();
-    assert!(kit.framework.account(controller.id).unwrap().verify_genesis(&richer).is_err());
+    assert!(Account::try_new(controller.id).unwrap().verify_genesis(&richer).is_err());
 
     // A controller's genesis is no account.
     let not_an_account = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x14, 1, RESERVE + FEE),
             InputSigScript::ordinary(),
             controller.script_public_key(&kit),
@@ -79,21 +79,20 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
             &[],
         )
         .unwrap();
-    assert!(kit.framework.account(controller.id).unwrap().verify_genesis(&not_an_account).is_err());
+    assert!(Account::try_new(controller.id).unwrap().verify_genesis(&not_an_account).is_err());
 
     // Ordinary change beside the account is fine.
     let change = [pay(KAS)];
     let with_change = kit
-        .launch_account(
+        .account_genesis(
             &Coin::funding(0x15, 3, RESERVE + KAS + FEE),
             InputSigScript::ordinary(),
-            &kit.framework.account(controller.id).unwrap(),
+            &Account::try_new(controller.id).unwrap(),
             RESERVE,
             &change,
         )
         .unwrap();
-    let second =
-        kit.framework.account(controller.id).unwrap().verify_genesis(&with_change).unwrap();
+    let second = Account::try_new(controller.id).unwrap().verify_genesis(&with_change).unwrap();
     assert_ne!(second.id, account.id);
 }
 
@@ -138,7 +137,7 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 
     // Beside another open controller that receives the reference to the account. A controller is
     // one output, known by its ID. Its script is not what the account names.
-    let stranger = open_controller(&kit, 0x33);
+    let stranger = OpenController::open(&kit, 0x33);
     assert_eq!(
         stranger.script_public_key(&kit) == controller.script_public_key(&kit),
         stranger.tag == controller.tag
@@ -155,8 +154,8 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 fn the_controller_receives_the_reference_to_the_account() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x34);
-    let elsewhere = open_controller(&kit, 0x35);
-    let moved = kit.framework.account(elsewhere.id).unwrap();
+    let elsewhere = OpenController::open(&kit, 0x35);
+    let moved = Account::try_new(elsewhere.id).unwrap();
     // The account at input 0 beside `controller_input`, the input of its controller. The account
     // comes back naming `next`, or closes.
     let beside = |next: Option<&Account>, controller_input: Extra| {
@@ -209,15 +208,11 @@ fn the_controller_receives_the_reference_to_the_account() {
     assert_rejected(&tx, &entries, 0);
     tx.assert_passes(&entries, 1);
 
-    // The library says what the account asks.
-    assert_eq!(account.state.caller_ref(0, Keep), Some(caller_at(0, false)));
-    let same = ChangeController(account.state.controller);
-    assert_eq!(account.state.caller_ref(0, same), Some(caller_at(0, false)));
-    assert_eq!(
-        account.state.caller_ref(3, ChangeController(elsewhere.id)),
-        Some(caller_at(3, true))
-    );
-    assert_eq!(account.state.caller_ref(3, Close), Some(caller_at(3, true)));
+    // The library says which operation changes the account.
+    assert!(!account.state.is_changed_by(Keep));
+    assert!(!account.state.is_changed_by(ChangeController(account.state.controller)));
+    assert!(account.state.is_changed_by(ChangeController(elsewhere.id)));
+    assert!(account.state.is_changed_by(Close));
     // The last bit is set for a caller that is only spent.
     assert_eq!(caller_at(3, false).script(), [0x02, 0x07, 0x00]);
     assert_eq!(caller_at(3, true).script(), [0x02, 0x06, 0x00]);
@@ -350,7 +345,7 @@ fn the_account_comes_back_as_one_output_bound_to_it() {
     // A successor that is not an account: the ID on another script.
     for script in [
         controller.script_public_key(&kit),
-        kit.framework.address(account.id).unwrap().script_public_key(),
+        Address::try_new(account.id).unwrap().script_public_key(),
         ScriptPublicKey::ordinary(),
     ] {
         let other = TransactionOutput::with_covenant(
@@ -398,7 +393,7 @@ fn the_accounts_value_is_its_controllers_to_decide() {
 fn the_account_holds_what_its_witness_names_and_never_zero() {
     let kit = kit();
     let (account, first) = open_account(&kit, 0x61);
-    let second = open_controller(&kit, 0x62);
+    let second = OpenController::open(&kit, 0x62);
 
     // Beside its controller the account takes whatever ID its witness gives. Whether that may
     // happen is for the controller to say, and an open controller says nothing.
@@ -424,7 +419,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     let (tx, entries) = raw(
         &[Extra::account(&account, ChangeController(first.id)), Extra::controller(&first)],
         &[
-            account_output(&account, &kit.framework.account(second.id).unwrap(), RESERVE, 0),
+            account_output(&account, &Account::try_new(second.id).unwrap(), RESERVE, 0),
             controller_output(&kit, &first, 1),
         ],
     );
@@ -452,10 +447,10 @@ fn an_account_opened_naming_zero_is_frozen() {
     // Nobody is robbed by that. Whoever relies on an account checks how it began, and the library
     // cannot even name this one: it refuses an account that names zero.
     let kit = kit();
-    assert!(kit.framework.account(Hash::default()).is_err());
+    assert!(Account::try_new(Hash::default()).is_err());
     let script = zero_output(Hash::from_bytes([1; 32]), 0).script_public_key;
     let funded = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x55, 3, RESERVE + FEE),
             InputSigScript::ordinary(),
             script.clone(),
@@ -464,7 +459,7 @@ fn an_account_opened_naming_zero_is_frozen() {
         )
         .unwrap();
     let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
-    let theirs = open_controller(&kit, 0x56);
+    let theirs = OpenController::open(&kit, 0x56);
     for beside in [
         Extra::ordinary(Coin::ordinary(0x57, KAS)),
         Extra::controller_asked(&theirs, caller_at(0, true)),
@@ -474,7 +469,7 @@ fn an_account_opened_naming_zero_is_frozen() {
             &[
                 TransactionOutput::with_covenant(
                     RESERVE,
-                    kit.framework.account(theirs.id).unwrap().script_public_key(),
+                    Account::try_new(theirs.id).unwrap().script_public_key(),
                     Some(CovenantBinding::new(0, id)),
                 ),
                 TransactionOutput::new(KAS - FEE, ScriptPublicKey::other()),
@@ -540,7 +535,7 @@ fn an_account_that_names_itself_is_frozen() {
     );
 
     // The script does not: the account's own ID is a nonzero ID like any other.
-    let own = kit.framework.account(account.id).unwrap();
+    let own = Account::try_new(account.id).unwrap();
     let (tx, entries) = raw(
         &[
             Extra::account(&account, ChangeController(account.id)),
@@ -561,7 +556,7 @@ fn an_account_that_names_itself_is_frozen() {
             &[
                 Extra::account(&frozen, Keep),
                 beside.clone(),
-                Extra::address(&kit, account.id, coin.clone()),
+                Extra::address(account.id, coin.clone()),
             ],
             &[
                 account_output(&frozen, &frozen.state, RESERVE, 0),
@@ -574,7 +569,7 @@ fn an_account_that_names_itself_is_frozen() {
                 Extra::ordinary(Coin::ordinary(0x75, KAS)),
                 Extra::account(&frozen, Keep),
                 beside,
-                Extra::address(&kit, account.id, coin.clone()),
+                Extra::address(account.id, coin.clone()),
             ],
             &[
                 TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
@@ -590,7 +585,7 @@ fn an_account_that_names_itself_is_frozen() {
     let (tx, entries) = raw(
         &[
             account_pushing(&frozen, caller_at(0, true).script().to_vec()),
-            Extra::address(&kit, account.id, coin.clone()),
+            Extra::address(account.id, coin.clone()),
         ],
         &[TransactionOutput::new(5 * KAS, ScriptPublicKey::ordinary())],
     );
@@ -599,15 +594,15 @@ fn an_account_that_names_itself_is_frozen() {
     // A stranger opens a controller, which anybody can, spends it beside the account with the
     // reference to the account and writes its ID into the account's witness. The account never
     // named it, and still asks its own ID.
-    let front = open_controller(&kit, 0x76);
+    let front = OpenController::open(&kit, 0x76);
     let (tx, entries) = raw(
         &[
             Extra::account(&frozen, ChangeController(front.id)),
             Extra::controller_asked(&front, caller_at(0, true)),
-            Extra::address(&kit, account.id, coin.clone()),
+            Extra::address(account.id, coin.clone()),
         ],
         &[
-            account_output(&frozen, &kit.framework.account(front.id).unwrap(), RESERVE, 0),
+            account_output(&frozen, &Account::try_new(front.id).unwrap(), RESERVE, 0),
             controller_output(&kit, &front, 1),
             TransactionOutput::new(5 * KAS - FEE, ScriptPublicKey::ordinary()),
         ],
@@ -616,7 +611,7 @@ fn an_account_that_names_itself_is_frozen() {
 
     // Frozen is not open. The coin stays where it is.
     let (tx, entries) = raw(
-        &[Extra::ordinary(Coin::ordinary(0x74, KAS)), Extra::address(&kit, account.id, coin)],
+        &[Extra::ordinary(Coin::ordinary(0x74, KAS)), Extra::address(account.id, coin)],
         &[TransactionOutput::new(6 * KAS - FEE, ScriptPublicKey::ordinary())],
     );
     assert_rejected(&tx, &entries, 1);
@@ -642,7 +637,7 @@ fn an_account_answers_no_caller() {
             Extra::account(&namer, ChangeController(named.id)),
             Extra::account(&named, ChangeController(controller.id)),
             Extra::controller_asked(&controller, caller_at(1, false)),
-            Extra::address(&kit, namer.id, coin.clone()),
+            Extra::address(namer.id, coin.clone()),
         ],
         &[
             kept.clone(),
@@ -662,7 +657,7 @@ fn an_account_answers_no_caller() {
                 namer_spent,
                 account_pushing(&named, named_pushes),
                 Extra::controller_asked(&controller, caller_at(1, true)),
-                Extra::address(&kit, namer.id, coin.clone()),
+                Extra::address(namer.id, coin.clone()),
             ],
             &[back, controller_output(&kit, &controller, 2), paid.clone()],
         )
@@ -678,7 +673,7 @@ fn an_account_answers_no_caller() {
     // reads as true, so it is taken for a controller, and is not 32 bytes. The reference to a namer
     // at input 0 that is changed is zero in two bytes. It reads as false, so the account closes,
     // and the close takes the empty push alone.
-    let moved = kit.framework.account(controller.id).unwrap();
+    let moved = Account::try_new(controller.id).unwrap();
     for (changed, next, back) in [
         (false, named.id, kept.clone()),
         (true, controller.id, account_output(&namer, &moved, RESERVE, 0)),

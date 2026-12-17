@@ -81,7 +81,7 @@ figs.append(f)
 f = Fig("transaction", 960, 480, "A payment and which script checks what",
         "Inputs: the account, its controller, here a sigscheme, and two coins. Outputs: the successors of the "
         "account and the controller, a payment and change. The account checks that its controller is an input and receives the "
-        "reference to the account, and that the account comes back bound to its input with its value. Each coin checks only that the account is an input. The controller "
+        "reference to the account, and that the account comes back bound to its input. Each coin checks only that the account is an input. The controller "
         "checks everything else.")
 f.rect(30, 22, 900, 330, "frame", rx=10)
 f.text(50, 50, "One payment", 13, bold=True, fill=MUTED)
@@ -99,7 +99,7 @@ for i, (kind, title, line) in enumerate(ins):
     f.box(50, 96 + i * 62, 380, 52, kind, title, [line])
 for i, (kind, title, line) in enumerate(outs):
     f.box(500, 96 + i * 62, 410, 52, kind, title, [line])
-checks = [("account", "The account checks", "its controller is an input and receives the reference to it, and it comes back bound to its input with its value"),
+checks = [("account", "The account checks", "its controller is an input and receives the reference to it, and it comes back bound to its input"),
           ("coin", "Each coin checks", "the account is an input of this transaction. Nothing else."),
           ("sigscheme", "The controller checks", "everything else: a signature over the whole transaction, the controller the account names next")]
 for i, (kind, title, line) in enumerate(checks):

@@ -19,7 +19,7 @@ spend only if:
    engine's signing hash of the sigscheme's own input, with hash type
    "all";
 2. the sigscheme comes back as exactly one output bound to its input,
-   with its value, holding `next_key`.
+   holding `next_key`.
 
 The engine's own `OpCheckSig` checks the signature, against the
 signing hash an ordinary Kaspa signature uses. The script appends the
@@ -66,8 +66,8 @@ A wallet follows this flow:
 
 1. **Open.** `Schnorr::genesis` opens the sigscheme and
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
-   the account that names its covenant ID (`Kit::launch_account` with
-   `Framework::account`) and checks it (`AccountExt::verify_genesis`).
+   the account that names its covenant ID (`Kit::account_genesis` with
+   `AccountExt::try_new`) and checks it (`AccountExt::verify_genesis`).
 2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`, where
    `next` is what the sigscheme holds afterwards: the same key, or a new
    one that replaces it. `coins` and `transfers` add what the spend
@@ -95,7 +95,7 @@ use kaa_examples_sigscheme_schnorr::Schnorr;
 let app = Schnorr::CONTRACTS.compile(build_dir)?;
 let kit = Kit::new(&[&app])?;
 let state = Schnorr::of_key(&keypair);
-let opening = state.genesis(&kit, &funding, signature_script, reserve, &[])?;
+let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
 let controller = state.verify_genesis(&kit, &opening)?;
 
 // `account` is the opened account that names `controller.id`.
@@ -104,7 +104,7 @@ let spend = Spend::new(&account, &controller, state).coins(coins);
 let context = TxContext::new()
     .spend(&kit, &spend, &keypair)?
     .output(payee, None, amount)
-    .change(&kit, account.id, fee)?;
+    .change(account.id, fee)?;
 let tx = kit.prove(&context)?; // checks, signs, runs every input, checks the relay fee floor
 let (account, controller) = spend.successors(&tx)?;
 ```
@@ -116,18 +116,18 @@ this sigscheme in its place:
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 144 bytes |
-| Witness of the sigscheme's input | 252 bytes |
-| Script units of the sigscheme | 101,444 |
-| Transaction | 946 bytes |
-| Compute / transient / storage mass | 3,416 / 3,784 / 2,631 |
-| Relay fee floor | 341,600 sompi |
+| Script of the sigscheme | 138 bytes |
+| Witness of the sigscheme's input | 246 bytes |
+| Script units of the sigscheme | 101,397 |
+| Transaction | 940 bytes |
+| Compute / transient / storage mass | 3,410 / 3,760 / 2,631 |
+| Relay fee floor | 341,000 sompi |
 | Transactions per block, by mass alone | 146 |
 
 The witness is the caller reference, the signature, the next key, the
 entry's dispatch tag and the script, each with its push, so replacing
 the key costs nothing extra. The same payment with the
-one-time-signature sigscheme is 9,461 bytes. The masses use the pinned
+one-time-signature sigscheme is 9,453 bytes. The masses use the pinned
 mainnet parameters, and nothing was submitted to a node.
 `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture`
 prints every number.

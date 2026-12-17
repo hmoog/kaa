@@ -50,9 +50,9 @@ fn an_output_redirected_after_signing_is_refused() {
 #[test]
 fn a_changed_amount_or_fee_is_refused() {
     // Shows: every amount is fixed by the signature, and with it the fee. One sompi more or less to
-    // the payee or the change, which lowers or raises the fee, is refused by the controller. The
-    // controller's successor keeps its value by the controller's own rule as well. The account has
-    // no rule on its value: the signature is what holds it.
+    // the payee or the change, which lowers or raises the fee, is refused by the controller.
+    // Neither the account nor the controller has a rule on its own value: the signature is what
+    // holds both.
     let scene = scene(0x22);
     let (tx, entries) = signed(&scene);
     for at in [AT_PAYEE, AT_CHANGE] {

@@ -37,7 +37,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
 };
 use kaa_devkit_argent::{Kit, LiveExt};
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_devkit_wallet::{AccountExt, Coin, Live};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -116,7 +116,7 @@ fn paying_the_fee(
     coin: &Coin,
 ) -> (Extra, TransactionOutput) {
     let change = kit.change(account.id, coin.utxo.amount - FEE);
-    (Extra::address(kit, account.id, coin.clone()), change)
+    (Extra::address(account.id, coin.clone()), change)
 }
 
 /// A level at input `at` on `path`, beside the caller that `caller_ref` names, with its successor
@@ -177,7 +177,7 @@ fn through(
 impl Chained {
     /// The account at input 0, coming back naming `controller`.
     fn account_naming(&self, controller: Hash) -> (Extra, TransactionOutput) {
-        let state = self.kit.framework.account(controller).unwrap();
+        let state = Account::try_new(controller).unwrap();
         (
             Extra::account(&self.account, ChangeController(controller)),
             self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
@@ -355,7 +355,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
     ];
     let (tx, entries) = after.spend(away.id, &way, &after.last).build();
     tx.assert_accepted(&entries);
-    let moved = after.account.successor(&kit.framework.account(away.id).unwrap(), &tx).unwrap();
+    let moved = after.account.successor(&Account::try_new(away.id).unwrap(), &tx).unwrap();
     assert_eq!(moved.state.controller, away.id);
 
     // And it pays, asked about a spend: nothing is changed.
@@ -579,7 +579,7 @@ fn what_the_controller_costs() {
     let named = Fixture::open(kit, 0x25);
     let account = kit.open_account(0x42, named.id);
     let coin = kit.deposit(account.id, 0x52, 10 * KAS);
-    let (direct, entries) = direct_payment(kit, &account, &named, &coin).build();
+    let (direct, entries) = direct_payment(&account, &named, &coin).build();
     let direct = size(&direct, &entries);
     println!("a payment of one coin through the controller: {through:?}");
     println!("the same payment with the fixture named directly: {direct:?}");
@@ -619,14 +619,14 @@ fn what_the_controller_costs() {
 
     // The numbers as measured. If one of these fails, a script or a layout changed: read the
     // change, then record the new number here and wherever a document quotes it.
-    assert_eq!(bytes, 286);
-    assert_eq!((through.bytes, direct.bytes), (1165, 727));
+    assert_eq!(bytes, 274);
+    assert_eq!((through.bytes, direct.bytes), (1153, 727));
     assert_eq!(
         (through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]),
-        (297, 363)
+        (285, 351)
     );
     assert_eq!(
         (one_level.bytes, second_pays.bytes, third_pays.bytes, all_renamed.bytes),
-        (997, 1670, 2174, 2240)
+        (985, 1646, 2138, 2204)
     );
 }

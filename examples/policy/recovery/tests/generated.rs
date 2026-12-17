@@ -139,4 +139,4 @@ fn the_script_sizes_are_the_recorded_ones() {
 }
 
 /// The size of the compiled script in bytes, as `Contracts::script_len` counts it.
-const SCRIPT_BYTES: usize = 286;
+const SCRIPT_BYTES: usize = 274;

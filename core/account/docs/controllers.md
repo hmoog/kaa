@@ -103,7 +103,7 @@ gets which tokens. A token input is a script, so the rule that admits
 only key-locked inputs beyond the signed part refuses it, as it refuses a
 coin. Two things belong in a controller's library, not its script: a
 sigscheme whose keys sign once refuses token inputs that are open to
-borrowed receive ([tokens.md](tokens.md#receiving)), and a controller
+borrowed receive ([tokens.md](../../../devkit/argent/docs/tokens.md#receiving)), and a controller
 with bounds on inputs and outputs counts the token inputs and outputs
 against them.
 
@@ -295,7 +295,7 @@ opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
 refuse some mistakes before anything is signed: `Live<Account>::next_account` refuses
-zero and the account's own ID, `Framework::address` refuses account ID
+zero and the account's own ID, `AddressExt::try_new` refuses account ID
 zero, and a spend refuses an account that comes back naming itself, a
 changed policy that names the account, and an output to a script the
 engine's `is_unspendable` names or to the address of account ID zero. What a name leads to outside the spend no library
@@ -320,23 +320,23 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | To | Use |
 | --- | --- |
 | Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
-| Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
+| Open and verify it | `Controller::genesis`, which uses `Kit::genesis`, and `Controller::verify_genesis` |
 | Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the caller reference it starts with (`Controller::signature_script_after_caller_ref`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the reference to its caller first. |
 | Ask and be asked | `CallerRef` of kaa-core-account: `CallerRef::new(index, changed)` and its `script`, and `Account::caller_ref` for the reference to an account. |
 | Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
 | Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
 | Commit to the account's successor | `Live<Account>::successor_output` |
-| Add coins and tokens | `Framework::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
+| Add coins and tokens | `AddressExt::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
-| Run another script than the crate ships, in a test | `Contracts::compile_edited` of kaa-devkit-argent, under the feature `test-hooks` that only tests turn on |
+| Run another script than the crate ships, in a test | `ContractsTestExt::compile_edited` of kaa-testing |
 
 ## Testing one
 
 The tests of this crate use an open controller,
-[`tests/contracts/open.ag`](../tests/contracts/open.ag), which checks
+[`contracts/open.ag`](../../../testing/contracts/open.ag) of kaa-testing, which checks
 nothing. Whatever holds with it is the framework's. Everything else is
 the controller's, and needs tests of its own:
 

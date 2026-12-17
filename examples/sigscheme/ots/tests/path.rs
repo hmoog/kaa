@@ -69,7 +69,7 @@ impl Pass {
     fn open(kit: &Kit<'_>, tag: u8, named: Hash) -> Self {
         let script = kit.script_public_key_for_actor(PASS, Self::state(named)).unwrap();
         let tx = kit
-            .launch(
+            .genesis(
                 &Coin::funding(tag, 5, RESERVE + FEE),
                 InputSigScript::ordinary(),
                 script.clone(),
@@ -89,7 +89,7 @@ impl Pass {
     /// holds a caller reference and nothing else, it comes back as it is, and it passes on what
     /// every caller asks, a change included.
     fn policy(&self) -> Policy {
-        let caller_ref = [ArtifactValue::Bytes(caller_at(0, false).number.to_vec())];
+        let caller_ref = [ArtifactValue::Bytes(caller_at(0, false).number().to_vec())];
         Policy {
             id: self.id,
             coin: self.coin.clone(),
@@ -348,13 +348,9 @@ fn a_token_moves_from_behind_a_policy() {
     // A token held at the address points at a coin at the account's address. The first coin stands
     // one input further back behind a policy, and the token's witness follows it there.
     let scene = behind(&kit, 0x44, 1, &chain);
-    let at_address = kaa_devkit_argent::kcc20::TokenState::held_at(
-        &kit,
-        scene.account.id,
-        500,
-        Token::EXTENSION,
-    )
-    .unwrap();
+    let at_address =
+        kaa_devkit_argent::kcc20::TokenState::held_at(scene.account.id, 500, Token::EXTENSION)
+            .unwrap();
     let held = minter.mint(&kit, 0x4a, at_address);
     let mut plan = (spend(
         &scene.account,

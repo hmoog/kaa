@@ -17,6 +17,7 @@ only.
 | [`src/controller_test_ext.rs`](src/controller_test_ext.rs) | `ControllerTestExt`: `script_len`, the length of a controller's script in a compiled app. |
 | [`src/plan.rs`](src/plan.rs) | `Plan`: a transaction made of one `Spend` of kaa-devkit-argent, with the outputs after its successors, a lock time and an order of the outputs. It says where each part stands, builds the transaction through `TxContextExt::spend_with` and `Kit::assemble` or `Kit::prove`, and lays the same transaction out by hand, without a check, for a test that changes it into one the library would not build. |
 | [`src/extra.rs`](src/extra.rs) | `Extra`: an input and the signature script that spends it, for an account and what the spend does to it (`account`), a coin at an account's address (`address`) or a coin with no witness yet (`unsigned`, `ordinary`). `raw` and `raw_with` lay such inputs and given outputs out as a transaction, with nothing run, and sign the ordinary coins. |
+| [`src/open.rs`](src/open.rs), [`src/open/`](src/open), [`contracts/open.ag`](contracts/open.ag) | `open`: the open controller, a controller whose script checks nothing (`OpenController`), an account beside it (`open_account`), its transactions built through the runtime (`spend`, `token_spend`, `try_token_spend`) or laid out by hand (`honest`, `account_output`, `controller_output`), and the kits over its app (`kit`, `token_kit`). Never name one in a real account. |
 | [`src/layout.rs`](src/layout.rs) | `Layout`: the inputs and the outputs of a transaction that is not built yet. |
 | [`src/caller_refs.rs`](src/caller_refs.rs) | `caller_at`: the reference to the caller at an input, changed or only spent. `ONLY_SPENT` and `CHANGED` are those to an account at input 0. |
 | [`src/orders.rs`](src/orders.rs) | `orders`: every order of a number of things. |
@@ -25,6 +26,7 @@ only.
 | [`src/minter.rs`](src/minter.rs) | `Minter`, which mints the reference token. |
 | [`src/key_transfer.rs`](src/key_transfer.rs) | `key_transfer` and `key_transfer_with`: an ordinary transfer of the reference token by a key holder, paid by an ordinary coin. |
 | [`src/transfers.rs`](src/transfers.rs) | The transfers of one transaction: the token outputs they create (`tokens_created`), the token coins they spend (`token_coins`), and `left_over`, what remains of a coin of 10 KAS that pays for one. |
+| [`src/contracts_test_ext.rs`](src/contracts_test_ext.rs) | `ContractsTestExt`: an edited copy of a crate's Argent sources, compiled. |
 | [`src/silverscript.rs`](src/silverscript.rs) | `assert_silverscript_current`: the Silverscript in a crate's `contracts/generated` is what the compiler writes for its contracts, and nothing else lives there. |
 
 Every key and coin here is a public test value. Never use one with real
@@ -32,6 +34,5 @@ funds.
 
 **Another script.** A test that needs another script than a crate ships
 compiles an edited copy of the crate's Argent sources with
-`Contracts::compile_edited` of kaa-devkit-argent. It exists only with the
-feature `test-hooks`, which only tests turn on. The account's and the
-address's scripts are fixed bytes, and no copy of them is made.
+`ContractsTestExt::compile_edited`. The account's and the address's
+scripts are fixed bytes, and no copy of them is made.

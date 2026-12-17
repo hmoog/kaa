@@ -46,7 +46,7 @@ between, which names one output and has no rule about the account.
 
 | Property | Test |
 | --- | --- |
-| The payee, the change and every output amount are fixed, the values of both successors included. | `the_payee_cannot_be_changed`, `the_change_cannot_be_sent_elsewhere`, `amounts_cannot_be_changed` |
+| The payee, the change and every output amount are fixed, the values of both successors included. Signed, what either successor holds moves like any amount: neither script has a rule on its own value. | `the_payee_cannot_be_changed`, `the_change_cannot_be_sent_elsewhere`, `amounts_cannot_be_changed` |
 | No output is added, removed or reordered, and no coin is swapped, added or removed. | `outputs_cannot_be_added_removed_or_reordered`, `coins_cannot_be_swapped_added_or_removed` |
 | The sigscheme's successor, its next guard and the output it stands at are fixed. | `the_controllers_successor_cannot_be_changed`, `the_controllers_successor_stands_where_the_key_signed_it` |
 | Only the key changes the account's successor, and with it the controller the account names. | `only_the_key_changes_the_accounts_successor` |

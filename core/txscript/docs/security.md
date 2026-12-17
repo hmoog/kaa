@@ -22,10 +22,9 @@ account and the address.
 | --- | --- |
 | Every push of 0 to 75 bytes, and of every single byte, is the one `ScriptBuilder::add_data` writes. | `a_push_is_the_one_kaspa_writes` |
 | Every number from -1,000 to 1,000, those around each power of two where a number takes another byte, and the widest, is the push `ScriptBuilder::add_i64` writes. | `a_number_is_the_one_kaspa_writes` |
-| A branch is its condition, `OpIf`, `then`, `OpElse`, `otherwise` and `OpEndIf`, and without an `otherwise` it has no `OpElse`. `Asm::len` is the length the code assembles to. | `a_branch_stands_as_it_is_written` |
+| A branch is its condition, `OpIf`, `then` and `OpEndIf`. `Asm::len` is the length the code assembles to. | `a_branch_stands_as_it_is_written` |
 | `PayToScriptHash` is its listing. Run in Kaspa's script engine, it turns a script into Kaspa's own script public key for it, as `OpTxOutputSpk` pushes it, and another script into another one. | `pay_to_script_hash_makes_the_script_public_key_kaspa_does` |
-| `OwnCode` is its listing around the number `-len`, as `ScriptBuilder::add_i64` writes it, where `len` is the length of the whole code, `Asm::len`. That holds on both sides of each width of that number, where the code grows by the byte its own length takes, and in a block and both arms of a branch. | `own_code_reads_back_as_many_bytes_as_the_whole_code_has` |
-| `AuthorizedOutput(n)` is its listing around the number `n`, as `ScriptBuilder::add_i64` writes it, for places across every width of that number. | `an_authorized_output_is_found_by_its_place` |
+| `OwnCode` is its listing around the number `-len`, as `ScriptBuilder::add_i64` writes it, where `len` is the length of the whole code, `Asm::len`. That holds on both sides of the width of that number, where the code grows by the byte its own length takes, and before a branch and in it. | `own_code_reads_back_as_many_bytes_as_the_whole_code_has` |
 | Every opcode in `opcodes` has kaspa-txscript's value under kaspa-txscript's name, all 256 of them and the aliases `Op0` and `Op1`. | `every_opcode_has_kaspas_value` |
 | The script public key of every redeem script of 0 to 300 bytes is the one `pay_to_script_hash_script` gives, of version 0. | `a_script_public_key_is_the_one_kaspa_writes` |
 | The signature script is the one `pay_to_script_hash_signature_script` gives, at both ends of each push form and with witnesses of 0, 1 and 33 bytes, and `pay_to_script_hash_signature_script_len` is its length for every redeem script of 2 to 255 bytes. | `a_signature_script_is_the_one_kaspa_writes` |
@@ -37,7 +36,6 @@ account and the address.
 
 - That a script does what its comments say. The assembler checks the
   form of the code, not what it does on the stack.
-- What `OwnCode` and `AuthorizedOutput` do on the stack,
-  here: they read a transaction. The script engine runs them in the
-  account's script, in the tests of
+- What `OwnCode` does on the stack, here: it reads a transaction. The
+  script engine runs it in the account's script, in the tests of
   [kaa-core-account](../../account/docs/security.md).

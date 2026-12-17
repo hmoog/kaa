@@ -13,10 +13,10 @@
 //!
 //! - A payment runs three scripts beside the coin, and one of them checks a signature.
 //! - Only the key chain that is named opens a path, however good another one's signature is.
-//! - The key chain that spends cannot move the account, cannot change the two names, cannot take
-//!   the controller's value, cannot give the controller a second output or none and does not open
-//!   the recovery path, although its signature covers each of those transactions exactly. It may
-//!   put the outputs of a payment in any order.
+//! - The key chain that spends cannot move the account, cannot change the two names, cannot give
+//!   the controller a second output or none and does not open the recovery path, although its
+//!   signature covers each of those transactions exactly. It may put the outputs of a payment in
+//!   any order, and it decides what the controller holds.
 //! - A signature for one account is not good for another whose controller names the same key chain.
 //! - The key chain that is named for recovery repairs the account. It is also a master key: it can
 //!   pay out what the account holds and move the account.
@@ -33,9 +33,9 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep};
+use kaa_core_account::{Account, AccountOperation::Keep, Address};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend};
-use kaa_devkit_wallet::{Coin, Live, P2sh, Policy};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
@@ -128,7 +128,7 @@ fn without_the_controller_that_signs_the_account_is_not_spent() {
     let inputs = [
         Extra::account(&scene.account, Keep),
         Extra::spending(kit, &scene.controller),
-        Extra::address(kit, scene.account.id, scene.coin.clone()),
+        Extra::address(scene.account.id, scene.coin.clone()),
     ];
     let outputs = [
         scene.account.successor_output(&scene.account.state, AT_ACCOUNT).unwrap(),
@@ -198,7 +198,7 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
 }
 
 #[test]
-fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value() {
+fn the_key_chain_that_spends_cannot_change_the_two_names() {
     let scene = pair(0x14);
     let kit = &scene.kit;
     let controller = &scene.controller;
@@ -218,15 +218,22 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         renamed(Recoverable { recovery: Recovery::Controller(unnamed), ..controller.state }),
         renamed(Recoverable { spend: other.id(), recovery: Recovery::Controller(unnamed) }),
         ScriptPublicKey::ordinary(),
-        kit.framework.address(scene.account.id).unwrap().script_public_key(),
+        Address::try_new(scene.account.id).unwrap().script_public_key(),
     ] {
         let policy = Policy { next_script_public_key: script, ..agreeing(kit, controller) };
         let plan = scene.paying(&scene.spending, vec![policy]);
         let (tx, entries) = scene.spending.signed_unrun(kit, &plan);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
+}
 
-    // Nor does a payment take anything out of the controller's own value, or put anything into it.
+#[test]
+fn the_key_chain_that_spends_decides_what_the_controller_holds() {
+    // The policy has no rule on its own value. The key chain signs exactly a payment that takes 1
+    // KAS out of the controller, and one that puts 1 KAS into it, and every input passes.
+    let scene = pair(0x15);
+    let kit = &scene.kit;
+    let honest = scene.payment();
     for taken in [true, false] {
         let (mut tx, entries) = scene.spending.signed_unrun(kit, &honest);
         let (from, to) = if taken {
@@ -238,7 +245,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         tx.outputs[to].value += KAS;
         let caller_ref = caller_at(AT_CONTROLLER, false);
         scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
-        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+        tx.assert_accepted(&entries);
     }
 }
 
@@ -382,13 +389,10 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     let policy_first = Kit::new(&[scripts(), ots_scripts()]).unwrap();
     let signer_first = Kit::new(&[ots_scripts(), scripts()]).unwrap();
     let id = kaspa_consensus_core::Hash::from_bytes([0x5a; 32]);
+    assert_eq!(Account::try_new(id).unwrap(), Account::try_new(id).unwrap());
     assert_eq!(
-        policy_first.framework.account(id).unwrap(),
-        signer_first.framework.account(id).unwrap()
-    );
-    assert_eq!(
-        policy_first.framework.address(id).unwrap().script_public_key(),
-        signer_first.framework.address(id).unwrap().script_public_key()
+        Address::try_new(id).unwrap().script_public_key(),
+        Address::try_new(id).unwrap().script_public_key()
     );
 
     // So is each library's own script: a kit finds an actor by its app, wherever that app stands.

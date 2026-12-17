@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">A payment and which script checks what</title>
-  <desc id="d">Inputs: the account, its controller, here a sigscheme, and two coins. Outputs: the successors of the account and the controller, a payment and change. The account checks that its controller is an input and receives the reference to the account, and that the account comes back bound to its input with its value. Each coin checks only that the account is an input. The controller checks everything else.</desc>
+  <desc id="d">Inputs: the account, its controller, here a sigscheme, and two coins. Outputs: the successors of the account and the controller, a payment and change. The account checks that its controller is an input and receives the reference to the account, and that the account comes back bound to its input. Each coin checks only that the account is an input. The controller checks everything else.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -36,7 +36,7 @@
   <text x="514" y="322.5" font-size="13">to the account's address: a new coin</text>
   <rect x="30" y="376" width="18" height="18" rx="4" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="58" y="390" font-size="13" font-weight="600">The account checks</text>
-  <text x="214" y="390" font-size="13">its controller is an input and receives the reference to it, and it comes back bound to its input with its value</text>
+  <text x="214" y="390" font-size="13">its controller is an input and receives the reference to it, and it comes back bound to its input</text>
   <rect x="30" y="406" width="18" height="18" rx="4" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.2"/>
   <text x="58" y="420" font-size="13" font-weight="600">Each coin checks</text>
   <text x="214" y="420" font-size="13">the account is an input of this transaction. Nothing else.</text>

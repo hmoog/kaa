@@ -18,9 +18,9 @@
 // one successor, and the start of the lineage is checked off chain when
 // the sigscheme is opened.
 //
-// The successor keeps the value and may stand at any output: it is the
+// The successor may stand at any output and hold any value: it is the
 // one output bound to this input, and the signature covers where every
-// output stands.
+// output stands and what it holds.
 //
 // The entry takes the reference to whoever names this sigscheme first,
 // as every controller's entry does (CallerRef of kaa-core-account), and
@@ -38,7 +38,8 @@ actor SigScheme owns SigSchemeState {
     // `next_key` is the key the successor holds.
     entry authorize(byte[2] caller_ref, byte[64] signature, byte[32] next_key) emits next: SigScheme {
         require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));
-        require(next.value == self.value);
+        // The signature fixes what the successor holds.
+        unrestricted(next.value);
         SigSchemeState updated = { key: next_key };
         become next <- SigScheme(updated);
     }

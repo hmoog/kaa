@@ -69,7 +69,7 @@ A wallet follows this flow:
 1. **Open.** `Wallet::create` makes a journal, and `Wallet::head` is the
    first guard of its key chain. `Ots::genesis` opens a sigscheme holding
    that guard, and `Ots::verify_genesis` checks the opening.
-   `Kit::launch_account` opens the account that names the sigscheme, and
+   `Kit::account_genesis` opens the account that names the sigscheme, and
    `AccountExt::verify_genesis` checks it. The address follows from the
    account ID.
 2. **Pay.** `Wallet::next` gives what the sigscheme holds after the
@@ -111,12 +111,12 @@ prints it.
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 6,540 bytes |
-| Witness of the sigscheme's input | 8,767 bytes |
-| Script units of the sigscheme | 376,660 |
-| Transaction | 9,461 bytes |
-| Compute / transient / storage mass | 14,631 / 37,844 / 2,631 |
-| Relay fee floor | 1,892,200 sompi |
+| Script of the sigscheme | 6,532 bytes |
+| Witness of the sigscheme's input | 8,759 bytes |
+| Script units of the sigscheme | 376,598 |
+| Transaction | 9,453 bytes |
+| Compute / transient / storage mass | 14,623 / 37,812 / 2,631 |
+| Relay fee floor | 1,890,600 sompi |
 | Transactions per block, by mass alone | 26 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Spend};
+use kaa_devkit_argent::{Contracts, Controller, SigScheme, Spend};
 use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 use secp256k1::{Keypair, Message, SECP256K1};
@@ -61,7 +61,7 @@ impl Controller for SchnorrMasked {
 
 impl SigScheme for SchnorrMasked {
     /// Refuses a next commitment that is the one the controller holds.
-    fn check_spend(spend: &Spend<Self>, _kit: &Kit<'_>) -> Result<()> {
+    fn check_spend(spend: &Spend<Self>) -> Result<()> {
         // The script refuses it as well: the key that signs now is revealed by this spend.
         if spend.next_state == spend.signer.state {
             return Err("the next commitment is the one the controller holds".into());

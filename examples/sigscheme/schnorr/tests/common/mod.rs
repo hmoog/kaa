@@ -13,9 +13,9 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
-use kaa_core_account::{Account, AccountOperation, CallerRef};
+use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
-use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -212,7 +212,6 @@ pub fn push(data: &[u8]) -> Vec<u8> {
 /// at the inputs of `coins`. Ordinary coins at the inputs of `ordinary` are signed last, over the
 /// transaction as it then stands.
 pub fn put_framework_witnesses(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     account: Option<(&Live<Account>, AccountOperation)>,
@@ -224,7 +223,7 @@ pub fn put_framework_witnesses(
     }
     for (index, account_id) in coins {
         tx.inputs[*index].signature_script =
-            kit.framework.address(*account_id).unwrap().signature_script().to_vec();
+            Address::try_new(*account_id).unwrap().signature_script().to_vec();
     }
     tx.finalize();
     for index in ordinary {

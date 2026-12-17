@@ -60,7 +60,9 @@ actor Policy owns PolicyState {
         // The spend controller receives the reference to this policy, as
         // only spent: the opcode that pushes two bytes, then 2 * index + 1.
         require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));
-        require(next.value == self.value);
+        // What this policy holds afterwards is the spend controller's to
+        // decide.
+        unrestricted(next.value);
         become next <- self;
     }
 
@@ -85,7 +87,9 @@ actor Policy owns PolicyState {
             spent = 0;
         }
         require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));
-        require(next.value == self.value);
+        // What this policy holds afterwards is the recovery controller's
+        // to decide.
+        unrestricted(next.value);
         PolicyState updated = { spend: next_spend, recovery: next_recovery };
         become next <- Policy(updated);
     }

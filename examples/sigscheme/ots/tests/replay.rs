@@ -13,8 +13,9 @@
 mod common;
 
 use common::*;
+use kaa_core_account::Address;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{Live, P2sh};
+use kaa_devkit_wallet::{AddressExt, Live, P2sh};
 use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
@@ -218,8 +219,8 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     twin.account.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_ACCOUNT].covenant = Some(CovenantBinding::new(AT_ACCOUNT as u16, twin_id));
     let mut twin_coin = coin;
-    twin_coin.utxo.script_public_key = kit.framework.address(twin_id).unwrap().script_public_key();
-    twin.extras = vec![Extra::address(&kit, twin_id, twin_coin)];
+    twin_coin.utxo.script_public_key = Address::try_new(twin_id).unwrap().script_public_key();
+    twin.extras = vec![Extra::address(twin_id, twin_coin)];
     assert_ne!(twin.sighash(), raw.sighash());
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.message(), raw.message());

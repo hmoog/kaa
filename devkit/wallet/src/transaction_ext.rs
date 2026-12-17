@@ -114,7 +114,7 @@ impl TransactionExt for Transaction {
             return Err(format!("{what} genesis requires exactly one bound output").into());
         }
         if output.value == 0 || output.value > MAX_SOMPI {
-            return Err(format!("invalid {what} reserve").into());
+            return Err(format!("invalid {what} value").into());
         }
         if output.script_public_key != *script {
             return Err(format!("genesis output is not the trusted {what} with this state").into());

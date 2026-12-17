@@ -4,25 +4,24 @@
 //! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
 //! the account names next, and an empty push closes the account ([`AccountOperation`]). The
 //! controller it names stands at any input and receives the reference to the account
-//! ([`CallerRef`]).
+//! ([`crate::CallerRef`]).
 
 use kaa_core_txscript::{
-    Asm::{self, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash},
+    Asm::{self, If, Num, Ops, OwnCode, PayToScriptHash},
     RedeemScript, SignatureScript,
     opcodes::*,
     pay_to_script_hash_signature_script_len,
 };
 use kaspa_hashes::Hash;
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+use zerocopy::{Immutable, IntoBytes};
 
-use crate::{AccountOperation, CallerRef};
+use crate::AccountOperation;
 
 /// An account's script, field by field: the push of the controller it names, then the code. It is
-/// plain bytes without padding, so any bytes of its size read as an account, and only those that
-/// equal [`Account::new`] of their controller are one.
+/// plain bytes without padding: its bytes are the script.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
+#[derive(IntoBytes, Immutable)]
 pub struct Account {
     /// `OpData32`, which pushes the controller.
     push: u8,
@@ -70,11 +69,9 @@ impl Account {
         }
     }
 
-    /// The reference to the account as the caller spent at input `index` for `operation`, or `None`
-    /// behind [`CallerRef::LAST_INDEX`]. The account is changed unless it holds afterwards what it
-    /// holds.
-    pub fn caller_ref(&self, index: u16, operation: AccountOperation) -> Option<CallerRef> {
-        CallerRef::new(index, self.next_account(operation) != Some(*self))
+    /// Whether `operation` changes the account: it holds something else afterwards, or it closes.
+    pub fn is_changed_by(&self, operation: AccountOperation) -> bool {
+        self.next_account(operation) != Some(*self)
     }
 
     /// The length of [`Account::signature_script`] for an operation that does not close the
@@ -138,12 +135,12 @@ impl Account {
                 OwnCode, Ops(&[OpCat]),
                 // [script] -> [P2SH script]
                 PayToScriptHash,
-                // [P2SH script] -> [P2SH script, i]
-                AuthorizedOutput(0),
+                // [P2SH script] -> [P2SH script, i]: the first output the account's input
+                // authorizes, which is the only one.
+                Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
                 // [P2SH script, i] -> [P2SH script, successor's script]
                 Ops(&[OpTxOutputSpk]),
             ],
-            otherwise: &[],
         },
         // Named, [P2SH script, successor's script] -> [true or false]: the successor holds the
         // script.

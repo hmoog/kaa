@@ -13,8 +13,8 @@ framework's guarantee
 > made of and a BIP-340 signature by that key, over the engine's signing
 > hash of its input with hash type "all", which covers every input by
 > its outpoint and every output. Its successor is the one output bound
-> to its input, with its value and another commitment. Where the
-> successor stands and which commitment it holds are what the key
+> to its input, with another commitment. Where the successor stands,
+> which commitment it holds and what value it holds are what the key
 > signed. The key is on no output before the spend that uses it.
 
 ## Evidence
@@ -31,7 +31,7 @@ input 1 and a coin input 2. Rules 1 to 4 are those of the
 | --- | --- |
 | The key is in no byte of the sigscheme's opening, of the opening of an account that names it, or of a payment to the account. | `the_opening_holds_the_commitment_and_not_the_key` |
 | A spend's witness holds the key it uses and only the commitment to the key it installs. The next spend reveals that key. | `the_installing_witness_carries_the_commitment_and_the_spending_witness_the_key` |
-| The witness is the caller reference, the key, the signature, the next commitment, the dispatch tag and the script, 311 bytes, and the script holds the commitment, not the key. | `the_witness_holds_the_caller_reference_the_key_the_signature_the_next_commitment_and_the_script` |
+| The witness is the caller reference, the key, the signature, the next commitment, the dispatch tag and the script, 305 bytes, and the script holds the commitment, not the key. | `the_witness_holds_the_caller_reference_the_key_the_signature_the_next_commitment_and_the_script` |
 | Once a spend is accepted, the key it revealed does not open the successor it installed, and the next key does. | `the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds` |
 | A spend that leaves the commitment in place is refused by the script, also when the key signs exactly that, and by the library. | `the_same_commitment_again_is_refused` |
 | The script holds no history: key 1 installs key 2, key 2 installs key 1 again, and key 1, revealed in the first spend, opens the sigscheme once more. | `the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier` |
@@ -49,11 +49,11 @@ input 1 and a coin input 2. Rules 1 to 4 are those of the
 | The signing hash leaves out the amounts of the other inputs: a signer told another amount for the account or a coin signs the same hash. | `the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` |
 | The library refuses an account that does not name the sigscheme, a sigscheme that is not the output it claims to be, a coin of another account, and a zero commitment. The signature covers the order of the outputs. | `the_library_checks_what_it_is_handed` |
 | Outputs stand in any order. Two accounts with sigschemes of their own pay in one transaction in every order of their outputs, and an output that starts a covenant carries the ID for the place it stands. | `two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs`, `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` |
-| The sigscheme's value stays in it, also against its own key: the key signs exactly a payment that takes 1 KAS of it, and the sigscheme refuses. | `the_key_does_not_take_the_controllers_value` |
+| The script has no rule on the sigscheme's own value: the key signs exactly a payment that takes 1 KAS of it, and every input passes. | `the_controllers_value_is_its_keys_to_decide` |
 | The successor may stand at another output than its input's index, where the key signed it, and nobody else changes it. | `the_successor_stands_where_the_key_signed_it` |
 | Behind a recovery policy the sigscheme signs a payment as the spend controller and a repair as the recovery controller. As the spend controller of a second level it pays through the first level and cannot change it, and as the recovery controller of the second level it repairs the first. A payment, a payment behind a recovery policy and a repair through a lower level each pass in every order of their outputs. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_path`, `every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes` |
 | One signature moves KCC-20 tokens of the account beside a payment in KAS, and token outputs stand anywhere that keeps the order of their transfer. | `one_signature_moves_kas_and_tokens`, `token_outputs_stand_anywhere_in_the_order_of_their_transfer` |
-| The checked-in Silverscript is current. The script has one actor with one entry, checks the length of each argument, holds one BLAKE3 and one `OpCheckSig` with the byte for "all" appended, and is 170 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all`, `the_script_size_is_the_recorded_one` |
+| The checked-in Silverscript is current. The script has one actor with one entry, checks the length of each argument, holds one BLAKE3 and one `OpCheckSig` with the byte for "all" appended, and is 164 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all`, `the_script_size_is_the_recorded_one` |
 | The reference payment costs what the [README](../README.md#what-it-costs) says. | `what_the_reference_payment_costs` |
 
 ## Assumptions

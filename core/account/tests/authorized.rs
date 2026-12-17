@@ -39,7 +39,8 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_devkit_wallet::Coin;
+use kaa_core_account::Account;
+use kaa_devkit_wallet::{AccountExt, Coin};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -360,11 +361,12 @@ fn entries_of(source: &str) -> Vec<(String, Vec<String>)> {
 fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     // For `emits next: X` the compiler opens the entry with two lines: the input authorizes exactly
     // one output, and that output, the first and only one `OpAuthOutputIdx` gives, is `next`. Every
-    // rule about the successor reads it there: its value, and its script, either the input's own
-    // (`become next <- self`) or the script with the new state (`validateOutputState`). For `emits
-    // none` the input authorizes no output. The account and its address are written by hand, not in
-    // Argent, and have no Silverscript: `tests/scripts.rs` holds what they are. Upstream:
-    // `current_output_prelude` in upstream/argent/src/compiler/codegen/sil/body.rs.
+    // rule about the successor reads it there: its script, either the input's own (`become next <-
+    // self`) or the script with the new state (`validateOutputState`). None of these scripts has a
+    // rule on what its successor holds. For `emits none` the input authorizes no output. The
+    // account and its address are written by hand, not in Argent, and have no Silverscript:
+    // `tests/scripts.rs` holds what they are. Upstream: `current_output_prelude` in
+    // upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
     let names: Vec<&str> = scripts.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(
@@ -393,8 +395,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
                     "int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);",
                     "{at}"
                 );
-                let value = "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);".to_string();
-                assert!(body.contains(&value), "{at}");
+                assert!(!body.iter().any(|line| line.contains(".value")), "{at}");
                 let same = "require(tx.outputs[gen__next_output_idx].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);";
                 let updated = body
                     .iter()
@@ -438,7 +439,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
 fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
-    let theirs = open_controller(&kit, 0x92);
+    let theirs = OpenController::open(&kit, 0x92);
     let coin = kit.deposit(account.id, 0x93, 5 * KAS);
     let (inputs, honest_outputs) =
         honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);
@@ -456,7 +457,7 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         // another script under the ID.
         for extra in [
             honest_outputs[0].clone(),
-            account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0),
+            account_output(&account, &Account::try_new(theirs.id).unwrap(), RESERVE, 0),
             TransactionOutput::with_covenant(
                 KAS,
                 ScriptPublicKey::other(),

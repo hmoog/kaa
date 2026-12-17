@@ -120,7 +120,8 @@ actor SigScheme owns SigSchemeState {
             require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);
         }
 
-        require(next.value == self.value);
+        // The signature fixes what the successor holds.
+        unrestricted(next.value);
         SigSchemeState updated = { guard: previous };
         become next <- SigScheme(updated);
     }

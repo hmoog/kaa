@@ -9,10 +9,7 @@
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing.
 
-mod common;
-
 use argent_runtime::{InputSigScript, TxContext};
-use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
@@ -20,6 +17,7 @@ use kaa_core_account::{
 };
 use kaa_devkit_argent::TxContextExt;
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
+use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
@@ -70,7 +68,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
     tx.assert_accepted(&entries);
 
     // Another open controller in its place.
-    let stranger = open_controller(&kit, 0x94);
+    let stranger = OpenController::open(&kit, 0x94);
     let (tx, entries) = raw(
         &[me(), Extra::controller(&stranger)],
         &[kept(0), controller_output(&kit, &stranger, 1)],

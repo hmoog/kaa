@@ -6,7 +6,7 @@
 //! is written is held in place ([`SignatureScript`]). The script engine is kaspa-txscript's.
 //!
 //! A script written by hand is a run of bytes, and a reader has to tell opcodes from pushed data.
-//! [`Asm`] writes it as opcodes, pushes, numbers, branches and three Kaspa idioms built in, and
+//! [`Asm`] writes it as opcodes, pushes, numbers, branches and two Kaspa idioms built in, and
 //! assembles it into bytes at compile time.
 //!
 //! It runs without `std` and allocates nothing, so it builds for a zkVM too. kaspa-txscript, which

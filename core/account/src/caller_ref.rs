@@ -1,20 +1,20 @@
 //! The caller reference: how a controller's signature script names its caller.
 
 use kaa_core_txscript::opcodes::OpData2;
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+use zerocopy::{Immutable, IntoBytes};
 
 /// A reference to the caller of a controller: the first push of that controller's signature script.
 /// It names the input the caller stands at and says whether the caller is only spent or changed.
 /// The caller is an account or a policy.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
+#[derive(IntoBytes, Immutable)]
 pub struct CallerRef {
     /// `OpData2`, the opcode that pushes the two bytes of the number.
-    pub push: u8,
+    push: u8,
     /// `2 * index + spent`, little-endian. `index` is the input the caller stands at. `spent` is 1
     /// if the caller is only spent and 0 if it is changed.
-    pub number: [u8; 2],
+    number: [u8; 2],
 }
 
 impl CallerRef {
@@ -29,6 +29,11 @@ impl CallerRef {
     /// The reference as script bytes.
     pub fn script(&self) -> &[u8] {
         self.as_bytes()
+    }
+
+    /// The two bytes the reference pushes: `2 * index + spent`, little-endian.
+    pub const fn number(&self) -> [u8; 2] {
+        self.number
     }
 
     /// The last input a caller can stand at: the number stays positive in two bytes.

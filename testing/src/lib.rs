@@ -20,13 +20,15 @@
 //!   input. [`caller_at`], [`ONLY_SPENT`] and [`CHANGED`] are references to a caller in its
 //!   controller's witness, and [`orders()`] is every order of a number of things.
 //! - [`assert_silverscript_current`]: the Silverscript a crate checks in is what the compiler
-//!   writes.
+//!   writes. [`ContractsTestExt`] compiles an edited copy of a crate's Argent sources.
+//! - [`open`]: the open controller, which checks nothing, and transactions of an account beside it.
 //!
 //! Every key and UTXO here is a public test value. Never use one with real funds.
 
 mod amounts;
 mod caller_refs;
 mod coin_test_ext;
+mod contracts_test_ext;
 mod controller_test_ext;
 mod extra;
 mod input_sig_script_test_ext;
@@ -37,6 +39,7 @@ mod live_test_ext;
 mod measurement;
 mod minter;
 mod mutable_transaction_test_ext;
+pub mod open;
 mod orders;
 mod pay;
 mod plan;
@@ -53,6 +56,7 @@ mod transfers;
 pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
 pub use caller_refs::{CHANGED, ONLY_SPENT, caller_at};
 pub use coin_test_ext::CoinTestExt;
+pub use contracts_test_ext::ContractsTestExt;
 pub use controller_test_ext::ControllerTestExt;
 pub use extra::{Extra, raw, raw_with};
 pub use input_sig_script_test_ext::InputSigScriptTestExt;

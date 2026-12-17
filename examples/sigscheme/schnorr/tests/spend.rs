@@ -11,9 +11,9 @@ use std::cell::Cell;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_core_account::Account;
+use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{Controller, LiveExt, SigScheme, TxContextExt};
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -58,10 +58,10 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     assert!(state.verify_genesis(&kit, &doubled).is_err());
 
     // The account's opening is no opening of a controller.
-    let account = kit.launch_account(
+    let account = kit.account_genesis(
         &funding,
         InputSigScript::ordinary(),
-        &kit.framework.account(controller.id).unwrap(),
+        &Account::try_new(controller.id).unwrap(),
         RESERVE,
         &[],
     );
@@ -74,9 +74,9 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     // checked. The controller does not name the account: any number of accounts can name it.
     let kit = kit();
     let controller = open_controller(&kit, 0x13, public(0x13));
-    let state = kit.framework.account(controller.id).unwrap();
+    let state = Account::try_new(controller.id).unwrap();
     let tx = kit
-        .launch_account(
+        .account_genesis(
             &Coin::funding(0x13, 3, RESERVE + FEE),
             InputSigScript::ordinary(),
             &state,
@@ -84,7 +84,7 @@ fn an_account_is_opened_on_the_controller_and_verified() {
             &[],
         )
         .unwrap();
-    let account = kit.framework.account(controller.id).unwrap().verify_genesis(&tx).unwrap();
+    let account = Account::try_new(controller.id).unwrap().verify_genesis(&tx).unwrap();
     controller.check_named_by(&kit, &account).unwrap();
     let second = kit.open_account(0x14, controller.id);
     controller.check_named_by(&kit, &second).unwrap();
@@ -228,7 +228,7 @@ fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_ta
     let beside = |coin: &Coin, at_address: bool| {
         let context = TxContext::new().spend_with(kit, &spend, sign).unwrap();
         let context = match at_address {
-            true => context.coin(kit, scene.account.id, coin).unwrap(),
+            true => context.coin(scene.account.id, coin).unwrap(),
             false => context.input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0),
         };
         context.output(ScriptPublicKey::ordinary(), None, DEPOSIT + coin.utxo.amount - FEE)
@@ -292,7 +292,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
     let change = kaa_devkit_wallet::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
-    kit.framework.check_coins(account.id, std::slice::from_ref(&change)).unwrap();
+    Address::try_new(account.id).unwrap().check_coins(std::slice::from_ref(&change)).unwrap();
     let next = plan.account(account).signer(controller).coins(vec![change.clone()]).outputs(vec![
         TransactionOutput::new(change.utxo.amount - FEE, ScriptPublicKey::ordinary()),
     ]);
@@ -319,7 +319,7 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
         context.output(ScriptPublicKey::ordinary(), None, 6 * KAS)
     };
 
-    let context = paying().change(kit, scene.account.id, FEE).unwrap();
+    let context = paying().change(scene.account.id, FEE).unwrap();
     let entries = context.entries();
     let tx = kit.prove(&context).unwrap();
     tx.assert_accepted(&entries);
@@ -327,13 +327,13 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
     assert_eq!(tx.outputs[AT_CHANGE].value, DEPOSIT - 6 * KAS - FEE);
     assert_eq!(
         tx.outputs[AT_CHANGE].script_public_key,
-        kit.framework.address(scene.account.id).unwrap().script_public_key()
+        Address::try_new(scene.account.id).unwrap().script_public_key()
     );
     // The payment of the other tests, which lays its change out by hand and signs through a
     // function.
     assert_eq!(tx.id(), scene.signed(&scene.payment()).0.id());
 
-    let short = paying().change(kit, scene.account.id, DEPOSIT - 6 * KAS + 1);
+    let short = paying().change(scene.account.id, DEPOSIT - 6 * KAS + 1);
     assert_eq!(short.unwrap_err().to_string(), "the inputs do not hold the outputs and the fee");
 }
 
@@ -341,8 +341,8 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
 fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_script() {
     // Shows: the controller's witness is five pushes and nothing else: the 2-byte reference to its
     // caller, the 64-byte signature, the 32-byte next key, the 4-byte tag by which the compiled
-    // script finds its entry, and the 144-byte script with the key it holds, whose P2SH is the
-    // controller's output script. 252 bytes in all. It holds no hash type byte and no ID.
+    // script finds its entry, and the 138-byte script with the key it holds, whose P2SH is the
+    // controller's output script. 246 bytes in all. It holds no hash type byte and no ID.
     let scene = scene(0x10);
     let plan = scene.plan(public(0x0f), scene.payment().outputs);
     let signature = plan.sign(&scene.kit, &scene.owner).unwrap();
@@ -357,8 +357,8 @@ fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_scr
             })
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    assert_eq!(lengths, [2, 64, 32, 4, 144]);
-    assert_eq!(pushes[0], ONLY_SPENT.number);
+    assert_eq!(lengths, [2, 64, 32, 4, 138]);
+    assert_eq!(pushes[0], ONLY_SPENT.number());
     assert_eq!(pushes[1], signature);
     assert_eq!(pushes[2], public(0x0f));
     assert_eq!(pay_to_script_hash_script(&pushes[4]), scene.controller.coin.utxo.script_public_key);
@@ -366,7 +366,7 @@ fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_scr
         pushes[4].windows(32).filter(|window| *window == scene.controller.state.key).count(),
         1
     );
-    assert_eq!(witness.len(), 252);
+    assert_eq!(witness.len(), 246);
 }
 
 #[test]

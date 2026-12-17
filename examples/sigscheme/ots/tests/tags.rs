@@ -338,7 +338,7 @@ fn fixture_state() -> BTreeMap<String, ArtifactValue> {
 fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue]) -> bool {
     let script = kit.script_public_key_for_actor(fixture.actor, fixture_state()).unwrap();
     let tx = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x70, 5, RESERVE + FEE),
             InputSigScript::ordinary(),
             script.clone(),

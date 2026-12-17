@@ -189,4 +189,4 @@ fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6540;
+const SCRIPT_BYTES: usize = 6532;

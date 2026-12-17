@@ -151,7 +151,7 @@ fn the_script_reads_no_account_and_no_other_input() {
     }
     // Every opcode that reads an input is handed this input's index, which `OpTxInputIndex` pushes,
     // directly or through `OpDup`.
-    let reads = [codes::OpTxInputAmount, codes::OpTxInputScriptSigLen];
+    let reads = [codes::OpTxInputScriptSigLen];
     for (at, (value, text)) in ops.iter().enumerate() {
         if reads.contains(value) {
             let before: Vec<u8> =
@@ -296,4 +296,4 @@ fn opcodes() -> Vec<(u8, String)> {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 170;
+const SCRIPT_BYTES: usize = 164;

@@ -15,6 +15,7 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
+use kaa_core_account::Account;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
@@ -52,16 +53,15 @@ fn what_the_reference_payment_costs() {
     let signer = state.verify_genesis(&kit, &opening).unwrap();
     let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening = kit
-        .launch_account(
+        .account_genesis(
             &funding_account,
             InputSigScript::ordinary(),
-            &kit.framework.account(signer.id).unwrap(),
+            &Account::try_new(signer.id).unwrap(),
             RESERVE_20,
             &[],
         )
         .unwrap();
-    let account =
-        kit.framework.account(signer.id).unwrap().verify_genesis(&account_opening).unwrap();
+    let account = Account::try_new(signer.id).unwrap().verify_genesis(&account_opening).unwrap();
     let coin = kit.deposit(account.id, 0x21, DEPOSIT);
 
     let outputs = vec![pay(PAID), kit.change(account.id, DEPOSIT - PAID - FEE)];
@@ -113,13 +113,13 @@ const DEPOSIT: u64 = 100 * KAS;
 const PAID: u64 = 60 * KAS;
 
 const RECORDED: Recorded = Recorded {
-    script_bytes: 170,
-    controller_witness_bytes: 311,
-    tx_bytes: 1005,
-    controller_script_units: 101_864,
-    compute_mass: 3475,
-    transient_mass: 4020,
+    script_bytes: 164,
+    controller_witness_bytes: 305,
+    tx_bytes: 999,
+    controller_script_units: 101_817,
+    compute_mass: 3469,
+    transient_mass: 3996,
     storage_mass: 2631,
-    relay_fee_floor_sompi: 347_500,
-    txs_per_block: 143,
+    relay_fee_floor_sompi: 346_900,
+    txs_per_block: 144,
 };

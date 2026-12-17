@@ -161,7 +161,7 @@ impl Raw {
         outputs.extend(plan.outputs.iter().chain(&tokens).cloned());
         // The coins, then the token inputs.
         let mut extras: Vec<Extra> =
-            plan.coins.iter().map(|coin| Extra::address(kit, account, coin.clone())).collect();
+            plan.coins.iter().map(|coin| Extra::address(account, coin.clone())).collect();
         let witnesses = token_witnesses(&plan.transfers, plan.coins.len());
         extras.extend(
             token_coins(&plan.transfers)
@@ -205,7 +205,7 @@ impl Raw {
     /// The reference to the account, which the controller's witness starts with: the account stands
     /// at input 0, and is changed if it names another controller next, or none.
     pub fn caller_ref(&self) -> CallerRef {
-        self.account.state.caller_ref(AT_ACCOUNT as u16, self.operation).unwrap()
+        caller_at(AT_ACCOUNT, self.account.state.is_changed_by(self.operation))
     }
 
     /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.

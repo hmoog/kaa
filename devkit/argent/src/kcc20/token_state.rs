@@ -3,11 +3,9 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
-use kaa_core_account::RedeemScript;
-use kaa_devkit_wallet::{Result, Word};
+use kaa_core_account::{Address, RedeemScript};
+use kaa_devkit_wallet::{AddressExt, Result, Word};
 use kaspa_consensus_core::Hash;
-
-use crate::Kit;
 
 /// The KCC-20 state of one token output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,14 +39,9 @@ impl TokenState {
     }
 
     /// `amount` tokens held at the account's receive address, with borrowed receive disabled.
-    pub fn held_at(
-        kit: &Kit<'_>,
-        account: Hash,
-        amount: u64,
-        extension_commitment: Word,
-    ) -> Result<Self> {
+    pub fn held_at(account: Hash, amount: u64, extension_commitment: Word) -> Result<Self> {
         Ok(Self {
-            owner: kit.framework.address(account)?.script_hash(),
+            owner: Address::try_new(account)?.script_hash(),
             owner_scheme: Self::OWNER_P2SH,
             ..Self::held_by(account, amount, extension_commitment)
         })
@@ -69,10 +62,10 @@ impl TokenState {
     }
 
     /// Whether `account` holds a token output with this state: by its ID, or at its address.
-    pub(super) fn is_held(&self, kit: &Kit<'_>, account: Hash) -> Result<bool> {
+    pub(super) fn is_held(&self, account: Hash) -> Result<bool> {
         Ok(match self.owner_scheme {
             Self::OWNER_COVENANT_ID => self.owner == account.as_bytes(),
-            Self::OWNER_P2SH => self.owner == kit.framework.address(account)?.script_hash(),
+            Self::OWNER_P2SH => self.owner == Address::try_new(account)?.script_hash(),
             _ => false,
         })
     }

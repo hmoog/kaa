@@ -7,11 +7,6 @@ publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true
 
-[features]
-# `Contracts::compile_edited`, which compiles an edited copy of a crate's scripts, for a test that
-# needs another script than the crate ships. Only the tests turn it on.
-test-hooks = []
-
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 # The Argent compiler, for a controller's crate to compile its contracts.
@@ -24,3 +19,8 @@ kaspa-txscript.workspace       = true
 serde.workspace                = true
 serde_json.workspace           = true
 silverscript-abi.workspace     = true
+
+[dev-dependencies]
+kaa-testing.workspace     = true
+kaspa-addresses.workspace = true
+tempfile.workspace        = true

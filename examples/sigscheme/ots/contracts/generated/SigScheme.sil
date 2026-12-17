@@ -102,7 +102,6 @@ contract SigScheme(byte[32] init_guard) {
         if (blake3(byte[](byte[1](0x02) + previous + pk)) != guard) {
             require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);
         }
-        require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
         State updated = State {guard: previous};
         validateOutputState(gen__next_output_idx, updated);
     }

@@ -14,7 +14,7 @@ use kaa_devkit_argent::{
     Controller, Kit, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, SigningKey};
 use kaa_testing::{
     CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
@@ -73,9 +73,9 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let signer = state.verify_genesis(kit, &signer_tx)?;
 
     let account_coin = Coin::funding(tag, 3, reserve + FEE);
-    let state = kit.framework.account(signer.id)?;
+    let state = Account::try_new(signer.id)?;
     let account_tx =
-        kit.launch_account(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
+        kit.account_genesis(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
     let account = state.verify_genesis(&account_tx)?;
 
     Ok(Opened {
@@ -96,7 +96,7 @@ fn deposit_from(kit: &Kit<'_>, account: Hash, tag: u8, index: u32) -> Result<Coi
     let coin = Coin::funding(tag, index, DEPOSIT + FEE);
     let context = TxContext::new()
         .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
-        .output(kit.framework.address(account)?.script_public_key(), None, DEPOSIT);
+        .output(Address::try_new(account)?.script_public_key(), None, DEPOSIT);
     let mut tx = kit.build(&context)?;
     tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
     Coin::from_output(&tx, 0)
@@ -141,7 +141,7 @@ fn context<'a>(
         .fold(context, |context, payee| {
             context.output(payee.script_public_key.clone(), payee.covenant, payee.value)
         })
-        .change(kit, opened.account.id, FEE)
+        .change(opened.account.id, FEE)
 }
 
 /// [`context`] built and run in the script engine, and the entries it spends. With `relay`, what a
@@ -299,10 +299,10 @@ enum Held {
 }
 
 impl Held {
-    fn state(self, kit: &Kit<'_>, account: Hash, amount: u64) -> Result<TokenState> {
+    fn state(self, account: Hash, amount: u64) -> Result<TokenState> {
         match self {
             Self::Id => Ok(TokenState::held_by(account, amount, [0; 32])),
-            Self::Address => TokenState::held_at(kit, account, amount, [0; 32]),
+            Self::Address => TokenState::held_at(account, amount, [0; 32]),
         }
     }
 }
@@ -330,7 +330,7 @@ fn token_spend(
             kit,
             tag + 1,
             index as u32,
-            form.state(kit, account, *amount)?,
+            form.state(account, *amount)?,
             sompi,
         )?);
     }
@@ -340,7 +340,7 @@ fn token_spend(
     let to_payee = TokenState::key_held(&GENERATOR_SECRET, paid);
     let mut outputs = vec![TokenOutput { state: to_payee, value: sompi }];
     if kept > 0 {
-        outputs.push(TokenOutput { state: form.state(kit, account, kept)?, value: sompi });
+        outputs.push(TokenOutput { state: form.state(account, kept)?, value: sompi });
     }
     let coins = if with_coin {
         // The coin pays for a token output more than came in and takes back the sompi of one less:
@@ -543,7 +543,7 @@ fn main() -> Result<()> {
     let held = TokenState::key_held(&GENERATOR_SECRET, 500);
     let sender = minter.mint(&token_kit, 0x71, 0, held, TOKEN_SOMPI)?;
     let receiver = open(&token_kit, 0x72, RESERVE)?;
-    let to_account = Held::Id.state(&token_kit, receiver.account.id, 500)?;
+    let to_account = Held::Id.state(receiver.account.id, 500)?;
     let (tx, entries) = key_transfer(&token_kit, &token, &sender, to_account, 0x73)?;
     println!(
         "{}",

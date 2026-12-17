@@ -12,7 +12,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     Address, RedeemScript,
 };
-use kaa_devkit_wallet::{Coin, Framework, Live, P2sh};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -29,39 +29,35 @@ fn taken(value: u64) -> TransactionOutput {
 fn the_receive_address_depends_on_the_account_id_alone() {
     let kit = kit();
     let (account, first) = open_account(&kit, 0x11);
-    let script = kit.framework.address(account.id).unwrap().script_public_key();
-    let address = kit.framework.address(account.id).unwrap().p2sh_address(Prefix::Testnet);
+    let script = Address::try_new(account.id).unwrap().script_public_key();
+    let address = Address::try_new(account.id).unwrap().p2sh_address(Prefix::Testnet);
 
     // The address is the P2SH address of the script. Any wallet can pay it.
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(address.prefix, Prefix::Testnet);
     assert_eq!(pay_to_address_script(&address), script);
     // The network changes how the address is spelled, and not the script.
-    let mainnet = kit.framework.address(account.id).unwrap().p2sh_address(Prefix::Mainnet);
+    let mainnet = Address::try_new(account.id).unwrap().p2sh_address(Prefix::Mainnet);
     assert_ne!(mainnet.to_string(), address.to_string());
     assert_eq!(pay_to_address_script(&mainnet), script);
 
     // Two accounts have two addresses, even when both name one controller.
     let sibling = kit.open_account(0x12, first.id);
     assert_eq!(sibling.state, account.state);
-    assert_ne!(kit.framework.address(sibling.id).unwrap().script_public_key(), script);
-    assert_ne!(kit.framework.address(sibling.id).unwrap().p2sh_address(Prefix::Testnet), address);
-
-    // No controller is in the script. The framework alone, with no kit, derives the same.
-    let bare = Framework;
-    assert_eq!(bare.address(account.id).unwrap().script_public_key(), script);
+    assert_ne!(Address::try_new(sibling.id).unwrap().script_public_key(), script);
+    assert_ne!(Address::try_new(sibling.id).unwrap().p2sh_address(Prefix::Testnet), address);
 
     // The account is pointed at another controller. Its script changes and its ID does not, so its
     // address does not.
     let before = kit.deposit(account.id, 0x13, 5 * KAS);
-    let second = open_controller(&kit, 0x14);
+    let second = OpenController::open(&kit, 0x14);
     let (tx, entries) = spend(&kit, &account, &first, ChangeController(second.id), &[], &[]);
     tx.assert_accepted(&entries);
     let next = account.next_account(ChangeController(second.id)).unwrap().unwrap();
     let moved = account.successor(&next, &tx).unwrap();
     assert_eq!(moved.id, account.id);
     assert_ne!(moved.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
-    assert_eq!(kit.framework.address(moved.id).unwrap().p2sh_address(Prefix::Testnet), address);
+    assert_eq!(Address::try_new(moved.id).unwrap().p2sh_address(Prefix::Testnet), address);
 
     // What was paid before the move and what is paid after sit at one script, and leave together
     // beside the moved account.
@@ -72,10 +68,10 @@ fn the_receive_address_depends_on_the_account_id_alone() {
 
     // Zero is no account's ID. The kit gives it no script and no address.
     assert_eq!(
-        kit.framework.address(Hash::default()).unwrap_err().to_string(),
+        Address::try_new(Hash::default()).unwrap_err().to_string(),
         "an address needs a nonzero account ID"
     );
-    assert!(kit.framework.check_coins(Hash::default(), &[]).is_err());
+    assert!(Address::try_new(Hash::default()).is_err());
     // kaa-core-account builds the script for zero, as it builds any. A coin paid there is not
     // released by an ordinary coin, whose covenant ID reads as zero, and not by an account.
     let redeem = Address::default().redeem_script().to_vec();
@@ -104,7 +100,7 @@ fn a_deposit_is_an_ordinary_payment() {
 
     // The payer needs the address and nothing else: no contract, no kit, nothing from the account's
     // owner.
-    let address = kit.framework.address(account.id).unwrap().p2sh_address(Prefix::Testnet);
+    let address = Address::try_new(account.id).unwrap().p2sh_address(Prefix::Testnet);
     let payer = Coin::ordinary(0x22, 5 * KAS + FEE);
     let (tx, entries) = raw(
         &[Extra::ordinary(payer.clone())],
@@ -129,7 +125,7 @@ fn a_deposit_is_an_ordinary_payment() {
     // What the payment made is a coin at the account's address.
     let coin = Coin::from_output(&tx, 0).unwrap();
     assert_eq!(coin.utxo.covenant_id, None);
-    kit.framework.check_coins(account.id, std::slice::from_ref(&coin)).unwrap();
+    Address::try_new(account.id).unwrap().check_coins(std::slice::from_ref(&coin)).unwrap();
     // The fixture the other tests deposit with makes the same output.
     assert_eq!(kit.deposit_tx(account.id, 0x22, 5 * KAS).0.outputs, tx.outputs);
 
@@ -143,7 +139,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x31);
     let coin = kit.deposit(account.id, 0x32, 5 * KAS);
-    let held = Extra::address(&kit, account.id, coin.clone());
+    let held = Extra::address(account.id, coin.clone());
 
     // Alone.
     let (tx, entries) = raw(std::slice::from_ref(&held), &[taken(5 * KAS - FEE)]);
@@ -209,7 +205,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
 
     // The same coin under the other account's witness: the receive script is the hash of one redeem
     // script, and that one names the first account.
-    *inputs.last_mut().unwrap() = Extra::address(&kit, other.id, coin.clone());
+    *inputs.last_mut().unwrap() = Extra::address(other.id, coin.clone());
     let (tx, entries) = raw(&inputs, &outputs);
     assert_rejected(&tx, &entries, 3);
 
@@ -247,15 +243,15 @@ fn one_account_input_releases_many_coins_wherever_they_stand() {
     // coins, and between one coin and the next.
     let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
     inputs.push(Extra::ordinary(Coin::ordinary(0x51, KAS)));
-    inputs.push(Extra::address(&kit, account.id, coins[0].clone()));
+    inputs.push(Extra::address(account.id, coins[0].clone()));
     inputs.push(Extra::ordinary(Coin::ordinary(0x52, KAS)));
-    inputs.push(Extra::address(&kit, account.id, coins[1].clone()));
+    inputs.push(Extra::address(account.id, coins[1].clone()));
     let (tx, entries) = raw(&inputs, &outputs);
     tx.assert_accepted(&entries);
 
     // A coin in front of the account passes as well, and so does the account behind it, beside a
     // controller that receives the reference to input 1.
-    let coin = Extra::address(&kit, account.id, coins[2].clone());
+    let coin = Extra::address(account.id, coins[2].clone());
     let (tx, entries) = raw(
         &[
             coin.clone(),
@@ -288,26 +284,35 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     let (account, controller) = open_account(&kit, 0x61);
     let other = kit.open_account(0x62, controller.id);
     let coin = kit.deposit(account.id, 0x63, 5 * KAS);
-    kit.framework.check_coins(account.id, &[]).unwrap();
-    kit.framework.check_coins(account.id, std::slice::from_ref(&coin)).unwrap();
+    Address::try_new(account.id).unwrap().check_coins(&[]).unwrap();
+    Address::try_new(account.id).unwrap().check_coins(std::slice::from_ref(&coin)).unwrap();
 
     // A coin of another account, even of one that names the same controller. One wrong coin refuses
     // the list.
     let theirs = kit.deposit(other.id, 0x64, 5 * KAS);
-    assert!(kit.framework.check_coins(account.id, &[coin.clone(), theirs.clone()]).is_err());
-    kit.framework.check_coins(other.id, &[theirs]).unwrap();
+    assert!(
+        Address::try_new(account.id).unwrap().check_coins(&[coin.clone(), theirs.clone()]).is_err()
+    );
+    Address::try_new(other.id).unwrap().check_coins(&[theirs]).unwrap();
 
     // An ordinary coin, and the account itself.
-    assert!(kit.framework.check_coins(account.id, &[Coin::ordinary(0x65, KAS)]).is_err());
-    assert!(kit.framework.check_coins(account.id, std::slice::from_ref(&account.coin)).is_err());
+    assert!(
+        Address::try_new(account.id).unwrap().check_coins(&[Coin::ordinary(0x65, KAS)]).is_err()
+    );
+    assert!(
+        Address::try_new(account.id)
+            .unwrap()
+            .check_coins(std::slice::from_ref(&account.coin))
+            .is_err()
+    );
 
     // The right script on a coin that carries a covenant ID. Anybody can fund one: here the address
     // script is the first output of a lineage of its own.
     let funded = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x66, 1, 5 * KAS + FEE),
             InputSigScript::ordinary(),
-            kit.framework.address(account.id).unwrap().script_public_key(),
+            Address::try_new(account.id).unwrap().script_public_key(),
             5 * KAS,
             &[],
         )
@@ -315,12 +320,14 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     let bound = Coin::from_output(&funded, 0).unwrap();
     assert_eq!(bound.utxo.script_public_key, coin.utxo.script_public_key);
     assert!(bound.utxo.covenant_id.is_some());
-    assert!(kit.framework.check_coins(account.id, std::slice::from_ref(&bound)).is_err());
+    assert!(
+        Address::try_new(account.id).unwrap().check_coins(std::slice::from_ref(&bound)).is_err()
+    );
     // This refusal is the library's and not the script's. The script does not look at its own
     // covenant ID, and beside the account the coin passes. A deposit is an unbound output, and the
     // library holds every coin to that.
     let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
-    inputs.push(Extra::address(&kit, account.id, bound));
+    inputs.push(Extra::address(account.id, bound));
     let (tx, entries) = raw(&inputs, &outputs);
     tx.assert_accepted(&entries);
 }
@@ -336,10 +343,10 @@ fn a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x84);
     let funded = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x85, 1, 5 * KAS + FEE),
             InputSigScript::ordinary(),
-            kit.framework.address(account.id).unwrap().script_public_key(),
+            Address::try_new(account.id).unwrap().script_public_key(),
             5 * KAS,
             &[],
         )
@@ -347,7 +354,7 @@ fn a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_
     let bound = Coin::from_output(&funded, 0).unwrap();
     let id = bound.utxo.covenant_id.unwrap();
     assert_ne!(id, account.id);
-    let held = Extra::address(&kit, account.id, bound.clone());
+    let held = Extra::address(account.id, bound.clone());
 
     // Alone.
     let (tx, entries) = raw(std::slice::from_ref(&held), &[taken(5 * KAS - FEE)]);
@@ -392,11 +399,11 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     assert_eq!(tx.inputs[1].signature_script, controller.signature_script());
     assert_eq!(
         tx.inputs[2].signature_script,
-        kit.framework.address(account.id).unwrap().signature_script()
+        Address::try_new(account.id).unwrap().signature_script()
     );
 
     // The same somebody can take the account along: it comes back naming a controller of theirs.
-    let theirs = open_controller(&kit, 0x73);
+    let theirs = OpenController::open(&kit, 0x73);
     let (tx, entries) = spend(
         &kit,
         &account,

@@ -87,7 +87,7 @@ impl Signer {
     ) -> Vec<u8> {
         let caller_ref = CallerRef::new(caller as u16, false).unwrap();
         let args = [
-            ArtifactValue::Bytes(caller_ref.number.to_vec()),
+            ArtifactValue::Bytes(caller_ref.number().to_vec()),
             ArtifactValue::Int(account_input),
             ArtifactValue::Bytes(self.previous().to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),
@@ -155,13 +155,9 @@ fn kept(account: &Live<Account>, at: usize) -> (Extra, TransactionOutput) {
 }
 
 /// The coin of `account`, paid out in full less the fee.
-fn paid(
-    kit: &Kit<'_>,
-    account: &Live<Account>,
-    coin: &kaa_devkit_wallet::Coin,
-) -> (Extra, TransactionOutput) {
+fn paid(account: &Live<Account>, coin: &kaa_devkit_wallet::Coin) -> (Extra, TransactionOutput) {
     (
-        Extra::address(kit, account.id, coin.clone()),
+        Extra::address(account.id, coin.clone()),
         TransactionOutput::new(coin.utxo.amount - FEE, ScriptPublicKey::other()),
     )
 }
@@ -197,12 +193,7 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
     // The account behind a coin of whoever pays the fee, the controller right after it, and the
     // coin. Signed for the account at input 1.
     let layout = || {
-        paired(vec![
-            ordinary(0x11),
-            kept(&account, 1),
-            signer.pair(&kit, 2),
-            paid(&kit, &account, &coin),
-        ])
+        paired(vec![ordinary(0x11), kept(&account, 1), signer.pair(&kit, 2), paid(&account, &coin)])
     };
     let (mut tx, entries) = layout();
     let (signature, m) = signer.sign(&mut tx, &entries, 2, 1);
@@ -256,7 +247,7 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
         ordinary(0x19),
         kept(&account, 1),
         signer.pair(&kit, 2),
-        paid(&kit, &account, &coin),
+        paid(&account, &coin),
     ]);
     account.check_input(&tx, 1).unwrap();
     assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
@@ -278,8 +269,8 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
         signer.pair(&kit, 1),
         kept(&second, 2),
         second_signer.pair(&kit, 3),
-        paid(&kit, &account, &coin),
-        paid(&kit, &second, &second_coin),
+        paid(&account, &coin),
+        paid(&second, &second_coin),
     ]);
     assert_eq!(Live::check_paired(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
     account.check_input(&tx, 0).unwrap();
@@ -299,8 +290,8 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
             first_signer.pair(&kit, 1),
             kept(&second, 2),
             second_signer.pair(&kit, 3),
-            paid(&kit, &first, &first_coin),
-            paid(&kit, &second, &second_coin),
+            paid(&first, &first_coin),
+            paid(&second, &second_coin),
         ])
     };
     let (mut tx, entries) = both();
@@ -343,8 +334,8 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
         second_signer.pair(&kit, 1),
         kept(&first, 2),
         first_signer.pair(&kit, 3),
-        paid(&kit, &second, &second_coin),
-        paid(&kit, &first, &first_coin),
+        paid(&second, &second_coin),
+        paid(&first, &first_coin),
     ]);
     second_signer.sign(&mut swapped, &entries, 1, 0);
     let own = sighash(&swapped, &entries, 3);
@@ -357,7 +348,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
 
     // The first account alone, its controller and its coin.
     let (mut alone, entries) =
-        paired(vec![kept(&first, 0), first_signer.pair(&kit, 1), paid(&kit, &first, &first_coin)]);
+        paired(vec![kept(&first, 0), first_signer.pair(&kit, 1), paid(&first, &first_coin)]);
     alone.inputs[1].signature_script = first_signer.witness(0, 0, &signature, m);
     alone.finalize();
     assert_eq!(refusing(&alone, &entries), [1]);
@@ -378,8 +369,8 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
         0 => kept(&first, at),
         1 => kept(&second, at),
         2 => signer.pair(&kit, at),
-        3 => paid(&kit, &first, &first_coin),
-        _ => paid(&kit, &second, &second_coin),
+        3 => paid(&first, &first_coin),
+        _ => paid(&second, &second_coin),
     };
     let mut signed = 0;
     for order in orders(5) {
