@@ -3,6 +3,7 @@
 //!
 //! - [`TransactionTestExt`]: run a transaction's inputs in Rusty Kaspa's script engine, assert what
 //!   they do, and sign an ordinary input. [`Measurement`] measures size and mass.
+//! - [`assert_refused!`]: a call was refused, and with the error a pattern says.
 //! - [`KAS`], [`RESERVE`], [`FEE`] and [`TOKEN_FEE`]: the amounts of the tests.
 //!   [`GENERATOR_SECRET`], [`ALICE`], [`BOB`] and [`THIEF`]: their secret keys.
 //! - [`ScriptPublicKeyTestExt`], [`CoinTestExt`] and [`InputSigScriptTestExt`]: the public test
@@ -26,6 +27,7 @@
 //! Every key and UTXO here is a public test value. Never use one with real funds.
 
 mod amounts;
+mod assert_refused;
 mod caller_refs;
 mod coin_test_ext;
 mod contracts_test_ext;

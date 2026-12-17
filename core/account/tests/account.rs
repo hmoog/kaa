@@ -12,7 +12,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close, Keep},
     Address, CallerRef,
 };
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Error, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutput},
@@ -458,7 +458,7 @@ fn an_account_opened_naming_zero_is_frozen() {
             &[],
         )
         .unwrap();
-    let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
+    let (id, coin) = funded.verify_singleton_genesis(&script).unwrap();
     let theirs = OpenController::open(&kit, 0x56);
     for beside in [
         Extra::ordinary(Coin::ordinary(0x57, KAS)),
@@ -529,10 +529,7 @@ fn an_account_that_names_itself_is_frozen() {
     let coin = kit.deposit(account.id, 0x72, 5 * KAS);
 
     // The library refuses to build it.
-    assert_eq!(
-        account.next_account(ChangeController(account.id)).unwrap_err().to_string(),
-        "an account does not name itself"
-    );
+    assert_eq!(account.next_account(ChangeController(account.id)).unwrap_err(), Error::NamesItself);
 
     // The script does not: the account's own ID is a nonzero ID like any other.
     let own = Account::try_new(account.id).unwrap();

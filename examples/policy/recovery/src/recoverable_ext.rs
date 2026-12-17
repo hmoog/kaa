@@ -1,9 +1,9 @@
 //! What a live recovery policy hands to a spend.
 
-use kaa_devkit_argent::{Controller, Kit, LiveExt};
-use kaa_devkit_wallet::{Live, Policy, Result};
+use kaa_devkit_argent::{Controller, Kit, LiveExt, Result};
+use kaa_devkit_wallet::{Live, Policy};
 
-use crate::Recoverable;
+use crate::{Error, Recoverable};
 
 /// What a live recovery policy hands to a spend: itself as a [`Policy`], through either entry.
 pub trait RecoverableExt {
@@ -40,10 +40,7 @@ impl RecoverableExt for Live<Recoverable> {
     fn recovery_policy(&self, kit: &Kit<'_>, next: &Recoverable) -> Result<Policy> {
         self.check(kit)?;
         next.check(self.id)?;
-        let recoverer = self
-            .state
-            .recoverer()
-            .ok_or("the recovery path of this recovery policy never opens")?;
+        let recoverer = self.state.recoverer().ok_or(Error::NeverOpens)?;
         let next_script_public_key = next.script_public_key(kit)?;
         Ok(Policy {
             id: self.id,

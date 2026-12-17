@@ -13,13 +13,13 @@ use std::{collections::BTreeMap, fmt::Debug};
 
 use argent_runtime::{ArtifactValue, InputSigScript};
 use kaa_core_account::CallerRef;
-use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt};
+use kaa_devkit_wallet::{Coin, Live, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::{Contracts, Kit};
+use crate::{Contracts, Error, Kit, Result};
 
 /// What a controller holds: the state of its output.
 ///
@@ -67,9 +67,7 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
         const ANY: CallerRef = CallerRef::new(0, false).unwrap();
         let script = self.signature_script(kit, entry, &ANY, args)?;
         let rest = script.strip_prefix(ANY.script());
-        Ok(rest
-            .ok_or("the signature script of a controller starts with a caller reference")?
-            .to_vec())
+        Ok(rest.ok_or(Error::NoCallerRef)?.to_vec())
     }
 
     /// Fund a new controller of `value` sompi holding this state. `funding` is input 0, spent by
@@ -86,7 +84,7 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     ) -> Result<Transaction> {
         let tx =
             kit.genesis(funding, signature_script, self.script_public_key(kit)?, value, change)?;
-        let binding = tx.outputs[0].covenant.ok_or("the opening binds no output")?;
+        let binding = tx.outputs[0].covenant.ok_or(kaa_devkit_wallet::Error::GenesisOutputs(0))?;
         self.check(binding.covenant_id)?;
         Ok(tx)
     }
@@ -96,16 +94,13 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     /// this state. Refused if [`Controller::check`] refuses the state. Whether `tx` was accepted on
     /// the intended network is not checked.
     fn verify_genesis(&self, kit: &Kit<'_>, tx: &Transaction) -> Result<Live<Self>> {
-        let (id, coin) = tx.verify_singleton_genesis(&self.script_public_key(kit)?, Self::NAME)?;
+        let (id, coin) = tx.verify_singleton_genesis(&self.script_public_key(kit)?)?;
         self.check(id)?;
         Ok(Live { id, coin, state: self.clone() })
     }
 
     /// The actor, qualified by its app.
     const ACTOR: &'static str;
-
-    /// What errors call it.
-    const NAME: &'static str;
 
     /// The Argent sources of the controller.
     const CONTRACTS: Contracts;

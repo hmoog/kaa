@@ -1,10 +1,10 @@
 //! The token inputs and the token outputs of the transfers of one transaction.
 
 use kaa_devkit_argent::{
-    Kit,
+    Kit, Result,
     kcc20::{TokenOutput, Transfer},
 };
-use kaa_devkit_wallet::{Coin, Result};
+use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 use crate::{KAS, TOKEN_FEE, TokenOutputTestExt};

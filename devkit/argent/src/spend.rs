@@ -17,9 +17,7 @@
 
 use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext, args};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
-use kaa_devkit_wallet::{
-    AccountExt, AddressExt, Coin, Live, P2sh, Policy, Result, TransactionExt, Word,
-};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -30,7 +28,7 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 
-use crate::{Kit, LiveExt, SigScheme, TxContextExt, kcc20::Transfer};
+use crate::{Error, Kit, LiveExt, Result, SigScheme, TxContextExt, kcc20::Transfer};
 
 /// What one signature authorizes: the account and what happens to it, the controllers between it
 /// and the one that signs, the controller that signs, and what the spend takes at the account's
@@ -118,14 +116,13 @@ impl<S: SigScheme> Spend<S> {
     /// What the account holds after this spend, or `None` if the spend closes it
     /// ([`Live::next_account`]).
     pub fn next_account(&self) -> Result<Option<Account>> {
-        self.account.next_account(self.account_operation)
+        Ok(self.account.next_account(self.account_operation)?)
     }
 
     /// The account and the signing controller after this spend confirms in `tx`, each found by its
     /// binding to the input that spends it. Refused if the spend closes the account.
     pub fn successors(&self, tx: &Transaction) -> Result<(Live<Account>, Live<S>)> {
-        let next =
-            self.next_account()?.ok_or("the spend closes the account: it has no successor")?;
+        let next = self.next_account()?.ok_or(Error::Closed)?;
         let account = self.account.successor(&next, tx)?;
         Ok((account, self.signer.successor(&self.next_state, tx)?))
     }
@@ -147,35 +144,27 @@ impl<S: SigScheme> Spend<S> {
         let mut seen = vec![self.account.id, self.signer.id];
         for (at, policy) in self.path.iter().enumerate() {
             if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
-                return Err("a policy of the path does not carry its covenant ID".into());
+                return Err(kaa_devkit_wallet::Error::WrongCovenant(policy.id).into());
             }
             if seen.contains(&policy.id) {
-                return Err("a controller stands in the transaction once".into());
+                return Err(Error::ControllerTwice(policy.id));
             }
             if changed && !policy.answers_change {
-                return Err(format!(
-                    "policy {at} of the path is asked about a change, and its witness answers none"
-                )
-                .into());
+                return Err(Error::PolicyAnswersNoChange(at));
             }
             changed |= policy.changed;
             seen.push(policy.id);
         }
         let named = self.path.first().map_or(self.signer.id, |policy| policy.id);
         if self.account.state.controller != named {
-            return Err(match self.path.is_empty() {
-                true => "the account does not name this controller".into(),
-                false => "the account does not name the first controller of the path".into(),
-            });
+            return Err(Error::NotNamed(named));
         }
         self.check_no_other_account()?;
         self.check_way()?;
         self.check_names()?;
         Address::try_new(self.account.id)?.check_coins(&self.coins)?;
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
-        self.next_state
-            .check(self.signer.id)
-            .map_err(|error| format!("the next state is refused: {error}"))?;
+        self.next_state.check(self.signer.id).map_err(|error| Error::NextState(Box::new(error)))?;
         S::check_spend(self)
     }
 
@@ -220,7 +209,7 @@ impl<S: SigScheme> Spend<S> {
             name: S::ENTRY.into(),
             // The runtime calls this with the transaction it builds, before any witness is in it.
             args: EntryArgs::WithTransaction(Box::new(move |unsigned, _| {
-                spend.signed(kit, unsigned, &caller_ref, &sign)
+                Ok(spend.signed(kit, unsigned, &caller_ref, &sign)?)
             })),
         };
         context = context
@@ -258,9 +247,10 @@ impl<S: SigScheme> Spend<S> {
     /// The reference to the last input of `context` as the caller of the controller laid in after
     /// it, changed if `changed`: the account is changed, or a policy before that controller is.
     fn caller_ref(context: &TxContext<'_>, changed: bool) -> Result<CallerRef> {
-        CallerRef::new(u16::try_from(context.inputs.len() - 1)?, changed).ok_or_else(|| {
-            "the spend stands too far back among the inputs for a caller reference".into()
-        })
+        u16::try_from(context.inputs.len() - 1)
+            .ok()
+            .and_then(|index| CallerRef::new(index, changed))
+            .ok_or(Error::CallerRefRange)
     }
 
     /// No policy is an account: an account among the inputs is signed for only when the caller
@@ -275,10 +265,7 @@ impl<S: SigScheme> Spend<S> {
         }
         for (at, policy) in self.path.iter().enumerate() {
             if accounts.contains(&policy.coin.utxo.script_public_key) {
-                return Err(format!(
-                    "policy {at} of the path is an account, and the spend does not name it"
-                )
-                .into());
+                return Err(Error::PolicyIsAccount(at));
             }
         }
         Ok(())
@@ -291,10 +278,7 @@ impl<S: SigScheme> Spend<S> {
         for (at, policy) in self.path.iter().enumerate() {
             let follows = self.path.get(at + 1).map_or(self.signer.id, |next| next.id);
             if policy.asks_for.map_or(at + 1 < self.path.len(), |asked| asked != follows) {
-                return Err(format!(
-                    "policy {at} of the path does not ask for the controller after it"
-                )
-                .into());
+                return Err(Error::PolicyAsksElsewhere(at));
             }
         }
         Ok(())
@@ -306,7 +290,7 @@ impl<S: SigScheme> Spend<S> {
     fn check_names(&self) -> Result<()> {
         for (at, policy) in self.path.iter().enumerate() {
             if policy.changed && policy.names.contains(&self.account.id) {
-                return Err(format!("policy {at} of the path comes back naming the account").into());
+                return Err(Error::PolicyNamesAccount(at));
             }
         }
         Ok(())
@@ -337,9 +321,8 @@ impl<S: SigScheme> Spend<S> {
         for coin in &spent {
             tx.input_index(&coin.outpoint)?;
         }
-        CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec())).map_err(
-            |error| format!("the engine refuses the covenant bindings of the outputs: {error}"),
-        )?;
+        CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
+            .map_err(|error| kaa_devkit_wallet::Error::Engine(error.into()))?;
         if self.account_operation == AccountOperation::Close {
             let index = tx.input_index(&self.account.coin.outpoint)?;
             self.account.check_closed(tx, entries, index)?;
@@ -359,7 +342,7 @@ impl<S: SigScheme> Spend<S> {
                     output.script_public_key.script(),
                 );
             if burnt || output.script_public_key == nobody {
-                return Err("an output pays to a script that no transaction can spend".into());
+                return Err(Error::UnspendableOutput);
             }
         }
         Ok(())
@@ -379,18 +362,10 @@ impl<S: SigScheme> Spend<S> {
                 continue;
             }
             if entry.covenant_id.is_some() {
-                return Err(format!(
-                    "input {index} belongs to a covenant the spend does not spend, and the \
-                     signature would move it"
-                )
-                .into());
+                return Err(Error::ForeignCovenant(index));
             }
             if entry.script_public_key == address {
-                return Err(format!(
-                    "input {index} is a coin at the account's address, and the spend does not \
-                     take it"
-                )
-                .into());
+                return Err(Error::UntakenCoin(index));
             }
         }
         Ok(())
@@ -422,7 +397,7 @@ impl<S: SigScheme> Spend<S> {
         for output in &made {
             let place = (0..tx.outputs.len())
                 .find(|at| tx.outputs[*at] == *output && !places.contains(at))
-                .ok_or("the transaction does not hold every output the spend makes")?;
+                .ok_or(Error::MissingOutput)?;
             places.push(place);
         }
         let continues = |output: &&TransactionOutput| {
@@ -430,14 +405,10 @@ impl<S: SigScheme> Spend<S> {
             lineage.is_some() && spent.iter().any(|coin| coin.utxo.covenant_id == lineage)
         };
         if tx.outputs.iter().filter(continues).count() != made.len() {
-            return Err("an output continues the lineage of an input of the spend, and the spend \
-                        does not make it"
-                .into());
+            return Err(Error::ForeignSuccessor);
         }
         if transfers.into_iter().any(|range| !places[range].is_sorted()) {
-            return Err("the order of the outputs changes the order of a token transfer's \
-                        outputs, which its leader checks in order"
-                .into());
+            return Err(Error::TransferOrder);
         }
         Ok(())
     }
@@ -447,11 +418,11 @@ impl<S: SigScheme> Spend<S> {
     /// this spend covers.
     fn checked(&self, kit: &Kit<'_>, unsigned: &MutableTransaction<Transaction>) -> Result<Word> {
         let entries: Option<Vec<UtxoEntry>> = unsigned.entries.iter().cloned().collect();
-        let entries = entries.ok_or("an input of the transaction has no UTXO entry")?;
+        let entries = entries.ok_or(kaa_devkit_wallet::Error::Entries)?;
         let tx = &unsigned.tx;
         self.check_transaction(kit, tx, &entries)?;
         tx.fee(&entries)?;
-        tx.signing_hash(&entries, tx.input_index(&self.signer.coin.outpoint)?)
+        Ok(tx.signing_hash(&entries, tx.input_index(&self.signer.coin.outpoint)?)?)
     }
 
     /// The arguments of the signing controller's witness in the transaction `unsigned`:

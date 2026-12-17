@@ -14,8 +14,8 @@ use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
-use kaa_devkit_wallet::{AddressExt, Coin, Live, Result, TransactionExt, Word};
+use kaa_devkit_argent::{Controller, Kit, Result, SigScheme, Spend};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.

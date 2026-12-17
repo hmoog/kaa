@@ -24,7 +24,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     CallerRef,
 };
-use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend};
+use kaa_devkit_argent::{Controller, Error as DevkitError, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
@@ -136,11 +136,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         payment_outputs(kit, &scene.account, &scene.coin),
     )
     .change_controller(scene.spender.id);
-    let refusal = moving.signing_hash(kit).unwrap_err().to_string();
-    assert_eq!(
-        refusal,
-        "policy 0 of the path is asked about a change, and its witness answers none"
-    );
+    assert_refused!(moving.signing_hash(kit), DevkitError::PolicyAnswersNoChange(0));
     let m = moving.unsigned(kit).unwrap().signing_hash(&moving.entries(), 2).unwrap();
     assert!(moving.assemble(kit, &SPEND_KEY.signed(&m)).is_err());
     // The same transaction by hand: the account's witness names the other controller, and the key
@@ -222,8 +218,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     // `Policy` the recovery policy hands out asks for the fresh one. Signed by hand, the recovery
     // policy refuses: it no longer names that one.
     let old = through(&account, policy, &scene.spender, Key(0x32), coin, outputs);
-    let refusal = old.signing_hash(kit).unwrap_err().to_string();
-    assert_eq!(refusal, "policy 0 of the path does not ask for the controller after it");
+    assert_refused!(old.signing_hash(kit), DevkitError::PolicyAsksElsewhere(0));
     let (mut by_hand, entries) = Layout {
         inputs: vec![
             Extra::account(&account, Keep),
@@ -303,14 +298,13 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     let tx = signed(kit, &fallback, SPEND_KEY);
     tx.assert_accepted(&fallback.entries());
     // The same key over a first level that comes back changed, or over an account that moves.
-    let refused = "policy 1 of the path is asked about a change, and its witness answers none";
     let rewriting = fallback
         .clone()
         .path(vec![first.recovery_policy(kit, &next).unwrap(), second.spend_policy(kit).unwrap()])
         .outputs(fee_only.clone());
-    assert_eq!(rewriting.signing_hash(kit).unwrap_err().to_string(), refused);
+    assert_refused!(rewriting.signing_hash(kit), DevkitError::PolicyAnswersNoChange(1));
     let moving = fallback.clone().change_controller(fresh.id);
-    assert_eq!(moving.signing_hash(kit).unwrap_err().to_string(), refused);
+    assert_refused!(moving.signing_hash(kit), DevkitError::PolicyAnswersNoChange(1));
 
     // The repair: the second level's recovery controller signs, through both recover entries.
     let repair = Plan::new(Spend::new(&account, &scene.recoverer, Key(0x42).state()))
@@ -360,15 +354,15 @@ fn passes_in_every_order(kit: &Kit<'_>, plan: &Plan, key: Key) -> usize {
         let (account, signer) = ordered.successors(&tx).unwrap();
         assert_eq!(
             account.coin.outpoint.index as usize,
-            ordered.output_index(ordered.account_index()).unwrap()
+            ordered.output_index(ordered.account_index())
         );
         assert_eq!(
             signer.coin.outpoint.index as usize,
-            ordered.output_index(ordered.signer_index()).unwrap()
+            ordered.output_index(ordered.signer_index())
         );
         for (policy, index) in ordered.path.iter().zip(ordered.policy_indexes()) {
             let successor = policy.successor(&tx).unwrap();
-            assert_eq!(successor.outpoint.index as usize, ordered.output_index(index).unwrap());
+            assert_eq!(successor.outpoint.index as usize, ordered.output_index(index));
         }
         passed += 1;
     }

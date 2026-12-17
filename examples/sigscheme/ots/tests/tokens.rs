@@ -18,15 +18,15 @@
 
 mod common;
 
-use argent_runtime::InputSigScript;
+use argent_runtime::{BuilderError, InputSigScript};
 use common::*;
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    Kit,
-    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    Error as DevkitError, Kit,
+    kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
-use kaa_examples_sigscheme_ots::{Ots, Wallet};
+use kaa_examples_sigscheme_ots::{Error, Ots, Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
@@ -107,12 +107,11 @@ fn untouched(entries: &[UtxoEntry], ours: &[Hash]) -> bool {
     entries.iter().all(|entry| !entry.covenant_id.is_some_and(|id| ours.contains(&id)))
 }
 
-/// Assert that the library refuses `plan` before any key is used, for a reason that mentions
-/// `reason`.
+/// Assert that the library refuses `plan` before any key is used, and that the token code refuses
+/// it with `refusal`.
 #[track_caller]
-fn refused(kit: &Kit<'_>, plan: &Plan, reason: &str) {
-    let error = plan.check(kit).expect_err("the library accepted the spend").to_string();
-    assert!(error.contains(reason), "refused for another reason: {error}");
+fn refused(kit: &Kit<'_>, plan: &Plan, refusal: kcc20::Error) {
+    assert_refused!(plan.check(kit), DevkitError::Token(token) if token == refusal);
     assert!(plan.message(kit).is_err());
 }
 
@@ -309,7 +308,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     // says so.
     let mut bare = scene.spending(vec![], vec![]);
     bare.transfers = vec![all_to_bob.clone()];
-    refused(&kit, &bare, "need one of its KAS coins");
+    refused(&kit, &bare, kcc20::Error::NeedsCoin);
 
     // A coin from elsewhere does not help. The owner signs the bare spend by hand, with an ordinary
     // coin beside it that pays the fee. Whichever input the token's witness points at, none is
@@ -422,7 +421,7 @@ fn several_token_outputs_merge_under_one_signature() {
     let mut over = plan.clone();
     over.transfers[0].inputs.push(fourth);
     over.transfers[0].outputs[0].state.amount = 650;
-    refused(&kit, &over, "at most 3 inputs");
+    refused(&kit, &over, kcc20::Error::Bounds { max_inputs: 3, max_outputs: 3 });
 }
 
 #[test]
@@ -467,7 +466,7 @@ fn two_tokens_move_in_one_spend() {
         inputs: vec![half],
         outputs: vec![TokenOutput::of(TokenState::key_held(&ALICE, 10))],
     };
-    refused(&kit, &twice, "one transfer per token");
+    refused(&kit, &twice, kcc20::Error::TwoTransfers(scene.minter.token_id));
 }
 
 // ---------------------------------------------------------------------------
@@ -781,10 +780,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     all.value -= TOKEN_FEE;
     let mut late = spend(&moved, &left_behind, fresh.after(1), vec![], vec![]);
     late.transfers = vec![Transfer { inputs: vec![kept], outputs: vec![all] }];
-    assert_eq!(
-        late.check(&kit).unwrap_err().to_string(),
-        "the account does not name this controller"
-    );
+    assert_refused!(late.check(&kit), DevkitError::NotNamed(id) if id == left_behind.id);
     assert!(late.message(&kit).is_err());
     let layout = Raw::honest(&kit, &late);
     let tx = layout.owner_signed(&kit, fresh.key(1));
@@ -813,31 +809,31 @@ fn the_token_keeps_its_own_rules() {
     let held = scene.at_address(&kit, 0x74, 500);
 
     // The library says why before anything is signed.
-    for (outputs, reason) in [
+    for (outputs, refusal) in [
         (
             vec![TokenOutput::of(TokenState::key_held(&BOB, 501))],
-            "spends 500 tokens and creates 501",
+            kcc20::Error::Unbalanced { spent: 500, created: 501 },
         ),
         (
             vec![TokenOutput::of(TokenState {
                 owner_scheme: 0x05,
                 ..TokenState::key_held(&BOB, 500)
             })],
-            "owner scheme",
+            kcc20::Error::OwnerScheme(0x05),
         ),
         (
             vec![TokenOutput::of(TokenState {
                 borrow_scheme: 0x04,
                 ..TokenState::key_held(&BOB, 500)
             })],
-            "borrow scheme",
+            kcc20::Error::BorrowScheme(0x04),
         ),
         (
             vec![TokenOutput::of(TokenState {
                 extension_commitment: [1; 32],
                 ..TokenState::key_held(&BOB, 500)
             })],
-            "extension commitment",
+            kcc20::Error::Extensions,
         ),
         (
             vec![
@@ -846,22 +842,22 @@ fn the_token_keeps_its_own_rules() {
                 TokenOutput::of(TokenState::key_held(&BOB, 100)),
                 TokenOutput::of(TokenState::key_held(&BOB, 100)),
             ],
-            "between 1 and 3 outputs",
+            kcc20::Error::Bounds { max_inputs: 3, max_outputs: 3 },
         ),
     ] {
         let plan = scene.moving(&kit, Transfer { inputs: vec![held.clone()], outputs });
-        refused(&kit, &plan, reason);
+        refused(&kit, &plan, refusal);
     }
     // Tokens of somebody else, and an output that is no token at all.
     let foreign = scene.minter.mint(&kit, 0x75, TokenState::key_held(&ALICE, 500));
     let plan = scene.moving(
         &kit,
         Transfer {
-            inputs: vec![foreign],
+            inputs: vec![foreign.clone()],
             outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 500))],
         },
     );
-    refused(&kit, &plan, "not held by this account");
+    refused(&kit, &plan, kcc20::Error::NotHeld(foreign.coin.outpoint));
     let mut fake = held.clone();
     fake.state.amount = 5_000;
     let plan = scene.moving(
@@ -871,7 +867,7 @@ fn the_token_keeps_its_own_rules() {
             outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 5_000))],
         },
     );
-    refused(&kit, &plan, "not an output of a token program");
+    refused(&kit, &plan, kcc20::Error::UnknownToken(held.coin.outpoint));
     // Tokens that name the account's controller. It is not the account, and the library does not
     // take such tokens for the account's.
     let theirs =
@@ -879,11 +875,11 @@ fn the_token_keeps_its_own_rules() {
     let plan = scene.moving(
         &kit,
         Transfer {
-            inputs: vec![theirs],
+            inputs: vec![theirs.clone()],
             outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 500))],
         },
     );
-    refused(&kit, &plan, "not held by this account");
+    refused(&kit, &plan, kcc20::Error::NotHeld(theirs.coin.outpoint));
 
     // Where the library is wrong about a token, the token's script still decides, and a key that
     // signs once is not spent on the attempt. Here a wallet believes the token moves four outputs
@@ -909,8 +905,10 @@ fn the_token_keeps_its_own_rules() {
     }];
     plan.check(&lenient_kit).unwrap();
     // The token is input 3, after the coin.
-    let error = wallet.authorize_plan(&lenient_kit, &plan).err().unwrap().to_string();
-    assert!(error.contains(&format!("input {TOKEN} script failed")), "{error}");
+    assert_refused!(
+        wallet.authorize_plan(&lenient_kit, &plan),
+        Error::Devkit(DevkitError::Builder(BuilderError::InputScript { input_index: TOKEN, .. }))
+    );
     assert!(!wallet.status(Some(signer.state.guard)).unwrap().bound);
 }
 
@@ -991,7 +989,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
                 outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 200))],
             },
         );
-        refused(&kit, &plan, "open to borrowed receive");
+        refused(&kit, &plan, kcc20::Error::OpenInput(open.coin.outpoint));
 
         // No script does. Signed by hand, the transfer is a valid transaction: this is a rule for
         // the signer, not for the chain.
@@ -1044,7 +1042,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
             &kit,
             Transfer { inputs: vec![closed.clone()], outputs: vec![TokenOutput::of(kept)] },
         );
-        refused(&kit, &plan, "open to borrowed receive");
+        refused(&kit, &plan, kcc20::Error::OpenOutput);
     }
     // Paying somebody else into an open output is their business.
     let plan = scene.moving(
@@ -1107,8 +1105,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let mut other = plan.clone();
     other.transfers[0].outputs[0].state = TokenState::key_held(&THIEF, 300);
     other.check(&kit).unwrap();
-    let error = wallet.authorize_plan(&kit, &other).err().unwrap().to_string();
-    assert!(error.contains("slot already bound to a different"), "{error}");
+    assert_refused!(wallet.authorize_plan(&kit, &other), Error::Bound);
 }
 
 // ---------------------------------------------------------------------------

@@ -3,10 +3,12 @@
 use std::path::Path;
 
 use argent_runtime::{Artifact, artifact_app_alias};
-use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::tx::ScriptPublicKey;
 
-use crate::{Kit, kcc20::TokenState};
+use crate::{
+    Kit, Result,
+    kcc20::{Error, TokenState},
+};
 
 mod configuration;
 mod entrypoints;
@@ -55,24 +57,15 @@ impl Token {
         let (config, published) = Self::read(configuration)?;
         let published: Published = serde_json::from_slice(&published)?;
         if artifact.app != published.app {
-            return Err(format!(
-                "the source is app `{}`, the published artifact `{}`",
-                artifact.app, published.app
-            )
-            .into());
+            return Err(Error::App { compiled: artifact.app, published: published.app }.into());
         }
         let (ours, theirs) = (&artifact.sil_abi.contracts, &published.sil_abi.contracts);
         if !ours.keys().eq(theirs.keys()) {
-            return Err(
-                "the source and the published artifact do not have the same contracts".into()
-            );
+            return Err(Error::Contracts.into());
         }
         for (name, contract) in ours {
             if contract.compiled != theirs[name].compiled {
-                return Err(format!(
-                    "contract `{name}` compiles to a script other than the published one"
-                )
-                .into());
+                return Err(Error::Script(name.clone()).into());
             }
         }
         Self::of(config, artifact)
@@ -96,15 +89,12 @@ impl Token {
             let transfers =
                 compiled.entry(&transfer).is_some() && compiled.entry(&delegator).is_some();
             if transfers && contract.replace(name).is_some() {
-                return Err("more than one contract in the artifact has the configured transfer \
-                            entrypoints"
-                    .into());
+                return Err(Error::ManyContracts.into());
             }
         }
-        let contract = contract
-            .ok_or("the artifact has no contract with the configured transfer entrypoints")?;
+        let contract = contract.ok_or(Error::NoContract)?;
         if config.max_token_inputs == 0 || config.max_token_outputs == 0 {
-            return Err("a token must allow at least one input and one output".into());
+            return Err(Error::NoRoom.into());
         }
         let actor = format!("{}::{contract}", artifact_app_alias(&artifact.app));
         Ok(Self {
@@ -121,7 +111,7 @@ impl Token {
     /// The configuration file `configuration`, and the bytes of the program artifact it points to.
     fn read(configuration: &Path) -> Result<(Configuration, Vec<u8>)> {
         let config: Configuration = serde_json::from_slice(&std::fs::read(configuration)?)?;
-        let directory = configuration.parent().ok_or("the configuration file has no directory")?;
+        let directory = configuration.parent().ok_or(Error::NoDirectory)?;
         let published = std::fs::read(directory.join(&config.program.artifact))?;
         Ok((config, published))
     }

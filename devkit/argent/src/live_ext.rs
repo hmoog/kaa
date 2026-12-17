@@ -1,9 +1,9 @@
 //! What the kit adds to one live output of a controller.
 
-use kaa_devkit_wallet::{Live, Result};
+use kaa_devkit_wallet::Live;
 use kaspa_consensus_core::tx::Transaction;
 
-use crate::{Controller, Kit};
+use crate::{Controller, Kit, Result};
 
 /// What the kit adds to a [`Live`] output of a controller.
 pub trait LiveExt<C>: Sized {
@@ -18,11 +18,11 @@ pub trait LiveExt<C>: Sized {
 
 impl<C: Controller> LiveExt<C> for Live<C> {
     fn check(&self, kit: &Kit<'_>) -> Result<()> {
-        self.coin.check_live(self.id, &self.state.script_public_key(kit)?, C::NAME)
+        Ok(self.coin.check_live(self.id, &self.state.script_public_key(kit)?)?)
     }
 
     fn successor(&self, next: &C, tx: &Transaction) -> Result<Self> {
-        let coin = self.coin.successor(tx, self.id, C::NAME)?;
+        let coin = self.coin.successor(tx, self.id)?;
         Ok(Live { id: self.id, coin, state: next.clone() })
     }
 }

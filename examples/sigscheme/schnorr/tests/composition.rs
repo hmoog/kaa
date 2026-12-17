@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 use argent_runtime::Artifact;
 use common::*;
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend};
+use kaa_devkit_argent::{Controller, Error as DevkitError, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_schnorr::Schnorr;
@@ -191,15 +191,14 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         );
     }
     // The same key over a first level that comes back changed, or over an account that moves.
-    let refused = "policy 1 of the path is asked about a change, and its witness answers none";
     let rewriting = fallback
         .clone()
         .path(vec![first.recovery_policy(kit, &next).unwrap(), second.spend_policy(kit).unwrap()])
         .outputs(vec![back(DEPOSIT - FEE)]);
-    assert_eq!(rewriting.check(kit).unwrap_err().to_string(), refused);
+    assert_refused!(rewriting.check(kit), DevkitError::PolicyAnswersNoChange(1));
     assert!(rewriting.sign(kit, &key(0x7a)).is_err());
     let moving = fallback.clone().change_controller(fresh.id);
-    assert_eq!(moving.check(kit).unwrap_err().to_string(), refused);
+    assert_refused!(moving.check(kit), DevkitError::PolicyAnswersNoChange(1));
 
     // The repair: the second level's recovery controller signs, through both recover entries.
     let repair = Plan::new(Spend::new(&account, &scene.rescuer, scene.rescuer.state))
@@ -255,10 +254,7 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
         .close()
         .coins(vec![scene.coin.clone()])
         .outputs(everything.clone());
-    assert_eq!(
-        spending.check(kit).unwrap_err().to_string(),
-        "policy 0 of the path is asked about a change, and its witness answers none"
-    );
+    assert_refused!(spending.check(kit), DevkitError::PolicyAnswersNoChange(0));
 
     let policy = scene.controller.recovery_policy(kit, &scene.controller.state).unwrap();
     assert!(!policy.changed && policy.answers_change);
@@ -272,7 +268,7 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
     scene.account.check_closed(&tx, &entries, 0).unwrap();
     assert_eq!(tx.outputs.len(), 3);
     assert_eq!(
-        tx.outputs[closing.output_index(closing.first_output()).unwrap()].value,
+        tx.outputs[closing.output_index(closing.first_output())].value,
         RESERVE + DEPOSIT - FEE
     );
     let controller = scene.controller.successor(&scene.controller.state, &tx).unwrap();

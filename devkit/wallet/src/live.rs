@@ -6,7 +6,7 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-use crate::{AccountExt, Coin, P2sh, Result, TransactionExt};
+use crate::{AccountExt, Coin, Error, P2sh, Result, TransactionExt};
 
 /// One live output of a covenant: its covenant ID, its coin and what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,17 +23,14 @@ pub struct Live<T> {
 impl Live<Account> {
     /// Whether this is the live account output it claims to be.
     pub fn check(&self) -> Result<()> {
-        self.coin.check_live(self.id, &self.state.script_public_key(), "account")?;
+        self.coin.check_live(self.id, &self.state.script_public_key())?;
         self.state.check_names_a_controller()
     }
 
     /// Whether the account stands at input `index` of `tx`.
     pub fn check_input(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
-            return Err(format!(
-                "the witness points at input {index}, and the account it acts for is not there"
-            )
-            .into());
+            return Err(Error::NotSpentAt { outpoint: self.coin.outpoint, input: index });
         }
         Ok(())
     }
@@ -54,20 +51,14 @@ impl Live<Account> {
         for (at, account) in accounts.iter().enumerate() {
             if accounts[..at].iter().any(|other| other.state.controller == account.state.controller)
             {
-                return Err("two accounts in one transaction name one controller".into());
+                return Err(Error::SharedController(account.state.controller));
             }
         }
         let mut indexes = Vec::with_capacity(accounts.len());
         for account in accounts {
-            let mut index = None;
-            for (at, input) in tx.inputs.iter().enumerate() {
-                if input.previous_outpoint == account.coin.outpoint && index.replace(at).is_some() {
-                    return Err("the account is spent twice".into());
-                }
-            }
-            let index = index.ok_or("the account is not an input of this transaction")?;
+            let index = tx.input_index(&account.coin.outpoint)?;
             account.check_controller_spent(entries, index)?;
-            Coin::continued_at(&tx.outputs, index, account.id, "account")?;
+            Coin::continued_at(&tx.outputs, index, account.id)?;
             indexes.push(index);
         }
         Ok(indexes)
@@ -90,7 +81,7 @@ impl Live<Account> {
             .iter()
             .any(|output| output.covenant.is_some_and(|binding| binding.covenant_id == self.id))
         {
-            return Err("a closed account does not come back, and an output carries its ID".into());
+            return Err(Error::ClosedAccountContinues(self.id));
         }
         Ok(())
     }
@@ -101,7 +92,7 @@ impl Live<Account> {
         let next = self.state.next_account(operation);
         if let Some(next) = next {
             if next.controller == self.id {
-                return Err("an account does not name itself".into());
+                return Err(Error::NamesItself);
             }
             next.check_names_a_controller()?;
         }
@@ -111,7 +102,7 @@ impl Live<Account> {
     /// The account after the transaction `tx` that spent it and leaves it holding `next`: its
     /// successor is the output bound to its input, wherever it stands.
     pub fn successor(&self, next: &Account, tx: &Transaction) -> Result<Self> {
-        let coin = self.coin.successor(tx, self.id, "account")?;
+        let coin = self.coin.successor(tx, self.id)?;
         Ok(Live { id: self.id, coin, state: *next })
     }
 
@@ -125,10 +116,10 @@ impl Live<Account> {
     /// names, for the account spent at input `index`.
     fn check_controller_spent(&self, entries: &[UtxoEntry], index: usize) -> Result<()> {
         if !entries.iter().any(|entry| entry.covenant_id == Some(self.state.controller)) {
-            return Err(format!(
-                "the controller the account at input {index} names is not among the inputs"
-            )
-            .into());
+            return Err(Error::ControllerNotSpent {
+                controller: self.state.controller,
+                input: index,
+            });
         }
         Ok(())
     }

@@ -137,6 +137,7 @@ assumed and what is not verified.
 | [`src/lib.rs`](src/lib.rs) | What the crate exports. |
 | [`src/schnorr_masked.rs`](src/schnorr_masked.rs) | `SchnorrMasked`: what the sigscheme holds, with its `commitment`, the only place in Rust that spells the tag, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
 | [`src/masked_signature.rs`](src/masked_signature.rs) | `MaskedSignature`: the key a spend reveals and the signature by it. |
+| [`src/error.rs`](src/error.rs) | `Error`: the commitments the library refuses, which the kit carries as `Error::Controller`. |
 | [`tests/spend.rs`](tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
 | [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery as a dev-dependency. |

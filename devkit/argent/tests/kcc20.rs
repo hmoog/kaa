@@ -30,7 +30,7 @@ use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
 use kaa_devkit_argent::{
     Kit, TxContextExt,
-    kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    kcc20::{Error, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
 use kaa_testing::{open::*, *};
@@ -98,10 +98,19 @@ impl Scene {
     }
 
     /// Why a wallet would not build `tokens` into this account's transaction.
-    fn refusal(&self, kit: &Kit<'_>, tokens: &Transfer) -> String {
-        Transfer::check_all(kit, self.id(), std::slice::from_ref(tokens), true)
-            .unwrap_err()
-            .to_string()
+    #[track_caller]
+    fn refusal(&self, kit: &Kit<'_>, tokens: &Transfer) -> Error {
+        token_refusal(Transfer::check_all(kit, self.id(), std::slice::from_ref(tokens), true))
+    }
+}
+
+/// Why the token code refused a call.
+#[track_caller]
+fn token_refusal<T>(result: kaa_devkit_argent::Result<T>) -> Error {
+    match result {
+        Err(kaa_devkit_argent::Error::Token(refusal)) => refusal,
+        Err(other) => panic!("refused, and not by the token code: {other}"),
+        Ok(_) => panic!("accepted, where the token code was to refuse"),
     }
 }
 
@@ -169,8 +178,8 @@ fn the_token_is_the_published_reference_program() {
     // the Argent that built it, although its scripts are the ones this compiler produces. That
     // format never reaches the chain and a script does, which is why the source is compiled again
     // and the scripts are what is compared.
-    let error = Token::load(&Token::configuration()).err().unwrap().to_string();
-    assert!(error.contains("invalid type"), "{error}");
+    let error = Token::load(&Token::configuration()).err().unwrap();
+    assert!(matches!(&error, kaa_devkit_argent::Error::Json(json) if json.is_data()), "{error}");
 
     // A source that compiles to anything else is not that token.
     let directory = tempfile::tempdir().unwrap();
@@ -184,31 +193,26 @@ fn the_token_is_the_published_reference_program() {
         assert_eq!(edited != source, name == "kcc20.ag");
         std::fs::write(sources.join(name), edited).unwrap();
     }
-    let error = Token::compile(
+    let compiled = Token::compile(
         &Token::configuration(),
         &sources.join("public_mint.ag"),
         &directory.path().join("out"),
     );
-    assert!(error.err().unwrap().to_string().contains("other than the published one"));
+    assert!(matches!(token_refusal(compiled), Error::Script(_)));
 
     // A configuration that names entrypoints the program does not have, or allows no token input at
     // all, is refused when it is read.
     let published = std::fs::read_to_string(Token::configuration()).unwrap();
     std::fs::copy(&artifact, directory.path().join("artifact.json")).unwrap();
-    for (from, to, reason) in [
-        (
-            "\"transfer\": \"transfer\"",
-            "\"transfer\": \"send\"",
-            "no contract with the configured transfer entrypoints",
-        ),
-        ("\"max_token_inputs\": 3", "\"max_token_inputs\": 0", "at least one input and one output"),
+    for (from, to, refusal) in [
+        ("\"transfer\": \"transfer\"", "\"transfer\": \"send\"", Error::NoContract),
+        ("\"max_token_inputs\": 3", "\"max_token_inputs\": 0", Error::NoRoom),
     ] {
         assert!(published.contains(from));
         let configuration = directory.path().join("kcc20.json");
         std::fs::write(&configuration, published.replace(from, to)).unwrap();
-        let error = Token::load_with(&configuration, token.artifact.clone());
-        let error = error.err().unwrap().to_string();
-        assert!(error.contains(reason), "{error}");
+        let loaded = Token::load_with(&configuration, token.artifact.clone());
+        assert_eq!(token_refusal(loaded), refusal);
     }
 }
 
@@ -347,8 +351,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     // before it signs.
     let closed =
         |tokens: &Transfer| Transfer::check_closed_to_borrowing(id, std::slice::from_ref(tokens));
-    let error = closed(&stale).unwrap_err().to_string();
-    assert!(error.contains("is open to borrowed receive"), "{error}");
+    assert_eq!(token_refusal(closed(&stale)), Error::OpenInput(open.coin.outpoint));
     // Nor does such an account leave its own tokens open, in either form.
     let held = scene.by_id(&kit, 0x77, 300);
     let at_address = TokenState::held_at(id, 300, Token::EXTENSION).unwrap();
@@ -358,8 +361,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     ] {
         let tokens = transfer(vec![held.clone()], vec![kept]);
         Transfer::check_all(&kit, id, std::slice::from_ref(&tokens), true).unwrap();
-        let error = closed(&tokens).unwrap_err().to_string();
-        assert!(error.contains("the account keeps is open to borrowed receive"), "{error}");
+        assert_eq!(token_refusal(closed(&tokens)), Error::OpenOutput);
     }
     // Paying somebody else into an open output is their business.
     let theirs = TokenState {
@@ -431,10 +433,8 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     next.assert_accepted(&entries);
 
     // With no coin among the inputs there is nothing to point at, and a wallet is told so.
-    let error = Transfer::check_all(&kit, id, std::slice::from_ref(&tokens), false)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("need one of its KAS coins"), "{error}");
+    let without_coin = Transfer::check_all(&kit, id, std::slice::from_ref(&tokens), false);
+    assert_eq!(token_refusal(without_coin), Error::NeedsCoin);
     // Only an input locked to the address will do. Pointed at the account, at the controller or at
     // itself, the token refuses.
     for pointed in [ACCOUNT, CONTROLLER, TOKEN] {
@@ -615,8 +615,7 @@ fn several_token_outputs_merge_in_one_transaction() {
     let mut over = merge.clone();
     over.inputs.push(fourth);
     over.outputs[0].state.amount = 650;
-    let error = scene.refusal(&kit, &over);
-    assert!(error.contains("at most 3 inputs"), "{error}");
+    assert_eq!(scene.refusal(&kit, &over), Error::Bounds { max_inputs: 3, max_outputs: 3 });
     // The Argent runtime will not lay it out either: the token's interface gives a leader at most
     // two further inputs. The bound inside the token's script is not what answers here.
     let error = scene.laid_out(&kit, &over).err().unwrap();
@@ -674,8 +673,10 @@ fn two_tokens_move_in_one_transaction() {
     let half = scene.by_id(&kit, 0x75, 10);
     let mut twice = transfers.clone();
     twice[1] = transfer(vec![half], vec![TokenState::key_held(&ALICE, 10)]);
-    let error = Transfer::check_all(&kit, id, &twice, true).unwrap_err().to_string();
-    assert!(error.contains("one transfer per token"), "{error}");
+    assert_eq!(
+        token_refusal(Transfer::check_all(&kit, id, &twice, true)),
+        Error::TwoTransfers(scene.minter.token_id)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -908,36 +909,32 @@ fn the_token_keeps_its_own_rules() {
 
     // A wallet is told why before anything is built, and the token's script refuses the same
     // transfer when it is built anyway.
-    for (outputs, reason) in [
-        (vec![TokenState::key_held(&BOB, 501)], "spends 500 tokens and creates 501"),
-        (vec![TokenState::key_held(&BOB, 499)], "spends 500 tokens and creates 499"),
+    for (outputs, refusal) in [
+        (vec![TokenState::key_held(&BOB, 501)], Error::Unbalanced { spent: 500, created: 501 }),
+        (vec![TokenState::key_held(&BOB, 499)], Error::Unbalanced { spent: 500, created: 499 }),
         (
             vec![TokenState { owner_scheme: 0x05, ..TokenState::key_held(&BOB, 500) }],
-            "owner scheme",
+            Error::OwnerScheme(0x05),
         ),
         (
             vec![TokenState { borrow_scheme: 0x04, ..TokenState::key_held(&BOB, 500) }],
-            "borrow scheme",
+            Error::BorrowScheme(0x04),
         ),
         (
             vec![TokenState { extension_commitment: [1; 32], ..TokenState::key_held(&BOB, 500) }],
-            "extension commitment",
+            Error::Extensions,
         ),
     ] {
         let tokens = transfer(vec![held.clone()], outputs);
-        let error = scene.refusal(&kit, &tokens);
-        assert!(error.contains(reason), "{error}");
-        assert_eq!(refused_input(scene.laid_out(&kit, &tokens)), TOKEN, "{reason}");
+        assert_eq!(scene.refusal(&kit, &tokens), refusal);
+        assert_eq!(refused_input(scene.laid_out(&kit, &tokens)), TOKEN, "{refusal}");
     }
     // Four outputs are more than this token creates at once. `check` goes by the token's
     // configuration.
     let four = transfer(vec![held.clone()], vec![TokenState::key_held(&BOB, 125); 4]);
-    assert!(scene.refusal(&kit, &four).contains("between 1 and 3 outputs"));
-    assert!(
-        scene
-            .refusal(&kit, &transfer(vec![held.clone()], vec![]))
-            .contains("between 1 and 3 outputs")
-    );
+    let bounds = Error::Bounds { max_inputs: 3, max_outputs: 3 };
+    assert_eq!(scene.refusal(&kit, &four), bounds);
+    assert_eq!(scene.refusal(&kit, &transfer(vec![held.clone()], vec![])), bounds);
     // Where a wallet is wrong about a token, the token's script still decides. Here a wallet
     // believes the token creates four.
     let directory = tempfile::tempdir().unwrap();
@@ -953,12 +950,12 @@ fn the_token_keeps_its_own_rules() {
         inputs: vec![held.clone()],
         outputs: vec![TokenOutput { state: TokenState::key_held(&BOB, 500), value: 0 }],
     };
-    assert!(scene.refusal(&kit, &empty).contains("a token output carries sompi"));
+    assert_eq!(scene.refusal(&kit, &empty), Error::NoSompi);
 
     // Tokens of somebody else. The token asks for their owner's signature and finds none.
     let foreign = scene.minter.mint(&kit, 0x75, TokenState::key_held(&ALICE, 500));
-    let tokens = transfer(vec![foreign], vec![TokenState::key_held(&BOB, 500)]);
-    assert!(scene.refusal(&kit, &tokens).contains("not held by this account"));
+    let tokens = transfer(vec![foreign.clone()], vec![TokenState::key_held(&BOB, 500)]);
+    assert_eq!(scene.refusal(&kit, &tokens), Error::NotHeld(foreign.coin.outpoint));
     assert_eq!(refused_input(scene.laid_out(&kit, &tokens)), TOKEN);
     // Tokens the account's controller holds. The controller is not the account, and a wallet does
     // not take its tokens for the account's.
@@ -967,41 +964,34 @@ fn the_token_keeps_its_own_rules() {
         0x76,
         TokenState::held_by(scene.controller.id, 500, Token::EXTENSION),
     );
-    assert!(
-        scene
-            .refusal(&kit, &transfer(vec![theirs], vec![TokenState::key_held(&BOB, 500)]))
-            .contains("not held by this account")
+    assert_eq!(
+        scene.refusal(&kit, &transfer(vec![theirs.clone()], vec![TokenState::key_held(&BOB, 500)])),
+        Error::NotHeld(theirs.coin.outpoint)
     );
     // An output that does not hold the stated state: 500 tokens presented as 5,000. Its script is
     // not the one that state gives.
     let mut inflated = held.clone();
     inflated.state.amount = 5_000;
     let tokens = transfer(vec![inflated], vec![TokenState::key_held(&BOB, 5_000)]);
-    assert!(
-        scene.refusal(&kit, &tokens).contains("not an output of a token program this kit knows")
-    );
+    let unknown = Error::UnknownToken(held.coin.outpoint);
+    assert_eq!(scene.refusal(&kit, &tokens), unknown);
     // Nor is there a way to lay it out: no program the kit knows gives that script for that state.
-    let error = tokens.created(&kit, 3).unwrap_err().to_string();
-    assert!(error.contains("not an output of a token program this kit knows"), "{error}");
+    assert_eq!(token_refusal(tokens.created(&kit, 3)), unknown);
     // A coin at the account's address presented as a token output.
     let no_token = TokenCoin { coin: scene.coin.clone(), state: held.state };
-    assert!(
-        scene
-            .refusal(&kit, &transfer(vec![no_token], vec![TokenState::key_held(&BOB, 500)]))
-            .contains("carries a covenant ID")
+    assert_eq!(
+        scene.refusal(&kit, &transfer(vec![no_token], vec![TokenState::key_held(&BOB, 500)])),
+        Error::Unbound(scene.coin.outpoint)
     );
     // A wallet that was not given the token's program moves none of it.
     let plain = kaa_testing::open::kit();
     let tokens = transfer(vec![held.clone()], vec![TokenState::key_held(&BOB, 500)]);
-    let error = Transfer::check_all(&plain, id, std::slice::from_ref(&tokens), true)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("not an output of a token program this kit knows"), "{error}");
+    let unprogrammed = Transfer::check_all(&plain, id, std::slice::from_ref(&tokens), true);
+    assert_eq!(token_refusal(unprogrammed), unknown);
     // An empty transfer spends nothing.
-    assert!(
-        scene
-            .refusal(&kit, &transfer(vec![], vec![TokenState::key_held(&BOB, 500)]))
-            .contains("spends at least one token output")
+    assert_eq!(
+        scene.refusal(&kit, &transfer(vec![], vec![TokenState::key_held(&BOB, 500)])),
+        Error::NoInput
     );
 
     // The honest transfer of the same output passes, so each refusal above was for its own reason.

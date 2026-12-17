@@ -14,7 +14,7 @@ use kaa_devkit_argent::{
     Controller, Kit, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, SigningKey};
 use kaa_testing::{
     CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
@@ -25,6 +25,9 @@ use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
+
+/// A result of this program: whatever went wrong, to be printed.
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Row {
     bytes: u64,
@@ -99,7 +102,7 @@ fn deposit_from(kit: &Kit<'_>, account: Hash, tag: u8, index: u32) -> Result<Coi
         .output(Address::try_new(account)?.script_public_key(), None, DEPOSIT);
     let mut tx = kit.build(&context)?;
     tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
-    Coin::from_output(&tx, 0)
+    Ok(Coin::from_output(&tx, 0)?)
 }
 
 /// A payment from `count` deposits to `payees` outputs of an ordinary script: 60 KAS of each
@@ -136,12 +139,10 @@ fn context<'a>(
     let context = TxContext::new().spend_with(kit, spend, move |message| {
         Ok(SigningKey::from_seed(seed).sign(&message.bytes()?))
     })?;
-    payees
-        .iter()
-        .fold(context, |context, payee| {
-            context.output(payee.script_public_key.clone(), payee.covenant, payee.value)
-        })
-        .change(opened.account.id, FEE)
+    let paying = payees.iter().fold(context, |context, payee| {
+        context.output(payee.script_public_key.clone(), payee.covenant, payee.value)
+    });
+    Ok(paying.change(opened.account.id, FEE)?)
 }
 
 /// [`context`] built and run in the script engine, and the entries it spends. With `relay`, what a
@@ -302,7 +303,7 @@ impl Held {
     fn state(self, account: Hash, amount: u64) -> Result<TokenState> {
         match self {
             Self::Id => Ok(TokenState::held_by(account, amount, [0; 32])),
-            Self::Address => TokenState::held_at(account, amount, [0; 32]),
+            Self::Address => Ok(TokenState::held_at(account, amount, [0; 32])?),
         }
     }
 }

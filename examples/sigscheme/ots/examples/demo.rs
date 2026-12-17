@@ -18,7 +18,7 @@ use kaa_devkit_argent::{
     Controller, Kit, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::{
     CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
@@ -30,6 +30,9 @@ use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, Transaction, UtxoEntry},
 };
+
+/// A result of this program: whatever went wrong, to be printed.
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn kas(sompi: u64) -> String {
     let text = format!("{}.{:08}", sompi / KAS, sompi % KAS);
@@ -48,14 +51,14 @@ fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<Live<Ots>> {
     let state = Ots { guard };
     let funding = Coin::ordinary(tag, RESERVE + FEE);
     let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
-    state.verify_genesis(kit, &tx)
+    Ok(state.verify_genesis(kit, &tx)?)
 }
 
 /// An ordinary payment of `value` to the account's address, run in the script engine.
 fn deposit(kit: &Kit<'_>, account: Hash, tag: u8, value: u64) -> Result<Coin> {
     let (tx, spent) = kit.deposit_tx(account, tag, value);
     tx.execute(&[spent])?;
-    Coin::from_output(&tx, 0)
+    Ok(Coin::from_output(&tx, 0)?)
 }
 
 /// Launch a token of the reference program and mint 500 to the ordinary key. The minter is public:

@@ -14,3 +14,4 @@ kaspa-addresses.workspace       = true
 kaspa-consensus-core.workspace  = true
 kaspa-txscript.workspace        = true
 kaspa-txscript-errors.workspace = true
+thiserror.workspace             = true

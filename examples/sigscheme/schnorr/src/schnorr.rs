@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, SigScheme, Spend};
-use kaa_devkit_wallet::{Result, Word};
+use kaa_devkit_argent::{Contracts, Controller, Error, Result, SigScheme, Spend};
+use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::{Hash, tx::Transaction};
 use secp256k1::{Keypair, Message, SECP256K1, XOnlyPublicKey, constants::SCHNORR_SIGNATURE_SIZE};
 
@@ -31,13 +31,11 @@ impl Controller for Schnorr {
     fn check(&self, _id: Hash) -> Result<()> {
         // The script holds any 32 bytes, and no signature verifies under 32 bytes that are no key:
         // a controller holding them never signs again.
-        XOnlyPublicKey::from_slice(&self.key)
-            .map_err(|_| "the key is not an x-only public key of secp256k1")?;
+        XOnlyPublicKey::from_slice(&self.key).map_err(Error::controller)?;
         Ok(())
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr::SigScheme";
-    const NAME: &'static str = "Schnorr sigscheme";
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
         sources: &["sigscheme.ag"],

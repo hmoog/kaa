@@ -1,15 +1,14 @@
 //! The tokens one spend moves.
 
 use argent_runtime::{EntryCall, TxContext, args};
-use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, TransactionOutput},
 };
 
 use crate::{
-    Kit,
-    kcc20::{TokenCoin, TokenOutput, TokenState},
+    Kit, Result,
+    kcc20::{Error, TokenCoin, TokenOutput, TokenState},
 };
 
 /// One KCC-20 transfer inside a transaction of the account: token outputs the account holds, all of
@@ -62,7 +61,7 @@ impl Transfer {
             // that carries the script for a script hash.
             let mut owner = Vec::new();
             if input.state.owner_scheme == TokenState::OWNER_P2SH && input.state.is_held(account)? {
-                owner.push(u8::try_from(coin.ok_or(Self::NEEDS_COIN)?)?);
+                owner.push(u8::try_from(coin.ok_or(Error::NeedsCoin)?)?);
             }
             let call = if position == 0 {
                 let mut witness = vec![Self::PATH_NORMAL];
@@ -90,12 +89,12 @@ impl Transfer {
     /// `sum` and `amount` together, refused beyond what a script number holds.
     fn tally(sum: u64, amount: u64) -> Result<u64> {
         let sum = sum.checked_add(amount).filter(|sum| *sum <= i64::MAX as u64);
-        Ok(sum.ok_or("token amounts overflow")?)
+        Ok(sum.ok_or(Error::Amount)?)
     }
 
     /// The input that leads the transfer: the first.
     fn leader(&self) -> Result<&TokenCoin> {
-        Ok(self.inputs.first().ok_or("a transfer spends at least one token output")?)
+        Ok(self.inputs.first().ok_or(Error::NoInput)?)
     }
 
     /// The token's covenant ID: that of the leader.
@@ -112,10 +111,10 @@ impl Transfer {
             || self.outputs.is_empty()
             || self.outputs.len() > token.max_outputs
         {
-            return Err(format!(
-                "this token moves at most {} inputs to between 1 and {} outputs in one transfer",
-                token.max_inputs, token.max_outputs
-            )
+            return Err(Error::Bounds {
+                max_inputs: token.max_inputs,
+                max_outputs: token.max_outputs,
+            }
             .into());
         }
         let extension = self.leader()?.state.extension_commitment;
@@ -125,24 +124,16 @@ impl Transfer {
                 || input.coin.utxo.script_public_key
                     != token.script_public_key(kit, &input.state)?
             {
-                return Err(format!(
-                    "input {} is not an output of this token holding the stated state",
-                    input.coin.outpoint
-                )
-                .into());
+                return Err(Error::ForeignInput(input.coin.outpoint).into());
             }
             if !input.state.is_held(account)? {
-                return Err(format!(
-                    "token input {} is not held by this account",
-                    input.coin.outpoint
-                )
-                .into());
+                return Err(Error::NotHeld(input.coin.outpoint).into());
             }
             if input.state.owner_scheme == TokenState::OWNER_P2SH && !has_coin {
-                return Err(Self::NEEDS_COIN.into());
+                return Err(Error::NeedsCoin.into());
             }
             if input.state.extension_commitment != extension {
-                return Err(Self::ONE_EXTENSION.into());
+                return Err(Error::Extensions.into());
             }
             spent = Self::tally(spent, input.state.amount)?;
         }
@@ -150,21 +141,21 @@ impl Transfer {
         for output in &self.outputs {
             let state = &output.state;
             if !token.owner_schemes.contains(&state.owner_scheme) {
-                return Err("this token does not support an output's owner scheme".into());
+                return Err(Error::OwnerScheme(state.owner_scheme).into());
             }
             if state.borrow_scheme > TokenState::BORROW_HASH_CHAIN {
-                return Err("an output's borrow scheme is undefined".into());
+                return Err(Error::BorrowScheme(state.borrow_scheme).into());
             }
             if state.extension_commitment != extension {
-                return Err(Self::ONE_EXTENSION.into());
+                return Err(Error::Extensions.into());
             }
             if output.value == 0 {
-                return Err("a token output carries sompi".into());
+                return Err(Error::NoSompi.into());
             }
             created = Self::tally(created, state.amount)?;
         }
         if spent != created {
-            return Err(format!("the transfer spends {spent} tokens and creates {created}").into());
+            return Err(Error::Unbalanced { spent, created }.into());
         }
         Ok(())
     }
@@ -174,18 +165,14 @@ impl Transfer {
     fn check_closed(&self, account: Hash) -> Result<()> {
         for input in &self.inputs {
             if input.state.borrow_scheme != TokenState::BORROW_DISABLED {
-                return Err(format!(
-                    "token input {} is open to borrowed receive",
-                    input.coin.outpoint
-                )
-                .into());
+                return Err(Error::OpenInput(input.coin.outpoint).into());
             }
         }
         for output in &self.outputs {
             if output.state.borrow_scheme != TokenState::BORROW_DISABLED
                 && output.state.is_held(account)?
             {
-                return Err("a token output the account keeps is open to borrowed receive".into());
+                return Err(Error::OpenOutput.into());
             }
         }
         Ok(())
@@ -195,13 +182,6 @@ impl Transfer {
     pub const PATH_NORMAL: u8 = 0x00;
     /// First byte of a leader's witness: a borrowed receive.
     pub const PATH_BORROW: u8 = 0x01;
-
-    /// The refusal of tokens held at the account's address without one of its coins.
-    const NEEDS_COIN: &'static str =
-        "tokens held at the account's address need one of its KAS coins among the inputs";
-    /// The refusal of two extension commitments in one transfer.
-    const ONE_EXTENSION: &'static str =
-        "every token output in a transfer shares one extension commitment";
 }
 
 /// The checks across all the transfers of one transaction.
@@ -220,7 +200,7 @@ impl Transfer {
             let token_id = transfer.token_id()?;
             for earlier in &transfers[..index] {
                 if earlier.token_id()? == token_id {
-                    return Err("a transaction holds one transfer per token".into());
+                    return Err(Error::TwoTransfers(token_id).into());
                 }
             }
         }

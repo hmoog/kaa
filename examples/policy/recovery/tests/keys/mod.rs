@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
-use kaa_devkit_wallet::{Coin, Live, Policy, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, SpendMessage, Wallet};
 use kaspa_consensus_core::{
@@ -29,12 +29,20 @@ pub type Plan = kaa_testing::Plan<Ots>;
 /// journal.
 pub trait WalletTestExt {
     /// [`Wallet::authorize`] for the plan's transaction.
-    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized>;
+    fn authorize_plan(
+        &self,
+        kit: &Kit<'_>,
+        plan: &Plan,
+    ) -> kaa_examples_sigscheme_ots::Result<Authorized>;
 }
 
 impl WalletTestExt for Wallet {
-    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized> {
-        self.authorize(kit, &plan.context(kit, |message| self.sign_message(message))?)
+    fn authorize_plan(
+        &self,
+        kit: &Kit<'_>,
+        plan: &Plan,
+    ) -> kaa_examples_sigscheme_ots::Result<Authorized> {
+        self.authorize(kit, &plan.context(kit, |message| Ok(self.sign_message(message)?))?)
     }
 }
 

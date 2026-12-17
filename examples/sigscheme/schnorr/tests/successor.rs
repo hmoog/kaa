@@ -13,7 +13,7 @@ mod common;
 use argent_runtime::InputSigScript;
 use common::*;
 use kaa_core_account::AccountOperation::Keep;
-use kaa_devkit_argent::{Controller, LiveExt};
+use kaa_devkit_argent::{Controller, Error as DevkitError, LiveExt};
 use kaa_devkit_wallet::{Coin, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::tx::{Transaction, UtxoEntry};
@@ -149,9 +149,15 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let scene = scene(0x49);
     let kit = &scene.kit;
     let first = scene.plan([0; 32], scene.payment().outputs);
-    let why = "the next state is refused: the key is not an x-only public key of secp256k1";
-    assert_eq!(first.signing_hash(kit).unwrap_err().to_string(), why);
-    assert_eq!(first.sign(kit, &scene.owner).unwrap_err().to_string(), why);
+    let no_key = Some(&secp256k1::Error::InvalidPublicKey);
+    assert_refused!(
+        first.signing_hash(kit),
+        DevkitError::NextState(refusal) if refusal.controller_ref() == no_key
+    );
+    assert_refused!(
+        first.sign(kit, &scene.owner),
+        DevkitError::NextState(refusal) if refusal.controller_ref() == no_key
+    );
     let mut tx = first.unsigned(kit).unwrap();
     let entries = first.entries();
     let account = &first.account;
@@ -195,13 +201,13 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     // start, as the test above shows for one that installs such a key.
     let kit = kit();
     let state = Schnorr { key: [0; 32] };
-    let why = "the key is not an x-only public key of secp256k1";
+    let no_key = Some(&secp256k1::Error::InvalidPublicKey);
     let funding = Coin::funding(0x4b, 1, RESERVE + FEE);
     let refused = state.genesis(&kit, &funding, InputSigScript::ordinary(), RESERVE, &[]);
-    assert_eq!(refused.unwrap_err().to_string(), why);
+    assert_eq!(refused.unwrap_err().controller_ref(), no_key);
     let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.values()).unwrap();
     let opening = kit.genesis(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
-    assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().to_string(), why);
+    assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().controller_ref(), no_key);
 }
 
 // ---------------------------------------------------------------------------

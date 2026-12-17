@@ -1,10 +1,10 @@
 //! What a sigscheme adds to a spend.
 
 use argent_runtime::ArgValue;
-use kaa_devkit_wallet::{Result, Word};
+use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::tx::Transaction;
 
-use crate::{Controller, Spend};
+use crate::{Controller, Result, Spend};
 
 /// A controller that checks a signature and names no other controller, and signs a spend: the one
 /// the account's path ends in. Its crate says what its key signs, how it signs, what its witness
