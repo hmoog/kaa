@@ -339,18 +339,49 @@ fn generated_scripts() -> Vec<(String, String)> {
     found
 }
 
-/// The entries of a Silverscript file: each one's name and the lines of its body, without their
-/// indentation.
+/// The statements of a Silverscript file, each on one line with the indentation it starts at: its
+/// lines without the comments and the blank ones, and a statement the compiler wraps over several
+/// lines joined again. A statement ends where its parentheses are closed and the line ends with
+/// `;`, `{` or `}`.
+fn statements_of(source: &str) -> Vec<String> {
+    let mut statements: Vec<String> = Vec::new();
+    let mut open = 0;
+    let mut whole = true;
+    for line in source.lines() {
+        let piece = line.trim();
+        if piece.is_empty() || piece.starts_with("//") {
+            continue;
+        }
+        match statements.last_mut() {
+            Some(statement) if !whole => {
+                if !(statement.ends_with('(') || piece.starts_with(')')) {
+                    statement.push(' ');
+                }
+                statement.push_str(piece);
+            }
+            _ => statements.push(line.trim_end().to_string()),
+        }
+        open += piece.matches('(').count();
+        open -= piece.matches(')').count();
+        whole = open == 0 && piece.ends_with([';', '{', '}']);
+    }
+    assert!(whole, "the file ends inside a statement");
+    statements
+}
+
+/// The entries of a Silverscript file: each one's name and the statements of its body, without
+/// their indentation.
 fn entries_of(source: &str) -> Vec<(String, Vec<String>)> {
     let mut entries = Vec::new();
-    let mut lines = source.lines();
-    while let Some(line) = lines.next() {
-        let Some(rest) = line.strip_prefix("    entry ") else { continue };
+    let statements = statements_of(source);
+    let mut statements = statements.iter();
+    while let Some(statement) = statements.next() {
+        let Some(rest) = statement.strip_prefix("    entry ") else { continue };
         let name = rest.split('(').next().unwrap().to_string();
-        let body: Vec<String> = lines
+        let body: Vec<String> = statements
             .by_ref()
-            .take_while(|line| *line != "    }")
-            .map(|line| line.trim().to_string())
+            .take_while(|statement| statement.as_str() != "    }")
+            .map(|statement| statement.trim().to_string())
             .collect();
         entries.push((name, body));
     }
@@ -359,13 +390,13 @@ fn entries_of(source: &str) -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
-    // For `emits next: X` the compiler opens the entry with two lines: the input authorizes exactly
-    // one output, and that output, the first and only one `OpAuthOutputIdx` gives, is `next`. Every
-    // rule about the successor reads it there: its script, either the input's own (`become next <-
-    // self`) or the script with the new state (`validateOutputState`). None of these scripts has a
-    // rule on what its successor holds. For `emits none` the input authorizes no output. The
-    // account and its address are written by hand, not in Argent, and have no Silverscript:
-    // `tests/scripts.rs` holds what they are. Upstream: `current_output_prelude` in
+    // For `emits next: X` the compiler opens the entry with two statements: the input authorizes
+    // exactly one output, and that output, the first and only one `OpAuthOutputIdx` gives, is
+    // `next`. Every rule about the successor reads it there: its script, either the input's own
+    // (`become next <- self`) or the script with the new state (`validateOutputState`). None of
+    // these scripts has a rule on what its successor holds. For `emits none` the input authorizes
+    // no output. The account and its address are written by hand, not in Argent, and have no
+    // Silverscript: `tests/scripts.rs` holds what they are. Upstream: `current_output_prelude` in
     // upstream/argent/src/compiler/codegen/sil/body.rs.
     let scripts = generated_scripts();
     let names: Vec<&str> = scripts.iter().map(|(path, _)| path.as_str()).collect();
