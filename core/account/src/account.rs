@@ -7,7 +7,7 @@
 //! ([`CallerRef`]).
 
 use kaa_core_txscript::{
-    Asm::{self, AsPush, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash},
+    Asm::{self, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash},
     RedeemScript, SignatureScript,
     opcodes::*,
     pay_to_script_hash_signature_script_len,
@@ -114,37 +114,43 @@ impl Account {
         // [next, caller_ref, j] -> [next]: input `j`'s signature script starts with it.
         Ops(&[Op0, Op3, OpTxInputScriptSigSubstr, OpEqualVerify]),
 
+        // [next] -> [next, count]: how many outputs the account's input authorizes.
+        Ops(&[OpTxInputIndex, OpAuthOutputCount]),
+
         // A next controller that reads as true is named. Anything else closes the account.
         If {
-            // [next] -> [next, next]: the copy picks the branch.
-            condition: &[Ops(&[OpDup])],
+            // [next, count] -> [next, count, next]: the copy `OpIf` takes.
+            condition: &[Ops(&[OpOver])],
             then: &[
-                // [next] -> [next]: the next controller is 32 bytes, the size of a covenant ID.
-                Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify]),
-                // [next] -> [next]: the account's input authorizes exactly one output, its
+                // [next, count] -> [next]: the account's input authorizes exactly one output, its
                 // successor.
-                Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify]),
+                Ops(&[Op1, OpNumEqualVerify]),
+                // [next] -> [size, next]: the next controller is 32 bytes, the size of a covenant
+                // ID.
+                Ops(&[OpSize, OpTuck]), Num(32), Ops(&[OpNumEqualVerify]),
 
                 // The successor holds the account's script naming `next`.
                 //
-                // [next] -> [slot]: the push of `next`.
-                AsPush,
+                // [size, next] -> [slot]: the push of `next`. The size, one byte, is the opcode
+                // that pushes 32 bytes.
+                Ops(&[OpCat]),
                 // [slot] -> [script]: the slot, then this input's own code.
                 OwnCode, Ops(&[OpCat]),
                 // [script] -> [P2SH script]
                 PayToScriptHash,
                 // [P2SH script] -> [P2SH script, i]
                 AuthorizedOutput(0),
-                // [P2SH script, i] -> [true or false]: the successor holds it.
-                Ops(&[OpTxOutputSpk, OpEqual]),
+                // [P2SH script, i] -> [P2SH script, successor's script]
+                Ops(&[OpTxOutputSpk]),
             ],
-            otherwise: &[
-                // [next] -> [true or false]: `next` is the count of authorized outputs byte for
-                // byte, and both are empty. The witness pushed nothing, and the account's input
-                // authorizes no output.
-                Ops(&[OpTxInputIndex, OpAuthOutputCount, OpEqual]),
-            ],
+            otherwise: &[],
         },
+        // Named, [P2SH script, successor's script] -> [true or false]: the successor holds the
+        // script.
+        //
+        // Closed, [next, count] -> [true or false]: `next` is the count byte for byte, and both are
+        // empty. The witness pushed nothing, and the account's input authorizes no output.
+        Ops(&[OpEqual]),
     ];
 }
 

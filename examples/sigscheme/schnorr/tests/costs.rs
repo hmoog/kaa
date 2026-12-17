@@ -148,12 +148,12 @@ const COIN_100: u64 = 100 * KAS;
 const RECORDED: Recorded = Recorded {
     script_bytes: 144,
     opening: (301, 1_671, 1_204, 1_502),
-    witness_bytes: [129, 252, 35],
-    script_units: [856, 101_444, 102],
-    tx_bytes: 951,
-    compute_mass: 3_421,
-    transient_mass: 3_804,
+    witness_bytes: [124, 252, 35],
+    script_units: [824, 101_444, 102],
+    tx_bytes: 946,
+    compute_mass: 3_416,
+    transient_mass: 3_784,
     storage_mass: 2_631,
-    relay_fee_floor: 342_100,
+    relay_fee_floor: 341_600,
     per_block: 146,
 };

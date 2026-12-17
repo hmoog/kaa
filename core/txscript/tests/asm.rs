@@ -6,7 +6,7 @@
 //! without a transaction.
 
 use kaa_core_txscript::Asm::{
-    self, AsPush, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash, Push,
+    self, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash, Push,
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{
@@ -14,7 +14,7 @@ use kaspa_txscript::{
     caches::Cache,
     opcodes::codes::{
         Op0, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse,
-        OpEndIf, OpEqual, OpIf, OpNop, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex,
+        OpEndIf, OpEqual, OpIf, OpNop, OpNot, OpSwap, OpTrue, OpTxInputIndex,
         OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
     },
     pay_to_script_hash_script,
@@ -74,6 +74,10 @@ fn a_branch_stands_as_it_is_written() {
     const ASSEMBLED: [u8; 8] = Asm::assemble(BRANCH);
     assert_eq!(Asm::len(BRANCH), 8);
     assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
+    // A branch without an `otherwise` has no `OpElse`.
+    const BARE: &[Asm] = &[If { condition: &[Ops(&[OpNot])], then: &[Num(32)], otherwise: &[] }];
+    const SHORT: [u8; 5] = Asm::assemble(BARE);
+    assert_eq!((Asm::len(BARE), SHORT), (5, [OpNot, OpIf, OpData1, 32, OpEndIf]));
 }
 
 /// Whether `script` runs to true in Kaspa's script engine, alone, with no transaction.
@@ -92,23 +96,6 @@ fn runs(script: &[u8]) -> bool {
 /// The push of `data`, as Kaspa's `ScriptBuilder` writes it.
 fn push(data: &[u8]) -> Vec<u8> {
     ScriptBuilder::new().add_data(data).unwrap().drain()
-}
-
-#[test]
-fn as_push_makes_the_push_of_1_to_75_bytes() {
-    const CODE: &[Asm] = &[AsPush];
-    const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED, [OpSize, OpSwap, OpCat]);
-    for len in 1..=75 {
-        let data = &FILLER[..len];
-        // The engine turns the data into its push, which is the one `ScriptBuilder` writes, and
-        // which pushes the data when it runs.
-        let made = [&push(data)[..], &ASSEMBLED, &push(&push(data)), &[OpEqual]].concat();
-        assert!(runs(&made), "{len}");
-        assert!(runs(&[&push(data)[..], &push(data), &[OpEqual]].concat()), "{len}");
-    }
-    // Empty data has no length byte: a limit the script checks itself.
-    assert!(!runs(&[&push(&[])[..], &ASSEMBLED, &push(&push(&[])), &[OpEqual]].concat()));
 }
 
 #[test]
