@@ -40,6 +40,7 @@ request and every push to `main`.
 | Argent, compiler and runtime | submodule `upstream/argent`, commit `3920434` of `github.com/hmoog/argent`: commit `0c688a1` of `github.com/argent-lang/argent` with `TxBuilder::build_unsigned` added |
 | KCC-20 reference token, tests and walkthroughs only | submodule `upstream/kcc20-reference`, commit `27f8403` of `github.com/argent-lang/kcc20-reference` |
 | `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-hashes`, `kaspa-txscript`, `kaspa-txscript-errors` | `=2.3.0` |
+| Source of the Kaspa crates | commit `db20613` of the branch `pq` of `github.com/kaspanet/rusty-kaspa`, as a patch over the release |
 | `silverscript-abi` | `=1.0.3` |
 | `blake3` | `1.8.5` |
 | `secp256k1` | `0.29` |
@@ -50,3 +51,9 @@ Versions are set once in the [workspace manifest](../Cargo.toml), and
 fails if a checked-in generated script is not what the pinned compiler
 produces. The account and the address are written by hand, and
 `core/account/tests/scripts.rs` pins them opcode by opcode.
+
+The Kaspa crates are built from Rusty Kaspa's branch `pq`, not from the
+release: the release 2.3.0 with the opcodes `OpSphincs` and `OpSigHash`
+added. The branch activates them on testnet 14 and on no other network.
+The script engine runs here without them: nothing in this workspace
+switches them on, and no script uses them.
