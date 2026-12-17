@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, SigScheme, Spend};
-use kaa_devkit_wallet::{Result, Word};
+use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend};
+use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::{Hash, tx::Transaction};
 use secp256k1::{Keypair, Message, SECP256K1};
 
-use crate::MaskedSignature;
+use crate::{Error, MaskedSignature};
 
 /// What a masked Schnorr sigscheme holds: the commitment to the key that spends it next,
 /// [`SchnorrMasked::commitment`] of that key.
@@ -45,13 +45,12 @@ impl Controller for SchnorrMasked {
         // anything, and it is the commitment of no key anybody holds: a controller holding it never
         // signs again.
         if self.commitment == [0; 32] {
-            return Err("a masked Schnorr sigscheme holds a nonzero commitment".into());
+            return Err(Error::ZeroCommitment.into());
         }
         Ok(())
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
-    const NAME: &'static str = "masked Schnorr sigscheme";
     /// `sigscheme.ag`, the app, imports nothing. `commitment.ag` is the commitment as a function.
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
@@ -64,7 +63,7 @@ impl SigScheme for SchnorrMasked {
     fn check_spend(spend: &Spend<Self>) -> Result<()> {
         // The script refuses it as well: the key that signs now is revealed by this spend.
         if spend.next_state == spend.signer.state {
-            return Err("the next commitment is the one the controller holds".into());
+            return Err(Error::SameCommitment.into());
         }
         Ok(())
     }

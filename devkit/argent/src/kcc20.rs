@@ -21,12 +21,14 @@
 //! schemes, limits. This module lays a transfer out inside a transaction of the account and tells a
 //! signer early what the scripts would refuse.
 
+mod error;
 mod token;
 mod token_coin;
 mod token_output;
 mod token_state;
 mod transfer;
 
+pub use error::Error;
 pub use token::Token;
 pub use token_coin::TokenCoin;
 pub use token_output::TokenOutput;

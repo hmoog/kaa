@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use argent_runtime::Artifact;
-use kaa_devkit_wallet::Result;
+
+use crate::{Error, Result};
 
 /// The Argent sources of a controller's crate: the folder they are in and each source, the app
 /// first.
@@ -19,8 +20,8 @@ impl Contracts {
     /// Compile the app. The compiler writes the artifact and its generated Silverscript under
     /// `out`, in a folder named after the app's source.
     pub fn compile(&self, out: &Path) -> Result<Artifact> {
-        let app = self.sources.first().ok_or("a crate's contracts name their app")?;
-        let name = Path::new(app).file_stem().ok_or("an app's source has a file name")?;
+        let app = self.sources.first().ok_or(Error::NoAppSource)?;
+        let name = Path::new(app).file_stem().ok_or(Error::NoAppSource)?;
         Ok(argent::build_file(Path::new(self.folder).join(app), out.join(name))?)
     }
 }

@@ -22,7 +22,7 @@ use kaspa_txscript::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-use crate::{Coin, Result, Word};
+use crate::{Coin, Error, Result, Word};
 
 /// What a wallet asks of a Kaspa [`Transaction`]. `entries` are always the UTXO entries the
 /// transaction spends, one per input, in input order.
@@ -35,13 +35,8 @@ pub trait TransactionExt {
 
     /// The lineage this funding transaction opens: exactly one bound output, holding `script`, with
     /// the covenant ID consensus derives for a lineage that starts with it alone. Returns that ID
-    /// and the output. `what` names the lineage in errors. The transaction may carry ordinary
-    /// change at any index.
-    fn verify_singleton_genesis(
-        &self,
-        script: &ScriptPublicKey,
-        what: &str,
-    ) -> Result<(Hash, Coin)>;
+    /// and the output. The transaction may carry ordinary change at any index.
+    fn verify_singleton_genesis(&self, script: &ScriptPublicKey) -> Result<(Hash, Coin)>;
 
     /// The engine's signing hash of input `index`, with hash type "all": what `OpCheckSig` checks a
     /// signature against. It does not cover the witnesses, the committed compute budgets or the
@@ -80,7 +75,7 @@ pub trait TransactionExt {
 impl TransactionExt for Transaction {
     fn check_entries(&self, entries: &[UtxoEntry]) -> Result<()> {
         if entries.len() != self.inputs.len() {
-            return Err("every input needs its UTXO entry, in input order".into());
+            return Err(Error::Entries);
         }
         Ok(())
     }
@@ -89,50 +84,47 @@ impl TransactionExt for Transaction {
         let mut index = None;
         for (at, input) in self.inputs.iter().enumerate() {
             if input.previous_outpoint == *outpoint && index.replace(at).is_some() {
-                return Err(format!("{outpoint} is spent twice").into());
+                return Err(Error::SpentTwice(*outpoint));
             }
         }
-        index.ok_or_else(|| format!("no input spends {outpoint}").into())
+        index.ok_or(Error::NotSpent(*outpoint))
     }
 
-    fn verify_singleton_genesis(
-        &self,
-        script: &ScriptPublicKey,
-        what: &str,
-    ) -> Result<(Hash, Coin)> {
+    fn verify_singleton_genesis(&self, script: &ScriptPublicKey) -> Result<(Hash, Coin)> {
         if self.version != TX_VERSION_TOCCATA || self.is_coinbase() {
-            return Err("expected an ordinary Toccata funding transaction".into());
+            return Err(Error::NotFunding);
         }
 
         // Exactly one bound output, holding the script.
-        let mut bound =
-            self.outputs.iter().enumerate().filter_map(|(index, output)| {
-                output.covenant.map(|binding| (index, output, binding))
-            });
-        let (index, output, binding) = bound.next().ok_or("missing genesis covenant output")?;
-        if bound.next().is_some() {
-            return Err(format!("{what} genesis requires exactly one bound output").into());
-        }
+        let bound: Vec<_> = self
+            .outputs
+            .iter()
+            .enumerate()
+            .filter_map(|(index, output)| output.covenant.map(|binding| (index, output, binding)))
+            .collect();
+        let [(index, output, binding)] = bound[..] else {
+            return Err(Error::GenesisOutputs(bound.len()));
+        };
         if output.value == 0 || output.value > MAX_SOMPI {
-            return Err(format!("invalid {what} value").into());
+            return Err(Error::Amount);
         }
         if output.script_public_key != *script {
-            return Err(format!("genesis output is not the trusted {what} with this state").into());
+            return Err(Error::GenesisScript);
         }
 
         // Its covenant ID opens a lineage with it alone.
         let input = self
             .inputs
             .get(usize::from(binding.authorizing_input))
-            .ok_or("genesis references a missing funding input")?;
+            .ok_or(Error::GenesisInput(binding.authorizing_input))?;
         let index = u32::try_from(index)?;
         if binding.covenant_id
             != covenant_id(input.previous_outpoint, std::iter::once((index, output)))
         {
-            return Err("covenant ID does not commit to this singleton genesis".into());
+            return Err(Error::GenesisCovenantId);
         }
         if self.id() != tx_hash::id(self) {
-            return Err("funding transaction ID does not match its contents".into());
+            return Err(Error::TransactionId);
         }
         Ok((binding.covenant_id, Coin::from_output(self, index)?))
     }
@@ -140,7 +132,7 @@ impl TransactionExt for Transaction {
     fn signing_hash(&self, entries: &[UtxoEntry], index: usize) -> Result<Word> {
         let populated = populate(self, entries)?;
         if index >= entries.len() {
-            return Err(format!("the transaction has no input {index}").into());
+            return Err(Error::NoInput(index));
         }
         let reused = SigHashReusedValuesUnsync::new();
         Ok(calc_schnorr_signature_hash(&populated, index, SIG_HASH_ALL, &reused).as_bytes())
@@ -153,7 +145,7 @@ impl TransactionExt for Transaction {
             for value in values {
                 sum = sum.saturating_add(value);
                 if value == 0 || sum > MAX_SOMPI {
-                    return Err("an amount is zero or exceeds the Kaspa supply".into());
+                    return Err(Error::Amount);
                 }
             }
             Ok(sum)
@@ -165,7 +157,7 @@ impl TransactionExt for Transaction {
         }
         let spent = total(entries.iter().map(|entry| entry.amount))?;
         let created = total(self.outputs.iter().map(|output| output.value))?;
-        spent.checked_sub(created).ok_or_else(|| "outputs exceed inputs".into())
+        spent.checked_sub(created).ok_or(Error::OutputsExceedInputs)
     }
 
     fn commit_storage_mass(&mut self, entries: &[UtxoEntry]) -> Result<()> {
@@ -174,15 +166,15 @@ impl TransactionExt for Transaction {
             || self.outputs.iter().any(|output| output.value == 0)
             || entries.iter().any(|entry| entry.amount == 0)
         {
-            return Err("storage mass needs an input and nonzero amounts".into());
+            return Err(Error::NoStorageMass);
         }
         let calculator = MassCalculator::new_with_consensus_params(&MAINNET_PARAMS);
         let storage = calculator
             .calc_contextual_masses(&populate(self, entries)?)
-            .ok_or("invalid storage mass")?
+            .ok_or(Error::NoStorageMass)?
             .storage_mass;
         if storage > MAINNET_PARAMS.block_mass_limits.storage {
-            return Err("transaction exceeds the storage mass limit".into());
+            return Err(Error::StorageMassLimit);
         }
         self.set_storage_mass(storage);
         self.finalize();
@@ -227,10 +219,7 @@ impl TransactionExt for Transaction {
         self.execute(entries)?;
         let (paid, floor) = (self.fee(entries)?, self.relay_fee_floor());
         if paid < floor {
-            return Err(format!(
-                "fee of {paid} sompi is below the default relay floor of {floor} sompi"
-            )
-            .into());
+            return Err(Error::FeeBelowRelayFloor { paid, floor });
         }
         Ok(())
     }

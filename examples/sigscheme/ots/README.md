@@ -63,6 +63,7 @@ The library adds this sigscheme to `Spend` of
 | --- | --- |
 | `Ots` | What the sigscheme holds: its guard. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too, and its key is the `Wallet`. |
 | `Wallet` | The signing journal of one key chain: what a spend of this sigscheme signs with, through `Wallet::sign_message`. |
+| `Error`, `Result` | Why the crate refuses a state, a message or a journal, one variant for each reason, and the result of the journal's functions. What the kit refuses while the journal builds a transaction is `Error::Devkit`. A refusal of this crate that passes through the kit comes back as itself: `Error::from` takes it out of a `kaa_devkit_argent::Error`. |
 
 A wallet follows this flow:
 
@@ -160,6 +161,7 @@ assumed and what is not verified.
 | [`src/spend_message.rs`](src/spend_message.rs) | The signed message, `SpendMessage`. |
 | [`src/ots.rs`](src/ots.rs) | `Ots`: what the sigscheme holds, its helper key, and what it adds to the devkit's `Spend`. |
 | [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |
+| [`src/error.rs`](src/error.rs), [`src/result.rs`](src/result.rs) | `Error` and `Result`. |
 | [`examples/`](examples) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
 | [`tests/spend.rs`](tests/spend.rs) | The life of an account: open, receive, pay, renew the keys, change the controller. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A signed spend, changed after signing, and signatures that do not take its place. |

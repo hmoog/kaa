@@ -1,8 +1,8 @@
 //! What a test asks of a live controller.
 
 use kaa_core_account::Account;
-use kaa_devkit_argent::{Controller, Kit, LiveExt};
-use kaa_devkit_wallet::{Live, Result};
+use kaa_devkit_argent::{Controller, Error, Kit, LiveExt, Result};
+use kaa_devkit_wallet::Live;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 use crate::CoinTestExt;
@@ -26,7 +26,7 @@ impl<C: Controller> LiveTestExt<C> for Live<C> {
     fn check_named_by(&self, kit: &Kit<'_>, account: &Live<Account>) -> Result<()> {
         self.check(kit)?;
         if account.state.controller != self.id {
-            return Err("the account does not name this controller".into());
+            return Err(Error::NotNamed(self.id));
         }
         Ok(())
     }

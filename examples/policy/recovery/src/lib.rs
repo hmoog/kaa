@@ -18,14 +18,16 @@
 //! the spend controller's ID, which opens both paths, or never, and then it holds zero, which opens
 //! nothing. [`RecoverableExt::spend_policy`] and [`RecoverableExt::recovery_policy`] hand it out as
 //! a [`kaa_devkit_wallet::Policy`] for a [`kaa_devkit_argent::Spend`], which the library of
-//! whatever signs builds.
+//! whatever signs builds. Names and a path the library refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 
+mod error;
 mod recoverable;
 mod recoverable_ext;
 mod recovery;
 
+pub use error::Error;
 pub use recoverable::Recoverable;
 pub use recoverable_ext::RecoverableExt;
 pub use recovery::Recovery;

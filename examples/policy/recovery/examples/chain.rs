@@ -22,7 +22,7 @@ use std::path::Path;
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend, TxContextExt};
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, Result};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::{
@@ -36,6 +36,9 @@ use kaspa_consensus_core::{
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
+
+/// A result of this program: whatever went wrong, to be printed.
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn kas(sompi: u64) -> String {
     let text = format!("{}.{:08}", sompi / KAS, sompi % KAS);
@@ -127,12 +130,12 @@ fn open_recoverable(
     let state = Recoverable { spend, recovery };
     let funding = Coin::ordinary(tag, RESERVE + FEE);
     let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
-    state.verify_genesis(kit, &tx)
+    Ok(state.verify_genesis(kit, &tx)?)
 }
 
 /// The coin that came back at the account's address: the last output.
 fn change(tx: &Transaction) -> Result<Coin> {
-    Coin::from_output(tx, tx.outputs.len() as u32 - 1)
+    Ok(Coin::from_output(tx, tx.outputs.len() as u32 - 1)?)
 }
 
 fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {

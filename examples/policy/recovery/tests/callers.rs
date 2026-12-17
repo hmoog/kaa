@@ -28,14 +28,14 @@ mod keys;
 
 use common::*;
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit_argent::Kit;
+use kaa_devkit_argent::{Error as DevkitError, Kit};
 use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
-use keys::{Keys, Level, Plan, agreeing, repaired};
+use keys::{Keys, Level, agreeing, repaired};
 
 // ---------------------------------------------------------------------------
 // Every order
@@ -335,11 +335,6 @@ fn as_policy(account: &Live<Account>, next: &Account) -> Policy {
     }
 }
 
-/// The refusal of `plan`'s signing library, as text.
-fn refusal(kit: &Kit<'_>, plan: &Plan) -> String {
-    plan.message(kit).unwrap_err().to_string()
-}
-
 #[test]
 fn one_key_chain_answers_one_caller_in_a_transaction() {
     // Two accounts, each behind a recovery policy of its own, and both controllers name one key
@@ -389,19 +384,13 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     let first_path =
         vec![keys::agreeing(kit, &first_controller), keys::agreeing(kit, &second_controller)];
     let plan = spending.plan(&first, first_path, vec![first_coin], vec![pay(20 * KAS - FEE)]);
-    assert_eq!(
-        refusal(kit, &plan),
-        "policy 0 of the path does not ask for the controller after it"
-    );
+    assert_refused!(plan.message(kit), DevkitError::PolicyAsksElsewhere(0));
     let smuggled = plan.clone().path(vec![
         plan.path[0].clone(),
         as_policy(&second, &second.state),
         plan.path[1].clone(),
     ]);
-    assert_eq!(
-        refusal(kit, &smuggled),
-        "policy 1 of the path is an account, and the spend does not name it"
-    );
+    assert_refused!(smuggled.message(kit), DevkitError::PolicyIsAccount(1));
 }
 
 #[test]
@@ -472,18 +461,12 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     let first_path =
         vec![agreeing(kit, &first_controller), repaired(kit, &second_controller, &names)];
     let plan = shared.plan(&first, first_path, vec![coin], vec![pay(10 * KAS - FEE)]);
-    assert_eq!(
-        refusal(kit, &plan),
-        "policy 0 of the path does not ask for the controller after it"
-    );
+    assert_refused!(plan.message(kit), DevkitError::PolicyAsksElsewhere(0));
     let taken = Account::try_new(theirs.id()).unwrap();
     let smuggled = plan.clone().path(vec![
         plan.path[0].clone(),
         as_policy(&second, &taken),
         plan.path[1].clone(),
     ]);
-    assert_eq!(
-        refusal(kit, &smuggled),
-        "policy 1 of the path is an account, and the spend does not name it"
-    );
+    assert_refused!(smuggled.message(kit), DevkitError::PolicyIsAccount(1));
 }

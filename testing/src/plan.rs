@@ -4,8 +4,8 @@ use std::ops::{Deref, DerefMut};
 
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, AccountOperation};
-use kaa_devkit_argent::{Kit, SigScheme, Spend, TxContextExt, kcc20::Transfer};
-use kaa_devkit_wallet::{Coin, Live, Policy, Result, TransactionExt, Word};
+use kaa_devkit_argent::{Kit, Result, SigScheme, Spend, TxContextExt, kcc20::Transfer};
+use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -142,22 +142,17 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// Where output `at` of the plan's order stands in the transaction: at `at`, unless
-    /// [`Plan::output_order`] moves it.
-    pub fn output_index(&self, at: usize) -> Result<usize> {
-        if at >= self.output_count() {
-            return Err(format!(
-                "the plan makes {} outputs, and output {at} is not one of them",
-                self.output_count()
-            )
-            .into());
-        }
+    /// [`Plan::output_order`] moves it. Panics if the plan makes no output `at`, or its order does
+    /// not hold it.
+    pub fn output_index(&self, at: usize) -> usize {
+        assert!(at < self.output_count(), "the plan makes no output {at}");
         match self.output_order.is_empty() {
-            true => Ok(at),
+            true => at,
             false => self
                 .output_order
                 .iter()
                 .position(|placed| *placed == at)
-                .ok_or_else(|| "the order of the outputs does not hold every output".into()),
+                .expect("the order of the outputs holds every output"),
         }
     }
 
@@ -199,7 +194,7 @@ impl<S: SigScheme> Plan<S> {
         Ok(Transaction::new(
             TX_VERSION_TOCCATA,
             inputs,
-            self.ordered(outputs)?,
+            self.ordered(outputs),
             self.lock_time,
             SUBNETWORK_ID_NATIVE,
             0,
@@ -216,30 +211,28 @@ impl<S: SigScheme> Plan<S> {
             .expect("the spend spends it")
     }
 
-    /// `outputs`, in the plan's order, put in [`Plan::output_order`].
-    fn ordered<T>(&self, outputs: Vec<T>) -> Result<Vec<T>> {
+    /// `outputs`, in the plan's order, put in [`Plan::output_order`]. Panics unless that order
+    /// holds each of them once.
+    fn ordered<T>(&self, outputs: Vec<T>) -> Vec<T> {
         if self.output_order.is_empty() {
-            return Ok(outputs);
+            return outputs;
         }
 
         // The order holds every output of the plan once.
         let mut order = self.output_order.clone();
         order.sort_unstable();
-        if order != (0..outputs.len()).collect::<Vec<_>>() {
-            return Err(format!(
-                "the order of the outputs is no order of the plan's {} outputs: each must stand once",
-                outputs.len()
-            )
-            .into());
-        }
+        assert_eq!(
+            order,
+            (0..outputs.len()).collect::<Vec<_>>(),
+            "the order of the outputs holds each of the plan's outputs once"
+        );
 
         // Each output goes where the order puts it.
         let mut slots: Vec<Option<T>> = outputs.into_iter().map(Some).collect();
-        Ok(self
-            .output_order
+        self.output_order
             .iter()
             .map(|at| slots[*at].take().expect("checked to be an order"))
-            .collect())
+            .collect()
     }
 }
 
@@ -267,14 +260,15 @@ impl<S: SigScheme + 'static> Plan<S> {
         context.outputs.splice(at..at, added);
 
         // Every output, in the order the plan gives.
-        context.outputs = self.ordered(std::mem::take(&mut context.outputs))?;
+        context.outputs = self.ordered(std::mem::take(&mut context.outputs));
         Ok(context)
     }
 
     /// What the signing controller's key signs for the spend in this transaction, after every check
     /// of the spend and of the transaction ([`Spend::message`]).
     pub fn message(&self, kit: &Kit<'_>) -> Result<S::Message> {
-        let context = self.context(kit, |_| Err("the message is asked for, not signed".into()))?;
+        let context =
+            self.context(kit, |_| unreachable!("the message is asked for, not signed"))?;
         self.spend.message(kit, &context)
     }
 
@@ -282,7 +276,7 @@ impl<S: SigScheme + 'static> Plan<S> {
     /// check of the spend and of the transaction: what a signature over this plan covers.
     pub fn signing_hash(&self, kit: &Kit<'_>) -> Result<Word> {
         self.message(kit)?;
-        self.unsigned(kit)?.signing_hash(&self.entries(), self.signer_index())
+        Ok(self.unsigned(kit)?.signing_hash(&self.entries(), self.signer_index())?)
     }
 
     /// Build the transaction with [`Kit::assemble`], signing with `sign` after every check of the

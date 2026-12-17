@@ -8,7 +8,7 @@ use kaspa_consensus_core::{
     },
 };
 
-use crate::{Result, TransactionExt};
+use crate::{Error, Result, TransactionExt};
 
 /// An outpoint and the UTXO entry stored there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub struct Coin {
 impl Coin {
     /// The coin at output `index` of `tx`, with whatever covenant ID it carries.
     pub fn from_output(tx: &Transaction, index: u32) -> Result<Self> {
-        let output = tx.outputs.get(index as usize).ok_or("missing transaction output")?;
+        let output = tx.outputs.get(index as usize).ok_or(Error::NoOutput(index))?;
         Ok(Self {
             outpoint: TransactionOutpoint::new(tx.id(), index),
             utxo: UtxoEntry::new(
@@ -36,11 +36,10 @@ impl Coin {
     }
 
     /// The coin's successor in `tx`, which spends it as the covenant `id`: the one output that
-    /// carries `id`, bound to the coin's input, wherever it stands. `what` names the covenant in
-    /// errors.
-    pub fn successor(&self, tx: &Transaction, id: Hash, what: &str) -> Result<Self> {
+    /// carries `id`, bound to the coin's input, wherever it stands.
+    pub fn successor(&self, tx: &Transaction, id: Hash) -> Result<Self> {
         let input = tx.input_index(&self.outpoint)?;
-        Self::from_output(tx, Self::continued_at(&tx.outputs, input, id, what)? as u32)
+        Self::from_output(tx, u32::try_from(Self::continued_at(&tx.outputs, input, id)?)?)
     }
 
     /// The successor of the covenant `id` spent as this coin at input `input`: an output of the
@@ -55,15 +54,13 @@ impl Coin {
         Ok(TransactionOutput::with_covenant(self.utxo.amount, script, Some(binding)))
     }
 
-    /// Whether this is a live output of the covenant `id` under `script`. Errors name it `what`.
-    pub fn check_live(&self, id: Hash, script: &ScriptPublicKey, what: &str) -> Result<()> {
+    /// Whether this is a live output of the covenant `id` under `script`.
+    pub fn check_live(&self, id: Hash, script: &ScriptPublicKey) -> Result<()> {
         if self.utxo.covenant_id != Some(id) || id == Hash::default() {
-            return Err(format!("{what} UTXO does not carry the stated covenant ID").into());
+            return Err(Error::WrongCovenant(id));
         }
         if self.utxo.script_public_key != *script {
-            return Err(
-                format!("{what} UTXO does not hold its script with the stated state").into()
-            );
+            return Err(Error::WrongState(id));
         }
         Ok(())
     }
@@ -75,32 +72,16 @@ impl Coin {
         outputs: &[TransactionOutput],
         input: usize,
         id: Hash,
-        what: &str,
     ) -> Result<usize> {
         let carries =
             |at: &usize| outputs[*at].covenant.is_some_and(|binding| binding.covenant_id == id);
         let carrying: Vec<usize> = (0..outputs.len()).filter(carries).collect();
-        let at = match carrying[..] {
-            [at] => at,
-            [] => {
-                return Err(format!("no output continues the {what} spent at input {input}").into());
-            }
-            _ => {
-                return Err(format!(
-                    "{} outputs continue the {what} spent at input {input}, and a lineage stays \
-                     one output",
-                    carrying.len()
-                )
-                .into());
-            }
+        let [at] = carrying[..] else {
+            return Err(Error::Successors { id, input, count: carrying.len() });
         };
         if outputs[at].covenant.map(|binding| usize::from(binding.authorizing_input)) != Some(input)
         {
-            return Err(format!(
-                "output {at} continues the {what}, and is not bound to input {input}, where it is \
-                 spent"
-            )
-            .into());
+            return Err(Error::SuccessorUnbound { id, output: at, input });
         }
         Ok(at)
     }

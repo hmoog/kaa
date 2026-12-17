@@ -16,7 +16,7 @@ use common::*;
 use kaa_core_account::Address;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AddressExt, Live, P2sh};
-use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
+use kaa_examples_sigscheme_ots::{Error, Ots, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint},
@@ -327,15 +327,10 @@ fn the_guard_must_move() {
         assert!(plan.message(&kit).is_err());
     }
     let message = plan.message(&kit).unwrap();
-    let refusal = |message: SpendMessage| message.bytes().unwrap_err().to_string();
-    assert_eq!(
-        refusal(SpendMessage { previous: message.guard, ..message }),
-        "a one-time guard cannot stay in place"
-    );
-    assert_eq!(
-        refusal(SpendMessage { previous: [0; 32], ..message }),
-        "successor guard must be nonzero"
-    );
+    let stays = SpendMessage { previous: message.guard, ..message };
+    assert_refused!(stays.bytes(), Error::GuardUnchanged);
+    let ends = SpendMessage { previous: [0; 32], ..message };
+    assert_refused!(ends.bytes(), Error::ZeroSuccessor);
 }
 
 #[test]

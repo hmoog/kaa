@@ -1,9 +1,12 @@
 //! A token output a spend consumes.
 
-use kaa_devkit_wallet::{Coin, Result};
+use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::Hash;
 
-use crate::kcc20::TokenState;
+use crate::{
+    Result,
+    kcc20::{Error, TokenState},
+};
 
 /// A token output and the state it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,10 +20,7 @@ pub struct TokenCoin {
 impl TokenCoin {
     /// The token this output belongs to: the covenant ID of its lineage.
     pub fn token_id(&self) -> Result<Hash> {
-        self.coin
-            .utxo
-            .covenant_id
-            .filter(|id| *id != Hash::default())
-            .ok_or_else(|| "a token output carries a covenant ID".into())
+        let id = self.coin.utxo.covenant_id.filter(|id| *id != Hash::default());
+        Ok(id.ok_or(Error::Unbound(self.coin.outpoint))?)
     }
 }

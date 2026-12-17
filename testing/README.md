@@ -7,6 +7,7 @@ only.
 | Path | What it holds |
 | --- | --- |
 | [`src/transaction_test_ext.rs`](src/transaction_test_ext.rs) | `TransactionTestExt`: runs an input of a transaction in Rusty Kaspa's script engine with no budget limit (`run`), asserts that inputs pass (`assert_passes`, `assert_accepted`) or that exactly the given ones are refused by their own scripts (`assert_rejected`, `assert_refused_by`), checks that the covenant bindings are well formed (`well_bound`, `assert_well_bound`), and signs an ordinary input (`sign_ordinary`). |
+| [`src/assert_refused.rs`](src/assert_refused.rs) | `assert_refused!`: a call was refused, and with the error a pattern says. |
 | [`src/measurement.rs`](src/measurement.rs) | `Measurement`: a transaction's size, mass and relay fee floor. |
 | [`src/amounts.rs`](src/amounts.rs) | `KAS`, and the `RESERVE`, `FEE` and `TOKEN_FEE` of the tests. |
 | [`src/secrets.rs`](src/secrets.rs) | The secret keys of the tests: `GENERATOR_SECRET`, which the ordinary coins pay to, and `ALICE`, `BOB` and `THIEF`, the token holders and a key that holds no token. |

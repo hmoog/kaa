@@ -20,7 +20,7 @@ use argent_runtime::{ArtifactValue, state};
 use common::*;
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
-use kaa_devkit_wallet::{Coin, Live, P2sh, Word};
+use kaa_devkit_wallet::{Coin, Error as WalletError, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots::{Ots, Signature, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
@@ -252,12 +252,9 @@ fn the_library_refuses_a_witness_index_that_does_not_point_at_the_account() {
     account.check_input(&tx, 1).unwrap();
     assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
     for pointed in [0, 2, 3, 4] {
-        let refusal = account.check_input(&tx, pointed).unwrap_err().to_string();
         assert_eq!(
-            refusal,
-            format!(
-                "the witness points at input {pointed}, and the account it acts for is not there"
-            )
+            account.check_input(&tx, pointed).unwrap_err(),
+            WalletError::NotSpentAt { outpoint: account.coin.outpoint, input: pointed }
         );
     }
 
@@ -385,9 +382,10 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
                 "inputs in the order {order:?}, signed for account {answered}"
             );
             // The library refuses the two accounts before it looks at the order.
-            let refusal =
-                Live::check_paired(&tx, &entries, &[&first, &second]).unwrap_err().to_string();
-            assert_eq!(refusal, "two accounts in one transaction name one controller");
+            assert_eq!(
+                Live::check_paired(&tx, &entries, &[&first, &second]).unwrap_err(),
+                WalletError::SharedController(first.state.controller)
+            );
             signed += 1;
         }
     }

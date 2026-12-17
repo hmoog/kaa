@@ -76,11 +76,11 @@ use std::{
 
 use argent_runtime::TxContext;
 use kaa_devkit_argent::{Kit, Spend};
-use kaa_devkit_wallet::{Result, Word};
+use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::tx::Transaction;
 
 use crate::{
-    Ots, SpendMessage,
+    Error, Ots, Result, SpendMessage,
     one_time_signature::{Signature, SigningKey},
 };
 
@@ -111,8 +111,7 @@ impl Wallet {
     /// an existing file.
     pub fn create(path: &Path, slots: u32) -> Result<Self> {
         let mut master = Self::ZERO;
-        getrandom::getrandom(&mut master)
-            .map_err(|error| format!("operating system random source: {error}"))?;
+        getrandom::getrandom(&mut master).map_err(Error::Random)?;
         Self::create_with_master(path, slots, master)
     }
 
@@ -120,7 +119,7 @@ impl Wallet {
     /// an existing file.
     pub fn create_with_master(path: &Path, slots: u32, master: Word) -> Result<Self> {
         if !(1..=Self::MAX_SLOTS).contains(&slots) {
-            return Err(format!("slot count must be between 1 and {}", Self::MAX_SLOTS).into());
+            return Err(Error::SlotCount(slots));
         }
         // kaspa-ots-chain's chain: the last key commits to a zero predecessor, every other key to
         // the guard that follows it.
@@ -172,7 +171,7 @@ impl Wallet {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         match file.try_lock() {
             Ok(()) => Self::read(file),
-            Err(TryLockError::WouldBlock) => Err("wallet is locked by another signer".into()),
+            Err(TryLockError::WouldBlock) => Err(Error::Locked),
             Err(TryLockError::Error(error)) => Err(error.into()),
         }
     }
@@ -202,8 +201,7 @@ impl Wallet {
         // Whatever was signed for a transaction that did not run is dropped here.
         let released = self.released.take();
         let transaction = proven?;
-        let (slot, bytes, signature) =
-            released.ok_or("no spend of the transaction signs through this journal")?;
+        let (slot, bytes, signature) = released.ok_or(Error::NothingSigned)?;
         self.reserve(slot, &bytes, &serde_json::to_vec(&transaction)?)?;
         Ok(Authorized { signature, transaction })
     }
@@ -229,7 +227,7 @@ impl Wallet {
         let bytes = message.bytes()?;
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
-        let unsigned = kit.build_unsigned(context)?.tx;
+        let unsigned = kit.build_unsigned(context).map_err(kaa_devkit_argent::Error::from)?.tx;
         self.reserve(slot, &bytes, &serde_json::to_vec(&unsigned)?)?;
         Ok(key.sign(&bytes))
     }
@@ -244,15 +242,15 @@ impl Wallet {
         self.check_successor(slot, message.previous)?;
         let bytes = message.bytes()?;
         match self.binding(slot)? {
-            Some(bound) if bound.message != bytes => return Err(Self::BOUND.into()),
+            Some(bound) if bound.message != bytes => return Err(Error::Bound),
             // An earlier process may have died after writing the record and before syncing it.
             Some(_) => self.file.sync_all()?,
-            None if !self.authorizing.get() => return Err(Self::FREE.into()),
+            None if !self.authorizing.get() => return Err(Error::Free),
             None => {}
         }
         // Two sigschemes that hold the same guard would have one key sign two messages.
         if self.released.borrow().as_ref().is_some_and(|(_, earlier, _)| *earlier != bytes) {
-            return Err(Self::ONE_MESSAGE.into());
+            return Err(Error::OneMessage);
         }
         self.check_order(slot)?;
         let signature = self.key(slot, message.guard)?.sign(&bytes);
@@ -277,9 +275,9 @@ impl Wallet {
     /// and not a guard of this wallet. A replacement is refused for every other key.
     pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
         match (self.slot(guard)?, replacement) {
-            (1, None) => Err("the last key of a chain must install a replacement".into()),
+            (1, None) => Err(Error::NeedsReplacement),
             (1, Some(head)) => self.check_successor(1, head).map(|()| head),
-            (_, Some(_)) => Err("only the last key of a chain can install a replacement".into()),
+            (_, Some(_)) => Err(Error::NoReplacement),
             (slot, None) => Ok(self.predecessor(slot)),
         }
     }
@@ -292,15 +290,15 @@ impl Wallet {
             return Ok(None);
         };
         if binding.plan_len > Self::MAX_PLAN_LEN || binding.plan_offset < self.fixed_len() {
-            return Err("damaged reference to a stored transaction".into());
+            return Err(Error::DamagedReference);
         }
         let mut stored = vec![0; binding.plan_len as usize + 32];
         let mut file = &self.file;
         file.seek(SeekFrom::Start(binding.plan_offset))?;
-        file.read_exact(&mut stored).map_err(|_| "stored transaction is incomplete")?;
+        file.read_exact(&mut stored).map_err(|_| Error::IncompleteTransaction)?;
         let (plan, tag) = stored.split_at(binding.plan_len as usize);
         if tag != Self::plan_tag(&self.master, slot, plan) {
-            return Err("stored transaction is damaged; build it again to retry".into());
+            return Err(Error::DamagedTransaction);
         }
         Ok(Some(serde_json::from_slice(plan)?))
     }
@@ -326,18 +324,18 @@ impl Wallet {
         let mut magic = [0; Self::MAGIC.len()];
         file.read_exact(&mut magic)?;
         if magic != Self::MAGIC {
-            return Err("unrecognized wallet file".into());
+            return Err(Error::Unrecognized);
         }
         let mut count = [0; 4];
         file.read_exact(&mut count)?;
         let count = u32::from_le_bytes(count);
         if !(1..=Self::MAX_SLOTS).contains(&count) {
-            return Err("damaged wallet header".into());
+            return Err(Error::DamagedHeader);
         }
         // Stored transactions follow the fixed part, so the file may be longer.
         let fixed = Self::HEADER_LEN + u64::from(count) * (32 + Self::RECORD_LEN as u64);
         if file.metadata()?.len() < fixed {
-            return Err("incomplete or damaged wallet".into());
+            return Err(Error::Incomplete);
         }
         let mut master = Self::ZERO;
         let mut tag = Self::ZERO;
@@ -346,7 +344,7 @@ impl Wallet {
         file.read_exact(&mut tag)?;
         file.read_exact(&mut table)?;
         if tag != Self::table_tag(&master, count, &table) {
-            return Err("damaged wallet guard table".into());
+            return Err(Error::DamagedGuards);
         }
         Ok(Self::over(file, master, &table))
     }
@@ -368,7 +366,7 @@ impl Wallet {
             .iter()
             .position(|known| *known == guard)
             .map(|index| index as u32 + 1)
-            .ok_or_else(|| "this wallet holds no key for the current guard".into())
+            .ok_or(Error::NoKey)
     }
 
     /// The guard the key of `slot` links to: that of the slot below, zero for slot 1.
@@ -399,17 +397,19 @@ impl Wallet {
             0 => None,
             1 => {
                 let at = 1 + SpendMessage::LEN;
+                let damaged = |_| Error::DamagedSlot;
+                let (offset, len) = (&stored[at..at + 8], &stored[at + 8..at + 12]);
                 Some(Binding {
-                    message: stored[1..at].try_into()?,
-                    plan_offset: u64::from_le_bytes(stored[at..at + 8].try_into()?),
-                    plan_len: u32::from_le_bytes(stored[at + 8..at + 12].try_into()?),
+                    message: stored[1..at].try_into().map_err(damaged)?,
+                    plan_offset: u64::from_le_bytes(offset.try_into().map_err(damaged)?),
+                    plan_len: u32::from_le_bytes(len.try_into().map_err(damaged)?),
                 })
             }
-            _ => return Err(Self::DAMAGED.into()),
+            _ => return Err(Error::DamagedSlot),
         };
         // Recomputing the whole record also rejects a free slot with stray bytes.
         if stored != Self::record(&self.master, slot, binding.as_ref()) {
-            return Err(Self::DAMAGED.into());
+            return Err(Error::DamagedSlot);
         }
         Ok(binding)
     }
@@ -420,13 +420,13 @@ impl Wallet {
     fn reserve(&self, slot: u32, message: &[u8; SpendMessage::LEN], plan: &[u8]) -> Result<()> {
         let mut file = &self.file;
         match self.binding(slot)? {
-            Some(bound) if bound.message != *message => return Err(Self::BOUND.into()),
+            Some(bound) if bound.message != *message => return Err(Error::Bound),
             Some(_) => {}
             None => {
                 let plan_len = u32::try_from(plan.len())
                     .ok()
                     .filter(|len| *len <= Self::MAX_PLAN_LEN)
-                    .ok_or("stored transaction too large")?;
+                    .ok_or(Error::TransactionTooLarge)?;
                 // The stored transaction goes to the end of the file first. A crash here leaves
                 // unreferenced bytes and a free slot.
                 let plan_offset = file.seek(SeekFrom::End(0))?.max(self.fixed_len());
@@ -451,13 +451,10 @@ impl Wallet {
         if slot == 1 {
             // Reinstalling one of this wallet's guards would ask a key to sign twice.
             if previous == Self::ZERO || self.guards.contains(&previous) {
-                return Err(Self::NOT_NEW.into());
+                return Err(Error::ReplacementNotNew);
             }
         } else if previous != self.predecessor(slot) {
-            return Err(
-                "successor is not this chain's next guard; only the last key can install another"
-                    .into(),
-            );
+            return Err(Error::NotNextGuard);
         }
         Ok(())
     }
@@ -465,7 +462,7 @@ impl Wallet {
     /// Whether the key before `slot` has signed.
     fn check_order(&self, slot: u32) -> Result<()> {
         if slot < self.slots() && self.binding(slot + 1)?.is_none() {
-            return Err("an earlier key of this chain has not signed yet".into());
+            return Err(Error::OutOfOrder);
         }
         Ok(())
     }
@@ -474,7 +471,7 @@ impl Wallet {
     fn key(&self, slot: u32, guard: Word) -> Result<SigningKey> {
         let key = Self::slot_key(&self.master, slot);
         if SigningKey::link(self.predecessor(slot), key.public_key()) != guard {
-            return Err("signing implementation does not match this wallet's guard".into());
+            return Err(Error::KeyMismatch);
         }
         Ok(key)
     }
@@ -544,18 +541,6 @@ impl Wallet {
     // huge allocation.
     /// The most bytes of a stored transaction.
     const MAX_PLAN_LEN: u32 = 1 << 20;
-
-    /// The refusal of a second message for a bound slot.
-    const BOUND: &str = "slot already bound to a different message";
-    /// The refusal of a replacement guard that is zero or one of the wallet's own.
-    const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
-    /// The refusal of a record that is not what its tag covers.
-    const DAMAGED: &str = "damaged reservation; this slot cannot sign";
-    /// The refusal of a free key outside [`Wallet::authorize`].
-    const FREE: &str =
-        "the key is not bound to this message: Wallet::authorize runs the transaction and binds it";
-    /// The refusal of a second message in one transaction.
-    const ONE_MESSAGE: &str = "the journal signs one message in a transaction";
 }
 
 /// The public part only: the master and what derives from it stay out.

@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, SigScheme, Spend, kcc20::Transfer};
-use kaa_devkit_wallet::{Result, TransactionExt, Word};
+use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend, kcc20::Transfer};
+use kaa_devkit_wallet::{TransactionExt, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 use secp256k1::{Keypair, Message, SECP256K1};
 
-use crate::{Signature, SpendMessage, Wallet};
+use crate::{Error, Signature, SpendMessage, Wallet};
 
 /// What a one-time-signature sigscheme holds: the guard of its key chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,13 +50,12 @@ impl Controller for Ots {
     fn check(&self, _id: Hash) -> Result<()> {
         // A script holds whatever 32 bytes it is given.
         if self.guard == [0; 32] {
-            return Err("a one-time-signature sigscheme needs a nonzero guard".into());
+            return Err(Error::ZeroGuard.into());
         }
         Ok(())
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
-    const NAME: &'static str = "one-time-signature sigscheme";
     /// `sigscheme.ag`, and `ots.ag`, the verifier it imports.
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
@@ -68,7 +67,7 @@ impl SigScheme for Ots {
     /// Refuses a guard that stays in place, and a token input that is open to borrowed receive.
     fn check_spend(spend: &Spend<Self>) -> Result<()> {
         if spend.next_state.guard == spend.signer.state.guard {
-            return Err(SpendMessage::GUARD_UNCHANGED.into());
+            return Err(Error::GuardUnchanged.into());
         }
         // A key that signs once cannot afford an input that anyone may replace before the
         // transaction confirms.
@@ -88,7 +87,7 @@ impl SigScheme for Ots {
     }
 
     fn sign(wallet: &Wallet, message: &SpendMessage) -> Result<Signature> {
-        wallet.sign_message(message)
+        Ok(wallet.sign_message(message)?)
     }
 
     /// The index of the account's input in `tx`, the next guard, the signature, `m` and the helper

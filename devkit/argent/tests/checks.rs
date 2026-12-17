@@ -16,7 +16,7 @@ use kaa_core_account::{
     CallerRef,
 };
 use kaa_devkit_argent::TxContextExt;
-use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
+use kaa_devkit_wallet::{Coin, Error, Live, Policy, TransactionExt};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,
@@ -31,9 +31,9 @@ fn change() -> TransactionOutput {
     TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary())
 }
 
-fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Live<Account>], reason: &str) {
-    let error = Live::check_paired(tx, entries, accounts).unwrap_err().to_string();
-    assert!(error.contains(reason), "{error}");
+#[track_caller]
+fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Live<Account>], refusal: Error) {
+    assert_eq!(Live::check_paired(tx, entries, accounts).unwrap_err(), refusal);
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &tx,
         &entries,
         &[&account],
-        "the controller the account at input 0 names is not among the inputs",
+        Error::ControllerNotSpent { controller: controller.id, input: 0 },
     );
     assert_rejected(&tx, &entries, 0);
 
@@ -95,7 +95,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[me(), Extra::controller(&controller)],
         &[change(), controller_output(&kit, &controller, 1)],
     );
-    refused(&tx, &entries, &[&account], "no output continues the account spent at input 0");
+    refused(&tx, &entries, &[&account], Error::Successors { id: account.id, input: 0, count: 0 });
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
         &[me(), Extra::controller(&controller)],
@@ -105,25 +105,20 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &tx,
         &entries,
         &[&account],
-        "output 0 continues the account, and is not bound to input 0, where it is spent",
+        Error::SuccessorUnbound { id: account.id, output: 0, input: 0 },
     );
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
         &[me(), Extra::controller(&controller)],
         &[kept(0), controller_output(&kit, &controller, 1), kept(0)],
     );
-    refused(
-        &tx,
-        &entries,
-        &[&account],
-        "2 outputs continue the account spent at input 0, and a lineage stays one output",
-    );
+    refused(&tx, &entries, &[&account], Error::Successors { id: account.id, input: 0, count: 2 });
     assert_rejected(&tx, &entries, 0);
 
     // Not an input at all, and entries that do not match the inputs.
     let (tx, entries) = raw(&[coin(0x96)], &[change()]);
-    refused(&tx, &entries, &[&account], "the account is not an input of this transaction");
-    refused(&tx, &[], &[&account], "every input needs its UTXO entry");
+    refused(&tx, &entries, &[&account], Error::NotSpent(account.coin.outpoint));
+    refused(&tx, &[], &[&account], Error::Entries);
 }
 
 #[test]
@@ -147,7 +142,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
                     account_output(b, &b.state, RESERVE, 2),
                 ],
             );
-            refused(&tx, &entries, &[a, b], "two accounts in one transaction name one controller");
+            refused(&tx, &entries, &[a, b], Error::SharedController(controller.id));
             tx.assert_passes(&entries, answered);
             assert_rejected(&tx, &entries, refusing);
         }
@@ -199,8 +194,12 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
     let closing = paid().account(&account, Close).unwrap();
     assert_eq!((closing.inputs.len(), closing.outputs.len()), (2, 0));
     // A successor that names no controller is refused, and one that names the account itself.
-    assert!(paid().account(&account, ChangeController(Hash::default())).is_err());
-    assert!(paid().account(&account, ChangeController(account.id)).is_err());
+    let refusal = |named: Hash| paid().account(&account, ChangeController(named));
+    assert_refused!(
+        refusal(Hash::default()),
+        kaa_devkit_argent::Error::Wallet(Error::ZeroController)
+    );
+    assert_refused!(refusal(account.id), kaa_devkit_argent::Error::Wallet(Error::NamesItself));
 }
 
 #[test]
@@ -231,8 +230,10 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     tx.assert_accepted(&entries);
 
     // The policy at another input than the library says.
-    let error = policy.check_laid_in(&tx, 0).unwrap_err().to_string();
-    assert!(error.contains("input 0 is not the policy laid in there"), "{error}");
+    assert_eq!(
+        policy.check_laid_in(&tx, 0).unwrap_err(),
+        Error::NotSpentAt { outpoint: policy.coin.outpoint, input: 0 }
+    );
 
     // Its successor at another output than its own index: the library finds it by its binding.
     let (tx, entries) = raw(
@@ -250,41 +251,40 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
 
     // The policy's successor: none, bound to another input, or two.
     let (tx, _) = raw(&[coin(0xc5), Extra::controller(&controller)], &[change()]);
-    let error = policy.check_laid_in(&tx, 1).unwrap_err().to_string();
-    assert!(error.contains("no output continues the policy spent at input 1"), "{error}");
+    assert_eq!(
+        policy.check_laid_in(&tx, 1).unwrap_err(),
+        Error::Successors { id: policy.id, input: 1, count: 0 }
+    );
     let (tx, _) = raw(
         &[coin(0xc6), Extra::controller(&controller)],
         &[controller_output(&kit, &controller, 0)],
     );
-    let error = policy.check_laid_in(&tx, 1).unwrap_err().to_string();
-    assert!(
-        error.contains(
-            "output 0 continues the policy, and is not bound to input 1, where it is spent"
-        ),
-        "{error}"
+    assert_eq!(
+        policy.check_laid_in(&tx, 1).unwrap_err(),
+        Error::SuccessorUnbound { id: policy.id, output: 0, input: 1 }
     );
     let (tx, _) = raw(
         &[coin(0xc7), Extra::controller(&controller)],
         &[controller_output(&kit, &controller, 1), controller_output(&kit, &controller, 1)],
     );
-    let error = policy.check_laid_in(&tx, 1).unwrap_err().to_string();
-    assert!(error.contains("2 outputs continue the policy spent at input 1"), "{error}");
+    assert_eq!(
+        policy.check_laid_in(&tx, 1).unwrap_err(),
+        Error::Successors { id: policy.id, input: 1, count: 2 }
+    );
 }
 
 #[test]
 fn the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take() {
     // An outpoint spent twice would count its coin twice.
     let (tx, entries) = raw(&[coin(1), coin(1)], &[change()]);
-    let error = tx.fee(&entries).unwrap_err().to_string();
-    assert!(error.ends_with("is spent twice"), "{error}");
+    assert_eq!(tx.fee(&entries).unwrap_err(), Error::SpentTwice(tx.inputs[0].previous_outpoint));
 
     // The storage mass divides by the number of inputs and by every amount.
-    let no_mass = "storage mass needs an input and nonzero amounts";
     let (mut empty, entries) = raw(&[], &[change()]);
-    assert_eq!(empty.commit_storage_mass(&entries).unwrap_err().to_string(), no_mass);
+    assert_eq!(empty.commit_storage_mass(&entries).unwrap_err(), Error::NoStorageMass);
     let nothing = TransactionOutput::new(0, ScriptPublicKey::ordinary());
     let (mut paying_nothing, entries) = raw(&[coin(1)], &[nothing]);
-    assert_eq!(paying_nothing.commit_storage_mass(&entries).unwrap_err().to_string(), no_mass);
+    assert_eq!(paying_nothing.commit_storage_mass(&entries).unwrap_err(), Error::NoStorageMass);
 
     // The relay floor counts the committed storage mass, which is the transaction's to set: the
     // largest one gives the largest floor.

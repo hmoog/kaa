@@ -31,10 +31,10 @@ use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{
-    ArtifactExt, Kit, LiveExt,
+    ArtifactExt, Error as DevkitError, Kit, LiveExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
+use kaa_devkit_wallet::{Coin, Error as WalletError, Live, Policy, TransactionExt};
 use kaa_examples_sigscheme_ots::{Ots, SpendMessage, Wallet};
 use kaspa_consensus_core::{
     Hash,
@@ -77,7 +77,7 @@ impl Pass {
                 &[],
             )
             .unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
         Self { id, coin, named }
     }
 
@@ -212,9 +212,9 @@ fn the_controller_signs_from_behind_two_policies() {
     // exchanged the library refuses the plan.
     let mut swapped = plan.clone();
     swapped.path.swap(0, 1);
-    assert_eq!(
-        swapped.message(&kit).unwrap_err().to_string(),
-        "the account does not name the first controller of the path"
+    assert_refused!(
+        swapped.message(&kit),
+        DevkitError::NotNamed(id) if id == swapped.path[0].id
     );
 
     // Built by hand in that order, and signed for exactly as it stands. The policy the account
@@ -380,26 +380,31 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     let chain = Chain::new(0x50, 2);
     let scene = behind(&kit, 0x51, 1, &chain);
     scene.payment(&chain).message(&kit).unwrap();
-    let refusal = |plan: &Plan| plan.message(&kit).unwrap_err().to_string();
 
     // No path, although the account names the policy.
     let direct = scene.payment(&chain).path(vec![]);
-    assert_eq!(refusal(&direct), "the account does not name this controller");
+    assert_refused!(direct.message(&kit), DevkitError::NotNamed(id) if id == scene.signer.id);
 
     // A path that starts with a controller the account does not name.
     let other = Pass::open(&kit, 0x58, scene.signer.id);
     let astray = scene.payment(&chain).path(vec![other.policy()]);
-    assert_eq!(refusal(&astray), "the account does not name the first controller of the path");
+    assert_refused!(astray.message(&kit), DevkitError::NotNamed(id) if id == other.id);
 
     // The same controller twice.
     let mut twice = scene.payment(&chain);
     twice.path.push(scene.passes[0].policy());
-    assert_eq!(refusal(&twice), "a controller stands in the transaction once");
+    assert_refused!(
+        twice.message(&kit),
+        DevkitError::ControllerTwice(id) if id == scene.passes[0].id
+    );
 
     // A policy whose output is not of the covenant it claims.
     let mut forged = scene.payment(&chain);
     forged.path[0].coin = Coin::ordinary(0x59, RESERVE);
-    assert_eq!(refusal(&forged), "a policy of the path does not carry its covenant ID");
+    assert_refused!(
+        forged.message(&kit),
+        DevkitError::Wallet(WalletError::WrongCovenant(id)) if id == scene.passes[0].id
+    );
 
     // A policy that comes back under another script than it has. Whether that is a change is the
     // policy's own to say, and the library has no objection: the signature covers the successor.
@@ -415,7 +420,7 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     let (account, signer) = open_account(&kit, 0x5a, chain.head());
     let needless =
         spend(&account, &signer, chain.after(0), vec![], vec![]).path(vec![other.policy()]);
-    assert_eq!(refusal(&needless), "the account does not name the first controller of the path");
+    assert_refused!(needless.message(&kit), DevkitError::NotNamed(id) if id == other.id);
 }
 
 #[test]
@@ -455,11 +460,9 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     // reference says so.
     let moving = scene.payment(&chain).change_controller(scene.signer.id);
     for at in [0, 1] {
-        assert_eq!(
-            unanswering(moving.clone(), at).message(&kit).unwrap_err().to_string(),
-            format!(
-                "policy {at} of the path is asked about a change, and its witness answers none"
-            )
+        assert_refused!(
+            unanswering(moving.clone(), at).message(&kit),
+            DevkitError::PolicyAnswersNoChange(policy) if policy == at
         );
     }
     let tx = signed(&moving).unwrap();
@@ -471,20 +474,14 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
 
     // The same for an account that closes.
     let closing = scene.payment(&chain).close();
-    assert_eq!(
-        unanswering(closing, 0).message(&kit).unwrap_err().to_string(),
-        "policy 0 of the path is asked about a change, and its witness answers none"
-    );
+    assert_refused!(unanswering(closing, 0).message(&kit), DevkitError::PolicyAnswersNoChange(0));
 
     // The first policy says it is changed: the second is asked about a change, and the first is
     // not. The fixture's own script has no entry that changes it, so this plan is not run.
     let mut changed = scene.payment(&chain);
     changed.path[0].changed = true;
     unanswering(changed.clone(), 0).message(&kit).unwrap();
-    assert_eq!(
-        unanswering(changed, 1).message(&kit).unwrap_err().to_string(),
-        "policy 1 of the path is asked about a change, and its witness answers none"
-    );
+    assert_refused!(unanswering(changed, 1).message(&kit), DevkitError::PolicyAnswersNoChange(1));
 }
 
 #[test]
@@ -509,10 +506,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let previous = wallet.previous(wallet.head(), None).unwrap();
     let said = (spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]))
         .path(vec![astray.policy()]);
-    assert_eq!(
-        said.message(&kit).unwrap_err().to_string(),
-        "policy 0 of the path does not ask for the controller after it"
-    );
+    assert_refused!(said.message(&kit), DevkitError::PolicyAsksElsewhere(0));
     // A policy whose library does not say what it asks for: the library has no objection of its
     // own.
     let plan = said.clone().path(vec![Policy { asks_for: None, ..astray.policy() }]);

@@ -4,11 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, IntoArtifactValue, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit_argent::{Contracts, Controller, Kit};
-use kaa_devkit_wallet::Result;
+use kaa_devkit_argent::{Contracts, Controller, Kit, Result};
 use kaspa_consensus_core::Hash;
 
-use crate::Recovery;
+use crate::{Error, Recovery};
 
 /// What a recovery policy holds: the two controllers it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,23 +85,16 @@ impl Controller for Recoverable {
     fn check(&self, id: Hash) -> Result<()> {
         // Zero in the spend slot closes the spend path.
         if self.spend == Hash::default() {
-            return Err(
-                "the spend controller of a recovery policy has a nonzero covenant ID".into()
-            );
+            return Err(Error::ZeroSpend.into());
         }
 
         // In the recovery slot, zero and the spend controller's ID have their own names.
         if let Recovery::Controller(recovery) = self.recovery {
             if recovery == Hash::default() {
-                return Err(
-                    "a recovery controller has a nonzero covenant ID: Recovery::Never names none"
-                        .into(),
-                );
+                return Err(Error::ZeroRecovery.into());
             }
             if recovery == self.spend {
-                return Err("the spend controller and the recovery controller are two outputs: \
-                            Recovery::NotYet leaves recovery to the spend controller"
-                    .into());
+                return Err(Error::OneController.into());
             }
         }
 
@@ -111,13 +103,12 @@ impl Controller for Recoverable {
         // the recover entry to anybody: spent without its caller, it receives any caller reference
         // its witness gives.
         if self.named().contains(&id) {
-            return Err("a recovery policy does not name itself".into());
+            return Err(Error::NamesItself.into());
         }
         Ok(())
     }
 
     const ACTOR: &'static str = "kaa_examples_policy_recovery::Policy";
-    const NAME: &'static str = "recovery policy";
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
         sources: &["policy.ag"],

@@ -17,12 +17,14 @@
 //!
 //! This crate holds the script, the commitment and the signature ([`MaskedSignature`]), and what
 //! this controller adds to a [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]). Keys
-//! come from the caller.
+//! come from the caller. A commitment the library refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 
+mod error;
 mod masked_signature;
 mod schnorr_masked;
 
+pub use error::Error;
 pub use masked_signature::MaskedSignature;
 pub use schnorr_masked::SchnorrMasked;

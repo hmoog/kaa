@@ -10,12 +10,12 @@ use argent_runtime::{
     artifact_app_alias,
 };
 use kaa_core_account::Account;
-use kaa_devkit_wallet::{AccountExt, Coin, P2sh, Result, TransactionExt};
+use kaa_devkit_wallet::{AccountExt, Coin, P2sh, TransactionExt};
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput};
 
 use crate::{
-    ArtifactExt, TxContextExt,
-    kcc20::{Token, TokenCoin},
+    ArtifactExt, Error, Result, TxContextExt,
+    kcc20::{self, Token, TokenCoin},
 };
 
 /// The Argent runtime's transaction builder over the apps it was given: sigschemes, policies and
@@ -43,7 +43,7 @@ impl<'a> Kit<'a> {
     pub fn holding(apps: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Self> {
         let apps: Vec<&'a Artifact> =
             apps.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
-        let (first, rest) = apps.split_first().ok_or("a kit holds at least one app")?;
+        let (first, rest) = apps.split_first().ok_or(Error::NoApp)?;
         let mut bundle = ArtifactBundle::new(first)?;
         for artifact in rest {
             bundle = bundle.with_artifact(artifact)?;
@@ -64,7 +64,7 @@ impl Kit<'_> {
         args: &[ArtifactValue],
     ) -> Result<Vec<u8>> {
         let (app, contract) =
-            actor.split_once("::").ok_or_else(|| format!("{actor} names no app"))?;
+            actor.split_once("::").ok_or_else(|| Error::UnqualifiedActor(actor.into()))?;
         for artifact in &self.apps {
             if artifact_app_alias(&artifact.app) == app
                 && artifact.sil_abi.contracts.contains_key(contract)
@@ -72,7 +72,7 @@ impl Kit<'_> {
                 return artifact.entry_signature_script(contract, state, entry, args);
             }
         }
-        Err(format!("no app of this kit holds {actor}").into())
+        Err(Error::UnknownActor(actor.into()))
     }
 
     /// Fund one new output of `value` sompi under `script_public_key`: the first output of a
@@ -91,7 +91,7 @@ impl Kit<'_> {
             .genesis_output(0, Self::GENESIS_GROUP, script_public_key, value);
         for output in change {
             if output.covenant.is_some() {
-                return Err("this output cannot belong to a covenant".into());
+                return Err(Error::BoundChange);
             }
             context = context.output(output.script_public_key.clone(), None, output.value);
         }
@@ -117,7 +117,14 @@ impl Kit<'_> {
     /// callback of the context refuses comes back as its own reason.
     pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
         let mut tx = self.build(context).map_err(|error| match error {
-            BuilderError::EntryArgsCallback { source, .. } => source,
+            BuilderError::EntryArgsCallback { input_index, actor, entry, source } => {
+                match source.downcast::<Error>() {
+                    Ok(refused) => *refused,
+                    Err(source) => {
+                        BuilderError::EntryArgsCallback { input_index, actor, entry, source }.into()
+                    }
+                }
+            }
             error => error.into(),
         })?;
         tx.commit_storage_mass(&context.entries())?;
@@ -140,11 +147,7 @@ impl Kit<'_> {
                 return Ok(token);
             }
         }
-        Err(format!(
-            "input {} is not an output of a token program this kit knows, holding the stated state",
-            coin.coin.outpoint
-        )
-        .into())
+        Err(kcc20::Error::UnknownToken(coin.coin.outpoint).into())
     }
 
     /// The Argent genesis group of the output [`Kit::genesis`] funds. `launch` is the runtime's

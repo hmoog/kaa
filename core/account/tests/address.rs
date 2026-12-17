@@ -12,7 +12,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     Address, RedeemScript,
 };
-use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
+use kaa_devkit_wallet::{AddressExt, Coin, Error, Live, P2sh};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -67,10 +67,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     tx.assert_accepted(&entries);
 
     // Zero is no account's ID. The kit gives it no script and no address.
-    assert_eq!(
-        Address::try_new(Hash::default()).unwrap_err().to_string(),
-        "an address needs a nonzero account ID"
-    );
+    assert_eq!(Address::try_new(Hash::default()).unwrap_err(), Error::ZeroAccountId);
     assert!(Address::try_new(Hash::default()).is_err());
     // kaa-core-account builds the script for zero, as it builds any. A coin paid there is not
     // released by an ordinary coin, whose covenant ID reads as zero, and not by an account.

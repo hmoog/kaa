@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{
-    Artifact, ArtifactBundle, ArtifactValue, TxBuilder, covenant_engine_flags,
+    Artifact, ArtifactBundle, ArtifactValue, BuilderError, TxBuilder, covenant_engine_flags,
     materialize_redeem_script,
 };
-use kaa_devkit_wallet::Result;
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 use silverscript_abi::encode_entry_sig_script;
+
+use crate::{Error, Result};
 
 /// What the kit asks of a compiled Argent app ([`Artifact`]).
 pub trait ArtifactExt {
@@ -33,14 +34,18 @@ impl ArtifactExt for Artifact {
     ) -> Result<Vec<u8>> {
         let abi = &self.sil_abi;
         let compiled =
-            abi.contracts.get(contract).ok_or_else(|| format!("missing contract {contract}"))?;
-        let signature =
-            compiled.entry(entry).ok_or_else(|| format!("missing entry {contract}.{entry}"))?;
+            abi.contracts.get(contract).ok_or_else(|| Error::NoContract(contract.into()))?;
+        let signature = compiled
+            .entry(entry)
+            .ok_or_else(|| Error::NoEntry { contract: contract.into(), entry: entry.into() })?;
         // The runtime resolves a state layout in a bundle's first artifact only.
         let own = TxBuilder::from_bundle(&ArtifactBundle::new(self)?)?;
         let physical = own.materialize_actor_state(contract, state)?;
-        let redeem = materialize_redeem_script(abi, compiled, &physical)?;
-        let args = encode_entry_sig_script(abi, contract, compiled, entry, signature, args)?;
-        Ok(pay_to_script_hash_signature_script_with_flags(redeem, args, covenant_engine_flags())?)
+        let redeem =
+            materialize_redeem_script(abi, compiled, &physical).map_err(BuilderError::from)?;
+        let args = encode_entry_sig_script(abi, contract, compiled, entry, signature, args)
+            .map_err(BuilderError::from)?;
+        Ok(pay_to_script_hash_signature_script_with_flags(redeem, args, covenant_engine_flags())
+            .map_err(BuilderError::from)?)
     }
 }

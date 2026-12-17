@@ -12,7 +12,7 @@ use std::cell::Cell;
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
 use kaa_core_account::{Account, Address};
-use kaa_devkit_argent::{Controller, LiveExt, SigScheme, TxContextExt};
+use kaa_devkit_argent::{Controller, Error as DevkitError, LiveExt, SigScheme, TxContextExt};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{
@@ -141,17 +141,11 @@ fn a_spend_may_close_the_account_for_good() {
     tx.assert_accepted(&entries);
     assert_eq!(tx.outputs.len(), 2);
     scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
-    assert_eq!(
-        tx.outputs[plan.output_index(plan.first_output()).unwrap()].value,
-        RESERVE + DEPOSIT - FEE
-    );
+    assert_eq!(tx.outputs[plan.output_index(plan.first_output())].value, RESERVE + DEPOSIT - FEE);
     let controller = plan.signer.successor(&plan.next_state, &tx).unwrap();
     assert_eq!(controller.state, scene.controller.state);
     assert_eq!(plan.next_account().unwrap(), None);
-    assert_eq!(
-        plan.successors(&tx).unwrap_err().to_string(),
-        "the spend closes the account: it has no successor"
-    );
+    assert_refused!(plan.successors(&tx), DevkitError::Closed);
 
     let named = plan.clone().change_controller(scene.controller.id);
     named.check(kit).unwrap();
@@ -239,15 +233,9 @@ fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_ta
     assert_eq!(asked.get(), 1);
 
     let untaken = kit.deposit(scene.account.id, 0x3c, DEPOSIT);
-    assert_eq!(
-        kit.assemble(&beside(&untaken, true)).unwrap_err().to_string(),
-        "input 3 is a coin at the account's address, and the spend does not take it"
-    );
+    assert_refused!(kit.assemble(&beside(&untaken, true)), DevkitError::UntakenCoin(3));
     let stranger = open_controller(kit, 0x3d, public(0x3d));
-    assert_eq!(
-        kit.assemble(&beside(&stranger.coin, false)).unwrap_err().to_string(),
-        "input 3 belongs to a covenant the spend does not spend, and the signature would move it"
-    );
+    assert_refused!(kit.assemble(&beside(&stranger.coin, false)), DevkitError::ForeignCovenant(3));
     assert_eq!(asked.get(), 1);
 }
 
@@ -334,7 +322,7 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
     assert_eq!(tx.id(), scene.signed(&scene.payment()).0.id());
 
     let short = paying().change(scene.account.id, DEPOSIT - 6 * KAS + 1);
-    assert_eq!(short.unwrap_err().to_string(), "the inputs do not hold the outputs and the fee");
+    assert_refused!(short, DevkitError::InsufficientFunds);
 }
 
 #[test]

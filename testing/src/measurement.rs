@@ -1,6 +1,6 @@
 //! What a transaction costs: its size, its mass and its relay fee floor.
 
-use kaa_devkit_wallet::{Result, TransactionExt};
+use kaa_devkit_wallet::{Error, Result, TransactionExt};
 use kaspa_consensus_core::{
     config::params::MAINNET_PARAMS,
     mass::{MassCalculator, NonContextualMasses, transaction_estimated_serialized_size},
@@ -76,11 +76,10 @@ impl Measurement {
     /// Whether the fee reaches the default relay floor.
     pub fn check_relay_fee(&self) -> Result<()> {
         if self.fee_sompi < self.relay_fee_floor_sompi {
-            return Err(format!(
-                "fee of {} sompi is below the default relay floor of {} sompi",
-                self.fee_sompi, self.relay_fee_floor_sompi
-            )
-            .into());
+            return Err(Error::FeeBelowRelayFloor {
+                paid: self.fee_sompi,
+                floor: self.relay_fee_floor_sompi,
+            });
         }
         Ok(())
     }

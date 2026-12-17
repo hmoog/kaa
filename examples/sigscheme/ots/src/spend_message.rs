@@ -4,7 +4,9 @@
 //! introspection. The encodings here must match it exactly. `docs/protocol.md` specifies each
 //! field.
 
-use kaa_devkit_wallet::{Result, Word};
+use kaa_devkit_wallet::Word;
+
+use crate::{Error, Result};
 
 /// The message one signature covers. Fixed length, so it needs no framing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,18 +28,18 @@ impl SpendMessage {
     /// The bytes of the message, `controller || account || guard || previous || m`, or an error if
     /// one of the first four words is zero or `previous` is `guard`.
     pub fn bytes(&self) -> Result<[u8; Self::LEN]> {
-        for (word, name) in [
-            (&self.controller_id, "controller ID"),
-            (&self.account_id, "account ID"),
-            (&self.guard, "guard"),
-            (&self.previous, "successor guard"),
+        for (word, zero) in [
+            (&self.controller_id, Error::ZeroController),
+            (&self.account_id, Error::ZeroAccount),
+            (&self.guard, Error::ZeroGuard),
+            (&self.previous, Error::ZeroSuccessor),
         ] {
             if *word == [0; 32] {
-                return Err(format!("{name} must be nonzero").into());
+                return Err(zero);
             }
         }
         if self.previous == self.guard {
-            return Err(Self::GUARD_UNCHANGED.into());
+            return Err(Error::GuardUnchanged);
         }
         let mut bytes = [0; Self::LEN];
         let mut at = 0;
@@ -53,7 +55,4 @@ impl SpendMessage {
 
     /// The length of the message: five 32-byte words.
     pub const LEN: usize = 5 * 32;
-
-    /// The refusal of a successor guard that is the guard the key opens.
-    pub(crate) const GUARD_UNCHANGED: &str = "a one-time guard cannot stay in place";
 }

@@ -346,7 +346,7 @@ fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue])
             &[],
         )
         .unwrap();
-    let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
+    let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
     let signature_script = fixture
         .artifact
         .entry_signature_script(fixture.contract, fixture_state(), entry, args)

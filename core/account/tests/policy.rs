@@ -81,8 +81,7 @@ impl TestPolicy {
                 &[],
             )
             .unwrap();
-        let (id, coin) =
-            tx.verify_singleton_genesis(&names.script_public_key(kit), "policy").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&names.script_public_key(kit)).unwrap();
         Self { id, coin, names }
     }
 

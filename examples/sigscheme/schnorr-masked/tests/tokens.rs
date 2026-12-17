@@ -127,8 +127,10 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
             }
             kept += 1;
         } else {
-            let error = ordered.sign(&kit, &Key(0x91).keypair()).unwrap_err().to_string();
-            assert!(error.contains("changes the order of a token transfer's outputs"), "{error}");
+            assert_refused!(
+                ordered.sign(&kit, &Key(0x91).keypair()),
+                kaa_devkit_argent::Error::TransferOrder
+            );
             // The same transaction with the two token outputs the other way round, built and signed
             // by the library, then exchanged and signed again exactly as it stands.
             let mut swapped = order.clone();

@@ -38,7 +38,7 @@ impl OpenController {
                 &[],
             )
             .unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script, "controller").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
         Self { id, coin, tag: word }
     }
 

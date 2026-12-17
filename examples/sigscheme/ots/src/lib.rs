@@ -13,16 +13,20 @@
 //!
 //! This crate holds the script, the bytes a signature covers, what this sigscheme adds to a
 //! [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]) and a signing journal for the
-//! keys.
+//! keys. Whatever it refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md` and `docs/protocol.md`.
 
+mod error;
 mod one_time_signature;
 mod ots;
+mod result;
 mod spend_message;
 mod wallet;
 
+pub use error::Error;
 pub use one_time_signature::{Signature, SigningKey};
 pub use ots::Ots;
+pub use result::Result;
 pub use spend_message::SpendMessage;
 pub use wallet::{Authorized, SlotStatus, Wallet};

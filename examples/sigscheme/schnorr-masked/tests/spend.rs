@@ -12,9 +12,11 @@ use std::{path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_core_account::{Account, AccountOperation::Keep, Address, CallerRef};
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit, LiveExt};
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
+use kaa_devkit_argent::{ArtifactExt, Controller, Error as DevkitError, Kit, LiveExt};
+use kaa_devkit_wallet::{
+    AccountExt, AddressExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word,
+};
+use kaa_examples_sigscheme_schnorr_masked::{Error, SchnorrMasked};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
@@ -78,10 +80,7 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
         )
         .unwrap();
     let (id, coin) = tx
-        .verify_singleton_genesis(
-            &kit.script_public_key_for_actor(ACTOR, unused()).unwrap(),
-            "fixture",
-        )
+        .verify_singleton_genesis(&kit.script_public_key_for_actor(ACTOR, unused()).unwrap())
         .unwrap();
     let args = [ArtifactValue::Bytes(key.to_vec()), ArtifactValue::Bytes(expected.to_vec())];
     let signature_script = key_commitment_fixture()
@@ -443,8 +442,8 @@ fn the_same_commitment_again_is_refused() {
 
     let mut plan = scene.payment();
     plan.next_state.commitment = scene.key.commitment();
-    let refusal = plan.signing_hash(&scene.kit).unwrap_err().to_string();
-    assert_eq!(refusal, "the next commitment is the one the controller holds");
+    let refusal = plan.signing_hash(&scene.kit).unwrap_err();
+    assert_eq!(refusal.controller_ref(), Some(&Error::SameCommitment));
 }
 
 /// The payment of `scene` with the controller's successor and the payee in each other's places,
@@ -729,11 +728,7 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
     // The same output first.
     let first = vec![4, 0, 1, 2, 3];
     let moved = with(started(4)).output_order(first.clone());
-    let error = moved.signing_hash(kit).unwrap_err().to_string();
-    assert!(
-        error.starts_with("the engine refuses the covenant bindings of the outputs"),
-        "{error}"
-    );
+    assert_refused!(moved.signing_hash(kit), DevkitError::Wallet(WalletError::Engine(_)));
     let placed = with(started(0)).output_order(first);
     let tx = signed(kit, &placed, scene.key);
     tx.assert_accepted(&placed.entries());
@@ -751,7 +746,10 @@ fn the_library_checks_what_it_is_handed() {
     let other = open_controller(&scene.kit, 0x62, Key(0x11));
     let mut plan = scene.payment();
     plan.signer = other;
-    assert!(plan.signing_hash(&scene.kit).unwrap_err().to_string().contains("does not name"));
+    assert_refused!(
+        plan.signing_hash(&scene.kit),
+        DevkitError::NotNamed(id) if id == plan.signer.id
+    );
 
     let mut plan = scene.payment();
     plan.signer.state = Key(0x13).state();
@@ -763,12 +761,11 @@ fn the_library_checks_what_it_is_handed() {
     assert!(plan.signing_hash(&scene.kit).is_err());
 
     let zero = SchnorrMasked { commitment: [0; 32] };
-    let why = "a masked Schnorr sigscheme holds a nonzero commitment";
     let mut plan = scene.payment();
     plan.next_state = zero;
-    assert_eq!(
-        plan.signing_hash(&scene.kit).unwrap_err().to_string(),
-        format!("the next state is refused: {why}")
+    assert_refused!(
+        plan.signing_hash(&scene.kit),
+        DevkitError::NextState(refusal) if refusal.controller_ref() == Some(&Error::ZeroCommitment)
     );
     let opening = zero.genesis(
         &scene.kit,
@@ -777,7 +774,7 @@ fn the_library_checks_what_it_is_handed() {
         RESERVE,
         &[],
     );
-    assert_eq!(opening.unwrap_err().to_string(), why);
+    assert_eq!(opening.unwrap_err().controller_ref(), Some(&Error::ZeroCommitment));
 
     // An older commitment is no error to the library.
     let mut plan = scene.payment();

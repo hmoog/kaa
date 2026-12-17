@@ -21,7 +21,7 @@ use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::{Coin, Live, TransactionExt, Word};
-use kaa_examples_policy_recovery::{Recoverable, Recovery};
+use kaa_examples_policy_recovery::{Error, Recoverable, Recovery};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -116,7 +116,7 @@ impl Fixture {
         let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
         let tx =
             kit.genesis(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
         Self { id, coin, tag: word }
     }
 }
@@ -133,6 +133,19 @@ pub fn open_recoverable(
     recovery: Recovery,
 ) -> Live<Recoverable> {
     kit.open(tag, 2, Recoverable { spend, recovery })
+}
+
+/// What this crate's library refused a call with. Panics if the call was accepted, and if another
+/// library refused it.
+#[track_caller]
+pub fn own_refusal<T>(result: kaa_devkit_argent::Result<T>) -> Error {
+    match result {
+        Err(error) => match error.controller_ref() {
+            Some(own) => *own,
+            None => panic!("refused, and not by this crate's library: {error}"),
+        },
+        Ok(_) => panic!("accepted, where this crate's library was to refuse"),
+    }
 }
 
 /// Fund a recovery policy holding `state` past the library's checks of its names, as the script
@@ -153,9 +166,8 @@ pub fn open_recoverable_unchecked(
             &[],
         )
         .unwrap();
-    let (id, coin) = opening
-        .verify_singleton_genesis(&state.script_public_key(kit).unwrap(), "controller")
-        .unwrap();
+    let (id, coin) =
+        opening.verify_singleton_genesis(&state.script_public_key(kit).unwrap()).unwrap();
     (opening, Live { id, coin, state })
 }
 

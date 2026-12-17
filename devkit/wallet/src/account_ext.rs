@@ -3,7 +3,7 @@
 use kaa_core_account::Account;
 use kaspa_consensus_core::{Hash, tx::Transaction};
 
-use crate::{Live, P2sh, Result, TransactionExt};
+use crate::{Error, Live, P2sh, Result, TransactionExt};
 
 /// What a wallet asks of an [`Account`].
 pub trait AccountExt: Sized {
@@ -33,14 +33,14 @@ impl AccountExt for Account {
 
     fn check_names_a_controller(&self) -> Result<()> {
         if self.controller == Hash::default() {
-            return Err("an account names a nonzero controller: no output carries zero".into());
+            return Err(Error::ZeroController);
         }
         Ok(())
     }
 
     fn verify_genesis(&self, tx: &Transaction) -> Result<Live<Account>> {
         self.check_names_a_controller()?;
-        let (id, coin) = tx.verify_singleton_genesis(&self.script_public_key(), "account")?;
+        let (id, coin) = tx.verify_singleton_genesis(&self.script_public_key())?;
         Ok(Live { id, coin, state: *self })
     }
 }

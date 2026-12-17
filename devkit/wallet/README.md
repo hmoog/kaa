@@ -29,7 +29,8 @@ scripts, before anything is signed.
 | `Coin` | An outpoint with its UTXO entry. `Coin::successor` finds a coin's successor in a transaction by its binding, and `successor_output` is the output that continues a coin's lineage under a script. |
 | `Policy` | A policy as its crate hands it to a sigscheme's: its output, the signature script that spends it without the caller reference it starts with, the script public key of its successor, whether it is changed and answers a change, and what it asks for and names. A policy checks no signature, so its signature script is complete before anything is signed, but for the reference to its caller, which `signature_script` puts first. `check_laid_in` checks where a transaction lays it in. |
 | `TransactionExt` | What a wallet asks of a Kaspa `Transaction`: `verify_singleton_genesis`, that it opens a lineage as one output of the expected script, which every check of an opening rests on; `input_index`, the input that spends an outpoint; its `signing_hash` and `fee`; `commit_storage_mass`; `execute`, every input in Rusty Kaspa's script engine under its committed budget; and `check_relay`, the fee against the default relay floor. |
-| `Result`, `Word` | The result every fallible function of the devkits returns, whose error crosses threads, and 32 bytes as a script holds them. |
+| `Error`, `Result` | Why the crate refuses, one variant for each reason, with the outpoint, the index or the covenant ID it is about, and the result of its fallible functions. An `Error` compares, so a caller matches the reason and not its wording. What the script engine refuses is `Error::Engine`, with the engine's own error. |
+| `Word` | 32 bytes as a script holds them. |
 
 ## Limits
 
@@ -54,4 +55,5 @@ scripts, before anything is signed.
 | [`src/coin.rs`](src/coin.rs) | `Coin`. |
 | [`src/policy.rs`](src/policy.rs) | `Policy`. |
 | [`src/transaction_ext.rs`](src/transaction_ext.rs) | `TransactionExt`. |
-| [`src/result.rs`](src/result.rs), [`src/word.rs`](src/word.rs) | `Result` and `Word`. |
+| [`src/error.rs`](src/error.rs), [`src/result.rs`](src/result.rs) | `Error` and `Result`. |
+| [`src/word.rs`](src/word.rs) | `Word`. |

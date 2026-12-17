@@ -25,7 +25,7 @@ mod keys;
 
 use common::*;
 use kaa_core_account::Account;
-use kaa_devkit_argent::{Kit, LiveExt};
+use kaa_devkit_argent::{Error as DevkitError, Kit, LiveExt};
 use kaa_devkit_wallet::{Coin, Live, Policy};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaa_examples_sigscheme_ots::Ots;
@@ -185,10 +185,7 @@ fn a_level_is_asked_only_through_the_controller_that_names_it() {
     // controller, not the key chain behind it. The library says so. Signed past it, the signature
     // is good, and the first level refuses.
     let plan = scene.paying(&scene.second.keys, vec![passing(kit, &scene.first.controller)]);
-    assert_eq!(
-        plan.message(kit).unwrap_err().to_string(),
-        "policy 0 of the path does not ask for the controller after it"
-    );
+    assert_refused!(plan.message(kit), DevkitError::PolicyAsksElsewhere(0));
     let (tx, entries) = scene.second.keys.signed_unrun(kit, &plan);
     tx.assert_refused_by(&entries, &[1]);
 
@@ -212,10 +209,7 @@ fn a_path_in_another_order_is_refused_before_a_key_signs() {
     scene.paying(&scene.third.keys, way.clone()).message(kit).unwrap();
     let swapped = vec![way[0].clone(), way[2].clone(), way[1].clone()];
     let plan = scene.paying(&scene.third.keys, swapped);
-    assert_eq!(
-        plan.message(kit).unwrap_err().to_string(),
-        "policy 0 of the path does not ask for the controller after it"
-    );
+    assert_refused!(plan.message(kit), DevkitError::PolicyAsksElsewhere(0));
     let (tx, entries) = scene.third.keys.signed_unrun(kit, &plan);
     tx.assert_refused_by(&entries, &[1, 2, 3]);
 }
@@ -285,9 +279,6 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let levels = [&scene.first, &scene.second, &scene.third];
     let taken = |level: &Level| level.renamed(kit, &theirs).1;
     let moving = |plan: Plan| plan.change_controller(theirs.id());
-    let answers_none = |at: usize| {
-        format!("policy {at} of the path is asked about a change, and its witness answers none")
-    };
 
     for (at, level) in levels.iter().enumerate() {
         let keys = &level.keys;
@@ -298,7 +289,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
         // Moving the account: the library refuses to sign it, and the level's spend path refuses
         // it.
         let plan = moving(scene.paying(keys, scene.way_to(at + 1)));
-        assert_eq!(plan.message(kit).unwrap_err().to_string(), answers_none(at));
+        assert_refused!(plan.message(kit), DevkitError::PolicyAnswersNoChange(policy) if policy == at);
         let (tx, entries) = keys.signed_unrun(kit, &plan);
         tx.assert_refused_by(&entries, &[at + 1]);
 
@@ -307,7 +298,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
             let mut path = scene.way_to(at + 1);
             path[above] = taken(levels[above]);
             let plan = scene.keeping(keys, path);
-            assert_eq!(plan.message(kit).unwrap_err().to_string(), answers_none(at));
+            assert_refused!(plan.message(kit), DevkitError::PolicyAnswersNoChange(policy) if policy == at);
             let (tx, entries) = keys.signed_unrun(kit, &plan);
             tx.assert_refused_by(&entries, &[at + 1]);
         }
@@ -317,10 +308,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
         let mut path = scene.way_to(at + 1);
         path[at] = taken(level);
         let plan = scene.keeping(keys, path);
-        assert_eq!(
-            plan.message(kit).unwrap_err().to_string(),
-            format!("policy {at} of the path does not ask for the controller after it")
-        );
+        assert_refused!(plan.message(kit), DevkitError::PolicyAsksElsewhere(policy) if policy == at);
         let (tx, entries) = keys.signed_unrun(kit, &plan);
         tx.assert_refused_by(&entries, &[at + 1]);
     }

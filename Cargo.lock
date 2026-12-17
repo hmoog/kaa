@@ -1944,6 +1944,7 @@ dependencies = [
  "serde_json",
  "silverscript-abi",
  "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -1955,6 +1956,7 @@ dependencies = [
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -1972,6 +1974,7 @@ dependencies = [
  "kaspa-consensus-core",
  "kaspa-txscript-errors",
  "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -1995,6 +1998,7 @@ dependencies = [
  "secp256k1",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -2031,6 +2035,7 @@ dependencies = [
  "kaspa-txscript-errors",
  "secp256k1",
  "tempfile",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

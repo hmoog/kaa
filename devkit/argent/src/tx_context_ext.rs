@@ -2,10 +2,10 @@
 
 use argent_runtime::{ContextInput, TxContext};
 use kaa_core_account::{Account, AccountOperation, Address};
-use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, Result};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
 use kaspa_consensus_core::{Hash, tx::UtxoEntry};
 
-use crate::{Kit, SigScheme, Spend};
+use crate::{Error, Kit, Result, SigScheme, Spend};
 
 /// What the kit adds to a [`TxContext`]: the spend of an account, the account itself, coins at its
 /// address and its change.
@@ -84,7 +84,7 @@ impl<'a> TxContextExt<'a> for TxContext<'a> {
         for spent in self.outputs.iter().map(|output| output.value).chain([fee]) {
             rest = rest.and_then(|rest| rest.checked_sub(spent));
         }
-        match rest.ok_or("the inputs do not hold the outputs and the fee")? {
+        match rest.ok_or(Error::InsufficientFunds)? {
             0 => Ok(self),
             rest => Ok(self.output(Address::try_new(account_id)?.script_public_key(), None, rest)),
         }

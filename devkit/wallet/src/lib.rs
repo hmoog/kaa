@@ -8,13 +8,15 @@
 //! ([`AddressExt`]), one live output of a covenant ([`Live`]), which for an account carries the
 //! checks of a transaction that spends it, a coin ([`Coin`]), a policy on a spend's path
 //! ([`Policy`]), and what a wallet asks of a transaction: the check of an opening, its signing hash
-//! and fee, and its run in the script engine ([`TransactionExt`]).
+//! and fee, and its run in the script engine ([`TransactionExt`]). Whatever it refuses, it refuses
+//! with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 
 mod account_ext;
 mod address_ext;
 mod coin;
+mod error;
 mod live;
 mod p2sh;
 mod policy;
@@ -25,6 +27,7 @@ mod word;
 pub use account_ext::AccountExt;
 pub use address_ext::AddressExt;
 pub use coin::Coin;
+pub use error::Error;
 pub use live::Live;
 pub use p2sh::P2sh;
 pub use policy::Policy;

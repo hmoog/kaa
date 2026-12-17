@@ -6,10 +6,10 @@ use std::sync::OnceLock;
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
 use kaa_core_account::{Account, AccountOperation, CallerRef};
 use kaa_devkit_argent::{
-    ArtifactExt, Controller, Kit, Spend,
+    ArtifactExt, Controller, Kit, Result, Spend,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{Coin, Live, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, Wallet};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -29,19 +29,35 @@ pub type Plan = kaa_testing::Plan<Ots>;
 /// journal.
 pub trait WalletTestExt {
     /// [`Wallet::sign`] for the plan's spend in the plan's transaction.
-    fn sign_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Signature>;
+    fn sign_plan(
+        &self,
+        kit: &Kit<'_>,
+        plan: &Plan,
+    ) -> kaa_examples_sigscheme_ots::Result<Signature>;
 
     /// [`Wallet::authorize`] for the plan's transaction.
-    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized>;
+    fn authorize_plan(
+        &self,
+        kit: &Kit<'_>,
+        plan: &Plan,
+    ) -> kaa_examples_sigscheme_ots::Result<Authorized>;
 }
 
 impl WalletTestExt for Wallet {
-    fn sign_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Signature> {
-        self.sign(kit, &plan.spend, &plan.context(kit, |message| self.sign_message(message))?)
+    fn sign_plan(
+        &self,
+        kit: &Kit<'_>,
+        plan: &Plan,
+    ) -> kaa_examples_sigscheme_ots::Result<Signature> {
+        self.sign(kit, &plan.spend, &plan.context(kit, |message| Ok(self.sign_message(message)?))?)
     }
 
-    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized> {
-        self.authorize(kit, &plan.context(kit, |message| self.sign_message(message))?)
+    fn authorize_plan(
+        &self,
+        kit: &Kit<'_>,
+        plan: &Plan,
+    ) -> kaa_examples_sigscheme_ots::Result<Authorized> {
+        self.authorize(kit, &plan.context(kit, |message| Ok(self.sign_message(message)?))?)
     }
 }
 

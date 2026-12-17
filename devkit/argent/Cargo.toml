@@ -19,6 +19,7 @@ kaspa-txscript.workspace       = true
 serde.workspace                = true
 serde_json.workspace           = true
 silverscript-abi.workspace     = true
+thiserror.workspace            = true
 
 [dev-dependencies]
 kaa-testing.workspace     = true

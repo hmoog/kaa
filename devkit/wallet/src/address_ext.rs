@@ -3,7 +3,7 @@
 use kaa_core_account::Address;
 use kaspa_consensus_core::Hash;
 
-use crate::{Coin, P2sh, Result};
+use crate::{Coin, Error, P2sh, Result};
 
 /// What a wallet asks of an [`Address`].
 pub trait AddressExt: Sized {
@@ -17,7 +17,7 @@ pub trait AddressExt: Sized {
 impl AddressExt for Address {
     fn try_new(account_id: Hash) -> Result<Self> {
         if account_id == Hash::default() {
-            return Err("an address needs a nonzero account ID".into());
+            return Err(Error::ZeroAccountId);
         }
         Ok(Address::new(account_id))
     }
@@ -26,11 +26,7 @@ impl AddressExt for Address {
         let script = self.script_public_key();
         for coin in coins {
             if coin.utxo.covenant_id.is_some() || coin.utxo.script_public_key != script {
-                return Err(format!(
-                    "input {} is not an unbound coin at this account's address",
-                    coin.outpoint
-                )
-                .into());
+                return Err(Error::NotAtAddress(coin.outpoint));
             }
         }
         Ok(())

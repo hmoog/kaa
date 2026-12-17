@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_core_account::{Address, RedeemScript};
-use kaa_devkit_wallet::{AddressExt, Result, Word};
+use kaa_devkit_wallet::{AddressExt, Word};
 use kaspa_consensus_core::Hash;
+
+use crate::{Result, kcc20::Error};
 
 /// The KCC-20 state of one token output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,8 +51,7 @@ impl TokenState {
 
     /// The state as the Argent runtime takes it.
     pub fn values(&self) -> Result<BTreeMap<String, ArtifactValue>> {
-        let amount = i64::try_from(self.amount)
-            .map_err(|_| "a token amount exceeds the script integer range")?;
+        let amount = i64::try_from(self.amount).map_err(|_| Error::Amount)?;
         Ok(state! {
             amount: amount,
             owner: self.owner,

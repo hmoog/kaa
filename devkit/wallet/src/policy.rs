@@ -6,7 +6,7 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::{Coin, Result};
+use crate::{Coin, Error, Result};
 
 /// A controller on the path from the account to the sigscheme that decides: the account names it,
 /// or the policy before it does, and it names what follows. A sigscheme is a controller that checks
@@ -53,16 +53,16 @@ impl Policy {
     /// The policy's output after the transaction `tx` that spent it: the output bound to its input,
     /// wherever it stands.
     pub fn successor(&self, tx: &Transaction) -> Result<Coin> {
-        self.coin.successor(tx, self.id, "policy")
+        self.coin.successor(tx, self.id)
     }
 
     /// Whether `tx` lays the policy in at input `index`: the policy is that input, and one output
     /// is its successor, bound to that input wherever it stands.
     pub fn check_laid_in(&self, tx: &Transaction, index: usize) -> Result<()> {
         if tx.inputs.get(index).map(|input| input.previous_outpoint) != Some(self.coin.outpoint) {
-            return Err(format!("input {index} is not the policy laid in there").into());
+            return Err(Error::NotSpentAt { outpoint: self.coin.outpoint, input: index });
         }
-        Coin::continued_at(&tx.outputs, index, self.id, "policy")?;
+        Coin::continued_at(&tx.outputs, index, self.id)?;
         Ok(())
     }
 }

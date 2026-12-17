@@ -38,7 +38,7 @@ use kaa_core_account::{
 };
 use kaa_devkit_argent::{Kit, LiveExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Live};
-use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery::{Error, Recoverable, RecoverableExt, Recovery};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -454,9 +454,8 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
     assert_eq!(third.controller.state.recovery_id(), Hash::default());
     let fresh = Fixture::open(kit, 0x61);
-    let refusal =
-        third.controller.recovery_policy(kit, &third.renamed(&fresh)).unwrap_err().to_string();
-    assert_eq!(refusal, "the recovery path of this recovery policy never opens");
+    let repair = third.controller.recovery_policy(kit, &third.renamed(&fresh));
+    assert_eq!(own_refusal(repair), Error::NeverOpens);
 
     // Every spend controller pays.
     let passing = Chained::passing;

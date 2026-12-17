@@ -124,6 +124,7 @@ recovery policy to that spend as a `Policy`.
 | `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
 | `RecoverableExt::spend_policy` | A live recovery policy on its spend path: for a payment by its spend controller. |
 | `RecoverableExt::recovery_policy` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
+| `Error` | Why the library refuses the names a policy holds, or its recovery path. The kit carries it as `Error::Controller` of kaa-devkit-argent, whose `controller_ref` gives it back. |
 
 1. **Open.** Open the controllers it names first, since it holds their
    IDs. Then open the recovery policy and verify the opening. An account
@@ -243,6 +244,7 @@ assumed and what is not verified.
 | [`src/recoverable.rs`](src/recoverable.rs) | `Recoverable`. |
 | [`src/recoverable_ext.rs`](src/recoverable_ext.rs) | `RecoverableExt`. |
 | [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
+| [`src/error.rs`](src/error.rs) | `Error`: the names and the path the library refuses. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
 | [`tests/callers.rs`](tests/callers.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |

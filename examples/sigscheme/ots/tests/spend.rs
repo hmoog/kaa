@@ -6,8 +6,8 @@ mod common;
 use argent_runtime::InputSigScript;
 use common::*;
 use kaa_core_account::{Address, CallerRef};
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
+use kaa_devkit_argent::{Controller, Error as DevkitError};
+use kaa_devkit_wallet::{Coin, Error as WalletError, P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -249,10 +249,7 @@ fn the_key_points_the_account_at_another_controller() {
     let coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
     let late =
         spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
-    assert_eq!(
-        late.message(&kit).unwrap_err().to_string(),
-        "the account does not name this controller"
-    );
+    assert_refused!(late.message(&kit), DevkitError::NotNamed(id) if id == left_behind.id);
     let layout = Raw::honest(&kit, &late);
     (layout.owner_signed(&kit, chain.key(1))).assert_rejected(&layout.entries(), AT_ACCOUNT);
 
@@ -263,13 +260,12 @@ fn the_key_points_the_account_at_another_controller() {
 
     // An account does not name itself, and not zero. The account's script refuses zero, and the
     // library signs neither move.
-    for (wrong, why) in [
-        (account.id, "an account does not name itself"),
-        (Default::default(), "an account names a nonzero controller: no output carries zero"),
-    ] {
+    for (wrong, why) in
+        [(account.id, WalletError::NamesItself), (Default::default(), WalletError::ZeroController)]
+    {
         let plan =
             spend(&account, &signer, chain.after(0), vec![], vec![]).change_controller(wrong);
-        assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
+        assert_refused!(plan.message(&kit), DevkitError::Wallet(refusal) if refusal == why);
     }
 }
 
@@ -294,38 +290,33 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
             vec![pay(3 * KAS - FEE), output],
         )
     };
-    let burnt = "an output pays to a script that no transaction can spend";
     for script in [
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[OpReturn, 0x01, 0x2a])),
         ScriptPublicKey::new(0, ScriptVec::from_slice(&[0x4c])),
         Address::default().script_public_key(),
     ] {
         let plan = paying(TransactionOutput::new(KAS, script));
-        assert_eq!(plan.message(&kit).unwrap_err().to_string(), burnt);
+        assert_refused!(plan.message(&kit), DevkitError::UnspendableOutput);
         let layout = Raw::honest(&kit, &plan);
         (layout.owner_signed(&kit, chain.key(0))).assert_accepted(&layout.entries());
     }
     // The account stands at input 0 and its controller at input 1. Each further output is bound to
     // the input of its lineage, so the engine takes the bindings.
-    for (index, id, why) in [
-        (
-            0,
-            account.id,
-            "2 outputs continue the account spent at input 0, and a lineage stays one output",
-        ),
-        (
-            1,
-            signer.id,
-            "an output continues the lineage of an input of the spend, and the spend does not make it",
-        ),
-    ] {
-        let plan = paying(TransactionOutput {
+    let continuing = |binding: CovenantBinding| {
+        paying(TransactionOutput {
             value: KAS,
             script_public_key: ScriptPublicKey::ordinary(),
-            covenant: Some(CovenantBinding::new(index, id)),
-        });
-        assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
-    }
+            covenant: Some(binding),
+        })
+    };
+    assert_refused!(
+        continuing(CovenantBinding::new(0, account.id)).message(&kit),
+        DevkitError::Wallet(WalletError::Successors { id, input: 0, count: 2 }) if id == account.id
+    );
+    assert_refused!(
+        continuing(CovenantBinding::new(1, signer.id)).message(&kit),
+        DevkitError::ForeignSuccessor
+    );
     // An ordinary payment of the same value is signed.
     paying(pay(KAS)).message(&kit).unwrap();
 }
