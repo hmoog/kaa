@@ -192,17 +192,21 @@ fn the_token_is_the_published_reference_program() {
     assert_eq!(token.actor(), "kcc20_public_mint::KCC20");
 
     // The scripts in use are the ones the reference publishes.
-    let published = Token::load(&Token::configuration()).unwrap();
-    assert_eq!(published.artifact.sil_abi.contracts.len(), 3);
-    for (name, contract) in &published.artifact.sil_abi.contracts {
-        assert_eq!(contract.compiled, token.artifact.sil_abi.contracts[name].compiled, "{name}");
+    let artifact = Token::checkout().join("fixtures/public-mint/artifact.json");
+    let published: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&artifact).unwrap()).unwrap();
+    let contracts = published["sil_abi"]["contracts"].as_object().unwrap();
+    assert_eq!(contracts.len(), 3);
+    for (name, contract) in contracts {
+        let ours = serde_json::to_value(&token.artifact.sil_abi.contracts[name].compiled).unwrap();
+        assert_eq!(contract["compiled"], ours, "{name}");
     }
-    // The pinned runtime refuses the published artifact itself, with a fingerprint mismatch on the
-    // token's interface, although its scripts are the ones this compiler produces. An interface
-    // receipt never reaches the chain and a script does, which is why the source is compiled again
+    // The pinned Argent does not read the published artifact itself: it is written in the format
+    // of the Argent that built it, although its scripts are the ones this compiler produces. That
+    // format never reaches the chain and a script does, which is why the source is compiled again
     // and the scripts are what is compared.
-    let error = Kit::holding(&[open_type()], &[&published]).err().unwrap().to_string();
-    assert!(error.contains("fingerprint mismatch"), "{error}");
+    let error = Token::load(&Token::configuration()).err().unwrap().to_string();
+    assert!(error.contains("invalid type"), "{error}");
 
     // A source that compiles to anything else is not that token.
     let directory = tempfile::tempdir().unwrap();
@@ -226,11 +230,7 @@ fn the_token_is_the_published_reference_program() {
     // A configuration that names entrypoints the program does not have, or allows no token input at
     // all, is refused when it is read.
     let published = std::fs::read_to_string(Token::configuration()).unwrap();
-    std::fs::copy(
-        Token::checkout().join("fixtures/public-mint/artifact.json"),
-        directory.path().join("artifact.json"),
-    )
-    .unwrap();
+    std::fs::copy(&artifact, directory.path().join("artifact.json")).unwrap();
     for (from, to, reason) in [
         (
             "\"transfer\": \"transfer\"",
@@ -242,7 +242,8 @@ fn the_token_is_the_published_reference_program() {
         assert!(published.contains(from));
         let configuration = directory.path().join("kcc20.json");
         std::fs::write(&configuration, published.replace(from, to)).unwrap();
-        let error = Token::load(&configuration).err().unwrap().to_string();
+        let error = Token::load_with(&configuration, token.artifact.clone());
+        let error = error.err().unwrap().to_string();
         assert!(error.contains(reason), "{error}");
     }
 }
