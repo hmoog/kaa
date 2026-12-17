@@ -10,7 +10,6 @@ use argent_runtime::{ArgValue, ArtifactValue, args, state};
 use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend, kcc20::Transfer};
 use kaa_devkit_wallet::{TransactionExt, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
-use secp256k1::{Keypair, Message, SECP256K1};
 
 use crate::{Error, Signature, SpendMessage, Wallet};
 
@@ -20,25 +19,6 @@ pub struct Ots {
     /// `link(previous guard, next one-time public key)` ([`crate::SigningKey::link`]). The chain's
     /// last key commits to a zero predecessor.
     pub guard: Word,
-}
-
-impl Ots {
-    /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
-    /// randomness, so the same `m` always gives the same 64 bytes. It holds no hash type byte.
-    pub fn helper_signature(m: &Word) -> [u8; 64] {
-        let keypair = Keypair::from_seckey_slice(SECP256K1, &Self::HELPER_SECRET)
-            .expect("1 is a valid secret key");
-        SECP256K1.sign_schnorr_no_aux_rand(&Message::from_digest(*m), &keypair).serialize()
-    }
-
-    /// The private key of the helper key: 1. It is public by design and approves nothing. Anyone
-    /// can sign with it. A helper signature only shows the script that the `m` of a witness is the
-    /// engine's signing hash of the transaction (docs/protocol.md).
-    pub const HELPER_SECRET: Word = secp256k1::constants::ONE;
-
-    /// The helper key's x-only public key, as the script holds it: the x coordinate of the
-    /// secp256k1 generator.
-    pub const HELPER_PUBLIC_KEY: Word = secp256k1::constants::GENERATOR_X;
 }
 
 impl Controller for Ots {
@@ -90,23 +70,16 @@ impl SigScheme for Ots {
         Ok(wallet.sign_message(message)?)
     }
 
-    /// The index of the account's input in `tx`, the next guard, the signature, `m` and the helper
-    /// signature over `m`.
+    /// The index of the account's input in `tx`, the next guard and the signature. The script takes
+    /// the signing hash from the engine.
     fn arguments(
         spend: &Spend<Self>,
         tx: &Transaction,
         signature: &Signature,
-        m: Word,
+        _m: Word,
     ) -> Result<Vec<ArgValue>> {
         let account_input = i64::try_from(tx.input_index(&spend.account.coin.outpoint)?)?;
-        Ok(args![
-            account_input,
-            spend.next_state.guard,
-            signature.salt,
-            signature.proof.clone(),
-            m,
-            Self::helper_signature(&m)
-        ])
+        Ok(args![account_input, spend.next_state.guard, signature.salt, signature.proof.clone()])
     }
 
     /// The signing journal of the key chain.

@@ -92,9 +92,7 @@ contract SigScheme(byte[32] init_guard) {
         int account_input,
         byte[32] previous,
         byte[32] salt,
-        byte[] proof,
-        byte[32] m,
-        byte[64] helper
+        byte[] proof
     ) {
         // :: auth outputs
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
@@ -107,11 +105,7 @@ contract SigScheme(byte[32] init_guard) {
         require(previous != guard);
         byte[32] account = OpInputCovenantId(account_input);
         require(account != zero);
-        pubkey helper_key = pubkey(
-            byte[32](0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798)
-        );
-        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));
-        require(checkMsgSig(datasig(helper), m, helper_key));
+        byte[32] m = OpSigHash(1);
         byte[] message = byte[](id + account + guard + previous + m);
         byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));
         require(proof.length == 2048);

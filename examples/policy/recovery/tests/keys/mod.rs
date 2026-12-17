@@ -89,9 +89,9 @@ impl Chain {
     }
 }
 
-/// The signature script that spends a sigscheme holding `state` with `signature` over a message
-/// with `m` and the helper signature over `m`, beside the caller that `caller_ref` names, for the
-/// account at input `account_input`, and leaves it holding the guard `previous`.
+/// The signature script that spends a sigscheme holding `state` with `signature`, beside the caller
+/// that `caller_ref` names, for the account at input `account_input`, and leaves it holding the
+/// guard `previous`.
 fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
@@ -99,15 +99,12 @@ fn signature_script(
     account_input: usize,
     previous: Word,
     signature: &Signature,
-    m: Word,
 ) -> Vec<u8> {
     let args = [
         ArtifactValue::Int(account_input as i64),
         ArtifactValue::Bytes(previous.to_vec()),
         ArtifactValue::Bytes(signature.salt.to_vec()),
         ArtifactValue::Bytes(signature.proof.clone()),
-        ArtifactValue::Bytes(m.to_vec()),
-        ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
     ];
     state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }
@@ -176,8 +173,7 @@ impl Keys {
 
     /// `plan` built by hand, input for input and output for output what the signing library would
     /// build, with `signature` in the witness of this chain's controller whatever it was made for.
-    /// Beside it the witness carries this transaction's own signing hash as `m` and the helper
-    /// signature over it. Every controller receives the reference to the input before it, as the
+    /// Every controller receives the reference to the input before it, as the
     /// library writes it: as changed if the account is changed or a policy before it is. Nothing is
     /// run.
     pub fn built_with(
@@ -209,16 +205,13 @@ impl Keys {
         inputs.extend(plan.coins.iter().map(|coin| Extra::address(plan.account.id, coin.clone())));
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
-        let at = plan.signer_index();
-        let m = tx.signing_hash(&entries, at).unwrap();
-        tx.inputs[at].signature_script = signature_script(
+        tx.inputs[plan.signer_index()].signature_script = signature_script(
             kit,
             &plan.signer.state,
             &caller_ref,
             plan.account_index(),
             plan.next_state.guard,
             signature,
-            m,
         );
         tx.finalize();
         (tx, entries)
@@ -248,15 +241,8 @@ impl Keys {
             sighash: m,
         };
         let signature = self.key().sign(&message.bytes().unwrap());
-        tx.inputs[index].signature_script = signature_script(
-            kit,
-            &self.signer.state,
-            &caller_ref,
-            account,
-            previous,
-            &signature,
-            m,
-        );
+        tx.inputs[index].signature_script =
+            signature_script(kit, &self.signer.state, &caller_ref, account, previous, &signature);
         tx.finalize();
     }
 

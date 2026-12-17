@@ -59,5 +59,7 @@ branch `pq`, not from the release: the release 2.3.0 with the opcodes
 opcodes on testnet 14 and on no other network. Silverscript and Argent
 are built from forks that compile the three opcodes as builtins of the
 same names. The script engine runs here with the opcodes on, in the
-wallet kit and in Argent's runtime. No script in this workspace uses
-them.
+wallet kit and in Argent's runtime. The one-time-signature sigscheme's
+script uses `OpSigHash`
+([how](../examples/sigscheme/ots/docs/protocol.md#how-the-script-takes-it)).
+No script in this workspace uses `OpSphincs` or `OpWotsC`.

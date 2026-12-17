@@ -75,7 +75,7 @@ signs, and it must be nonzero and differ from the current guard.
 ## The witness
 
 ```
-authorize(caller_ref, account_input, previous, salt, proof, m, helper)
+authorize(caller_ref, account_input, previous, salt, proof)
 ```
 
 | Argument | Size | Meaning |
@@ -85,13 +85,11 @@ authorize(caller_ref, account_input, previous, salt, proof, m, helper)
 | `previous` | 32 bytes | The guard the sigscheme holds afterwards. The name is kaspa-ots-chain's: the chain is built from its last key backwards, so the guard that comes next was built before. |
 | `salt` | 32 bytes | The signature's salt. |
 | `proof` | 2,048 bytes | The signature's 64 chain values. |
-| `m` | 32 bytes | The engine's signing hash of this input. See [`m` is the transaction](#m-is-the-transaction). |
-| `helper` | 64 bytes | A BIP-340 signature of `m` by the helper key. |
 
 The signature script holds, in this order:
 
 ```
-push(caller_ref) || push(account_input) || push(previous) || push(salt) || push(proof) || push(m) || push(helper) || push(dispatch tag) || push(script)
+push(caller_ref) || push(account_input) || push(previous) || push(salt) || push(proof) || push(dispatch tag) || push(script)
 ```
 
 `push(x)` is the engine's canonical data push, and `push(caller_ref)`
@@ -100,7 +98,7 @@ then the two. The dispatch tag is the four bytes by which the compiled
 script selects its entry, and the script is the compiled script with its
 state. The compiled script checks the length of each fixed-size argument
 on entry. `Ots::signature_script` builds the witness. With the account
-at input 0 it is 8,759 bytes.
+at input 0 it is 8,598 bytes.
 
 ## The message
 
@@ -117,7 +115,7 @@ sigscheme ID || account ID || guard || previous || m
 | 32 to 63 | account ID | The covenant ID of input `account_input`. Nonzero. In a spend of an account that is the account ID. |
 | 64 to 95 | guard | The sigscheme's state. |
 | 96 to 127 | previous | The witness. |
-| 128 to 159 | `m` | The witness, checked against the engine's signing hash of this input. |
+| 128 to 159 | `m` | The engine's signing hash of this input, from `OpSigHash`. See [`m` is the transaction](#m-is-the-transaction). |
 
 The message holds no tag: the digest puts the spend tag in front of the
 salt. In the library the message is `SpendMessage`, with the fields
@@ -157,68 +155,32 @@ It leaves out:
 - the compute budget of each input and the transaction's storage mass
   commitment.
 
-### The helper signature
+### How the script takes it
 
-This is the known way to get the signing hash onto the stack with an
-opcode that checks a signature against a value on the stack: one
-signature, checked once against the transaction and once against that
-value (R. O'Connor and M. Piekarska, "Enhancing Bitcoin Transactions
-with Covenants", Financial Cryptography workshops, 2017). Here the key
-is public, so anyone can make the signature.
+The script takes `m` from the engine, with the opcode `OpSigHash` and
+the hash type as a literal of the script:
 
 ```
-helper key = 79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
-             the x-only public key of the private key 1: the x coordinate of the secp256k1 generator G
-helper     = BIP-340 signature of m by the private key 1, without auxiliary randomness
-
-check 1:  OpCheckSig(helper || 0x01, helper key)           verifies helper over the engine's signing hash of this input
-check 2:  OpCheckSigFromStack(helper, m, helper key)       verifies helper over m
+m = OpSigHash(0x01)
 ```
 
-The helper key is public by design and approves nothing: anyone can
-sign with it, and `Ots::helper_signature` gives the same 64 bytes
-for the same `m` every time. The script appends the hash type byte 0x01
-itself, so a witness cannot choose a hash type that leaves part of the
-transaction out. The compiled script checks that `helper` is 64 bytes
-before either check runs.
+`OpSigHash` takes one byte, a hash type, and pushes the Schnorr signing
+hash of the input the script runs at for that type: the hash above. A
+witness holds no hash and no hash type, so it cannot offer a hash of
+another transaction, or one that leaves part of the transaction out.
 
-### The argument
-
-Both checks verify the same 64 bytes `(r, s)` under the same key
-`P = G`, each with BIP-340 over a 32-byte message: check 1 over the
-engine's signing hash `h`, check 2 over `m`. BIP-340 accepts `(r, s)` for
-a message `M` exactly when
-
-```
-R = s·G - e·P   has an even y coordinate and the x coordinate r,
-where e = int( tagged_hash("BIP0340/challenge", r || x(P) || M) ) mod n
-```
-
-and `n` is the order of `G`. A point is fixed by its x coordinate and the
-parity of its y coordinate, so both checks find the same `R`. Then
-
-```
-s·G - e1·P = s·G - e2·P     so     (e1 - e2)·P = 0     so     e1 = e2 mod n
-```
-
-because `P = G` has the prime order `n`. That is,
-
-```
-tagged_hash("BIP0340/challenge", r || x(P) || h)  =  tagged_hash("BIP0340/challenge", r || x(P) || m)   mod n
-```
-
-So one signature passes both checks only if `m = h`, or the BIP-340
-challenge hash, taken modulo `n`, collides on two inputs that differ only
-in their last 32 bytes. The argument uses no secret: that anyone can sign
-with the helper key does not weaken it.
+`OpSigHash` is an opcode of Rusty Kaspa's branch `pq`, which this
+workspace [builds from](../../../../docs/building.md#pinned-versions).
+No release of Kaspa holds it, and the branch activates it on testnet 14
+and on no other network.
 
 From there the chain is direct. The one-time key signs a message that
-ends in `m`, `m` is the engine's signing hash of the sigscheme's input,
-and that hash covers every input by its outpoint and every output of the
-transaction. So a signature fixes the whole transaction, as far as
-BLAKE2b-256 keyed with `TransactionSigningHash` is collision resistant.
-The fields the script does not read itself (the version, the subnetwork,
-the gas, the payload and the lock time) are fixed the same way.
+ends in `m`, and `m` covers every input by its outpoint and every output
+of the transaction. So a signature fixes the whole transaction, as far
+as BLAKE2b-256 keyed with `TransactionSigningHash` is collision
+resistant. The fields the script does not read itself (the version, the
+subnetwork, the gas, the payload and the lock time) are fixed the same
+way.
 
 ### In the library
 
@@ -227,9 +189,9 @@ function (`TransactionExt::signing_hash` of kaa-devkit-wallet), at the
 input of the sigscheme, over the transaction the Argent runtime is
 building: without witnesses, compute budgets and storage mass
 commitment. The hash covers none of the three, so the finished
-transaction has the same `m`, and the sigscheme's script computes it
-again when the transaction runs. `m` is per input: two sigschemes in
-one transaction sign two different hashes.
+transaction has the same `m`, and `OpSigHash` gives the sigscheme's
+script that hash when the transaction runs. `m` is per input: two
+sigschemes in one transaction sign two different hashes.
 
 ## The rules of the script
 
@@ -240,8 +202,8 @@ The one entry, `authorize`, in order:
    once, so the guard moves on;
 3. reads the covenant ID of input `account_input` and requires it
    nonzero. Whatever stands there is the account the signature is for;
-4. checks the helper signature against the engine's signing hash and
-   against `m` ([`m` is the transaction](#m-is-the-transaction));
+4. takes `m`, the engine's signing hash of its own input
+   ([`m` is the transaction](#m-is-the-transaction));
 5. forms the message and the digest, requires a proof of 2,048 bytes and
    digits that sum to 480, and recovers `pk`;
 6. checks `pk` against the guard with the link rule
@@ -288,8 +250,8 @@ public key here than there, and no signature of the one verifies under
 the other. The link rule and the order of every hash's inputs are
 kaspa-ots-chain's.
 
-Two other domains enter what the sigscheme checks, neither of them this
-crate's: `TransactionSigningHash`, the key of the engine's signing hash,
-and `BIP0340/challenge`, the challenge hash of both helper checks. The
+One other domain enters what the sigscheme checks, and it is not this
+crate's: `TransactionSigningHash`, the key of the engine's signing hash.
+The
 signing journal derives its keys off chain under domains of its own
 ([File layout](wallet.md#file-layout)).

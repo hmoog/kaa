@@ -42,7 +42,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {"
+                "\n    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] salt, byte[] proof) emits next: SigScheme {"
             )
             .count(),
         1
@@ -51,18 +51,11 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(source.matches("    actor SigScheme;").count(), 1);
 
-    // The entry checks the helper signature against the engine's signing hash and against `m`, and
-    // verifies a digest of a message that holds `m`. It writes the digest and the verifier out: see
+    // The entry takes the engine's signing hash of its input for the hash type "all", once, and
+    // verifies a digest of a message that holds it. It writes the digest and the verifier out: see
     // tests/tags.rs.
-    assert_eq!(
-        source
-            .matches(
-                "require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));"
-            )
-            .count(),
-        1
-    );
-    assert_eq!(source.matches("require(checkMsgSig(datasig(helper), m, helper_key));").count(), 1);
+    assert_eq!(source.matches("byte[32] m = OpSigHash(1);").count(), 1);
+    assert_eq!(source.matches("OpSigHash(").count(), 1);
     assert_eq!(
         source.matches("byte[] message = byte[](id + account + guard + previous + m);").count(),
         1
@@ -76,7 +69,7 @@ fn the_app_holds_one_actor_with_one_entry() {
 }
 
 #[test]
-fn the_script_has_no_bound_and_holds_the_public_helper_key() {
+fn the_script_has_no_bound_and_holds_no_key() {
     let source = read("sigscheme.ag");
     // No bound: the script reads no input or output by index but its own successor's. Its two loops
     // are the verifier's, over the 64 chain values of the proof, the body of `recover_key`
@@ -88,16 +81,11 @@ fn the_script_has_no_bound_and_holds_the_public_helper_key() {
     assert_eq!(source.matches("tx.inputs").count(), 0);
     assert_eq!(source.matches("tx.outputs").count(), 0);
 
-    // The helper key is spelled once, and it is the public key of the private key 1, which the
-    // library signs with.
-    let key = format!("pubkey(byte[32](0x{}))", hex::encode(Ots::HELPER_PUBLIC_KEY));
-    assert_eq!(source.matches(&key).count(), 1);
-    assert_eq!(source.matches("helper_key").count(), 3);
-    let keypair =
-        secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Ots::HELPER_SECRET).unwrap();
-    assert_eq!(keypair.x_only_public_key().0.serialize(), Ots::HELPER_PUBLIC_KEY);
-    assert_eq!(Ots::HELPER_SECRET[..31], [0; 31]);
-    assert_eq!(Ots::HELPER_SECRET[31], 1);
+    // No key: the script checks no signature of a secp256k1 key, so it spells none. What it holds
+    // is a guard, a hash.
+    for word in ["pubkey", "checkSig", "checkMsgSig", "datasig"] {
+        assert_eq!(source.matches(word).count(), 0, "{word}");
+    }
 
     // Every source the build copies exists, and every source is copied.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
@@ -146,47 +134,34 @@ fn opcodes() -> Vec<(u8, String)> {
 }
 
 #[test]
-fn the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack() {
+fn the_compiled_script_takes_one_signing_hash_and_checks_no_signature_of_a_key() {
     let ops = opcodes();
-    for (code, pushed) in [
-        (codes::OpCheckSig, "OpData1 0x01 OpCat OpOver"),
-        (codes::OpCheckSigFromStack, "Op2 OpPick"),
-    ] {
-        let found: Vec<usize> = ops
-            .iter()
-            .enumerate()
-            .filter(|(_, (value, _))| *value == code)
-            .map(|(at, _)| at)
-            .collect();
-        assert_eq!(found.len(), 1, "opcode {code:#04x}");
-        let at = found[0];
-        // What the check is handed, and the `OpVerify` of its `require`.
-        let before: Vec<&str> = ops[at - 4..at].iter().map(|(_, text)| text.as_str()).collect();
-        assert!(before.join(" ").ends_with(pushed), "{before:?}");
-        assert_eq!(ops[at + 1].0, codes::OpVerify);
-    }
-    // The helper key is pushed once.
-    let key = format!("OpData32 0x{}", hex::encode(Ots::HELPER_PUBLIC_KEY));
-    assert_eq!(ops.iter().filter(|(_, text)| *text == key).count(), 1);
-    // The length of the helper, the one argument of 64 bytes, is checked on entry, before either
-    // check.
-    let sized: Vec<usize> = ops
-        .windows(3)
+    let found: Vec<usize> = ops
+        .iter()
         .enumerate()
-        .filter(|(_, three)| {
-            three[0].0 == codes::OpSize
-                && three[1].1 == "OpData1 0x40"
-                && three[2].0 == codes::OpNumEqualVerify
-        })
+        .filter(|(_, (value, _))| *value == codes::OpSigHash)
         .map(|(at, _)| at)
         .collect();
-    assert_eq!(sized.len(), 1);
-    assert!(
-        ops[..sized[0]]
-            .iter()
-            .all(|(value, _)| *value != codes::OpCheckSig && *value != codes::OpCheckSigFromStack)
-    );
+    assert_eq!(found.len(), 1);
+    // It is handed one byte, the hash type "all".
+    assert_eq!(ops[found[0] - 1].1, "OpData1 0x01");
+    // No opcode checks a signature of a secp256k1 key, and neither of the engine's own
+    // post-quantum checks stands in the script: the one-time signature is verified in script.
+    for code in [
+        codes::OpCheckSig,
+        codes::OpCheckSigVerify,
+        codes::OpCheckSigECDSA,
+        codes::OpCheckMultiSig,
+        codes::OpCheckMultiSigVerify,
+        codes::OpCheckMultiSigECDSA,
+        codes::OpCheckSigFromStack,
+        codes::OpCheckSigFromStackECDSA,
+        codes::OpSphincs,
+        codes::OpWotsC,
+    ] {
+        assert!(ops.iter().all(|(value, _)| *value != code), "opcode {code:#04x}");
+    }
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6532;
+const SCRIPT_BYTES: usize = 6469;

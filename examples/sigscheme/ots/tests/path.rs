@@ -237,17 +237,7 @@ fn the_controller_signs_from_behind_two_policies() {
     let signature = chain.key(0).sign(&message.bytes().unwrap());
     let sign = |tx: &mut Transaction, caller_ref: CallerRef| {
         let state = &scene.signer.state;
-        put_witness_asked(
-            &kit,
-            tx,
-            3,
-            AT_ACCOUNT,
-            state,
-            chain.after(0),
-            &signature,
-            m,
-            &caller_ref,
-        )
+        put_witness_asked(&kit, tx, 3, AT_ACCOUNT, state, chain.after(0), &signature, &caller_ref)
     };
     // With the caller references of the first order, two of them name an input where their caller
     // no longer stands, and those two callers refuse: the policy at input 1 and the one at input 2.
@@ -510,7 +500,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     // A policy whose library does not say what it asks for: the library has no objection of its
     // own.
     let plan = said.clone().path(vec![Policy { asks_for: None, ..astray.policy() }]);
-    let message = plan.message(&kit).unwrap();
+    plan.message(&kit).unwrap();
     assert!(wallet.authorize_plan(&kit, &plan).is_err());
     assert!(!wallet.status(None).unwrap().bound);
     // Signed anyway, by a copy of the journal that runs nothing first: the assembly refuses to
@@ -540,8 +530,6 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
                 AT_ACCOUNT,
                 previous,
                 &signature,
-                message.sighash,
-                &Ots::helper_signature(&message.sighash),
             )
             .unwrap(),
         },

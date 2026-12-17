@@ -27,10 +27,14 @@ It does not guarantee that a key signs only one message: nothing on
 chain can, and the [signing journal](wallet.md) does it off chain. It
 gives no recovery path and sets no limit on what the key chain does.
 
-No claim of post-quantum security is made. The helper checks are
-elliptic-curve signatures under a key whose secret is public, and
-approve nothing: the argument that `m` is the transaction rests on a
-hash, not on a secret or on the discrete logarithm.
+No claim of post-quantum security is made. The script checks no
+elliptic-curve signature: what it checks rests on BLAKE3 and on the
+engine's signing hash, which it takes with `OpSigHash`.
+
+It runs only where that opcode does. `OpSigHash` is in Rusty Kaspa's
+branch `pq` and in no release of Kaspa, and the branch activates it on
+testnet 14 alone. On any other network the script fails at the opcode,
+and a sigscheme opened there cannot be spent.
 
 ## Evidence
 
@@ -60,11 +64,11 @@ between, which names one output and has no rule about the account.
 
 | Property | Test |
 | --- | --- |
-| A transaction changed after signing is refused by the sigscheme, and every other input passes: with the owner's witness, with a fresh helper signature beside the signed `m`, and with the new hash as `m` and a helper signature over it. | `a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_the_engine`, `a_fresh_helper_signature_with_the_signed_m_is_refused`, `a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_signature` |
-| A helper signature by another key, of another length, or under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_helper_signature_by_another_key_is_refused`, `a_helper_signature_of_another_length_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type` |
+| A transaction changed after signing has another signing hash and is refused by the sigscheme, and every other input passes. | `a_redirected_payee_with_the_original_witness_is_refused` |
+| A signature by the owner's key over the message with the engine's hash under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_signature_over_the_hash_of_a_weaker_type_is_refused` |
 | The signing hash leaves out the amounts of the other inputs, the compute budgets and the storage mass commitment: with any of them changed, `m` is the same and the owner's witness still passes. | `the_hash_leaves_out_the_amounts_of_the_other_inputs`, `fields_outside_the_message_are_documented_not_protected` |
 | The library's message is the bytes of [the protocol](protocol.md#the-message), and its `m` stays the same when witnesses, budgets and storage mass are added. | `the_message_is_the_bytes_the_protocol_document_gives`, `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
-| The compiled script checks the helper's length first, then once against the engine and once against `m`, and holds the helper key once. | `the_compiler_emits_one_check_against_the_engine_and_one_against_the_stack`, `the_script_has_no_bound_and_holds_the_public_helper_key` |
+| The compiled script takes the signing hash once, for the hash type "all", and checks no signature of a secp256k1 key. The script counts no input and no output, and spells no key. | `the_compiled_script_takes_one_signing_hash_and_checks_no_signature_of_a_key`, `the_script_has_no_bound_and_holds_no_key` |
 
 ### Keys
 
@@ -170,13 +174,15 @@ between, which names one output and has no rule about the account.
   public key (2,049 bytes), and a fixed tag and a 32-byte salt in the
   digest.
 - **BLAKE3** is collision and preimage resistant.
-- **The BIP-340 challenge hash, taken modulo the group order, and the
-  engine's signing hash are collision resistant**, the pinned engine
-  computes the signing hash as `kaspa-consensus-core` 2.3.0 does, and
-  both `OpCheckSig` and `OpCheckSigFromStack` verify BIP-340 over the 32
-  bytes they are given, as `kaspa-txscript` 2.3.0 does.
-  [The argument](protocol.md#the-argument) that `m` is the transaction
-  rests on these.
+- **The engine's signing hash is collision resistant**, the engine
+  computes it as `kaspa-consensus-core` 2.3.0 does, and `OpSigHash`
+  pushes it for the input it runs at and the hash type it is handed, as
+  the [pinned source](../../../../docs/building.md#pinned-versions) of
+  `kaspa-txscript` does. That
+  [`m` is the transaction](protocol.md#m-is-the-transaction) rests on
+  these.
+- **`OpSigHash` reaches the network as the pinned source has it.** It is
+  in no release of Kaspa.
 - **One journal file, never restored and never copied,** on a filesystem
   that honors locks and durable writes.
 - **The wallet shows the owner what is signed** and knows the amount of
@@ -188,9 +194,6 @@ between, which names one output and has no rule about the account.
 
 ## Not verified
 
-- **The argument that `m` is the transaction**
-  ([protocol](protocol.md#the-argument)) has not been independently
-  reviewed.
 - **Any independent review** of the script, the journal or the copied
   signature construction.
 - **Acceptance by a node.** No node, mempool, relay policy or

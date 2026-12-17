@@ -172,17 +172,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         };
         let signature = chain.key(0).sign(&message.bytes().unwrap());
         let caller_ref = CallerRef::new(0, false).unwrap();
-        signature_script(
-            &kit,
-            &state,
-            &caller_ref,
-            0,
-            previous,
-            &signature,
-            m,
-            &Ots::helper_signature(&m),
-        )
-        .unwrap()
+        signature_script(&kit, &state, &caller_ref, 0, previous, &signature).unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.

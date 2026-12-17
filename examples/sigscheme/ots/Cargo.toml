@@ -20,10 +20,8 @@ getrandom.workspace            = true
 kaa-devkit-argent.workspace    = true
 kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
-# The helper signature: BIP-340 by the public helper key, see src/ots.rs.
-secp256k1.workspace  = true
-serde_json.workspace = true
-thiserror.workspace  = true
+serde_json.workspace           = true
+thiserror.workspace            = true
 
 [dev-dependencies]
 # The Argent compiler, for the tests that compile a fixture of their own.

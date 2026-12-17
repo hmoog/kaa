@@ -1,11 +1,10 @@
 //! Somebody holds one valid signed spend and tries to bend it.
 //!
 //! Each test starts from a transaction the owner really signed and changes one thing while keeping
-//! the owner's witness. The one-time-signature sigscheme must refuse every variant: with the
-//! witness as it is, and with a fresh helper signature over the changed transaction, beside the
-//! signed `m` or with the new hash as `m`. Where the account has a rule of its own against the
-//! change, the test names that input as well. Where the owner's key signs the altered layout
-//! itself, the test says so, and says what still refuses then and what does not.
+//! the owner's witness. The one-time-signature sigscheme must refuse every variant. Where the
+//! account has a rule of its own against the change, the test names that input as well. Where the
+//! owner's key signs the altered layout itself, the test says so, and says what still refuses then
+//! and what does not.
 //!
 //! The account names the sigscheme directly: the account is input 0, the sigscheme stands right
 //! after it at input 1, and nothing stands between them. So the key decides everything the account
@@ -38,7 +37,6 @@ use kaspa_consensus_core::{
         TransactionOutput, UtxoEntry,
     },
 };
-use kaspa_txscript_errors::TxScriptError;
 
 struct Scene {
     kit: Kit<'static>,
@@ -77,32 +75,9 @@ impl Scene {
         tx
     }
 
-    /// Apply `change` to the signed transaction and expect the controller to refuse it. When the
-    /// change reaches the engine's signing hash, expect the same with a fresh helper signature over
-    /// the new hash, beside the signed `m` and with the new hash as `m`.
+    /// Apply `change` to the signed transaction and expect the controller to refuse it.
     fn refuses(&self, change: impl FnOnce(&mut Transaction)) {
-        let tx = self.changed(change);
-        tx.assert_rejected(&self.entries, AT_OTS);
-        let (signed, new) = (self.raw.sighash(), sighash(&tx, &self.entries, AT_OTS));
-        if new == signed {
-            return;
-        }
-        for m in [signed, new] {
-            let mut fresh = tx.clone();
-            fresh.inputs[AT_OTS].signature_script = signature_script(
-                &self.kit,
-                &self.signer.state,
-                &self.raw.caller_ref(),
-                AT_ACCOUNT,
-                self.raw.previous,
-                &self.signature,
-                m,
-                &Ots::helper_signature(&new),
-            )
-            .unwrap();
-            fresh.finalize();
-            fresh.assert_rejected(&self.entries, AT_OTS);
-        }
+        self.changed(change).assert_rejected(&self.entries, AT_OTS);
     }
 
     /// Rebuild with a changed layout but the owner's one signature, and expect the controller to
@@ -567,7 +542,6 @@ fn signed_as_it_stands(
         &scene.signer.state,
         scene.raw.previous,
         &signature,
-        m,
     );
     tx
 }
@@ -695,7 +669,6 @@ fn with_front(
     let mut outputs = scene.raw.outputs.clone();
     outputs[AT_ACCOUNT] = first;
     let (mut tx, entries) = raw(&inputs, &outputs);
-    let m = sighash(&tx, &entries, AT_OTS);
     put_witness(
         &scene.kit,
         &mut tx,
@@ -704,7 +677,6 @@ fn with_front(
         &scene.signer.state,
         scene.raw.previous,
         signature,
-        m,
     );
     (tx, entries)
 }
@@ -823,7 +795,7 @@ fn fields_outside_the_message_are_documented_not_protected() {
 }
 
 // ---------------------------------------------------------------------------
-// The helper signature
+// The signing hash
 // ---------------------------------------------------------------------------
 
 /// The signed transaction with the payee redirected and the owner's one signature kept.
@@ -831,50 +803,10 @@ fn redirected(scene: &Scene) -> Transaction {
     scene.changed(|tx| tx.outputs[PAYEE].script_public_key = attacker_script())
 }
 
-/// `tx` with the owner's signature, `m` and `helper` in the controller's witness.
-///
-/// The entry's encoder takes 64 bytes for `helper` and nothing else. So the witness is encoded with
-/// a stand-in of 64 bytes, and the push of the stand-in is then replaced with a push of `helper`,
-/// of whatever length. A witness is only pushes, and the engine reads it as written.
-fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Transaction {
-    const STAND_IN: [u8; 64] = [0x5a; 64];
-    let encoded = signature_script(
-        &scene.kit,
-        &scene.signer.state,
-        &scene.raw.caller_ref(),
-        AT_ACCOUNT,
-        scene.raw.previous,
-        &scene.signature,
-        m,
-        &STAND_IN,
-    )
-    .unwrap();
-    let pushed = [&[64u8][..], &STAND_IN].concat();
-    let at: Vec<usize> = (0..encoded.len() - pushed.len())
-        .filter(|at| encoded[*at..].starts_with(&pushed))
-        .collect();
-    assert_eq!(at.len(), 1, "the stand-in is pushed once");
-    // A push of 1 to 75 bytes is its length and the bytes. An empty push is OP_0.
-    assert!(helper.len() <= 75);
-    let push =
-        if helper.is_empty() { vec![0] } else { [&[helper.len() as u8][..], helper].concat() };
-    let witness = [&encoded[..at[0]], &push, &encoded[at[0] + pushed.len()..]].concat();
-    let mut tx = tx.clone();
-    tx.inputs[AT_OTS].signature_script = witness;
-    tx.finalize();
-    tx
-}
-
-/// A BIP-340 signature of `digest` by the key of `secret`.
-fn schnorr(secret: &Word, digest: Word) -> [u8; 64] {
-    let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, secret).unwrap();
-    secp256k1::SECP256K1
-        .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(digest), &keypair)
-        .serialize()
-}
-
 #[test]
-fn a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_the_engine() {
+fn a_redirected_payee_with_the_original_witness_is_refused() {
+    // The script takes the hash of the transaction it runs in, and the owner's signature is over
+    // the message with the hash of the transaction the owner signed.
     let scene = scene();
     let tx = redirected(&scene);
     assert_ne!(sighash(&tx, &scene.entries, AT_OTS), scene.raw.sighash());
@@ -882,69 +814,10 @@ fn a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_
 }
 
 #[test]
-fn a_fresh_helper_signature_with_the_signed_m_is_refused() {
-    let scene = scene();
-    let tx = redirected(&scene);
-    let new = sighash(&tx, &scene.entries, AT_OTS);
-    assert_rejected_only_at(
-        &with_helper(&scene, &tx, scene.raw.sighash(), &Ots::helper_signature(&new)),
-        &scene.entries,
-        AT_OTS,
-    );
-}
-
-#[test]
-fn a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_signature() {
-    // Both helper checks pass for this one: the helper signature is over the new hash, and `m` is
-    // that hash. The one-time signature is over the message with the `m` the owner signed.
-    let scene = scene();
-    let tx = redirected(&scene);
-    let new = sighash(&tx, &scene.entries, AT_OTS);
-    assert_rejected_only_at(
-        &with_helper(&scene, &tx, new, &Ots::helper_signature(&new)),
-        &scene.entries,
-        AT_OTS,
-    );
-}
-
-#[test]
-fn a_helper_signature_by_another_key_is_refused() {
-    let scene = scene();
-    let m = scene.raw.sighash();
-    let mut other = [0; 32];
-    other[31] = 2;
-    let tx = with_helper(&scene, &scene.tx, m, &schnorr(&other, m));
-    assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
-}
-
-#[test]
-fn a_helper_signature_of_another_length_is_refused() {
-    // The helper is a `byte[64]` argument, and the compiled script checks the length of each such
-    // argument on entry (`OpSize`, 64, `OpNumEqualVerify`; `generated.rs` finds it). A helper of
-    // any other length is refused there, before either signature check runs.
-    let scene = scene();
-    let m = scene.raw.sighash();
-    let helper = Ots::helper_signature(&m);
-    let longer = [&helper[..], &[0]].concat();
-    for wrong in [&helper[..63], &longer[..], &[][..]] {
-        let tx = with_helper(&scene, &scene.tx, m, wrong);
-        let result = tx.run(&scene.entries, AT_OTS);
-        assert!(
-            matches!(result, Err(TxScriptError::VerifyError)),
-            "{} bytes: {result:?}",
-            wrong.len()
-        );
-        assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
-    }
-    // The same splice with the right helper passes, so the splice is not what is refused.
-    with_helper(&scene, &scene.tx, m, &helper).assert_accepted(&scene.entries);
-}
-
-#[test]
-fn a_witness_cannot_choose_a_weaker_hash_type() {
-    // The engine's signing hash with hash type "none" leaves the outputs out. A helper signature
-    // over it, with that hash as `m`, is refused: the script appends the type byte for "all"
-    // itself, and the engine checks the helper against the hash under "all".
+fn a_signature_over_the_hash_of_a_weaker_type_is_refused() {
+    // The engine's signing hash with hash type "none" leaves the outputs out. A signature by the
+    // owner's key over the message with that hash is refused: the script asks the engine for the
+    // hash under "all", and a witness holds no hash type.
     let scene = scene();
     let reused = SigHashReusedValuesUnsync::new();
     let none = calc_schnorr_signature_hash(
@@ -963,13 +836,8 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     .as_bytes();
     assert_eq!(all, scene.raw.sighash());
     assert_ne!(none, all);
-    let helper = Ots::helper_signature(&none);
-    assert_rejected_only_at(&with_helper(&scene, &scene.tx, none, &helper), &scene.entries, AT_OTS);
-    // A type byte of the witness's own makes the helper 65 bytes, and the script refuses an
-    // argument of that length on entry.
-    let typed = [&helper[..], &[SIG_HASH_NONE.to_u8()]].concat();
-    let tx = with_helper(&scene, &scene.tx, none, &typed);
-    assert!(matches!(tx.run(&scene.entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    let signature = scene.chain.key(0).sign(&scene.raw.message_with(none));
+    let tx = scene.raw.build(&scene.kit, &signature);
     assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
 }
 
