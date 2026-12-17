@@ -12,9 +12,9 @@ use std::{path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_core_account::Request;
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, SchnorrMaskedState};
+use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
@@ -30,22 +30,22 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let key = Key(0x11);
     let state = key.state();
     let tx = controller_opening(&kit, 0x20, &state);
-    let controller = SchnorrMasked::verify_genesis(&tx, &kit, &state).unwrap();
+    let controller = state.verify_genesis(&kit, &tx).unwrap();
     assert_eq!(controller.coin.utxo.covenant_id, Some(controller.id));
     assert_eq!(controller.coin.utxo.amount, RESERVE);
     controller.check(&kit).unwrap();
 
     // The same opening is not one of another state.
-    assert!(SchnorrMasked::verify_genesis(&tx, &kit, &Key(0x12).state()).is_err());
+    assert!(Key(0x12).state().verify_genesis(&kit, &tx).is_err());
 
     // An opening with a second output of the same script is refused.
     let mut doubled = tx.clone();
     doubled.outputs.push(doubled.outputs[0].clone());
     doubled.finalize();
-    assert!(SchnorrMasked::verify_genesis(&doubled, &kit, &state).is_err());
+    assert!(state.verify_genesis(&kit, &doubled).is_err());
 
     // The state holds the library's commitment of the x-only key.
-    assert_eq!(SchnorrMaskedState::of_key(&key.public()), state);
+    assert_eq!(SchnorrMasked::of_key(&key.keypair()), state);
 }
 
 /// The fixture that runs `key_commitment` of `contracts/commitment.ag`:
@@ -69,14 +69,16 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
         .launch(
             &Coin::funding(0x6e, 5, RESERVE + FEE),
             InputSigScript::ordinary(),
-            ACTOR,
-            unused(),
+            kit.script_public_key_for_actor(ACTOR, unused()).unwrap(),
             RESERVE,
             &[],
         )
         .unwrap();
     let (id, coin) = tx
-        .verify_singleton_genesis(&kit.actor_script(ACTOR, unused()).unwrap(), "fixture")
+        .verify_singleton_genesis(
+            &kit.script_public_key_for_actor(ACTOR, unused()).unwrap(),
+            "fixture",
+        )
         .unwrap();
     let args = [ArtifactValue::Bytes(key.to_vec()), ArtifactValue::Bytes(expected.to_vec())];
     let unlock = key_commitment_fixture()
@@ -96,22 +98,18 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
     // passes in the script engine. A key that is not the one the commitment was made of is refused
     // (`a_key_that_does_not_match_the_commitment_is_refused`). A fixture runs `key_commitment` on
     // the same keys against the same bytes, and refuses any other bytes.
-    let kit = scripts().kit(&[key_commitment_fixture()]).unwrap();
+    let kit = Kit::new(&[scripts(), key_commitment_fixture()]).unwrap();
     for (tag, key) in [(0x70, Key(0x11)), (0x74, Key(0x2b)), (0x78, Key(0x5c)), (0x7c, Key(0xfe))] {
         let signer = open_controller(&kit, tag, key);
-        assert_eq!(signer.state.commitment, SchnorrMaskedState::commitment(&key.public()));
-        let account = open_account_naming(&kit, tag + 1, signer.id);
+        assert_eq!(signer.state.commitment, SchnorrMasked::commitment(&key.public()));
+        let account = kit.open_account(tag + 1, signer.id);
         let coin = kit.deposit(account.id, tag + 2, 10 * KAS);
         let plan = plan(&account, &signer, Key(0x12), vec![coin], vec![pay(10 * KAS - FEE)]);
         let tx = signed(&kit, &plan, key);
         tx.execute(&plan.entries()).unwrap();
 
-        assert!(key_commitment_is(
-            &kit,
-            &key.public(),
-            &SchnorrMaskedState::commitment(&key.public())
-        ));
-        let mut other = SchnorrMaskedState::commitment(&key.public());
+        assert!(key_commitment_is(&kit, &key.public(), &SchnorrMasked::commitment(&key.public())));
+        let mut other = SchnorrMasked::commitment(&key.public());
         other[31] ^= 1;
         assert!(!key_commitment_is(&kit, &key.public(), &other));
     }
@@ -187,10 +185,7 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
     let scene = scene();
     let key = scene.key.public();
     let tx = controller_opening(&scene.kit, 0x20, &scene.key.state());
-    assert_eq!(
-        tx.outputs[0].script_public_key,
-        SchnorrMasked::script(&scene.kit, &scene.key.state()).unwrap()
-    );
+    assert_eq!(tx.outputs[0].script_public_key, scene.key.state().script(&scene.kit).unwrap());
     let account = AccountCoin::genesis(
         &scene.kit,
         &Coin::funding(0x21, 3, RESERVE + FEE),
@@ -255,7 +250,7 @@ fn coin_of(tx: &Transaction, index: usize) -> Coin {
 fn plan_after(
     scene: &Scene,
     account: &AccountCoin,
-    signer: &SchnorrMasked,
+    signer: &Live<SchnorrMasked>,
     next: Key,
     coin: Coin,
 ) -> Plan {
@@ -267,9 +262,9 @@ fn plan_after(
 fn the_witness_holds_the_request_the_key_the_signature_the_next_commitment_and_the_script() {
     // Shows: the controller's witness is six pushes: its caller's request, the key, the signature,
     // the next commitment, the four-byte dispatch tag and the script with its state. The script
-    // hashes to the
-    // controller's output script, and it holds the commitment, not the key. The witness the library
-    // assembles through the Argent runtime is byte for byte the one the kit builds directly.
+    // hashes to the controller's output script, and it holds the commitment, not the key. The
+    // witness the library assembles through the Argent runtime is byte for byte the one the kit
+    // builds directly.
     let scene = scene();
     let plan = scene.payment();
     let tx = signed(&scene.kit, &plan, scene.key);
@@ -283,7 +278,7 @@ fn the_witness_holds_the_request_the_key_the_signature_the_next_commitment_and_t
             })
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    let script_bytes = scripts().script_len().unwrap();
+    let script_bytes = SchnorrMasked::script_len(scripts()).unwrap();
     assert_eq!(lengths, [2, 32, 64, 32, 4, script_bytes]);
     let m = tx.signing_hash(&plan.entries(), AT_CONTROLLER).unwrap();
     assert_eq!(pushes[0], ONLY_SPENT.number);
@@ -297,7 +292,7 @@ fn the_witness_holds_the_request_the_key_the_signature_the_next_commitment_and_t
     // more than 75 bytes and one for its length.
     assert_eq!(witness.len(), 3 + 33 + 65 + 33 + 5 + 2 + script_bytes);
     // The kit builds the same bytes directly.
-    let direct = SchnorrMasked::unlock(
+    let direct = controller_witness(
         &scene.kit,
         &scene.signer.state,
         &ONLY_SPENT,
@@ -342,8 +337,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     );
     old.assert_refused_by(&entries, &[AT_CONTROLLER]);
     // The same with the old key's commitment installed again.
-    layout.outputs[AT_CONTROLLER] =
-        controller_output(&scene.kit, &signer, &scene.key.state(), AT_CONTROLLER);
+    layout.outputs[AT_CONTROLLER] = signer.back(&scene.kit, &scene.key.state(), AT_CONTROLLER);
     let (mut old, entries) = layout.build();
     sign_controller(
         &scene.kit,
@@ -391,8 +385,7 @@ fn the_next_commitment_is_fixed_by_the_signature() {
     witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
-    both.outputs[AT_CONTROLLER] =
-        controller_output(&scene.kit, &scene.signer, &theirs.state(), AT_CONTROLLER);
+    both.outputs[AT_CONTROLLER] = scene.signer.back(&scene.kit, &theirs.state(), AT_CONTROLLER);
     both.finalize();
     both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
@@ -482,7 +475,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
     let layout = Layout {
         inputs: vec![Extra::unsigned(scene.signer.coin.clone()), Extra::unsigned(payer.clone())],
         outputs: vec![
-            controller_output(&scene.kit, &scene.signer, &scene.next.state(), 0),
+            scene.signer.back(&scene.kit, &scene.next.state(), 0),
             TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
         ],
     };
@@ -505,7 +498,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
             Extra::address(&scene.kit, scene.account.id, scene.coin.clone()),
         ],
         outputs: vec![
-            controller_output(&scene.kit, &scene.signer, &scene.next.state(), 0),
+            scene.signer.back(&scene.kit, &scene.next.state(), 0),
             TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()),
         ],
     };
@@ -548,18 +541,15 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
     // Shows: two accounts, each naming a masked Schnorr sigscheme of its own, pay in one
     // transaction. Each account stands before its controller, whose witness starts with that
     // account's request, the two pairs in either order, and a coin of each follows. Five outputs:
-    // the four successors and one payment. In each of
-    // their 120 orders both keys sign exactly that transaction, every input passes, and the library
-    // pairs each account with its controller and finds every successor where it stands. Each
-    // successor is bound to its own input, so one in the place of another is no harm to either. Two
-    // successors exchanged after both keys signed are refused by both controllers.
+    // the four successors and one payment. In each of their 120 orders both keys sign exactly that
+    // transaction, every input passes, and the library pairs each account with its controller and
+    // finds every successor where it stands. Each successor is bound to its own input, so one in
+    // the place of another is no harm to either. Two successors exchanged after both keys signed
+    // are refused by both controllers.
     let kit = kit();
     let keys = [Key(0x81), Key(0x83)];
     let signers = [open_controller(&kit, 0x80, keys[0]), open_controller(&kit, 0x82, keys[1])];
-    let accounts = [
-        open_account_naming(&kit, 0x84, signers[0].id),
-        open_account_naming(&kit, 0x85, signers[1].id),
-    ];
+    let accounts = [kit.open_account(0x84, signers[0].id), kit.open_account(0x85, signers[1].id)];
     let coins =
         [kit.deposit(accounts[0].id, 0x86, 10 * KAS), kit.deposit(accounts[1].id, 0x87, 10 * KAS)];
     let next = [Key(0x88).state(), Key(0x89).state()];
@@ -576,7 +566,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
                 account.id,
                 2 * at,
             ));
-            parts.push(controller_output(&kit, signer, &next[which], 2 * at + 1));
+            parts.push(signer.back(&kit, &next[which], 2 * at + 1));
         }
         for which in 0..2 {
             inputs.push(Extra::address(&kit, accounts[which].id, coins[which].clone()));
@@ -608,10 +598,9 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             let found =
                 |part: usize| order.iter().position(|placed| *placed == part).unwrap() as u32;
             for (at, which) in pairs.into_iter().enumerate() {
-                let account =
-                    accounts[which].successor(&accounts[which].account, &tx, 2 * at).unwrap();
+                let account = accounts[which].successor(&accounts[which].account, &tx).unwrap();
                 assert_eq!(account.coin.outpoint.index, found(2 * at));
-                let signer = signers[which].successor(&next[which], &tx, 2 * at + 1).unwrap();
+                let signer = signers[which].successor(&next[which], &tx).unwrap();
                 assert_eq!(signer.coin.outpoint.index, found(2 * at + 1));
             }
             passed += 1;
@@ -686,21 +675,23 @@ fn the_library_checks_what_it_is_handed() {
     plan.signer.state = Key(0x13).state();
     assert!(plan.signing_hash(&scene.kit).is_err());
 
-    let stranger = open_account_naming(&scene.kit, 0x63, scene.signer.id);
+    let stranger = scene.kit.open_account(0x63, scene.signer.id);
     let mut plan = scene.payment();
     plan.coins = vec![scene.kit.deposit(stranger.id, 0x64, 10 * KAS)];
     assert!(plan.signing_hash(&scene.kit).is_err());
 
-    let zero = SchnorrMaskedState { commitment: [0; 32] };
+    let zero = SchnorrMasked { commitment: [0; 32] };
     let why = "a masked Schnorr sigscheme holds a nonzero commitment";
     let mut plan = scene.payment();
     plan.next = zero;
-    assert_eq!(plan.signing_hash(&scene.kit).unwrap_err().to_string(), why);
-    let opening = SchnorrMasked::genesis(
+    assert_eq!(
+        plan.signing_hash(&scene.kit).unwrap_err().to_string(),
+        format!("the next state is refused: {why}")
+    );
+    let opening = zero.genesis(
         &scene.kit,
         &Coin::funding(0x65, 1, RESERVE + FEE),
         InputSigScript::ordinary(),
-        &zero,
         RESERVE,
         &[],
     );
@@ -708,7 +699,7 @@ fn the_library_checks_what_it_is_handed() {
 
     // An older commitment is no error to the library.
     let mut plan = scene.payment();
-    plan.next.commitment = SchnorrMaskedState::commitment(&Key(0x10).public());
+    plan.next.commitment = SchnorrMasked::commitment(&Key(0x10).public());
     plan.signing_hash(&scene.kit).unwrap();
 
     // The outputs may stand in any order, and each order is another transaction to sign. The order

@@ -6,20 +6,16 @@
 //! holds the key the witness names: another key, or the same one.
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
-//! it directly, or a policy does. A [`Spend`] takes the policies between the account and this
-//! sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of each makes. This crate
-//! knows no policy.
+//! it directly, or a policy does. A [`kaa_devkit_argent::Spend`] takes the policies between the
+//! account and this sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of each
+//! makes.
 //!
-//! This crate holds the script, its output and opening, the signature ([`Schnorr::sign`]), and what
-//! this controller adds to kaa-devkit-argent's spend builder ([`kaa_devkit_argent::SigScheme`]). It
-//! holds no key: keys come from the caller.
+//! This crate holds the script, what its output holds, and what this controller adds to a
+//! [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]), the signature included. Keys
+//! come from the caller.
 //!
 //! Experimental research code. See `README.md`.
 
 mod schnorr;
-mod schnorr_state;
-pub mod spend;
 
 pub use schnorr::Schnorr;
-pub use schnorr_state::SchnorrState;
-pub use spend::Spend;

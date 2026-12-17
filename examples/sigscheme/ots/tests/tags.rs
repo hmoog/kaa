@@ -73,17 +73,6 @@ fn sources_but(except: &str) -> Vec<String> {
     files
 }
 
-/// Each tag of `src/one_time_signature.rs`, the Rust function that spells it, and the function of
-/// `contracts/ots.ag` that spells it, for a hash a script computes.
-const TAGS: [(&str, &str, Option<&str>); 6] = [
-    ("SPEND", "spend_digest", Some("spend_digest")),
-    ("LINK", "link", Some("link")),
-    ("KEY", "key_hasher", Some("recover_key")),
-    ("START", "start", None),
-    ("NONCE", "nonce_key", None),
-    ("SALT", "salt", None),
-];
-
 /// The name of the function whose body holds line `at`: the nearest `fn` above it.
 fn function_around<'a>(lines: &[&'a str], at: usize) -> &'a str {
     let line = lines[..at]
@@ -347,24 +336,23 @@ fn fixture_state() -> BTreeMap<String, ArtifactValue> {
 
 /// Open `fixture` and spend it through `entry` with `args`: whether its script passes.
 fn passes(kit: &Kit<'_>, fixture: &Fixture, entry: &str, args: &[ArtifactValue]) -> bool {
+    let script = kit.script_public_key_for_actor(fixture.actor, fixture_state()).unwrap();
     let tx = kit
         .launch(
             &Coin::funding(0x70, 5, RESERVE + FEE),
             InputSigScript::ordinary(),
-            fixture.actor,
-            fixture_state(),
+            script.clone(),
             RESERVE,
             &[],
         )
         .unwrap();
-    let script = kit.actor_script(fixture.actor, fixture_state()).unwrap();
     let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
     let unlock =
         fixture.artifact.entry_witness(fixture.contract, fixture_state(), entry, args).unwrap();
     let mut successor =
         TransactionOutput::new(coin.utxo.amount, coin.utxo.script_public_key.clone());
     successor.covenant = Some(CovenantBinding::new(0, id));
-    let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor], &[], 0);
+    let (tx, entries) = raw(&[Extra { coin, unlock }], &[successor]);
     tx.run(&entries, 0).is_ok()
 }
 
@@ -380,7 +368,8 @@ fn flipped(mut word: Word) -> Word {
 
 #[test]
 fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script() {
-    let kit = scripts().kit(&[&functions().artifact, &script_expressions().artifact]).unwrap();
+    let kit =
+        Kit::new(&[scripts(), &functions().artifact, &script_expressions().artifact]).unwrap();
     let chain = Chain::new(0x60, 2);
     let pk = chain.key(0).public_key();
     // A message of the length the script signs, with every byte different.
@@ -428,3 +417,14 @@ fn each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_t
         assert!(!key_is(flipped(pk)), "{}", fixture.contract);
     }
 }
+
+/// Each tag of `src/one_time_signature.rs`, the Rust function that spells it, and the function of
+/// `contracts/ots.ag` that spells it, for a hash a script computes.
+const TAGS: [(&str, &str, Option<&str>); 6] = [
+    ("SPEND", "spend_digest", Some("spend_digest")),
+    ("LINK", "link", Some("link")),
+    ("KEY", "key_hasher", Some("recover_key")),
+    ("START", "start", None),
+    ("NONCE", "nonce_key", None),
+    ("SALT", "salt", None),
+];

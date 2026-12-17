@@ -5,8 +5,7 @@ hand, and what a wallet derives from them. The [root
 README](../../README.md#how-it-works) tells the story: an asset requires
 its account, the account requires its controller, and the controller
 decides. This crate holds the account and the address, fixed for the
-life of every account, and nothing else: no controller, and no
-transaction builder. Sigschemes and policies are crates of their own,
+life of every account. Sigschemes and policies are crates of their own,
 and [docs/controllers.md](docs/controllers.md) says what one owes the
 framework. Transactions are built with
 [kaa-devkit-argent](../../devkit/argent/README.md). It runs without `std`
@@ -43,7 +42,7 @@ its controller decides, and the successor is authenticated by that
 controller or, if it is a policy, by what it names. The
 successor may stand at any output. A script finds it as the first output
 the account's input authorizes, `OpAuthOutputIdx(input, 0)`, and
-kaa-devkit-wallet with `Coin::continued`. The account checks its successor's
+kaa-devkit-wallet with `Coin::successor`. The account checks its successor's
 script by building it: the push of the next controller, whose opcode is
 its size, then the rest of its own script, which it reads back from the
 end of its own signature script, hashed into a P2SH script.
@@ -230,24 +229,23 @@ coins and tokens.
 ## Using it
 
 The crate is `Account` and `Address`, each a covenant ID and its code.
-It knows no controller, builds and checks no transaction, and does not
-talk to a node.
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: its script, 101 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, and `redeem_script()` is its own bytes, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, assembled at compile time by [kaa-core-txscript](../txscript/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. `pay_to_script_hash` is the script public key its output holds, of version 0: the P2SH of the script, 35 bytes (`PAY_TO_SCRIPT_HASH_LEN`). Each of three methods gives the signature script that spends the account, an array of fixed size: 136 bytes when it names a controller next (`NAMING_SIGNATURE_SCRIPT_LEN`), 104 when it closes (`CLOSING_SIGNATURE_SCRIPT_LEN`). `recreate` recreates it as it is, naming the same controller, as a payment does. `update_controller(controller)` makes it name that controller, its code unchanged, and recreates it as it is now: its successor. `close` spends it for the last time: it does not come back. `update_controller` takes any covenant ID. The script refuses to name zero, and kaa-devkit-wallet refuses it before that. A wallet updates a copy (`Account` is `Copy`) and keeps the account it holds until the transaction confirms. `request(index, next)` is the request of the account spent at input `index` and naming `next` afterwards: what its controller's signature script starts with. `Account::default()` names zero, which no account comes to hold. |
+| `Account` | The account: its script, 101 bytes, and nothing else, field by field. `push` is `OpData32`, `controller` the covenant ID it names, and `code` the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives the standard one, with `CODE` as its code. `CODE` is the code of every standard account, 68 bytes (`CODE_LEN`, which the assembler counts), assembled at compile time by [kaa-core-txscript](../txscript/README.md): its `bytes`, and where each rule stands. It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. Two methods give the signature script that spends the account, an array of fixed size. `signature_script(next)` names the controller `next` afterwards, 136 bytes (`SIGNATURE_SCRIPT_LEN`): the controller it names now, as a payment does, or another one. It takes any covenant ID and leaves the account as it is: the successor is the account with `next` as its `controller`. The script refuses to name zero, and kaa-devkit-wallet refuses it before that. `closing_signature_script()` spends it for the last time, 104 bytes (`CLOSING_SIGNATURE_SCRIPT_LEN`): it does not come back. `request(index, next)` is the request of the account spent at input `index` and naming `next` afterwards: what its controller's signature script starts with. `Account::default()` names zero, which no account comes to hold. |
 | `Request` | The request, three bytes: `push` is `OpData2` and `number` the two bytes of `2 * index + spent`, where `spent` is 1 for a caller that is not changed. `Request::new(caller, changed)` gives it, or `None` for a caller behind input 16,383 (`LAST_CALLER`), and `script()` is its bytes: what the signature script of the controller asked starts with. A controller written in Argent takes it as the first argument of every entry, a `byte[2]`. |
-| `Address` | The address: its script, 34 bytes, field by field as an account is: `push`, `account_id` and `code`, and `CODE` the code of every standard address. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-wallet refuses. `pay_to_script_hash` is what coins are paid to, 35 bytes (`PAY_TO_SCRIPT_HASH_LEN`), and `signature_script` what spends a coin there, 35 bytes too (`SIGNATURE_SCRIPT_LEN`). |
+| `Address` | The address: its script, 34 bytes, field by field as an account is: `push`, `account_id` and `code`, and `CODE` the code of every standard address. `Address::new(account_id)` gives the standard one, and `Address::default()` is the address of no account, which kaa-devkit-wallet refuses. `signature_script()` is what spends a coin there, 35 bytes (`SIGNATURE_SCRIPT_LEN`). |
+| `RedeemScript` | What both are, a script that outputs pay to by its hash, from [kaa-core-txscript](../txscript/README.md): `redeem_script()` is the script's own bytes, and `pay_to_script_hash_script()` the script public key of version 0 that pays to its hash, 35 bytes. For an account that is what its output holds, and for an address what coins are paid to. |
 | `P2sh` of [kaa-devkit-wallet](../../devkit/wallet/README.md) | The same scripts in Kaspa's own types, which need `std`: `script_public_key()` and `p2sh(prefix)`, the address a wallet hands out. |
-| `AccountRule`, `AddressRule` | The rules, each with what it checks, its code (`code`), and where that stands in the code (`block`). |
+| `AccountRule`, `AddressRule` | The rules, each with what it checks and where its code stands in the code (`block`). |
 
 ```rust
 let account = Account::new(controller_id);  // the script of the opening output
 // Consensus derives account_id from the opening.
 let address = Address::new(account_id).p2sh(Prefix::Mainnet);  // kaa_devkit_wallet::P2sh
-let signature_script = account.recreate();  // a payment: the account comes back as it is
-let mut successor = account;
-let signature_script = successor.update_controller(next_controller);  // it comes back naming that controller
+let signature_script = account.signature_script(account.controller);  // a payment: the account comes back as it is
+let signature_script = account.signature_script(next_controller);  // it comes back naming that controller
+let successor = Account { controller: next_controller, ..account };
 ```
 
 [kaa-devkit-argent](../../devkit/argent/README.md) builds the transactions:
@@ -306,7 +304,7 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/account.rs`](src/account.rs) | `Account`: its script field by field, the push of the controller, the controller and the code, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-core-txscript](../txscript/README.md), and the signature scripts that recreate the account, change its controller and close it. |
+| [`src/account.rs`](src/account.rs) | `Account`: its script field by field, the push of the controller, the controller and the code, the layout of the rules, an `if` on the next controller with the rules of each branch, assembled at compile time by [kaa-core-txscript](../txscript/README.md), and the signature scripts that spend the account naming a controller next, and that close it. |
 | [`src/account_rule.rs`](src/account_rule.rs) | `AccountRule`: each rule of the account, what it checks, and its code, written inline in kaa-core-txscript's `Asm`: opcodes, pushes and numbers. Each rule is a block labeled with its place among the rules. |
 | [`src/address.rs`](src/address.rs), [`src/address_rule.rs`](src/address_rule.rs) | `Address` and `AddressRule`: the same for the address. |
 | [`src/request.rs`](src/request.rs) | `Request`: what a caller asks of the controller it relies on. |

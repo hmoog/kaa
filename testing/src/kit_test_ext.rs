@@ -1,17 +1,26 @@
-//! Deposits to an account's address, and change back to it.
+//! Openings of controllers and accounts, deposits to an account's address, and change back to it.
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
+use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, Live};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-use crate::{CoinTestExt, FEE, InputSigScriptTestExt};
+use crate::{CoinTestExt, FEE, InputSigScriptTestExt, RESERVE};
 
-/// Deposits to an account's address from an ordinary wallet, and change back to it.
+/// Openings of controllers and accounts, deposits to an account's address from an ordinary wallet,
+/// and change back to it.
 pub trait KitTestExt {
+    /// Fund a controller holding `state` with [`RESERVE`] from output `index` of the pretended
+    /// transaction `tag`, and return it verified.
+    fn open<C: Controller>(&self, tag: u8, index: u32, state: C) -> Live<C>;
+
+    /// Fund an account that names `controller` with [`RESERVE`] from output 3 of the pretended
+    /// transaction `tag`, and return it verified.
+    fn open_account(&self, tag: u8, controller: Hash) -> AccountCoin;
+
     /// Pay `value` to the address of the account `account_id` from the ordinary coin `tag`, and
     /// return the transaction and what it spent.
     fn deposit_tx(&self, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry);
@@ -25,6 +34,20 @@ pub trait KitTestExt {
 }
 
 impl KitTestExt for Kit<'_> {
+    fn open<C: Controller>(&self, tag: u8, index: u32, state: C) -> Live<C> {
+        let funding = Coin::funding(tag, index, RESERVE + FEE);
+        let tx = state.genesis(self, &funding, InputSigScript::ordinary(), RESERVE, &[]).unwrap();
+        state.verify_genesis(self, &tx).unwrap()
+    }
+
+    fn open_account(&self, tag: u8, controller: Hash) -> AccountCoin {
+        let account = self.framework.account(controller).unwrap();
+        let funding = Coin::funding(tag, 3, RESERVE + FEE);
+        let unlock = InputSigScript::ordinary();
+        let tx = AccountCoin::genesis(self, &funding, unlock, &account, RESERVE, &[]).unwrap();
+        AccountCoin::verify_genesis(&tx, &account).unwrap()
+    }
+
     fn deposit_tx(&self, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {
         let funding = Coin::ordinary(tag, value + FEE);
         let context = TxContext::new()

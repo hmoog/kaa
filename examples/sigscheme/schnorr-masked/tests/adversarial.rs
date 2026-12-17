@@ -28,11 +28,6 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-/// Where things sit in the payment of the scene: the payee and the change follow the two
-/// successors.
-const PAYEE: usize = FIRST_FREE;
-const CHANGE: usize = FIRST_FREE + 1;
-
 /// The scene, its payment signed by the owner's key, and the spent entries.
 struct Paid {
     scene: Scene,
@@ -157,10 +152,9 @@ fn the_successors_cannot_be_changed() {
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
     let moved = scene.kit.framework.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
-        let mut updated = scene.account.account;
         tx.inputs[AT_ACCOUNT].signature_script =
-            updated.update_controller(moved.controller).to_vec();
-        tx.outputs[AT_ACCOUNT] = account_output(&scene.account, &moved);
+            scene.account.account.signature_script(moved.controller).to_vec();
+        tx.outputs[AT_ACCOUNT] = scene.account.successor_output(&moved, AT_ACCOUNT).unwrap();
     });
     bent.assert_refused_by(&paid.entries, &[AT_ACCOUNT, AT_CONTROLLER]);
     let mut asked = bent;
@@ -187,7 +181,7 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
     appended.finalize();
     let mut entries = paid.entries.clone();
     entries.push(coin.utxo);
-    sign_ordinary_inputs(&mut appended, &entries);
+    appended.sign_ordinary(&entries, entries.len() - 1);
     appended.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let skimmed =
@@ -237,7 +231,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     // signature is for another account.
     let paid = paid();
     let scene = &paid.scene;
-    let second = open_account_naming(&scene.kit, 0x65, scene.signer.id);
+    let second = scene.kit.open_account(0x65, scene.signer.id);
     let coin = scene.kit.deposit(second.id, 0x66, 10 * KAS);
     let plan = plan(
         &second,
@@ -247,7 +241,8 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
         vec![pay(6 * KAS), scene.kit.change(second.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = second.account.recreate().to_vec();
+    tx.inputs[AT_ACCOUNT].signature_script =
+        second.account.signature_script(second.account.controller).to_vec();
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
@@ -270,7 +265,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let scene = &paid.scene;
     let twin = open_controller(&scene.kit, 0x67, scene.key);
     assert_eq!(twin.state, scene.signer.state);
-    let account = open_account_naming(&scene.kit, 0x68, twin.id);
+    let account = scene.kit.open_account(0x68, twin.id);
     let coin = scene.kit.deposit(account.id, 0x69, 10 * KAS);
     let plan = plan(
         &account,
@@ -280,7 +275,8 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
         vec![pay(6 * KAS), scene.kit.change(account.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = account.account.recreate().to_vec();
+    tx.inputs[AT_ACCOUNT].signature_script =
+        account.account.signature_script(account.account.controller).to_vec();
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
@@ -410,3 +406,8 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
     assert_eq!(spent(&competing), spent(&paid.tx));
     assert_eq!(entries, paid.entries);
 }
+
+/// Where things sit in the payment of the scene: the payee and the change follow the two
+/// successors.
+const PAYEE: usize = FIRST_FREE;
+const CHANGE: usize = FIRST_FREE + 1;

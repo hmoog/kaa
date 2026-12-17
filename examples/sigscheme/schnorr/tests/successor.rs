@@ -13,9 +13,9 @@ mod common;
 use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{Coin, P2sh, Word};
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState};
-use kaspa_consensus_core::tx::{Transaction, TransactionOutput};
+use kaa_devkit_wallet::{Coin, Word};
+use kaa_examples_sigscheme_schnorr::Schnorr;
+use kaspa_consensus_core::tx::Transaction;
 use kaspa_txscript_errors::TxScriptError;
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the change at the account's
@@ -23,15 +23,12 @@ use kaspa_txscript_errors::TxScriptError;
 fn after(scene: &Scene, plan: &Plan, tx: &Transaction, next_key: Word) -> Plan {
     let (account, signer) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = TransactionOutput::new(
-        change.utxo.amount - KAS - FEE,
-        scene.kit.framework.address(account.id).unwrap().script_public_key(),
-    );
+    let rest = scene.kit.change(account.id, change.utxo.amount - KAS - FEE);
     plan.clone()
         .account(account)
         .signer(signer)
-        .next(SchnorrState { key: next_key })
-        .outputs(vec![paid_out(KAS), rest])
+        .next(Schnorr { key: next_key })
+        .outputs(vec![pay(KAS), rest])
         .coins(vec![change])
 }
 
@@ -50,7 +47,7 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     let (_, controller) = plan.successors(&tx).unwrap();
-    assert_eq!(controller.state, SchnorrState { key: public(0x42) });
+    assert_eq!(controller.state, Schnorr { key: public(0x42) });
     controller.check(kit).unwrap();
 
     let theirs = public(0x43);
@@ -59,7 +56,8 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
-    both.outputs[AT_CONTROLLER] = controller_output(kit, &scene.controller, theirs, AT_CONTROLLER);
+    both.outputs[AT_CONTROLLER] =
+        scene.controller.back(kit, &Schnorr { key: theirs }, AT_CONTROLLER);
     both.finalize();
     both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
@@ -150,7 +148,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let scene = scene(0x49);
     let kit = &scene.kit;
     let first = scene.plan([0; 32], scene.payment().outputs);
-    let why = "the next key is not an x-only public key of secp256k1";
+    let why = "the next state is refused: the key is not an x-only public key of secp256k1";
     assert_eq!(first.signing_hash(kit).unwrap_err().to_string(), why);
     assert_eq!(first.sign(kit, &scene.owner).unwrap_err().to_string(), why);
     let mut tx = first.unsigned(kit).unwrap();
@@ -197,21 +195,12 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     // no opening of one, made past it, for a controller. Such a controller is frozen from the
     // start, as the test above shows for one that installs such a key.
     let kit = kit();
-    let state = SchnorrState { key: [0; 32] };
+    let state = Schnorr { key: [0; 32] };
     let why = "the key is not an x-only public key of secp256k1";
     let funding = Coin::funding(0x4b, 1, RESERVE + FEE);
-    let refused =
-        Schnorr::genesis(&kit, &funding, InputSigScript::ordinary(), &state, RESERVE, &[]);
+    let refused = state.genesis(&kit, &funding, InputSigScript::ordinary(), RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
-    let opening = kit
-        .launch(
-            &funding,
-            InputSigScript::ordinary(),
-            Schnorr::ACTOR,
-            state.artifact(),
-            RESERVE,
-            &[],
-        )
-        .unwrap();
-    assert_eq!(Schnorr::verify_genesis(&opening, &kit, &state).unwrap_err().to_string(), why);
+    let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.artifact()).unwrap();
+    let opening = kit.launch(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
+    assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().to_string(), why);
 }

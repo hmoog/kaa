@@ -6,10 +6,7 @@
 //! without a transaction.
 
 use kaa_core_txscript::{
-    Asm::{
-        self, AsPush, AuthorizedOutput, Block, If, Num, Ops, PayToScriptHash, Push,
-        SignatureScriptTail,
-    },
+    Asm::{self, AsPush, AuthorizedOutput, Block, If, Num, Ops, OwnCode, PayToScriptHash, Push},
     Assembled,
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
@@ -18,83 +15,17 @@ use kaspa_txscript::{
     caches::Cache,
     opcodes::codes::{
         Op0, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse,
-        OpEndIf, OpEqual, OpIf, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex,
+        OpEndIf, OpEqual, OpIf, OpNop, OpNot, OpSize, OpSwap, OpTrue, OpTxInputIndex,
         OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
     },
     pay_to_script_hash_script,
     script_builder::ScriptBuilder,
 };
 
-/// Data of every length a push here takes, 0 to 75 bytes, then every single byte.
-const PUSHES: usize = 76 + 256;
-
-static FILLER: [u8; 75] = [0x5a; 75];
-
-static SINGLE: [[u8; 1]; 256] = {
-    let mut single = [[0]; 256];
-    let mut byte = 0;
-    while byte < 256 {
-        single[byte] = [byte as u8];
-        byte += 1;
-    }
-    single
-};
-
 /// The data of push `at`.
 const fn pushed(at: usize) -> &'static [u8] {
     if at < 76 { FILLER.split_at(at).0 } else { &SINGLE[at - 76] }
 }
-
-static PUSH: [Asm; PUSHES] = {
-    let mut push = [Ops(&[]); PUSHES];
-    let mut at = 0;
-    while at < PUSHES {
-        push[at] = Push(pushed(at));
-        at += 1;
-    }
-    push
-};
-
-/// Every number from -1,000 to 1,000, those around each power of two where a number takes another
-/// byte, and the widest.
-const NUMBERS: usize = 2001 + 14 * 6 + 2;
-
-static NUMBER: [i64; NUMBERS] = {
-    let mut number = [0; NUMBERS];
-    let mut at = 0;
-    while at < 2001 {
-        number[at] = at as i64 - 1000;
-        at += 1;
-    }
-    // 2^7, 2^8, 2^15, 2^16 and on to 2^56: where the top bit of the last byte is set, and where
-    // another byte begins.
-    let mut bits = 7;
-    while bits <= 56 {
-        let edge = 1i64 << bits;
-        let near = [edge - 1, edge, edge + 1];
-        let mut i = 0;
-        while i < 3 {
-            number[at] = near[i];
-            number[at + 1] = -near[i];
-            at += 2;
-            i += 1;
-        }
-        bits += if bits % 8 == 7 { 1 } else { 7 };
-    }
-    number[at] = i64::MAX;
-    number[at + 1] = i64::MIN + 1;
-    number
-};
-
-static NUM: [Asm; NUMBERS] = {
-    let mut num = [Ops(&[]); NUMBERS];
-    let mut at = 0;
-    while at < NUMBERS {
-        num[at] = Num(NUMBER[at]);
-        at += 1;
-    }
-    num
-};
 
 /// Each part of `parts` as a block of its own, labeled with its place.
 const fn blocks<const L: usize>(parts: &'static [Asm; L]) -> [Asm; L] {
@@ -134,17 +65,6 @@ fn a_number_is_the_one_kaspa_writes() {
         );
     }
 }
-
-/// Two labeled blocks, one of them the condition of a branch, and an empty one at the start.
-const BRANCH: &[Asm] = &[
-    Block { label: 2, body: &[] },
-    Block { label: 0, body: &[Ops(&[OpDup])] },
-    If {
-        condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
-        then: &[Num(32)],
-        otherwise: &[Push(&[])],
-    },
-];
 
 #[test]
 fn a_branch_and_its_blocks_stand_where_they_are_written() {
@@ -211,9 +131,9 @@ fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
 }
 
 #[test]
-fn a_signature_script_tail_reads_back_from_the_end() {
-    // This input, its signature script's length twice, the length taken from one, and the bytes
-    // between: the number as Kaspa writes it.
+fn own_code_reads_back_as_many_bytes_as_the_whole_code_has() {
+    // This input, its signature script's length twice, the code's length taken from one, and the
+    // bytes between: the number as Kaspa writes it.
     let listing = |len: usize| {
         let number = ScriptBuilder::new().add_i64(-(len as i64)).unwrap().drain();
         [
@@ -223,12 +143,25 @@ fn a_signature_script_tail_reads_back_from_the_end() {
         ]
         .concat()
     };
-    for len in [1, 16, 17, 55, 127, 128, 255, 256, 70_000] {
-        assert_eq!(Asm::len(&[SignatureScriptTail(len)]), listing(len).len(), "{len}");
+    // Code padded to both sides of each width of that number. Where the number takes another byte
+    // the code grows by it, so no code is 128 or 32,768 bytes long.
+    for (padding, len) in [(0, 9), (118, 127), (119, 129), (32_757, 32_767), (32_758, 32_769)] {
+        assert_eq!(Asm::len(&[Ops(&NOPS[..padding]), OwnCode]), len, "{padding}");
+        assert_eq!(padding + listing(len).len(), len, "{padding}");
     }
-    const CODE: &[Asm] = &[SignatureScriptTail(55), SignatureScriptTail(200)];
-    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.bytes[..], [listing(55), listing(200)].concat());
+    // Twice, in a block and in both arms of a branch, it is the length of all of the code both
+    // times.
+    const CODE: &[Asm] = &[
+        Ops(&[OpNop; 119]),
+        If { condition: &[], then: &[Block { label: 0, body: &[OwnCode] }], otherwise: &[OwnCode] },
+    ];
+    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 1> = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.bytes.len(), 142);
+    assert_eq!(
+        ASSEMBLED.bytes[..],
+        [&NOPS[..119], &[OpIf], &listing(142), &[OpElse], &listing(142), &[OpEndIf]].concat()
+    );
+    assert_eq!(ASSEMBLED.bytes[ASSEMBLED.block(0)], listing(142));
 }
 
 #[test]
@@ -264,3 +197,83 @@ fn a_label_stands_once() {
 fn code_shorter_than_its_bytes_is_refused() {
     Asm::assemble::<9, 3>(BRANCH);
 }
+
+/// Data of every length a push here takes, 0 to 75 bytes, then every single byte.
+const PUSHES: usize = 76 + 256;
+
+static FILLER: [u8; 75] = [0x5a; 75];
+
+static SINGLE: [[u8; 1]; 256] = {
+    let mut single = [[0]; 256];
+    let mut byte = 0;
+    while byte < 256 {
+        single[byte] = [byte as u8];
+        byte += 1;
+    }
+    single
+};
+
+static PUSH: [Asm; PUSHES] = {
+    let mut push = [Ops(&[]); PUSHES];
+    let mut at = 0;
+    while at < PUSHES {
+        push[at] = Push(pushed(at));
+        at += 1;
+    }
+    push
+};
+
+/// Every number from -1,000 to 1,000, those around each power of two where a number takes another
+/// byte, and the widest.
+const NUMBERS: usize = 2001 + 14 * 6 + 2;
+
+static NUMBER: [i64; NUMBERS] = {
+    let mut number = [0; NUMBERS];
+    let mut at = 0;
+    while at < 2001 {
+        number[at] = at as i64 - 1000;
+        at += 1;
+    }
+    // 2^7, 2^8, 2^15, 2^16 and on to 2^56: where the top bit of the last byte is set, and where
+    // another byte begins.
+    let mut bits = 7;
+    while bits <= 56 {
+        let edge = 1i64 << bits;
+        let near = [edge - 1, edge, edge + 1];
+        let mut i = 0;
+        while i < 3 {
+            number[at] = near[i];
+            number[at + 1] = -near[i];
+            at += 2;
+            i += 1;
+        }
+        bits += if bits % 8 == 7 { 1 } else { 7 };
+    }
+    number[at] = i64::MAX;
+    number[at + 1] = i64::MIN + 1;
+    number
+};
+
+static NUM: [Asm; NUMBERS] = {
+    let mut num = [Ops(&[]); NUMBERS];
+    let mut at = 0;
+    while at < NUMBERS {
+        num[at] = Num(NUMBER[at]);
+        at += 1;
+    }
+    num
+};
+
+/// Two labeled blocks, one of them the condition of a branch, and an empty one at the start.
+const BRANCH: &[Asm] = &[
+    Block { label: 2, body: &[] },
+    Block { label: 0, body: &[Ops(&[OpDup])] },
+    If {
+        condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
+        then: &[Num(32)],
+        otherwise: &[Push(&[])],
+    },
+];
+
+/// Opcodes that do nothing, which pad code to a length.
+static NOPS: [u8; 32_758] = [OpNop; 32_758];

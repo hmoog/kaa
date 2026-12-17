@@ -1,7 +1,7 @@
 // The commitment to a key, the one tagged hash of this crate.
 //
 // BLAKE3 over this crate's key tag, one byte, and the 32-byte x-only
-// public key. The tag is spelled here, in `commitment` of src/signing.rs,
+// public key. The tag is spelled here, in `commitment` of src/schnorr_masked.rs,
 // which computes the same bytes, and in this crate's own script,
 // sigscheme.ag, which writes the hash out. Nowhere else.
 //

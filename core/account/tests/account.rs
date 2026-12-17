@@ -30,7 +30,7 @@ fn genesis_creates_one_verified_account() {
     account.check().unwrap();
 
     // The same funding with another outpoint is another account.
-    let other = open_account_naming(&kit, 0x12, controller.id);
+    let other = kit.open_account(0x12, controller.id);
     assert_ne!(other.id, account.id);
     assert_eq!(other.account, account.account);
 }
@@ -77,8 +77,7 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
         .launch(
             &Coin::funding(0x14, 1, RESERVE + FEE),
             InputSigScript::ordinary(),
-            OPEN,
-            controller.state(),
+            controller.script(&kit),
             RESERVE,
             &[],
         )
@@ -117,7 +116,7 @@ fn the_account_is_spent_beside_the_controller_it_names_and_comes_back() {
     tx.assert_accepted(&entries);
 
     // Output 0 continues the account: same ID, same state, same value.
-    let next = account.successor(&account.account, &tx, 0).unwrap();
+    let next = account.successor(&account.account, &tx).unwrap();
     assert_eq!(next.id, account.id);
     assert_eq!(next.coin.utxo.amount, account.coin.utxo.amount);
     assert_eq!(next.coin.utxo.script_public_key, account.coin.utxo.script_public_key);
@@ -179,7 +178,7 @@ fn the_controller_carries_the_accounts_request() {
         raw(&[spent, request], &outputs)
     };
     let carrying =
-        |index: u16, changed: bool| Extra::controller_asked(&controller, asked(index, changed));
+        |index: usize, changed: bool| Extra::controller_asked(&controller, asked(index, changed));
 
     // The account is only spent, and the request says so.
     let (tx, entries) = beside(Some(&account.account), carrying(0, false));
@@ -223,7 +222,7 @@ fn the_controller_carries_the_accounts_request() {
     // The last bit is set for a caller that is only spent.
     assert_eq!(asked(3, false).script(), [0x02, 0x07, 0x00]);
     assert_eq!(asked(3, true).script(), [0x02, 0x06, 0x00]);
-    assert_eq!(asked(Request::LAST_CALLER, false).script(), [0x02, 0xff, 0x7f]);
+    assert_eq!(asked(Request::LAST_CALLER.into(), false).script(), [0x02, 0xff, 0x7f]);
     assert_eq!(Request::new(Request::LAST_CALLER + 1, false), None);
 }
 
@@ -234,7 +233,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     let coin = |tag: u8| Extra::ordinary(Coin::ordinary(tag, KAS));
     let change = || TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary());
     // The controller beside an account at input `index` that is only spent.
-    let asked_by = |index: u16| Extra::controller_asked(&controller, asked(index, false));
+    let asked_by = |index: usize| Extra::controller_asked(&controller, asked(index, false));
 
     // Behind one ordinary coin and behind two, with its controller right after it and each
     // successor at the output of its input's index.
@@ -262,7 +261,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
         ],
     );
     tx.assert_accepted(&entries);
-    let next = account.successor(&account.account, &tx, 2).unwrap();
+    let next = account.successor(&account.account, &tx).unwrap();
     next.check().unwrap();
 
     // A coin between the account and its controller: the account finds its controller by covenant
@@ -314,7 +313,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
         ],
     );
     tx.assert_accepted(&entries);
-    assert_eq!(account.successor(&account.account, &tx, 1).unwrap().coin.outpoint.index, 0);
+    assert_eq!(account.successor(&account.account, &tx).unwrap().coin.outpoint.index, 0);
 }
 
 #[test]
@@ -344,7 +343,7 @@ fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
             order.iter().map(|part| parts[*part].clone()).collect();
         let (tx, entries) = build(&outputs);
         tx.assert_accepted(&entries);
-        assert_eq!(account.successor(&account.account, &tx, 0).unwrap().coin.outpoint.index, at);
+        assert_eq!(account.successor(&account.account, &tx).unwrap().coin.outpoint.index, at);
     }
 
     // The reserve changed, in either direction.
@@ -391,7 +390,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     // happen is for the controller to say, and an open controller says nothing.
     let (tx, entries) = spend(&kit, &account, &first, Some(second.id), &[], &[]);
     tx.assert_accepted(&entries);
-    let moved = account.successor(&account.next_account(second.id).unwrap(), &tx, 0).unwrap();
+    let moved = account.successor(&account.next_account(second.id).unwrap(), &tx).unwrap();
     moved.check().unwrap();
     assert_eq!(moved.id, account.id);
 
@@ -531,7 +530,7 @@ fn an_account_answers_no_request() {
     // hold. So an account whose name is the ID of an account finds nobody to ask.
     let kit = kit();
     let (named, controller) = open_account(&kit, 0x81);
-    let namer = open_account_naming(&kit, 0x82, named.id);
+    let namer = kit.open_account(0x82, named.id);
     let coin = kit.deposit(namer.id, 0x83, 5 * KAS);
     let kept = account_output(&namer, &namer.account, RESERVE, 0);
     let paid = TransactionOutput::new(5 * KAS - FEE, ScriptPublicKey::ordinary());

@@ -28,10 +28,6 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-const POLICY: &str = "kaa_policy_fixture::Policy";
-const POLICY_CONTRACT: &str = "Policy";
-const AT_POLICY: usize = 1;
-
 fn policy_app() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -58,7 +54,7 @@ impl Names {
     }
 
     fn script(&self, kit: &Kit<'_>) -> ScriptPublicKey {
-        kit.actor_script(POLICY, self.state()).unwrap()
+        kit.script_public_key_for_actor(POLICY, self.state()).unwrap()
     }
 }
 
@@ -76,8 +72,7 @@ impl TestPolicy {
             .launch(
                 &Coin::funding(tag, 1, RESERVE + FEE),
                 InputSigScript::ordinary(),
-                POLICY,
-                names.state(),
+                names.script(kit),
                 RESERVE,
                 &[],
             )
@@ -105,8 +100,8 @@ impl TestPolicy {
         self.recover_asked(next, asked(0, false))
     }
 
-    /// The recovery path. The witness holds the request of the policy's caller and the two names
-    /// to install.
+    /// The recovery path. The witness holds the request of the policy's caller and the two names to
+    /// install.
     fn recover_asked(&self, next: Names, request: Request) -> Extra {
         let args = [
             ArtifactValue::Bytes(request.number.to_vec()),
@@ -157,7 +152,7 @@ fn scene() -> Scene {
     let (spender, recoverer, fresh) =
         (open_controller(&kit, 0x21), open_controller(&kit, 0x22), open_controller(&kit, 0x23));
     let policy = TestPolicy::open(&kit, 0x31, Names { spend: spender.id, recovery: recoverer.id });
-    let account = open_account_naming(&kit, 0x41, policy.id);
+    let account = kit.open_account(0x41, policy.id);
     let deposit = kit.deposit(account.id, 0x51, 10 * KAS);
     Scene { kit, account, policy, spender, recoverer, fresh, deposit }
 }
@@ -291,8 +286,8 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     }
 
     // The account comes back naming another controller. The account itself allows that: its
-    // controller decides, and the account's request tells it. This policy refuses a request about
-    // a change on the spend path. With a request that says the account stays as it is, the policy
+    // controller decides, and the account's request tells it. This policy refuses a request about a
+    // change on the spend path. With a request that says the account stays as it is, the policy
     // passes and the account refuses: that request is not its own.
     let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
     for (request, refuses) in [(asked(0, true), AT_POLICY), (asked(0, false), 0)] {
@@ -493,7 +488,7 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     let recoverer = open_controller(&kit, 0x22);
     let policy =
         TestPolicy::open(&kit, 0x32, Names { spend: Hash::default(), recovery: recoverer.id });
-    let account = open_account_naming(&kit, 0x42, policy.id);
+    let account = kit.open_account(0x42, policy.id);
     let coin = kit.deposit(account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
         &[
@@ -592,3 +587,7 @@ fn what_the_policy_costs() {
         recovery.inputs[AT_POLICY].signature_script.len()
     );
 }
+
+const POLICY: &str = "kaa_policy_fixture::Policy";
+const POLICY_CONTRACT: &str = "Policy";
+const AT_POLICY: usize = 1;

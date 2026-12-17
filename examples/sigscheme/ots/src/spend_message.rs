@@ -1,8 +1,10 @@
-//! What a one-time key signs.
+//! The exact bytes a one-time key signs for this sigscheme.
+//!
+//! `contracts/sigscheme.ag` rebuilds the message from its witness and from transaction
+//! introspection. The encodings here must match it exactly. `docs/protocol.md` specifies each
+//! field.
 
-use kaa_devkit_wallet::Word;
-
-use crate::{MessageError, message::MessageBytes};
+use kaa_devkit_wallet::{Result, Word};
 
 /// The message one signature covers. Fixed length, so it needs no framing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,18 +17,15 @@ pub struct SpendMessage {
     pub guard: Word,
     /// The guard the sigscheme's successor will hold.
     pub previous: Word,
-    /// The engine's signing hash of the sigscheme's input, hash type "all": the `m` of the witness
-    /// (kaa-devkit-wallet's `TransactionExt::signing_hash`).
+    /// The engine's signing hash of the sigscheme's input, hash type "all"
+    /// ([`kaa_devkit_wallet::TransactionExt::signing_hash`]): the `m` of the witness.
     pub sighash: Word,
 }
 
 impl SpendMessage {
-    /// The length of the message: five 32-byte words.
-    pub const LEN: usize = 5 * 32;
-
     /// The bytes of the message, `controller || account || guard || previous || m`, or an error if
     /// one of the first four words is zero or `previous` is `guard`.
-    pub fn bytes(&self) -> Result<MessageBytes, MessageError> {
+    pub fn bytes(&self) -> Result<[u8; Self::LEN]> {
         for (word, name) in [
             (&self.controller_id, "controller ID"),
             (&self.account_id, "account ID"),
@@ -34,11 +33,11 @@ impl SpendMessage {
             (&self.previous, "successor guard"),
         ] {
             if *word == [0; 32] {
-                return Err(MessageError::ZeroWord(name));
+                return Err(format!("{name} must be nonzero").into());
             }
         }
         if self.previous == self.guard {
-            return Err(MessageError::GuardUnchanged);
+            return Err(Self::GUARD_UNCHANGED.into());
         }
         let mut bytes = [0; Self::LEN];
         let mut at = 0;
@@ -51,4 +50,10 @@ impl SpendMessage {
         debug_assert_eq!(at, Self::LEN);
         Ok(bytes)
     }
+
+    /// The length of the message: five 32-byte words.
+    pub const LEN: usize = 5 * 32;
+
+    /// The refusal of a successor guard that is the guard the key opens.
+    pub(crate) const GUARD_UNCHANGED: &str = "a one-time guard cannot stay in place";
 }

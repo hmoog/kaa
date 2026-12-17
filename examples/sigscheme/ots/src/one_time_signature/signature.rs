@@ -18,12 +18,21 @@ pub struct Signature {
 }
 
 impl Signature {
-    /// The number of chains, one per base-16 digit of a digest.
-    pub const CHAINS: usize = 64;
-    /// The sum of the digits of every digest a key signs.
-    pub const TARGET_SUM: u16 = 480;
-    /// The length of a proof: 32 bytes per chain.
-    pub const PROOF_LEN: usize = Self::CHAINS * 32;
+    /// Whether this is a signature over `message` by the one-time key with public key `pk`.
+    pub fn verify(&self, pk: Word, message: &[u8]) -> bool {
+        if self.proof.len() != Self::PROOF_LEN {
+            return false;
+        }
+        let digits = Self::digits_of(&Self::spend_digest(&self.salt, message));
+        if !Self::has_target_sum(&digits) {
+            return false;
+        }
+        let mut recovered = SigningKey::key_hasher();
+        for (state, digit) in self.proof.as_chunks::<32>().0.iter().zip(digits) {
+            recovered.update(&SigningKey::chain(*state, CHAIN_END - digit));
+        }
+        pk == *recovered.finalize().as_bytes()
+    }
 
     /// The digest a key signs for `message` under `salt`: `BLAKE3(SPEND || salt || message)`.
     pub fn spend_digest(salt: &Word, message: &[u8]) -> Word {
@@ -49,19 +58,10 @@ impl Signature {
         digits.iter().copied().map(u16::from).sum::<u16>() == Self::TARGET_SUM
     }
 
-    /// Whether this is a signature over `message` by the one-time key with public key `pk`.
-    pub fn verify(&self, pk: Word, message: &[u8]) -> bool {
-        if self.proof.len() != Self::PROOF_LEN {
-            return false;
-        }
-        let digits = Self::digits_of(&Self::spend_digest(&self.salt, message));
-        if !Self::has_target_sum(&digits) {
-            return false;
-        }
-        let mut recovered = SigningKey::key_hasher();
-        for (state, digit) in self.proof.as_chunks::<32>().0.iter().zip(digits) {
-            recovered.update(&SigningKey::chain(*state, CHAIN_END - digit));
-        }
-        pk == *recovered.finalize().as_bytes()
-    }
+    /// The number of chains, one per base-16 digit of a digest.
+    pub const CHAINS: usize = 64;
+    /// The sum of the digits of every digest a key signs.
+    pub const TARGET_SUM: u16 = 480;
+    /// The length of a proof: 32 bytes per chain.
+    pub const PROOF_LEN: usize = Self::CHAINS * 32;
 }

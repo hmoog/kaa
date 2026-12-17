@@ -38,16 +38,10 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_argent::{Controller, Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
-
-// ---------------------------------------------------------------------------
-// Copies with one rule removed
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "sigscheme.ag";
 
 /// One `require` of the source, and how a copy goes without it.
 #[derive(Debug)]
@@ -66,30 +60,6 @@ impl fmt::Display for Cut {
         write!(f, "`{}`", self.text)
     }
 }
-
-const COMMITMENT: Cut = Cut {
-    text: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
-    replacement: "",
-    compiled: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
-};
-const SIGNATURE: Cut = Cut {
-    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-    replacement: "",
-    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-};
-const ROTATION: Cut = Cut {
-    text: "require(next_commitment != commitment);",
-    replacement: "",
-    compiled: "require(next_commitment != commitment);",
-};
-const VALUE: Cut = Cut {
-    text: "require(next.value == self.value);",
-    replacement: "unrestricted(next.value);",
-    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
-};
-
-/// Every `require` of the source.
-const CUTS: [&Cut; 4] = [&COMMITMENT, &SIGNATURE, &ROTATION, &VALUE];
 
 fn source() -> String {
     fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts").join(SOURCE))
@@ -163,10 +133,7 @@ fn weakened(cut: &Cut) -> Kit<'static> {
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same state gives another output script.
     let state = Key(0x11).state();
-    assert_ne!(
-        SchnorrMasked::script(&weak, &state).unwrap(),
-        SchnorrMasked::script(&kit(), &state).unwrap()
-    );
+    assert_ne!(state.script(&weak).unwrap(), state.script(&kit()).unwrap());
     weak
 }
 
@@ -312,7 +279,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
 /// commitment of a third key.
 fn plan_of(
     account: &AccountCoin,
-    signer: &SchnorrMasked,
+    signer: &Live<SchnorrMasked>,
     coin: Coin,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
@@ -363,8 +330,7 @@ fn the_successor_stands_where_the_key_signed_it() {
     let stranger = Key(0x66).state();
     let signature = scene.key.sign(&tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
     let mut taken = tx.clone();
-    taken.outputs[FIRST_FREE] =
-        controller_output(&scene.kit, &scene.signer, &stranger, AT_CONTROLLER);
+    taken.outputs[FIRST_FREE] = scene.signer.back(&scene.kit, &stranger, AT_CONTROLLER);
     put_controller_witness(
         &scene.kit,
         &mut taken,
@@ -414,8 +380,37 @@ fn without_the_value_rule_the_key_pays_out_the_controllers_value() {
         if name == SOURCE { bare.apply(&source) } else { Ok(source) }
     });
     let error = compiled
-        .err()
-        .expect("an entry that does not mention its successor's value compiled")
+        .expect_err("an entry that does not mention its successor's value compiled")
         .to_string();
     assert!(error.contains("must reference output value `next.value`"), "{error}");
 }
+
+// ---------------------------------------------------------------------------
+// Copies with one rule removed
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "sigscheme.ag";
+
+const COMMITMENT: Cut = Cut {
+    text: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
+    replacement: "",
+    compiled: "require(blake3(byte[](byte[1](0x01) + key)) == commitment);",
+};
+const SIGNATURE: Cut = Cut {
+    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+    replacement: "",
+    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+};
+const ROTATION: Cut = Cut {
+    text: "require(next_commitment != commitment);",
+    replacement: "",
+    compiled: "require(next_commitment != commitment);",
+};
+const VALUE: Cut = Cut {
+    text: "require(next.value == self.value);",
+    replacement: "unrestricted(next.value);",
+    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
+};
+
+/// Every `require` of the source.
+const CUTS: [&Cut; 4] = [&COMMITMENT, &SIGNATURE, &ROTATION, &VALUE];

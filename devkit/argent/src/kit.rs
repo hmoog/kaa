@@ -10,25 +10,22 @@ use argent_runtime::{
     artifact_app_alias,
 };
 use kaa_devkit_wallet::{Coin, Framework, Result, TransactionExt};
-use kaspa_consensus_core::{
-    Hash,
-    tx::{ScriptPublicKey, Transaction, TransactionOutput},
-};
+use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput};
 
 use crate::{
     ArtifactExt, TxContextExt,
     kcc20::{Token, TokenCoin},
 };
 
-/// A transaction builder over the apps it was given: sigschemes, policies and token programs. It
-/// derives the script of an output of any of its apps ([`Kit::actor_script`]), the witness that
-/// spends one ([`Kit::unlock`]) and the opening of a new lineage ([`Kit::launch`]).
+/// The Argent runtime's transaction builder over the apps it was given: sigschemes, policies and
+/// token programs. It adds the witness that spends an output of any of its apps ([`Kit::unlock`])
+/// and the opening of a new lineage ([`Kit::launch`]).
 ///
 /// The account and its address belong to no app: their scripts are kaa-core-account's, as the kit's
 /// [`Kit::framework`] gives them.
 pub struct Kit<'a> {
-    /// The Argent runtime's builder over the apps. `None` for a kit given no app.
-    builder: Option<TxBuilder<'a>>,
+    /// The Argent runtime's builder over the apps.
+    builder: TxBuilder<'a>,
     /// The apps: the controllers in use, then the token programs.
     apps: Vec<&'a Artifact>,
     /// The KCC-20 token programs the kit moves.
@@ -37,55 +34,28 @@ pub struct Kit<'a> {
     pub framework: Framework,
 }
 
-impl<'a> std::ops::Deref for Kit<'a> {
-    type Target = TxBuilder<'a>;
-    /// Panics for a kit given no app: it builds no transaction.
-    fn deref(&self) -> &Self::Target {
-        self.builder.as_ref().expect("a kit given no app builds no transaction")
-    }
-}
-
 impl<'a> Kit<'a> {
-    /// A kit over the given apps: controllers, and whatever else a transaction of the account may
-    /// contain.
-    pub fn new(others: &[&'a Artifact]) -> Result<Self> {
-        Self::holding(others, &[])
+    /// A kit over the apps `apps`, at least one: the controllers in use, and whatever else a
+    /// transaction of the account may contain.
+    pub fn new(apps: &[&'a Artifact]) -> Result<Self> {
+        Self::holding(apps, &[])
     }
 
     /// As [`Kit::new`], with the KCC-20 token programs `tokens`.
-    pub fn holding(others: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Self> {
+    pub fn holding(apps: &[&'a Artifact], tokens: &[&'a Token]) -> Result<Self> {
         let apps: Vec<&'a Artifact> =
-            others.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
-        let builder = match apps.split_first() {
-            None => None,
-            Some((first, rest)) => {
-                let mut bundle = ArtifactBundle::new(first)?;
-                for artifact in rest {
-                    bundle = bundle.with_artifact(artifact)?;
-                }
-                Some(TxBuilder::from_bundle(&bundle)?)
-            }
-        };
+            apps.iter().copied().chain(tokens.iter().map(|token| &token.artifact)).collect();
+        let (first, rest) = apps.split_first().ok_or("a kit holds at least one app")?;
+        let mut bundle = ArtifactBundle::new(first)?;
+        for artifact in rest {
+            bundle = bundle.with_artifact(artifact)?;
+        }
+        let builder = TxBuilder::from_bundle(&bundle)?;
         Ok(Kit { builder, apps, tokens: tokens.to_vec(), framework: Framework::default() })
     }
 }
 
 impl Kit<'_> {
-    /// The token programs this kit can move.
-    pub fn tokens(&self) -> impl Iterator<Item = &Token> {
-        self.tokens.iter().copied()
-    }
-
-    /// The P2SH script of an output of `actor` holding `state`. `actor` is qualified by its app
-    /// unless it is the account.
-    pub fn actor_script(
-        &self,
-        actor: &str,
-        state: BTreeMap<String, ArtifactValue>,
-    ) -> Result<ScriptPublicKey> {
-        Ok(self.genesis_output(actor, state, 1)?.script_public_key)
-    }
-
     /// The signature script that spends an output of `actor` holding `state` through `entry` with
     /// `args`. `actor` is qualified by its app, which must be one of this kit's.
     pub fn unlock(
@@ -95,61 +65,22 @@ impl Kit<'_> {
         entry: &str,
         args: &[ArtifactValue],
     ) -> Result<Vec<u8>> {
-        let (app, contract) = actor.split_once("::").unwrap_or(("", actor));
-        let artifact = match app {
-            "" => {
-                return Err(format!(
-                    "{actor} names no app: the account's witness comes from its Account"
-                )
-                .into());
+        let (app, contract) =
+            actor.split_once("::").ok_or_else(|| format!("{actor} names no app"))?;
+        for artifact in &self.apps {
+            if artifact_app_alias(&artifact.app) == app
+                && artifact.sil_abi.contracts.contains_key(contract)
+            {
+                return artifact.entry_witness(contract, state, entry, args);
             }
-            app => self
-                .apps
-                .iter()
-                .copied()
-                .find(|artifact| {
-                    artifact_app_alias(&artifact.app) == app
-                        && artifact.sil_abi.contracts.contains_key(contract)
-                })
-                .ok_or_else(|| format!("no app of this kit holds {actor}"))?,
-        };
-        artifact.entry_witness(contract, state, entry, args)
+        }
+        Err(format!("no app of this kit holds {actor}").into())
     }
 
-    /// Append a coin at the address of `account_id` as the next input, with sequence zero.
-    pub fn address_input<'a>(
-        &self,
-        context: TxContext<'a>,
-        account_id: Hash,
-        coin: &Coin,
-    ) -> Result<TxContext<'a>> {
-        Ok(context.input(
-            coin.outpoint,
-            coin.utxo.clone(),
-            self.framework.address(account_id)?.signature_script().to_vec(),
-            0,
-        ))
-    }
-
-    /// Fund one new output of `actor` holding `state`: the first output of a lineage of its own.
-    /// `funding` is input 0 and authorizes it, and it is output 0. `change` outputs follow it.
+    /// Fund one new output under `script`: the first output of a lineage of its own. `funding` is
+    /// input 0 and authorizes it, and it is output 0. `change` outputs, which belong to no
+    /// covenant, follow it.
     pub fn launch(
-        &self,
-        funding: &Coin,
-        unlock: InputSigScript<'_>,
-        actor: &str,
-        state: BTreeMap<String, ArtifactValue>,
-        reserve: u64,
-        change: &[TransactionOutput],
-    ) -> Result<Transaction> {
-        let context = TxContext::new()
-            .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
-            .actor_genesis_output(0, "launch::singleton", actor, state, reserve);
-        self.launched(context, change)
-    }
-
-    /// As [`Kit::launch`], for an output under `script`, which belongs to no app.
-    pub fn launch_script(
         &self,
         funding: &Coin,
         unlock: InputSigScript<'_>,
@@ -157,19 +88,9 @@ impl Kit<'_> {
         reserve: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
-        let context = TxContext::new()
+        let mut context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), unlock, 0)
             .genesis_output(0, "launch::singleton", script, reserve);
-        self.launched(context, change)
-    }
-
-    /// Finish a launch: append the `change` outputs, which belong to no covenant, and assemble the
-    /// transaction.
-    fn launched(
-        &self,
-        mut context: TxContext<'_>,
-        change: &[TransactionOutput],
-    ) -> Result<Transaction> {
         for output in change {
             if output.covenant.is_some() {
                 return Err("this output cannot belong to a covenant".into());
@@ -183,11 +104,9 @@ impl Kit<'_> {
     /// script engine and commits its compute budget, then commit the storage mass. What a witness
     /// callback of the context refuses comes back as its own reason.
     pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
-        let mut tx = self.build(context).map_err(|error| -> Box<dyn std::error::Error> {
-            match error {
-                BuilderError::EntryArgsCallback { source, .. } => source,
-                error => error.into(),
-            }
+        let mut tx = self.build(context).map_err(|error| match error {
+            BuilderError::EntryArgsCallback { source, .. } => source,
+            error => error.into(),
         })?;
         tx.commit_storage_mass(&context.entries())?;
         Ok(tx)
@@ -201,12 +120,10 @@ impl Kit<'_> {
         tx.check_relay(&context.entries())?;
         Ok(tx)
     }
-}
 
-impl Kit<'_> {
     /// The registered token program that produced `coin`'s script.
     pub(crate) fn token_of(&self, coin: &TokenCoin) -> Result<&Token> {
-        for token in self.tokens() {
+        for token in &self.tokens {
             if token.script(self, &coin.state)? == coin.coin.utxo.script_public_key {
                 return Ok(token);
             }
@@ -217,4 +134,12 @@ impl Kit<'_> {
         )
         .into())
     }
+}
+
+impl<'a> std::ops::Deref for Kit<'a> {
+    fn deref(&self) -> &Self::Target {
+        &self.builder
+    }
+
+    type Target = TxBuilder<'a>;
 }

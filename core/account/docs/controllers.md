@@ -51,7 +51,7 @@ lists the tests.
    names next.
 4. **The account's script is one for all.** Only the controller ID
    inside it varies, so anyone computes the script an account holds for
-   any controller ID (`Account::new(controller).pay_to_script_hash()`).
+   any controller ID (`Account::new(controller).pay_to_script_hash_script()`).
 
 ## What a controller owes
 
@@ -246,9 +246,10 @@ sigscheme's `Spend` lays it into the transaction: the account, the
 policies of the path and the sigscheme, each right after the input that
 asks it. The spend writes each controller the request of the input
 before it, about a change if the account is changed or a policy before
-it on the path is (`Policy::changed`). It follows `Policy::asks_for`
-from its account to the signing sigscheme and refuses a policy that is
-not on that way. And it refuses a policy that is asked about a change
+it on the path is (`Policy::changed`). It holds each policy to
+`Policy::asks_for`: a policy asks for the controller right after it, the
+last one for the signing sigscheme, and any other order is refused. And
+it refuses a policy that is asked about a change
 and whose witness answers none (`Policy::answers_change`). What a policy
 does not say of itself, the spend cannot read. The policy's own script
 refuses a transaction without the controller it asks, and
@@ -304,22 +305,22 @@ app.
 
 ```rust
 let mine = argent::build_file("contracts/mine.ag", build_dir)?; // the controller's own app
-let kit = Kit::new(&[&mine])?;                                 // one builder over it, the account and the address
+let kit = Kit::new(&[&mine])?;                                 // one builder over it
 ```
 
 An actor in a kit is named `<app in snake case>::<Actor>`.
 
 | To | Use |
 | --- | --- |
-| Describe the controller | Implement `Controller`: its state, its actor, and how its state is written for the Argent runtime. It then has `script`, `genesis`, `verify_genesis`, `check`, `check_named_by` and `successor`. `check_state` refuses a state its library must never open or install. |
+| Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script`, `genesis`, `verify_genesis` and `unlock`, and its output is a `Live`, with `check`, `check_named_by` and `successor`. |
 | Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
-| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, its `message` from the engine's signing hash, the `arguments` of its witness after the request, which the spend puts first, and its own refusals in `check_spend`. `AccountCoin::spend` then gives a `Spend`, which runs every check on the transaction being built before it calls the function that signs. A signing function for a key the caller holds belongs to the sigscheme's crate too. |
+| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the request, which the spend puts first, and its own refusals in `check_spend`. `AccountCoin::spend` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its witness, the script of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` writes the request of its caller into the witness. |
 | Ask and be asked | `Request` of kaa-core-account: `Request::new(caller, changed)` and its `script`, and `Account::request` for what an account asks. |
-| Find a successor | `Coin::continued`: the one output bound to an input under its covenant ID, at any index. |
+| Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
 | Build a transaction by hand | `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with its caller's request as the first argument of its entry, and `AccountCoin::check_paired` on the result before signing. |
 | Commit to the account's successor | `AccountCoin::successor_output` |
-| Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
+| Add coins and tokens | `Framework::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_witness` of kaa-devkit-argent |

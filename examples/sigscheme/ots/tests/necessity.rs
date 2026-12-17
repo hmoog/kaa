@@ -52,18 +52,17 @@
 //! No rule says at which input the sigscheme stands. So a second one-time-signature sigscheme can
 //! sign along in the same transaction, each under its own ID. One case builds that transaction
 //! against the shipped script, with nothing cut, and every input passes. Nobody gains by it: each
-//! signature covers the whole transaction, and the account still asks for the controller it names
-//! right after it.
+//! signature covers the whole transaction, and the account still asks the controller it names.
 //!
 //! Rules with no attack found (and what covers for each):
 //!
 //! - `id != zero`: the entry returns a successor, and an input outside every covenant has none. The
 //!   engine counts only outputs that continue the input's own covenant.
 //! - the sigscheme ID in the message: the signing hash covers the sigscheme's outpoint and its
-//!   successor's covenant ID. And the account names one controller:
-//!   `require(OpInputCovenantId(this.activeInputIndex + 1) == controller)` in its script refuses
-//!   any other right after it. The field, the hash or that rule would each do alone. With all three
-//!   gone a signature passes with another sigscheme that holds the same guard.
+//!   successor's covenant ID. And the account names one controller: its rule
+//!   `ControllerCarriesRequest` asks the input that carries that ID and no other. The field, the
+//!   hash or that rule would each do alone. With all three gone a signature passes with another
+//!   sigscheme that holds the same guard.
 //! - the account ID in the message: the signing hash covers the account's outpoint and its
 //!   successor's covenant ID. Either would do alone.
 //! - the guard in the message: the signing hash covers the sigscheme's outpoint and the script it
@@ -81,12 +80,12 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use argent_runtime::TxBuilder;
+use argent_runtime::{Artifact, TxBuilder};
 use common::*;
 use kaa_core_account::AccountRule;
-use kaa_devkit_argent::{Compiled, Controller, Kit};
+use kaa_devkit_argent::{Controller, Kit, Live};
 use kaa_devkit_wallet::{AccountCoin, Coin, Word};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SigningKey, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey, SpendMessage};
 use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
@@ -95,15 +94,6 @@ use kaspa_consensus_core::{
         UtxoEntry,
     },
 };
-
-// ---------------------------------------------------------------------------
-// Weakened builds
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "sigscheme.ag";
-/// The account's script, in kaa-core-account. One case takes a rule out of it and says so: the
-/// cut's `from` names the rule.
-const ACCOUNT: &str = "the account's script";
 
 /// One rule to take out: in `file`, the text `from` becomes `to`. The text must occur exactly once,
 /// so that a stale cut cannot silently do nothing.
@@ -137,7 +127,7 @@ impl Cut {
 
 /// A weakened build of the script.
 struct Weak {
-    ots: Compiled,
+    ots: Artifact,
     /// The rule taken out of the account's script, when a cut is made there.
     account_rule: Option<AccountRule>,
     removed: Vec<&'static str>,
@@ -198,7 +188,7 @@ type Attack = (Transaction, Vec<UtxoEntry>, usize);
 
 impl Weak {
     fn kit(&'static self) -> Kit<'static> {
-        let kit = self.ots.kit(&[]).unwrap();
+        let kit = Kit::new(&[&self.ots]).unwrap();
         match self.account_rule {
             Some(rule) => kit.without_rule(rule),
             None => kit,
@@ -285,23 +275,6 @@ struct Fields {
     sighash: bool,
 }
 
-const ALL: Fields =
-    Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
-
-/// The cut that takes each field out of the script.
-const NO_SIGNER: Cut = cut(SOURCE, "byte[](id + account").with("byte[](account");
-const NO_ACCOUNT: Cut = cut(SOURCE, "byte[](id + account + guard").with("byte[](id + guard");
-const NO_GUARD: Cut = cut(SOURCE, " + account + guard + previous").with(" + account + previous");
-const NO_PREVIOUS: Cut = cut(SOURCE, " + guard + previous + m").with(" + guard + m");
-const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
-
-/// The two helper checks and the check of the one-time signature.
-const ENGINE_CHECK: Cut = cut(
-    SOURCE,
-    "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n",
-);
-const STACK_CHECK: Cut =
-    cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
 /// The check of the one-time signature: the digest a key signs, the key recovered from the proof
 /// and the link rule, as the script writes them out, from the line of the digest to the end of the
 /// link rule.
@@ -315,9 +288,6 @@ fn one_time_check() -> Cut {
     let end = start + source[start..].find(last).unwrap() + last.len();
     cut(SOURCE, Box::leak(source[start..end].to_string().into_boxed_str()))
 }
-/// The spend tag, out of the digest a key signs.
-const NO_TAG: Cut =
-    cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");
 
 /// The message bytes for `layout` with only `fields` in them, assembled without the wallet-side
 /// sanity checks.
@@ -377,7 +347,7 @@ fn sign(kit: &Kit<'_>, layout: &Raw, chain: &Chain, index: usize, fields: Fields
 
 /// An account on a three-key chain with one 10 KAS coin: the account, the controller it names,
 /// which holds the chain, and the coin.
-fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Ots, Coin) {
+fn funded(kit: &Kit<'_>) -> (Chain, AccountCoin, Live<Ots>, Coin) {
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(kit, 0x71, chain.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
@@ -414,7 +384,7 @@ fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
     tx.finalize();
     if let Some(helper) = helper {
         let (m, helper) = helper(layout.sighash(), sighash(&tx, &entries, AT_OTS));
-        tx.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
+        tx.inputs[AT_OTS].signature_script = unlock(
             kit,
             &layout.signer.state,
             &layout.request(),
@@ -445,7 +415,7 @@ fn terminal_installs(kit: &Kit<'_>, previous: Word) -> Attack {
 
 /// The script of a controller holding `guard`.
 fn holding(kit: &Kit<'_>, guard: Word) -> ScriptPublicKey {
-    Ots::script(kit, &OtsState { guard }).unwrap()
+    Ots { guard }.script(kit).unwrap()
 }
 
 #[test]
@@ -483,8 +453,8 @@ fn a_zero_guard_cannot_be_installed() {
     let chain = Chain::new(0x10, 1);
     let (tx, _, _) = terminal_installs(&kit, [0; 32]);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let account = account.successor(&account.account, &tx, 0).unwrap();
-    let signer = signer.successor(&OtsState { guard: [0; 32] }, &tx, AT_OTS).unwrap();
+    let account = account.successor(&account.account, &tx).unwrap();
+    let signer = signer.successor(&Ots { guard: [0; 32] }, &tx).unwrap();
     let coin = kit.deposit(account.id, 0x73, 5 * KAS);
     let fresh = Chain::new(0x40, 2);
     let layout = Raw::honest(
@@ -517,8 +487,8 @@ fn a_guard_left_in_place_lets_its_key_sign_twice() {
     let tx = layout.owner_signed(&kit, chain.key(0));
     tx.assert_accepted(&layout.entries());
 
-    let account = account.successor(&account.account, &tx, 0).unwrap();
-    let again = signer.successor(&signer.state, &tx, AT_OTS).unwrap();
+    let account = account.successor(&account.account, &tx).unwrap();
+    let again = signer.successor(&signer.state, &tx).unwrap();
     assert_eq!(again.coin.utxo.script_public_key, signer.coin.utxo.script_public_key);
     let layout = Raw::honest(
         &kit,
@@ -643,7 +613,7 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
             Extra::ordinary(front),
             Extra {
                 coin: signer.coin.clone(),
-                unlock: Ots::unlock(
+                unlock: unlock(
                     kit,
                     &signer.state,
                     &layout.request(),
@@ -651,11 +621,12 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
                     layout.previous,
                     &signature,
                     m,
+                    &Ots::helper_signature(&m),
                 )
                 .unwrap(),
             },
         ];
-        let (tx, entries) = raw(&inputs, &layout.outputs, &[], 0);
+        let (tx, entries) = raw(&inputs, &layout.outputs);
         assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
         (tx, entries, AT_OTS)
     });
@@ -673,8 +644,8 @@ fn two_sign(
     kit: &Kit<'_>,
     account: &AccountCoin,
     coin: Coin,
-    front: (&Ots, &Chain),
-    behind: (&Ots, &Chain),
+    front: (&Live<Ots>, &Chain),
+    behind: (&Live<Ots>, &Chain),
 ) -> (Transaction, Vec<UtxoEntry>) {
     let mut layout = Raw::honest(
         kit,
@@ -701,7 +672,7 @@ fn two_sign(
         sighash: m,
     };
     let signature = chain.key(0).sign(&theirs.bytes().unwrap());
-    layout.extras[0].unlock = Ots::unlock(
+    layout.extras[0].unlock = unlock(
         kit,
         &other.state,
         &layout.request(),
@@ -709,6 +680,7 @@ fn two_sign(
         chain.after(0),
         &signature,
         m,
+        &Ots::helper_signature(&m),
     )
     .unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
@@ -854,10 +826,10 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
     build.refuses(orphaned);
     build.refuses(born);
 
-    // In these transactions the account at input 0 refuses as well: it asks for the ID it names
-    // right after it, and the copy carries none. That is no cover for the rule. A copy need not
-    // stand behind that account: whatever carries a covenant ID at the input its witness points at
-    // is an account to its script, and then only the copy's own script refuses.
+    // In these transactions the account at input 0 refuses as well: it asks for an input that
+    // carries the ID it names, and the copy carries none. That is no cover for the rule. A copy
+    // need not stand behind that account: whatever carries a covenant ID at the input its witness
+    // points at is an account to its script, and then only the copy's own script refuses.
     for attack in [orphaned(&kit()), born(&kit())] {
         attack.0.assert_rejected(&attack.1, AT_OTS);
         attack.0.assert_rejected(&attack.1, AT_ACCOUNT);
@@ -865,10 +837,10 @@ fn a_copy_outside_every_covenant_cannot_be_spent_anyway() {
 }
 
 /// Two accounts that name one controller, each with a 10 KAS coin.
-fn shared(kit: &Kit<'_>) -> (Chain, Ots, [(AccountCoin, Coin); 2]) {
+fn shared(kit: &Kit<'_>) -> (Chain, Live<Ots>, [(AccountCoin, Coin); 2]) {
     let chain = Chain::new(0x10, 3);
     let (first, signer) = open_account(kit, 0x71, chain.head());
-    let second = open_account_naming(kit, 0x81, signer.id);
+    let second = kit.open_account(0x81, signer.id);
     let held = [(first, 0x72), (second, 0x82)].map(|(account, tag)| {
         let coin = kit.deposit(account.id, tag, 10 * KAS);
         (account, coin)
@@ -1099,3 +1071,34 @@ fn the_tag_separates_domains_and_nothing_else() {
         tx.assert_rejected(&layout.entries(), AT_OTS);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Weakened builds
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "sigscheme.ag";
+/// The account's script, in kaa-core-account. One case takes a rule out of it and says so: the
+/// cut's `from` names the rule.
+const ACCOUNT: &str = "the account's script";
+
+const ALL: Fields =
+    Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };
+
+/// The cut that takes each field out of the script.
+const NO_SIGNER: Cut = cut(SOURCE, "byte[](id + account").with("byte[](account");
+const NO_ACCOUNT: Cut = cut(SOURCE, "byte[](id + account + guard").with("byte[](id + guard");
+const NO_GUARD: Cut = cut(SOURCE, " + account + guard + previous").with(" + account + previous");
+const NO_PREVIOUS: Cut = cut(SOURCE, " + guard + previous + m").with(" + guard + m");
+const NO_SIGHASH: Cut = cut(SOURCE, " + m);").with(");");
+
+/// The two helper checks and the check of the one-time signature.
+const ENGINE_CHECK: Cut = cut(
+    SOURCE,
+    "        require(checkSig(sig(byte[65](byte[](helper + byte[1](0x01)))), helper_key));\n",
+);
+const STACK_CHECK: Cut =
+    cut(SOURCE, "        require(checkMsgSig(datasig(helper), m, helper_key));\n");
+
+/// The spend tag, out of the digest a key signs.
+const NO_TAG: Cut =
+    cut(SOURCE, "byte[](byte[1](0x01) + salt + message)").with("byte[](salt + message)");

@@ -3,17 +3,18 @@
 use std::ops::{Deref, DerefMut};
 
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{AccountCoinExt, Kit, SigScheme, Spend, kcc20::Transfer};
+use kaa_devkit_argent::{
+    AccountCoinExt, Kit, Live, SigScheme, Spend, TxContextExt, kcc20::Transfer,
+};
 use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Result, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, Transaction, TransactionInput, TransactionOutpoint, TransactionOutput,
-        UtxoEntry,
-    },
+    tx::{Transaction, TransactionInput, TransactionOutpoint, TransactionOutput, UtxoEntry},
 };
+
+use crate::tokens_created;
 
 /// A transaction made of one [`Spend`] and nothing else: the spend, the outputs the caller adds,
 /// the lock time and the order of the outputs. It derefs to the spend.
@@ -33,26 +34,6 @@ pub struct Plan<S: SigScheme> {
     /// permutation of it: output `p` of the transaction is output `output_order[p]` of the plan's
     /// order.
     pub output_order: Vec<usize>,
-}
-
-impl<S: SigScheme> Deref for Plan<S> {
-    type Target = Spend<S>;
-
-    fn deref(&self) -> &Spend<S> {
-        &self.spend
-    }
-}
-
-impl<S: SigScheme> DerefMut for Plan<S> {
-    fn deref_mut(&mut self) -> &mut Spend<S> {
-        &mut self.spend
-    }
-}
-
-impl<S: SigScheme> From<Spend<S>> for Plan<S> {
-    fn from(spend: Spend<S>) -> Self {
-        Self::new(spend)
-    }
 }
 
 impl<S: SigScheme> Plan<S> {
@@ -92,26 +73,26 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// The plan with another signing controller.
-    pub fn signer(mut self, signer: S) -> Self {
+    pub fn signer(mut self, signer: Live<S>) -> Self {
         self.spend.signer = signer;
         self
     }
 
     /// The plan with another state for the signing controller afterwards.
-    pub fn next(mut self, next: S::State) -> Self {
+    pub fn next(mut self, next: S) -> Self {
         self.spend.next = next;
         self
     }
 
-    /// The plan with another controller for the account to name afterwards.
-    pub fn next_controller(mut self, next_controller: Option<Hash>) -> Self {
-        self.spend.next_controller = next_controller;
+    /// The plan with the account naming `controller` afterwards.
+    pub fn next_controller(mut self, controller: Hash) -> Self {
+        self.spend.next_controller = Some(controller);
         self
     }
 
-    /// The plan with the account closing, or not.
-    pub fn close(mut self, close: bool) -> Self {
-        self.spend.close = close;
+    /// The plan with the account closing.
+    pub fn close(mut self) -> Self {
+        self.spend.close = true;
         self
     }
 
@@ -185,6 +166,48 @@ impl<S: SigScheme> Plan<S> {
         self.spend.inputs().into_iter().map(|coin| coin.utxo.clone()).collect()
     }
 
+    /// The transaction without witnesses, compute budgets or storage mass, laid out by hand and
+    /// with no check of the spend: what the engine's signing hash covers.
+    pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
+        let spend = &self.spend;
+
+        // The successors of the account and of each policy, bound to their inputs.
+        let mut outputs = Vec::new();
+        if !spend.close {
+            let next = spend.next_account()?;
+            outputs.push(spend.account.successor_output(&next, self.account_index())?);
+        }
+        for (policy, index) in spend.path.iter().zip(self.policy_indexes()) {
+            outputs.push(policy.successor_output(index)?);
+        }
+
+        // The signing controller's successor.
+        let script = spend.next.script(kit)?;
+        let signer = &spend.signer;
+        outputs.push(signer.coin.successor_output(script, signer.id, self.signer_index())?);
+
+        // The plan's outputs, then the token outputs of each transfer.
+        outputs.extend(self.outputs.iter().cloned());
+        let first = self.first_free() + spend.coins.len();
+        outputs.extend(tokens_created(kit, &spend.transfers, first)?);
+
+        // The inputs, without witnesses or compute budgets.
+        let inputs = spend
+            .inputs()
+            .into_iter()
+            .map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0))
+            .collect();
+        Ok(Transaction::new(
+            TX_VERSION_TOCCATA,
+            inputs,
+            self.ordered(outputs)?,
+            self.lock_time,
+            SUBNETWORK_ID_NATIVE,
+            0,
+            vec![],
+        ))
+    }
+
     /// The input that spends `outpoint`.
     fn index_of(&self, outpoint: &TransactionOutpoint) -> usize {
         self.spend
@@ -219,77 +242,19 @@ impl<S: SigScheme> Plan<S> {
             .map(|at| slots[*at].take().expect("checked to be an order"))
             .collect())
     }
+}
 
-    /// The transaction without witnesses, compute budgets or storage mass, laid out by hand and
-    /// with no check of the spend: what the engine's signing hash covers.
-    pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
-        let spend = &self.spend;
-        let coins = spend.inputs();
-
-        // The successors of the account and of each policy, bound to their inputs.
-        let mut outputs = Vec::new();
-        for (index, coin) in coins.iter().take(self.signer_index()).enumerate() {
-            if coin.outpoint == spend.account.coin.outpoint {
-                if !spend.close {
-                    outputs.push(spend.account.successor_output(&spend.next_account()?, index));
-                }
-                continue;
-            }
-            let policy = spend
-                .path
-                .iter()
-                .find(|policy| policy.coin.outpoint == coin.outpoint)
-                .ok_or("an input before the signing controller is no policy of the path")?;
-            outputs.push(policy.successor_output(index));
-        }
-
-        // The signing controller's successor.
-        let signer = spend.signer.coin();
-        outputs.push(TransactionOutput {
-            value: signer.utxo.amount,
-            script_public_key: S::script(kit, &spend.next)?,
-            covenant: Some(CovenantBinding::new(
-                u16::try_from(self.signer_index())?,
-                spend.signer.id(),
-            )),
-        });
-
-        // The plan's outputs, then the token outputs of each transfer.
-        outputs.extend(self.outputs.iter().cloned());
-        let mut leader = self.first_free() + spend.coins.len();
-        for transfer in &spend.transfers {
-            outputs.extend(transfer.created(kit, leader)?);
-            leader += transfer.inputs.len();
-        }
-
-        // The inputs, without witnesses or compute budgets.
-        let inputs = coins
-            .into_iter()
-            .map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0))
-            .collect();
-        Ok(Transaction::new(
-            TX_VERSION_TOCCATA,
-            inputs,
-            self.ordered(outputs)?,
-            self.lock_time,
-            SUBNETWORK_ID_NATIVE,
-            0,
-            vec![],
-        ))
-    }
-
+impl<S: SigScheme + 'static> Plan<S> {
     /// The transaction as an Argent context: the spend appended to an empty context
-    /// ([`Spend::append`]) with the signing function `sign`, and the plan's outputs laid in.
+    /// ([`TxContextExt::spend_with`]) with the signing function `sign`, and the plan's outputs laid
+    /// in.
     pub fn context<'a>(
         &self,
         kit: &'a Kit<'_>,
         sign: impl Fn(&S::Message) -> Result<S::Signature> + 'a,
-    ) -> Result<TxContext<'a>>
-    where
-        Spend<S>: 'a,
-    {
+    ) -> Result<TxContext<'a>> {
         let mut context =
-            self.spend.append(TxContext::new().lock_time(self.lock_time), kit, sign)?;
+            TxContext::new().lock_time(self.lock_time).spend_with(kit, &self.spend, sign)?;
 
         // The plan's outputs, laid in after the successors.
         let added = self
@@ -309,20 +274,14 @@ impl<S: SigScheme> Plan<S> {
 
     /// What the signing controller's key signs for the spend in this transaction, after every check
     /// of the spend and of the transaction ([`Spend::message`]).
-    pub fn message(&self, kit: &Kit<'_>) -> Result<S::Message>
-    where
-        Spend<S>: 'static,
-    {
+    pub fn message(&self, kit: &Kit<'_>) -> Result<S::Message> {
         let context = self.context(kit, |_| Err("the message is asked for, not signed".into()))?;
         self.spend.message(kit, &context)
     }
 
     /// The engine's signing hash of the signing controller's input, hash type "all", after every
     /// check of the spend and of the transaction: what a signature over this plan covers.
-    pub fn signing_hash(&self, kit: &Kit<'_>) -> Result<Word>
-    where
-        Spend<S>: 'static,
-    {
+    pub fn signing_hash(&self, kit: &Kit<'_>) -> Result<Word> {
         self.message(kit)?;
         self.unsigned(kit)?.signing_hash(&self.entries(), self.signer_index())
     }
@@ -333,41 +292,37 @@ impl<S: SigScheme> Plan<S> {
         &self,
         kit: &Kit<'_>,
         sign: impl Fn(&S::Message) -> Result<S::Signature>,
-    ) -> Result<Transaction>
-    where
-        Spend<S>: 'static,
-    {
+    ) -> Result<Transaction> {
         kit.assemble(&self.context(kit, sign)?)
-    }
-
-    /// As [`Plan::assemble_with`], and require what a node's mempool would ([`Kit::prove`]).
-    pub fn prove_with(
-        &self,
-        kit: &Kit<'_>,
-        sign: impl Fn(&S::Message) -> Result<S::Signature>,
-    ) -> Result<Transaction>
-    where
-        Spend<S>: 'static,
-    {
-        kit.prove(&self.context(kit, sign)?)
     }
 
     /// Build the transaction with `signature`, whatever it was made over ([`Plan::assemble_with`]).
     pub fn assemble(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction>
     where
-        Spend<S>: 'static,
         S::Signature: Clone,
     {
         self.assemble_with(kit, |_| Ok(signature.clone()))
     }
 
-    /// Build the transaction with `signature` and require what a node's mempool would
-    /// ([`Plan::prove_with`]).
+    /// As [`Plan::assemble`], and require what a node's mempool would ([`Kit::prove`]).
     pub fn prove(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction>
     where
-        Spend<S>: 'static,
         S::Signature: Clone,
     {
-        self.prove_with(kit, |_| Ok(signature.clone()))
+        kit.prove(&self.context(kit, |_| Ok(signature.clone()))?)
+    }
+}
+
+impl<S: SigScheme> Deref for Plan<S> {
+    fn deref(&self) -> &Spend<S> {
+        &self.spend
+    }
+
+    type Target = Spend<S>;
+}
+
+impl<S: SigScheme> DerefMut for Plan<S> {
+    fn deref_mut(&mut self) -> &mut Spend<S> {
+        &mut self.spend
     }
 }

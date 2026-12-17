@@ -5,7 +5,7 @@ use kaspa_consensus_core::Hash;
 
 use crate::Result;
 
-/// What a wallet asks of an [`Account`], which kaa-core-account defines and guards nothing.
+/// What a wallet asks of an [`Account`].
 pub trait AccountExt {
     /// Whether the account names a controller, refused for zero: an account that names zero, as
     /// [`Account::default`] does, is frozen.

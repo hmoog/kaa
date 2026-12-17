@@ -8,13 +8,6 @@ use kaspa_consensus_core::{
 
 use crate::ScriptPublicKeyTestExt;
 
-/// The secret of the generator key, which [`ScriptPublicKeyTestExt::ordinary`] pays to: 1.
-pub(crate) const GENERATOR_SECRET: [u8; 32] = {
-    let mut secret = [0; 32];
-    secret[31] = 1;
-    secret
-};
-
 /// The ordinary coins of the tests: coins of pretended transactions, locked to
 /// [`ScriptPublicKeyTestExt::ordinary`].
 pub trait CoinTestExt {

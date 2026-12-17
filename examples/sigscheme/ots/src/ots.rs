@@ -1,4 +1,4 @@
-//! The one-time-signature sigscheme as a controller, and what it adds to the spend builder.
+//! The one-time-signature sigscheme: what it holds, and what it adds to a [`Spend`].
 //!
 //! An [`Ots`] holds the guard of a chain of one-time keys and is spent by one signature of the next
 //! key over the whole transaction. It is a sigscheme: it names no other controller. An account
@@ -6,176 +6,78 @@
 
 use std::collections::BTreeMap;
 
-use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_core_account::Request;
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, kcc20::Transfer};
-use kaa_devkit_wallet::{Coin, Result, TransactionExt, Word};
+use argent_runtime::{ArgValue, ArtifactValue, args, state};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Spend, kcc20::Transfer};
+use kaa_devkit_wallet::{Result, TransactionExt, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
+use secp256k1::{Keypair, Message, SECP256K1};
 
-use crate::{OtsState, Signature, Spend, SpendMessage};
+use crate::{Signature, SpendMessage, Wallet};
 
-/// The live output of one one-time-signature sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a one-time-signature sigscheme holds: the guard of its key chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ots {
-    /// Its covenant ID: what an account names, or a policy.
-    pub id: Hash,
-    /// The coin of its live output.
-    pub coin: Coin,
-    /// What it holds: its guard.
-    pub state: OtsState,
-}
-
-impl Controller for Ots {
-    type State = OtsState;
-    const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
-    const WHAT: &'static str = "one-time-signature sigscheme";
-
-    fn new(id: Hash, coin: Coin, state: OtsState) -> Self {
-        Self { id, coin, state }
-    }
-
-    fn id(&self) -> Hash {
-        self.id
-    }
-
-    fn coin(&self) -> &Coin {
-        &self.coin
-    }
-
-    fn state(&self) -> &OtsState {
-        &self.state
-    }
-
-    fn artifact(state: &OtsState) -> BTreeMap<String, ArtifactValue> {
-        state.artifact()
-    }
-
-    /// A zero guard is refused: [`OtsState::check`].
-    fn check_state(state: &OtsState, _id: Hash) -> Result<()> {
-        state.check()
-    }
+    /// `link(previous guard, next one-time public key)` ([`crate::SigningKey::link`]). The chain's
+    /// last key commits to a zero predecessor.
+    pub guard: Word,
 }
 
 impl Ots {
-    /// The Argent sources of the sigscheme: `sigscheme.ag`, and `ots.ag`, the verifier it imports.
-    pub const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag", "ots.ag"],
-        contract: "SigScheme",
-    };
+    /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
+    /// randomness, so the same `m` always gives the same 64 bytes. It holds no hash type byte.
+    pub fn helper_signature(m: &Word) -> [u8; 64] {
+        let keypair = Keypair::from_seckey_slice(SECP256K1, &Self::HELPER_SECRET)
+            .expect("1 is a valid secret key");
+        SECP256K1.sign_schnorr_no_aux_rand(&Message::from_digest(*m), &keypair).serialize()
+    }
 
     /// The private key of the helper key: 1. It is public by design and approves nothing. Anyone
     /// can sign with it. A helper signature only shows the script that the `m` of a witness is the
     /// engine's signing hash of the transaction (docs/protocol.md).
-    pub const HELPER_SECRET: Word = {
-        let mut secret = [0; 32];
-        secret[31] = 1;
-        secret
-    };
+    pub const HELPER_SECRET: Word = secp256k1::constants::ONE;
 
     /// The helper key's x-only public key, as the script holds it: the x coordinate of the
     /// secp256k1 generator.
-    pub const HELPER_PUBLIC_KEY: Word = [
-        0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87, 0x0b,
-        0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8,
-        0x17, 0x98,
-    ];
+    pub const HELPER_PUBLIC_KEY: Word = secp256k1::constants::GENERATOR_X;
+}
 
-    /// The helper signature over `m`: BIP-340 by [`Ots::HELPER_SECRET`], without auxiliary
-    /// randomness, so the same `m` always gives the same 64 bytes. It holds no hash type byte.
-    pub fn helper_signature(m: &Word) -> [u8; 64] {
-        let keypair =
-            secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &Self::HELPER_SECRET)
-                .expect("1 is a valid secret key");
-        secp256k1::SECP256K1
-            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), &keypair)
-            .serialize()
+impl Controller for Ots {
+    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+        state! { guard: self.guard }
     }
 
-    /// The signature script that spends a sigscheme holding `state` with `signature` over a message
-    /// with `m` and the helper signature over `m`, beside the caller that asks `request` of it, for
-    /// the account at input `account_input`, and leaves it holding the guard `previous`.
-    pub fn unlock(
-        kit: &Kit<'_>,
-        state: &OtsState,
-        request: &Request,
-        account_input: usize,
-        previous: Word,
-        signature: &Signature,
-        m: Word,
-    ) -> Result<Vec<u8>> {
-        Self::unlock_presenting(
-            kit,
-            state,
-            request,
-            account_input,
-            previous,
-            signature,
-            m,
-            &Self::helper_signature(&m),
-        )
+    /// Refuses a zero guard.
+    fn check(&self, _id: Hash) -> Result<()> {
+        // A script holds whatever 32 bytes it is given.
+        if self.guard == [0; 32] {
+            return Err("a one-time-signature sigscheme needs a nonzero guard".into());
+        }
+        Ok(())
     }
 
-    /// [`Ots::unlock`] with `helper` as the helper signature. Only with the feature `test-hooks`.
-    #[cfg(feature = "test-hooks")]
-    #[allow(clippy::too_many_arguments)]
-    pub fn unlock_with_helper(
-        kit: &Kit<'_>,
-        state: &OtsState,
-        request: &Request,
-        account_input: usize,
-        previous: Word,
-        signature: &Signature,
-        m: Word,
-        helper: &[u8],
-    ) -> Result<Vec<u8>> {
-        Self::unlock_presenting(kit, state, request, account_input, previous, signature, m, helper)
-    }
-
-    /// The witness of [`Ots::unlock`], presenting `helper` as the helper signature.
-    #[allow(clippy::too_many_arguments)]
-    fn unlock_presenting(
-        kit: &Kit<'_>,
-        state: &OtsState,
-        request: &Request,
-        account_input: usize,
-        previous: Word,
-        signature: &Signature,
-        m: Word,
-        helper: &[u8],
-    ) -> Result<Vec<u8>> {
-        let args = [
-            ArtifactValue::Bytes(request.number.to_vec()),
-            ArtifactValue::Int(i64::try_from(account_input)?),
-            ArtifactValue::Bytes(previous.to_vec()),
-            ArtifactValue::Bytes(signature.salt.to_vec()),
-            ArtifactValue::Bytes(signature.proof.clone()),
-            ArtifactValue::Bytes(m.to_vec()),
-            ArtifactValue::Bytes(helper.to_vec()),
-        ];
-        kit.unlock(Self::ACTOR, state.artifact(), "authorize", &args)
-    }
+    const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
+    const WHAT: &'static str = "one-time-signature sigscheme";
+    /// `sigscheme.ag`, and `ots.ag`, the verifier it imports.
+    const CONTRACTS: Contracts = Contracts {
+        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
+        sources: &["sigscheme.ag", "ots.ag"],
+    };
 }
 
 impl SigScheme for Ots {
-    type Message = SpendMessage;
-    type Signature = Signature;
-    const ENTRY: &'static str = "authorize";
-
-    /// The guard moves on to a nonzero one, and no token input is open to borrowed receive: a key
-    /// that signs once cannot afford an input that anyone may replace before the transaction
-    /// confirms.
-    fn check_spend(spend: &Spend, kit: &Kit<'_>) -> Result<()> {
-        spend.next.check()?;
+    /// Refuses a guard that stays in place, and a token input that is open to borrowed receive.
+    fn check_spend(spend: &Spend<Self>, kit: &Kit<'_>) -> Result<()> {
         if spend.next.guard == spend.signer.state.guard {
-            return Err("a one-time guard cannot stay in place".into());
+            return Err(SpendMessage::GUARD_UNCHANGED.into());
         }
+        // A key that signs once cannot afford an input that anyone may replace before the
+        // transaction confirms.
         Transfer::check_closed_to_borrowing(kit, spend.account.id, &spend.transfers)
     }
 
     /// The sigscheme, the account, the guard the key opens, the guard the sigscheme holds
     /// afterwards and `m`.
-    fn message(spend: &Spend, m: Word) -> Result<SpendMessage> {
+    fn message(spend: &Spend<Self>, m: Word) -> Result<SpendMessage> {
         Ok(SpendMessage {
             controller_id: spend.signer.id.as_bytes(),
             account_id: spend.account.id.as_bytes(),
@@ -185,10 +87,14 @@ impl SigScheme for Ots {
         })
     }
 
+    fn sign(wallet: &Wallet, message: &SpendMessage) -> Result<Signature> {
+        wallet.sign_message(message)
+    }
+
     /// The index of the account's input in `tx`, the next guard, the signature, `m` and the helper
     /// signature over `m`.
     fn arguments(
-        spend: &Spend,
+        spend: &Spend<Self>,
         tx: &Transaction,
         signature: &Signature,
         m: Word,
@@ -203,4 +109,9 @@ impl SigScheme for Ots {
             Self::helper_signature(&m)
         ])
     }
+
+    /// The signing journal of the key chain.
+    type Key = Wallet;
+    type Message = SpendMessage;
+    type Signature = Signature;
 }

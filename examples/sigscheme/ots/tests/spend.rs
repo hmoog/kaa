@@ -8,7 +8,7 @@ use common::*;
 use kaa_core_account::{Address, Request};
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
-use kaa_examples_sigscheme_ots::{MessageBytes, Ots, OtsState, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, SpendMessage};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::covenant_id::covenant_id,
@@ -51,7 +51,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
     next_account.check().unwrap();
     assert_eq!(next_account.account, account.account);
-    assert_eq!(next_signer.state, OtsState { guard: chain.after(0) });
+    assert_eq!(next_signer.state, Ots { guard: chain.after(0) });
     next_signer.check_named_by(&kit, &next_account).unwrap();
     let (account, signer) = (next_account, next_signer);
 
@@ -90,32 +90,32 @@ fn signature_of(
 fn the_controller_genesis_is_one_output_of_this_script() {
     let kit = kit();
     let chain = Chain::new(0x20, 2);
-    let state = OtsState { guard: chain.head() };
-    let opening = Ots::genesis(
-        &kit,
-        &Coin::funding(0x21, 1, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &state,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
-    let signer = Ots::verify_genesis(&opening, &kit, &state).unwrap();
+    let state = Ots { guard: chain.head() };
+    let opening = state
+        .genesis(
+            &kit,
+            &Coin::funding(0x21, 1, RESERVE + FEE),
+            InputSigScript::ordinary(),
+            RESERVE,
+            &[],
+        )
+        .unwrap();
+    let signer = state.verify_genesis(&kit, &opening).unwrap();
     assert_eq!(signer.coin.utxo.covenant_id, Some(signer.id));
 
     // Another guard, or none.
-    assert!(Ots::verify_genesis(&opening, &kit, &OtsState { guard: chain.after(0) }).is_err());
-    assert!(Ots::verify_genesis(&opening, &kit, &OtsState { guard: [0; 32] }).is_err());
+    assert!(Ots { guard: chain.after(0) }.verify_genesis(&kit, &opening).is_err());
+    assert!(Ots { guard: [0; 32] }.verify_genesis(&kit, &opening).is_err());
     assert!(
-        Ots::genesis(
-            &kit,
-            &Coin::funding(0x22, 1, RESERVE + FEE),
-            InputSigScript::ordinary(),
-            &OtsState { guard: [0; 32] },
-            RESERVE,
-            &[]
-        )
-        .is_err()
+        Ots { guard: [0; 32] }
+            .genesis(
+                &kit,
+                &Coin::funding(0x22, 1, RESERVE + FEE),
+                InputSigScript::ordinary(),
+                RESERVE,
+                &[]
+            )
+            .is_err()
     );
 
     // Two outputs under one ID are no controller: a signature for one leaves the other behind with
@@ -123,13 +123,13 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let mut twins = opening.clone();
     twins.outputs.push(twins.outputs[0].clone());
     twins.finalize();
-    assert!(Ots::verify_genesis(&twins, &kit, &state).is_err());
+    assert!(state.verify_genesis(&kit, &twins).is_err());
 
     // The engine itself accepts an opening of two outputs under one ID, and the script fixes no
     // input, so both can stand in one transaction, each with its successor bound to it. It is why
     // the library opens and accepts one output only.
     let fund = Coin::funding(0x23, 7, 2 * RESERVE + FEE);
-    let script = Ots::script(&kit, &state).unwrap();
+    let script = state.script(&kit).unwrap();
     let mut created = vec![
         TransactionOutput::new(RESERVE, script.clone()),
         TransactionOutput::new(RESERVE, script),
@@ -141,12 +141,12 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     for output in &mut created {
         output.covenant = Some(CovenantBinding::new(0, id));
     }
-    let (opening, entries) = raw(&[Extra::ordinary(fund)], &created, &[], 0);
+    let (opening, entries) = raw(&[Extra::ordinary(fund)], &created);
     opening.assert_accepted(&entries);
-    assert!(Ots::verify_genesis(&opening, &kit, &state).is_err());
+    assert!(state.verify_genesis(&kit, &opening).is_err());
 
     let previous = chain.after(0);
-    let next = Ots::script(&kit, &OtsState { guard: previous }).unwrap();
+    let next = Ots { guard: previous }.script(&kit).unwrap();
     let inputs = [0, 1]
         .map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
     let outputs = [0, 1].map(|index| {
@@ -156,7 +156,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
             Some(CovenantBinding::new(index, id)),
         )
     });
-    let (mut tx, entries) = raw(&inputs, &outputs, &[], 0);
+    let (mut tx, entries) = raw(&inputs, &outputs);
     // The owner's key signs the message for input `at` of `tx` as it stands. Input 0 carries the
     // same ID as the controller.
     let witness = |tx: &Transaction, at: usize| {
@@ -170,7 +170,8 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         };
         let signature = chain.key(0).sign(&message.bytes().unwrap());
         let request = Request::new(0, false).unwrap();
-        Ots::unlock(&kit, &state, &request, 0, previous, &signature, m).unwrap()
+        unlock(&kit, &state, &request, 0, previous, &signature, m, &Ots::helper_signature(&m))
+            .unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.
@@ -221,8 +222,7 @@ fn the_key_points_the_account_at_another_controller() {
     let other = open_ots(&kit, 0x62, other_chain.head());
     let coin = kit.deposit(account.id, 0x63, 4 * KAS);
 
-    let plan =
-        spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(Some(other.id));
+    let plan = spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(other.id);
     // The fee comes out of a coin: neither successor may shrink.
     let plan = plan.coins(vec![coin.clone()]).outputs(vec![kit.change(account.id, 4 * KAS - FEE)]);
     let tx = signed(&kit, &plan, chain.key(0));
@@ -256,8 +256,7 @@ fn the_key_points_the_account_at_another_controller() {
         (account.id, "an account does not name itself"),
         (Default::default(), "an account names a nonzero controller: no output carries zero"),
     ] {
-        let plan =
-            spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(Some(wrong));
+        let plan = spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(wrong);
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
     }
 }
@@ -344,7 +343,7 @@ fn the_message_is_the_bytes_the_protocol_document_gives() {
     let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
 
     let message = plan.message(&kit).unwrap();
-    let bytes: MessageBytes = message.bytes().unwrap();
+    let bytes: [u8; SpendMessage::LEN] = message.bytes().unwrap();
     assert_eq!(bytes.len(), 160);
     assert_eq!(bytes[..32], signer.id.as_bytes());
     assert_eq!(bytes[32..64], account.id.as_bytes());

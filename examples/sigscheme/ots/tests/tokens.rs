@@ -4,9 +4,8 @@
 //! only because the result is the published program byte for byte. It knows nothing about accounts.
 //! A token held by the account's covenant ID asks for an input of that lineage, which is the
 //! account. That is the framework's default form. A token held at the account's address asks for an
-//! input locked to that address, which is a coin at the account's address. That form is still
-//! accepted: it is what a sender pays who has only the address. Either way the token verifies no
-//! signature.
+//! input locked to that address, which is a coin at the account's address. That is the form a
+//! sender pays who has only the address. Either way the token verifies no signature.
 //!
 //! The one-time-signature sigscheme has no rule of its own for tokens. Its one signature covers
 //! every input and every output of the transaction, each output with the covenant ID it carries,
@@ -22,11 +21,11 @@ mod common;
 use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::{
-    Kit,
+    Kit, Live,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, wallet::Wallet};
+use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
@@ -35,40 +34,12 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-/// Public fixture secrets. Never keys to anything.
-const ALICE: [u8; 32] = [0xa1; 32];
-const BOB: [u8; 32] = [0xb2; 32];
-const THIEF: [u8; 32] = [0x66; 32];
-
-/// A token input carries the token program in its witness, about 4 KB, and a token output is small,
-/// so a spend that moves tokens pays more than the plain fixtures do.
-const TOKEN_FEE: u64 = 3 * FEE;
-
-/// Where the coin and the first token input of a spend with one coin sit: after the account and the
-/// controller it names.
-const ADDRESS: usize = FIRST_FREE;
-const TOKEN: usize = FIRST_FREE + 1;
-/// The first token output of such a spend when the coin's change is its only other output: the two
-/// successors and the change come first.
-const PAID: usize = FIRST_FREE + 1;
-
-/// What is left of one 10 KAS coin after the fee when `tokens` moves beside it. The coin pays for
-/// every token output the transfer creates beyond those it spends, and takes back what the transfer
-/// frees.
-fn left_over(tokens: &Transfer) -> u64 {
-    let extra = (tokens.outputs.len() as u64).saturating_sub(tokens.inputs.len() as u64)
-        * TokenOutput::SOMPI;
-    let surplus = (tokens.inputs.len() as u64).saturating_sub(tokens.outputs.len() as u64)
-        * TokenOutput::SOMPI;
-    10 * KAS - TOKEN_FEE - extra + surplus
-}
-
 /// An account on a ten-key chain with one 10 KAS coin, and a token it can be paid in.
 struct Scene {
     chain: Chain,
     account: AccountCoin,
     /// The controller the account names.
-    signer: Ots,
+    signer: Live<Ots>,
     coin: Coin,
     minter: Minter,
 }
@@ -765,8 +736,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // for it.
     let other_chain = Chain::new(0x60, 3);
     let other = open_ots(&kit, 0x78, other_chain.head());
-    let foreign =
-        transfer.clone().signer(other.clone()).next(OtsState { guard: other_chain.after(0) });
+    let foreign = transfer.clone().signer(other.clone()).next(Ots { guard: other_chain.after(0) });
     assert!(foreign.check(&kit).is_err());
     assert!(foreign.message(&kit).is_err());
     // Signed all the same, by hand, with a key of that controller's chain, the same transfer has
@@ -789,7 +759,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // above also hands the account to the other controller, and keeps 200 of the tokens for the
     // account.
     let kept = scene.covenant(200);
-    let mut handed = transfer.clone().next_controller(Some(other.id));
+    let mut handed = transfer.clone().next_controller(other.id);
     handed.transfers[0].outputs =
         vec![TokenOutput::of(TokenState::key_held(&BOB, 500)), TokenOutput::of(kept)];
     handed.outputs = vec![kit.change(account, coin.utxo.amount - TOKEN_FEE)];
@@ -822,7 +792,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
-    let plan = late.signer(other).next(OtsState { guard: other_chain.after(0) });
+    let plan = late.signer(other).next(Ots { guard: other_chain.after(0) });
     let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
@@ -915,7 +885,7 @@ fn the_token_keeps_its_own_rules() {
     // at once.
     let mut lenient = Token::rebuild(tempfile::tempdir().unwrap().path());
     lenient.max_outputs = 4;
-    let lenient_kit = scripts().kit_holding(&[], &[&lenient]).unwrap();
+    let lenient_kit = Kit::holding(&[scripts()], &[&lenient]).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let wallet = Wallet::create(&directory.path().join("account.wallet"), 3).unwrap();
     let (account, signer) = open_account(&lenient_kit, 0x81, wallet.head());
@@ -1205,3 +1175,11 @@ fn a_spend_with_tokens_has_no_bound() {
     short.outputs.push(last);
     short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
 }
+
+/// Where the coin and the first token input of a spend with one coin sit: after the account and the
+/// controller it names.
+const ADDRESS: usize = FIRST_FREE;
+const TOKEN: usize = FIRST_FREE + 1;
+/// The first token output of such a spend when the coin's change is its only other output: the two
+/// successors and the change come first.
+const PAID: usize = FIRST_FREE + 1;

@@ -3,7 +3,7 @@
 use argent_runtime::InputSigScript;
 use kaspa_consensus_core::{hashing::sighash_type::SIG_HASH_ALL, sign::sign_input};
 
-use crate::coin_test_ext::GENERATOR_SECRET;
+use crate::GENERATOR_SECRET;
 
 /// The witness of an ordinary coin, for the Argent runtime.
 pub trait InputSigScriptTestExt {

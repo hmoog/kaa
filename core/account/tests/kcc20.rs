@@ -31,7 +31,7 @@ use argent_runtime::{InputSigScript, TxContext};
 use common::*;
 use kaa_core_account::{AccountRule, AddressRule};
 use kaa_devkit_argent::{
-    Kit,
+    Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
@@ -40,41 +40,6 @@ use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
-
-/// Public fixture secrets. Never keys to anything.
-const ALICE: [u8; 32] = [0xa1; 32];
-const BOB: [u8; 32] = [0xb2; 32];
-const THIEF: [u8; 32] = [0x66; 32];
-
-/// A token input carries the token program in its witness, about 4 KB, so a transaction that moves
-/// tokens pays more than the plain fixtures do.
-const TOKEN_FEE: u64 = 3 * FEE;
-
-/// Where the inputs sit when the transaction has one coin: the account, its controller, the coin,
-/// then the first token input.
-const ACCOUNT: usize = 0;
-const CONTROLLER: usize = 1;
-const ADDRESS: usize = 2;
-const TOKEN: usize = 3;
-/// The first token output of such a transaction when the coin's change is its only other output:
-/// the two successors and the change come first.
-const PAID: usize = 3;
-
-/// An ordinary payment to the account's own address.
-fn change(kit: &Kit<'_>, account: Hash, value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, kit.framework.address(account).unwrap().script_public_key())
-}
-
-/// What is left of one 10 KAS coin after the fee when `tokens` moves beside it. The coin pays for
-/// every token output the transfer creates beyond those it spends, and takes back what the transfer
-/// frees.
-fn left_over(tokens: &Transfer) -> u64 {
-    let extra = (tokens.outputs.len() as u64).saturating_sub(tokens.inputs.len() as u64)
-        * TokenOutput::SOMPI;
-    let surplus = (tokens.inputs.len() as u64).saturating_sub(tokens.outputs.len() as u64)
-        * TokenOutput::SOMPI;
-    10 * KAS - TOKEN_FEE - extra + surplus
-}
 
 /// An account behind an open controller, one 10 KAS coin, and a token it can be given.
 struct Scene {
@@ -120,7 +85,7 @@ impl Scene {
         kit: &Kit<'_>,
         tokens: &Transfer,
     ) -> Result<(Transaction, Vec<UtxoEntry>), argent_runtime::BuilderError> {
-        let back = change(kit, self.id(), left_over(tokens));
+        let back = kit.change(self.id(), left_over(tokens));
         let coins = std::slice::from_ref(&self.coin);
         try_token_spend(
             kit,
@@ -453,11 +418,11 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
         key_transfer(&kit, &bob, &BOB, &[TokenOutput::of(TokenState::key_held(&ALICE, 300))], 0x75);
     sent.assert_accepted(&entries);
     // What the account kept moves again, beside the coin's change.
-    let account = scene.account.successor(&scene.account.account, &tx, 0).unwrap();
+    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
     let controller = scene.controller.successor(&tx);
     assert_eq!(account.id, id);
     let coin = Coin::from_output(&tx, 2).unwrap();
-    let back = change(&kit, id, coin.utxo.amount - TOKEN_FEE);
+    let back = kit.change(id, coin.utxo.amount - TOKEN_FEE);
     let rest = transfer(
         vec![TokenCoin::from_output(&tx, PAID as u32 + 1, kept)],
         vec![TokenState::key_held(&ALICE, 200)],
@@ -475,7 +440,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     // Only an input locked to the address will do. Pointed at the account, at the controller or at
     // itself, the token refuses.
     for pointed in [ACCOUNT, CONTROLLER, TOKEN] {
-        let back = change(&kit, id, left_over(&tokens));
+        let back = kit.change(id, left_over(&tokens));
         let coins = std::slice::from_ref(&scene.coin);
         let built = try_token_spend(
             &kit,
@@ -491,7 +456,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     // Any coin at the account's address will do, whoever paid it in and however little it holds.
     let small = kit.deposit(id, 0x7a, KAS / 5);
     let coins = [scene.coin.clone(), small];
-    let back = change(&kit, id, left_over(&tokens));
+    let back = kit.change(id, left_over(&tokens));
     let (tx, entries) = try_token_spend(
         &kit,
         &scene.account,
@@ -579,8 +544,8 @@ fn tokens_move_with_the_account_away_from_input_0() {
             CovenantBinding::new(2, controller.id),
             controller.coin.utxo.amount,
         );
-    context = kit.address_input(context, id, &scene.coin).unwrap();
-    let back = change(&kit, id, 10 * KAS - TOKEN_FEE);
+    context = context.coin(&kit, id, &scene.coin).unwrap();
+    let back = kit.change(id, 10 * KAS - TOKEN_FEE);
     context = context.output(back.script_public_key, back.covenant, back.value);
     for transfer in &transfers {
         context = transfer.append(context, &kit, id, Some(3)).unwrap();
@@ -593,7 +558,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
         .collect();
     tx.assert_accepted(&entries);
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (6, 6));
-    let account = scene.account.successor(&scene.account.account, &tx, 1).unwrap();
+    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
     assert_eq!(account.id, id);
     for (index, state) in
         [(4, TokenState::key_held(&BOB, 500)), (5, TokenState::key_held(&ALICE, 300))]
@@ -686,7 +651,7 @@ fn two_tokens_move_in_one_transaction() {
         transfer(vec![silver], vec![TokenState::key_held(&ALICE, 70)]),
     ];
     Transfer::check_all(&kit, id, &transfers, true).unwrap();
-    let back = change(&kit, id, 10 * KAS - TOKEN_FEE);
+    let back = kit.change(id, 10 * KAS - TOKEN_FEE);
     let (tx, entries) = token_spend(
         &kit,
         &scene.account,
@@ -700,7 +665,7 @@ fn two_tokens_move_in_one_transaction() {
     assert_eq!(tx.outputs[3].covenant, Some(CovenantBinding::new(3, scene.minter.token_id)));
     assert_eq!(tx.outputs[4].covenant, Some(CovenantBinding::new(4, other.token_id)));
     // What a controller signs for them is what the transaction holds.
-    let created = tokens_created(&kit, &transfers, 3);
+    let created = tokens_created(&kit, &transfers, 3).unwrap();
     for (output, created) in tx.outputs[3..].iter().zip(&created) {
         assert_eq!(
             (output.value, &output.script_public_key, output.covenant),
@@ -762,10 +727,7 @@ fn a_token_does_not_move_without_its_account() {
     // Somebody else's account, with a controller, a coin and change of its own.
     let (thief, thiefs_controller) = open_account(&kit, 0x91);
     let thiefs_coin = kit.deposit(thief.id, 0x92, 10 * KAS);
-    let thiefs_change = TransactionOutput::new(
-        10 * KAS - TokenOutput::SOMPI - TOKEN_FEE,
-        kit.framework.address(thief.id).unwrap().script_public_key(),
-    );
+    let thiefs_change = kit.change(thief.id, 10 * KAS - TokenOutput::SOMPI - TOKEN_FEE);
     // That account's own transaction with `loot` behind it.
     let beside = |loot: &Loot, coin: Coin, coin_of: Hash| {
         let (mut inputs, mut outputs) =
@@ -854,7 +816,7 @@ fn a_token_does_not_move_without_its_account() {
         scene.minter.mint(&kit, 0x96, TokenState::held_by(thief.id, 500, Token::EXTENSION));
     let kept = TokenState { amount: 200, ..theirs.state };
     let tokens = transfer(vec![theirs.clone()], vec![TokenState::key_held(&THIEF, 300), kept]);
-    let back = change(&kit, thief.id, left_over(&tokens));
+    let back = kit.change(thief.id, left_over(&tokens));
     let (own, _) = token_spend(
         &kit,
         &thief,
@@ -975,7 +937,7 @@ fn under_an_open_controller_anybody_moves_the_tokens() {
     );
     tx.assert_accepted(&entries);
     assert!(entries.iter().all(|entry| entry.script_public_key != ScriptPublicKey::ordinary()));
-    assert_eq!(scene.account.successor(&scene.account.account, &tx, 0).unwrap().id, id);
+    assert_eq!(scene.account.successor(&scene.account.account, &tx).unwrap().id, id);
 
     // The thief's key moves them on.
     let stolen = TokenCoin::from_output(&tx, PAID as u32, TokenState::key_held(&THIEF, 500));
@@ -1108,3 +1070,13 @@ fn the_token_keeps_its_own_rules() {
     tx.finalize();
     tx.assert_accepted(&entries);
 }
+
+/// Where the inputs sit when the transaction has one coin: the account, its controller, the coin,
+/// then the first token input.
+const ACCOUNT: usize = 0;
+const CONTROLLER: usize = 1;
+const ADDRESS: usize = 2;
+const TOKEN: usize = 3;
+/// The first token output of such a transaction when the coin's change is its only other output:
+/// the two successors and the change come first.
+const PAID: usize = 3;

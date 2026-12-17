@@ -15,7 +15,7 @@ use kaspa_consensus_core::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
         sighash_type::{SIG_HASH_ALL, SigHashType},
     },
-    tx::{PopulatedTransaction, Transaction, TransactionInput, UtxoEntry},
+    tx::{PopulatedTransaction, ScriptPublicKey, Transaction, TransactionInput, UtxoEntry},
 };
 use kaspa_txscript_errors::TxScriptError;
 
@@ -41,7 +41,8 @@ fn an_output_redirected_after_signing_is_refused() {
     let scene = scene(0x21);
     let (tx, entries) = signed(&scene);
     for at in [AT_PAYEE, AT_CHANGE] {
-        let redirected = changed(&tx, |tx| tx.outputs[at].script_public_key = other_script());
+        let redirected =
+            changed(&tx, |tx| tx.outputs[at].script_public_key = ScriptPublicKey::other());
         redirected.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
@@ -84,9 +85,10 @@ fn a_signature_by_another_key_is_refused() {
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let stranger = key(0x24);
-    for tx in
-        [tx.clone(), changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = other_script())]
-    {
+    for tx in [
+        tx.clone(),
+        changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = ScriptPublicKey::other()),
+    ] {
         let mut theirs = tx.clone();
         sign_exactly(
             kit,
@@ -123,11 +125,8 @@ fn a_signature_made_for_another_transaction_is_refused() {
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let others = [
-        scene.plan(
-            scene.controller.state.key,
-            vec![paid_out(5 * KAS), paid_out(DEPOSIT - 5 * KAS - FEE)],
-        ),
-        scene.plan(scene.controller.state.key, vec![paid_out(DEPOSIT - FEE)]),
+        scene.plan(scene.controller.state.key, vec![pay(5 * KAS), pay(DEPOSIT - 5 * KAS - FEE)]),
+        scene.plan(scene.controller.state.key, vec![pay(DEPOSIT - FEE)]),
     ];
     for other in others {
         let (theirs, _) = scene.signed(&other);
@@ -176,7 +175,8 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     let scene = scene(0x26);
     let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
-    let redirected = changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = other_script());
+    let redirected =
+        changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = ScriptPublicKey::other());
     let all = hash_under(&redirected, &entries, SIG_HASH_ALL);
     assert_eq!(all, redirected.signing_hash(&entries, AT_CONTROLLER).unwrap());
     for byte in [0x02, 0x04, 0x81, 0x82, 0x84] {
@@ -281,7 +281,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
         tx.inputs.push(TransactionInput::new_with_compute_budget(theirs.outpoint, vec![], 0, 0));
         entries.push(theirs.utxo.clone());
         if with_output {
-            tx.outputs.push(paid_out(KAS - FEE));
+            tx.outputs.push(pay(KAS - FEE));
         }
         tx.finalize();
         let last = entries.len() - 1;
@@ -292,7 +292,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
         let (tx, entries) = appended(with_output);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
-    let out_of_fee = changed(&tx, |tx| tx.outputs.push(paid_out(FEE / 2)));
+    let out_of_fee = changed(&tx, |tx| tx.outputs.push(pay(FEE / 2)));
     out_of_fee.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The coin left out: the payee gets what is left. The account and the controller are all the

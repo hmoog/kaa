@@ -1,9 +1,9 @@
 //! The rules of the account's script, each with its code.
 
-use core::{mem::offset_of, ops::Range};
+use core::ops::Range;
 
 use kaa_core_txscript::{
-    Asm::{self, AsPush, Num, Ops, PayToScriptHash, SignatureScriptTail},
+    Asm::{self, AsPush, Num, Ops, OwnCode, PayToScriptHash},
     opcodes::*,
 };
 
@@ -31,15 +31,6 @@ pub enum AccountRule {
 }
 
 impl AccountRule {
-    /// The number of rules.
-    pub(crate) const COUNT: usize = AccountRule::NoSuccessor as usize + 1;
-
-    /// The rule's code in [`Account::CODE`].
-    pub const fn code(self) -> &'static [u8] {
-        let block = self.block();
-        const { &Account::CODE.bytes }.split_at(block.end).0.split_at(block.start).1
-    }
-
     /// Where the rule's code stands in the account's code ([`Account::code`]).
     pub const fn block(self) -> Range<usize> {
         Account::CODE.block(self as usize)
@@ -79,22 +70,22 @@ impl AccountRule {
             // [next, i] -> [next, i]
             AccountRule::ValueIsKept => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
             // [next, i] -> [true or false]
-            AccountRule::SuccessorNamesNext => const {
-                let code = size_of::<Account>() - offset_of!(Account, code);
-                &[
-                    // [next, i] -> [i, slot]: the push of `next`, 32 bytes by NextIs32Bytes.
-                    Ops(&[OpSwap]), AsPush,
-                    // [i, slot] -> [i, script]: the slot, then this input's own code.
-                    SignatureScriptTail(code), Ops(&[OpCat]),
-                    // [i, script] -> [i, P2SH script]
-                    PayToScriptHash,
-                    // [i, P2SH script] -> [true or false]: the successor holds it.
-                    Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
-                ]
-            },
+            AccountRule::SuccessorNamesNext => &[
+                // [next, i] -> [i, slot]: the push of `next`, 32 bytes by NextIs32Bytes.
+                Ops(&[OpSwap]), AsPush,
+                // [i, slot] -> [i, script]: the slot, then this input's own code.
+                OwnCode, Ops(&[OpCat]),
+                // [i, script] -> [i, P2SH script]
+                PayToScriptHash,
+                // [i, P2SH script] -> [true or false]: the successor holds it.
+                Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
+            ],
             // [next] -> [true or false]: `next` is the count of authorized outputs byte for byte,
             // and both are empty.
             AccountRule::NoSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, OpEqual])],
         }
     }
+
+    /// The number of rules.
+    pub(crate) const COUNT: usize = AccountRule::NoSuccessor as usize + 1;
 }

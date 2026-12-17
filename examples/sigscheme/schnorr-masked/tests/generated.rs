@@ -6,13 +6,12 @@
 
 use std::{fs, path::Path, sync::OnceLock};
 
-use kaa_devkit_argent::{Compiled, Controller};
+use argent_runtime::Artifact;
+use kaa_devkit_argent::Controller;
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
+use kaa_testing::assert_silverscript_current;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
-
-/// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 170;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -45,28 +44,11 @@ fn sources_but(except: &str) -> Vec<String> {
     files
 }
 
-/// The shipped script, and the Silverscript the compiler wrote for it.
-struct Built {
-    scripts: Compiled,
-    silverscript: Vec<(String, String)>,
-}
-
-fn built() -> &'static Built {
-    static BUILT: OnceLock<Built> = OnceLock::new();
+/// The shipped script.
+fn built() -> &'static Artifact {
+    static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let build = tempfile::tempdir().unwrap();
-        let scripts = SchnorrMasked::CONTRACTS.compile(build.path()).unwrap();
-        let silverscript = scripts
-            .artifact
-            .sil_abi
-            .contracts
-            .keys()
-            .map(|name| {
-                let path = build.path().join("sigscheme/sil").join(format!("{name}.sil"));
-                (format!("{name}.sil"), fs::read_to_string(path).unwrap())
-            })
-            .collect();
-        Built { scripts, silverscript }
+        SchnorrMasked::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
     })
 }
 
@@ -75,27 +57,7 @@ fn built() -> &'static Built {
 fn checked_in_silverscript_is_current() {
     // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
     // contract as it is, and nothing else lives beside it.
-    let generated = root().join("contracts/generated");
-    let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
-    let fresh = &built().silverscript;
-    for (name, text) in fresh {
-        let path = generated.join(name);
-        if update {
-            fs::create_dir_all(&generated).unwrap();
-            fs::write(&path, text).unwrap();
-        }
-        let stored = fs::read_to_string(&path).unwrap_or_else(|_| {
-            panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display())
-        });
-        assert!(stored == *text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
-    }
-    let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["SigScheme.sil"]);
-    let present: Vec<String> = fs::read_dir(&generated)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert_eq!(present, names);
+    assert_silverscript_current(&SchnorrMasked::CONTRACTS, &["SigScheme.sil"]);
 }
 
 #[test]
@@ -103,13 +65,10 @@ fn the_script_size_is_the_recorded_one() {
     // Shows: the compiled script has the size the documents quote. Printed with `--nocapture`. If
     // this fails, the contract or the compiler changed: read the change, then record the new size
     // here and wherever a document quotes it.
-    let bytes = built().scripts.script_len().unwrap();
+    let bytes = SchnorrMasked::script_len(built()).unwrap();
     println!("masked Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
-    assert_eq!(
-        built().scripts.artifact.sil_abi.contracts["SigScheme"].compiled.bytecode.len(),
-        SCRIPT_BYTES
-    );
+    assert_eq!(built().sil_abi.contracts["SigScheme"].compiled.bytecode.len(), SCRIPT_BYTES);
 }
 
 #[test]
@@ -117,14 +76,14 @@ fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a masked Schnorr sigscheme.
     // One entry, which takes its caller's request, the key, the signature and the next commitment,
     // in that order.
-    let contracts = &built().scripts.artifact.sil_abi.contracts;
+    let contracts = &built().sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["request", "key", "signature", "next_commitment"]);
-    assert_eq!(built().scripts.artifact.app, "KaaExamplesSigschemeSchnorrMasked");
+    assert_eq!(built().app, "KaaExamplesSigschemeSchnorrMasked");
     assert_eq!(SchnorrMasked::ACTOR, "kaa_examples_sigscheme_schnorr_masked::SigScheme");
 
     // The same in the source.
@@ -266,16 +225,16 @@ fn the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte
 #[test]
 fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script() {
     // Shows: the crate's one tag, the key tag of the commitment, is a private one-byte constant of
-    // `src/schnorr_masked_state.rs`, spelled once, in `SchnorrMaskedState::commitment`. In Argent
-    // the same byte is spelled once, in `key_commitment` of `contracts/commitment.ag`, for other
-    // crates to import. The crate's own script, `sigscheme.ag`, writes the commitment out: its
-    // expression is the body of `key_commitment` with the witness's key as the argument, and apart
-    // from it the script hashes nothing and spells the byte once more, as the hash type it appends
-    // to the signature. Crates number their tags each for themselves, so the byte says nothing
-    // about the tags of another crate.
-    // `the_script_and_key_commitment_make_the_commitment_the_library_makes` in tests/spend.rs runs
-    // the script's expression and the Argent function against the bytes of the Rust function.
-    let signing = fs::read_to_string(root().join("src/schnorr_masked_state.rs")).unwrap();
+    // `src/schnorr_masked.rs`, spelled once, in `SchnorrMasked::commitment`. In Argent the same
+    // byte is spelled once, in `key_commitment` of `contracts/commitment.ag`, for other crates to
+    // import. The crate's own script, `sigscheme.ag`, writes the commitment out: its expression is
+    // the body of `key_commitment` with the witness's key as the argument, and apart from it the
+    // script hashes nothing and spells the byte once more, as the hash type it appends to the
+    // signature. Crates number their tags each for themselves, so the byte says nothing about the
+    // tags of another crate. `the_script_and_key_commitment_make_the_commitment_the_library_makes`
+    // in tests/spend.rs runs the script's expression and the Argent function against the bytes of
+    // the Rust function.
+    let signing = fs::read_to_string(root().join("src/schnorr_masked.rs")).unwrap();
     let declared: Vec<&str> = signing.lines().filter(|line| line.contains("const KEY: ")).collect();
     assert_eq!(declared, ["const KEY: u8 = 0x01;"]);
     let lines: Vec<&str> = signing.lines().collect();
@@ -293,7 +252,7 @@ fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_sc
         .find(|line| line.starts_with("pub fn ") || line.starts_with("fn "))
         .unwrap();
     assert!(function.starts_with("pub fn commitment("), "{function}");
-    for name in sources_but("src/schnorr_masked_state.rs") {
+    for name in sources_but("src/schnorr_masked.rs") {
         assert_eq!(
             fs::read_to_string(root().join(&name)).unwrap().matches(": u8 = ").count(),
             0,
@@ -330,8 +289,11 @@ fn the_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_sc
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &built().scripts.artifact.sil_abi.contracts["SigScheme"].compiled.bytecode;
+    let bytecode = &built().sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()
 }
+
+/// The compiled script in bytes, with its state left blank.
+const SCRIPT_BYTES: usize = 170;

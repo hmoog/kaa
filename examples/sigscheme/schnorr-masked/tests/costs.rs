@@ -16,14 +16,9 @@ mod common;
 use argent_runtime::InputSigScript;
 use common::*;
 use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
-use kaspa_consensus_core::tx::TransactionOutput;
-
-const RESERVE_20: u64 = 20 * KAS;
-const DEPOSIT: u64 = 100 * KAS;
-const PAID: u64 = 60 * KAS;
 
 /// What the test prints, in order, and asserts.
 #[derive(Debug, PartialEq, Eq)]
@@ -39,34 +34,22 @@ struct Recorded {
     txs_per_block: u64,
 }
 
-const RECORDED: Recorded = Recorded {
-    script_bytes: 170,
-    controller_witness_bytes: 311,
-    tx_bytes: 1017,
-    controller_script_units: 101_864,
-    compute_mass: 3487,
-    transient_mass: 4068,
-    storage_mass: 2631,
-    relay_fee_floor_sompi: 348_700,
-    txs_per_block: 143,
-};
-
 #[test]
 fn what_the_reference_payment_costs() {
     let kit = kit();
     let (key, next) = (Key(0x11), Key(0x12));
 
     let state = key.state();
-    let opening = SchnorrMasked::genesis(
-        &kit,
-        &Coin::funding(0x20, 1, RESERVE_20 + FEE),
-        InputSigScript::ordinary(),
-        &state,
-        RESERVE_20,
-        &[],
-    )
-    .unwrap();
-    let signer = SchnorrMasked::verify_genesis(&opening, &kit, &state).unwrap();
+    let opening = state
+        .genesis(
+            &kit,
+            &Coin::funding(0x20, 1, RESERVE_20 + FEE),
+            InputSigScript::ordinary(),
+            RESERVE_20,
+            &[],
+        )
+        .unwrap();
+    let signer = state.verify_genesis(&kit, &opening).unwrap();
     let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening = AccountCoin::genesis(
         &kit,
@@ -82,13 +65,7 @@ fn what_the_reference_payment_costs() {
             .unwrap();
     let coin = kit.deposit(account.id, 0x21, DEPOSIT);
 
-    let outputs = vec![
-        pay(PAID),
-        TransactionOutput::new(
-            DEPOSIT - PAID - FEE,
-            kit.framework.address(account.id).unwrap().script_public_key(),
-        ),
-    ];
+    let outputs = vec![pay(PAID), kit.change(account.id, DEPOSIT - PAID - FEE)];
     let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
     let tx = plan.prove(&kit, &key.signed(&m)).unwrap();
@@ -105,7 +82,7 @@ fn what_the_reference_payment_costs() {
     assert_eq!(Coin::from_output(&tx, AT_CONTROLLER as u32).unwrap().utxo.amount, RESERVE_20);
 
     let recorded = Recorded {
-        script_bytes: scripts().script_len().unwrap(),
+        script_bytes: SchnorrMasked::script_len(scripts()).unwrap(),
         controller_witness_bytes: measured.input_script_bytes[AT_CONTROLLER],
         tx_bytes: measured.estimated_tx_bytes,
         controller_script_units: measured.script_units[AT_CONTROLLER],
@@ -131,3 +108,19 @@ fn what_the_reference_payment_costs() {
     }
     assert_eq!(recorded, RECORDED);
 }
+
+const RESERVE_20: u64 = 20 * KAS;
+const DEPOSIT: u64 = 100 * KAS;
+const PAID: u64 = 60 * KAS;
+
+const RECORDED: Recorded = Recorded {
+    script_bytes: 170,
+    controller_witness_bytes: 311,
+    tx_bytes: 1017,
+    controller_script_units: 101_864,
+    compute_mass: 3487,
+    transient_mass: 4068,
+    storage_mass: 2631,
+    relay_fee_floor_sompi: 348_700,
+    txs_per_block: 143,
+};

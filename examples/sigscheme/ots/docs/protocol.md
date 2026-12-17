@@ -3,9 +3,10 @@
 The rules and the exact bytes of the one-time-signature sigscheme. The
 script is [`contracts/sigscheme.ag`](../contracts/sigscheme.ag).
 [`src/one_time_signature.rs`](../src/one_time_signature.rs) and
-[`src/message.rs`](../src/message.rs), with the files of their types,
-compute the same bytes off chain. `||` is concatenation, and a tag of
-this crate is one byte, written as its name in capitals ([Tags](#tags)).
+[`src/spend_message.rs`](../src/spend_message.rs), with the files of
+their types, compute the same bytes off chain. `||` is concatenation,
+and a tag of this crate is one byte, written as its name in capitals
+([Tags](#tags)).
 
 ## The one-time signature
 

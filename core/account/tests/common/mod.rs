@@ -11,13 +11,12 @@ use argent_runtime::{
     Artifact, ArtifactValue, BuilderError, EntryCall, InputSigScript, TxContext, args,
     covenant_engine_flags, state,
 };
-use kaa_core_account::{Account, Request};
-/// What the devkit adds to an account: its opening, its place in a transaction, and the spend
-/// builder.
+use kaa_core_account::{Account, RedeemScript, Request};
+/// What the devkit adds to an account: its opening, its place in a transaction and a `Spend`.
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
-    ArtifactExt, Kit,
-    kcc20::{Token, TokenCoin, TokenOutput, Transfer},
+    ArtifactExt, Kit, TxContextExt,
+    kcc20::{Token, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -25,19 +24,10 @@ use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 pub use kaa_testing::*;
 use kaspa_consensus_core::{
     Hash,
-    constants::TX_VERSION_TOCCATA,
-    subnets::SUBNETWORK_ID_NATIVE,
-    tx::{
-        CovenantBinding, ScriptPublicKey, Transaction, TransactionInput, TransactionOutput,
-        UtxoEntry,
-    },
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{opcodes::codes::OpData32, pay_to_script_hash_signature_script_with_flags};
 use kaspa_txscript_errors::TxScriptError;
-
-/// The open controller's actor, qualified by its app.
-pub const OPEN: &str = "kaa_open_type::Open";
-const OPEN_CONTRACT: &str = "Open";
 
 /// The open controller's script, compiled as an app of its own.
 pub fn open_type() -> &'static Artifact {
@@ -67,7 +57,7 @@ impl Controller {
     }
 
     pub fn script(&self, kit: &Kit<'_>) -> ScriptPublicKey {
-        kit.actor_script(OPEN, self.state()).unwrap()
+        kit.script_public_key_for_actor(OPEN, self.state()).unwrap()
     }
 
     /// The signature script that spends this controller beside an account at input 0 that is only
@@ -94,17 +84,16 @@ impl Controller {
 /// Fund an open controller and return it verified.
 pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
     let word = [tag; 32];
+    let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
     let tx = kit
         .launch(
             &Coin::funding(tag, 1, RESERVE + FEE),
             InputSigScript::ordinary(),
-            OPEN,
-            state! { tag: word },
+            script.clone(),
             RESERVE,
             &[],
         )
         .unwrap();
-    let script = kit.actor_script(OPEN, state! { tag: word }).unwrap();
     let (id, coin) = tx.verify_singleton_genesis(&script, "controller").unwrap();
     Controller { id, coin, tag: word }
 }
@@ -122,28 +111,10 @@ pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction 
     .unwrap()
 }
 
-/// Fund an account that names `controller`, already open, and return it verified.
-pub fn open_account_naming(kit: &Kit<'_>, tag: u8, controller: Hash) -> AccountCoin {
-    AccountCoin::verify_genesis(
-        &account_genesis(kit, tag, controller),
-        &kit.framework.account(controller).unwrap(),
-    )
-    .unwrap()
-}
-
 /// Fund an open controller and the account that names it.
 pub fn open_account(kit: &Kit<'_>, tag: u8) -> (AccountCoin, Controller) {
     let controller = open_controller(kit, tag);
-    (open_account_naming(kit, tag, controller.id), controller)
-}
-
-pub fn pay(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ScriptPublicKey::ordinary())
-}
-
-/// The request of the caller at input `caller`, changed or only spent.
-pub fn asked(caller: u16, changed: bool) -> Request {
-    Request::new(caller, changed).unwrap()
+    (kit.open_account(tag, controller.id), controller)
 }
 
 /// The open controller's entry, called with `request` of its caller.
@@ -182,7 +153,7 @@ pub fn spend(
             controller.coin.utxo.amount,
         );
     for coin in coins {
-        context = kit.address_input(context, account.id, coin).unwrap();
+        context = context.coin(kit, account.id, coin).unwrap();
     }
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
@@ -197,79 +168,20 @@ pub fn spend(
     (tx, entries)
 }
 
-/// An input and the signature script that spends it.
-#[derive(Clone)]
-pub struct Extra {
-    pub coin: Coin,
-    pub unlock: Vec<u8>,
-}
-
-impl Extra {
-    pub fn account(account: &AccountCoin, next_controller: Hash) -> Self {
-        let mut updated = account.account;
-        Self {
-            unlock: updated.update_controller(next_controller).to_vec(),
-            coin: account.coin.clone(),
-        }
-    }
-
+/// The open controller as an input of a transaction built by hand.
+pub trait ExtraExt {
     /// The controller beside an account at input 0 that is only spent.
-    pub fn controller(controller: &Controller) -> Self {
-        Self { unlock: controller.unlock(), coin: controller.coin.clone() }
+    fn controller(controller: &Controller) -> Extra {
+        Extra { unlock: controller.unlock(), coin: controller.coin.clone() }
     }
 
     /// The controller beside the caller that asks `request` of it.
-    pub fn controller_asked(controller: &Controller, request: Request) -> Self {
-        Self { unlock: controller.unlock_asked(request), coin: controller.coin.clone() }
-    }
-
-    pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
-        Self {
-            unlock: kit.framework.address(account_id).unwrap().signature_script().to_vec(),
-            coin,
-        }
-    }
-
-    /// An ordinary coin with no witness yet. [`raw`] signs it last.
-    pub fn ordinary(coin: Coin) -> Self {
-        Self { coin, unlock: vec![] }
+    fn controller_asked(controller: &Controller, request: Request) -> Extra {
+        Extra { unlock: controller.unlock_asked(request), coin: controller.coin.clone() }
     }
 }
 
-/// Build a transaction from inputs and their witnesses, with no help from the Argent runtime, so
-/// that a test can build what the runtime would refuse to. An ordinary coin with an empty witness
-/// is signed last, over the whole transaction.
-pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec<UtxoEntry>) {
-    let entries: Vec<UtxoEntry> = inputs.iter().map(|input| input.coin.utxo.clone()).collect();
-    let spent = inputs
-        .iter()
-        .map(|input| {
-            TransactionInput::new_with_compute_budget(
-                input.coin.outpoint,
-                input.unlock.clone(),
-                0,
-                0,
-            )
-        })
-        .collect();
-    let mut tx = Transaction::new(
-        TX_VERSION_TOCCATA,
-        spent,
-        outputs.to_vec(),
-        0,
-        SUBNETWORK_ID_NATIVE,
-        0,
-        vec![],
-    );
-    for (index, entry) in entries.iter().enumerate() {
-        if entry.script_public_key == ScriptPublicKey::ordinary()
-            && tx.inputs[index].signature_script.is_empty()
-        {
-            tx.sign_ordinary(&entries, index);
-        }
-    }
-    (tx, entries)
-}
+impl ExtraExt for Extra {}
 
 /// The account's successor as an output: bound to input `input` under the account ID, holding
 /// `next` and `value`.
@@ -392,73 +304,10 @@ pub fn token_kit() -> Kit<'static> {
     Kit::holding(&[open_type()], &[Token::reference()]).unwrap()
 }
 
-/// An ordinary KCC-20 transfer by a key holder: `from` is spent with a signature by `secret` and
-/// `to` is created. An ordinary coin pays.
-pub fn key_transfer(
-    kit: &Kit<'_>,
-    from: &TokenCoin,
-    secret: &[u8; 32],
-    to: &[TokenOutput],
-    tag: u8,
-) -> (Transaction, Vec<UtxoEntry>) {
-    let created: u64 = to.iter().map(|output| output.value).sum();
-    let funding = Coin::ordinary(tag, created + FEE);
-    let next: Vec<_> = to.iter().map(|output| output.state.artifact().unwrap()).collect();
-    let call = EntryCall::new("transfer").args_with(|tx, index| {
-        let mut witness = vec![Transfer::PATH_NORMAL];
-        witness.extend(tx.signature_by(index, secret));
-        args![next.clone(), witness]
-    });
-    let binding = CovenantBinding::new(0, from.token_id().unwrap());
-    let mut context = TxContext::new()
-        .actor_input(
-            Token::reference().actor(),
-            from.state.artifact().unwrap(),
-            call,
-            from.coin.outpoint,
-            from.coin.utxo.clone(),
-            0,
-        )
-        .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0);
-    for output in to {
-        context = context.actor_output(
-            Token::reference().actor(),
-            output.state.artifact().unwrap(),
-            binding,
-            output.value,
-        );
-    }
-    let mut tx = kit.build(&context).unwrap();
-    let entries = vec![from.coin.utxo.clone(), funding.utxo];
-    tx.commit_storage_mass(&entries).unwrap();
-    (tx, entries)
-}
-
 /// The coin a token held at the address points to in [`token_spend`] with `coins` coins: the first
 /// of them, at input 2.
 pub fn pointed_coin(coins: usize) -> Option<usize> {
     (coins > 0).then_some(2)
-}
-
-/// The token outputs of `transfers` as a transaction makes them whose token inputs start at input
-/// `first`: the first input of each transfer admits that transfer's outputs.
-pub fn tokens_created(
-    kit: &Kit<'_>,
-    transfers: &[Transfer],
-    first: usize,
-) -> Vec<TransactionOutput> {
-    let mut leader = first;
-    let mut created = Vec::new();
-    for transfer in transfers {
-        created.extend(transfer.created(kit, leader).unwrap());
-        leader += transfer.inputs.len();
-    }
-    created
-}
-
-/// The token outputs `transfers` spend, in input order.
-pub fn token_coins(transfers: &[Transfer]) -> impl Iterator<Item = &Coin> {
-    transfers.iter().flat_map(|transfer| &transfer.inputs).map(|input| &input.coin)
 }
 
 /// As [`spend`], with `transfers` laid out behind it: the token inputs follow the coins and the
@@ -496,7 +345,7 @@ pub fn try_token_spend(
             controller.coin.utxo.amount,
         );
     for coin in coins {
-        context = kit.address_input(context, account.id, coin).unwrap();
+        context = context.coin(kit, account.id, coin).unwrap();
     }
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
@@ -540,3 +389,7 @@ pub fn refused_input(built: Result<(Transaction, Vec<UtxoEntry>), BuilderError>)
         Err(error) => panic!("the transaction failed for an unexpected reason: {error}"),
     }
 }
+
+/// The open controller's actor, qualified by its app.
+pub const OPEN: &str = "kaa_open_type::Open";
+const OPEN_CONTRACT: &str = "Open";

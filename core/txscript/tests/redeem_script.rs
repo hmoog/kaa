@@ -1,7 +1,6 @@
-//! `kaa_core_txscript::p2sh` writes the script public key and the signature script kaspa-txscript
-//! does.
+//! `RedeemScript` writes the script public key and the signature script kaspa-txscript does.
 
-use kaa_core_txscript::p2sh;
+use kaa_core_txscript::{RedeemScript, pay_to_script_hash_signature_script_len};
 use kaspa_txscript::{pay_to_script_hash_script, pay_to_script_hash_signature_script};
 
 /// A redeem script of `len` bytes, each its place.
@@ -20,10 +19,8 @@ macro_rules! same {
     ($(($witness:literal, $redeem_script:literal)),* $(,)?) => {$({
         let witness = [0xAB; $witness];
         let redeem_script = redeem_script($redeem_script);
-        let ours = p2sh::signature_script::<{ p2sh::signature_script_len($witness, $redeem_script) }>(
-            &witness,
-            &redeem_script,
-        );
+        const LEN: usize = pay_to_script_hash_signature_script_len($witness, $redeem_script);
+        let ours = redeem_script.pay_to_script_hash_signature_script::<LEN>(&witness);
         assert_eq!(ours[..], kaspas(&witness, &redeem_script), "{} and {}", $witness, $redeem_script);
     })*};
 }
@@ -34,7 +31,7 @@ fn a_script_public_key_is_the_one_kaspa_writes() {
         let redeem_script = redeem_script(len);
         let kaspas = pay_to_script_hash_script(&redeem_script);
         assert_eq!(kaspas.version(), 0);
-        assert_eq!(p2sh::script_public_key(&redeem_script)[..], kaspas.script()[..], "{len}");
+        assert_eq!(redeem_script.pay_to_script_hash_script()[..], kaspas.script()[..], "{len}");
     }
 }
 
@@ -57,7 +54,7 @@ fn a_signature_script_is_the_one_kaspa_writes() {
         for witness in [0, 1, 33] {
             let kaspas = kaspas(&vec![0; witness], &redeem_script(len));
             assert_eq!(
-                p2sh::signature_script_len(witness, len),
+                pay_to_script_hash_signature_script_len(witness, len),
                 kaspas.len(),
                 "{witness} and {len}"
             );
@@ -68,17 +65,17 @@ fn a_signature_script_is_the_one_kaspa_writes() {
 #[test]
 #[should_panic(expected = "a redeem script here is 2 to 255 bytes")]
 fn a_redeem_script_of_one_byte_is_refused() {
-    p2sh::signature_script::<2>(&[], &[0]);
+    [0u8].pay_to_script_hash_signature_script::<2>(&[]);
 }
 
 #[test]
 #[should_panic(expected = "a redeem script here is 2 to 255 bytes")]
 fn a_redeem_script_of_256_bytes_is_refused() {
-    p2sh::signature_script::<259>(&[], &redeem_script(256));
+    redeem_script(256).pay_to_script_hash_signature_script::<259>(&[]);
 }
 
 #[test]
 #[should_panic(expected = "a signature script is as long as its parts")]
 fn a_signature_script_of_another_length_is_refused() {
-    p2sh::signature_script::<34>(&[], &redeem_script(34));
+    redeem_script(34).pay_to_script_hash_signature_script::<34>(&[]);
 }

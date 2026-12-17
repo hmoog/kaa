@@ -4,10 +4,10 @@
 //! key, names a spend controller and a recovery controller, and is spent only beside one of them.
 //! Its library hands it out as a `Policy`, on its spend path or on its recovery path, and this
 //! library lays the policy between the account and the Schnorr sigscheme that signs. Neither
-//! library knows the other. Each builds a kit of its own over the same apps.
+//! library knows the other. One kit over the apps of both serves both.
 //!
-//! The layout is the one this library builds: the account at input 0, the recovery policy at
-//! input 1, the Schnorr sigscheme that signs at input 2, the coin at input 3. The witness of each
+//! The layout is the one this library builds: the account at input 0, the recovery policy at input
+//! 1, the Schnorr sigscheme that signs at input 2, the coin at input 3. The witness of each
 //! controller starts with the request of the input before it: the account asks the recovery policy,
 //! and the recovery policy asks the Schnorr sigscheme. With a second recovery policy in the first
 //! one's recovery slot the path has two policies, in that order. These tests sit in a file of their
@@ -20,68 +20,46 @@ mod common;
 
 use std::sync::OnceLock;
 
-use argent_runtime::InputSigScript;
+use argent_runtime::Artifact;
 use common::*;
 use kaa_core_account::Request;
-use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
-use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState, Spend};
-use kaspa_consensus_core::tx::TransactionOutput;
+use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, Live};
+use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableExt, Recovery};
+use kaa_examples_sigscheme_schnorr::Schnorr;
 
-/// Where the Schnorr sigscheme stands behind one policy.
-const AT_SIGNER: usize = 2;
-
-fn recovery_scripts() -> &'static Compiled {
-    static BUILT: OnceLock<Compiled> = OnceLock::new();
+fn recovery_scripts() -> &'static Artifact {
+    static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
         recovery::Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
     })
 }
 
-/// One kit of each library over the same apps: the framework's two, the recovery policy, and the
-/// Schnorr sigscheme.
-struct Kits {
-    rec: Kit<'static>,
-    schnorr: Kit<'static>,
-}
-
-fn kits() -> Kits {
-    Kits {
-        rec: recovery_scripts().kit(&[&scripts().artifact]).unwrap(),
-        schnorr: scripts().kit(&[&recovery_scripts().artifact]).unwrap(),
-    }
+/// The kit over the apps of both libraries: the Schnorr sigscheme and the recovery policy.
+fn kit_of_both() -> Kit<'static> {
+    Kit::new(&[scripts(), recovery_scripts()]).unwrap()
 }
 
 /// An account behind a recovery policy that names one Schnorr sigscheme to spend and another to
 /// recover. It holds one coin.
 struct Behind {
-    kits: Kits,
-    spender: Schnorr,
-    rescuer: Schnorr,
-    controller: Recoverable,
+    kit: Kit<'static>,
+    spender: Live<Schnorr>,
+    rescuer: Live<Schnorr>,
+    controller: Live<Recoverable>,
     account: AccountCoin,
     coin: Coin,
 }
 
 fn behind(tag: u8) -> Behind {
-    let kits = kits();
-    let spender = open_controller(&kits.schnorr, tag, public(tag));
-    let rescuer = open_controller(&kits.schnorr, tag + 1, public(tag + 1));
-    let names = RecoverableState { spend: spender.id, recovery: Recovery::Controller(rescuer.id) };
-    let opening = Recoverable::genesis(
-        &kits.rec,
-        &Coin::funding(tag, 2, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &names,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
-    let controller = Recoverable::verify_genesis(&opening, &kits.rec, &names).unwrap();
-    let account = open_account_naming(&kits.schnorr, tag, controller.id);
-    let coin = kits.schnorr.deposit(account.id, tag, DEPOSIT);
-    Behind { kits, spender, rescuer, controller, account, coin }
+    let kit = kit_of_both();
+    let spender = open_controller(&kit, tag, public(tag));
+    let rescuer = open_controller(&kit, tag + 1, public(tag + 1));
+    let names = Recoverable { spend: spender.id, recovery: Recovery::Controller(rescuer.id) };
+    let controller = kit.open(tag, 2, names);
+    let account = kit.open_account(tag, controller.id);
+    let coin = kit.deposit(account.id, tag, DEPOSIT);
+    Behind { kit, spender, rescuer, controller, account, coin }
 }
 
 #[test]
@@ -91,33 +69,22 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // the signature, and in the builder's order the Schnorr sigscheme comes back at the output of
     // its own index, input 2.
     let scene = behind(0x71);
-    let kits = &scene.kits;
-    let policy = scene.controller.spend_policy(&kits.rec).unwrap();
+    let kit = &scene.kit;
+    let policy = scene.controller.spend_policy(kit).unwrap();
     assert!(!policy.changed && !policy.answers_change);
-    let plan = Plan {
-        spend: Spend {
-            account: scene.account.clone(),
-            path: vec![policy],
-            signer: scene.spender.clone(),
-            next_controller: None,
-            close: false,
-            next: SchnorrState { key: scene.spender.state.key },
-            coins: vec![scene.coin.clone()],
-            transfers: vec![],
-        },
-        outputs: vec![paid_out(DEPOSIT - FEE)],
-        lock_time: 0,
-        output_order: vec![],
-    };
+    let plan = Plan::new(scene.account.spend(&scene.spender, scene.spender.state))
+        .path(vec![policy])
+        .coins(vec![scene.coin.clone()])
+        .outputs(vec![pay(DEPOSIT - FEE)]);
     assert_eq!(plan.signer_index(), AT_SIGNER);
-    let tx = plan.prove(&kits.schnorr, &plan.sign(&kits.schnorr, &key(0x71)).unwrap()).unwrap();
+    let tx = plan.prove(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
     let request = scene.account.account.request(0, scene.account.account.controller).unwrap();
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
-        Recoverable::unlock_spend(&kits.rec, &scene.controller.state, &request).unwrap()
+        scene.controller.state.unlock_spend(kit, &request).unwrap()
     );
     // The Schnorr sigscheme's witness starts with the recovery policy's request: input 1, a spend.
     assert_eq!(
@@ -130,7 +97,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
 
     // The recovery key's signature over the same payment opens nothing: the recovery policy asks
     // for the spend controller, and that controller refuses another key.
-    assert!(plan.assemble(&kits.schnorr, &plan.sign(&kits.schnorr, &key(0x72)).unwrap()).is_err());
+    assert!(plan.assemble(kit, &plan.sign(kit, &key(0x72)).unwrap()).is_err());
 }
 
 #[test]
@@ -141,33 +108,18 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     // changed, so it asks the Schnorr sigscheme about a change. The fresh controller then pays from
     // the same account.
     let scene = behind(0x73);
-    let kits = &scene.kits;
-    let fresh = open_controller(&kits.schnorr, 0x75, public(0x75));
-    let next =
-        RecoverableState { spend: fresh.id, recovery: Recovery::Controller(scene.rescuer.id) };
-    let policy = scene.controller.recovery_policy(&kits.rec, &next).unwrap();
+    let kit = &scene.kit;
+    let fresh = open_controller(kit, 0x75, public(0x75));
+    let next = Recoverable { spend: fresh.id, recovery: Recovery::Controller(scene.rescuer.id) };
+    let policy = scene.controller.recovery_policy(kit, &next).unwrap();
     assert!(policy.changed && policy.answers_change);
-    let back = TransactionOutput::new(
-        DEPOSIT - FEE,
-        kits.schnorr.framework.address(scene.account.id).unwrap().script_public_key(),
-    );
-    let repair = Plan {
-        spend: Spend {
-            account: scene.account.clone(),
-            path: vec![policy],
-            signer: scene.rescuer.clone(),
-            next_controller: None,
-            close: false,
-            next: SchnorrState { key: scene.rescuer.state.key },
-            coins: vec![scene.coin.clone()],
-            transfers: vec![],
-        },
-        outputs: vec![back],
-        lock_time: 0,
-        output_order: vec![],
-    };
+    let back = kit.change(scene.account.id, DEPOSIT - FEE);
+    let repair = Plan::new(scene.account.spend(&scene.rescuer, scene.rescuer.state))
+        .path(vec![policy])
+        .coins(vec![scene.coin.clone()])
+        .outputs(vec![back]);
     let rescue = key(0x74);
-    let tx = repair.prove(&kits.schnorr, &repair.sign(&kits.schnorr, &rescue).unwrap()).unwrap();
+    let tx = repair.prove(kit, &repair.sign(kit, &rescue).unwrap()).unwrap();
     tx.assert_accepted(&repair.entries());
     assert_eq!(
         tx.inputs[AT_SIGNER].signature_script[..3],
@@ -176,18 +128,17 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
 
     // The fresh spend controller pays from the same account.
     let (account, _) = repair.successors(&tx).unwrap();
-    let controller = scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap();
-    controller.check_named_by(&kits.rec, &account).unwrap();
+    let controller = scene.controller.successor(&next, &tx).unwrap();
+    controller.check_named_by(kit, &account).unwrap();
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
     let payment = repair
         .account(account)
-        .path(vec![controller.spend_policy(&kits.rec).unwrap()])
+        .path(vec![controller.spend_policy(kit).unwrap()])
         .signer(fresh.clone())
-        .next(SchnorrState { key: fresh.state.key })
+        .next(Schnorr { key: fresh.state.key })
         .coins(vec![change.clone()])
-        .outputs(vec![paid_out(change.utxo.amount - FEE)]);
-    let paid =
-        payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x75)).unwrap()).unwrap();
+        .outputs(vec![pay(change.utxo.amount - FEE)]);
+    let paid = payment.prove(kit, &payment.sign(kit, &key(0x75)).unwrap()).unwrap();
     paid.assert_accepted(&payment.entries());
 }
 
@@ -209,48 +160,28 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     // level at input 1, the second at input 2, the Schnorr sigscheme at input 3. Every input
     // passes, and the fresh controller then pays from the same account.
     let scene = behind(0x7a);
-    let kits = &scene.kits;
-    let everyday = open_controller(&kits.schnorr, 0x7d, public(0x7d));
-    let names = RecoverableState {
-        spend: everyday.id,
-        recovery: Recovery::Controller(scene.controller.id),
-    };
-    let opening = Recoverable::genesis(
-        &kits.rec,
-        &Coin::funding(0x7b, 2, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &names,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
-    let first = Recoverable::verify_genesis(&opening, &kits.rec, &names).unwrap();
-    let account = open_account_naming(&kits.schnorr, 0x7b, first.id);
-    let coin = kits.schnorr.deposit(account.id, 0x7b, DEPOSIT);
-    let fresh = open_controller(&kits.schnorr, 0x7c, public(0x7c));
-    let next = RecoverableState { spend: fresh.id, ..names };
+    let kit = &scene.kit;
+    let everyday = open_controller(kit, 0x7d, public(0x7d));
+    let names =
+        Recoverable { spend: everyday.id, recovery: Recovery::Controller(scene.controller.id) };
+    let first = kit.open(0x7b, 2, names);
+    let account = kit.open_account(0x7b, first.id);
+    let coin = kit.deposit(account.id, 0x7b, DEPOSIT);
+    let fresh = open_controller(kit, 0x7c, public(0x7c));
+    let next = Recoverable { spend: fresh.id, ..names };
     let second = &scene.controller;
-    let back = |value: u64| {
-        TransactionOutput::new(
-            value,
-            kits.schnorr.framework.address(account.id).unwrap().script_public_key(),
-        )
-    };
+    let back = |value: u64| kit.change(account.id, value);
 
     // The fallback: the second level's spend controller pays, and nothing above it changes.
-    let fallback = Plan::new(account.clone().spend(scene.spender.clone(), scene.spender.state))
-        .path(vec![
-            first.recovery_policy(&kits.rec, &names).unwrap(),
-            second.spend_policy(&kits.rec).unwrap(),
-        ])
+    let fallback = Plan::new(account.spend(&scene.spender, scene.spender.state))
+        .path(vec![first.recovery_policy(kit, &names).unwrap(), second.spend_policy(kit).unwrap()])
         .coins(vec![coin.clone()])
-        .outputs(vec![paid_out(DEPOSIT - FEE)]);
+        .outputs(vec![pay(DEPOSIT - FEE)]);
     assert_eq!(
         (fallback.account_index(), fallback.policy_indexes(), fallback.signer_index()),
         (0, vec![1, 2], 3)
     );
-    let tx =
-        fallback.prove(&kits.schnorr, &fallback.sign(&kits.schnorr, &key(0x7a)).unwrap()).unwrap();
+    let tx = fallback.prove(kit, &fallback.sign(kit, &key(0x7a)).unwrap()).unwrap();
     tx.assert_accepted(&fallback.entries());
     for (index, asked) in [(1, 0), (2, 1), (3, 2)] {
         assert_eq!(
@@ -262,21 +193,18 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     let refused = "policy 1 of the path is asked about a change, and its witness answers none";
     let rewriting = fallback
         .clone()
-        .path(vec![
-            first.recovery_policy(&kits.rec, &next).unwrap(),
-            second.spend_policy(&kits.rec).unwrap(),
-        ])
+        .path(vec![first.recovery_policy(kit, &next).unwrap(), second.spend_policy(kit).unwrap()])
         .outputs(vec![back(DEPOSIT - FEE)]);
-    assert_eq!(rewriting.check(&kits.schnorr).unwrap_err().to_string(), refused);
-    assert!(rewriting.sign(&kits.schnorr, &key(0x7a)).is_err());
-    let moving = fallback.clone().next_controller(Some(fresh.id));
-    assert_eq!(moving.check(&kits.schnorr).unwrap_err().to_string(), refused);
+    assert_eq!(rewriting.check(kit).unwrap_err().to_string(), refused);
+    assert!(rewriting.sign(kit, &key(0x7a)).is_err());
+    let moving = fallback.clone().next_controller(fresh.id);
+    assert_eq!(moving.check(kit).unwrap_err().to_string(), refused);
 
     // The repair: the second level's recovery controller signs, through both recover entries.
-    let repair = Plan::new(account.spend(scene.rescuer.clone(), scene.rescuer.state))
+    let repair = Plan::new(account.spend(&scene.rescuer, scene.rescuer.state))
         .path(vec![
-            first.recovery_policy(&kits.rec, &next).unwrap(),
-            second.recovery_policy(&kits.rec, &second.state).unwrap(),
+            first.recovery_policy(kit, &next).unwrap(),
+            second.recovery_policy(kit, &second.state).unwrap(),
         ])
         .coins(vec![coin])
         .outputs(vec![back(DEPOSIT - FEE)]);
@@ -284,7 +212,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         (repair.account_index(), repair.policy_indexes(), repair.signer_index()),
         (0, vec![1, 2], 3)
     );
-    let tx = repair.prove(&kits.schnorr, &repair.sign(&kits.schnorr, &key(0x7b)).unwrap()).unwrap();
+    let tx = repair.prove(kit, &repair.sign(kit, &key(0x7b)).unwrap()).unwrap();
     let entries = repair.entries();
     assert_eq!(entries.len(), 5);
     tx.assert_accepted(&entries);
@@ -299,57 +227,45 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     // The first level now names the fresh controller for spending and still names the second for
     // recovery. The fresh controller pays.
     let (account, _) = repair.successors(&tx).unwrap();
-    let first = first.successor(&next, &tx, repair.policy_indexes()[0]).unwrap();
+    let first = first.successor(&next, &tx).unwrap();
     assert_eq!(first.state, next);
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
-    let payment = Plan::new(account.spend(fresh.clone(), fresh.state))
-        .path(vec![first.spend_policy(&kits.rec).unwrap()])
+    let payment = Plan::new(account.spend(&fresh, fresh.state))
+        .path(vec![first.spend_policy(kit).unwrap()])
         .coins(vec![change.clone()])
-        .outputs(vec![paid_out(change.utxo.amount - FEE)]);
+        .outputs(vec![pay(change.utxo.amount - FEE)]);
     assert_eq!(payment.account_index(), 0);
-    let paid =
-        payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x7c)).unwrap()).unwrap();
+    let paid = payment.prove(kit, &payment.sign(kit, &key(0x7c)).unwrap()).unwrap();
     paid.assert_accepted(&payment.entries());
 }
 
 #[test]
 fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy() {
     // Shows: the spend entry answers no caller that is changed, so the spend controller cannot
-    // close the account, and the library says so before anything is signed. The recovery
-    // controller closes it: the policy comes back as it was, the account has no successor, and
-    // its reserve and its coin leave wherever the signature sends them. A policy that names no
-    // recovery controller yet leaves that to the spend controller.
+    // close the account, and the library says so before anything is signed. The recovery controller
+    // closes it: the policy comes back as it was, the account has no successor, and its reserve and
+    // its coin leave wherever the signature sends them. A policy that names no recovery controller
+    // yet leaves that to the spend controller.
     let scene = behind(0x7a);
-    let kits = &scene.kits;
-    let everything = vec![paid_out(RESERVE + DEPOSIT - FEE)];
-    let spending = Plan {
-        spend: Spend {
-            account: scene.account.clone(),
-            path: vec![scene.controller.spend_policy(&kits.rec).unwrap()],
-            signer: scene.spender.clone(),
-            next_controller: None,
-            close: true,
-            next: SchnorrState { key: scene.spender.state.key },
-            coins: vec![scene.coin.clone()],
-            transfers: vec![],
-        },
-        outputs: everything.clone(),
-        lock_time: 0,
-        output_order: vec![],
-    };
+    let kit = &scene.kit;
+    let everything = vec![pay(RESERVE + DEPOSIT - FEE)];
+    let spending = Plan::new(scene.account.spend(&scene.spender, scene.spender.state))
+        .path(vec![scene.controller.spend_policy(kit).unwrap()])
+        .close()
+        .coins(vec![scene.coin.clone()])
+        .outputs(everything.clone());
     assert_eq!(
-        spending.check(&kits.schnorr).unwrap_err().to_string(),
+        spending.check(kit).unwrap_err().to_string(),
         "policy 0 of the path is asked about a change, and its witness answers none"
     );
 
-    let policy = scene.controller.recovery_policy(&kits.rec, &scene.controller.state).unwrap();
+    let policy = scene.controller.recovery_policy(kit, &scene.controller.state).unwrap();
     assert!(!policy.changed && policy.answers_change);
     let closing = spending
         .path(vec![policy])
         .signer(scene.rescuer.clone())
-        .next(SchnorrState { key: scene.rescuer.state.key });
-    let tx =
-        closing.prove(&kits.schnorr, &closing.sign(&kits.schnorr, &key(0x7b)).unwrap()).unwrap();
+        .next(Schnorr { key: scene.rescuer.state.key });
+    let tx = closing.prove(kit, &closing.sign(kit, &key(0x7b)).unwrap()).unwrap();
     let entries = closing.entries();
     tx.assert_accepted(&entries);
     scene.account.check_closed(&tx, &entries, 0).unwrap();
@@ -358,43 +274,24 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
         tx.outputs[closing.output_index(closing.first_output()).unwrap()].value,
         RESERVE + DEPOSIT - FEE
     );
-    let controller =
-        scene.controller.successor(&scene.controller.state, &tx, AT_CONTROLLER).unwrap();
+    let controller = scene.controller.successor(&scene.controller.state, &tx).unwrap();
     assert_eq!(controller.state, scene.controller.state);
 
     // No recovery controller yet: the spend controller takes the recovery path, and closes.
-    let kits = self::kits();
-    let spender = open_controller(&kits.schnorr, 0x7c, public(0x7c));
-    let names = RecoverableState { spend: spender.id, recovery: Recovery::NotYet };
-    let opening = Recoverable::genesis(
-        &kits.rec,
-        &Coin::funding(0x7c, 2, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &names,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
-    let controller = Recoverable::verify_genesis(&opening, &kits.rec, &names).unwrap();
-    let account = open_account_naming(&kits.schnorr, 0x7d, controller.id);
-    let coin = kits.schnorr.deposit(account.id, 0x7d, DEPOSIT);
-    let closing = Plan {
-        spend: Spend {
-            account: account.clone(),
-            path: vec![controller.recovery_policy(&kits.rec, &names).unwrap()],
-            signer: spender.clone(),
-            next_controller: None,
-            close: true,
-            next: SchnorrState { key: spender.state.key },
-            coins: vec![coin],
-            transfers: vec![],
-        },
-        outputs: everything,
-        lock_time: 0,
-        output_order: vec![],
-    };
-    let tx =
-        closing.prove(&kits.schnorr, &closing.sign(&kits.schnorr, &key(0x7c)).unwrap()).unwrap();
+    let spender = open_controller(kit, 0x7c, public(0x7c));
+    let names = Recoverable { spend: spender.id, recovery: Recovery::NotYet };
+    let controller = kit.open(0x7c, 2, names);
+    let account = kit.open_account(0x7d, controller.id);
+    let coin = kit.deposit(account.id, 0x7d, DEPOSIT);
+    let closing = Plan::new(account.spend(&spender, spender.state))
+        .path(vec![controller.recovery_policy(kit, &names).unwrap()])
+        .close()
+        .coins(vec![coin])
+        .outputs(everything);
+    let tx = closing.prove(kit, &closing.sign(kit, &key(0x7c)).unwrap()).unwrap();
     tx.assert_accepted(&closing.entries());
     account.check_closed(&tx, &closing.entries(), 0).unwrap();
 }
+
+/// Where the Schnorr sigscheme stands behind one policy.
+const AT_SIGNER: usize = 2;

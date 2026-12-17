@@ -14,19 +14,11 @@ use kaspa_consensus_core::{
 use kaspa_txscript::covenants::CovenantsContext;
 use kaspa_txscript_errors::{CovenantsError, TxScriptError};
 
-use crate::{Budget, coin_test_ext::GENERATOR_SECRET};
+use crate::GENERATOR_SECRET;
 
 /// What a test does with a transaction: run its inputs in Rusty Kaspa's script engine, and sign an
 /// ordinary input.
 pub trait TransactionTestExt {
-    /// Run input `index` under `budget` and return the script units it used.
-    fn run_with(
-        &self,
-        entries: &[UtxoEntry],
-        index: usize,
-        budget: Budget,
-    ) -> Result<u64, TxScriptError>;
-
     /// Run input `index` with no budget limit and return the script units it used.
     fn run(&self, entries: &[UtxoEntry], index: usize) -> Result<u64, TxScriptError>;
 
@@ -59,28 +51,8 @@ pub trait TransactionTestExt {
 }
 
 impl TransactionTestExt for Transaction {
-    fn run_with(
-        &self,
-        entries: &[UtxoEntry],
-        index: usize,
-        budget: Budget,
-    ) -> Result<u64, TxScriptError> {
-        let limit = match budget {
-            Budget::Committed => match self.inputs.get(index) {
-                Some(input) => input.compute_commit.allowed_script_units(),
-                None => {
-                    return Err(TxScriptError::InvalidState(
-                        "one spent UTXO entry is required per input".into(),
-                    ));
-                }
-            },
-            Budget::Unlimited => ScriptUnits(u64::MAX),
-        };
-        self.execute_input(entries, index, limit)
-    }
-
     fn run(&self, entries: &[UtxoEntry], index: usize) -> Result<u64, TxScriptError> {
-        self.run_with(entries, index, Budget::Unlimited)
+        self.execute_input(entries, index, ScriptUnits(u64::MAX))
     }
 
     fn assert_passes(&self, entries: &[UtxoEntry], index: usize) {

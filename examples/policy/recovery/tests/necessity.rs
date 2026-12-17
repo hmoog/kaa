@@ -52,19 +52,13 @@ mod common;
 use std::{collections::BTreeMap, fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_argent::{Controller, Kit, Live};
 use kaa_devkit_wallet::Result;
-use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
+use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, UtxoEntry},
 };
-
-// ---------------------------------------------------------------------------
-// Copies with one rule removed
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "policy.ag";
 
 /// One `require` of `policy.ag`, and how a copy goes without it.
 #[derive(Debug)]
@@ -87,51 +81,6 @@ impl fmt::Display for Cut {
         write!(f, "`{}` in entry `{}`", self.text, self.entry)
     }
 }
-
-/// The spend path's request to the spend controller: a spend, by the input the policy stands at.
-const SPEND_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));";
-const SPEND_RULE: Cut =
-    Cut { text: SPEND_TEXT, count: 1, entry: "spend", replacement: "", compiled: SPEND_TEXT };
-/// The recovery path's request to the recovery controller: a change or a spend, by the input the
-/// policy stands at.
-const RECOVERY_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));";
-const RECOVERY_RULE: Cut = Cut {
-    text: RECOVERY_TEXT,
-    count: 1,
-    entry: "recover",
-    replacement: "",
-    compiled: RECOVERY_TEXT,
-};
-/// The spend path answers a caller that is only spent.
-const ONLY_SPENT_TEXT: &str = "require(int(request) % 2 == 1);";
-const ONLY_SPENT: Cut = Cut {
-    text: ONLY_SPENT_TEXT,
-    count: 1,
-    entry: "spend",
-    replacement: "",
-    compiled: ONLY_SPENT_TEXT,
-};
-
-/// The value rule stands once in each entry. The compiler insists that an entry mentions the value
-/// of what it emits, so the rule is replaced and not just removed.
-const VALUE_TEXT: &str = "require(next.value == self.value);";
-const VALUE_COMPILED: &str =
-    "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);";
-const VALUE_IN_SPEND: Cut = Cut {
-    text: VALUE_TEXT,
-    count: 2,
-    entry: "spend",
-    replacement: "unrestricted(next.value);",
-    compiled: VALUE_COMPILED,
-};
-const VALUE_IN_RECOVER: Cut = Cut { entry: "recover", ..VALUE_IN_SPEND };
-
-/// Every `require` of the source.
-const CUTS: [&Cut; 5] =
-    [&ONLY_SPENT, &SPEND_RULE, &VALUE_IN_SPEND, &RECOVERY_RULE, &VALUE_IN_RECOVER];
-
-/// Where entry declarations start in the source.
-const ENTRY: &str = "\n    entry ";
 
 impl Cut {
     /// Where in `source` the rule stands that this cut removes. The text must stand in the source
@@ -245,14 +194,11 @@ fn weakened(cut: &Cut) -> Kit<'static> {
     // Leaked so that the kit can outlive this function. Tests only.
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same names give another output script.
-    let names = RecoverableState {
+    let names = Recoverable {
         spend: Hash::from_bytes([1; 32]),
         recovery: Recovery::Controller(Hash::from_bytes([2; 32])),
     };
-    assert_ne!(
-        Recoverable::script(&weak, &names).unwrap(),
-        Recoverable::script(&kit(), &names).unwrap()
-    );
+    assert_ne!(names.script(&weak).unwrap(), names.script(&kit()).unwrap());
     weak
 }
 
@@ -312,7 +258,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     // Shows: the request to the recovery controller is what ties the recovery path to it. The
     // transaction is a coin that pays the fee and the controller on its recovery path, coming back
     // with two names a stranger picked.
-    let theirs = |scene: &Scene| RecoverableState {
+    let theirs = |scene: &Scene| Recoverable {
         spend: scene.unnamed.id,
         recovery: Recovery::Controller(scene.unnamed.id),
     };
@@ -326,10 +272,7 @@ fn without_the_recovery_rule_anybody_replaces_both_names() {
     // From there on the stranger's output opens both paths of the copy, and the coin at the
     // account's address leaves beside it.
     let names = theirs(&weak);
-    let taken = Scene {
-        controller: weak.controller.successor(&names, &tx, AT_CONTROLLER).unwrap(),
-        ..weak
-    };
+    let taken = Scene { controller: weak.controller.successor(&names, &tx).unwrap(), ..weak };
     let (tx, entries) = taken.payment(Some(&taken.unnamed)).build();
     tx.assert_accepted(&entries);
 }
@@ -348,7 +291,8 @@ fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_accou
     let moving = |scene: &Scene| {
         let mut layout = scene.payment(Some(&scene.spender));
         layout.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere(scene).controller);
-        layout.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere(scene));
+        layout.outputs[AT_ACCOUNT] =
+            scene.account.successor_output(&elsewhere(scene), AT_ACCOUNT).unwrap();
         layout.inputs[AT_CONTROLLER] =
             Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
         layout.build()
@@ -361,22 +305,11 @@ fn without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_accou
 
     // In the copy the account has left. It is spent beside the controller it now names, and neither
     // the copy nor the recovery controller the owner chose is in the transaction.
-    let moved = weak.account.successor(&elsewhere(&weak), &tx, 0).unwrap();
+    let moved = weak.account.successor(&elsewhere(&weak), &tx).unwrap();
     let coin = weak.kit.deposit(moved.id, 0x52, 10 * KAS);
     let (tx, entries) = direct_payment(&weak.kit, &moved, &weak.unnamed, &coin).build();
     tx.assert_accepted(&entries);
 }
-
-// ---------------------------------------------------------------------------
-// What the recovery path asks
-// ---------------------------------------------------------------------------
-
-/// The line of the recover entry that reads the caller's change.
-const CALLERS_CHANGE: &str = "int spent = int(request) % 2;";
-/// The lines of the recover entry that count the policy's own change.
-const OWN_CHANGE: &str = "if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
-            spent = 0;
-        }";
 
 /// The scripts with `from` of `policy.ag` replaced by `to`, in a kit that also knows the fixture.
 fn edited(from: &str, to: &str) -> Kit<'static> {
@@ -401,8 +334,8 @@ fn edited(from: &str, to: &str) -> Kit<'static> {
 struct Two {
     kit: Kit<'static>,
     account: kaa_devkit_wallet::AccountCoin,
-    first: Recoverable,
-    second: Recoverable,
+    first: Live<Recoverable>,
+    second: Live<Recoverable>,
     /// The output the second level names for spending.
     lower_spender: Fixture,
     /// An output nobody names.
@@ -419,7 +352,7 @@ fn two(kit: Kit<'static>) -> Two {
     let second =
         open_recoverable(&kit, 0x82, lower_spender.id, Recovery::Controller(lower_recoverer.id));
     let first = open_recoverable(&kit, 0x81, spender.id, Recovery::Controller(second.id));
-    let account = open_account_naming(&kit, 0x91, first.id);
+    let account = kit.open_account(0x91, first.id);
     Two { kit, account, first, second, lower_spender, unnamed }
 }
 
@@ -432,21 +365,24 @@ impl Two {
     fn through_the_lower_spend_path(
         &self,
         controller: Hash,
-        next: &RecoverableState,
+        next: &Recoverable,
         request: kaa_core_account::Request,
     ) -> Built {
         let kit = &self.kit;
         let state = kit.framework.account(controller).unwrap();
         let moved = controller != self.account.account.controller;
         Layout::paired(vec![
-            (Extra::account(&self.account, controller), account_output(&self.account, &state)),
+            (
+                Extra::account(&self.account, controller),
+                self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
+            ),
             (
                 Extra::recovering_asked(kit, &self.first, next, asked(0, moved)),
-                recoverable_output(kit, &self.first, next, 1),
+                self.first.back(kit, next, 1),
             ),
             (
                 Extra::spending_asked(kit, &self.second, request),
-                recoverable_output(kit, &self.second, &self.second.state, 2),
+                self.second.back(kit, &self.second.state, 2),
             ),
             (self.lower_spender.input_asked(asked(2, false)), self.lower_spender.output(3)),
             payer(),
@@ -486,7 +422,7 @@ fn without_its_own_change_in_its_request_a_lower_spend_controller_replaces_the_n
     // second about a change, as above. A copy that does not count its own change lets the lower
     // level's spend controller replace the names of the level above it.
     let renaming = |scene: &Two, changed: bool| {
-        let next = RecoverableState { spend: scene.unnamed.id, ..scene.first.state };
+        let next = Recoverable { spend: scene.unnamed.id, ..scene.first.state };
         let controller = scene.account.account.controller;
         scene.through_the_lower_spend_path(controller, &next, asked(1, changed))
     };
@@ -562,8 +498,7 @@ fn without_the_value_rules_the_controllers_value_leaves_on_either_path() {
             if name == SOURCE { bare.apply(&source) } else { Ok(source) }
         });
         let error = compiled
-            .err()
-            .expect("an entry that does not mention its successor's value compiled")
+            .expect_err("an entry that does not mention its successor's value compiled")
             .to_string();
         assert!(
             error.contains(&format!(
@@ -603,30 +538,28 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let (tx, entries) = misplaced_spend(&scene).build();
     tx.assert_accepted(&entries);
     assert_eq!(
-        scene.controller.successor(&names, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index
-            as usize,
+        scene.controller.successor(&names, &tx).unwrap().coin.outpoint.index as usize,
         AT_NAMED
     );
     let next = scene.renamed(scene.unnamed.id);
     let (tx, entries) = misplaced_recovery(&scene).build();
     tx.assert_accepted(&entries);
     assert_eq!(
-        scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap().coin.outpoint.index as usize,
+        scene.controller.successor(&next, &tx).unwrap().coin.outpoint.index as usize,
         AT_NAMED
     );
 
     // On the spend path.
     let mut renamed = misplaced_spend(&scene);
-    let other = RecoverableState { recovery: Recovery::Controller(scene.unnamed.id), ..names };
-    renamed.outputs[AT_NAMED] =
-        recoverable_output(&scene.kit, &scene.controller, &other, AT_CONTROLLER);
+    let other = Recoverable { recovery: Recovery::Controller(scene.unnamed.id), ..names };
+    renamed.outputs[AT_NAMED] = scene.controller.back(&scene.kit, &other, AT_CONTROLLER);
     let mut lowered = misplaced_spend(&scene);
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
     let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
     moving.inputs[AT_ACCOUNT] = Extra::account(&scene.account, elsewhere.controller);
-    moving.outputs[AT_ACCOUNT] = account_output(&scene.account, &elsewhere);
+    moving.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
     moving.inputs[AT_CONTROLLER] =
         Extra::spending_asked(&scene.kit, &scene.controller, asked(AT_ACCOUNT, true));
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
@@ -638,10 +571,9 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     // On the recovery path: other names than the witness gives, a lower value and a missing
     // recovery controller.
     let mut renamed = misplaced_recovery(&scene);
-    renamed.outputs[AT_NAMED] = recoverable_output(
+    renamed.outputs[AT_NAMED] = scene.controller.back(
         &scene.kit,
-        &scene.controller,
-        &RecoverableState { recovery: Recovery::Controller(scene.unnamed.id), ..next },
+        &Recoverable { recovery: Recovery::Controller(scene.unnamed.id), ..next },
         AT_CONTROLLER,
     );
     let mut lowered = misplaced_recovery(&scene);
@@ -653,3 +585,65 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Copies with one rule removed
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "policy.ag";
+
+/// The spend path's request to the spend controller: a spend, by the input the policy stands at.
+const SPEND_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));";
+const SPEND_RULE: Cut =
+    Cut { text: SPEND_TEXT, count: 1, entry: "spend", replacement: "", compiled: SPEND_TEXT };
+/// The recovery path's request to the recovery controller: a change or a spend, by the input the
+/// policy stands at.
+const RECOVERY_TEXT: &str = "require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));";
+const RECOVERY_RULE: Cut = Cut {
+    text: RECOVERY_TEXT,
+    count: 1,
+    entry: "recover",
+    replacement: "",
+    compiled: RECOVERY_TEXT,
+};
+/// The spend path answers a caller that is only spent.
+const ONLY_SPENT_TEXT: &str = "require(int(request) % 2 == 1);";
+const ONLY_SPENT: Cut = Cut {
+    text: ONLY_SPENT_TEXT,
+    count: 1,
+    entry: "spend",
+    replacement: "",
+    compiled: ONLY_SPENT_TEXT,
+};
+
+/// The value rule stands once in each entry. The compiler insists that an entry mentions the value
+/// of what it emits, so the rule is replaced and not just removed.
+const VALUE_TEXT: &str = "require(next.value == self.value);";
+const VALUE_COMPILED: &str =
+    "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);";
+const VALUE_IN_SPEND: Cut = Cut {
+    text: VALUE_TEXT,
+    count: 2,
+    entry: "spend",
+    replacement: "unrestricted(next.value);",
+    compiled: VALUE_COMPILED,
+};
+const VALUE_IN_RECOVER: Cut = Cut { entry: "recover", ..VALUE_IN_SPEND };
+
+/// Every `require` of the source.
+const CUTS: [&Cut; 5] =
+    [&ONLY_SPENT, &SPEND_RULE, &VALUE_IN_SPEND, &RECOVERY_RULE, &VALUE_IN_RECOVER];
+
+/// Where entry declarations start in the source.
+const ENTRY: &str = "\n    entry ";
+
+// ---------------------------------------------------------------------------
+// What the recovery path asks
+// ---------------------------------------------------------------------------
+
+/// The line of the recover entry that reads the caller's change.
+const CALLERS_CHANGE: &str = "int spent = int(request) % 2;";
+/// The lines of the recover entry that count the policy's own change.
+const OWN_CHANGE: &str = "if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
+            spent = 0;
+        }";

@@ -1,7 +1,7 @@
 // A test fixture: the commitment to a key as the function
 // `key_commitment` of contracts/commitment.ag computes it, compared with
 // bytes handed in. The entry passes only if the function gives exactly
-// those bytes. tests/spend.rs hands in what the library, src/signing.rs,
+// those bytes. tests/spend.rs hands in what the library, src/schnorr_masked.rs,
 // computes for the same key. So an entry that passes shows that the Rust
 // and the Argent function give the same bytes.
 //

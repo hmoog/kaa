@@ -37,24 +37,18 @@ mod common;
 
 use std::{fs, path::Path, sync::OnceLock};
 
-use argent_runtime::ArtifactValue;
+use argent_runtime::{Artifact, ArtifactValue};
 use common::*;
-use kaa_devkit_argent::{ArtifactExt, Compiled, Controller, Kit};
+use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::Result;
-use kaa_examples_sigscheme_schnorr::{Schnorr, SchnorrState};
+use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
         sighash_type::SIG_HASH_NONE,
     },
-    tx::{PopulatedTransaction, Transaction, TransactionOutput, UtxoEntry},
+    tx::{PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
-
-// ---------------------------------------------------------------------------
-// Copies with one rule removed
-// ---------------------------------------------------------------------------
-
-const SOURCE: &str = "sigscheme.ag";
 
 /// One `require` of the source, and how a copy goes without it.
 struct Cut {
@@ -66,19 +60,6 @@ struct Cut {
     /// the shipped one without this line.
     compiled: &'static str,
 }
-
-const SIGNATURE: Cut = Cut {
-    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-    replacement: "",
-    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
-};
-const VALUE: Cut = Cut {
-    text: "require(next.value == self.value);",
-    replacement: "unrestricted(next.value);",
-    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
-};
-/// Every `require` of the source.
-const CUTS: [&Cut; 2] = [&SIGNATURE, &VALUE];
 
 impl Cut {
     /// Where in `source` the rule stands. It must stand there exactly once, so that a stale cut
@@ -118,18 +99,15 @@ fn shipped_silverscript() -> &'static [String] {
 
 /// A copy of the scripts after `edit`, in a kit, leaked so that the kit can outlive this function.
 /// Tests only. Whatever is opened with it is not a controller of this crate.
-fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Compiled, Vec<String>) {
+fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Artifact, Vec<String>) {
     assert_eq!(Schnorr::CONTRACTS.sources, [SOURCE]);
     let work = tempfile::tempdir().unwrap();
-    let scripts: &'static Compiled = Box::leak(Box::new(
+    let scripts: &'static Artifact = Box::leak(Box::new(
         Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| edit(&source)).unwrap(),
     ));
     // A copy is another script: the same key gives another output script.
-    let state = SchnorrState { key: public(1) };
-    assert_ne!(
-        Schnorr::script(&kit_of(scripts), &state).unwrap(),
-        Schnorr::script(&kit(), &state).unwrap()
-    );
+    let state = Schnorr { key: public(1) };
+    assert_ne!(state.script(&kit_of(scripts)).unwrap(), state.script(&kit()).unwrap());
     (scripts, silverscript(work.path()))
 }
 
@@ -178,7 +156,7 @@ fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene
         .plan(public(0x5f), vec![])
-        .outputs(vec![TransactionOutput::new(DEPOSIT - FEE, other_script())]);
+        .outputs(vec![TransactionOutput::new(DEPOSIT - FEE, ScriptPublicKey::other())]);
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
     let account = &scene.account;
@@ -206,7 +184,7 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     tx.assert_accepted(&entries);
     assert_eq!(
         tx.outputs[AT_CONTROLLER].script_public_key,
-        Schnorr::script(&weak.kit, &SchnorrState { key: public(0x5f) }).unwrap()
+        Schnorr { key: public(0x5f) }.script(&weak.kit).unwrap()
     );
 }
 
@@ -269,8 +247,7 @@ fn without_the_value_rule_the_key_can_take_the_controllers_value() {
     let work = tempfile::tempdir().unwrap();
     let compiled = Schnorr::CONTRACTS.compile_edited(work.path(), |_, source| bare.apply(&source));
     let error = compiled
-        .err()
-        .expect("an entry that does not mention its successor's value compiled")
+        .expect_err("an entry that does not mention its successor's value compiled")
         .to_string();
     assert!(error.contains("must reference output value `next.value`"), "{error}");
 }
@@ -344,7 +321,7 @@ fn the_successor_stands_where_the_key_signed_it() {
 fn redirected_under_none(
     scene: &Scene,
     typed: bool,
-    copied: Option<&Compiled>,
+    copied: Option<&Artifact>,
 ) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let plan = scene.payment();
@@ -360,7 +337,7 @@ fn redirected_under_none(
     .as_bytes();
     let signature = sign(&scene.owner, &none);
     for at in [AT_PAYEE, AT_CHANGE] {
-        tx.outputs[at].script_public_key = other_script();
+        tx.outputs[at].script_public_key = ScriptPublicKey::other();
     }
     let account = &scene.account;
     put_framework_witnesses(
@@ -388,7 +365,7 @@ fn redirected_under_none(
             ];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
-                scripts.artifact.entry_witness("SigScheme", state, "authorize", &args).unwrap();
+                scripts.entry_witness("SigScheme", state, "authorize", &args).unwrap();
             tx.finalize();
         }
     }
@@ -422,3 +399,22 @@ fn without_the_fixed_hash_type_a_signature_that_leaves_out_the_outputs_lets_anyb
         redirected_under_none(&scene_with(kit_of(scripts), 0x56), true, Some(scripts));
     tx.assert_accepted(&entries);
 }
+
+// ---------------------------------------------------------------------------
+// Copies with one rule removed
+// ---------------------------------------------------------------------------
+
+const SOURCE: &str = "sigscheme.ag";
+
+const SIGNATURE: Cut = Cut {
+    text: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+    replacement: "",
+    compiled: "require(checkSig(sig(byte[65](byte[](signature + byte[1](0x01)))), pubkey(key)));",
+};
+const VALUE: Cut = Cut {
+    text: "require(next.value == self.value);",
+    replacement: "unrestricted(next.value);",
+    compiled: "require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);",
+};
+/// Every `require` of the source.
+const CUTS: [&Cut; 2] = [&SIGNATURE, &VALUE];

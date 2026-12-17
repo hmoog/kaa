@@ -6,7 +6,7 @@ use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::Hash;
 
-use crate::{Kit, kcc20::Hold};
+use crate::Kit;
 
 /// The KCC-20 state of one token output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,26 +27,6 @@ pub struct TokenState {
 }
 
 impl TokenState {
-    /// `owner_scheme` of a KCC-2 authority scheme: a Schnorr public key.
-    pub const OWNER_P2PK_SCHNORR: u8 = 0x00;
-    /// `owner_scheme` of a KCC-2 authority scheme: the hash of a Schnorr public key.
-    pub const OWNER_P2PKH_SCHNORR: u8 = 0x01;
-    /// `owner_scheme` of a KCC-2 authority scheme: the hash of an ECDSA public key.
-    pub const OWNER_P2PKH_ECDSA: u8 = 0x02;
-    /// `owner_scheme` of a KCC-2 authority scheme: a script hash, as in an account's address.
-    pub const OWNER_P2SH: u8 = 0x03;
-    /// `owner_scheme` of a KCC-2 authority scheme: a covenant ID, as an account ID.
-    pub const OWNER_COVENANT_ID: u8 = 0x04;
-
-    /// `borrow_scheme` of KCC-20: borrowed receive is off.
-    pub const BORROW_DISABLED: u8 = 0x00;
-    /// `borrow_scheme` of KCC-20: a receive borrows up to an amount threshold.
-    pub const BORROW_AMOUNT_THRESHOLD: u8 = 0x01;
-    /// `borrow_scheme` of KCC-20: a receive borrows with a Schnorr signature.
-    pub const BORROW_SCHNORR_SIGNATURE: u8 = 0x02;
-    /// `borrow_scheme` of KCC-20: a receive borrows with a hash chain.
-    pub const BORROW_HASH_CHAIN: u8 = 0x03;
-
     /// `amount` tokens held by `account` through its account ID, with borrowed receive disabled.
     pub fn held_by(account: Hash, amount: u64, extension_commitment: Word) -> Self {
         Self {
@@ -73,17 +53,6 @@ impl TokenState {
         })
     }
 
-    /// How `account` holds a token output with this state, or `None` if it does not.
-    pub(super) fn hold(&self, kit: &Kit<'_>, account: Hash) -> Result<Option<Hold>> {
-        Ok(match self.owner_scheme {
-            Self::OWNER_COVENANT_ID if self.owner == account.as_bytes() => Some(Hold::Account),
-            Self::OWNER_P2SH if self.owner == kit.framework.address_commitment(account)? => {
-                Some(Hold::Address)
-            }
-            _ => None,
-        })
-    }
-
     /// The state as the Argent runtime takes it.
     pub fn artifact(&self) -> Result<BTreeMap<String, ArtifactValue>> {
         let amount = i64::try_from(self.amount)
@@ -97,4 +66,33 @@ impl TokenState {
             extension_commitment: self.extension_commitment
         })
     }
+
+    /// Whether `account` holds a token output with this state: by its ID, or at its address.
+    pub(super) fn is_held(&self, kit: &Kit<'_>, account: Hash) -> Result<bool> {
+        Ok(match self.owner_scheme {
+            Self::OWNER_COVENANT_ID => self.owner == account.as_bytes(),
+            Self::OWNER_P2SH => self.owner == kit.framework.address_commitment(account)?,
+            _ => false,
+        })
+    }
+
+    /// `owner_scheme` of a KCC-2 authority scheme: a Schnorr public key.
+    pub const OWNER_P2PK_SCHNORR: u8 = 0x00;
+    /// `owner_scheme` of a KCC-2 authority scheme: the hash of a Schnorr public key.
+    pub const OWNER_P2PKH_SCHNORR: u8 = 0x01;
+    /// `owner_scheme` of a KCC-2 authority scheme: the hash of an ECDSA public key.
+    pub const OWNER_P2PKH_ECDSA: u8 = 0x02;
+    /// `owner_scheme` of a KCC-2 authority scheme: a script hash, as in an account's address.
+    pub const OWNER_P2SH: u8 = 0x03;
+    /// `owner_scheme` of a KCC-2 authority scheme: a covenant ID, as an account ID.
+    pub const OWNER_COVENANT_ID: u8 = 0x04;
+
+    /// `borrow_scheme` of KCC-20: borrowed receive is off.
+    pub const BORROW_DISABLED: u8 = 0x00;
+    /// `borrow_scheme` of KCC-20: a receive borrows up to an amount threshold.
+    pub const BORROW_AMOUNT_THRESHOLD: u8 = 0x01;
+    /// `borrow_scheme` of KCC-20: a receive borrows with a Schnorr signature.
+    pub const BORROW_SCHNORR_SIGNATURE: u8 = 0x02;
+    /// `borrow_scheme` of KCC-20: a receive borrows with a hash chain.
+    pub const BORROW_HASH_CHAIN: u8 = 0x03;
 }

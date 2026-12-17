@@ -8,9 +8,7 @@ mod common;
 
 use common::*;
 use kaa_devkit_argent::kcc20::{Token, TokenOutput, TokenState, Transfer};
-use kaa_devkit_wallet::P2sh;
 use kaa_testing::Measurement;
-use kaspa_consensus_core::tx::TransactionOutput;
 
 #[test]
 fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller() {
@@ -51,13 +49,6 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     );
 }
 
-/// Script units the account's entry uses, as the pinned engine counts them.
-const ACCOUNT_UNITS: u64 = 906;
-/// Script units the address's entry uses.
-const COIN_UNITS: u64 = 102;
-/// Transaction bytes one more coin at the address adds.
-const COIN_TX_BYTES: u64 = 89;
-
 #[test]
 fn a_token_transfer_costs_what_the_token_program_costs() {
     let kit = token_kit();
@@ -78,10 +69,7 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
             });
         let back = 10 * KAS - fee + spent as u64 * TokenOutput::SOMPI
             - created as u64 * TokenOutput::SOMPI;
-        let change = TransactionOutput::new(
-            back,
-            kit.framework.address(account.id).unwrap().script_public_key(),
-        );
+        let change = kit.change(account.id, back);
         let (tx, entries) = token_spend(
             &kit,
             &account,
@@ -186,6 +174,13 @@ struct Numbers {
     /// Transaction bytes each further token input adds.
     delegator_tx_bytes: u64,
 }
+
+/// Script units the account's entry uses, as the pinned engine counts them.
+const ACCOUNT_UNITS: u64 = 906;
+/// Script units the address's entry uses.
+const COIN_UNITS: u64 = 102;
+/// Transaction bytes one more coin at the address adds.
+const COIN_TX_BYTES: u64 = 89;
 
 const TOKEN_NUMBERS: Numbers = Numbers {
     program: 4031,

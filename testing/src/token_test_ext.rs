@@ -11,9 +11,6 @@ use kaa_devkit_wallet::{Result, Word};
 
 /// The KCC-20 reference token, compiled from its source.
 pub trait TokenTestExt: Sized {
-    /// The extension commitment of the reference token's outputs in the tests.
-    const EXTENSION: Word = [0; 32];
-
     /// The checkout of the KCC-20 reference implementation.
     fn checkout() -> PathBuf;
 
@@ -30,6 +27,9 @@ pub trait TokenTestExt: Sized {
 
     /// The reference token, compiled once. The artifact is held in memory.
     fn reference() -> &'static Self;
+
+    /// The extension commitment of the reference token's outputs in the tests.
+    const EXTENSION: Word = [0; 32];
 }
 
 impl TokenTestExt for Token {

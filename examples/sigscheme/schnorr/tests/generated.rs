@@ -14,9 +14,6 @@ use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
-/// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 144;
-
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -30,49 +27,22 @@ fn read(name: &str) -> String {
 fn checked_in_silverscript_is_current() {
     // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
     // contract as it is, and nothing else lives beside it.
-    let build = tempfile::tempdir().unwrap();
-    let compiled = Schnorr::CONTRACTS.compile(build.path()).unwrap();
-    let generated = root().join("contracts/generated");
-    let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
-    let mut names = Vec::new();
-    for name in compiled.artifact.sil_abi.contracts.keys() {
-        let fresh =
-            fs::read_to_string(build.path().join("sigscheme/sil").join(format!("{name}.sil")))
-                .unwrap();
-        let path = generated.join(format!("{name}.sil"));
-        if update {
-            fs::create_dir_all(&generated).unwrap();
-            fs::write(&path, &fresh).unwrap();
-        }
-        let stored = fs::read_to_string(&path).unwrap_or_else(|_| {
-            panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display())
-        });
-        assert!(stored == fresh, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
-        names.push(format!("{name}.sil"));
-    }
-    assert_eq!(names, ["SigScheme.sil"]);
-    // Nothing else lives there.
-    let mut present: Vec<String> = fs::read_dir(&generated)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    present.sort();
-    assert_eq!(present, names);
+    assert_silverscript_current(&Schnorr::CONTRACTS, &["SigScheme.sil"]);
 }
 
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a Schnorr sigscheme. One
-    // entry, which takes its caller's request, the signature and the next key, and nothing else:
-    // no field of the transaction and no ID.
-    let contracts = &scripts().artifact.sil_abi.contracts;
+    // entry, which takes its caller's request, the signature and the next key, and nothing else: no
+    // field of the transaction and no ID.
+    let contracts = &scripts().sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
     assert_eq!(params, ["request", "signature", "next_key"]);
-    assert_eq!(scripts().artifact.app, "KaaExamplesSigschemeSchnorr");
+    assert_eq!(scripts().app, "KaaExamplesSigschemeSchnorr");
     assert_eq!(Schnorr::ACTOR, "kaa_examples_sigscheme_schnorr::SigScheme");
 
     // The same in the source.
@@ -133,7 +103,7 @@ fn the_script_reads_no_account_and_no_other_input_or_output() {
 
 /// The opcodes of the compiled script, by value, with their text.
 fn opcodes() -> Vec<(u8, String)> {
-    let bytecode = &scripts().artifact.sil_abi.contracts["SigScheme"].compiled.bytecode;
+    let bytecode = &scripts().sil_abi.contracts["SigScheme"].compiled.bytecode;
     parse_script::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(bytecode)
         .map(|opcode| opcode.map(|opcode| (opcode.value(), opcode.to_string())).unwrap())
         .collect()
@@ -184,7 +154,10 @@ fn the_script_size_is_the_recorded_one() {
     // Shows: the compiled script has the size the documents quote. Printed with `--nocapture`. If
     // this fails, the contract or the compiler changed: read the change, then record the new size
     // here and wherever a document quotes it.
-    let bytes = scripts().script_len().unwrap();
+    let bytes = Schnorr::script_len(scripts()).unwrap();
     println!("Schnorr sigscheme: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
 }
+
+/// The compiled script in bytes, with its state left blank.
+const SCRIPT_BYTES: usize = 144;

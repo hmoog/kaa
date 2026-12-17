@@ -1,27 +1,23 @@
 //! Shared by the tests that put a real signature scheme in the slots.
 //!
 //! The scheme is kaa-examples-sigscheme-ots: a controller that holds a chain of one-time keys and
-//! is spent by a signature over the whole transaction. It is a sigscheme. It names nobody and knows
-//! nothing of this crate, and this crate's library knows nothing of it. It is a dev-dependency
-//! here: the tests compose the two, each through its own library, and that is all the wiring there
-//! is.
+//! is spent by a signature over the whole transaction. It is a sigscheme: it names no other
+//! controller. The tests compose the two crates, each through its own library.
 //!
 //! Every key and seed here is a public test value.
 #![allow(dead_code)]
 
 use std::sync::OnceLock;
 
-use argent_runtime::InputSigScript;
+use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::Request;
-use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
-use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
-use kaa_examples_sigscheme_ots::{
-    self as ots, Authorized, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, Wallet,
-};
+use kaa_devkit_argent::{Controller, Kit, Live, SigScheme};
+use kaa_devkit_wallet::{AccountCoin, Coin, Policy, Result, TransactionExt, Word};
+use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, SpendMessage, Wallet};
 use kaspa_consensus_core::{
     Hash,
-    tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
+    tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
 use crate::common::*;
@@ -38,28 +34,18 @@ pub trait WalletTestExt {
 
 impl WalletTestExt for Wallet {
     fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized> {
-        self.authorize(kit, &plan.context(kit, self.signer())?)
+        self.authorize(kit, &plan.context(kit, |message| self.sign_message(message))?)
     }
 }
 
-pub fn ots_scripts() -> &'static Compiled {
-    static BUILT: OnceLock<Compiled> = OnceLock::new();
-    BUILT.get_or_init(|| ots::Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
+pub fn ots_scripts() -> &'static Artifact {
+    static BUILT: OnceLock<Artifact> = OnceLock::new();
+    BUILT.get_or_init(|| Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// One kit of each library over the same apps: the framework's two, the recovery policy and the
-/// one-time-signature sigscheme. Each library takes its own kit. A script is the same bytes through
-/// either.
-pub struct Kits {
-    pub rec: Kit<'static>,
-    pub ots: Kit<'static>,
-}
-
-pub fn kits() -> Kits {
-    Kits {
-        rec: scripts().kit(&[&ots_scripts().artifact]).unwrap(),
-        ots: ots_scripts().kit(&[&scripts().artifact]).unwrap(),
-    }
+/// The kit both libraries take: over the recovery policy and the one-time-signature sigscheme.
+pub fn signing_kit() -> Kit<'static> {
+    Kit::new(&[scripts(), ots_scripts()]).unwrap()
 }
 
 /// A chain of one-time keys built from fixed seeds. Key 0 signs first, and the last key is
@@ -95,44 +81,48 @@ impl Chain {
     }
 }
 
-/// Fund a one-time-signature sigscheme holding `guard` and return it verified.
-pub fn open_signer(kits: &Kits, tag: u8, guard: Word) -> Ots {
-    let state = OtsState { guard };
-    let tx = Ots::genesis(
-        &kits.ots,
-        &Coin::funding(tag, 1, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &state,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
-    Ots::verify_genesis(&tx, &kits.ots, &state).unwrap()
+/// The signature script that spends a sigscheme holding `state` with `signature` over a message
+/// with `m` and the helper signature over `m`, beside the caller that asks `request` of it, for the
+/// account at input `account_input`, and leaves it holding the guard `previous`.
+fn unlock(
+    kit: &Kit<'_>,
+    state: &Ots,
+    request: &Request,
+    account_input: usize,
+    previous: Word,
+    signature: &Signature,
+    m: Word,
+) -> Vec<u8> {
+    let args = [
+        ArtifactValue::Int(account_input as i64),
+        ArtifactValue::Bytes(previous.to_vec()),
+        ArtifactValue::Bytes(signature.salt.to_vec()),
+        ArtifactValue::Bytes(signature.proof.clone()),
+        ArtifactValue::Bytes(m.to_vec()),
+        ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
+    ];
+    state.unlock(kit, Ots::ENTRY, request, &args).unwrap()
 }
 
 /// A key chain and the one-time-signature sigscheme that holds its next guard.
 pub struct Keys {
     pub chain: Chain,
-    pub signer: Ots,
+    pub signer: Live<Ots>,
     /// How many keys of the chain have signed.
     pub used: usize,
 }
 
 impl Keys {
     /// Fund a controller for a chain of three keys and return it verified.
-    pub fn open(kits: &Kits, tag: u8) -> Self {
+    pub fn open(kit: &Kit<'_>, tag: u8) -> Self {
         let chain = Chain::new(tag, 3);
-        Self { signer: open_signer(kits, tag, chain.head()), chain, used: 0 }
+        Self { signer: kit.open(tag, 1, Ots { guard: chain.head() }), chain, used: 0 }
     }
 
     /// These keys after `plan`, which their next key signed, confirmed in `tx`: one key on.
     pub fn after(self, plan: &Plan, tx: &Transaction) -> Self {
         let (_, signer) = plan.successors(tx).unwrap();
         Self { signer, used: self.used + 1, ..self }
-    }
-
-    fn key(&self) -> SigningKey {
-        self.chain.key(self.used)
     }
 
     /// The covenant ID a recovery policy names for these keys.
@@ -149,42 +139,28 @@ impl Keys {
         coins: Vec<Coin>,
         outputs: Vec<TransactionOutput>,
     ) -> Plan {
-        Plan {
-            spend: Spend {
-                account: account.clone(),
-                path,
-                signer: self.signer.clone(),
-                next_controller: None,
-                close: false,
-                next: OtsState { guard: self.chain.after(self.used) },
-                coins,
-                transfers: vec![],
-            },
-            outputs,
-            lock_time: 0,
-            output_order: vec![],
-        }
+        let next = Ots { guard: self.chain.after(self.used) };
+        Plan::new(account.spend(&self.signer, next).path(path).coins(coins)).outputs(outputs)
     }
 
     /// `plan` signed by the next key and assembled by the signing library, with the spent entries.
     /// The library runs every input when it assembles, so this is for a transaction that passes.
-    pub fn signed(&self, kits: &Kits, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
-        (plan.assemble(&kits.ots, &self.signature(kits, plan)).unwrap(), plan.entries())
+    pub fn signed(&self, kit: &Kit<'_>, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
+        (plan.assemble(kit, &self.signature(kit, plan)).unwrap(), plan.entries())
     }
 
     /// The next key's signature over `plan`.
-    pub fn signature(&self, kits: &Kits, plan: &Plan) -> Signature {
-        self.key().sign(&plan.message(&kits.ots).unwrap().bytes().unwrap())
+    pub fn signature(&self, kit: &Kit<'_>, plan: &Plan) -> Signature {
+        self.key().sign(&plan.message(kit).unwrap().bytes().unwrap())
     }
 
     /// `plan` signed by the next key and built by hand, with nothing run. For a transaction that an
     /// input refuses: the library does not assemble one, and a test says which input it is. The
     /// message is [`unchecked`]'s, so this signs a plan the library refuses to sign as well, to
     /// show what the scripts do with it.
-    pub fn signed_unrun(&self, kits: &Kits, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
-        let message = unchecked(kits, plan);
-        let (tx, entries) =
-            self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
+    pub fn signed_unrun(&self, kit: &Kit<'_>, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
+        let message = unchecked(kit, plan);
+        let (tx, entries) = self.built_with(kit, plan, &self.key().sign(&message.bytes().unwrap()));
         // The signature is over exactly this transaction.
         assert_eq!(tx.signing_hash(&entries, plan.signer_index()).unwrap(), message.sighash);
         (tx, entries)
@@ -198,7 +174,7 @@ impl Keys {
     /// Nothing is run.
     pub fn built_with(
         &self,
-        kits: &Kits,
+        kit: &Kit<'_>,
         plan: &Plan,
         signature: &Signature,
     ) -> (Transaction, Vec<UtxoEntry>) {
@@ -206,7 +182,6 @@ impl Keys {
             plan.transfers.is_empty() && plan.lock_time == 0,
             "built by hand without tokens and without a lock time"
         );
-        let kit = &kits.ots;
         let next = plan.next_account().unwrap();
         // Each input where the signing library puts it, with the request of the input before it.
         let mut changed = next.controller != plan.account.account.controller;
@@ -223,13 +198,13 @@ impl Keys {
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
         inputs.extend(
-            plan.coins.iter().map(|coin| Extra::address(&kits.rec, plan.account.id, coin.clone())),
+            plan.coins.iter().map(|coin| Extra::address(kit, plan.account.id, coin.clone())),
         );
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
         let m = tx.signing_hash(&entries, at).unwrap();
-        tx.inputs[at].signature_script = Ots::unlock(
+        tx.inputs[at].signature_script = unlock(
             kit,
             &plan.signer.state,
             &request,
@@ -237,26 +212,24 @@ impl Keys {
             plan.next.guard,
             signature,
             m,
-        )
-        .unwrap();
+        );
         tx.finalize();
         (tx, entries)
     }
 
     /// Sign exactly `tx` with the next key, as a careless or coerced holder of the chain might, for
     /// the account at input `account`, and write the witness of this chain's controller at input
-    /// `index`, which starts with `request`: the one of the input that names this controller. For
-    /// a transaction the signing library would not assemble.
+    /// `index`, which starts with `request`: the one of the input that names this controller. For a
+    /// transaction the signing library would not assemble.
     pub fn sign_exactly(
         &self,
-        kits: &Kits,
+        kit: &Kit<'_>,
         tx: &mut Transaction,
         entries: &[UtxoEntry],
         index: usize,
         account: usize,
         request: Request,
     ) {
-        let kit = &kits.ots;
         let previous = self.chain.after(self.used);
         let m = tx.signing_hash(entries, index).unwrap();
         let message = SpendMessage {
@@ -269,52 +242,60 @@ impl Keys {
         };
         let signature = self.key().sign(&message.bytes().unwrap());
         tx.inputs[index].signature_script =
-            Ots::unlock(kit, &self.signer.state, &request, account, previous, &signature, m)
-                .unwrap();
+            unlock(kit, &self.signer.state, &request, account, previous, &signature, m);
         tx.finalize();
     }
 
     /// This chain's controller as an input with no witness yet, and its successor one key on at
     /// output `index`: the parts of a transaction built by hand, for [`Keys::sign_exactly`].
-    pub fn by_hand(&self, kits: &Kits, index: usize) -> (Extra, TransactionOutput) {
-        let script =
-            Ots::script(&kits.ots, &OtsState { guard: self.chain.after(self.used) }).unwrap();
+    pub fn by_hand(&self, kit: &Kit<'_>, index: usize) -> (Extra, TransactionOutput) {
+        let script = Ots { guard: self.chain.after(self.used) }.script(kit).unwrap();
         (
             Extra { coin: self.signer.coin.clone(), unlock: vec![] },
             self.signer.coin.back(script, self.signer.id, index),
         )
     }
+
+    fn key(&self) -> SigningKey {
+        self.chain.key(self.used)
+    }
 }
 
-/// `value` at the account's receive address.
-pub fn to_the_account(kits: &Kits, account: &AccountCoin, value: u64) -> TransactionOutput {
-    TransactionOutput::new(
-        value,
-        kits.rec.framework.address(account.id).unwrap().script_public_key(),
-    )
+/// One level of a chain: a key chain, and the recovery policy that names it for spending and the
+/// level below for recovery.
+pub struct Level {
+    pub keys: Keys,
+    pub controller: Live<Recoverable>,
 }
 
-/// `value` to whoever built the transaction.
-pub fn paid_out(value: u64) -> TransactionOutput {
-    TransactionOutput::new(value, ScriptPublicKey::ordinary())
+impl Level {
+    /// Fund a key chain and the recovery policy that names it and `below`, and return both
+    /// verified.
+    pub fn open(kit: &Kit<'_>, tag: u8, below: Recovery) -> Self {
+        let keys = Keys::open(kit, tag);
+        let controller = open_recoverable(kit, tag, keys.id(), below);
+        Self { keys, controller }
+    }
+
+    /// The level on its recovery path, coming back naming `fresh` for spending and its recovery
+    /// controller as before.
+    pub fn renamed(&self, kit: &Kit<'_>, fresh: &Keys) -> (Recoverable, Policy) {
+        let next = Recoverable { spend: fresh.id(), ..self.controller.state };
+        (next, repaired(kit, &self.controller, &next))
+    }
 }
 
-/// A recovery policy that names `spend` and `recovery`, opened and verified.
-pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Recovery) -> Recoverable {
-    open_recoverable(&kits.rec, tag, spend, recovery)
-}
-
-/// The message of `plan` as [`Spend::message`] makes it, without the library's checks: the fields
-/// it signs and the signing hash of the transaction the library lays out. For a plan the library
+/// The message of `plan` as [`Plan::message`] makes it, without the library's checks: the fields it
+/// signs and the signing hash of the transaction the library lays out. For a plan the library
 /// refuses, to show that the scripts refuse it too.
-pub fn unchecked(kits: &Kits, plan: &Plan) -> SpendMessage {
+pub fn unchecked(kit: &Kit<'_>, plan: &Plan) -> SpendMessage {
     SpendMessage {
         controller_id: plan.signer.id.as_bytes(),
         account_id: plan.account.id.as_bytes(),
         guard: plan.signer.state.guard,
         previous: plan.next.guard,
         sighash: plan
-            .unsigned(&kits.ots)
+            .unsigned(kit)
             .unwrap()
             .signing_hash(&plan.entries(), plan.signer_index())
             .unwrap(),
@@ -322,17 +303,17 @@ pub fn unchecked(kits: &Kits, plan: &Plan) -> SpendMessage {
 }
 
 /// `controller` as a policy on its spend path.
-pub fn agreeing(kits: &Kits, controller: &Recoverable) -> Policy {
-    controller.spend_policy(&kits.rec).unwrap()
+pub fn agreeing(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Policy {
+    controller.spend_policy(kit).unwrap()
 }
 
 /// `controller` as a policy on its recovery path, coming back naming `next`.
-pub fn repaired(kits: &Kits, controller: &Recoverable, next: &RecoverableState) -> Policy {
-    controller.recovery_policy(&kits.rec, next).unwrap()
+pub fn repaired(kit: &Kit<'_>, controller: &Live<Recoverable>, next: &Recoverable) -> Policy {
+    controller.recovery_policy(kit, next).unwrap()
 }
 
 /// `controller` as a policy on its recovery path, coming back as it is: it passes what it is asked
 /// on to its recovery controller.
-pub fn passing(kits: &Kits, controller: &Recoverable) -> Policy {
-    repaired(kits, controller, &controller.state)
+pub fn passing(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Policy {
+    repaired(kit, controller, &controller.state)
 }

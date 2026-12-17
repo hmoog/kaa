@@ -1,52 +1,80 @@
 //! kaa-testing: what the tests, walkthroughs and benchmarks of the KAA workspace share. No library
 //! of the workspace depends on it.
 //!
-//! - [`TransactionTestExt`]: run a transaction's inputs in Rusty Kaspa's script engine, with or
-//!   without a [`Budget`], assert what they do, and sign an ordinary input. [`Measurement`]
-//!   measures size and mass.
-//! - [`ScriptPublicKeyTestExt`], [`CoinTestExt`], [`InputSigScriptTestExt`] and [`KitTestExt`]: the
-//!   public test keys, ordinary coins and their witness, and deposits to an account's address.
+//! - [`TransactionTestExt`]: run a transaction's inputs in Rusty Kaspa's script engine, assert what
+//!   they do, and sign an ordinary input. [`Measurement`] measures size and mass.
+//! - [`KAS`], [`RESERVE`], [`FEE`] and [`TOKEN_FEE`]: the amounts of the tests.
+//!   [`GENERATOR_SECRET`], [`ALICE`], [`BOB`] and [`THIEF`]: their secret keys.
+//! - [`ScriptPublicKeyTestExt`], [`CoinTestExt`] and [`InputSigScriptTestExt`]: the public test
+//!   keys, ordinary coins and their witness. [`pay()`] is an ordinary payment.
+//! - [`KitTestExt`]: openings of controllers and accounts, deposits to an account's address, and
+//!   change back to it. [`LiveTestExt`] is what comes back for a controller.
 //! - [`TokenTestExt`], [`TokenStateTestExt`], [`TokenOutputTestExt`], [`TokenCoinTestExt`],
 //!   [`MutableTransactionTestExt`] and [`Minter`]: the KCC-20 reference token, compiled from its
-//!   source, and what a test does with it.
+//!   source, and what a test does with it. [`key_transfer()`] and [`key_transfer_with`] move it for
+//!   a key holder. [`tokens_created`], [`token_coins`] and [`left_over`] are the token outputs, the
+//!   token coins and the change of a transaction's transfers.
 //! - [`Plan`]: a transaction made of one spend, with the outputs a test adds, laid out one way.
+//! - [`Extra`], [`raw`], [`raw_with`] and [`Layout`]: a transaction laid out by hand, input by
+//!   input. [`asked`], [`ONLY_SPENT`] and [`CHANGED`] are the requests a caller makes of its
+//!   controller, and [`orders()`] is every order of a number of things.
 //! - [`WithoutRule`]: the account's script, the address script, or a kit's, without one rule, for a
 //!   test that shows what the rule stops, and [`IsStandard`], which tells such a script apart.
+//! - [`assert_silverscript_current`]: the Silverscript a crate checks in is what the compiler
+//!   writes.
 //!
 //! Every key and UTXO here is a public test value. Never use one with real funds.
 
 mod amounts;
-mod budget;
 mod coin_test_ext;
+mod extra;
 mod input_sig_script_test_ext;
 mod is_standard;
+mod key_transfer;
 mod kit_test_ext;
+mod layout;
+mod live_test_ext;
 mod measurement;
 mod minter;
 mod mutable_transaction_test_ext;
+mod orders;
+mod pay;
 mod plan;
+mod requests;
 mod script_public_key_test_ext;
+mod secrets;
+mod silverscript;
 mod token_coin_test_ext;
 mod token_output_test_ext;
 mod token_state_test_ext;
 mod token_test_ext;
 mod transaction_test_ext;
+mod transfers;
 mod without_rule;
 
-pub use amounts::{FEE, KAS, RESERVE};
-pub use budget::Budget;
+pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
 pub use coin_test_ext::CoinTestExt;
+pub use extra::{Extra, raw, raw_with};
 pub use input_sig_script_test_ext::InputSigScriptTestExt;
 pub use is_standard::IsStandard;
+pub use key_transfer::{key_transfer, key_transfer_with};
 pub use kit_test_ext::KitTestExt;
+pub use layout::Layout;
+pub use live_test_ext::LiveTestExt;
 pub use measurement::Measurement;
 pub use minter::Minter;
 pub use mutable_transaction_test_ext::MutableTransactionTestExt;
+pub use orders::orders;
+pub use pay::pay;
 pub use plan::Plan;
+pub use requests::{CHANGED, ONLY_SPENT, asked};
 pub use script_public_key_test_ext::ScriptPublicKeyTestExt;
+pub use secrets::{ALICE, BOB, GENERATOR_SECRET, THIEF};
+pub use silverscript::assert_silverscript_current;
 pub use token_coin_test_ext::TokenCoinTestExt;
 pub use token_output_test_ext::TokenOutputTestExt;
 pub use token_state_test_ext::TokenStateTestExt;
 pub use token_test_ext::TokenTestExt;
 pub use transaction_test_ext::TransactionTestExt;
+pub use transfers::{left_over, token_coins, tokens_created};
 pub use without_rule::WithoutRule;

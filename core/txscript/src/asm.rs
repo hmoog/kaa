@@ -1,4 +1,4 @@
-//! Script code written as what it does.
+//! An assembler for script code.
 
 use crate::{
     Assembled,
@@ -9,9 +9,9 @@ use crate::{
     },
 };
 
-/// Script code written as what it does: opcodes, pushes, numbers, labeled blocks and branches, and
-/// four Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time and notes
-/// where each labeled block stands.
+/// One piece of unassembled script code: opcodes, a push, a number, a labeled block, a branch, or
+/// one of four Kaspa idioms. [`Asm::assemble`] writes a run of them out into bytes at compile time
+/// and notes where each labeled block stands.
 ///
 /// ```
 /// use kaa_core_txscript::{
@@ -35,7 +35,7 @@ use crate::{
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Asm {
-    /// Opcodes, as they are.
+    /// Opcodes, written out unchanged.
     Ops(&'static [u8]),
     /// A push of the bytes, in the shortest form, the one Kaspa's `ScriptBuilder::add_data` writes.
     /// At most 75 bytes.
@@ -68,40 +68,15 @@ pub enum Asm {
     /// `OpBlake2b`, a 32-byte push of the script's hash, and `OpEqual`. What Kaspa's
     /// `pay_to_script_hash_script` gives for the script.
     PayToScriptHash,
-    /// `[] -> [bytes]`: the last `len` bytes of this input's signature script, which in P2SH end
-    /// the running script itself.
-    SignatureScriptTail(usize),
+    /// `[] -> [code]`: the assembled code itself, all of it, read as the last bytes of this input's
+    /// signature script. It is the code only where the code ends a P2SH redeem script, which ends
+    /// the signature script.
+    OwnCode,
     /// `[] -> [i]`: the index of the `n`-th output this input authorizes, counting from 0.
     AuthorizedOutput(usize),
 }
 
 impl Asm {
-    /// How many bytes `code` assembles to.
-    pub const fn len(code: &[Asm]) -> usize {
-        let (mut len, mut at) = (0, 0);
-        while at < code.len() {
-            len += match code[at] {
-                Asm::Ops(ops) => ops.len(),
-                Asm::Push(data) => Asm::push_len(data),
-                Asm::Num(number) => {
-                    let (digits, len) = Asm::digits(number);
-                    Asm::push_len(digits.split_at(len).0)
-                }
-                Asm::Block { body, .. } => Asm::len(body),
-                // `OpIf`, `OpElse` and `OpEndIf`.
-                Asm::If { condition, then, otherwise } => {
-                    Asm::len(condition) + Asm::len(then) + Asm::len(otherwise) + 3
-                }
-                Asm::AsPush => Asm::len(Asm::AS_PUSH),
-                Asm::PayToScriptHash => Asm::len(Asm::PAY_TO_SCRIPT_HASH),
-                Asm::SignatureScriptTail(len) => Asm::len(&Asm::signature_script_tail(len)),
-                Asm::AuthorizedOutput(n) => Asm::len(&Asm::authorized_output(n)),
-            };
-            at += 1;
-        }
-        len
-    }
-
     /// `code` written out, exactly `N` bytes, and where the block of each of the `L` labels stands
     /// in them. Every label below `L` stands exactly once. In a `const`, a mistake stops the build.
     pub const fn assemble<const N: usize, const L: usize>(code: &[Asm]) -> Assembled<N, L> {
@@ -119,6 +94,20 @@ impl Asm {
             label += 1;
         }
         Assembled { bytes, blocks }
+    }
+
+    /// How many bytes `code` assembles to, as the whole code.
+    pub const fn len(code: &[Asm]) -> usize {
+        // `OwnCode` pushes the length of the whole code, in a push that grows with it. Counted up
+        // from nothing, the length is the first one the code has while it pushes that length.
+        let mut whole = 0;
+        loop {
+            let len = Asm::len_in(code, whole);
+            if len == whole {
+                return len;
+            }
+            whole = len;
+        }
     }
 
     /// Writes `code` into `bytes` from `end` on, notes in `placed` where each labeled block stands,
@@ -152,8 +141,8 @@ impl Asm {
                 }
                 Asm::AsPush => Asm::write(Asm::AS_PUSH, bytes, placed, end),
                 Asm::PayToScriptHash => Asm::write(Asm::PAY_TO_SCRIPT_HASH, bytes, placed, end),
-                Asm::SignatureScriptTail(len) => {
-                    Asm::write(&Asm::signature_script_tail(len), bytes, placed, end)
+                Asm::OwnCode => {
+                    Asm::write(&Asm::signature_script_tail(bytes.len()), bytes, placed, end)
                 }
                 Asm::AuthorizedOutput(n) => {
                     Asm::write(&Asm::authorized_output(n), bytes, placed, end)
@@ -164,25 +153,39 @@ impl Asm {
         end
     }
 
-    /// What [`Asm::AsPush`] writes. `[data] -> [data, length] -> [length, data] -> [length ||
-    /// data]`: `OpSize` pushes the length as a number, whose one byte, for 1 to 75 bytes, is the
-    /// opcode that pushes that many.
-    const AS_PUSH: &[Asm] = &[Asm::Ops(&[OpSize, OpSwap, OpCat])];
+    /// How many bytes `code` assembles to as part of code of `whole` bytes.
+    const fn len_in(code: &[Asm], whole: usize) -> usize {
+        let (mut len, mut at) = (0, 0);
+        while at < code.len() {
+            len += match code[at] {
+                Asm::Ops(ops) => ops.len(),
+                Asm::Push(data) => Asm::push_len(data),
+                Asm::Num(number) => {
+                    let (digits, len) = Asm::digits(number);
+                    Asm::push_len(digits.split_at(len).0)
+                }
+                Asm::Block { body, .. } => Asm::len_in(body, whole),
+                // `OpIf`, `OpElse` and `OpEndIf`.
+                Asm::If { condition, then, otherwise } => {
+                    Asm::len_in(condition, whole)
+                        + Asm::len_in(then, whole)
+                        + Asm::len_in(otherwise, whole)
+                        + 3
+                }
+                Asm::AsPush => Asm::len_in(Asm::AS_PUSH, whole),
+                Asm::PayToScriptHash => Asm::len_in(Asm::PAY_TO_SCRIPT_HASH, whole),
+                Asm::OwnCode => Asm::len_in(&Asm::signature_script_tail(whole), whole),
+                Asm::AuthorizedOutput(n) => Asm::len_in(&Asm::authorized_output(n), whole),
+            };
+            at += 1;
+        }
+        len
+    }
 
-    /// What [`Asm::PayToScriptHash`] writes. `[script] -> [hash] -> [hash, head] -> [head || hash]
-    /// -> [head || hash, OpEqual] -> [script public key]`, where the head is the version and the
-    /// first two opcodes.
-    const PAY_TO_SCRIPT_HASH: &[Asm] = &[
-        Asm::Ops(&[OpBlake2b]),
-        Asm::Push(&[0, 0, OpBlake2b, OpData32]),
-        Asm::Ops(&[OpSwap, OpCat]),
-        Asm::Push(&[OpEqual]),
-        Asm::Ops(&[OpCat]),
-    ];
-
-    /// What [`Asm::SignatureScriptTail`] writes. `[] -> [i, i] -> [i, end, end] -> [i, end, end -
-    /// len] -> [i, end - len, end] -> [bytes]`, where `i` is this input and `end` its signature
-    /// script's length, and `OpTxInputScriptSigSubstr` takes the bytes from `end - len` to `end`.
+    /// What [`Asm::OwnCode`] writes in code of `len` bytes: the last `len` bytes of this input's
+    /// signature script. `[] -> [i, i] -> [i, end, end] -> [i, end, end - len] -> [i, end - len,
+    /// end] -> [bytes]`, where `i` is this input and `end` its signature script's length, and
+    /// `OpTxInputScriptSigSubstr` takes the bytes from `end - len` to `end`.
     const fn signature_script_tail(len: usize) -> [Asm; 3] {
         [
             Asm::Ops(&[OpTxInputIndex, OpDup, OpTxInputScriptSigLen, OpDup]),
@@ -260,4 +263,20 @@ impl Asm {
         }
         end
     }
+
+    /// What [`Asm::AsPush`] writes. `[data] -> [data, length] -> [length, data] -> [length ||
+    /// data]`: `OpSize` pushes the length as a number, whose one byte, for 1 to 75 bytes, is the
+    /// opcode that pushes that many.
+    const AS_PUSH: &[Asm] = &[Asm::Ops(&[OpSize, OpSwap, OpCat])];
+
+    /// What [`Asm::PayToScriptHash`] writes. `[script] -> [hash] -> [hash, head] -> [head || hash]
+    /// -> [head || hash, OpEqual] -> [script public key]`, where the head is the version and the
+    /// first two opcodes.
+    const PAY_TO_SCRIPT_HASH: &[Asm] = &[
+        Asm::Ops(&[OpBlake2b]),
+        Asm::Push(&[0, 0, OpBlake2b, OpData32]),
+        Asm::Ops(&[OpSwap, OpCat]),
+        Asm::Push(&[OpEqual]),
+        Asm::Ops(&[OpCat]),
+    ];
 }
