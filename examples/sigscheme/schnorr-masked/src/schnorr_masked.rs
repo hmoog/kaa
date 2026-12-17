@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
 use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend};
 use kaa_devkit_wallet::Word;
-use kaspa_consensus_core::{Hash, tx::Transaction};
+use kaspa_consensus_core::Hash;
 use secp256k1::{Keypair, Message, SECP256K1};
 
 use crate::{Error, MaskedSignature};
@@ -84,12 +84,7 @@ impl SigScheme for SchnorrMasked {
     }
 
     /// The key, the signature and the next commitment.
-    fn arguments(
-        spend: &Spend<Self>,
-        _tx: &Transaction,
-        signature: &MaskedSignature,
-        _m: Word,
-    ) -> Result<Vec<ArgValue>> {
+    fn arguments(spend: &Spend<Self>, signature: &MaskedSignature) -> Result<Vec<ArgValue>> {
         Ok(args![signature.key, signature.signature, spend.next_state.commitment])
     }
 

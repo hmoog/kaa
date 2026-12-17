@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
 use kaa_devkit_argent::{Contracts, Controller, Error, Result, SigScheme, Spend};
 use kaa_devkit_wallet::Word;
-use kaspa_consensus_core::{Hash, tx::Transaction};
+use kaspa_consensus_core::Hash;
 use secp256k1::{Keypair, Message, SECP256K1, XOnlyPublicKey, constants::SCHNORR_SIGNATURE_SIZE};
 
 /// What a Schnorr sigscheme holds: the key that signs.
@@ -56,9 +56,7 @@ impl SigScheme for Schnorr {
     /// The signature and the next key.
     fn arguments(
         spend: &Spend<Self>,
-        _tx: &Transaction,
         signature: &[u8; SCHNORR_SIGNATURE_SIZE],
-        _m: Word,
     ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next_state.key])
     }

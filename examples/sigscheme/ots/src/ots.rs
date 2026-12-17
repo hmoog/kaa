@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
 use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend, kcc20::Transfer};
 use kaa_devkit_wallet::Word;
-use kaspa_consensus_core::{Hash, tx::Transaction};
+use kaspa_consensus_core::Hash;
 
 use crate::{Error, Signature, SpendMessage, Wallet};
 
@@ -68,12 +68,7 @@ impl SigScheme for Ots {
 
     /// The next guard, the one-time public key and the signature as `OpWotsC` takes it. The script
     /// takes the signing hash from the engine.
-    fn arguments(
-        spend: &Spend<Self>,
-        _tx: &Transaction,
-        signature: &Signature,
-        _m: Word,
-    ) -> Result<Vec<ArgValue>> {
+    fn arguments(spend: &Spend<Self>, signature: &Signature) -> Result<Vec<ArgValue>> {
         Ok(args![spend.next_state.guard, signature.public_key, signature.bytes()])
     }
 
