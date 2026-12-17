@@ -58,7 +58,7 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     assert!(state.verify_genesis(&kit, &doubled).is_err());
 
     // The account's opening is no opening of a controller.
-    let account = kit.launch_account(
+    let account = kit.account_genesis(
         &funding,
         InputSigScript::ordinary(),
         &Account::try_new(controller.id).unwrap(),
@@ -76,7 +76,7 @@ fn an_account_is_opened_on_the_controller_and_verified() {
     let controller = open_controller(&kit, 0x13, public(0x13));
     let state = Account::try_new(controller.id).unwrap();
     let tx = kit
-        .launch_account(
+        .account_genesis(
             &Coin::funding(0x13, 3, RESERVE + FEE),
             InputSigScript::ordinary(),
             &state,

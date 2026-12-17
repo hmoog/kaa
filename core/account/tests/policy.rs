@@ -73,7 +73,7 @@ struct TestPolicy {
 impl TestPolicy {
     fn open(kit: &Kit<'_>, tag: u8, names: Names) -> Self {
         let tx = kit
-            .launch(
+            .genesis(
                 &Coin::funding(tag, 1, RESERVE + FEE),
                 InputSigScript::ordinary(),
                 names.script_public_key(kit),

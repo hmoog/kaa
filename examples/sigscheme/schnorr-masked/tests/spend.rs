@@ -69,7 +69,7 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
     const ACTOR: &str = "kaa_commitment_fixture::Commitment";
     let unused = || state! { unused: [0u8; 32] };
     let tx = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x6e, 5, RESERVE + FEE),
             InputSigScript::ordinary(),
             kit.script_public_key_for_actor(ACTOR, unused()).unwrap(),
@@ -194,7 +194,7 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
     );
     let account = scene
         .kit
-        .launch_account(
+        .account_genesis(
             &Coin::funding(0x21, 3, RESERVE + FEE),
             InputSigScript::ordinary(),
             &scene.account.state,

@@ -88,7 +88,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
     let word = [tag; 32];
     let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
     let tx = kit
-        .launch(
+        .genesis(
             &Coin::funding(tag, 1, RESERVE + FEE),
             InputSigScript::ordinary(),
             script.clone(),
@@ -102,7 +102,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8) -> Controller {
 
 /// The funding transaction of an account that names `controller`.
 pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction {
-    kit.launch_account(
+    kit.account_genesis(
         &Coin::funding(tag, 3, RESERVE + FEE),
         InputSigScript::ordinary(),
         &Account::try_new(controller).unwrap(),

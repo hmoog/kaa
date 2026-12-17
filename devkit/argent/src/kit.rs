@@ -20,7 +20,7 @@ use crate::{
 
 /// The Argent runtime's transaction builder over the apps it was given: sigschemes, policies and
 /// token programs. It adds the signature script that spends an output of any of its apps
-/// ([`Kit::signature_script`]) and the opening of a new lineage ([`Kit::launch`]).
+/// ([`Kit::signature_script`]) and the opening of a new lineage ([`Kit::genesis`]).
 ///
 /// The account and its address belong to no app: their scripts are kaa-core-account's.
 pub struct Kit<'a> {
@@ -75,20 +75,20 @@ impl Kit<'_> {
         Err(format!("no app of this kit holds {actor}").into())
     }
 
-    /// Fund one new output under `script_public_key`: the first output of a lineage of its own.
-    /// `funding` is input 0, spent by `signature_script`, and authorizes it, and it is output 0.
-    /// `change` outputs, which belong to no covenant, follow it.
-    pub fn launch(
+    /// Fund one new output of `value` sompi under `script_public_key`: the first output of a
+    /// lineage of its own. `funding` is input 0, spent by `signature_script`, and authorizes it,
+    /// and it is output 0. `change` outputs, which belong to no covenant, follow it.
+    pub fn genesis(
         &self,
         funding: &Coin,
         signature_script: InputSigScript<'_>,
         script_public_key: ScriptPublicKey,
-        reserve: u64,
+        value: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let mut context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), signature_script, 0)
-            .genesis_output(0, "launch::singleton", script_public_key, reserve);
+            .genesis_output(0, Self::GENESIS_GROUP, script_public_key, value);
         for output in change {
             if output.covenant.is_some() {
                 return Err("this output cannot belong to a covenant".into());
@@ -98,18 +98,18 @@ impl Kit<'_> {
         self.assemble(&context)
     }
 
-    /// [`Kit::launch`] of the account `account`, which names a controller already open. Refused if
+    /// [`Kit::genesis`] of the account `account`, which names a controller already open. Refused if
     /// it names zero.
-    pub fn launch_account(
+    pub fn account_genesis(
         &self,
         funding: &Coin,
         signature_script: InputSigScript<'_>,
         account: &Account,
-        reserve: u64,
+        value: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         account.check_names_a_controller()?;
-        self.launch(funding, signature_script, account.script_public_key(), reserve, change)
+        self.genesis(funding, signature_script, account.script_public_key(), value, change)
     }
 
     /// Build `context` with the Argent runtime, which fills every witness, runs every input in the
@@ -146,6 +146,10 @@ impl Kit<'_> {
         )
         .into())
     }
+
+    /// The Argent genesis group of the output [`Kit::genesis`] funds. `launch` is the runtime's
+    /// namespace for a group that no entry of an actor declares.
+    const GENESIS_GROUP: &'static str = "launch::singleton";
 }
 
 impl<'a> std::ops::Deref for Kit<'a> {

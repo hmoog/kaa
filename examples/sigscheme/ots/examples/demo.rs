@@ -189,7 +189,7 @@ fn main() -> Result<()> {
 
     step(4, "Open the account that names the sigscheme, and verify it");
     let state = Account::try_new(signer.id)?;
-    let opening = kit.launch_account(
+    let opening = kit.account_genesis(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
         &state,

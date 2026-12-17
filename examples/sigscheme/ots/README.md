@@ -69,7 +69,7 @@ A wallet follows this flow:
 1. **Open.** `Wallet::create` makes a journal, and `Wallet::head` is the
    first guard of its key chain. `Ots::genesis` opens a sigscheme holding
    that guard, and `Ots::verify_genesis` checks the opening.
-   `Kit::launch_account` opens the account that names the sigscheme, and
+   `Kit::account_genesis` opens the account that names the sigscheme, and
    `AccountExt::verify_genesis` checks it. The address follows from the
    account ID.
 2. **Pay.** `Wallet::next` gives what the sigscheme holds after the

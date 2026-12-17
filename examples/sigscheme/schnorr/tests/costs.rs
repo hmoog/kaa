@@ -68,7 +68,7 @@ fn what_the_reference_payment_costs() {
     let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = Account::try_new(controller.id).unwrap();
     let account_tx = kit
-        .launch_account(&account_coin, InputSigScript::ordinary(), &account_state, RESERVE_20, &[])
+        .account_genesis(&account_coin, InputSigScript::ordinary(), &account_state, RESERVE_20, &[])
         .unwrap();
     let account = account_state.verify_genesis(&account_tx).unwrap();
     let coin = kit.deposit(account.id, 0x62, COIN_100);

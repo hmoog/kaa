@@ -72,19 +72,20 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
             .to_vec())
     }
 
-    /// Fund a new controller holding this state. `funding` is input 0, spent by `signature_script`,
-    /// and authorizes the single output, which is output 0. `change` outputs follow it. Refused if
-    /// [`Controller::check`] refuses the state for the covenant ID the opening gives it.
+    /// Fund a new controller of `value` sompi holding this state. `funding` is input 0, spent by
+    /// `signature_script`, and authorizes the single output, which is output 0. `change` outputs
+    /// follow it. Refused if [`Controller::check`] refuses the state for the covenant ID the
+    /// opening gives it.
     fn genesis(
         &self,
         kit: &Kit<'_>,
         funding: &Coin,
         signature_script: InputSigScript<'_>,
-        reserve: u64,
+        value: u64,
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let tx =
-            kit.launch(funding, signature_script, self.script_public_key(kit)?, reserve, change)?;
+            kit.genesis(funding, signature_script, self.script_public_key(kit)?, value, change)?;
         let binding = tx.outputs[0].covenant.ok_or("the opening binds no output")?;
         self.check(binding.covenant_id)?;
         Ok(tx)

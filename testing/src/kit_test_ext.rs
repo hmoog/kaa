@@ -45,7 +45,7 @@ impl KitTestExt for Kit<'_> {
         let account = Account::try_new(controller).unwrap();
         let funding = Coin::funding(tag, 3, RESERVE + FEE);
         let signature_script = InputSigScript::ordinary();
-        let tx = self.launch_account(&funding, signature_script, &account, RESERVE, &[]).unwrap();
+        let tx = self.account_genesis(&funding, signature_script, &account, RESERVE, &[]).unwrap();
         account.verify_genesis(&tx).unwrap()
     }
 

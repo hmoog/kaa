@@ -309,7 +309,7 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     // The right script on a coin that carries a covenant ID. Anybody can fund one: here the address
     // script is the first output of a lineage of its own.
     let funded = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x66, 1, 5 * KAS + FEE),
             InputSigScript::ordinary(),
             Address::try_new(account.id).unwrap().script_public_key(),
@@ -343,7 +343,7 @@ fn a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x84);
     let funded = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x85, 1, 5 * KAS + FEE),
             InputSigScript::ordinary(),
             Address::try_new(account.id).unwrap().script_public_key(),

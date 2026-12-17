@@ -53,7 +53,7 @@ fn what_the_reference_payment_costs() {
     let signer = state.verify_genesis(&kit, &opening).unwrap();
     let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
     let account_opening = kit
-        .launch_account(
+        .account_genesis(
             &funding_account,
             InputSigScript::ordinary(),
             &Account::try_new(signer.id).unwrap(),

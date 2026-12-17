@@ -66,7 +66,7 @@ A wallet follows this flow:
 
 1. **Open.** `Schnorr::genesis` opens the sigscheme and
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
-   the account that names its covenant ID (`Kit::launch_account` with
+   the account that names its covenant ID (`Kit::account_genesis` with
    `AccountExt::try_new`) and checks it (`AccountExt::verify_genesis`).
 2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`, where
    `next` is what the sigscheme holds afterwards: the same key, or a new
@@ -95,7 +95,7 @@ use kaa_examples_sigscheme_schnorr::Schnorr;
 let app = Schnorr::CONTRACTS.compile(build_dir)?;
 let kit = Kit::new(&[&app])?;
 let state = Schnorr::of_key(&keypair);
-let opening = state.genesis(&kit, &funding, signature_script, reserve, &[])?;
+let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
 let controller = state.verify_genesis(&kit, &opening)?;
 
 // `account` is the opened account that names `controller.id`.

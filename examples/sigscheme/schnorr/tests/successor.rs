@@ -200,7 +200,7 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let refused = state.genesis(&kit, &funding, InputSigScript::ordinary(), RESERVE, &[]);
     assert_eq!(refused.unwrap_err().to_string(), why);
     let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.values()).unwrap();
-    let opening = kit.launch(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
+    let opening = kit.genesis(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
     assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().to_string(), why);
 }
 

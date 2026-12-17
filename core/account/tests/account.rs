@@ -71,7 +71,7 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
 
     // A controller's genesis is no account.
     let not_an_account = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x14, 1, RESERVE + FEE),
             InputSigScript::ordinary(),
             controller.script_public_key(&kit),
@@ -84,7 +84,7 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     // Ordinary change beside the account is fine.
     let change = [pay(KAS)];
     let with_change = kit
-        .launch_account(
+        .account_genesis(
             &Coin::funding(0x15, 3, RESERVE + KAS + FEE),
             InputSigScript::ordinary(),
             &Account::try_new(controller.id).unwrap(),
@@ -450,7 +450,7 @@ fn an_account_opened_naming_zero_is_frozen() {
     assert!(Account::try_new(Hash::default()).is_err());
     let script = zero_output(Hash::from_bytes([1; 32]), 0).script_public_key;
     let funded = kit
-        .launch(
+        .genesis(
             &Coin::funding(0x55, 3, RESERVE + FEE),
             InputSigScript::ordinary(),
             script.clone(),

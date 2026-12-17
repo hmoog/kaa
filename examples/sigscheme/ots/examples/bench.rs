@@ -75,7 +75,7 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let account_coin = Coin::funding(tag, 3, reserve + FEE);
     let state = Account::try_new(signer.id)?;
     let account_tx =
-        kit.launch_account(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
+        kit.account_genesis(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
     let account = state.verify_genesis(&account_tx)?;
 
     Ok(Opened {

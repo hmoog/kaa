@@ -320,7 +320,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | To | Use |
 | --- | --- |
 | Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
-| Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
+| Open and verify it | `Controller::genesis`, which uses `Kit::genesis`, and `Controller::verify_genesis` |
 | Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the caller reference it starts with (`Controller::signature_script_after_caller_ref`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the reference to its caller first. |
 | Ask and be asked | `CallerRef` of kaa-core-account: `CallerRef::new(index, changed)` and its `script`, and `Account::caller_ref` for the reference to an account. |

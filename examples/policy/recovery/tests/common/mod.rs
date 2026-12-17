@@ -115,7 +115,7 @@ impl Fixture {
         let word = [tag; 32];
         let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
         let tx =
-            kit.launch(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
+            kit.genesis(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
         let (id, coin) = tx.verify_singleton_genesis(&script, "fixture").unwrap();
         Self { id, coin, tag: word }
     }
@@ -145,7 +145,7 @@ pub fn open_recoverable_unchecked(
     state: Recoverable,
 ) -> (Transaction, Live<Recoverable>) {
     let opening = kit
-        .launch(
+        .genesis(
             &Coin::funding(tag, 2, RESERVE + FEE),
             InputSigScript::ordinary(),
             kit.script_public_key_for_actor(Recoverable::ACTOR, state.values()).unwrap(),

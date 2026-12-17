@@ -69,7 +69,7 @@ impl Pass {
     fn open(kit: &Kit<'_>, tag: u8, named: Hash) -> Self {
         let script = kit.script_public_key_for_actor(PASS, Self::state(named)).unwrap();
         let tx = kit
-            .launch(
+            .genesis(
                 &Coin::funding(tag, 5, RESERVE + FEE),
                 InputSigScript::ordinary(),
                 script.clone(),
