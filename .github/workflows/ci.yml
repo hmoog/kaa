@@ -73,5 +73,6 @@ jobs:
           cache-on-failure: true
           shared-key: "rust-cache"
 
+      # Every test binary runs, also after one fails: one run reports all of them.
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
