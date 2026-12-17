@@ -9,22 +9,21 @@ opcodes and P2SH, and the tests compare these with kaspa-txscript's.
 
 A script written by hand is a run of bytes, and its reader has to tell
 opcodes from pushed data. `Asm` writes the code as opcodes, pushes,
-numbers, branches and four Kaspa idioms built in, and assembles it into
+numbers, branches and three Kaspa idioms built in, and assembles it into
 bytes at compile time.
 [kaa-core-account](../account/README.md) writes the account's script in it,
 and pays to it with `RedeemScript`.
 
 ## How it works
 
-`Asm` has eight forms:
+`Asm` has seven forms:
 
 | Form | What it writes |
 | --- | --- |
 | `Ops(&[..])` | The opcodes, written out unchanged. |
 | `Push(&[..])` | The shortest push of the bytes, the one Kaspa's `ScriptBuilder::add_data` writes: `Op0` for nothing, `Op1` to `Op16` and `Op1Negate` for the single bytes they push, and otherwise the length as the opcode, then the bytes. At most 75 bytes. |
 | `Num(n)` | The push of a number as the script engine reads numbers, the one `ScriptBuilder::add_i64` writes. |
-| `If { condition, then, otherwise }` | The code of `condition`, `OpIf`, `then`, `OpElse`, `otherwise`, `OpEndIf`. |
-| `AsPush` | `[data] -> [push]`: the push of the data as script bytes, its length then the data, for 1 to 75 bytes, which the script checks itself. A script builds a script with a value in it with it. |
+| `If { condition, then, otherwise }` | The code of `condition`, `OpIf`, `then` and `OpEndIf`. An `otherwise` that is not empty stands before `OpEndIf`, behind `OpElse`. |
 | `PayToScriptHash` | `[script] -> [script public key]`: the script public key of an output that pays to the script's hash, as `OpTxOutputSpk` pushes it, the one Kaspa's `pay_to_script_hash_script` gives. A script checks with it that an output holds a script it built. |
 | `OwnCode` | `[] -> [code]`: the assembled code itself: the last bytes of this input's signature script, as many as the whole code has. In P2SH the signature script ends with the running script, so a script that ends with the code reads its own code with it. The code holds its own length, which the assembler counts. |
 | `AuthorizedOutput(n)` | `[] -> [i]`: the index of the `n`-th output this input authorizes, counting from 0. A script finds its successor with it, as SilverScript does with `OpAuthOutputIdx(this.activeInputIndex, 0)`. |
@@ -77,7 +76,7 @@ let signature_script: [u8; SIGNATURE_SCRIPT_LEN] =
 
 ## Limits
 
-- **An assembler, with four built-ins.** It does not track the stack:
+- **An assembler, with three built-ins.** It does not track the stack:
   what each part leaves on it is for the code's comments and tests to
   say. The built-ins are Kaspa idioms, each with its effect on the stack
   in its documentation, and are written out like any other code.

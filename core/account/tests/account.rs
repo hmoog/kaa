@@ -676,8 +676,8 @@ fn an_account_answers_no_caller() {
     // next controller stands. Then the naming account passes, since it reads the bytes it asks for,
     // and the account that is made to answer refuses. The reference to a namer that is only spent
     // reads as true, so it is taken for a controller, and is not 32 bytes. The reference to a namer
-    // at input 0 that is changed is zero in two bytes. It reads as false and goes to the branch
-    // that closes, which takes the empty push alone.
+    // at input 0 that is changed is zero in two bytes. It reads as false, so the account closes,
+    // and the close takes the empty push alone.
     let moved = kit.framework.account(controller.id).unwrap();
     for (changed, next, back) in [
         (false, named.id, kept.clone()),

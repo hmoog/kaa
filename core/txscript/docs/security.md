@@ -22,8 +22,7 @@ account and the address.
 | --- | --- |
 | Every push of 0 to 75 bytes, and of every single byte, is the one `ScriptBuilder::add_data` writes. | `a_push_is_the_one_kaspa_writes` |
 | Every number from -1,000 to 1,000, those around each power of two where a number takes another byte, and the widest, is the push `ScriptBuilder::add_i64` writes. | `a_number_is_the_one_kaspa_writes` |
-| A branch is its condition, `OpIf`, `then`, `OpElse`, `otherwise` and `OpEndIf`. `Asm::len` is the length the code assembles to. | `a_branch_stands_as_it_is_written` |
-| `AsPush` is its listing. Run in Kaspa's script engine, it turns data of every length from 1 to 75 bytes into the push `ScriptBuilder::add_data` writes, which pushes the data. Empty data, outside that range, comes out wrong. | `as_push_makes_the_push_of_1_to_75_bytes` |
+| A branch is its condition, `OpIf`, `then`, `OpElse`, `otherwise` and `OpEndIf`, and without an `otherwise` it has no `OpElse`. `Asm::len` is the length the code assembles to. | `a_branch_stands_as_it_is_written` |
 | `PayToScriptHash` is its listing. Run in Kaspa's script engine, it turns a script into Kaspa's own script public key for it, as `OpTxOutputSpk` pushes it, and another script into another one. | `pay_to_script_hash_makes_the_script_public_key_kaspa_does` |
 | `OwnCode` is its listing around the number `-len`, as `ScriptBuilder::add_i64` writes it, where `len` is the length of the whole code, `Asm::len`. That holds on both sides of each width of that number, where the code grows by the byte its own length takes, and in a block and both arms of a branch. | `own_code_reads_back_as_many_bytes_as_the_whole_code_has` |
 | `AuthorizedOutput(n)` is its listing around the number `n`, as `ScriptBuilder::add_i64` writes it, for places across every width of that number. | `an_authorized_output_is_found_by_its_place` |

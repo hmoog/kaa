@@ -182,7 +182,7 @@ large as it needs to be, and a payment never carries it: the
 
 ## Trade-offs
 
-The framework's share of a payment is the account's witness, 129 bytes,
+The framework's share of a payment is the account's witness, 124 bytes,
 and each coin's, 35. The controller's witness comes on top
 ([what the examples cost](#what-a-payment-costs)). Beyond bytes:
 
@@ -303,10 +303,10 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 951 | 342,100 |
-| the masked Schnorr sigscheme | 3 | 1,010 | 348,000 |
-| the one-time-signature sigscheme | 3 | 9,466 | 1,893,200 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,904 | 1,980,800 |
+| the Schnorr sigscheme | 3 | 946 | 341,600 |
+| the masked Schnorr sigscheme | 3 | 1,005 | 347,500 |
+| the one-time-signature sigscheme | 3 | 9,461 | 1,892,200 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,899 | 1,979,800 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 252

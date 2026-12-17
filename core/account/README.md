@@ -16,7 +16,7 @@ held in place, in a size fixed at compile time.
 
 ### The account
 
-[`src/account.rs`](src/account.rs), 94 bytes. The account's state is one
+[`src/account.rs`](src/account.rs), 89 bytes. The account's state is one
 covenant ID, that of its controller, held in the slot of its script. Its witness (the
 data in the spending input's signature script, before the script itself)
 gives the controller the account names next. The outputs that carry one
@@ -28,7 +28,7 @@ The account's rules:
 | Rule | What it is for |
 | --- | --- |
 | An input carries the covenant ID the account names, and its signature script starts with the [reference](#the-caller-reference) to the account. | The account follows that output and nothing else, wherever the two stand, and tells it what the account does. |
-| A next controller that reads as true is named. Anything else goes to the branch that closes, which takes the empty push alone, and a closed account authorizes no output. | No input counts as an input of covenant zero, so zero names no controller, and an account never comes to name it. The close takes one form, so no witness that spends an account starts with a push of two bytes: an account's witness is never a [caller reference](#the-caller-reference). |
+| A next controller that reads as true is named. Anything else closes the account: the close takes the empty push alone, and a closed account authorizes no output. | No input counts as an input of covenant zero, so zero names no controller, and an account never comes to name it. The close takes one form, so no witness that spends an account starts with a push of two bytes: an account's witness is never a [caller reference](#the-caller-reference). |
 | Otherwise, the next controller is 32 bytes. | The successor's script is that name, pushed with the opcode its length makes, followed by the account's own code. Another length names no controller, and some make an opcode that is no push: the name then runs as code, and could make the successor a script anybody spends. |
 | The account comes back as exactly one output, bound to its input under the account ID. | The lineage stays one output, so "an input with the account ID" always means the account. |
 | That successor holds the account script with the next controller. | The lineage stays an account. |
@@ -137,8 +137,8 @@ deliberate exception: every other script here is written in Argent, and
 the pinned compiler is the source of truth for it. A payment reveals
 both scripts, so every payment pays for their size. Compiled from
 Argent, the address is 59 bytes with a coin's witness of 65. Written by
-hand it is 34 bytes with a witness of 35, and the account is 94 bytes
-with a witness of 129.
+hand it is 34 bytes with a witness of 35, and the account is 89 bytes
+with a witness of 124.
 
 Writing by hand gives up the compiler's checks, among them its rule
 that an entry which emits a successor authorizes exactly one output.
@@ -232,7 +232,7 @@ The crate is `Account` and `Address`, each a covenant ID and its code, and what 
 
 | Item | What it is |
 | --- | --- |
-| `Account` | The account: its script, 94 bytes, and nothing else: the push of the covenant ID it names, `controller`, and the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives it. `CODE` is the code of every account, 61 bytes (`CODE_LEN`, which the assembler counts), assembled at compile time by [kaa-core-txscript](../txscript/README.md). It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. Three methods take what a spend does to the account, an `AccountOperation`. `signature_script(operation)` is the signature script that spends the account, held in place as a `SignatureScript` of [kaa-core-txscript](../txscript/README.md): 129 bytes (`SIGNATURE_SCRIPT_LEN`) when the account comes back, pushing the controller it names afterwards, and 97 bytes (`CLOSING_SIGNATURE_SCRIPT_LEN`) when it closes. `next_account(operation)` is what the account holds afterwards, the account with that controller as its `controller`, or nothing when it closes. `caller_ref(index, operation)` is the reference to the account as the caller spent at input `index`: what its controller's signature script starts with. Each takes any covenant ID. The script refuses to name zero, and kaa-devkit-wallet refuses it before that. `Account::default()` names zero, which no account comes to hold. |
+| `Account` | The account: its script, 89 bytes, and nothing else: the push of the covenant ID it names, `controller`, and the code of its rules. It is plain bytes with no padding and an alignment of one, with zerocopy's traits: bytes are read as an account in place, so `size_of::<Account>()` is the script's length. `Account::new(controller)` gives it. `CODE` is the code of every account, 56 bytes (`CODE_LEN`, which the assembler counts), assembled at compile time by [kaa-core-txscript](../txscript/README.md). It holds no account ID: consensus derives the ID from the opening, which commits to its script, so the script comes first. Three methods take what a spend does to the account, an `AccountOperation`. `signature_script(operation)` is the signature script that spends the account, held in place as a `SignatureScript` of [kaa-core-txscript](../txscript/README.md): 124 bytes (`SIGNATURE_SCRIPT_LEN`) when the account comes back, pushing the controller it names afterwards, and 92 bytes (`CLOSING_SIGNATURE_SCRIPT_LEN`) when it closes. `next_account(operation)` is what the account holds afterwards, the account with that controller as its `controller`, or nothing when it closes. `caller_ref(index, operation)` is the reference to the account as the caller spent at input `index`: what its controller's signature script starts with. Each takes any covenant ID. The script refuses to name zero, and kaa-devkit-wallet refuses it before that. `Account::default()` names zero, which no account comes to hold. |
 | `AccountOperation` | What a spend does to the account it spends: `Keep` leaves it as it is, as a payment does, `ChangeController(next)` makes it come back naming `next`, and `Close` spends it for the last time, so that it does not come back. |
 | `CallerRef` | A reference to the caller of a controller, three bytes: `push` is `OpData2` and `number` the two bytes of `2 * index + spent`, where `index` is the input the caller stands at and `spent` is 1 for a caller that is not changed. `CallerRef::new(index, changed)` gives it, or `None` for a caller behind input 16,383 (`LAST_INDEX`), and `script()` is its bytes: what the signature script of the controller asked starts with. A controller written in Argent takes it as the first argument of every entry, a `byte[2]`. |
 | `Address` | The address: its script, 34 bytes, as an account is: the push of the account ID it belongs to, `account_id`, and the code, `CODE`, one byte. `Address::new(account_id)` gives it, and `Address::default()` is the address of no account, which kaa-devkit-wallet refuses. `signature_script()` is what spends a coin there, 35 bytes (`SIGNATURE_SCRIPT_LEN`). |
@@ -266,7 +266,7 @@ are an account when they equal `Account::new` of their `controller`.
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, only spent, at input 0 | 129 | 856 |
+| The account, only spent, at input 0 | 124 | 824 |
 | Each coin | 35 | 102 |
 
 Script units are what Rusty Kaspa's script engine meters when it runs an
@@ -302,7 +302,7 @@ assumed and what is not verified.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/account.rs`](src/account.rs) | `Account`: its script, the push of the controller, the controller and the code. The code is written inline in kaa-core-txscript's `Asm`, opcodes, pushes and numbers, with a comment on each rule: the rule on the controller, then an `if` on the next controller with the rules of each branch. It is assembled at compile time by [kaa-core-txscript](../txscript/README.md). Then the signature script that spends the account for each `AccountOperation`. |
+| [`src/account.rs`](src/account.rs) | `Account`: its script, the push of the controller, the controller and the code. The code is written inline in kaa-core-txscript's `Asm`, opcodes, pushes and numbers, with a comment on each rule: the rule on the controller, the count of the outputs the account authorizes, an `if` with the rules for a next controller that is named, and one comparison that ends both ways: the successor's script for a named controller, and for a close the empty push against that count. It is assembled at compile time by [kaa-core-txscript](../txscript/README.md). Then the signature script that spends the account for each `AccountOperation`. |
 | [`src/account_operation.rs`](src/account_operation.rs) | `AccountOperation`: what a spend does to the account it spends. |
 | [`src/address.rs`](src/address.rs) | `Address`: the same for the address. |
 | [`src/caller_ref.rs`](src/caller_ref.rs) | `CallerRef`: how a controller's signature script names its caller. |
@@ -314,7 +314,7 @@ assumed and what is not verified.
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
-| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 94 and 34 bytes, and the address as the hash of the address script with the account ID in it. |
+| [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 89 and 34 bytes, and the address as the hash of the address script with the account ID in it. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures, beside those every crate shares in [kaa-testing](../../testing/README.md). Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |
