@@ -93,7 +93,7 @@ impl TestPolicy {
 
     /// The everyday path. The witness holds the reference to the policy's caller and nothing else.
     fn spend_asked(&self, caller_ref: CallerRef) -> Extra {
-        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
+        let args = [ArtifactValue::Bytes(caller_ref.number().to_vec())];
         let signature_script = policy_app()
             .entry_signature_script(POLICY_CONTRACT, self.names.state(), "spend", &args)
             .unwrap();
@@ -109,7 +109,7 @@ impl TestPolicy {
     /// to install.
     fn recover_asked(&self, next: Names, caller_ref: CallerRef) -> Extra {
         let args = [
-            ArtifactValue::Bytes(caller_ref.number.to_vec()),
+            ArtifactValue::Bytes(caller_ref.number().to_vec()),
             ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
             ArtifactValue::Bytes(next.recovery.as_bytes().to_vec()),
         ];

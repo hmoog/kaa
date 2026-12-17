@@ -246,10 +246,11 @@ impl<S: SigScheme> Spend<S> {
         Ok(context)
     }
 
-    /// Whether the spend changes the account: it closes, or comes back naming another controller.
-    /// Refused as [`Spend::next_account`] is.
+    /// Whether the spend changes the account ([`Account::is_changed_by`]). Refused as
+    /// [`Spend::next_account`] is.
     fn changes_account(&self) -> Result<bool> {
-        Ok(self.next_account()? != Some(self.account.state))
+        self.next_account()?;
+        Ok(self.account.state.is_changed_by(self.account_operation))
     }
 
     /// The reference to the last input of `context` as the caller of the controller laid in after
@@ -464,7 +465,7 @@ impl<S: SigScheme> Spend<S> {
     ) -> Result<Vec<ArgValue>> {
         let m = self.checked(kit, unsigned)?;
         let signature = sign(&S::message(self, m)?)?;
-        let mut arguments = args![caller_ref.number];
+        let mut arguments = args![caller_ref.number()];
         arguments.extend(S::arguments(self, &unsigned.tx, &signature, m)?);
         Ok(arguments)
     }

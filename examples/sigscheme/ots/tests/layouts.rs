@@ -87,7 +87,7 @@ impl Signer {
     ) -> Vec<u8> {
         let caller_ref = CallerRef::new(caller as u16, false).unwrap();
         let args = [
-            ArtifactValue::Bytes(caller_ref.number.to_vec()),
+            ArtifactValue::Bytes(caller_ref.number().to_vec()),
             ArtifactValue::Int(account_input),
             ArtifactValue::Bytes(self.previous().to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),

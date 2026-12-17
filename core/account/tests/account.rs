@@ -209,15 +209,11 @@ fn the_controller_receives_the_reference_to_the_account() {
     assert_rejected(&tx, &entries, 0);
     tx.assert_passes(&entries, 1);
 
-    // The library says what the account asks.
-    assert_eq!(account.state.caller_ref(0, Keep), Some(caller_at(0, false)));
-    let same = ChangeController(account.state.controller);
-    assert_eq!(account.state.caller_ref(0, same), Some(caller_at(0, false)));
-    assert_eq!(
-        account.state.caller_ref(3, ChangeController(elsewhere.id)),
-        Some(caller_at(3, true))
-    );
-    assert_eq!(account.state.caller_ref(3, Close), Some(caller_at(3, true)));
+    // The library says which operation changes the account.
+    assert!(!account.state.is_changed_by(Keep));
+    assert!(!account.state.is_changed_by(ChangeController(account.state.controller)));
+    assert!(account.state.is_changed_by(ChangeController(elsewhere.id)));
+    assert!(account.state.is_changed_by(Close));
     // The last bit is set for a caller that is only spent.
     assert_eq!(caller_at(3, false).script(), [0x02, 0x07, 0x00]);
     assert_eq!(caller_at(3, true).script(), [0x02, 0x06, 0x00]);

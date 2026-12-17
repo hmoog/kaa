@@ -358,7 +358,7 @@ fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_scr
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
     assert_eq!(lengths, [2, 64, 32, 4, 144]);
-    assert_eq!(pushes[0], ONLY_SPENT.number);
+    assert_eq!(pushes[0], ONLY_SPENT.number());
     assert_eq!(pushes[1], signature);
     assert_eq!(pushes[2], public(0x0f));
     assert_eq!(pay_to_script_hash_script(&pushes[4]), scene.controller.coin.utxo.script_public_key);

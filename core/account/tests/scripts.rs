@@ -15,7 +15,7 @@ use kaa_core_account::{
 use kaa_devkit_wallet::P2sh;
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
-use zerocopy::{FromBytes, IntoBytes};
+use zerocopy::IntoBytes;
 
 /// The account's script around its slot, the covenant ID of the controller it names. It runs on
 /// `[next, controller]`: the witness pushes the controller it names next.
@@ -199,7 +199,7 @@ fn each_signature_script_spends_the_account_as_it_was() {
 }
 
 #[test]
-fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
+fn an_account_and_an_address_are_the_bytes_of_their_scripts() {
     // Each is its script field by field, with an alignment of one and no padding: its bytes are its
     // script.
     assert_eq!((size_of::<Account>(), align_of::<Account>()), (89, 1));
@@ -207,22 +207,13 @@ fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
     let controller = Hash::from_bytes([0x66; 32]);
     let account = Account::new(controller);
     assert_eq!(account.as_bytes(), account_listing(&controller.as_bytes()));
-    // A signature script ends with the account's script, here after 35 bytes, an odd offset. The
-    // account is read there, in place.
-    let signature_script = account.signature_script(Keep);
-    let (witness, read) = Account::ref_from_suffix(&signature_script).unwrap();
-    assert_eq!((witness.len(), *read, read.controller), (35, account, controller));
-    assert!(Account::ref_from_bytes(&signature_script[36..]).is_err());
-    // Written in place, the next controller lands in those bytes, and nothing before them changes.
-    let next = Hash::from_bytes([0x67; 32]);
-    let mut bytes = signature_script.to_vec();
-    Account::mut_from_suffix(&mut bytes).unwrap().1.controller = next;
-    assert_eq!(bytes[..35], signature_script[..35]);
-    assert_eq!(*Account::ref_from_suffix(&bytes).unwrap().1, Account::new(next));
+    // A signature script ends with those bytes.
+    assert!(account.signature_script(Keep).ends_with(account.as_bytes()));
     // The address likewise.
     let id = Hash::from_bytes([0x68; 32]);
-    let signature_script = Address::new(id).signature_script();
-    assert_eq!(Address::ref_from_suffix(&signature_script).unwrap().1.account_id, id);
+    let address = Address::new(id);
+    assert_eq!(address.as_bytes(), address_listing(&id.as_bytes()));
+    assert!(address.signature_script().ends_with(address.as_bytes()));
 }
 
 #[test]

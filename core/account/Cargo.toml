@@ -12,7 +12,7 @@ version.workspace      = true
 # Each crate here runs without `std`.
 kaa-core-txscript.workspace = true
 kaspa-hashes.workspace      = true
-# An account and an address are their bytes: read and written in place.
+# An account and an address are their script's bytes, field by field.
 zerocopy.workspace = true
 
 [dev-dependencies]

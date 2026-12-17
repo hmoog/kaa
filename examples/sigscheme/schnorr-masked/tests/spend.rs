@@ -289,7 +289,7 @@ fn the_witness_holds_the_caller_reference_the_key_the_signature_the_next_commitm
     let script_bytes = SchnorrMasked::script_len(scripts()).unwrap();
     assert_eq!(lengths, [2, 32, 64, 32, 4, script_bytes]);
     let m = tx.signing_hash(&plan.entries(), AT_CONTROLLER).unwrap();
-    assert_eq!(pushes[0], ONLY_SPENT.number);
+    assert_eq!(pushes[0], ONLY_SPENT.number());
     assert_eq!(pushes[1], scene.key.public());
     assert_eq!(pushes[2], scene.key.sign(&m));
     assert_eq!(pushes[3], scene.next.commitment());

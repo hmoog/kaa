@@ -92,7 +92,7 @@ impl Fixture {
     /// As an input beside the caller that `caller_ref` names. The witness holds nothing else: the
     /// fixture answers every caller.
     pub fn input_asked(&self, caller_ref: CallerRef) -> Extra {
-        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
+        let args = [ArtifactValue::Bytes(caller_ref.number().to_vec())];
         let signature_script = open_fixture()
             .entry_signature_script(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
             .unwrap();

@@ -9,14 +9,13 @@ use kaa_core_txscript::{
     pay_to_script_hash_signature_script_len,
 };
 use kaspa_hashes::Hash;
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+use zerocopy::{Immutable, IntoBytes};
 
 /// An address's script, field by field: the push of the account ID it belongs to, then the code. It
-/// is plain bytes without padding, so any bytes of its size read as an address, and only those that
-/// equal [`Address::new`] of their account ID are one.
+/// is plain bytes without padding: its bytes are the script.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned)]
+#[derive(IntoBytes, Immutable)]
 pub struct Address {
     /// `OpData32`, which pushes the account ID.
     push: u8,

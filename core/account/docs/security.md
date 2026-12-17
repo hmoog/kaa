@@ -58,7 +58,7 @@ that name another crate use that crate's controllers.
 | A deposit is an ordinary payment that touches neither the account nor its controller. | `a_deposit_is_an_ordinary_payment` |
 | Under an open controller anybody moves a coin anywhere. | `with_an_open_controller_anybody_moves_a_coin_anywhere` |
 | The two scripts are the listings in the tests, opcode by opcode, 89 and 34 bytes, and the address is the hash of the address script with the account ID in it. The witness that names a controller next, the same one (`AccountOperation::Keep`) or another (`ChangeController`), 124 bytes, is that controller and the account's script as it was, and the one that closes it (`Close`), 92 bytes, an empty push and that script. `Account::next_account` gives the account each leaves, and none for the close. | `the_account_script_is_this_listing`, `the_address_script_is_this_listing`, `an_address_is_the_hash_of_the_template_with_the_account_id_in_it`, `each_signature_script_spends_the_account_as_it_was` |
-| An account and an address are their script's bytes, field by field, of the script's size with an alignment of one and no padding on every target: bytes are read as one in place, at any offset, and written there. | `an_account_and_an_address_are_their_bytes_read_and_written_in_place` |
+| An account and an address are their script's bytes, field by field, of the script's size with an alignment of one and no padding on every target, and a signature script ends with them. | `an_account_and_an_address_are_the_bytes_of_their_scripts` |
 | The default account and the default address are the scripts with zero in the slot. | `the_default_is_the_script_with_zero_in_the_slot` |
 
 ### What the engine and the compiler guarantee

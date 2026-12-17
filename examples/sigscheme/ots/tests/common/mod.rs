@@ -205,7 +205,7 @@ impl Raw {
     /// The reference to the account, which the controller's witness starts with: the account stands
     /// at input 0, and is changed if it names another controller next, or none.
     pub fn caller_ref(&self) -> CallerRef {
-        self.account.state.caller_ref(AT_ACCOUNT as u16, self.operation).unwrap()
+        caller_at(AT_ACCOUNT, self.account.state.is_changed_by(self.operation))
     }
 
     /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.

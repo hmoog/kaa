@@ -49,7 +49,7 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
         caller_ref: &CallerRef,
         args: &[ArtifactValue],
     ) -> Result<Vec<u8>> {
-        let mut all = vec![ArtifactValue::Bytes(caller_ref.number.to_vec())];
+        let mut all = vec![ArtifactValue::Bytes(caller_ref.number().to_vec())];
         all.extend_from_slice(args);
         kit.signature_script(Self::ACTOR, self.values(), entry, &all)
     }

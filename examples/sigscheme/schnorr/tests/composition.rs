@@ -81,7 +81,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
-    let caller_ref = scene.account.state.caller_ref(0, Keep).unwrap();
+    let caller_ref = caller_at(0, scene.account.state.is_changed_by(Keep));
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
         scene.controller.state.spend_signature_script(kit, &caller_ref).unwrap()

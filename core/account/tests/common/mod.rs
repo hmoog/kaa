@@ -71,7 +71,7 @@ impl Controller {
     /// The signature script that spends this controller beside the caller that `caller_ref` names.
     /// It holds nothing else: an open controller answers every caller.
     pub fn signature_script_asked(&self, caller_ref: CallerRef) -> Vec<u8> {
-        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
+        let args = [ArtifactValue::Bytes(caller_ref.number().to_vec())];
         open_type().entry_signature_script(OPEN_CONTRACT, self.state(), "spend", &args).unwrap()
     }
 
@@ -120,7 +120,7 @@ pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Controller) {
 
 /// The open controller's entry, called with `caller_ref`, the reference to its caller.
 pub fn open_call(caller_ref: CallerRef) -> EntryCall<'static> {
-    EntryCall::new("spend").args(args![ArtifactValue::Bytes(caller_ref.number.to_vec())])
+    EntryCall::new("spend").args(args![ArtifactValue::Bytes(caller_ref.number().to_vec())])
 }
 
 /// A transaction of `account` beside `controller`, built through the Argent runtime: the account
@@ -140,7 +140,7 @@ pub fn spend(
         .actor_input(
             OPEN,
             controller.state(),
-            open_call(account.state.caller_ref(0, operation).unwrap()),
+            open_call(caller_at(0, account.state.is_changed_by(operation))),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,

@@ -89,7 +89,7 @@ impl Pass {
     /// holds a caller reference and nothing else, it comes back as it is, and it passes on what
     /// every caller asks, a change included.
     fn policy(&self) -> Policy {
-        let caller_ref = [ArtifactValue::Bytes(caller_at(0, false).number.to_vec())];
+        let caller_ref = [ArtifactValue::Bytes(caller_at(0, false).number().to_vec())];
         Policy {
             id: self.id,
             coin: self.coin.clone(),
