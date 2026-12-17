@@ -92,19 +92,20 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     let kits = &scene.kits;
     let policy = scene.controller.spend_policy(&kits.rec).unwrap();
     assert!(!policy.changed());
-    let plan = Spend {
-        account: scene.account.clone(),
-        path: vec![policy],
-        repair: false,
-        signer: scene.spender.clone(),
-        next_controller: None,
-        close: false,
-        next: SchnorrState { key: scene.spender.state.key },
-        coins: vec![scene.coin.clone()],
+    let plan = Plan {
+        spend: Spend {
+            account: scene.account.clone(),
+            path: vec![policy],
+            repair: false,
+            signer: scene.spender.clone(),
+            next_controller: None,
+            close: false,
+            next: SchnorrState { key: scene.spender.state.key },
+            coins: vec![scene.coin.clone()],
+            transfers: vec![],
+        },
         outputs: vec![paid_out(DEPOSIT - FEE)],
-        transfers: vec![],
         lock_time: 0,
-        beside: vec![],
         output_order: vec![],
     };
     assert_eq!(plan.signer_index(), AT_SIGNER);
@@ -143,22 +144,23 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         DEPOSIT - FEE,
         kits.schnorr.framework.address(scene.account.id).unwrap().script_public_key(),
     );
-    let repair = Spend {
-        account: scene.account.clone(),
-        path: vec![policy],
-        repair: true,
-        signer: scene.rescuer.clone(),
-        next_controller: None,
-        close: false,
-        next: SchnorrState { key: scene.rescuer.state.key },
-        coins: vec![scene.coin.clone()],
+    let repair = Plan {
+        spend: Spend {
+            account: scene.account.clone(),
+            path: vec![policy],
+            repair: true,
+            signer: scene.rescuer.clone(),
+            next_controller: None,
+            close: false,
+            next: SchnorrState { key: scene.rescuer.state.key },
+            coins: vec![scene.coin.clone()],
+            transfers: vec![],
+        },
         outputs: vec![back],
-        transfers: vec![],
         lock_time: 0,
-        beside: vec![],
         output_order: vec![],
     };
-    assert!(Spend { repair: false, ..repair.clone() }.signing_hash(&kits.schnorr).is_err());
+    assert!(repair.clone().repair(false).signing_hash(&kits.schnorr).is_err());
     let rescue = key(0x74);
     let tx = repair.prove(&kits.schnorr, &repair.sign(&kits.schnorr, &rescue).unwrap()).unwrap();
     tx.assert_accepted(&repair.entries());
@@ -168,16 +170,14 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let controller = scene.controller.successor(&next, &tx, AT_CONTROLLER).unwrap();
     controller.check_named_by(&kits.rec, &account).unwrap();
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
-    let payment = Spend {
-        account,
-        path: vec![controller.spend_policy(&kits.rec).unwrap()],
-        repair: false,
-        signer: fresh.clone(),
-        next: SchnorrState { key: fresh.state.key },
-        coins: vec![change.clone()],
-        outputs: vec![paid_out(change.utxo.amount - FEE)],
-        ..repair
-    };
+    let payment = repair
+        .account(account)
+        .path(vec![controller.spend_policy(&kits.rec).unwrap()])
+        .repair(false)
+        .signer(fresh.clone())
+        .next(SchnorrState { key: fresh.state.key })
+        .coins(vec![change.clone()])
+        .outputs(vec![paid_out(change.utxo.amount - FEE)]);
     let paid =
         payment.prove(&kits.schnorr, &payment.sign(&kits.schnorr, &key(0x75)).unwrap()).unwrap();
     paid.assert_accepted(&payment.entries());
@@ -221,8 +221,7 @@ fn a_repair_through_a_lower_level_passes() {
         DEPOSIT - FEE,
         kits.schnorr.framework.address(account.id).unwrap().script_public_key(),
     );
-    let repair = account
-        .spend(scene.spender.clone(), scene.spender.state)
+    let repair = Plan::new(account.spend(scene.spender.clone(), scene.spender.state))
         .path(path)
         .repair(true)
         .coins(vec![coin])
@@ -242,8 +241,7 @@ fn a_repair_through_a_lower_level_passes() {
     let first = first.successor(&next, &tx, repair.policy_indexes()[0]).unwrap();
     assert_eq!(first.state, next);
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
-    let payment = account
-        .spend(fresh.clone(), fresh.state)
+    let payment = Plan::new(account.spend(fresh.clone(), fresh.state))
         .path(vec![first.spend_policy(&kits.rec).unwrap()])
         .coins(vec![change.clone()])
         .outputs(vec![paid_out(change.utxo.amount - FEE)]);
@@ -263,19 +261,20 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
     let scene = behind(0x7a);
     let kits = &scene.kits;
     let everything = vec![paid_out(RESERVE + DEPOSIT - FEE)];
-    let spending = Spend {
-        account: scene.account.clone(),
-        path: vec![scene.controller.spend_policy(&kits.rec).unwrap()],
-        repair: false,
-        signer: scene.spender.clone(),
-        next_controller: None,
-        close: true,
-        next: SchnorrState { key: scene.spender.state.key },
-        coins: vec![scene.coin.clone()],
+    let spending = Plan {
+        spend: Spend {
+            account: scene.account.clone(),
+            path: vec![scene.controller.spend_policy(&kits.rec).unwrap()],
+            repair: false,
+            signer: scene.spender.clone(),
+            next_controller: None,
+            close: true,
+            next: SchnorrState { key: scene.spender.state.key },
+            coins: vec![scene.coin.clone()],
+            transfers: vec![],
+        },
         outputs: everything.clone(),
-        transfers: vec![],
         lock_time: 0,
-        beside: vec![],
         output_order: vec![],
     };
     assert_eq!(
@@ -285,12 +284,10 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
 
     let policy = scene.controller.recovery_policy(&kits.rec, &scene.controller.state).unwrap();
     assert!(!policy.changed());
-    let closing = Spend {
-        path: vec![policy],
-        signer: scene.rescuer.clone(),
-        next: SchnorrState { key: scene.rescuer.state.key },
-        ..spending
-    };
+    let closing = spending
+        .path(vec![policy])
+        .signer(scene.rescuer.clone())
+        .next(SchnorrState { key: scene.rescuer.state.key });
     let tx =
         closing.prove(&kits.schnorr, &closing.sign(&kits.schnorr, &key(0x7b)).unwrap()).unwrap();
     let entries = closing.entries();
@@ -321,19 +318,20 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
     let controller = Recoverable::verify_genesis(&opening, &kits.rec, &names).unwrap();
     let account = open_account_naming(&kits.schnorr, 0x7d, controller.id);
     let coin = kits.schnorr.deposit(account.id, 0x7d, DEPOSIT);
-    let closing = Spend {
-        account: account.clone(),
-        path: vec![controller.recovery_policy(&kits.rec, &names).unwrap()],
-        repair: false,
-        signer: spender.clone(),
-        next_controller: None,
-        close: true,
-        next: SchnorrState { key: spender.state.key },
-        coins: vec![coin],
+    let closing = Plan {
+        spend: Spend {
+            account: account.clone(),
+            path: vec![controller.recovery_policy(&kits.rec, &names).unwrap()],
+            repair: false,
+            signer: spender.clone(),
+            next_controller: None,
+            close: true,
+            next: SchnorrState { key: spender.state.key },
+            coins: vec![coin],
+            transfers: vec![],
+        },
         outputs: everything,
-        transfers: vec![],
         lock_time: 0,
-        beside: vec![],
         output_order: vec![],
     };
     let tx =

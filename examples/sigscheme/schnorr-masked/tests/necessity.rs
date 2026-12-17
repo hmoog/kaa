@@ -40,7 +40,7 @@ use std::{fmt, fs, path::Path, sync::OnceLock};
 use common::*;
 use kaa_devkit_argent::{Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
-use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, Spend};
+use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 // ---------------------------------------------------------------------------
@@ -315,7 +315,7 @@ fn plan_of(
     signer: &SchnorrMasked,
     coin: Coin,
     outputs: Vec<TransactionOutput>,
-) -> Spend {
+) -> Plan {
     plan(account, signer, Key(0x13), vec![coin], outputs)
 }
 

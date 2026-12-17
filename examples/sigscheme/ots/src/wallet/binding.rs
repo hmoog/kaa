@@ -7,8 +7,8 @@ use crate::message::MessageBytes;
 pub(super) struct Binding {
     /// The message the slot signs.
     pub(super) message: MessageBytes,
-    /// Where the stored spend starts in the file.
+    /// Where the stored transaction starts in the file.
     pub(super) plan_offset: u64,
-    /// The stored spend's length.
+    /// The stored transaction's length.
     pub(super) plan_len: u32,
 }

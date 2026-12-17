@@ -101,15 +101,18 @@ fn what_the_reference_payment_costs() {
     let account = AccountCoin::verify_genesis(&account_tx, &account_state).unwrap();
     let coin = kit.deposit(account.id, 0x62, COIN_100);
 
-    let plan = Spend {
-        account: account.clone(),
-        path: vec![],
-        repair: false,
-        signer: controller.clone(),
-        next_controller: None,
-        close: false,
-        next: SchnorrState { key: state.key },
-        coins: vec![coin],
+    let plan = Plan {
+        spend: Spend {
+            account: account.clone(),
+            path: vec![],
+            repair: false,
+            signer: controller.clone(),
+            next_controller: None,
+            close: false,
+            next: SchnorrState { key: state.key },
+            coins: vec![coin],
+            transfers: vec![],
+        },
         outputs: vec![
             TransactionOutput::new(60 * KAS, ScriptPublicKey::ordinary()),
             TransactionOutput::new(
@@ -117,9 +120,7 @@ fn what_the_reference_payment_costs() {
                 kit.framework.address(account.id).unwrap().script_public_key(),
             ),
         ],
-        transfers: vec![],
         lock_time: 0,
-        beside: vec![],
         output_order: vec![],
     };
     let signature = plan.sign(&kit, &owner).unwrap();

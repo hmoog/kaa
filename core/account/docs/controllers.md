@@ -202,15 +202,15 @@ one. The policy asks for a covenant ID, so any sigscheme can stand
 behind it.
 
 In the library a policy's crate hands out a `Policy`, and the
-sigscheme's spend builder lays it into the transaction. The builder
-follows `Policy::asks_for` from each account of the spend to the signing
-sigscheme and refuses a policy on no such way. It signs over a policy
-that comes back changed (`Policy::changed`) only in a spend that says it
-is a repair. And it refuses to lay a policy that holds the input before
-it (`Policy::holds_input_before`) behind an input that does not come
-back as it was (`Policy::check_laid_in`). What a policy does not say of
-itself, the builder cannot read. The policy's own script refuses a
-transaction without the output it asks for, and `Spend::assemble` runs
+sigscheme's `Spend` lays it into the transaction. The spend follows
+`Policy::asks_for` from its account to the signing sigscheme and
+refuses a policy that is not on that way. It signs over a policy that
+comes back changed (`Policy::changed`) only when it says it is a
+repair. And it refuses to sign with a policy that holds the input
+before it (`Policy::holds_input_before`) behind an input that does not
+come back as it was (`Policy::check_laid_in`). What a policy does not
+say of itself, the spend cannot read. The policy's own script refuses a
+transaction without the output it asks for, and `Kit::assemble` runs
 every script before it hands out a transaction.
 
 ## Names
@@ -234,10 +234,9 @@ opens.
 Scripts carry no other rule against a developer's mistake. The libraries
 refuse some mistakes before anything is signed: `AccountCoin::next_account` refuses
 zero and the account's own ID, `Framework::address` refuses account ID
-zero, and the spend builder refuses an account that comes back naming an
-account of the spend, a changed policy that names one, and an output to
-a script the engine's `is_unspendable` names or to the address of
-account ID zero. What a name leads to outside the spend no library
+zero, and a spend refuses an account that comes back naming itself, a
+changed policy that names the account, and an output to a script the
+engine's `is_unspendable` names or to the address of account ID zero. What a name leads to outside the spend no library
 knows: whoever writes an ID that no output carries into an account
 freezes the account for good. A controller that can approve a close
 (`Spend::close`) can end the account the same way, and that is the
@@ -260,13 +259,13 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | --- | --- |
 | Describe the controller | Implement `Controller`: its state, its actor, and how its state is written for the Argent runtime. It then has `script`, `genesis`, `verify_genesis`, `check`, `check_named_by` and `successor`. `check_state` refuses a state its library must never open or install. |
 | Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
-| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, its `message` from the engine's signing hash, the `arguments` of its witness, and its own refusals in `check_spend`. `AccountCoin::spend` then gives a `Spend`, and every check runs before a signing hash leaves it. Implement `Signer` as well if the caller holds the key. |
+| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, its `message` from the engine's signing hash, the `arguments` of its witness, and its own refusals in `check_spend`. `AccountCoin::spend` then gives a `Spend`, which runs every check on the transaction being built before it calls the function that signs. A signing function for a key the caller holds belongs to the sigscheme's crate too. |
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its witness, the script of its successor, and `holds_input_before`, `asks_for` and `names` as far as the crate knows them. |
 | Find a successor | `Coin::continued`: the one output bound to an input under its covenant ID, at any index. |
-| Build a transaction by hand | `AccountCoin::begin` or `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `AccountCoin::check_paired` on the result before signing. |
+| Build a transaction by hand | `AccountCoin::enter` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, and `AccountCoin::check_paired` on the result before signing. |
 | Commit to the account's successor | `AccountCoin::successor_output` |
-| Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append_inputs`, `Transfer::append_outputs`, and `Transfer::created` for the outputs to sign. |
-| Run in the script engine | `TransactionExt::execute`, and `Spend::prove` for the whole check |
+| Add coins and tokens | `Framework::check_coins` and `Kit::address_input`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
+| Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_witness` of kaa-devkit-argent |
 | Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Contracts::compile_edited` of kaa-devkit-argent. For a rule of the account or the address, `without_rule` of kaa-testing. |

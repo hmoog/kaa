@@ -3,17 +3,15 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme};
 use kaa_devkit_wallet::{Coin, Result, Word};
-use kaspa_consensus_core::Hash;
+use kaspa_consensus_core::{Hash, tx::Transaction};
 use secp256k1::Keypair;
-use serde::{Deserialize, Serialize};
 
 use crate::{SchnorrState, Spend};
 
 /// The live output of one Schnorr sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Schnorr {
     /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
@@ -66,6 +64,16 @@ impl Schnorr {
     /// appends the byte for "all" itself.
     pub const SIGNATURE_LEN: usize = 64;
 
+    /// A BIP-340 signature by `keypair` over the signing hash `m`, without auxiliary randomness:
+    /// the same key and the same signing hash always give the same 64 bytes. The script appends the
+    /// hash type byte itself. It is the signing function a [`Spend`] takes for a key the caller
+    /// holds.
+    pub fn sign(keypair: &Keypair, m: &Word) -> Result<[u8; Schnorr::SIGNATURE_LEN]> {
+        Ok(secp256k1::SECP256K1
+            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(*m), keypair)
+            .serialize())
+    }
+
     /// The signature script that spends a controller holding `state` with `signature` and leaves it
     /// holding `next_key`. This is the direct form of what [`Spend`] builds through the Argent
     /// runtime.
@@ -84,7 +92,7 @@ impl Schnorr {
 impl SigScheme for Schnorr {
     /// The engine's signing hash of the controller's input, hash type "all", which the script
     /// fixes.
-    type Message = SigningHash;
+    type Message = Word;
     type Signature = [u8; Schnorr::SIGNATURE_LEN];
     const ENTRY: &'static str = "authorize";
 
@@ -96,28 +104,17 @@ impl SigScheme for Schnorr {
             .map_err(|_| "the next key is not an x-only public key of secp256k1".into())
     }
 
-    fn message(_spend: &Spend, m: SigningHash) -> Result<SigningHash> {
+    fn message(_spend: &Spend, m: Word) -> Result<Word> {
         Ok(m)
     }
 
     /// The signature and the next key.
     fn arguments(
         spend: &Spend,
+        _tx: &Transaction,
         signature: &[u8; Schnorr::SIGNATURE_LEN],
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
         Ok(args![*signature, spend.next.key])
-    }
-}
-
-impl Signer for Schnorr {
-    type Key = Keypair;
-
-    /// A BIP-340 signature by `keypair` without auxiliary randomness: the same key and the same
-    /// signing hash always give the same 64 bytes. The script appends the hash type byte itself.
-    fn sign(keypair: &Keypair, m: &SigningHash) -> Result<[u8; Schnorr::SIGNATURE_LEN]> {
-        Ok(secp256k1::SECP256K1
-            .sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest(m.bytes()), keypair)
-            .serialize())
     }
 }

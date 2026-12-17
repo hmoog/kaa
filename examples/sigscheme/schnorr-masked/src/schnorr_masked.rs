@@ -3,16 +3,14 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Signer, SigningHash};
+use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme};
 use kaa_devkit_wallet::{Coin, Result, Word};
-use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
+use kaspa_consensus_core::{Hash, tx::Transaction};
 
 use crate::{MaskedSignature, SchnorrMaskedState, Spend};
 
 /// The live output of one masked Schnorr sigscheme.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SchnorrMasked {
     /// Its covenant ID: what an account or a policy names.
     pub id: Hash,
@@ -62,6 +60,13 @@ impl SchnorrMasked {
         contract: "SigScheme",
     };
 
+    /// The signature by the secret key `secret` over the signing hash `m`, with the key it reveals
+    /// ([`MaskedSignature::sign`]). It is the signing function a [`crate::Spend`] takes for a key
+    /// the caller holds.
+    pub fn sign(secret: &Word, m: &Word) -> Result<MaskedSignature> {
+        Ok(MaskedSignature::sign(secret, m)?)
+    }
+
     /// The signature script that spends a controller holding `state` with `signature`, the key it
     /// reveals and the signature by it, and leaves it holding `next`. This is the direct form of
     /// what [`crate::Spend`] builds through the Argent runtime.
@@ -83,7 +88,7 @@ impl SchnorrMasked {
 impl SigScheme for SchnorrMasked {
     /// The engine's signing hash of the controller's input, hash type "all", which the script
     /// fixes.
-    type Message = SigningHash;
+    type Message = Word;
     type Signature = MaskedSignature;
     const ENTRY: &'static str = "authorize";
 
@@ -98,21 +103,17 @@ impl SigScheme for SchnorrMasked {
         Ok(())
     }
 
-    fn message(_spend: &Spend, m: SigningHash) -> Result<SigningHash> {
+    fn message(_spend: &Spend, m: Word) -> Result<Word> {
         Ok(m)
     }
 
     /// The key, the signature and the next commitment.
-    fn arguments(spend: &Spend, signature: &MaskedSignature, _m: Word) -> Result<Vec<ArgValue>> {
+    fn arguments(
+        spend: &Spend,
+        _tx: &Transaction,
+        signature: &MaskedSignature,
+        _m: Word,
+    ) -> Result<Vec<ArgValue>> {
         Ok(args![signature.key, signature.signature, spend.next.commitment])
-    }
-}
-
-impl Signer for SchnorrMasked {
-    /// A secret key of secp256k1, 32 bytes.
-    type Key = Word;
-
-    fn sign(secret: &Word, m: &SigningHash) -> Result<MaskedSignature> {
-        Ok(MaskedSignature::sign(secret, m)?)
     }
 }

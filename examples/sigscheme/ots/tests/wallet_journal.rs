@@ -7,22 +7,26 @@
 mod common;
 
 use std::{
+    cell::RefCell,
     fs::{self, OpenOptions, TryLockError},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
 };
 
+use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_argent::{Compiled, Kit};
+use kaa_devkit_argent::{Compiled, Kit, TxContextExt};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{
-    Ots, OtsState, SigningKey, Spend, SpendMessage,
+    Ots, OtsState, SigningKey, SpendMessage,
     wallet::{SlotStatus, Wallet},
 };
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     Hash,
+    hashing::sighash_type::SIG_HASH_ALL,
+    sign::sign_input,
     tx::{ScriptPublicKey, Transaction, UtxoEntry},
 };
 
@@ -42,7 +46,7 @@ impl Fixture {
     }
 }
 
-type Funded = (Fixture, Kit<'static>, AccountCoin, Ots, Spend, Spend);
+type Funded = (Fixture, Kit<'static>, AccountCoin, Ots, Plan, Plan);
 
 /// A wallet, an account that names a controller opened with the wallet's head, and two spends of
 /// the account's one 10 KAS coin. The account and the controller are returned in that order.
@@ -127,6 +131,10 @@ fn peek(path: &Path, offset: u64, length: u64) -> Vec<u8> {
 
 /// Why the journal refuses, as its errors say it.
 const BOUND: &str = "slot already bound to a different";
+const FREE: &str =
+    "the key is not bound to this message: Wallet::authorize runs the transaction and binds it";
+const ONE_MESSAGE: &str = "the journal signs one message in a transaction";
+const NOTHING_SIGNED: &str = "no spend of the transaction signs through this journal";
 const DAMAGED: &str = "damaged reservation";
 const NOT_NEW: &str = "a replacement must be nonzero and new to this wallet";
 const NO_KEY: &str = "this wallet holds no key for the current guard";
@@ -144,7 +152,7 @@ const TABLE_TAG: u64 = MASTER_AT + 32;
 /// Magic, slot count, master, guard table tag.
 const HEADER: u64 = TABLE_TAG + 32;
 const MESSAGE: u64 = SpendMessage::LEN as u64;
-/// Free or bound, the message, where the stored spend starts and its length, the tag.
+/// Free or bound, the message, where the stored transaction starts and its length, the tag.
 const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;
 
 fn record_offset(slots: u64, slot: u64) -> u64 {
@@ -202,7 +210,7 @@ fn a_journal_is_created_once_and_reopens_as_it_was() {
         assert_eq!(fs::metadata(&fixture.path).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     assert_eq!((wallet.head(), wallet.slots()), (head, 3));
     assert_eq!(wallet.status(None).unwrap(), SlotStatus { slot: 3, bound: false, terminal: false });
     // Every guard of the chain has a free key, down to the last.
@@ -256,7 +264,7 @@ fn one_signer_holds_the_file_at_a_time() {
 #[test]
 fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
     let (fixture, kit, _, signer, plan, _) = funded_from_master(3);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
 
     // One seed per slot, under a domain that carries the crate's full name and the version of the
     // format.
@@ -281,7 +289,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
 
     // The journal's signature is the one that slot's key gives with no journal, and the script
     // takes it.
-    let released = wallet.authorize(&kit, &plan).unwrap();
+    let released = wallet.authorize_plan(&kit, &plan).unwrap();
     assert_eq!(
         released.signature,
         slot_key(&MASTER, 3).sign(&plan.message(&kit).unwrap().bytes().unwrap())
@@ -314,15 +322,15 @@ fn journals_derive_independent_keys() {
 #[test]
 fn authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature() {
     let (fixture, kit, _, signer, plan, _) = funded(3);
-    let first = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
+    let first = Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
     first.transaction.execute(&plan.entries()).unwrap();
     Measurement::take(&first.transaction, &plan.entries()).unwrap().check_relay_fee().unwrap();
     // The account, the controller and the coin.
     assert_eq!(first.transaction.inputs.len(), 3);
 
     // A new process, the same plan.
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    let again = wallet.authorize(&kit, &plan).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    let again = wallet.authorize_plan(&kit, &plan).unwrap();
     assert_eq!(again.signature, first.signature);
     assert_eq!(again.transaction.id(), first.transaction.id());
     // The account's witness and the controller's, which holds the signature.
@@ -346,65 +354,120 @@ fn authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signa
 #[test]
 fn a_bound_key_refuses_every_other_message() {
     let (fixture, kit, _, signer, plan, other) = funded(3);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    let first = wallet.authorize(&kit, &plan).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    let first = wallet.authorize_plan(&kit, &plan).unwrap();
 
-    refused(wallet.authorize(&kit, &other), BOUND);
+    refused(wallet.authorize_plan(&kit, &other), BOUND);
     // Smaller differences are still differences.
     let mut cheaper = plan.clone();
     cheaper.outputs[0].value -= 1;
-    refused(wallet.authorize(&kit, &cheaper), BOUND);
+    refused(wallet.authorize_plan(&kit, &cheaper), BOUND);
     let mut later = plan.clone();
     later.lock_time = 1;
-    refused(wallet.authorize(&kit, &later), BOUND);
+    refused(wallet.authorize_plan(&kit, &later), BOUND);
     // The signer that runs nothing first applies the same rule.
     for changed in [&other, &cheaper, &later] {
-        refused(wallet.sign(&kit, changed), BOUND);
+        refused(wallet.sign_plan(&kit, changed), BOUND);
     }
-    assert_eq!(wallet.sign(&kit, &plan).unwrap(), first.signature);
+    assert_eq!(wallet.sign_plan(&kit, &plan).unwrap(), first.signature);
 
     // The refusal survives a restart, and the original remains reproducible.
     drop(wallet);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    refused(wallet.authorize(&kit, &other), BOUND);
-    refused(wallet.sign(&kit, &cheaper), BOUND);
-    assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, first.signature);
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    refused(wallet.authorize_plan(&kit, &other), BOUND);
+    refused(wallet.sign_plan(&kit, &cheaper), BOUND);
+    assert_eq!(wallet.authorize_plan(&kit, &plan).unwrap().signature, first.signature);
     assert!(wallet.status(Some(signer.state.guard)).unwrap().bound);
+}
+
+#[test]
+fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
+    // Shows: a spend appended with the journal's signing function signs when its transaction is
+    // built. Built outside `Wallet::authorize`, a free key is refused, so no signature of it is
+    // made for a transaction the journal did not run. A transaction in which nothing signs through
+    // the journal binds no key. While the journal builds one transaction it signs one message. Once
+    // the key is bound, building the transaction of that message signs it again, anywhere, and no
+    // other.
+    let (fixture, kit, _, signer, plan, other) = funded(3);
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    let free = |wallet: &Wallet| !wallet.status(Some(signer.state.guard)).unwrap().bound;
+
+    let context = plan.context(&kit, wallet.signer()).unwrap();
+    refused_as(kit.prove(&context), FREE);
+    assert!(free(&wallet));
+
+    /// An ordinary payment of `coin`, with the witness `unlock`.
+    fn ordinary<'a>(coin: &Coin, unlock: InputSigScript<'a>) -> TxContext<'a> {
+        TxContext::new().input(coin.outpoint, coin.utxo.clone(), unlock, 0).output(
+            ScriptPublicKey::ordinary(),
+            None,
+            KAS - FEE,
+        )
+    }
+    let coin = Coin::ordinary(0x7e, KAS);
+    refused_as(
+        wallet.authorize(&kit, &ordinary(&coin, InputSigScript::ordinary())),
+        NOTHING_SIGNED,
+    );
+    assert!(free(&wallet));
+
+    // The same payment, whose witness asks the journal for two messages of the free key while the
+    // transaction is built. The first is signed and the second is not. A spend asks for one, and
+    // puts the signature into the transaction and nowhere else.
+    let (first, second) = (plan.message(&kit).unwrap(), other.message(&kit).unwrap());
+    let asked = RefCell::new(Vec::new());
+    let mut secret = [0; 32];
+    secret[31] = 1;
+    let witness = InputSigScript::with_transaction(|tx, index| {
+        let sign = wallet.signer();
+        for message in [&first, &second] {
+            asked.borrow_mut().push(sign(message).map_err(|error| error.to_string()));
+        }
+        sign_input(&tx.as_verifiable(), index, &secret, SIG_HASH_ALL)
+    });
+    let authorized = wallet.authorize(&kit, &ordinary(&coin, witness)).unwrap();
+    assert_eq!(asked.take(), [Ok(authorized.signature.clone()), Err(ONE_MESSAGE.to_string())]);
+    assert!(!free(&wallet));
+
+    // The key is bound to the first message. Its transaction signs wherever it is built.
+    assert_eq!(wallet.authorize(&kit, &context).unwrap().signature, authorized.signature);
+    kit.prove(&context).unwrap().execute(&context.entries()).unwrap();
+    refused(kit.prove(&other.context(&kit, wallet.signer()).unwrap()), BOUND);
 }
 
 #[test]
 fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     let (fixture, kit, account, signer, plan, _) = funded(3);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     let state = signer.state;
     let guard = Some(state.guard);
 
     // Outputs exceed inputs.
     let mut overspend = plan.clone();
     overspend.outputs[0].value = 11 * KAS;
-    refused(wallet.authorize(&kit, &overspend), "outputs exceed inputs");
+    refused(wallet.authorize_plan(&kit, &overspend), "outputs exceed inputs");
     // A fee below the default relay floor.
     let mut stingy = plan.clone();
     stingy.outputs[0].value = 10 * KAS - 1;
-    refused(wallet.authorize(&kit, &stingy), "relay floor");
+    refused(wallet.authorize_plan(&kit, &stingy), "relay floor");
     // An input that is not a coin at this account's address: an ordinary coin, and a coin at
     // another account's address.
     let mut foreign = plan.clone();
     foreign.coins.push(Coin::ordinary(0x7b, KAS));
-    refused(wallet.authorize(&kit, &foreign), "not an unbound coin at this account's address");
+    refused(wallet.authorize_plan(&kit, &foreign), "not an unbound coin at this account's address");
     // A second account, whose controller holds the same guard.
     let (twin_account, twin) = open_account(&kit, 0x7c, state.guard);
     let mut theirs = plan.clone();
     theirs.coins.push(kit.deposit(twin_account.id, 0x7e, 10 * KAS));
-    refused(wallet.authorize(&kit, &theirs), "not an unbound coin at this account's address");
+    refused(wallet.authorize_plan(&kit, &theirs), "not an unbound coin at this account's address");
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
     misdescribed.account.account.update_controller(Hash::from_bytes([0x55; 32]));
-    refused(wallet.authorize(&kit, &misdescribed), "account UTXO does not hold");
+    refused(wallet.authorize_plan(&kit, &misdescribed), "account UTXO does not hold");
     let mut misdescribed = plan.clone();
     misdescribed.signer.id = account.id;
     refused(
-        wallet.authorize(&kit, &misdescribed),
+        wallet.authorize_plan(&kit, &misdescribed),
         "one-time-signature sigscheme UTXO does not carry",
     );
     // A controller said to hold a guard its output does not hold: the next of this chain, or one
@@ -413,7 +476,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
         let mut misdescribed = plan.clone();
         misdescribed.signer.state.guard = claimed;
         refused(
-            wallet.authorize(&kit, &misdescribed),
+            wallet.authorize_plan(&kit, &misdescribed),
             "one-time-signature sigscheme UTXO does not hold",
         );
     }
@@ -421,10 +484,10 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     // another controller.
     let mut unnamed = plan.clone();
     unnamed.signer = twin.clone();
-    refused_as(wallet.authorize(&kit, &unnamed), "the account does not name this controller");
+    refused_as(wallet.authorize_plan(&kit, &unnamed), "the account does not name this controller");
     let mut misnamed = plan.clone();
     misnamed.account = twin_account.clone();
-    refused_as(wallet.authorize(&kit, &misnamed), "the account does not name this controller");
+    refused_as(wallet.authorize_plan(&kit, &misnamed), "the account does not name this controller");
     // A controller on a chain this wallet does not hold.
     let chain = Chain::new(0x30, 2);
     let (not_ours, their_signer) = open_account(&kit, 0x7f, chain.head());
@@ -436,7 +499,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
         plan.outputs.clone(),
     );
     foreign_chain.message(&kit).unwrap();
-    refused(wallet.authorize(&kit, &foreign_chain), NO_KEY);
+    refused(wallet.authorize_plan(&kit, &foreign_chain), NO_KEY);
     // A successor the chain does not allow: the guard it already holds, zero, a later guard of its
     // own, or a guard from elsewhere.
     let later = wallet.previous(plan.next.guard, None).unwrap();
@@ -448,14 +511,14 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     ] {
         let mut skipped = plan.clone();
         skipped.next.guard = previous;
-        refused(wallet.authorize(&kit, &skipped), reason);
+        refused(wallet.authorize_plan(&kit, &skipped), reason);
     }
 
     // None of that consumed the key.
     assert!(!wallet.status(guard).unwrap().bound);
     assert!(wallet.pending(state.guard).unwrap().is_none());
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), record_offset(3, 4));
-    wallet.authorize(&kit, &plan).unwrap();
+    wallet.authorize_plan(&kit, &plan).unwrap();
     assert_eq!(wallet.status(guard).unwrap(), SlotStatus { slot: 3, bound: true, terminal: false });
 }
 
@@ -492,7 +555,7 @@ fn a_spend_the_script_would_refuse_is_never_released() {
     // the wallet runs it before it binds the key.
     let kit = odd_script().kit(&[]).unwrap();
     let fixture = Fixture::new();
-    let mut wallet = Wallet::create(&fixture.path, 3).unwrap();
+    let wallet = Wallet::create(&fixture.path, 3).unwrap();
     let (account, signer) = open_account(&kit, 0x71, wallet.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let previous = wallet.previous(wallet.head(), None).unwrap();
@@ -500,7 +563,7 @@ fn a_spend_the_script_would_refuse_is_never_released() {
     plan.message(&kit).unwrap().bytes().unwrap();
 
     // The account passes, and then the controller does not.
-    refused(wallet.authorize(&kit, &plan), "input 1 script failed");
+    refused(wallet.authorize_plan(&kit, &plan), "input 1 script failed");
     assert!(!wallet.status(None).unwrap().bound);
     assert!(wallet.pending(wallet.head()).unwrap().is_none());
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), record_offset(3, 4));
@@ -527,8 +590,8 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
         vec![kit.deposit(early_account.id, 0x7e, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
-    refused(wallet.authorize(&kit, &ahead), TOO_EARLY);
-    refused(wallet.sign(&kit, &ahead), TOO_EARLY);
+    refused(wallet.authorize_plan(&kit, &ahead), TOO_EARLY);
+    refused(wallet.sign_plan(&kit, &ahead), TOO_EARLY);
     assert!(!wallet.status(Some(second)).unwrap().bound);
 
     for (step, slot) in [(0usize, 3u32), (1, 2)] {
@@ -541,7 +604,7 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
         let coin = kit.deposit(account.id, 0x80 + step as u8, 10 * KAS);
         let previous = wallet.previous(guard, None).unwrap();
         let plan = spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
-        let released = wallet.authorize(&kit, &plan).unwrap();
+        let released = wallet.authorize_plan(&kit, &plan).unwrap();
         released.transaction.execute(&plan.entries()).unwrap();
         (account, signer) = plan.successors(&released.transaction).unwrap();
         // The controller is one key on, and so is the journal, in every later process.
@@ -558,8 +621,8 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
 
     // One chain behind two controllers signs for one of them. The second key went to the first
     // controller, so the other one has none.
-    refused(wallet.authorize(&kit, &ahead), BOUND);
-    refused(wallet.sign(&kit, &ahead), BOUND);
+    refused(wallet.authorize_plan(&kit, &ahead), BOUND);
+    refused(wallet.sign_plan(&kit, &ahead), BOUND);
 }
 
 // ---------------------------------------------------------------------------
@@ -569,9 +632,9 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
 #[test]
 fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     let (fixture, kit, .., plan, _) = funded_from_master(2);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     let fresh = Fixture::new();
-    let mut fresh_wallet = Wallet::create(&fresh.path, 3).unwrap();
+    let fresh_wallet = Wallet::create(&fresh.path, 3).unwrap();
     let head = wallet.head();
 
     // A key that is not the last one stays on its chain.
@@ -581,7 +644,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     );
     let mut early = plan.clone();
     early.next.guard = fresh_wallet.head();
-    refused(wallet.authorize(&kit, &early), NOT_NEXT);
+    refused(wallet.authorize_plan(&kit, &early), NOT_NEXT);
     assert!(!wallet.status(None).unwrap().bound);
     // The script says the same to a signer with no journal: the key's guard commits to the guard
     // that follows it.
@@ -589,7 +652,7 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     let unjournaled = layout.owner_signed(&kit, slot_key(&MASTER, 2));
     refused_only_by(&unjournaled, &layout.entries(), AT_OTS);
 
-    let released = wallet.authorize(&kit, &plan).unwrap();
+    let released = wallet.authorize_plan(&kit, &plan).unwrap();
     let (account, signer) = plan.successors(&released.transaction).unwrap();
     let guard = signer.state.guard;
     assert_eq!(
@@ -605,14 +668,14 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     }
     let coin = kit.deposit(account.id, 0x73, 10 * KAS);
     let reinstall = spend(&account, &signer, head, vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
-    refused(wallet.authorize(&kit, &reinstall), NOT_NEW);
-    refused(wallet.sign(&kit, &reinstall), NOT_NEW);
+    refused(wallet.authorize_plan(&kit, &reinstall), NOT_NEW);
+    refused(wallet.sign_plan(&kit, &reinstall), NOT_NEW);
     assert!(!wallet.status(Some(guard)).unwrap().bound);
 
     let previous = wallet.previous(guard, Some(fresh_wallet.head())).unwrap();
     assert_eq!(previous, fresh_wallet.head());
     let rollover = spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
-    let released = wallet.authorize(&kit, &rollover).unwrap();
+    let released = wallet.authorize_plan(&kit, &rollover).unwrap();
     released.transaction.execute(&rollover.entries()).unwrap();
     let (rolled_account, rolled) = rollover.successors(&released.transaction).unwrap();
     // The controller is the same output with another guard. The account is as it was: it names the
@@ -622,14 +685,14 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     // A rollover is one message like any other: another head is refused.
     let mut elsewhere = rollover.clone();
     elsewhere.next.guard = [0x44; 32];
-    refused(wallet.authorize(&kit, &elsewhere), BOUND);
+    refused(wallet.authorize_plan(&kit, &elsewhere), BOUND);
 
     // The old wallet has nothing left to sign with. The fresh one continues.
     refused(wallet.status(Some(rolled.state.guard)), NO_KEY);
     let coin = kit.deposit(rolled_account.id, 0x74, 10 * KAS);
     let previous = fresh_wallet.previous(rolled.state.guard, None).unwrap();
     let onward = spend(&rolled_account, &rolled, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
-    let released = fresh_wallet.authorize(&kit, &onward).unwrap();
+    let released = fresh_wallet.authorize_plan(&kit, &onward).unwrap();
     released.transaction.execute(&onward.entries()).unwrap();
 }
 
@@ -644,18 +707,16 @@ fn a_key_of_the_chain_can_move_the_account() {
     // returns the account as it was, and no key of the chain moves the account. That crate tests
     // it.
     let (fixture, kit, account, signer, stays, _) = funded(3);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     let guard = signer.state.guard;
     // Where the account goes: a controller opened with the head of another journal.
     let other = Fixture::new();
     let target = open_ots(&kit, 0x7c, Wallet::create(&other.path, 2).unwrap().head());
 
-    // A plan that names a controller for the account to go to is read as it was written. It is not
-    // taken for the plan that leaves the account where it is: it is another message.
-    let moving = Spend { next_controller: Some(target.id), ..stays.clone() };
-    let read: Spend = serde_json::from_value(serde_json::to_value(&moving).unwrap()).unwrap();
-    assert_eq!(read, moving);
-    assert_ne!(read, stays);
+    // A plan that names a controller for the account to go to is not taken for the plan that leaves
+    // the account where it is: it is another message.
+    let moving = stays.clone().next_controller(Some(target.id));
+    assert_ne!(moving, stays);
     let message = moving.message(&kit).unwrap();
     assert_ne!(message, stays.message(&kit).unwrap());
     // It is the same payment with one change: the account's successor names the other controller.
@@ -668,7 +729,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     assert_eq!(layout.message(), message.bytes().unwrap());
 
     // The journal signs it, and every script takes it. The account goes.
-    let released = wallet.authorize(&kit, &moving).unwrap();
+    let released = wallet.authorize_plan(&kit, &moving).unwrap();
     released.transaction.execute(&moving.entries()).unwrap();
     layout.build(&kit, &released.signature).assert_accepted(&layout.entries());
     let (moved, left_behind) = moving.successors(&released.transaction).unwrap();
@@ -678,16 +739,15 @@ fn a_key_of_the_chain_can_move_the_account() {
     refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_OTS);
 
     // The key is bound to the move as to any other message. The signer that runs nothing first
-    // gives the same signature again, the stored plan is the move, and the payment that leaves the
-    // account where it is would have needed the key.
+    // gives the same signature again, the stored transaction is the move, and the payment that
+    // leaves the account where it is would have needed the key.
     assert_eq!(
         wallet.status(Some(guard)).unwrap(),
         SlotStatus { slot: 3, bound: true, terminal: false }
     );
-    assert_eq!(wallet.sign(&kit, &moving).unwrap(), released.signature);
-    let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
-    assert_eq!(stored, moving);
-    refused(wallet.authorize(&kit, &stays), BOUND);
+    assert_eq!(wallet.sign_plan(&kit, &moving).unwrap(), released.signature);
+    assert_eq!(wallet.pending(guard).unwrap().unwrap(), released.transaction);
+    refused(wallet.authorize_plan(&kit, &stays), BOUND);
 
     // The chain has keys left and no account any more. The journal does not use one up for the
     // account it gave away.
@@ -700,7 +760,7 @@ fn a_key_of_the_chain_can_move_the_account() {
         vec![coin],
         vec![pay(10 * KAS - FEE)],
     );
-    refused_as(wallet.authorize(&kit, &late), "the account does not name this controller");
+    refused_as(wallet.authorize_plan(&kit, &late), "the account does not name this controller");
     assert_eq!(
         wallet.status(Some(next)).unwrap(),
         SlotStatus { slot: 2, bound: false, terminal: false }
@@ -710,23 +770,18 @@ fn a_key_of_the_chain_can_move_the_account() {
 #[test]
 fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
     let (fixture, kit, _, signer, plan, _) = funded(3);
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     let guard = signer.state.guard;
     // The account gives up exactly what it pays, and no fee. That is a transaction no node relays,
     // and the signature would cover all of it, so nobody could add a fee afterwards. The key stays
     // free.
     let mut feeless = plan.clone();
     feeless.outputs[0].value = 10 * KAS;
-    refused(wallet.authorize(&kit, &feeless), "relay floor");
+    refused(wallet.authorize_plan(&kit, &feeless), "relay floor");
     assert!(!wallet.status(None).unwrap().bound);
-    // A plan flagged for somebody else to pay its fee is refused when it is read. It is not taken
-    // for a complete spend.
-    let mut flagged = serde_json::to_value(&feeless).unwrap();
-    flagged.as_object_mut().unwrap().insert("sponsored".into(), true.into());
-    refused(serde_json::from_value::<Spend>(flagged), "unknown field `sponsored`");
 
     // With a fee of its own the spend is released, for one key.
-    let first = wallet.authorize(&kit, &plan).unwrap();
+    let first = wallet.authorize_plan(&kit, &plan).unwrap();
     first.transaction.execute(&plan.entries()).unwrap();
     assert!(wallet.status(None).unwrap().bound);
     let size = fs::metadata(&fixture.path).unwrap().len();
@@ -741,18 +796,18 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
     // another message.
     let mut dearer = plan.clone();
     dearer.outputs[0].value -= FEE;
-    refused(wallet.authorize(&kit, &dearer), BOUND);
+    refused(wallet.authorize_plan(&kit, &dearer), BOUND);
 
-    // The journal holds what it held: one bound key, the next one free, and the spend as stored.
+    // The journal holds what it held: one bound key, the next one free, and the transaction as
+    // stored.
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), size);
-    assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, first.signature);
+    assert_eq!(wallet.authorize_plan(&kit, &plan).unwrap().signature, first.signature);
     assert_eq!(
         wallet.status(Some(guard)).unwrap(),
         SlotStatus { slot: 3, bound: true, terminal: false }
     );
     assert!(!wallet.status(Some(plan.next.guard)).unwrap().bound);
-    let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
-    assert_eq!(stored, plan);
+    assert_eq!(wallet.pending(guard).unwrap().unwrap(), first.transaction);
 }
 
 // ---------------------------------------------------------------------------
@@ -760,21 +815,23 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn an_interrupted_payment_is_rebuilt_from_the_stored_spend() {
+fn an_interrupted_payment_is_sent_again_from_the_stored_transaction() {
     let (fixture, kit, _, signer, plan, other) = funded(3);
     let guard = signer.state.guard;
-    let released = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
-    // The process dies here: the transaction was never broadcast and the caller's copy of the spend
-    // is gone.
+    let released = Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
+    // The process dies here: the transaction was never broadcast and the caller's copy of it is
+    // gone.
 
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    let stored = wallet.pending(guard).unwrap().expect("a bound key has a stored spend");
-    let recovered: Spend = serde_json::from_slice(&stored).unwrap();
-    assert_eq!(recovered, plan);
-    let rebuilt = wallet.authorize(&kit, &recovered).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    // The journal holds the transaction as it was released: complete, with its signature.
+    let stored = wallet.pending(guard).unwrap().expect("a bound key has a stored transaction");
+    assert_eq!(stored, released.transaction);
+    stored.execute(&plan.entries()).unwrap();
+    // Built again from the same plan, it is the same transaction with the same signature.
+    let rebuilt = wallet.authorize_plan(&kit, &plan).unwrap();
     assert_eq!(rebuilt.transaction.id(), released.transaction.id());
     assert_eq!(rebuilt.signature, released.signature);
-    refused(wallet.authorize(&kit, &other), BOUND);
+    refused(wallet.authorize_plan(&kit, &other), BOUND);
     // Keys further down the chain are untouched.
     assert!(!wallet.status(Some(plan.next.guard)).unwrap().bound);
     assert!(wallet.pending(plan.next.guard).unwrap().is_none());
@@ -783,11 +840,13 @@ fn an_interrupted_payment_is_rebuilt_from_the_stored_spend() {
 #[test]
 fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     // The file as a process leaves it that died with the reservation synced and the signature not
-    // yet out: the stored spend and its tag at the end, and a record that binds the head's key to
-    // the message. Written here byte by byte from the layout, with no call to the journal.
+    // yet out: the stored transaction and its tag at the end, and a record that binds the head's
+    // key to the message. Written here byte by byte from the layout, with no call to the journal.
+    // The stored transaction is the unsigned one, as `Wallet::sign` stores it.
     let (fixture, kit, _, signer, plan, other) = funded_from_master(2);
     let message = plan.message(&kit).unwrap().bytes().unwrap();
-    let stored_plan = serde_json::to_vec(&plan).unwrap();
+    let unsigned = plan.unsigned(&kit).unwrap();
+    let stored_plan = serde_json::to_vec(&unsigned).unwrap();
     let slot = 2u32;
     let plan_offset = record_offset(2, 3);
     assert_eq!(fs::metadata(&fixture.path).unwrap().len(), plan_offset);
@@ -807,18 +866,16 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     poke(&fixture.path, plan_offset, &appended);
     poke(&fixture.path, record_offset(2, 2), &record);
 
-    // The next process finds the key bound and the stored spend beside it.
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    // The next process finds the key bound and the stored transaction beside it.
+    let wallet = Wallet::open(&fixture.path).unwrap();
     assert_eq!(wallet.status(None).unwrap(), SlotStatus { slot: 2, bound: true, terminal: false });
-    let recovered: Spend =
-        serde_json::from_slice(&wallet.pending(signer.state.guard).unwrap().unwrap()).unwrap();
-    assert_eq!(recovered, plan);
+    assert_eq!(wallet.pending(signer.state.guard).unwrap().unwrap(), unsigned);
     // Nothing else will ever be signed with it.
-    refused(wallet.authorize(&kit, &other), BOUND);
-    refused(wallet.sign(&kit, &other), BOUND);
+    refused(wallet.authorize_plan(&kit, &other), BOUND);
+    refused(wallet.sign_plan(&kit, &other), BOUND);
     // The spend it was reserved for is, and with the signature the dead process would have
     // released.
-    let resumed = wallet.authorize(&kit, &recovered).unwrap();
+    let resumed = wallet.authorize_plan(&kit, &plan).unwrap();
     assert_eq!(resumed.signature, slot_key(&MASTER, 2).sign(&message));
     resumed.transaction.execute(&plan.entries()).unwrap();
     // Resuming wrote nothing new.
@@ -827,35 +884,34 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
 }
 
 #[test]
-fn a_crash_between_the_stored_spend_and_the_reservation_leaves_the_key_free() {
+fn a_crash_between_the_stored_transaction_and_the_reservation_leaves_the_key_free() {
     let (fixture, kit, _, signer, plan, other) = funded(3);
     let guard = signer.state.guard;
-    // The stored spend is appended and synced before the record is written. Stop there: the file
-    // has grown but no record points at the new bytes.
+    // The stored transaction is appended and synced before the record is written. Stop there: the
+    // file has grown but no record points at the new bytes.
     let mut file = OpenOptions::new().append(true).open(&fixture.path).unwrap();
-    file.write_all(&serde_json::to_vec(&other).unwrap()).unwrap();
+    file.write_all(&serde_json::to_vec(&other.unsigned(&kit).unwrap()).unwrap()).unwrap();
     file.write_all(&[0xab; 20]).unwrap();
     file.sync_all().unwrap();
     drop(file);
 
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     assert!(!wallet.status(None).unwrap().bound);
     assert!(wallet.pending(guard).unwrap().is_none());
     // No signature was released, so the owner may still choose either spend.
-    let chosen = wallet.authorize(&kit, &plan).unwrap();
+    let chosen = wallet.authorize_plan(&kit, &plan).unwrap();
     chosen.transaction.execute(&plan.entries()).unwrap();
-    let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
-    assert_eq!(stored, plan);
-    refused(wallet.authorize(&kit, &other), BOUND);
+    assert_eq!(wallet.pending(guard).unwrap().unwrap(), chosen.transaction);
+    refused(wallet.authorize_plan(&kit, &other), BOUND);
 }
 
 #[test]
 fn two_processes_racing_for_one_key_release_one_message() {
     let (fixture, kit, .., plan, other) = funded(2);
-    let race = |spend: &Spend| {
+    let race = |spend: &Plan| {
         Wallet::open(&fixture.path)
             .unwrap()
-            .authorize(&common::kit(), spend)
+            .authorize_plan(&common::kit(), spend)
             .ok()
             .map(|a| a.signature)
     };
@@ -866,9 +922,9 @@ fn two_processes_racing_for_one_key_release_one_message() {
     });
     assert!(left.is_some() != right.is_some(), "exactly one message may be released");
     let (winner, loser) = if left.is_some() { (&plan, &other) } else { (&other, &plan) };
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    assert_eq!(Some(wallet.authorize(&kit, winner).unwrap().signature), left.or(right));
-    refused(wallet.authorize(&kit, loser), BOUND);
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    assert_eq!(Some(wallet.authorize_plan(&kit, winner).unwrap().signature), left.or(right));
+    refused(wallet.authorize_plan(&kit, loser), BOUND);
 }
 
 // ---------------------------------------------------------------------------
@@ -881,15 +937,15 @@ fn a_damaged_reservation_never_releases_a_signature() {
         // Damage a free record, as a torn first write could.
         let (fixture, kit, _, signer, plan, _) = funded(slots as u32);
         flip(&fixture.path, SeekFrom::Start(record_offset(slots, damaged_slot) + 40));
-        let mut wallet = Wallet::open(&fixture.path).unwrap();
+        let wallet = Wallet::open(&fixture.path).unwrap();
         if damaged_slot == slots {
-            refused(wallet.authorize(&kit, &plan), DAMAGED);
+            refused(wallet.authorize_plan(&kit, &plan), DAMAGED);
             refused(wallet.status(None), DAMAGED);
             refused(wallet.pending(signer.state.guard), DAMAGED);
-            refused(wallet.sign(&kit, &plan), DAMAGED);
+            refused(wallet.sign_plan(&kit, &plan), DAMAGED);
         } else {
             // An undamaged head still signs. The chain stops at the damage.
-            let released = wallet.authorize(&kit, &plan).unwrap();
+            let released = wallet.authorize_plan(&kit, &plan).unwrap();
             let (account, signer) = plan.successors(&released.transaction).unwrap();
             refused(wallet.status(Some(signer.state.guard)), DAMAGED);
             let previous = wallet.previous(signer.state.guard, None).unwrap();
@@ -900,13 +956,13 @@ fn a_damaged_reservation_never_releases_a_signature() {
                 vec![kit.deposit(account.id, 0x73, 10 * KAS)],
                 plan.outputs.clone(),
             );
-            refused(wallet.authorize(&kit, &next), DAMAGED);
-            refused(wallet.sign(&kit, &next), DAMAGED);
+            refused(wallet.authorize_plan(&kit, &next), DAMAGED);
+            refused(wallet.sign_plan(&kit, &next), DAMAGED);
         }
     }
 
     // Damage a bound record in each of its fields: the state byte, the message, the reference to
-    // the stored spend, the tag.
+    // the stored transaction, the tag.
     let fields = [
         0,
         1,
@@ -921,35 +977,35 @@ fn a_damaged_reservation_never_releases_a_signature() {
     ];
     for position in fields {
         let (fixture, kit, .., plan, other) = funded(2);
-        let released = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
+        let released = Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
         flip(&fixture.path, SeekFrom::Start(record_offset(2, 2) + position));
-        let mut wallet = Wallet::open(&fixture.path).unwrap();
+        let wallet = Wallet::open(&fixture.path).unwrap();
         // Neither the original nor any other spend. A flipped state byte must not turn a used key
         // back into a free one.
         for spend in [&plan, &other] {
-            let error = wallet.authorize(&kit, spend).err().unwrap().to_string();
+            let error = wallet.authorize_plan(&kit, spend).err().unwrap().to_string();
             assert!(error.contains(DAMAGED), "byte {position}: {error}");
-            let error = wallet.sign(&kit, spend).err().unwrap().to_string();
+            let error = wallet.sign_plan(&kit, spend).err().unwrap().to_string();
             assert!(error.contains(DAMAGED), "byte {position}: {error}");
         }
         refused(wallet.status(None), DAMAGED);
         // The key after it stays out of reach too: nothing shows that the damaged one ever signed.
         let (account, signer) = plan.successors(&released.transaction).unwrap();
         let onward = spend(&account, &signer, [0x44; 32], vec![], vec![]);
-        refused(wallet.sign(&kit, &onward), DAMAGED);
+        refused(wallet.sign_plan(&kit, &onward), DAMAGED);
     }
 
     // The state byte is under the tag. A bound record relabelled as free, or as anything else,
     // releases nothing.
     for state in [0u8, 2, 0xff] {
         let (fixture, kit, .., plan, other) = funded(2);
-        Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
+        Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
         poke(&fixture.path, record_offset(2, 2), &[state]);
-        let mut wallet = Wallet::open(&fixture.path).unwrap();
+        let wallet = Wallet::open(&fixture.path).unwrap();
         refused(wallet.status(None), DAMAGED);
-        refused(wallet.authorize(&kit, &plan), DAMAGED);
-        refused(wallet.authorize(&kit, &other), DAMAGED);
-        refused(wallet.sign(&kit, &plan), DAMAGED);
+        refused(wallet.authorize_plan(&kit, &plan), DAMAGED);
+        refused(wallet.authorize_plan(&kit, &other), DAMAGED);
+        refused(wallet.sign_plan(&kit, &plan), DAMAGED);
     }
 
     // A record whose write was cut short: the first bytes of the new record over the old one, or a
@@ -957,14 +1013,14 @@ fn a_damaged_reservation_never_releases_a_signature() {
     for written in [1u64, 100, 1 + MESSAGE, RECORD - 32, RECORD - 1] {
         let (fixture, kit, .., plan, other) = funded(2);
         let free = peek(&fixture.path, record_offset(2, 2), RECORD);
-        Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
+        Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
         let bound = peek(&fixture.path, record_offset(2, 2), RECORD);
         let mut torn = free.clone();
         torn[..written as usize].copy_from_slice(&bound[..written as usize]);
         poke(&fixture.path, record_offset(2, 2), &torn);
-        let mut wallet = Wallet::open(&fixture.path).unwrap();
+        let wallet = Wallet::open(&fixture.path).unwrap();
         for spend in [&plan, &other] {
-            let error = wallet.authorize(&kit, spend).err().unwrap().to_string();
+            let error = wallet.authorize_plan(&kit, spend).err().unwrap().to_string();
             assert!(error.contains(DAMAGED), "{written} bytes written: {error}");
         }
     }
@@ -976,8 +1032,8 @@ fn a_record_from_another_journal_or_another_slot_does_not_verify() {
     let (ours, kit, .., plan, other) = funded(2);
     let (theirs, .., their_plan, _) = funded(2);
     let pristine = fs::read(&ours.path).unwrap();
-    Wallet::open(&ours.path).unwrap().authorize(&kit, &plan).unwrap();
-    Wallet::open(&theirs.path).unwrap().authorize(&kit, &their_plan).unwrap();
+    Wallet::open(&ours.path).unwrap().authorize_plan(&kit, &plan).unwrap();
+    Wallet::open(&theirs.path).unwrap().authorize_plan(&kit, &their_plan).unwrap();
     let our_record = peek(&ours.path, record_offset(2, 2), RECORD);
     let their_record = peek(&theirs.path, record_offset(2, 2), RECORD);
     let their_free = peek(&theirs.path, record_offset(2, 1), RECORD);
@@ -987,31 +1043,31 @@ fn a_record_from_another_journal_or_another_slot_does_not_verify() {
     for start in [fs::read(&ours.path).unwrap(), pristine.clone()] {
         fs::write(&ours.path, &start).unwrap();
         poke(&ours.path, record_offset(2, 2), &their_record);
-        let mut wallet = Wallet::open(&ours.path).unwrap();
+        let wallet = Wallet::open(&ours.path).unwrap();
         refused(wallet.status(None), DAMAGED);
         for spend in [&plan, &other] {
-            refused(wallet.authorize(&kit, spend), DAMAGED);
+            refused(wallet.authorize_plan(&kit, spend), DAMAGED);
         }
         // Nor does it bring their chain with it.
-        refused(wallet.authorize(&kit, &their_plan), NO_KEY);
+        refused(wallet.authorize_plan(&kit, &their_plan), NO_KEY);
     }
     // Their free record does not free our bound key.
     fs::write(&ours.path, &pristine).unwrap();
-    Wallet::open(&ours.path).unwrap().authorize(&kit, &plan).unwrap();
+    Wallet::open(&ours.path).unwrap().authorize_plan(&kit, &plan).unwrap();
     poke(&ours.path, record_offset(2, 2), &their_free);
-    refused(Wallet::open(&ours.path).unwrap().authorize(&kit, &other), DAMAGED);
+    refused(Wallet::open(&ours.path).unwrap().authorize_plan(&kit, &other), DAMAGED);
 
     // Our own bound record moved to another slot. The tag covers the slot.
     poke(&ours.path, record_offset(2, 2), &our_record);
     poke(&ours.path, record_offset(2, 1), &our_record);
-    let mut wallet = Wallet::open(&ours.path).unwrap();
+    let wallet = Wallet::open(&ours.path).unwrap();
     assert!(wallet.status(None).unwrap().bound);
     refused(wallet.status(Some(plan.next.guard)), DAMAGED);
     // And our own free record of the other slot does not free this one.
     let free_last = pristine[record_offset(2, 1) as usize..record_offset(2, 2) as usize].to_vec();
     drop(wallet);
     poke(&ours.path, record_offset(2, 2), &free_last);
-    refused(Wallet::open(&ours.path).unwrap().authorize(&kit, &other), DAMAGED);
+    refused(Wallet::open(&ours.path).unwrap().authorize_plan(&kit, &other), DAMAGED);
 }
 
 #[test]
@@ -1073,24 +1129,24 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
 }
 
 #[test]
-fn a_damaged_stored_spend_blocks_nothing_but_its_own_retrieval() {
+fn a_damaged_stored_transaction_blocks_nothing_but_its_own_retrieval() {
     let (fixture, kit, _, signer, plan, other) = funded(2);
-    let released = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
+    let released = Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
     flip(&fixture.path, SeekFrom::End(-40));
 
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    refused(wallet.pending(signer.state.guard), "stored spend is damaged");
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    refused(wallet.pending(signer.state.guard), "stored transaction is damaged");
     // The reservation is intact: the original spend can be supplied again, and nothing else is
     // accepted.
-    assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, released.signature);
-    refused(wallet.authorize(&kit, &other), BOUND);
-    // A stored spend that was cut off.
+    assert_eq!(wallet.authorize_plan(&kit, &plan).unwrap().signature, released.signature);
+    refused(wallet.authorize_plan(&kit, &other), BOUND);
+    // A stored transaction that was cut off.
     drop(wallet);
     let length = fs::metadata(&fixture.path).unwrap().len();
     OpenOptions::new().write(true).open(&fixture.path).unwrap().set_len(length - 1).unwrap();
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    refused(wallet.pending(signer.state.guard), "stored spend is incomplete");
-    assert_eq!(wallet.authorize(&kit, &plan).unwrap().signature, released.signature);
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    refused(wallet.pending(signer.state.guard), "stored transaction is incomplete");
+    assert_eq!(wallet.authorize_plan(&kit, &plan).unwrap().signature, released.signature);
 }
 
 // ---------------------------------------------------------------------------
@@ -1098,7 +1154,7 @@ fn a_damaged_stored_spend_blocks_nothing_but_its_own_retrieval() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn no_secret_appears_in_errors_debug_output_or_stored_spends() {
+fn no_secret_appears_in_errors_debug_output_or_stored_transactions() {
     let (fixture, kit, _, signer, plan, other) = funded_from_master(2);
     let guard = signer.state.guard;
     let secrets: Vec<Word> =
@@ -1112,32 +1168,32 @@ fn no_secret_appears_in_errors_debug_output_or_stored_spends() {
         )
     }
 
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
+    let wallet = Wallet::open(&fixture.path).unwrap();
     seen.push(format!("{wallet:?}"));
     seen.push(format!("{wallet:#?}"));
-    let released = wallet.authorize(&kit, &plan).unwrap();
+    let released = wallet.authorize_plan(&kit, &plan).unwrap();
     seen.push(format!("{released:?}"));
     seen.push(format!("{:?}", wallet.status(None).unwrap()));
-    seen.push(String::from_utf8(wallet.pending(guard).unwrap().unwrap()).unwrap());
-    seen.push(error(wallet.authorize(&kit, &other)));
-    seen.push(error(wallet.sign(&kit, &other)));
+    seen.push(serde_json::to_string(&wallet.pending(guard).unwrap().unwrap()).unwrap());
+    seen.push(error(wallet.authorize_plan(&kit, &other)));
+    seen.push(error(wallet.sign_plan(&kit, &other)));
     seen.push(error(wallet.status(Some([0x99; 32]))));
     seen.push(error(wallet.previous(guard, Some([0x44; 32]))));
     seen.push(error(wallet.previous(plan.next.guard, None)));
     seen.push(error(wallet.previous(plan.next.guard, Some(guard))));
     let mut overspend = plan.clone();
     overspend.outputs[0].value = 11 * KAS;
-    seen.push(error(wallet.authorize(&kit, &overspend)));
+    seen.push(error(wallet.authorize_plan(&kit, &overspend)));
     seen.push(error(Wallet::try_open(&fixture.path)));
     drop(wallet);
     seen.push(error(Wallet::create_with_master(&fixture.path, 2, MASTER)));
-    // A damaged record, a damaged stored spend, a damaged table.
+    // A damaged record, a damaged stored transaction, a damaged table.
     let pristine = fs::read(&fixture.path).unwrap();
     flip(&fixture.path, SeekFrom::End(-40));
     seen.push(error(Wallet::open(&fixture.path).unwrap().pending(guard)));
     flip(&fixture.path, SeekFrom::Start(record_offset(2, 2) + 5));
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    seen.push(error(wallet.authorize(&kit, &plan)));
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    seen.push(error(wallet.authorize_plan(&kit, &plan)));
     seen.push(error(wallet.status(None)));
     drop(wallet);
     for position in [0, COUNT, MASTER_AT, TABLE_TAG, HEADER] {
@@ -1168,15 +1224,15 @@ fn a_restored_snapshot_can_sign_twice_and_the_journal_cannot_know() {
     // writable one.
     let (fixture, kit, .., plan, other) = funded_from_master(2);
     let snapshot = fs::read(&fixture.path).unwrap();
-    let first = Wallet::open(&fixture.path).unwrap().authorize(&kit, &plan).unwrap();
+    let first = Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
     fs::write(&fixture.path, &snapshot).unwrap();
-    let second = Wallet::open(&fixture.path).unwrap().authorize(&kit, &other).unwrap();
+    let second = Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &other).unwrap();
     assert_ne!(first.signature, second.signature);
 
     // The same with a second writable copy beside the first.
     let clone = Fixture::new();
     fs::write(&clone.path, &snapshot).unwrap();
-    let third = Wallet::open(&clone.path).unwrap().authorize(&kit, &plan).unwrap();
+    let third = Wallet::open(&clone.path).unwrap().authorize_plan(&kit, &plan).unwrap();
     assert_eq!(third.signature, first.signature);
     assert_ne!(third.signature, second.signature);
 
@@ -1198,9 +1254,9 @@ fn a_stopped_chain_stays_stopped() {
     let plan = spend(&account, &signer, previous, vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
     drop(wallet);
     flip(&fixture.path, SeekFrom::Start(record_offset(3, 3) + 40));
-    let mut wallet = Wallet::open(&fixture.path).unwrap();
-    refused(wallet.authorize(&kit, &plan), DAMAGED);
-    refused(wallet.sign(&kit, &plan), DAMAGED);
+    let wallet = Wallet::open(&fixture.path).unwrap();
+    refused(wallet.authorize_plan(&kit, &plan), DAMAGED);
+    refused(wallet.sign_plan(&kit, &plan), DAMAGED);
 
     // The controller's guard waits for that key and for no other. Signed with no journal, by the
     // key the guard commits to, the spend passes. Signed by the key after it, the controller
@@ -1223,14 +1279,12 @@ fn a_stopped_chain_stays_stopped() {
     // for its spend path has a second way. That crate tests it.
     const FRESH: Word = [0xa8; 32];
     let other = Fixture::new();
-    let mut fresh = Wallet::create_with_master(&other.path, 3, FRESH).unwrap();
+    let fresh = Wallet::create_with_master(&other.path, 3, FRESH).unwrap();
     let replacement = open_ots(&kit, 0x7c, fresh.head());
     let previous = fresh.previous(fresh.head(), None).unwrap();
-    let repair = Spend {
-        next_controller: Some(replacement.id),
-        ..spend(&account, &replacement, previous, vec![coin], vec![pay(10 * KAS - FEE)])
-    };
-    refused_as(fresh.authorize(&kit, &repair), "the account does not name this controller");
+    let repair = (spend(&account, &replacement, previous, vec![coin], vec![pay(10 * KAS - FEE)]))
+        .next_controller(Some(replacement.id));
+    refused_as(fresh.authorize_plan(&kit, &repair), "the account does not name this controller");
     assert!(!fresh.status(None).unwrap().bound);
     let layout = Raw::honest(&kit, &repair);
     refused_only_by(&layout.owner_signed(&kit, slot_key(&FRESH, 3)), &layout.entries(), AT_ACCOUNT);

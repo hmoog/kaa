@@ -171,8 +171,7 @@ fn one_signature_moves_kas_and_tokens() {
         inputs: vec![at_address, by_id],
         outputs: vec![to(key_held(Key(0xb2), 600)), to(kept)],
     };
-    let plan = account
-        .spend(controller, Key(0x82).state())
+    let plan = Plan::new(account.spend(controller, Key(0x82).state()))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
@@ -188,8 +187,7 @@ fn one_signature_moves_kas_and_tokens() {
     let kept = TokenCoin { coin: Coin::from_output(&tx, 5).unwrap(), state: kept };
     let outputs = vec![kit.change(account.id, left - TOKEN_FEE)];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(Key(0xb2), 100))] };
-    let next = account
-        .spend(controller, Key(0x83).state())
+    let next = Plan::new(account.spend(controller, Key(0x83).state()))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
@@ -222,8 +220,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
         ],
     };
     let outputs = vec![kit.change(account.id, 10 * KAS - TOKEN_FEE - TOKEN_SOMPI)];
-    let plan = account
-        .spend(controller.clone(), next)
+    let plan = Plan::new(account.spend(controller.clone(), next))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);

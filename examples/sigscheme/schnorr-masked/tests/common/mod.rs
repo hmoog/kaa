@@ -13,7 +13,7 @@ use kaa_core_account::Account;
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::{
     MaskedSignature, SchnorrMasked, SchnorrMaskedState, Spend,
 };
@@ -31,9 +31,25 @@ use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 /// Where each stands in a spend of an account that names the controller directly, as an input and
 /// as an output. The account's script fixes both.
 pub const AT_ACCOUNT: usize = 0;
-pub const AT_CONTROLLER: usize = AccountCoin::CONTROLLER_INPUT;
+pub const AT_CONTROLLER: usize = 1;
 /// The first input and the first output after those two.
 pub const FIRST_FREE: usize = 2;
+
+/// A transaction made of one spend that a masked Schnorr sigscheme signs.
+pub type Plan = kaa_testing::Plan<SchnorrMasked>;
+
+/// Signing a [`Plan`] with a key the test holds.
+pub trait PlanExt {
+    /// The plan's message signed by the secret key `secret`, after every check. Whether it is the
+    /// key the controller holds the commitment to is for the script to say.
+    fn sign(&self, kit: &Kit<'_>, secret: &Word) -> Result<MaskedSignature>;
+}
+
+impl PlanExt for Plan {
+    fn sign(&self, kit: &Kit<'_>, secret: &Word) -> Result<MaskedSignature> {
+        SchnorrMasked::sign(secret, &self.message(kit)?)
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Compiled
@@ -174,28 +190,21 @@ pub fn plan(
     next: Key,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
-) -> Spend {
-    Spend {
-        account: account.clone(),
-        path: vec![],
-        repair: false,
-        signer: signer.clone(),
-        next_controller: None,
-        close: false,
-        next: SchnorrMaskedState { commitment: next.commitment() },
-        coins,
-        outputs,
-        transfers: vec![],
-        lock_time: 0,
-        beside: vec![],
-        output_order: vec![],
-    }
+) -> Plan {
+    Plan::new(
+        Spend::new(
+            account.clone(),
+            signer.clone(),
+            SchnorrMaskedState { commitment: next.commitment() },
+        )
+        .coins(coins),
+    )
+    .outputs(outputs)
 }
 
 /// `plan` signed by `key` and assembled by the library, which runs every input as it builds.
-pub fn signed(kit: &Kit<'_>, plan: &Spend, key: Key) -> Transaction {
-    let m = plan.signing_hash(kit).unwrap();
-    plan.assemble(kit, &key.signed(&m)).unwrap()
+pub fn signed(kit: &Kit<'_>, plan: &Plan, key: Key) -> Transaction {
+    plan.assemble_with(kit, |m| SchnorrMasked::sign(&key.secret(), m)).unwrap()
 }
 
 /// One account that names one controller, with one coin of 10 KAS: the layout of the library today.
@@ -229,7 +238,7 @@ impl Scene {
     /// A payment of 6 KAS from the coin, with the rest less the fee back at the account's address.
     /// The account is input 0, the controller input 1 and the coin input 2. The outputs are the two
     /// successors, the payee and the change.
-    pub fn payment(&self) -> Spend {
+    pub fn payment(&self) -> Plan {
         plan(
             &self.account,
             &self.signer,

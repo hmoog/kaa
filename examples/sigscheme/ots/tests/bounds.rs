@@ -23,7 +23,7 @@ mod common;
 use common::*;
 use kaa_devkit_argent::Kit;
 use kaa_devkit_wallet::{AccountCoin, Coin};
-use kaa_examples_sigscheme_ots::{Ots, Spend};
+use kaa_examples_sigscheme_ots::Ots;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
@@ -49,7 +49,7 @@ fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement
     let (account, signer): (AccountCoin, Ots) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, count, total);
     let outputs = payments(&coins, payees);
-    let plan: Spend = spend(&account, &signer, chain.after(0), coins, outputs);
+    let plan: Plan = spend(&account, &signer, chain.after(0), coins, outputs);
     let tx = plan.prove(kit, &signature(kit, &plan, chain.key(0))).unwrap();
     let measured = Measurement::take(&tx, &plan.entries()).unwrap();
     println!(

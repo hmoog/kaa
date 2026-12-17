@@ -5,13 +5,11 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::Result;
 use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
 
 use crate::Recovery;
 
 /// What a recovery policy holds: the two controllers it names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecoverableState {
     /// The covenant ID of the spend controller.
     pub spend: Hash,

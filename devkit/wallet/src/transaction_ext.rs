@@ -15,7 +15,7 @@ use kaspa_consensus_core::{
         tx as tx_hash,
     },
     mass::{ContextualMasses, Mass, MassCalculator, ScriptUnits},
-    tx::{PopulatedTransaction, ScriptPublicKey, Transaction, UtxoEntry},
+    tx::{PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutpoint, UtxoEntry},
 };
 use kaspa_txscript::{
     EngineCtx, EngineFlags, TxScriptEngine, caches::Cache, covenants::CovenantsContext,
@@ -29,6 +29,9 @@ use crate::{Coin, Result, Word};
 pub trait TransactionExt {
     /// Whether `entries` are the transaction's UTXO entries, one per input.
     fn check_entries(&self, entries: &[UtxoEntry]) -> Result<()>;
+
+    /// The input that spends `outpoint`. Refused unless exactly one does.
+    fn input_index(&self, outpoint: &TransactionOutpoint) -> Result<usize>;
 
     /// The lineage this funding transaction opens: exactly one bound output, holding `script`, with
     /// the covenant ID consensus derives for a lineage that starts with it alone. Returns that ID
@@ -87,6 +90,20 @@ impl TransactionExt for Transaction {
             return Err("every input needs its UTXO entry, in input order".into());
         }
         Ok(())
+    }
+
+    fn input_index(&self, outpoint: &TransactionOutpoint) -> Result<usize> {
+        let mut spending = self
+            .inputs
+            .iter()
+            .enumerate()
+            .filter(|(_, input)| input.previous_outpoint == *outpoint)
+            .map(|(index, _)| index);
+        match (spending.next(), spending.next()) {
+            (Some(index), None) => Ok(index),
+            (None, _) => Err(format!("no input spends {outpoint}").into()),
+            (Some(_), Some(_)) => Err(format!("{outpoint} is spent twice").into()),
+        }
     }
 
     fn verify_singleton_genesis(

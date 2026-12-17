@@ -181,8 +181,7 @@ fn one_signature_moves_kas_and_tokens() {
         inputs: vec![at_address, by_id],
         outputs: vec![to(key_held(0xb2, 600)), to(kept)],
     };
-    let plan = account
-        .spend(controller.clone(), controller.state)
+    let plan = Plan::new(account.spend(controller.clone(), controller.state))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
@@ -201,8 +200,7 @@ fn one_signature_moves_kas_and_tokens() {
         kit.framework.address(account.id).unwrap().script_public_key(),
     )];
     let transfer = Transfer { inputs: vec![kept], outputs: vec![to(key_held(0xb2, 100))] };
-    let next = account
-        .spend(controller.clone(), controller.state)
+    let next = Plan::new(account.spend(controller.clone(), controller.state))
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);

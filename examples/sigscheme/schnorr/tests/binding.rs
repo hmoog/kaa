@@ -15,12 +15,12 @@ mod common;
 use common::*;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountCoin, Coin};
-use kaa_examples_sigscheme_schnorr::{SchnorrState, Spend};
+use kaa_examples_sigscheme_schnorr::SchnorrState;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
 /// `plan` built by hand, input for input and output for output what the library would build, with
 /// `signature` in the controller's witness whatever it was made for. Nothing is run.
-fn built_with(scene: &Scene, plan: &Spend, signature: &[u8]) -> (Transaction, Vec<UtxoEntry>) {
+fn built_with(scene: &Scene, plan: &Plan, signature: &[u8]) -> (Transaction, Vec<UtxoEntry>) {
     let kit = &scene.kit;
     let mut tx = plan.unsigned(kit).unwrap();
     let entries = plan.entries();
@@ -61,7 +61,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     tx.assert_accepted(&entries);
 
     let (second, coin) = second_account(&scene, 0x32);
-    let theirs = Spend { account: second.clone(), coins: vec![coin], ..plan.clone() };
+    let theirs = plan.clone().account(second.clone()).coins(vec![coin]);
     let (tx, entries) = built_with(&scene, &theirs, &signature);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
@@ -91,13 +91,13 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let coin = kit.deposit(account.id, 0x34, DEPOSIT);
     let plan = scene.payment();
     let signature = plan.sign(kit, &scene.owner).unwrap();
-    let theirs = Spend { account, signer: twin.clone(), coins: vec![coin], ..plan.clone() };
+    let theirs = plan.clone().account(account).signer(twin.clone()).coins(vec![coin]);
     let (tx, entries) = built_with(&scene, &theirs, &signature);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The twin beside the first account, signed by the key over exactly that transaction.
-    let mut tx = Spend { signer: twin.clone(), ..plan.clone() }.unsigned(kit).unwrap();
-    let entries = Spend { signer: twin.clone(), ..plan.clone() }.entries();
+    let mut tx = plan.clone().signer(twin.clone()).unsigned(kit).unwrap();
+    let entries = plan.clone().signer(twin.clone()).entries();
     put_framework_witnesses(
         kit,
         &mut tx,
@@ -137,7 +137,7 @@ fn only_the_key_changes_the_accounts_successor() {
     );
     renamed.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
-    let plan = Spend { next_controller: Some(elsewhere.id), ..scene.payment() };
+    let plan = scene.payment().next_controller(Some(elsewhere.id));
     let (tx, entries) = scene.signed(&plan);
     tx.assert_accepted(&entries);
     let (account, controller) = plan.successors(&tx).unwrap();
@@ -148,22 +148,17 @@ fn only_the_key_changes_the_accounts_successor() {
     // The other controller's key pays from the account. The old key's controller is no longer
     // named: the library refuses, and built by hand the account refuses.
     let change = Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
-    let next = Spend {
-        account: account.clone(),
-        signer: elsewhere.clone(),
-        next: SchnorrState { key: elsewhere.state.key },
-        coins: vec![change.clone()],
-        outputs: vec![paid_out(change.utxo.amount - FEE)],
-        ..plan.clone()
-    };
+    let next = plan
+        .clone()
+        .account(account.clone())
+        .signer(elsewhere.clone())
+        .next(SchnorrState { key: elsewhere.state.key })
+        .coins(vec![change.clone()])
+        .outputs(vec![paid_out(change.utxo.amount - FEE)]);
     let (paid, entries) =
         (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
     paid.assert_accepted(&entries);
-    let stale = Spend {
-        signer: controller.clone(),
-        next: SchnorrState { key: controller.state.key },
-        ..next
-    };
+    let stale = next.signer(controller.clone()).next(SchnorrState { key: controller.state.key });
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();

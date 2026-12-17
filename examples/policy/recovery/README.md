@@ -96,10 +96,10 @@ move the account.
 
 ## Using it
 
-The library knows no sigscheme. A signing library assembles every
-transaction with the spend builder of
+The library knows no sigscheme. A signing library signs every
+transaction through `Spend` of
 [kaa-devkit-argent](../../../devkit/argent/README.md), and this crate hands the
-recovery policy to that builder as a `Policy`.
+recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
@@ -115,25 +115,25 @@ recovery policy to that builder as a `Policy`.
    behind it in a transaction its present controller signs, and keeps
    its ID and its address.
 2. **Pay.** The spend's path is the policy that
-   `Recoverable::spend_policy` makes. The builder lays out the account,
+   `Recoverable::spend_policy` makes. The spend lays in the account,
    the policy, the sigscheme that signs and the coins, in that order.
 3. **Repair.** The path is the policy that
    `Recoverable::recovery_policy` makes, followed by the spend policy of
    the level below when a recovery policy stands in the recovery slot,
    one entry for each level the repair passes. The spend is marked as a
-   repair with `Spend::repair(true)`: the builder signs for a policy that
-   comes back changed only in a spend marked so.
+   repair with `Spend::repair(true)`: a policy that comes back changed
+   is signed for only in a spend marked so.
 
 ```rust
 // scripts, signing: the compiled scripts of this crate and of kaa-examples-sigscheme-ots
 // level1, level2: two levels of a chain, each a Recoverable; the account names level 1
 // next: the RecoverableState level 1 holds after the repair
-let rec = scripts.kit(&framework, &[&signing.ots])?;
+let rec = scripts.kit(&[&signing.artifact])?;
 let payment = vec![level1.spend_policy(&rec)?];
 let repair = vec![level1.recovery_policy(&rec, &next)?, level2.spend_policy(&rec)?];
 
 // signer, previous: level 1's spend controller and its next guard, as in kaa-examples-sigscheme-ots
-let spend = account.spend(signer, OtsState { guard: previous }).path(payment).coins(coins).outputs(outputs);
+let spend = account.spend(signer, OtsState { guard: previous }).path(payment).coins(coins);
 // A repair takes `repair` as its path, is signed by level 2's spend controller, and adds `.repair(true)`.
 ```
 
@@ -150,7 +150,7 @@ What the libraries refuse before anything is signed:
   `Recoverable::verify_genesis` and `Recoverable::recovery_policy` run
   it. `Recoverable::recovery_policy` refuses a policy whose recovery
   path never opens.
-- The spend builder refuses what
+- The spend refuses what
   [kaa-core-account](../../../core/account/docs/security.md#what-the-library-refuses)
   lists, among it a changed policy in a spend not marked as a repair.
 

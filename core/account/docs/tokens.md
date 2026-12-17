@@ -98,8 +98,8 @@ rules run once per transaction. Several tokens move in one transaction,
 each with a transfer of its own. The token inputs follow the coins. The
 token outputs stand anywhere among the outputs, in the order of their
 transfer: the leader checks the k-th output under the token's ID against
-the k-th new state. The spend builder refuses an order of the outputs
-that changes that order.
+the k-th new state. A spend signs no order of the outputs that changes
+that order.
 
 | To | Use |
 | --- | --- |
@@ -107,8 +107,8 @@ that changes that order.
 | Learn early what the scripts would refuse | `Transfer::check_all` |
 | Refuse inputs and kept outputs open to borrowing | `Transfer::check_closed_to_borrowing` |
 | Move tokens in a spend | `Spend::transfers` |
-| Lay a transfer out by hand | `Transfer::append_inputs`, `Transfer::append_outputs` |
-| Commit to the token outputs and inputs | `Transfer::created`, `Transfer::coins` |
+| Lay a transfer into a transaction by hand | `Transfer::append` |
+| Commit to the token outputs | `Transfer::created` |
 
 ## The token program is somebody else's
 

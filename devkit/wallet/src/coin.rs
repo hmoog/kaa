@@ -4,13 +4,11 @@ use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput, UtxoEntry},
 };
-use serde::{Deserialize, Serialize};
 
 use crate::Result;
 
 /// An outpoint and the UTXO entry stored there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Coin {
     /// Where the coin is.
     pub outpoint: TransactionOutpoint,

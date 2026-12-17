@@ -19,7 +19,6 @@ kaa-core-account.workspace     = true
 kaa-devkit-argent.workspace    = true
 kaa-devkit-wallet.workspace    = true
 kaspa-consensus-core.workspace = true
-serde.workspace                = true
 
 [dev-dependencies]
 # The Argent compiler, for the tests that compile a fixture of their own.

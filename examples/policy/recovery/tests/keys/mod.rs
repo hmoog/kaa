@@ -13,10 +13,10 @@ use std::sync::OnceLock;
 
 use argent_runtime::InputSigScript;
 use kaa_devkit_argent::{Compiled, Controller, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
 use kaa_examples_sigscheme_ots::{
-    self as ots, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage,
+    self as ots, Authorized, Ots, OtsState, Signature, SigningKey, Spend, SpendMessage, Wallet,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -24,6 +24,22 @@ use kaspa_consensus_core::{
 };
 
 use crate::common::*;
+
+/// A transaction made of one spend that a one-time-signature sigscheme signs.
+pub type Plan = kaa_testing::Plan<Ots>;
+
+/// The journal over a [`Plan`]: the plan's transaction as a context whose spend signs through the
+/// journal.
+pub trait WalletTestExt {
+    /// [`Wallet::authorize`] for the plan's transaction.
+    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized>;
+}
+
+impl WalletTestExt for Wallet {
+    fn authorize_plan(&self, kit: &Kit<'_>, plan: &Plan) -> Result<Authorized> {
+        self.authorize(kit, &plan.context(kit, self.signer())?)
+    }
+}
 
 pub fn ots_scripts() -> &'static Compiled {
     static BUILT: OnceLock<Compiled> = OnceLock::new();
@@ -109,7 +125,7 @@ impl Keys {
     }
 
     /// These keys after `plan`, which their next key signed, confirmed in `tx`: one key on.
-    pub fn after(self, plan: &Spend, tx: &Transaction) -> Self {
+    pub fn after(self, plan: &Plan, tx: &Transaction) -> Self {
         let (_, signer) = plan.successors(tx).unwrap();
         Self { signer, used: self.used + 1, ..self }
     }
@@ -135,32 +151,33 @@ impl Keys {
         path: Vec<Policy>,
         coins: Vec<Coin>,
         outputs: Vec<TransactionOutput>,
-    ) -> Spend {
-        Spend {
-            account: account.clone(),
-            repair: path.iter().any(Policy::changed),
-            path,
-            signer: self.signer.clone(),
-            next_controller: None,
-            close: false,
-            next: OtsState { guard: self.chain.after(self.used) },
-            coins,
+    ) -> Plan {
+        Plan {
+            spend: Spend {
+                account: account.clone(),
+                repair: path.iter().any(Policy::changed),
+                path,
+                signer: self.signer.clone(),
+                next_controller: None,
+                close: false,
+                next: OtsState { guard: self.chain.after(self.used) },
+                coins,
+                transfers: vec![],
+            },
             outputs,
-            transfers: vec![],
             lock_time: 0,
-            beside: vec![],
             output_order: vec![],
         }
     }
 
     /// `plan` signed by the next key and assembled by the signing library, with the spent entries.
     /// The library runs every input when it assembles, so this is for a transaction that passes.
-    pub fn signed(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
+    pub fn signed(&self, kits: &Kits, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
         (plan.assemble(&kits.ots, &self.signature(kits, plan)).unwrap(), plan.entries())
     }
 
     /// The next key's signature over `plan`.
-    pub fn signature(&self, kits: &Kits, plan: &Spend) -> Signature {
+    pub fn signature(&self, kits: &Kits, plan: &Plan) -> Signature {
         self.key().sign(&plan.message(&kits.ots).unwrap().bytes().unwrap())
     }
 
@@ -168,7 +185,7 @@ impl Keys {
     /// input refuses: the library does not assemble one, and a test says which input it is. The
     /// message is [`unchecked`]'s, so this signs a plan the library refuses to sign as well, to
     /// show what the scripts do with it.
-    pub fn signed_unrun(&self, kits: &Kits, plan: &Spend) -> (Transaction, Vec<UtxoEntry>) {
+    pub fn signed_unrun(&self, kits: &Kits, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
         let message = unchecked(kits, plan);
         let (tx, entries) =
             self.built_with(kits, plan, &self.key().sign(&message.bytes().unwrap()));
@@ -184,7 +201,7 @@ impl Keys {
     pub fn built_with(
         &self,
         kits: &Kits,
-        plan: &Spend,
+        plan: &Plan,
         signature: &Signature,
     ) -> (Transaction, Vec<UtxoEntry>) {
         assert!(
@@ -199,23 +216,11 @@ impl Keys {
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
             inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
         }
-        for (beside, at) in plan.beside.iter().zip(plan.beside_indexes()) {
-            inputs[at] =
-                Some(Extra::account(&beside.account, beside.next_account().unwrap().controller));
-        }
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
         inputs.extend(
             plan.coins.iter().map(|coin| Extra::address(&kits.rec, plan.account.id, coin.clone())),
         );
-        for beside in &plan.beside {
-            inputs.extend(
-                beside
-                    .coins
-                    .iter()
-                    .map(|coin| Extra::address(&kits.rec, beside.account.id, coin.clone())),
-            );
-        }
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();
@@ -294,7 +299,7 @@ pub fn recoverable(kits: &Kits, tag: u8, spend: Hash, recovery: Recovery) -> Rec
 /// The message of `plan` as [`Spend::message`] makes it, without the library's checks: the fields
 /// it signs and the signing hash of the transaction the library lays out. For a plan the library
 /// refuses, to show that the scripts refuse it too.
-pub fn unchecked(kits: &Kits, plan: &Spend) -> SpendMessage {
+pub fn unchecked(kits: &Kits, plan: &Plan) -> SpendMessage {
     SpendMessage {
         controller_id: plan.signer.id.as_bytes(),
         account_id: plan.account.id.as_bytes(),

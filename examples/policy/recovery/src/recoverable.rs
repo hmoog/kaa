@@ -6,14 +6,12 @@ use argent_runtime::ArtifactValue;
 use kaa_devkit_argent::{Contracts, Controller, Kit};
 use kaa_devkit_wallet::{Coin, Policy, Result};
 use kaspa_consensus_core::Hash;
-use serde::{Deserialize, Serialize};
 
 use crate::RecoverableState;
 
 /// The live output of one recovery policy: what an account names, or what another recovery policy
 /// names for its recovery path.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recoverable {
     /// Its covenant ID.
     pub id: Hash,

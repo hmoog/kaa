@@ -93,20 +93,21 @@ fn through(
     next: Key,
     coin: Coin,
     outputs: Vec<TransactionOutput>,
-) -> Spend {
-    Spend {
-        account: account.clone(),
-        path: vec![policy],
-        repair: false,
-        signer: signer.clone(),
-        next_controller: None,
-        close: false,
-        next: SchnorrMaskedState { commitment: next.commitment() },
-        coins: vec![coin],
+) -> Plan {
+    Plan {
+        spend: Spend {
+            account: account.clone(),
+            path: vec![policy],
+            repair: false,
+            signer: signer.clone(),
+            next_controller: None,
+            close: false,
+            next: SchnorrMaskedState { commitment: next.commitment() },
+            coins: vec![coin],
+            transfers: vec![],
+        },
         outputs,
-        transfers: vec![],
         lock_time: 0,
-        beside: vec![],
         output_order: vec![],
     }
 }
@@ -216,12 +217,10 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let policy = scene.controller.recovery_policy(&scene.kits.rec, &names).unwrap();
     assert!(policy.changed());
     let fee_only = vec![kit.change(scene.account.id, scene.coin.utxo.amount - FEE)];
-    let repair = Spend {
-        repair: true,
-        ..through(&scene.account, policy, &scene.recoverer, Key(0x42), scene.coin.clone(), fee_only)
-    };
-    let unsaid =
-        Spend { repair: false, ..repair.clone() }.signing_hash(kit).unwrap_err().to_string();
+    let repair =
+        through(&scene.account, policy, &scene.recoverer, Key(0x42), scene.coin.clone(), fee_only)
+            .repair(true);
+    let unsaid = repair.clone().repair(false).signing_hash(kit).unwrap_err().to_string();
     assert_eq!(unsaid, "a policy comes back changed, and the spend does not say it is a repair");
     let tx = signed(kit, &repair, RECOVERY_KEY);
     let entries = repair.entries();
@@ -252,7 +251,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     // policy refuses: it no longer names that one.
     let old = through(&account, policy, &scene.spender, Key(0x32), coin, outputs);
     let refusal = old.signing_hash(kit).unwrap_err().to_string();
-    assert_eq!(refusal, "the policy at input 1 asks for a controller this spend does not hold");
+    assert_eq!(refusal, "policy 0 of the path asks for a controller this spend does not hold");
     let (mut by_hand, entries) = Layout {
         inputs: vec![
             Extra::account(&account, account.account.controller),
@@ -311,8 +310,7 @@ fn a_repair_through_a_lower_level_passes() {
         scene.controller.spend_policy(&scene.kits.rec).unwrap(),
     ];
     let fee_only = vec![kit.change(account.id, coin.utxo.amount - FEE)];
-    let repair = account
-        .spend(scene.spender.clone(), Key(0x32).state())
+    let repair = Plan::new(account.spend(scene.spender.clone(), Key(0x32).state()))
         .path(path)
         .repair(true)
         .coins(vec![coin])
@@ -353,7 +351,7 @@ fn a_repair_through_a_lower_level_passes() {
 /// `plan` in every order of its outputs, each signed by `key` and assembled by the library, which
 /// runs every input as it builds. Every input passes, and the library finds each successor where
 /// the order put it. Returns how many orders passed.
-fn passes_in_every_order(kit: &Kit<'_>, plan: &Spend, key: Key) -> usize {
+fn passes_in_every_order(kit: &Kit<'_>, plan: &Plan, key: Key) -> usize {
     let mut passed = 0;
     for order in orders(plan.output_count()) {
         let ordered = plan.clone().output_order(order);
@@ -425,8 +423,7 @@ fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
         scene.controller.spend_policy(&scene.kits.rec).unwrap(),
     ];
     let fee_only = vec![kit.change(account.id, coin.utxo.amount - FEE)];
-    let repair = account
-        .spend(scene.spender.clone(), Key(0x32).state())
+    let repair = Plan::new(account.spend(scene.spender.clone(), Key(0x32).state()))
         .path(path)
         .repair(true)
         .coins(vec![coin])

@@ -14,9 +14,9 @@
 //! it directly, or a policy does. A [`Spend`] takes the policies between the account and this
 //! sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of each makes.
 //!
-//! This crate holds the script, the commitment and the signature, and what this controller adds to
-//! kaa-core-account's spend builder ([`kaa_devkit_argent::SigScheme`] and
-//! [`kaa_devkit_argent::Signer`]). Keys come from the caller. It fetches nothing and stores
+//! This crate holds the script, the commitment and the signature ([`SchnorrMasked::sign`]), and
+//! what this controller adds to kaa-devkit-argent's spend builder
+//! ([`kaa_devkit_argent::SigScheme`]). Keys come from the caller. It fetches nothing and stores
 //! nothing.
 //!
 //! Experimental research code. See `README.md`.

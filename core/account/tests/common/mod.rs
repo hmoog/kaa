@@ -17,7 +17,7 @@ use kaa_core_account::Account;
 pub use kaa_devkit_argent::AccountCoinExt;
 use kaa_devkit_argent::{
     ArtifactExt, Kit,
-    kcc20::{Layout, Token, TokenCoin, TokenOutput, Transfer},
+    kcc20::{Token, TokenCoin, TokenOutput, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -148,7 +148,7 @@ pub fn spend(
     let next = next_controller
         .map_or(account.account, |controller| account.next_account(controller).unwrap());
     let mut context = account
-        .begin(&next)
+        .enter(TxContext::new(), &next)
         .unwrap()
         .actor_input(
             OPEN,
@@ -411,14 +411,35 @@ pub fn key_transfer(
     (tx, entries)
 }
 
-/// Where [`token_spend`] puts the token inputs behind `coins` coins, and the coin a token held at
-/// the address points to.
-pub fn token_layout(coins: usize) -> Layout {
-    Layout { first_input: 2 + coins, coin: (coins > 0).then_some(2) }
+/// The coin a token held at the address points to in [`token_spend`] with `coins` coins: the first
+/// of them, at input 2.
+pub fn pointed_coin(coins: usize) -> Option<usize> {
+    (coins > 0).then_some(2)
+}
+
+/// The token outputs of `transfers` as a transaction makes them whose token inputs start at input
+/// `first`: the first input of each transfer admits that transfer's outputs.
+pub fn tokens_created(
+    kit: &Kit<'_>,
+    transfers: &[Transfer],
+    first: usize,
+) -> Vec<TransactionOutput> {
+    let mut leader = first;
+    let mut created = Vec::new();
+    for transfer in transfers {
+        created.extend(transfer.created(kit, leader).unwrap());
+        leader += transfer.inputs.len();
+    }
+    created
+}
+
+/// The token outputs `transfers` spend, in input order.
+pub fn token_coins(transfers: &[Transfer]) -> impl Iterator<Item = &Coin> {
+    transfers.iter().flat_map(|transfer| &transfer.inputs).map(|input| &input.coin)
 }
 
 /// As [`spend`], with `transfers` laid out behind it: the token inputs follow the coins and the
-/// token outputs follow `outputs`.
+/// token outputs follow `outputs`. A token held at the address points at input `coin`.
 ///
 /// Nothing is checked first, so that a test can lay out what [`Transfer::check_all`] refuses. The
 /// Argent runtime runs every input in Rusty Kaspa's script engine, in order, before it hands out a
@@ -431,11 +452,11 @@ pub fn try_token_spend(
     coins: &[Coin],
     outputs: &[TransactionOutput],
     transfers: &[Transfer],
-    layout: Layout,
+    coin: Option<usize>,
 ) -> Result<(Transaction, Vec<UtxoEntry>), BuilderError> {
     let next = account.account;
     let mut context = account
-        .begin(&next)
+        .enter(TxContext::new(), &next)
         .unwrap()
         .actor_input(
             OPEN,
@@ -454,16 +475,17 @@ pub fn try_token_spend(
     for coin in coins {
         context = kit.address_input(context, account.id, coin).unwrap();
     }
-    context = Transfer::append_inputs(context, kit, account.id, transfers, layout).unwrap();
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
     }
-    context = Transfer::append_outputs(context, kit, transfers, layout).unwrap();
+    for transfer in transfers {
+        context = transfer.append(context, kit, account.id, coin).unwrap();
+    }
     let mut tx = kit.build(&context)?;
     let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
         .into_iter()
         .chain(coins)
-        .chain(Transfer::coins(transfers))
+        .chain(token_coins(transfers))
         .map(|coin| coin.utxo.clone())
         .collect();
     tx.commit_storage_mass(&entries).unwrap();
@@ -479,7 +501,7 @@ pub fn token_spend(
     outputs: &[TransactionOutput],
     transfers: &[Transfer],
 ) -> (Transaction, Vec<UtxoEntry>) {
-    try_token_spend(kit, account, controller, coins, outputs, transfers, token_layout(coins.len()))
+    try_token_spend(kit, account, controller, coins, outputs, transfers, pointed_coin(coins.len()))
         .unwrap()
 }
 

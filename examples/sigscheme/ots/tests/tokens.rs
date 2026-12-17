@@ -26,7 +26,7 @@ use kaa_devkit_argent::{
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
-use kaa_examples_sigscheme_ots::{Ots, OtsState, Spend, wallet::Wallet};
+use kaa_examples_sigscheme_ots::{Ots, OtsState, wallet::Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
@@ -105,7 +105,7 @@ impl Scene {
     }
 
     /// A spend of `coins` to `outputs`, for the chain's first key to sign.
-    fn spending(&self, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Spend {
+    fn spending(&self, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Plan {
         spend(&self.account, &self.signer, self.chain.after(0), coins, outputs)
     }
 
@@ -122,7 +122,7 @@ impl Scene {
     }
 
     /// Spend the coin for the fee and move `tokens`.
-    fn moving(&self, kit: &Kit<'_>, tokens: Transfer) -> Spend {
+    fn moving(&self, kit: &Kit<'_>, tokens: Transfer) -> Plan {
         let back = kit.change(self.id(), left_over(&tokens));
         let mut plan = self.spending(vec![self.coin.clone()], vec![back]);
         plan.transfers = vec![tokens];
@@ -138,7 +138,7 @@ fn untouched(entries: &[UtxoEntry], ours: &[Hash]) -> bool {
 /// Assert that the library refuses `plan` before any key is used, for a reason that mentions
 /// `reason`.
 #[track_caller]
-fn refused(kit: &Kit<'_>, plan: &Spend, reason: &str) {
+fn refused(kit: &Kit<'_>, plan: &Plan, reason: &str) {
     let error = plan.check(kit).expect_err("the library accepted the spend").to_string();
     assert!(error.contains(reason), "refused for another reason: {error}");
     assert!(plan.message(kit).is_err());
@@ -345,7 +345,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     // ordinary coin.
     let (token_at, coin_at) = (FIRST_FREE, FIRST_FREE + 1);
     for pointed in 0..4u8 {
-        let mut layout = Raw::honest(&kit, &Spend { transfers: vec![], ..bare.clone() });
+        let mut layout = Raw::honest(&kit, &bare.clone().transfers(vec![]));
         layout.extras.push(Extra {
             coin: held.coin.clone(),
             unlock: token_witness(&held.state, Some(&all_to_bob.outputs), &[pointed]),
@@ -505,7 +505,7 @@ fn two_tokens_move_in_one_spend() {
 /// An honest spend that sends 300 of the account's 500 tokens to Bob and keeps the rest at the
 /// address, with its transaction. The inputs are the account, its controller, the coin and the
 /// token. The outputs are the two successors, the coin's change and the two token outputs.
-fn payment(kit: &Kit<'_>, scene: &mut Scene) -> (Spend, Transaction) {
+fn payment(kit: &Kit<'_>, scene: &mut Scene) -> (Plan, Transaction) {
     let held = scene.at_address(kit, 0x74, 500);
     let kept = scene.address(kit, 200);
     let plan = scene.moving(
@@ -765,11 +765,8 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // for it.
     let other_chain = Chain::new(0x60, 3);
     let other = open_ots(&kit, 0x78, other_chain.head());
-    let foreign = Spend {
-        signer: other.clone(),
-        next: OtsState { guard: other_chain.after(0) },
-        ..transfer.clone()
-    };
+    let foreign =
+        transfer.clone().signer(other.clone()).next(OtsState { guard: other_chain.after(0) });
     assert!(foreign.check(&kit).is_err());
     assert!(foreign.message(&kit).is_err());
     // Signed all the same, by hand, with a key of that controller's chain, the same transfer has
@@ -792,7 +789,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // above also hands the account to the other controller, and keeps 200 of the tokens for the
     // account.
     let kept = scene.covenant(200);
-    let mut handed = Spend { next_controller: Some(other.id), ..transfer.clone() };
+    let mut handed = transfer.clone().next_controller(Some(other.id));
     handed.transfers[0].outputs =
         vec![TokenOutput::of(TokenState::key_held(&BOB, 500)), TokenOutput::of(kept)];
     handed.outputs = vec![kit.change(account, coin.utxo.amount - TOKEN_FEE)];
@@ -825,7 +822,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
-    let plan = Spend { signer: other, next: OtsState { guard: other_chain.after(0) }, ..late };
+    let plan = late.signer(other).next(OtsState { guard: other_chain.after(0) });
     let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
@@ -920,7 +917,7 @@ fn the_token_keeps_its_own_rules() {
     lenient.max_outputs = 4;
     let lenient_kit = scripts().kit_holding(&[], &[&lenient]).unwrap();
     let directory = tempfile::tempdir().unwrap();
-    let mut wallet = Wallet::create(&directory.path().join("account.wallet"), 3).unwrap();
+    let wallet = Wallet::create(&directory.path().join("account.wallet"), 3).unwrap();
     let (account, signer) = open_account(&lenient_kit, 0x81, wallet.head());
     let coin = lenient_kit.deposit(account.id, 0x82, 10 * KAS);
     let held = scene.minter.mint(
@@ -937,7 +934,7 @@ fn the_token_keeps_its_own_rules() {
     }];
     plan.check(&lenient_kit).unwrap();
     // The token is input 3, after the coin.
-    let error = wallet.authorize(&lenient_kit, &plan).err().unwrap().to_string();
+    let error = wallet.authorize_plan(&lenient_kit, &plan).err().unwrap().to_string();
     assert!(error.contains(&format!("input {TOKEN} script failed")), "{error}");
     assert!(!wallet.status(Some(signer.state.guard)).unwrap().bound);
 }
@@ -1096,7 +1093,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let kit = token_kit();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("account.wallet");
-    let mut wallet = Wallet::create(&path, 4).unwrap();
+    let wallet = Wallet::create(&path, 4).unwrap();
     let (account, signer) = open_account(&kit, 0x71, wallet.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x73);
@@ -1114,30 +1111,28 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     }];
 
     // One key, one message: KAS and tokens together.
-    let authorized = wallet.authorize(&kit, &plan).unwrap();
+    let authorized = wallet.authorize_plan(&kit, &plan).unwrap();
     authorized.transaction.assert_accepted(&plan.entries());
     assert_eq!((authorized.transaction.inputs.len(), authorized.transaction.outputs.len()), (4, 6));
     assert!(wallet.status(Some(guard)).unwrap().bound);
 
     // Asked again, also after the file was closed and opened, the journal returns the same
     // signature and the same transaction.
-    let again = wallet.authorize(&kit, &plan).unwrap();
+    let again = wallet.authorize_plan(&kit, &plan).unwrap();
     assert!(again.signature == authorized.signature);
     assert_eq!(again.transaction, authorized.transaction);
     drop(wallet);
-    let mut wallet = Wallet::open(&path).unwrap();
-    assert!(wallet.authorize(&kit, &plan).unwrap().signature == authorized.signature);
+    let wallet = Wallet::open(&path).unwrap();
+    assert!(wallet.authorize_plan(&kit, &plan).unwrap().signature == authorized.signature);
 
-    // The stored spend holds the transfers too.
-    let stored: Spend = serde_json::from_slice(&wallet.pending(guard).unwrap().unwrap()).unwrap();
-    assert_eq!(stored, plan);
-    assert_eq!(stored.transfers[0].outputs[0].state, TokenState::key_held(&BOB, 300));
+    // The stored transaction holds the token outputs too.
+    assert_eq!(wallet.pending(guard).unwrap().unwrap(), authorized.transaction);
 
     // The same key signs no other destination for the tokens, whatever happens to the KAS.
     let mut other = plan.clone();
     other.transfers[0].outputs[0].state = TokenState::key_held(&THIEF, 300);
     other.check(&kit).unwrap();
-    let error = wallet.authorize(&kit, &other).err().unwrap().to_string();
+    let error = wallet.authorize_plan(&kit, &other).err().unwrap().to_string();
     assert!(error.contains("slot already bound to a different"), "{error}");
 }
 
@@ -1147,7 +1142,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
 
 /// A spend of `count` deposits of 5 KAS and three token outputs of the account, to `payees`
 /// ordinary outputs and `created` token outputs.
-fn sized(kit: &Kit<'_>, scene: &mut Scene, count: usize, payees: usize, created: usize) -> Spend {
+fn sized(kit: &Kit<'_>, scene: &mut Scene, count: usize, payees: usize, created: usize) -> Plan {
     let coins: Vec<Coin> =
         (0..count).map(|index| kit.deposit(scene.id(), 0xb0 + index as u8, 5 * KAS)).collect();
     let tokens = vec![

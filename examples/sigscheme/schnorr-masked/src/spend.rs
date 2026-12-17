@@ -7,7 +7,7 @@
 
 use crate::SchnorrMasked;
 
-/// One spend of an account that a masked Schnorr sigscheme signs: kaa-core-account's builder with
+/// One spend of an account that a masked Schnorr sigscheme signs: kaa-devkit-argent's builder with
 /// this controller as the sigscheme. `next` holds the commitment the controller holds afterwards:
 /// the [`crate::SchnorrMaskedState::commitment`] of the key that signs next. The script refuses the
 /// current one. It cannot tell an older one, so a wallet must never give the commitment of a key

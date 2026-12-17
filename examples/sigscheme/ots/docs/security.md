@@ -104,7 +104,7 @@ between, which names one output and has no rule about the account.
 | The sigscheme signs from behind one policy and from behind two, and its signature covers every policy. | `the_controller_signs_from_behind_a_policy_it_does_not_know`, `the_controller_signs_from_behind_two_policies`, `the_signature_covers_every_policy` |
 | A token moves from behind a policy. | `a_token_moves_from_behind_a_policy` |
 | The library refuses what it can see is wrong with a path: a first policy the account does not name, a controller twice, a policy without its covenant ID, a policy that comes back changed in a spend that is no repair, and a policy that holds the input before it behind an input that changes. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_library_refuses_a_policy_that_holds_the_input_before_it_behind_an_input_that_changes` |
-| `Wallet::authorize` runs a path before it binds a key. `Wallet::sign` does not, and a key it binds to a spend a policy refuses is used up. | `the_journal_runs_a_path_before_it_binds_a_key` |
+| `Wallet::authorize` runs a path before it binds a key. `Wallet::sign` does not, and a key it binds to a transaction a policy refuses is used up. | `the_journal_runs_a_path_before_it_binds_a_key` |
 
 ### Tokens
 
@@ -165,11 +165,12 @@ A row that shows something else says so.
 | Each key comes from the master by its number, under a domain with the crate's full name. Two journals have different masters and different heads. | `each_key_comes_from_the_master_by_slot_under_the_crates_full_name`, `journals_derive_independent_keys` |
 | One message per key: a retry returns the same signature, and other messages are refused, after a restart and by two processes at once. | `authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature`, `a_bound_key_refuses_every_other_message`, `two_processes_racing_for_one_key_release_one_message` |
 | A spend that cannot be valid, or that the script refuses, leaves the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free`, `a_spend_the_script_would_refuse_is_never_released` |
+| The journal's signing function signs with a free key only while `Wallet::authorize` builds the transaction, and for one message. A transaction built anywhere else gets a signature only once its key is bound to its message, and a transaction in which nothing signs through the journal binds no key. | `a_free_key_signs_only_while_the_journal_runs_the_transaction` |
 | Keys sign in chain order, following the sigscheme's guard. | `keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard` |
 | The last key installs the head of a fresh chain, and no other key can: the journal refuses, and without it the sigscheme refuses while every other input passes. | `the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can` |
-| An interrupted payment is rebuilt from the stored spend. A crash after the reservation resumes with the same spend only, and a crash before it leaves the key free. | `an_interrupted_payment_is_rebuilt_from_the_stored_spend`, `a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other`, `a_crash_between_the_stored_spend_and_the_reservation_leaves_the_key_free` |
-| Damaged headers, tables, records and stored spends fail closed. A record of another journal or another key does not verify. | `a_damaged_reservation_never_releases_a_signature`, `a_record_from_another_journal_or_another_slot_does_not_verify`, `a_damaged_header_or_guard_table_refuses_to_open`, `a_damaged_stored_spend_blocks_nothing_but_its_own_retrieval` |
-| No secret appears in errors, `Debug` output or stored spends. | `no_secret_appears_in_errors_debug_output_or_stored_spends` |
+| An interrupted payment is sent again from the stored transaction. A crash after the reservation resumes with the same spend only, and a crash before it leaves the key free. | `an_interrupted_payment_is_sent_again_from_the_stored_transaction`, `a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other`, `a_crash_between_the_stored_transaction_and_the_reservation_leaves_the_key_free` |
+| Damaged headers, tables, records and stored transactions fail closed. A record of another journal or another key does not verify. | `a_damaged_reservation_never_releases_a_signature`, `a_record_from_another_journal_or_another_slot_does_not_verify`, `a_damaged_header_or_guard_table_refuses_to_open`, `a_damaged_stored_transaction_blocks_nothing_but_its_own_retrieval` |
+| No secret appears in errors, `Debug` output or stored transactions. | `no_secret_appears_in_errors_debug_output_or_stored_transactions` |
 | A restored older copy signs a second message with a used key, and cannot know it. | `a_restored_snapshot_can_sign_twice_and_the_journal_cannot_know` |
 
 ## Assumptions

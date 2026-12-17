@@ -139,7 +139,8 @@ No script fixes the policy's input index or the index of its successor.
 Each successor is the one output bound to its input, and outputs stand
 in any order the caller gives.
 
-**In a payment**, as the spend builder of kaa-devkit-argent lays it out:
+**In a payment**, as `Spend` of kaa-devkit-argent lays it into an empty
+transaction:
 
 | Input | What stands there | Comes back |
 | ---: | --- | --- |
@@ -151,8 +152,8 @@ in any order the caller gives.
 The account may stand at any input, as long as the policy stands right
 after it.
 
-**In a repair** with the account, the spend builder puts every level
-that takes its spend path in front of the account, from input 0 on.
+**In a repair** with the account, the spend puts every level that
+takes its spend path in front of the account, from input 0 on.
 Then come the account, each level on its recovery path from the top
 down, the sigscheme that signs and the coins. The
 [README](../README.md#chains-of-recovery) shows the two repairs of a
@@ -163,8 +164,8 @@ path, the sigscheme and the coins stand in that order.
 **In a repair without the account**, a coin pays the fee, and the
 policy on its recovery path stands anywhere beside its recovery
 controller. A lower level on its spend path stands at input 0 or right
-after an input that comes back as it was. The spend builder starts every
-transaction at an account, so such a repair is built by hand.
+after an input that comes back as it was. A spend is of an account, so
+such a repair is built by hand.
 
 ## How it is opened
 
