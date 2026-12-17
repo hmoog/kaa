@@ -4,7 +4,6 @@
 //! account ID and nothing else, so the address depends on the ID alone.
 
 use kaa_core_txscript::{
-    Asm::{self, Ops},
     RedeemScript,
     opcodes::{OpCovInputCount, OpData32},
     pay_to_script_hash_signature_script_len,
@@ -43,16 +42,13 @@ impl Address {
         pay_to_script_hash_signature_script_len(0, size_of::<Self>());
 
     /// The code of every address: what follows the push of the account ID in its script.
-    pub const CODE: [u8; Address::CODE_LEN] = Asm::assemble(Address::ASM);
+    pub const CODE: [u8; Address::CODE_LEN] = [
+        // [account ID] -> [inputs that carry it]: the account is among the inputs.
+        OpCovInputCount,
+    ];
 
     /// The length of [`Address::CODE`].
-    pub const CODE_LEN: usize = Asm::len(Address::ASM);
-
-    /// [`Address::CODE`], unassembled.
-    const ASM: &[Asm] = &[
-        // [account ID] -> [inputs that carry it]: the account is among the inputs.
-        Ops(&[OpCovInputCount]),
-    ];
+    pub const CODE_LEN: usize = 1;
 }
 
 impl RedeemScript for Address {

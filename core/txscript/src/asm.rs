@@ -1,27 +1,24 @@
 //! An assembler for script code.
 
 use crate::opcodes::{
-    Op0, Op1, Op1Negate, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData32, OpDup, OpElse,
-    OpEndIf, OpEqual, OpIf, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen,
-    OpTxInputScriptSigSubstr,
+    Op0, Op1, Op1Negate, OpAdd, OpBlake2b, OpCat, OpData32, OpDup, OpEndIf, OpEqual, OpIf, OpSwap,
+    OpTxInputIndex, OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
 };
 
-/// One piece of unassembled script code: opcodes, a push, a number, a branch, or one of three Kaspa
+/// One piece of unassembled script code: opcodes, a push, a number, a branch, or one of two Kaspa
 /// idioms. [`Asm::assemble`] writes a run of them out into bytes at compile time.
 ///
 /// ```
 /// use kaa_core_txscript::{
 ///     Asm::{self, If, Num, Ops, Push},
-///     opcodes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot},
+///     opcodes::{Op0, OpData1, OpDup, OpEndIf, OpIf, OpNot},
 /// };
 ///
-/// const CODE: &[Asm] = &[
-///     Ops(&[OpDup]),
-///     If { condition: &[Ops(&[OpNot])], then: &[Num(32)], otherwise: &[Push(&[])] },
-/// ];
+/// const CODE: &[Asm] =
+///     &[Ops(&[OpDup]), If { condition: &[Ops(&[OpNot])], then: &[Num(32), Push(&[])] }];
 /// const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
 ///
-/// assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
+/// assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, Op0, OpEndIf]);
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Asm {
@@ -33,16 +30,13 @@ pub enum Asm {
     /// A push of a number, as the script engine reads numbers: the magnitude little-endian in the
     /// fewest bytes, its sign in the top bit of the last, as `ScriptBuilder::add_i64` writes it.
     Num(i64),
-    /// The code of `condition`, `OpIf`, the code of `then`, and `OpEndIf`. An `otherwise` that is
-    /// not empty stands before `OpEndIf`, behind `OpElse`. `OpIf` takes `then` when the item the
-    /// condition leaves on top reads as true.
+    /// The code of `condition`, `OpIf`, the code of `then`, and `OpEndIf`. `OpIf` takes `then` when
+    /// the item the condition leaves on top reads as true.
     If {
         /// The code that leaves the item `OpIf` reads.
         condition: &'static [Asm],
         /// The code taken when that item reads as true.
         then: &'static [Asm],
-        /// The code taken otherwise. Empty for a branch without `OpElse`.
-        otherwise: &'static [Asm],
     },
     /// `[script] -> [script public key]`: the script public key of an output that pays to the
     /// script's hash, as `OpTxOutputSpk` pushes an output's: the version, 0, in two bytes, then
@@ -53,8 +47,6 @@ pub enum Asm {
     /// signature script. It is the code only where the code ends a P2SH redeem script, which ends
     /// the signature script.
     OwnCode,
-    /// `[] -> [i]`: the index of the `n`-th output this input authorizes, counting from 0.
-    AuthorizedOutput(usize),
 }
 
 impl Asm {
@@ -88,19 +80,14 @@ impl Asm {
                 Asm::Ops(ops) => Asm::write_bytes(ops, bytes, end),
                 Asm::Push(data) => Asm::write_push(data, bytes, end),
                 Asm::Num(number) => Asm::write_num(number, bytes, end),
-                Asm::If { condition, then, otherwise } => {
+                Asm::If { condition, then } => {
                     let end = Asm::write(condition, bytes, end);
                     let end = Asm::write_bytes(&[OpIf], bytes, end);
-                    let mut end = Asm::write(then, bytes, end);
-                    if !otherwise.is_empty() {
-                        end = Asm::write_bytes(&[OpElse], bytes, end);
-                        end = Asm::write(otherwise, bytes, end);
-                    }
+                    let end = Asm::write(then, bytes, end);
                     Asm::write_bytes(&[OpEndIf], bytes, end)
                 }
                 Asm::PayToScriptHash => Asm::write(Asm::PAY_TO_SCRIPT_HASH, bytes, end),
                 Asm::OwnCode => Asm::write(&Asm::signature_script_tail(bytes.len()), bytes, end),
-                Asm::AuthorizedOutput(n) => Asm::write(&Asm::authorized_output(n), bytes, end),
             };
             at += 1;
         }
@@ -118,16 +105,12 @@ impl Asm {
                     let (digits, len) = Asm::digits(number);
                     Asm::push_len(digits.split_at(len).0)
                 }
-                // `OpIf` and `OpEndIf`, and `OpElse` before an `otherwise`.
-                Asm::If { condition, then, otherwise } => {
-                    Asm::len_in(condition, whole)
-                        + Asm::len_in(then, whole)
-                        + Asm::len_in(otherwise, whole)
-                        + if otherwise.is_empty() { 2 } else { 3 }
+                // `OpIf` and `OpEndIf`.
+                Asm::If { condition, then } => {
+                    Asm::len_in(condition, whole) + Asm::len_in(then, whole) + 2
                 }
                 Asm::PayToScriptHash => Asm::len_in(Asm::PAY_TO_SCRIPT_HASH, whole),
                 Asm::OwnCode => Asm::len_in(&Asm::signature_script_tail(whole), whole),
-                Asm::AuthorizedOutput(n) => Asm::len_in(&Asm::authorized_output(n), whole),
             };
             at += 1;
         }
@@ -144,12 +127,6 @@ impl Asm {
             Asm::Num(-(len as i64)),
             Asm::Ops(&[OpAdd, OpSwap, OpTxInputScriptSigSubstr]),
         ]
-    }
-
-    /// What [`Asm::AuthorizedOutput`] writes. `[] -> [input] -> [input, n] -> [i]`, where
-    /// `OpAuthOutputIdx` takes the input's index and `n`.
-    const fn authorized_output(n: usize) -> [Asm; 3] {
-        [Asm::Ops(&[OpTxInputIndex]), Asm::Num(n as i64), Asm::Ops(&[OpAuthOutputIdx])]
     }
 
     /// The length of the shortest push of `data`, as [`Asm::write_push`] writes it.

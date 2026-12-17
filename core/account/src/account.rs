@@ -7,7 +7,7 @@
 //! ([`CallerRef`]).
 
 use kaa_core_txscript::{
-    Asm::{self, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash},
+    Asm::{self, If, Num, Ops, OwnCode, PayToScriptHash},
     RedeemScript, SignatureScript,
     opcodes::*,
     pay_to_script_hash_signature_script_len,
@@ -138,12 +138,12 @@ impl Account {
                 OwnCode, Ops(&[OpCat]),
                 // [script] -> [P2SH script]
                 PayToScriptHash,
-                // [P2SH script] -> [P2SH script, i]
-                AuthorizedOutput(0),
+                // [P2SH script] -> [P2SH script, i]: the first output the account's input
+                // authorizes, which is the only one.
+                Ops(&[OpTxInputIndex, Op0, OpAuthOutputIdx]),
                 // [P2SH script, i] -> [P2SH script, successor's script]
                 Ops(&[OpTxOutputSpk]),
             ],
-            otherwise: &[],
         },
         // Named, [P2SH script, successor's script] -> [true or false]: the successor holds the
         // script.

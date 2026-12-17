@@ -304,7 +304,7 @@ assumed and what is not verified.
 | --- | --- |
 | [`src/account.rs`](src/account.rs) | `Account`: its script, the push of the controller, the controller and the code. The code is written inline in kaa-core-txscript's `Asm`, opcodes, pushes and numbers, with a comment on each rule: the rule on the controller, the count of the outputs the account authorizes, an `if` with the rules for a next controller that is named, and one comparison that ends both ways: the successor's script for a named controller, and for a close the empty push against that count. It is assembled at compile time by [kaa-core-txscript](../txscript/README.md). Then the signature script that spends the account for each `AccountOperation`. |
 | [`src/account_operation.rs`](src/account_operation.rs) | `AccountOperation`: what a spend does to the account it spends. |
-| [`src/address.rs`](src/address.rs) | `Address`: the same for the address. |
+| [`src/address.rs`](src/address.rs) | `Address`: its script, the push of the account ID, the account ID and the code, which is one opcode. Then the signature script that spends a coin at the address. |
 | [`src/caller_ref.rs`](src/caller_ref.rs) | `CallerRef`: how a controller's signature script names its caller. |
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller and the caller reference it receives, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |

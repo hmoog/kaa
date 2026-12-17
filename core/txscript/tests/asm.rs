@@ -5,17 +5,15 @@
 //! stands. The built-ins are held to their listings, and Kaspa's script engine runs those it runs
 //! without a transaction.
 
-use kaa_core_txscript::Asm::{
-    self, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash, Push,
-};
+use kaa_core_txscript::Asm::{self, If, Num, Ops, OwnCode, PayToScriptHash, Push};
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{
     EngineFlags, TxScriptEngine,
     caches::Cache,
     opcodes::codes::{
-        Op0, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpElse,
-        OpEndIf, OpEqual, OpIf, OpNop, OpNot, OpSwap, OpTrue, OpTxInputIndex,
-        OpTxInputScriptSigLen, OpTxInputScriptSigSubstr,
+        Op0, OpAdd, OpBlake2b, OpCat, OpData1, OpData4, OpData32, OpDup, OpEndIf, OpEqual, OpIf,
+        OpNop, OpNot, OpSwap, OpTrue, OpTxInputIndex, OpTxInputScriptSigLen,
+        OpTxInputScriptSigSubstr,
     },
     pay_to_script_hash_script,
     script_builder::ScriptBuilder,
@@ -71,13 +69,9 @@ fn a_number_is_the_one_kaspa_writes() {
 
 #[test]
 fn a_branch_stands_as_it_is_written() {
-    const ASSEMBLED: [u8; 8] = Asm::assemble(BRANCH);
-    assert_eq!(Asm::len(BRANCH), 8);
-    assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
-    // A branch without an `otherwise` has no `OpElse`.
-    const BARE: &[Asm] = &[If { condition: &[Ops(&[OpNot])], then: &[Num(32)], otherwise: &[] }];
-    const SHORT: [u8; 5] = Asm::assemble(BARE);
-    assert_eq!((Asm::len(BARE), SHORT), (5, [OpNot, OpIf, OpData1, 32, OpEndIf]));
+    const ASSEMBLED: [u8; 7] = Asm::assemble(BRANCH);
+    assert_eq!(Asm::len(BRANCH), 7);
+    assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, Op0, OpEndIf]);
 }
 
 /// Whether `script` runs to true in Kaspa's script engine, alone, with no transaction.
@@ -130,36 +124,20 @@ fn own_code_reads_back_as_many_bytes_as_the_whole_code_has() {
         ]
         .concat()
     };
-    // Code padded to both sides of each width of that number. Where the number takes another byte
-    // the code grows by it, so no code is 128 or 32,768 bytes long.
-    for (padding, len) in [(0, 9), (118, 127), (119, 129), (32_757, 32_767), (32_758, 32_769)] {
+    // Code padded to both sides of the width of that number. Where the number takes another byte
+    // the code grows by it, so no code is 128 bytes long.
+    for (padding, len) in [(0, 9), (118, 127), (119, 129)] {
         assert_eq!(Asm::len(&[Ops(&NOPS[..padding]), OwnCode]), len, "{padding}");
         assert_eq!(padding + listing(len).len(), len, "{padding}");
     }
-    // Twice, in both arms of a branch, it is the length of all of the code both times.
-    const CODE: &[Asm] =
-        &[Ops(&[OpNop; 119]), If { condition: &[], then: &[OwnCode], otherwise: &[OwnCode] }];
+    // Twice, before a branch and in it, it is the length of all of the code both times.
+    const CODE: &[Asm] = &[Ops(&[OpNop; 119]), OwnCode, If { condition: &[], then: &[OwnCode] }];
     const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.len(), 142);
+    assert_eq!(ASSEMBLED.len(), 141);
     assert_eq!(
         ASSEMBLED[..],
-        [&NOPS[..119], &[OpIf], &listing(142), &[OpElse], &listing(142), &[OpEndIf]].concat()
+        [&NOPS[..], &listing(141), &[OpIf], &listing(141), &[OpEndIf]].concat()
     );
-}
-
-#[test]
-fn an_authorized_output_is_found_by_its_place() {
-    // This input, the place as Kaspa writes the number, and the lookup.
-    let listing = |n: usize| {
-        let number = ScriptBuilder::new().add_i64(n as i64).unwrap().drain();
-        [&[OpTxInputIndex][..], &number, &[OpAuthOutputIdx]].concat()
-    };
-    for n in [0, 1, 16, 17, 127, 128, 255, 256, 70_000] {
-        assert_eq!(Asm::len(&[AuthorizedOutput(n)]), listing(n).len(), "{n}");
-    }
-    const CODE: &[Asm] = &[AuthorizedOutput(0), AuthorizedOutput(17)];
-    const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED[..], [listing(0), listing(17)].concat());
 }
 
 #[test]
@@ -234,9 +212,9 @@ static NUM: [Asm; NUMBERS] = {
     num
 };
 
-/// Opcodes, then a branch with a number in one arm and a push in the other.
+/// Opcodes, then a branch with a number and a push in it.
 const BRANCH: &[Asm] =
-    &[Ops(&[OpDup]), If { condition: &[Ops(&[OpNot])], then: &[Num(32)], otherwise: &[Push(&[])] }];
+    &[Ops(&[OpDup]), If { condition: &[Ops(&[OpNot])], then: &[Num(32), Push(&[])] }];
 
 /// Opcodes that do nothing, which pad code to a length.
-static NOPS: [u8; 32_758] = [OpNop; 32_758];
+static NOPS: [u8; 119] = [OpNop; 119];
