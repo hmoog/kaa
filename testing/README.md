@@ -30,9 +30,8 @@ only.
 Every key and coin here is a public test value. Never use one with real
 funds.
 
-**Taking a rule out.** The tests of a controller show what each rule of
-its script stops by taking it out of a copy. The controllers are compiled
-from Argent, and the functions that compile an edited copy exist only
-with the feature `test-hooks` of the crate whose script it is, which only
-its own tests turn on. The account's and the address's scripts are fixed
-bytes, and no copy of them is made.
+**Another script.** A test that needs another script than a crate ships
+compiles an edited copy of the crate's Argent sources with
+`Contracts::compile_edited` of kaa-devkit-argent. It exists only with the
+feature `test-hooks`, which only tests turn on. The account's and the
+address's scripts are fixed bytes, and no copy of them is made.

@@ -18,7 +18,10 @@ use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
-    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput},
+    tx::{
+        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput,
+        UtxoEntry,
+    },
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
@@ -442,6 +445,82 @@ fn the_same_commitment_again_is_refused() {
     plan.next_state.commitment = scene.key.commitment();
     let refusal = plan.signing_hash(&scene.kit).unwrap_err().to_string();
     assert_eq!(refusal, "the next commitment is the one the controller holds");
+}
+
+/// The payment of `scene` with the controller's successor and the payee in each other's places,
+/// signed by the key exactly as it stands.
+fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
+    let mut layout = payment_layout(scene, &scene.next.state());
+    layout.outputs.swap(AT_CONTROLLER, FIRST_FREE);
+    let (mut tx, entries) = layout.build();
+    sign_controller(
+        &scene.kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        scene.key,
+        &scene.next.state(),
+    );
+    (tx, entries)
+}
+
+#[test]
+fn the_successor_stands_where_the_key_signed_it() {
+    // Shows: the script asks nothing about the index of its successor. A payment the key signs with
+    // the successor behind the payee passes, and the library finds the successor there. The
+    // signature covers every output, so nobody but the key holder decides where the successor
+    // stands. In the signed payment, the payee at output 1 sent elsewhere is refused. So is the
+    // successor at output 2 holding a stranger's commitment, with the owner's key and signature and
+    // the witness changed to match: the signature covers both outputs. This is a list of attempts,
+    // not a proof.
+    let scene = scene();
+    let (tx, entries) = misplaced(&scene);
+    tx.assert_accepted(&entries);
+    let (_, controller) = scene.payment().successors(&tx).unwrap();
+    assert_eq!(controller.coin.outpoint.index as usize, FIRST_FREE);
+
+    let mut redirected = tx.clone();
+    redirected.outputs[AT_CONTROLLER].script_public_key = ScriptPublicKey::other();
+    redirected.finalize();
+    redirected.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    let stranger = Key(0x66).state();
+    let signature = scene.key.sign(&tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
+    let mut taken = tx.clone();
+    taken.outputs[FIRST_FREE] = scene.signer.back(&scene.kit, &stranger, AT_CONTROLLER);
+    put_controller_witness(
+        &scene.kit,
+        &mut taken,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        &scene.key.public(),
+        &signature,
+        &stranger,
+    );
+    taken.assert_refused_by(&entries, &[AT_CONTROLLER]);
+}
+
+#[test]
+fn the_key_does_not_take_the_controllers_value() {
+    // Shows: the controller's value stays in the controller, also against its own key. The key
+    // signs exactly a payment whose successor holds 1 KAS less and whose payee gets 1 KAS more, and
+    // the controller refuses. The value is the controller's reserve against storage mass, not money
+    // the account spends.
+    let scene = scene();
+    let mut layout = payment_layout(&scene, &scene.next.state());
+    layout.outputs[AT_CONTROLLER].value -= KAS;
+    layout.outputs[FIRST_FREE].value += KAS;
+    let (mut tx, entries) = layout.build();
+    sign_controller(
+        &scene.kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.signer.state,
+        scene.key,
+        &scene.next.state(),
+    );
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 #[test]

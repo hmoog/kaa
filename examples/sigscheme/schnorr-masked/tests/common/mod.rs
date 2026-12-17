@@ -49,11 +49,6 @@ pub fn kit() -> Kit<'static> {
     Kit::new(&[scripts()]).unwrap()
 }
 
-/// As [`kit`], over other scripts than the shipped ones: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Artifact) -> Kit<'static> {
-    Kit::new(&[scripts]).unwrap()
-}
-
 // ---------------------------------------------------------------------------
 // Keys
 // ---------------------------------------------------------------------------
@@ -156,18 +151,13 @@ pub struct Scene {
     pub coin: Coin,
 }
 
-/// The scene with the shipped script and the keys `0x11` and `0x12`.
+/// The scene with the keys `0x11` and `0x12`.
 pub fn scene() -> Scene {
-    scene_with(kit(), 0x40)
-}
-
-/// The scene with the script of `kit`, its outputs funded from tags starting at `tag`. A copy of
-/// the script is another script, so a scene of a copy shares no output with any other.
-pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
+    let kit = kit();
     let (key, next) = (Key(0x11), Key(0x12));
-    let signer = open_controller(&kit, tag, key);
-    let account = kit.open_account(tag + 1, signer.id);
-    let coin = kit.deposit(account.id, tag + 2, 10 * KAS);
+    let signer = open_controller(&kit, 0x40, key);
+    let account = kit.open_account(0x41, signer.id);
+    let coin = kit.deposit(account.id, 0x42, 10 * KAS);
     Scene { kit, key, next, signer, account, coin }
 }
 

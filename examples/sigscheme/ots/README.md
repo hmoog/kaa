@@ -168,7 +168,6 @@ assumed and what is not verified.
 | [`tests/path.rs`](tests/path.rs) | The sigscheme behind policies it does not know. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/bounds.rs`](tests/bounds.rs) | Large spends, with no bound on inputs or outputs. |
-| [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
 | [`tests/tags.rs`](tests/tags.rs) | The tags in Rust, in `ots.ag` and in the script. |
 | [`tests/wallet_journal.rs`](tests/wallet_journal.rs) | The signing journal. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and the checks the compiler emits. |

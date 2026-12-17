@@ -34,7 +34,7 @@ use kaspa_consensus_core::{
 // Compiled
 // ---------------------------------------------------------------------------
 
-/// The script of this crate, as shipped.
+/// The script of this crate.
 pub fn scripts() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -52,14 +52,9 @@ pub fn open_fixture() -> &'static Artifact {
     })
 }
 
-/// The shipped script in a kit that also knows the fixture.
+/// The script in a kit that also knows the fixture.
 pub fn kit() -> Kit<'static> {
-    kit_of(scripts())
-}
-
-/// As [`kit`], over another script than the shipped one: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Artifact) -> Kit<'static> {
-    Kit::new(&[scripts, open_fixture()]).unwrap()
+    Kit::new(&[scripts(), open_fixture()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -281,14 +276,9 @@ pub struct Scene {
     pub coin: Coin,
 }
 
-/// The scene with the shipped scripts.
+/// The scene.
 pub fn scene() -> Scene {
-    scene_with(kit())
-}
-
-/// The scene with the scripts of `kit`. A copy of a script is another script, so a scene of a copy
-/// shares no output with any other.
-pub fn scene_with(kit: Kit<'static>) -> Scene {
+    let kit = kit();
     let (spender, recoverer, unnamed) =
         (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
     let controller = open_recoverable(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));

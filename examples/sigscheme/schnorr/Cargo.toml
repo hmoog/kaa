@@ -7,11 +7,6 @@ publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true
 
-[features]
-# The hooks that compile a copy of the scripts with one rule taken out, for
-# the tests that show what each rule stops. Only the tests turn it on.
-test-hooks = ["kaa-devkit-argent/test-hooks"]
-
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 argent-runtime.workspace       = true
@@ -22,9 +17,6 @@ kaspa-consensus-core.workspace = true
 secp256k1.workspace = true
 
 [dev-dependencies]
-# This crate with its test hooks, for its own tests.
-kaa-examples-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
-
 # The account and the reference to it as a caller, for the tests
 # that write an output or a witness by hand.
 kaa-core-account.workspace = true

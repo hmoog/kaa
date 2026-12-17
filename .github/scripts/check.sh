@@ -21,9 +21,9 @@ echo ":: checking the crates without std"
 cargo clippy -p kaa-core-txscript -p kaa-core-account --target riscv32imac-unknown-none-elf -- -D warnings
 
 # --- Feature-gated code ---
-# The tests of the sigschemes and the policy turn on their crate's `test-hooks` feature, so the
-# pass above compiles those libraries with it on. Check them as everyone else builds them, without
-# it, lest code that only the hooks use go unnoticed.
+# The tests of some crates turn on their crate's `test-hooks` feature, so the pass above compiles
+# those libraries with it on. Check them as everyone else builds them, without it, lest code that
+# only the hooks use go unnoticed.
 echo ":: checking libraries without test-hooks"
 cargo clippy --workspace -- -D warnings
 
