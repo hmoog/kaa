@@ -243,7 +243,6 @@ assumed and what is not verified.
 | [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
-| [`tests/necessity.rs`](tests/necessity.rs) | Each rule of the script removed in a compiled copy, and what then gets through. |
 | [`tests/callers.rs`](tests/callers.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
 | [`tests/signed_paths.rs`](tests/signed_paths.rs), [`tests/signed_chain.rs`](tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |

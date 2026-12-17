@@ -16,7 +16,7 @@ use kaa_core_account::AccountOperation::Keep;
 use kaa_devkit_argent::{Controller, LiveExt};
 use kaa_devkit_wallet::{Coin, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
-use kaspa_consensus_core::tx::Transaction;
+use kaspa_consensus_core::tx::{Transaction, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the change at the account's
@@ -204,4 +204,106 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.values()).unwrap();
     let opening = kit.launch(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
     assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().to_string(), why);
+}
+
+// ---------------------------------------------------------------------------
+// Where the successor stands
+// ---------------------------------------------------------------------------
+
+/// The scene's payment with the controller's successor and the payee in each other's places, signed
+/// by the owner over exactly that transaction. The successor is still admitted by the controller's
+/// input.
+fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
+    let kit = &scene.kit;
+    let plan = scene.payment();
+    let mut tx = plan.unsigned(kit).unwrap();
+    let entries = plan.entries();
+    tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
+    let account = &scene.account;
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, Keep)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
+    sign_exactly(
+        kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.controller,
+        &scene.owner,
+        plan.next_state.key,
+    );
+    (tx, entries)
+}
+
+#[test]
+fn the_successor_stands_where_the_key_signed_it() {
+    // Shows: the script asks nothing about the index of its successor. The key signs a payment
+    // whose successor stands at output 2 and the payee at output 1, and every input passes. The
+    // library builds that order when the caller asks for it, and finds the successor there. The
+    // signature covers where every output stands, so somebody who swaps the two outputs of a
+    // payment the owner signed is refused.
+    let scene = scene(0x53);
+    let (tx, entries) = misplaced(&scene);
+    tx.assert_accepted(&entries);
+    let mut order: Vec<usize> = (0..tx.outputs.len()).collect();
+    order.swap(AT_CONTROLLER, AT_PAYEE);
+    let plan = scene.payment().output_order(order);
+    let (built, _) = scene.signed(&plan);
+    assert_eq!(built.outputs, tx.outputs);
+    let (_, controller) = plan.successors(&built).unwrap();
+    assert_eq!(controller.coin.outpoint.index as usize, AT_PAYEE);
+
+    let (mut tx, entries) = scene.signed(&scene.payment());
+    tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
+    tx.finalize();
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+}
+
+// ---------------------------------------------------------------------------
+// The controller's value
+// ---------------------------------------------------------------------------
+
+/// The scene's payment with 1 KAS moved from the controller's successor to the payee, signed by the
+/// owner over exactly that transaction.
+fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
+    let kit = &scene.kit;
+    let plan = scene.payment();
+    let mut tx = plan.unsigned(kit).unwrap();
+    let entries = plan.entries();
+    tx.outputs[AT_CONTROLLER].value -= KAS;
+    tx.outputs[AT_PAYEE].value += KAS;
+    let account = &scene.account;
+    put_framework_witnesses(
+        kit,
+        &mut tx,
+        &entries,
+        Some((account, Keep)),
+        &[(AT_COIN, account.id)],
+        &[],
+    );
+    sign_exactly(
+        kit,
+        &mut tx,
+        &entries,
+        AT_CONTROLLER,
+        &scene.controller,
+        &scene.owner,
+        plan.next_state.key,
+    );
+    (tx, entries)
+}
+
+#[test]
+fn the_key_does_not_take_the_controllers_value() {
+    // Shows: the controller's value stays in the controller, also against its own key. The owner
+    // signs exactly a payment that moves 1 KAS of it to the payee, and the controller refuses. The
+    // value is the controller's reserve, and the key can pay out everything the account holds
+    // anyway.
+    let (tx, entries) = taking(&scene(0x52));
+    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }

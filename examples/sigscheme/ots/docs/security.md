@@ -60,7 +60,7 @@ between, which names one output and has no rule about the account.
 
 | Property | Test |
 | --- | --- |
-| A transaction changed after signing is refused by the sigscheme, and every other input passes: with the owner's witness, with a fresh helper signature beside the signed `m`, and with the new hash as `m` and a helper signature over it. Which check refuses each is shown under [each rule is necessary](#each-rule-is-necessary). | `a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_the_engine`, `a_fresh_helper_signature_with_the_signed_m_is_refused`, `a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_signature` |
+| A transaction changed after signing is refused by the sigscheme, and every other input passes: with the owner's witness, with a fresh helper signature beside the signed `m`, and with the new hash as `m` and a helper signature over it. | `a_redirected_payee_with_the_original_witness_is_refused_by_the_check_against_the_engine`, `a_fresh_helper_signature_with_the_signed_m_is_refused`, `a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_signature` |
 | A helper signature by another key, of another length, or under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_helper_signature_by_another_key_is_refused`, `a_helper_signature_of_another_length_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type` |
 | The signing hash leaves out the amounts of the other inputs, the compute budgets and the storage mass commitment: with any of them changed, `m` is the same and the owner's witness still passes. | `the_hash_leaves_out_the_amounts_of_the_other_inputs`, `fields_outside_the_message_are_documented_not_protected` |
 | The library's message is the bytes of [the protocol](protocol.md#the-message), and its `m` stays the same when witnesses, budgets and storage mass are added. | `the_message_is_the_bytes_the_protocol_document_gives`, `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
@@ -85,8 +85,10 @@ between, which names one output and has no rule about the account.
 | The witness says where the account stands, and the signature holds it there. A caller reference that names another input than the account's is refused by the account. The library refuses an index that does not point at the account. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`, `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` |
 | The account and the sigscheme stand where the key signed them. Moved under the owner's witness, the sigscheme refuses, and the account as well where the caller reference no longer names its input. The account finds the sigscheme behind a coin by its covenant ID, and under a signature over that order every input passes. | `the_account_and_its_controller_stand_where_the_key_signed_them` |
 | Nothing of an account leaves without the account: with it left out, or an ordinary coin in its place, the coins refuse. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
+| A copy of the sigscheme's output outside every covenant is not spent, even when the owner's key signs for it: the script refuses to run on an output without a covenant ID. | `a_copy_of_the_controller_outside_every_covenant_is_not_spent` |
 | A coin follows only its own account, even where the owner's key signs. | `a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` |
 | Two accounts with sigschemes of their own pay in one transaction, and each signature is needed. Two accounts that name one sigscheme never act in one transaction: in every order of the inputs, signed for either account, the other account refuses. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` |
+| No rule fixes the sigscheme's input. A second sigscheme signs along in the same transaction, in front of the one the account names or behind it, decides nothing for the account and uses up a key of its own. Without the one the account names, the account refuses. | `a_second_controller_may_sign_along` |
 
 ### The key chain decides the account
 
@@ -133,30 +135,6 @@ between, which names one output and has no rule about the account.
 | --- | --- |
 | The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and the verifier is `ots.ag`, which the script imports. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_verifier_is_imported_from_its_own_file` |
 | Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The three a script computes (the digest, the guard, the public key) are also spelled once in `ots.ag`, and `sigscheme.ag` writes those three out. For each of the three, the Rust function, the Argent function and the script's own expression give the same bytes. | `every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script`, `each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script` |
-
-### Each rule is necessary
-
-Each of these tests compiles a copy of the script with the rule named
-cut, and runs one attack under the shipped script and under the copy.
-The shipped script refuses it, and the copy accepts every input of it.
-A row that shows something else says so.
-
-| Property | Test |
-| --- | --- |
-| Without "the next guard is nonzero", the last key installs a guard no key opens. | `a_zero_guard_cannot_be_installed` |
-| Without "the next guard differs from the guard", the last key leaves its guard in place and signs twice on chain. | `a_guard_left_in_place_lets_its_key_sign_twice` |
-| Without "the account's input carries a covenant ID", a key signs with an ordinary coin as the account. | `a_controller_acts_for_an_account_in_front_of_it` |
-| Without the second comparison of the link rule, a stranger's key signs. A copy with either comparison alone takes its own kind of key and refuses the other: the chain's next key, or the last key installing a fresh head. | `the_one_time_key_must_open_the_guard`, `each_branch_of_the_link_rule_admits_one_kind_of_key` |
-| Without "the successor keeps the value", the fee comes out of the sigscheme's value. | `the_controller_keeps_its_reserve` |
-| Without the check against the engine's signing hash, a payee is redirected under the owner's witness. | `without_the_check_against_the_engine_a_redirected_payee_passes` |
-| Without the check against `m`, the same passes with a fresh helper signature. | `without_the_check_against_m_a_fresh_helper_signature_with_the_signed_m_passes` |
-| Without `m` in the message, a signature serves any transaction. | `the_signing_hash_in_the_message_ties_the_signature_to_the_transaction` |
-| Without the whole check of the one-time signature, a fresh helper signature with the new hash as `m` passes both helper checks. | `a_fresh_helper_signature_with_the_new_hash_passes_both_helper_checks` |
-| The sigscheme ID, the account ID, the guard and the next guard in the message are each also covered by `m`, and the sigscheme ID by the account's rule as well. A copy without one of them alone still refuses the attack tried. A copy without the field and everything that covers it accepts it. | `a_signature_is_for_one_controller_by_more_than_the_field`, `a_signature_is_for_one_account_twice_over`, `the_guard_in_the_message_is_covered_by_the_signing_hash`, `the_successor_guard_is_covered_by_the_signed_output` |
-| A copy without "the sigscheme's own input carries a covenant ID" still cannot spend a copy of its output outside every covenant: the engine counts no successor for it. | `a_copy_outside_every_covenant_cannot_be_spent_anyway` |
-| A copy without the spend tag still refuses a signature of the other format and a redirected payee. | `the_tag_separates_domains_and_nothing_else` |
-| No rule fixes the sigscheme's input. With nothing cut, a second sigscheme signs along, decides nothing for the account and uses up a key of its own. | `a_second_controller_may_sign_along` |
-| The message these tests sign is the library's. Nothing is compiled. | `the_test_message_is_the_shipped_message` |
 
 ### The journal
 

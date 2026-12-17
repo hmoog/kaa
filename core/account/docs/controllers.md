@@ -331,7 +331,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
-| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Contracts::compile_edited` of kaa-devkit-argent. |
+| Run another script than the crate ships, in a test | `Contracts::compile_edited` of kaa-devkit-argent, under the feature `test-hooks` that only tests turn on |
 
 ## Testing one
 
@@ -351,8 +351,9 @@ the controller's, and needs tests of its own:
   one that says the opposite of what its caller does: the caller refuses
   each. For a policy, each path with every caller reference it answers,
   beside its caller and without it.
-- **Necessity tests.** Remove one `require` at a time from a copy of the
-  script and show a transaction that then gets through.
+- **Rule tests.** For each `require` of the script, a transaction that
+  breaks that rule and nothing else, signed as the script expects where
+  it checks a signature. The script refuses each.
 
 ## Checklist
 
@@ -377,4 +378,4 @@ the controller's, and needs tests of its own:
       policy, so is the opening of every controller it names, down to the
       last, and every sigscheme among them authenticates everything the
       transaction does with what the account holds.
-- [ ] Tamper, replay and necessity tests exist and pass.
+- [ ] Tamper, replay, caller reference and rule tests exist and pass.

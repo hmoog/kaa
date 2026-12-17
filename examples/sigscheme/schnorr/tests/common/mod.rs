@@ -49,20 +49,15 @@ impl PlanExt for Plan {
 // The script and keys
 // ---------------------------------------------------------------------------
 
-/// The script of this crate, as shipped.
+/// The script of this crate.
 pub fn scripts() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| Schnorr::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
 }
 
-/// The shipped script in a kit with the framework.
+/// The script in a kit with the framework.
 pub fn kit() -> Kit<'static> {
-    kit_of(scripts())
-}
-
-/// As [`kit`], over another script than the shipped one: a copy with a rule removed.
-pub fn kit_of(scripts: &'static Artifact) -> Kit<'static> {
-    Kit::new(&[scripts]).unwrap()
+    Kit::new(&[scripts()]).unwrap()
 }
 
 /// The test key of `seed`: the secret key of 32 bytes `seed`. Public.
@@ -98,15 +93,10 @@ pub struct Scene {
     pub coin: Coin,
 }
 
-/// The scene with the shipped script. `tag` picks the funding coins and the owner's key, so two
-/// scenes of two tags share nothing.
+/// The scene. `tag` picks the funding coins and the owner's key, so two scenes of two tags share
+/// nothing.
 pub fn scene(tag: u8) -> Scene {
-    scene_with(kit(), tag)
-}
-
-/// The scene with the script of `kit`. A copy of a script is another script, so a scene of a copy
-/// shares no output with any other.
-pub fn scene_with(kit: Kit<'static>, tag: u8) -> Scene {
+    let kit = kit();
     let owner = key(tag);
     let controller = open_controller(&kit, tag, Schnorr::of_key(&owner).key);
     let account = kit.open_account(tag, controller.id);

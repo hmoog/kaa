@@ -740,6 +740,33 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
 }
 
 #[test]
+fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
+    // Anyone can pay to a controller's script in an output that belongs to no covenant. The script
+    // refuses to run on an output without a covenant ID. The owner signs here, under the zero ID
+    // the script reads, to give the copy every chance, and the copy's successor is bound to
+    // nothing, as an input outside every covenant authorizes no output.
+    //
+    // The account at input 0 refuses as well: it asks for an input that carries the ID it names,
+    // and the copy carries none. That is no cover for the rule. A copy need not stand behind that
+    // account: whatever carries a covenant ID at the input its witness points at is an account to
+    // its script, and then only the copy's own script refuses.
+    let kit = kit();
+    let chain = Chain::new(0x10, 3);
+    let (account, mut signer) = open_account(&kit, 0x71, chain.head());
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
+    signer.coin.utxo.covenant_id = None;
+    signer.id = Hash::default();
+    let mut layout = Raw::honest(
+        &kit,
+        &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
+    layout.outputs[AT_OTS].covenant = None;
+    let tx = layout.owner_signed(&kit, chain.key(0));
+    tx.assert_rejected(&layout.entries(), AT_OTS);
+    tx.assert_rejected(&layout.entries(), AT_ACCOUNT);
+}
+
+#[test]
 fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs() {
     let scene = scene();
     let kit = &scene.kit;
@@ -872,8 +899,8 @@ fn a_fresh_helper_signature_with_the_signed_m_is_refused() {
 
 #[test]
 fn a_fresh_helper_signature_with_the_new_hash_as_m_is_refused_by_the_one_time_signature() {
-    // Both helper checks pass for this one. `tests/necessity.rs` shows it passing a copy of the
-    // script without the check of the one-time signature.
+    // Both helper checks pass for this one: the helper signature is over the new hash, and `m` is
+    // that hash. The one-time signature is over the message with the `m` the owner signed.
     let scene = scene();
     let tx = redirected(&scene);
     let new = sighash(&tx, &scene.entries, AT_OTS);

@@ -12,9 +12,9 @@
 //! What a real spend or a real recovery may do is the business of the controller that stands in the
 //! slot.
 //!
-//! The file has six parts: the opening, the spend path, the recovery path, the caller references, a
-//! recovery slot that names no recovery controller, not yet or never, and what the script does not
-//! refuse.
+//! The file has seven parts: the opening, the spend path, the recovery path, where the successor
+//! stands, the caller references, a recovery slot that names no recovery controller, not yet or
+//! never, and what the script does not refuse.
 //!
 //! Every result is an execution in Rusty Kaspa's script engine with covenant rules on. That is not
 //! acceptance by a node. Nothing is submitted anywhere.
@@ -617,6 +617,83 @@ fn on_either_path_the_controller_comes_back_as_one_output_of_its_own_script() {
             let (tx, entries) = broken.build();
             tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Where the successor stands
+// ---------------------------------------------------------------------------
+
+/// A layout with the successor of the controller and the successor of the fixture beside it in each
+/// other's places. Each is still bound to its own input.
+fn misplaced(mut layout: Layout) -> Layout {
+    layout.outputs.swap(AT_CONTROLLER, AT_NAMED);
+    layout
+}
+
+#[test]
+fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
+    // Shows: the script asks nothing about the index of its successor. With the successor of the
+    // controller and the successor of the fixture beside it in each other's places, a spend and a
+    // recovery pass, and the library finds the successor where it stands. Every other rule follows
+    // the successor there: another name, a lower value, an account that moves and a missing named
+    // controller are refused as they are with the successor at the controller's index. This is a
+    // list of attempts, not a proof.
+    let misplaced_spend = |scene: &Scene| misplaced(scene.payment(Some(&scene.spender)));
+    let misplaced_recovery = |scene: &Scene| {
+        misplaced(scene.recovery(&scene.renamed(scene.unnamed.id), Some(&scene.recoverer)))
+    };
+    let scene = scene();
+    let names = scene.controller.state;
+    let (tx, entries) = misplaced_spend(&scene).build();
+    tx.assert_accepted(&entries);
+    assert_eq!(
+        scene.controller.successor(&names, &tx).unwrap().coin.outpoint.index as usize,
+        AT_NAMED
+    );
+    let next = scene.renamed(scene.unnamed.id);
+    let (tx, entries) = misplaced_recovery(&scene).build();
+    tx.assert_accepted(&entries);
+    assert_eq!(
+        scene.controller.successor(&next, &tx).unwrap().coin.outpoint.index as usize,
+        AT_NAMED
+    );
+
+    // On the spend path.
+    let mut renamed = misplaced_spend(&scene);
+    let other = Recoverable { recovery: Recovery::Controller(scene.unnamed.id), ..names };
+    renamed.outputs[AT_NAMED] = scene.controller.back(&scene.kit, &other, AT_CONTROLLER);
+    let mut lowered = misplaced_spend(&scene);
+    lowered.outputs[AT_NAMED].value -= KAS;
+    lowered.outputs[3].value += KAS;
+    let mut moving = misplaced_spend(&scene);
+    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
+    moving.inputs[AT_ACCOUNT] =
+        Extra::account(&scene.account, ChangeController(elsewhere.controller));
+    moving.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
+    moving.inputs[AT_CONTROLLER] =
+        Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
+    let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
+    for attempt in [renamed, lowered, moving, unseen] {
+        let (tx, entries) = attempt.build();
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    }
+
+    // On the recovery path: other names than the witness gives, a lower value and a missing
+    // recovery controller.
+    let mut renamed = misplaced_recovery(&scene);
+    renamed.outputs[AT_NAMED] = scene.controller.back(
+        &scene.kit,
+        &Recoverable { recovery: Recovery::Controller(scene.unnamed.id), ..next },
+        AT_CONTROLLER,
+    );
+    let mut lowered = misplaced_recovery(&scene);
+    lowered.outputs[AT_NAMED].value -= KAS;
+    lowered.outputs[0].value += KAS;
+    let unseen = misplaced(scene.recovery(&next, Some(&scene.unnamed)));
+    for attempt in [renamed, lowered, unseen] {
+        let (tx, entries) = attempt.build();
+        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
 

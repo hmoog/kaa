@@ -166,7 +166,6 @@ assumed and what is not verified.
 | [`tests/refusals.rs`](tests/refusals.rs) | A signed payment cannot be changed, and no other signature takes its place. |
 | [`tests/binding.rs`](tests/binding.rs) | The signature binds the account without the script reading it. |
 | [`tests/successor.rs`](tests/successor.rs) | The next key. |
-| [`tests/necessity.rs`](tests/necessity.rs) | Each rule removed in a compiled copy, and what then gets through. |
 | [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery as a dev-dependency. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and its opcodes. |

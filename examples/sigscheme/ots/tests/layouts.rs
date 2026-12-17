@@ -8,7 +8,8 @@
 //!
 //! The tests here put the account behind other inputs, point the witness at every other input, put
 //! two accounts with a sigscheme each into one transaction, present a signature in another layout,
-//! and lay out two accounts that name one sigscheme in every order.
+//! lay out two accounts that name one sigscheme in every order, and let a second sigscheme sign
+//! along beside the one an account names.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node. Every key is a public test value.
@@ -400,4 +401,94 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
         }
     }
     assert_eq!(signed, 240);
+}
+
+/// A payment of the coin at the account's address with two one-time-signature sigschemes in it:
+/// `front` at input 1 and `behind` at input 2, each with its successor at the output of its own
+/// index. Each signs the engine's signing hash of its own input under its own ID with the first key
+/// of its chain.
+fn two_sign(
+    kit: &Kit<'_>,
+    account: &Live<Account>,
+    coin: Coin,
+    front: (&Live<Ots>, &Chain),
+    behind: (&Live<Ots>, &Chain),
+) -> (Transaction, Vec<UtxoEntry>) {
+    let mut layout = Raw::honest(
+        kit,
+        &spend(account, front.0, front.1.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
+    let (other, chain) = behind;
+    layout.extras.insert(0, Extra { coin: other.coin.clone(), signature_script: vec![] });
+    layout.outputs.insert(
+        FIRST_FREE,
+        TransactionOutput::with_covenant(
+            other.coin.utxo.amount,
+            Ots { guard: chain.after(0) }.script_public_key(kit).unwrap(),
+            Some(CovenantBinding::new(FIRST_FREE as u16, other.id)),
+        ),
+    );
+    // The same account as the controller at input 1 signs for, under the other controller's ID,
+    // guard and successor guard, and the signing hash of input 2.
+    let m = sighash(&layout.unsigned(), &layout.entries(), FIRST_FREE);
+    let theirs = SpendMessage {
+        controller_id: other.id.as_bytes(),
+        account_id: account.id.as_bytes(),
+        guard: other.state.guard,
+        previous: chain.after(0),
+        sighash: m,
+    };
+    let signature = chain.key(0).sign(&theirs.bytes().unwrap());
+    layout.extras[0].signature_script = signature_script(
+        kit,
+        &other.state,
+        &layout.caller_ref(),
+        AT_ACCOUNT,
+        chain.after(0),
+        &signature,
+        m,
+        &Ots::helper_signature(&m),
+    )
+    .unwrap();
+    (layout.owner_signed(kit, front.1.key(0)), layout.entries())
+}
+
+#[test]
+fn a_second_controller_may_sign_along() {
+    // No rule says at which input a controller stands, so two one-time-signature sigschemes can
+    // stand in one transaction: the one the account names, and a second one, which signs the same
+    // transaction under its own ID. Every input of it passes.
+    //
+    // Nobody gains by it. Each signature covers the whole transaction through the signing hash of
+    // its own input, so the second controller adds nothing that the first has not signed and takes
+    // nothing away. And the account still asks the controller it names, so the second one decides
+    // nothing for the account. It uses up a key of its own chain.
+    let kit = kit();
+    let chain = Chain::new(0x10, 3);
+    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
+    let other = Chain::new(0x30, 2);
+    let second = open_ots(&kit, 0x75, other.head());
+    let (tx, entries) =
+        two_sign(&kit, &account, coin.clone(), (&signer, &chain), (&second, &other));
+    // The account, the two controllers and the coin.
+    assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
+    tx.assert_accepted(&entries);
+
+    // The other half: the second controller in front of the one the account names, which signs at
+    // input 2. The account finds its controller there by its covenant ID, with the reference to the
+    // account, and every input passes as before.
+    let (tx, entries) =
+        two_sign(&kit, &account, coin.clone(), (&second, &other), (&signer, &chain));
+    assert_eq!(entries.len(), 4);
+    tx.assert_accepted(&entries);
+
+    // Without the one the account names, the second controller's signature opens nothing: the
+    // account refuses, and nothing else does.
+    let layout = Raw::honest(
+        &kit,
+        &spend(&account, &second, other.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
+    let tx = layout.owner_signed(&kit, other.key(0));
+    assert_rejected_only_at(&tx, &layout.entries(), AT_ACCOUNT);
 }

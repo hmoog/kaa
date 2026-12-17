@@ -129,7 +129,7 @@ the sigscheme's input is not run. The engine and the compiler are the
 Transactions built by hand run with no limit on script units and no
 mass. For a transaction it assembles, the signing library computes
 compute budgets, storage mass and the default relay fee floor by its own
-arithmetic. `paths.rs`, `chain.rs` and `necessity.rs` put a fixture that
+arithmetic. `paths.rs` and `chain.rs` put a fixture that
 checks nothing in the slots, so what they show is the policy's own
 doing. The files that sign put the one-time-signature sigscheme of
 [kaa-examples-sigscheme-ots](../../../sigscheme/ots/README.md) in the
@@ -166,20 +166,6 @@ slots.
 | The signing journal runs the whole transaction before it binds a key, a repair like a payment, and signs no path in which a policy does not ask for the controller right after it. | `the_journal_runs_the_whole_path_before_it_binds_a_key`, `a_payment_repairs_nothing_on_the_side`, `the_journal_assembles_a_repair_like_a_payment` |
 | One sigscheme answers one caller in a transaction. Named for spending by the policies of two accounts, it does not spend from both in one transaction. Named for recovery by the policy of a second account, it does not move that account in a payment of the first. | `one_key_chain_answers_one_caller_in_a_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account_in_a_payment_of_the_first` |
 | A kit over both apps gives the same account, address, recovery policy and sigscheme scripts whichever app comes first, the checked-in Silverscript is current, the app holds one actor with the two entries, and the sizes are the ones quoted. | `the_two_libraries_meet_over_the_same_scripts`, `checked_in_silverscript_is_current`, `each_app_holds_one_actor_with_the_expected_entries`, `the_script_sizes_are_the_recorded_ones`, `what_the_controller_costs`, `what_a_repair_costs` |
-
-### Each rule is necessary
-
-These tests compile copies of the script with one rule cut or replaced.
-
-| Property | Test |
-| --- | --- |
-| Without the rule that the spend controller receives the reference to the policy, a payment passes with nothing beside the policy. | `without_the_spend_rule_the_spend_path_asks_nobody` |
-| Without the rule that the recovery controller receives the reference to the policy, a stranger installs two names. | `without_the_recovery_rule_anybody_replaces_both_names` |
-| Without the rule that its caller is only spent, a payment beside the spend controller moves the account to another controller. | `without_the_rule_that_its_caller_is_only_spent_the_spend_path_moves_the_account` |
-| Without its caller's change in the reference to it on the recovery path, the spend controller of a lower level moves the account. | `without_its_callers_change_passed_on_a_lower_spend_controller_moves_the_account` |
-| Without its own change in the reference to it on the recovery path, the spend controller of a lower level replaces the names of the level above it. | `without_its_own_change_passed_on_a_lower_spend_controller_replaces_the_names` |
-| Without the value rule, on either path, value leaves the policy. | `without_the_value_rules_the_controllers_value_leaves_on_either_path` |
-| These are every `require` of the script. | `every_require_of_the_source_is_in_the_table` |
 
 ## Assumptions
 
