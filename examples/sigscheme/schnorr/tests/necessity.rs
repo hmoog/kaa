@@ -381,8 +381,11 @@ fn redirected_under_none(
             put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key)
         }
         Some(scripts) => {
-            let args =
-                [ArtifactValue::Bytes(witness), ArtifactValue::Bytes(plan.next.key.to_vec())];
+            let args = [
+                ArtifactValue::Bytes(ONLY_SPENT.number.to_vec()),
+                ArtifactValue::Bytes(witness),
+                ArtifactValue::Bytes(plan.next.key.to_vec()),
+            ];
             let state = scene.controller.state.artifact();
             tx.inputs[AT_CONTROLLER].signature_script =
                 scripts.artifact.entry_witness("SigScheme", state, "authorize", &args).unwrap();

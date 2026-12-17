@@ -137,9 +137,9 @@ A spend can carry the policies between the account and the sigscheme in
 its `path`. `authorize` runs every input, the policies included, before
 it binds the key, so a path that does not lead to this sigscheme costs no
 key. `sign` runs no script: a key it binds to a transaction that a
-policy refuses is used up. A spend that changes a policy, a repair, has to say
-so (`Spend::repair`), and a wallet that sets it shows which policies
-change and into what.
+policy refuses is used up. A spend that changes a policy, a repair,
+carries that policy in its path (`Policy::changed`), and a wallet that
+builds one shows which policies change and into what.
 
 ## File layout
 

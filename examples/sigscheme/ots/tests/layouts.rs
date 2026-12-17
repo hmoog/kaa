@@ -1,9 +1,10 @@
 //! Where the account stands, and which account a signature is for.
 //!
-//! The account stands at any input and asks for the controller it names at the input right after
-//! it. The one-time-signature sigscheme takes the input of the account from its witness and puts
-//! that input's covenant ID into the signed message. So the witness says which account a signature
-//! is for, and the signature holds the witness to it.
+//! The account stands at any input and asks the controller it names, whose witness starts with the
+//! account's request: the input the account stands at. The one-time-signature sigscheme reads
+//! nothing of that request. It takes the input of the account from a second argument of its witness
+//! and puts that input's covenant ID into the signed message. So the witness says which account a
+//! signature is for, and the signature holds the witness to it.
 //!
 //! The tests here put the account behind other inputs, point the witness at every other input, put
 //! two accounts with a sigscheme each into one transaction, present a signature in another layout,
@@ -16,6 +17,7 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
+use kaa_core_account::Request;
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Word};
 use kaa_examples_sigscheme_ots::{Ots, OtsState, Signature, SpendMessage};
@@ -73,10 +75,18 @@ impl Signer {
         self.chain.key(0).sign(&message)
     }
 
-    /// The controller's witness with `account_input` as the account's input, which may be any
-    /// integer.
-    fn witness(&self, account_input: i64, signature: &Signature, m: Word) -> Vec<u8> {
+    /// The controller's witness with the request of a caller at input `caller` that is only spent,
+    /// and with `account_input` as the account's input, which may be any integer.
+    fn witness(
+        &self,
+        caller: usize,
+        account_input: i64,
+        signature: &Signature,
+        m: Word,
+    ) -> Vec<u8> {
+        let request = Request::new(caller as u16, false).unwrap();
         let args = [
+            ArtifactValue::Bytes(request.number.to_vec()),
             ArtifactValue::Int(account_input),
             ArtifactValue::Bytes(self.previous().to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),
@@ -96,7 +106,8 @@ impl Signer {
     }
 
     /// Sign exactly `tx` for the account at input `account` and write the witness of this
-    /// controller at input `at`. Returns the signature and the signing hash it covers.
+    /// controller at input `at`, which starts with that account's request. Returns the signature
+    /// and the signing hash it covers.
     fn sign(
         &self,
         tx: &mut Transaction,
@@ -104,9 +115,21 @@ impl Signer {
         at: usize,
         account: usize,
     ) -> (Signature, Word) {
+        self.sign_asked(tx, entries, at, account, account)
+    }
+
+    /// [`Signer::sign`] with a witness that starts with the request of input `caller`.
+    fn sign_asked(
+        &self,
+        tx: &mut Transaction,
+        entries: &[UtxoEntry],
+        at: usize,
+        account: usize,
+        caller: usize,
+    ) -> (Signature, Word) {
         let m = sighash(tx, entries, at);
         let signature = self.signature(entries[account].covenant_id.unwrap_or_default(), m);
-        tx.inputs[at].signature_script = self.witness(account as i64, &signature, m);
+        tx.inputs[at].signature_script = self.witness(caller, account as i64, &signature, m);
         tx.finalize();
         (signature, m)
     }
@@ -187,16 +210,17 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
 
     // The same signature with the witness pointing elsewhere: at the coin and at the coin, which
     // belong to no covenant; at the controller itself, whose ID is not the one signed; and past the
-    // last input. The controller refuses each, and only the controller.
+    // last input. The controller refuses each, and only the controller: the request still names
+    // the account's input.
     for pointed in [0, 2, 3, 4] {
         let mut pointing = tx.clone();
-        pointing.inputs[2].signature_script = signer.witness(pointed, &signature, m);
+        pointing.inputs[2].signature_script = signer.witness(1, pointed, &signature, m);
         pointing.finalize();
         assert_eq!(refusing(&pointing, &entries), [2], "the witness points at input {pointed}");
     }
     // At a negative index the engine stops the controller's script: no input has that index.
     let mut negative = tx.clone();
-    negative.inputs[2].signature_script = signer.witness(-1, &signature, m);
+    negative.inputs[2].signature_script = signer.witness(1, -1, &signature, m);
     negative.finalize();
     assert!(matches!(negative.run(&entries, 2), Err(TxScriptError::InvalidIndex(-1))));
     for index in [0, 1, 3] {
@@ -208,8 +232,16 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
     // the address, whose ID is zero.
     for (pointed, refused) in [(0, vec![2]), (2, vec![]), (3, vec![2])] {
         let (mut tx, entries) = layout();
-        signer.sign(&mut tx, &entries, 2, pointed);
+        signer.sign_asked(&mut tx, &entries, 2, pointed, 1);
         assert_eq!(refusing(&tx, &entries), refused, "signed for input {pointed}");
+    }
+
+    // The request is the account's to check, and the account does: with a request that names any
+    // other input, the controller passes, and the account refuses.
+    for caller in [0, 2, 3] {
+        let (mut tx, entries) = layout();
+        signer.sign_asked(&mut tx, &entries, 2, 1, caller);
+        assert_eq!(refusing(&tx, &entries), [1], "the request names input {caller}");
     }
 }
 
@@ -283,7 +315,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     first_signer.sign(&mut wrong, &entries, 1, 0);
     let other = sighash(&wrong, &entries, 3);
     wrong.inputs[3].signature_script =
-        second_signer.witness(2, &second_signer.signature(first.id, other), other);
+        second_signer.witness(2, 2, &second_signer.signature(first.id, other), other);
     wrong.finalize();
     assert_eq!(refusing(&wrong, &entries), [3]);
 
@@ -291,16 +323,16 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     // either coin or nothing: the first controller refuses each.
     for pointed in [2, 3, 4, 5, 6] {
         let mut pointing = tx.clone();
-        pointing.inputs[1].signature_script = first_signer.witness(pointed, &signature, m);
+        pointing.inputs[1].signature_script = first_signer.witness(0, pointed, &signature, m);
         pointing.finalize();
         assert_eq!(refusing(&pointing, &entries), [1], "the witness points at input {pointed}");
     }
 
     // The first chain may sign for the second account: the message then names the second account,
-    // and the first controller passes. That gives it nothing. The second account still asks for its
+    // and the first controller passes. That gives it nothing. The second account still asks its
     // own controller, whose signature the transaction needs as before.
     let (mut other, entries) = both();
-    first_signer.sign(&mut other, &entries, 1, 2);
+    first_signer.sign_asked(&mut other, &entries, 1, 2, 0);
     second_signer.sign(&mut other, &entries, 3, 2);
     other.assert_accepted(&entries);
 
@@ -318,7 +350,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     let own = sighash(&swapped, &entries, 3);
     assert_ne!(own, m);
     for m in [own, m] {
-        swapped.inputs[3].signature_script = first_signer.witness(2, &signature, m);
+        swapped.inputs[3].signature_script = first_signer.witness(2, 2, &signature, m);
         swapped.finalize();
         assert_eq!(refusing(&swapped, &entries), [3]);
     }
@@ -326,7 +358,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     // The first account alone, its controller and its coin.
     let (mut alone, entries) =
         paired(vec![kept(&first, 0), first_signer.pair(&kit, 1), paid(&kit, &first, &first_coin)]);
-    alone.inputs[1].signature_script = first_signer.witness(0, &signature, m);
+    alone.inputs[1].signature_script = first_signer.witness(0, 0, &signature, m);
     alone.finalize();
     assert_eq!(refusing(&alone, &entries), [1]);
 }
@@ -334,10 +366,10 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
 #[test]
 fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
     // Two accounts name one controller, and each holds one coin. The five inputs in all 120 orders.
-    // The controller signs exactly each transaction, for the account right before it if one stands
-    // there, and for the first account otherwise. An account passes only with the controller right
-    // after it, and one controller stands right after one input. So in every order at least one
-    // account refuses, and nothing else does.
+    // The controller signs exactly each transaction, once for each account. Its witness starts
+    // with one request, which names one input. The account that stands there passes, wherever the
+    // controller stands, and the other account refuses: the request is not its own. So in every
+    // order one account refuses, and nothing else does.
     let kit = kit();
     let (first, signer, first_coin) = opened(&kit, 0x30);
     let second = open_account_naming(&kit, 0x38, signer.controller.id);
@@ -349,26 +381,27 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
         3 => paid(&kit, &first, &first_coin),
         _ => paid(&kit, &second, &second_coin),
     };
-    let mut orders = 0;
+    let mut signed = 0;
     for order in permutations(5) {
         let place = |which: usize| order.iter().position(|part| *part == which).unwrap();
-        let (mut tx, entries) =
-            paired(order.iter().enumerate().map(|(at, which)| part(*which, at)).collect());
-        let at = place(2);
-        let account = if at > 0 && order[at - 1] < 2 { at - 1 } else { place(0) };
-        signer.sign(&mut tx, &entries, at, account);
-        let mut expected: Vec<usize> =
-            (0..2).map(place).filter(|account| *account + 1 != at).collect();
-        expected.sort();
-        assert!(!expected.is_empty());
-        assert_eq!(refusing(&tx, &entries), expected, "inputs in the order {order:?}");
-        // The library refuses the two accounts before it looks at the order.
-        let refusal =
-            AccountCoin::check_paired(&tx, &entries, &[&first, &second]).unwrap_err().to_string();
-        assert_eq!(refusal, "two accounts in one transaction name one controller");
-        orders += 1;
+        for (answered, refusing_account) in [(0, 1), (1, 0)] {
+            let (mut tx, entries) =
+                paired(order.iter().enumerate().map(|(at, which)| part(*which, at)).collect());
+            signer.sign(&mut tx, &entries, place(2), place(answered));
+            assert_eq!(
+                refusing(&tx, &entries),
+                [place(refusing_account)],
+                "inputs in the order {order:?}, signed for account {answered}"
+            );
+            // The library refuses the two accounts before it looks at the order.
+            let refusal = AccountCoin::check_paired(&tx, &entries, &[&first, &second])
+                .unwrap_err()
+                .to_string();
+            assert_eq!(refusal, "two accounts in one transaction name one controller");
+            signed += 1;
+        }
     }
-    assert_eq!(orders, 120);
+    assert_eq!(signed, 240);
 }
 
 /// Every order of `n` things.

@@ -23,8 +23,8 @@
 //! - An account that named a key chain directly moves behind a recovery policy by one signature of
 //!   that chain.
 //! - This library makes a policy only of a controller that is what it says, and the signing journal
-//!   runs the whole path before it binds a key. It signs for a policy that comes back changed only
-//!   when the spend says that it is a repair.
+//!   runs the whole path before it binds a key. It signs for no policy that is asked about a change
+//!   and answers none, and for no policy the account does not lead to.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node. Every key is a public test value.
@@ -103,11 +103,11 @@ fn a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature() {
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
 
-    // The recovery policy's witness holds no secret and nothing about the transaction: it is the
-    // same bytes for every payment, and anybody can write it.
+    // The recovery policy's witness holds no secret: the request of the account, which says where
+    // the account stands and that it is only spent. Anybody can write it.
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
-        Recoverable::unlock_spend(&kits.rec, &controller.state).unwrap()
+        Recoverable::unlock_spend(&kits.rec, &controller.state, &asked(AT_ACCOUNT, false)).unwrap()
     );
 
     // It comes back with the same script and the same value.
@@ -175,24 +175,32 @@ fn another_key_chain_does_not_open_the_spend_path() {
 fn the_key_chain_that_spends_cannot_move_the_account() {
     // The owner's own key signs a transaction in which the account comes back naming another
     // controller. The account's script allows that: its controller decides. The signature covers
-    // it. The recovery policy's spend path refuses it. The signing library refuses to sign it
-    // first: the spend policy says that it holds the input before it, and the library sees that the
-    // account there does not come back with its script. The recovery policy says nothing of the
-    // kind.
+    // it. The account asks its controller about a change, and the recovery policy's spend path
+    // answers none. The signing library refuses to sign it first: the spend policy says that it
+    // answers no change. The policy on its recovery path says that it does.
     let scene = pair(0x13);
     let kits = &scene.kits;
     let elsewhere =
         recoverable(kits, 0xb1, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
     let plan = scene.payment().next_controller(Some(elsewhere.id));
-    assert!(plan.path[0].holds_input_before);
-    assert!(!repaired(kits, &scene.controller, &scene.controller.state).holds_input_before);
+    assert!(!plan.path[0].answers_change);
+    assert!(repaired(kits, &scene.controller, &scene.controller.state).answers_change);
     let refusal = plan.message(&kits.ots).unwrap_err().to_string();
     assert_eq!(
         refusal,
-        "the policy at input 1 holds the input before it, and that input does not come back with its script"
+        "policy 0 of the path is asked about a change, and its witness answers none"
     );
-    let (tx, entries) = scene.spending.signed_unrun(kits, &plan);
+    let (mut tx, entries) = scene.spending.signed_unrun(kits, &plan);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+
+    // The request is covered by no signature. With the request of an account that is only spent in
+    // the policy's witness, and the same transaction signed again, the policy passes, and the
+    // account refuses: that request is not its own.
+    tx.inputs[AT_CONTROLLER].signature_script =
+        plan.path[0].signature_script(&asked(AT_ACCOUNT, false)).unwrap();
+    let request = asked(AT_CONTROLLER, false);
+    scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, request);
+    tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
 }
 
 #[test]
@@ -234,7 +242,8 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         };
         tx.outputs[from].value -= KAS;
         tx.outputs[to].value += KAS;
-        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
+        let request = asked(AT_CONTROLLER, false);
+        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, request);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
@@ -289,7 +298,8 @@ fn a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_o
     for (what, change) in cases {
         let (mut tx, entries) = scene.spending.signed_unrun(kits, &honest);
         change(&mut tx);
-        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT);
+        let request = asked(AT_CONTROLLER, false);
+        scene.spending.sign_exactly(kits, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, request);
         println!("{what}: refused by the controller");
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
@@ -360,8 +370,9 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     assert_ne!(second_inputs[AT_CONTROLLER], first_inputs[AT_CONTROLLER]);
     assert_eq!(second_inputs[AT_SIGNER], first_inputs[AT_SIGNER]);
 
-    // The second account sees the controller it names, and that controller sees the key chain's
-    // controller it names. The key chain's controller does not see what it signed.
+    // The second account finds the controller it names with its request, and that controller finds
+    // the key chain's controller it names with its own. The key chain's controller does not see
+    // what it signed.
     let (tx, entries) = scene.spending.built_with(kits, &other, &signature);
     tx.assert_refused_by(&entries, &[AT_SIGNER]);
     // The owner could sign it. The layout itself is fine.
@@ -454,7 +465,8 @@ fn a_second_key_chain_named_for_recovery_repairs_a_stopped_account() {
 fn the_key_chain_named_for_recovery_is_a_master_key() {
     // The recovery path does not look at the rest of the transaction, so the chain named for
     // recovery can do more than repair. Here it leaves both names as they are and pays the coin at
-    // the account's address to an ordinary address. Whoever holds it holds the account.
+    // the account's address to an ordinary address: nothing is changed, and it is asked about a
+    // spend. Whoever holds it holds the account.
     let scene = pair(0x63);
     let kits = &scene.kits;
     let names = scene.controller.state;
@@ -462,8 +474,8 @@ fn the_key_chain_named_for_recovery_is_a_master_key() {
     let (tx, entries) = scene.rescue.signed(kits, &taking);
     tx.assert_accepted(&entries);
 
-    // It also moves the account to a controller of its choosing: the recovery path leaves output 0
-    // open, and the signature covers it.
+    // It also moves the account to a controller of its choosing: the recovery path answers an
+    // account that is changed, and the signature covers it.
     let own = Keys::open(kits, 0xc3);
     let moving = scene
         .keeping(&scene.rescue, vec![repaired(kits, &scene.controller, &names)])
@@ -604,8 +616,8 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
         assert_eq!(refusal(wrong.recovery_policy(&kits.rec, &controller.state)), why);
     }
 
-    // The script would accept the controller's own ID as a name, and that path would then be open
-    // to anybody.
+    // The script would accept the controller's own ID as a name. In the spend slot that closes the
+    // spend path for every account, and in the recovery slot it opens the recovery path to anybody.
     for next in [
         RecoverableState { spend: controller.id, ..controller.state },
         RecoverableState { recovery: Recovery::Controller(controller.id), ..controller.state },
@@ -647,10 +659,10 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
 fn a_repair_that_names_an_account_of_the_spend_is_refused() {
     // Shows: `recovery_policy` makes a policy that installs the account's ID, as it does not know
     // which account the controller serves. The spend knows, and the signing library refuses to sign
-    // a policy that comes back naming the account of the spend: a path that names the account asks
-    // for nothing but the account, which every payment holds. Signed by hand past the library,
-    // every input passes (`a_recovery_that_installs_the_accounts_id_opens_the_account_to_anybody`
-    // in paths.rs shows what follows).
+    // a policy that comes back naming the account of the spend: an account is no controller, so a
+    // path that names it never opens. Signed by hand past the library, every input passes
+    // (`a_recovery_that_installs_the_accounts_id_closes_the_spend_path` in paths.rs shows what
+    // follows).
     let scene = pair(0x1a);
     let kits = &scene.kits;
     let named = RecoverableState { spend: scene.account.id, ..scene.controller.state };
@@ -718,7 +730,6 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         spend: Spend {
             account: account.clone(),
             path,
-            repair: false,
             signer: signer.clone(),
             next_controller: None,
             close: false,
@@ -739,7 +750,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
 
     // What the library can see, it refuses with a reason: no path, a path that starts with a
     // controller the account does not name, and a spend path that would move the account. The
-    // policy says that it holds the input before it, where the account stands.
+    // policy says that its witness answers no change, and the account asks about one.
     let elsewhere = recoverable(&kits, 0x51, signer.id, Recovery::Controller(rescue.id()));
     assert_eq!(refusal(&mut wallet, &plan(vec![])), "the account does not name this controller");
     assert_eq!(
@@ -749,7 +760,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     let moving = plan(vec![agreeing(&kits, &controller)]).next_controller(Some(elsewhere.id));
     assert_eq!(
         refusal(&mut wallet, &moving),
-        "the policy at input 1 holds the input before it, and that input does not come back with its script"
+        "policy 0 of the path is asked about a change, and its witness answers none"
     );
     assert!(free(&mut wallet));
 
@@ -757,7 +768,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // rescue chain.
     let asks_elsewhere = "policy 0 of the path asks for a controller this spend does not hold";
     let next = RecoverableState { spend: rescue.id(), recovery: Recovery::Controller(signer.id) };
-    let not_its_own = plan(vec![repaired(&kits, &controller, &next)]).repair(true);
+    let not_its_own = plan(vec![repaired(&kits, &controller, &next)]);
     assert_eq!(refusal(&mut wallet, &not_its_own), asks_elsewhere);
     assert!(free(&mut wallet));
 
@@ -790,18 +801,16 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
 
 #[test]
 fn a_payment_repairs_nothing_on_the_side() {
-    // A policy's script passes wherever the output it names is among the inputs, whether or not the
-    // account leads to it. Here one key chain is named for spending by the first account's
-    // controller, and for recovery by the controller of a second account. A plan pays from the
-    // first account, and carries the second account's controller as a further policy on its
-    // recovery path, coming back naming a stranger's chain. Every script of that transaction
-    // passes: the key chain is that controller's recovery controller.
+    // One key chain is named for spending by the first account's controller, and for recovery by
+    // the controller of a second account. A plan pays from the first account, and carries the
+    // second account's controller as a further policy on its recovery path, coming back naming a
+    // stranger's chain.
     //
-    // The signing library reads that a policy comes back changed, and signs for one only when the
-    // spend says that it is a repair. It reads what each policy says it asks for, and signs only
-    // when every policy is on the way from the spend's account to the signing controller. So a
-    // journal that is asked for a payment changes no controller but its own, and one asked for a
-    // repair changes no controller the account does not lead to.
+    // The signing library reads what each policy says it asks for, and signs only when every policy
+    // is on the way from the spend's account to the signing controller. So a journal changes no
+    // controller the account does not lead to. The scripts refuse the transaction as well: a
+    // controller's witness starts with one request, so the key chain answers one caller
+    // (`one_key_chain_answers_one_caller_in_a_transaction` in requests.rs).
     let kits = kits();
     let directory = tempfile::tempdir().unwrap();
     let (wallet, daily) = journal(&kits, directory.path(), 0x54);
@@ -818,7 +827,6 @@ fn a_payment_repairs_nothing_on_the_side() {
         spend: Spend {
             account: account.clone(),
             path: vec![agreeing(&kits, &first), repaired(&kits, &second, &taken)],
-            repair: false,
             signer: daily.clone(),
             next_controller: None,
             close: false,
@@ -832,15 +840,6 @@ fn a_payment_repairs_nothing_on_the_side() {
     };
     assert_eq!(
         wallet.authorize_plan(&kits.ots, &plan).map(|_| ()).unwrap_err().to_string(),
-        "a policy comes back changed, and the spend does not say it is a repair"
-    );
-    assert!(!wallet.status(None).unwrap().bound);
-
-    // Said to be a repair, the library still refuses: the second controller is not on the account's
-    // way to the journal's controller.
-    let said = plan.repair(true);
-    assert_eq!(
-        wallet.authorize_plan(&kits.ots, &said).map(|_| ()).unwrap_err().to_string(),
         "policy 1 of the path is not on the account's way to the signing controller"
     );
     assert!(!wallet.status(None).unwrap().bound);
@@ -864,7 +863,6 @@ fn the_journal_assembles_a_repair_like_a_payment() {
         spend: Spend {
             account: account.clone(),
             path: vec![repaired(&kits, &controller, &next)],
-            repair: true,
             signer: rescue.clone(),
             next_controller: None,
             close: false,
@@ -876,15 +874,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
         lock_time: 0,
         output_order: vec![],
     };
-    // The spend has to say that it is a repair. Asked for the same transaction as a payment, the
-    // journal refuses and binds no key.
-    let unsaid = repair.clone().repair(false);
-    assert_eq!(
-        wallet.authorize_plan(&kits.ots, &unsaid).map(|_| ()).unwrap_err().to_string(),
-        "a policy comes back changed, and the spend does not say it is a repair"
-    );
     assert!(!wallet.status(None).unwrap().bound);
-
     let authorized = wallet.authorize_plan(&kits.ots, &repair).unwrap();
     authorized.transaction.assert_accepted(&repair.entries());
     assert!(wallet.status(None).unwrap().bound);

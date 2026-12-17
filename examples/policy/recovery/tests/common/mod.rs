@@ -8,14 +8,16 @@
 //! slots take theirs from `tests/keys/mod.rs`.
 //!
 //! Transactions are built by hand, with the witnesses the library hands out, so that a test can
-//! build what a wallet would not. Every input runs in Rusty Kaspa's script engine with covenant
-//! rules on. That is local execution, not acceptance by a node.
+//! build what a wallet would not. Every controller's witness starts with the request of its caller
+//! ([`asked`]). A helper that takes no request writes the one of the scenes below: the account at
+//! input 0 and the recovery policy at input 1, each only spent. Every input runs in Rusty Kaspa's
+//! script engine with covenant rules on. That is local execution, not acceptance by a node.
 #![allow(dead_code)]
 
 use std::{path::Path, sync::OnceLock};
 
-use argent_runtime::{Artifact, InputSigScript, state};
-use kaa_core_account::Account;
+use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
+use kaa_core_account::{Account, Request};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
@@ -33,13 +35,18 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{opcodes::codes::OpCheckSig, script_builder::ScriptBuilder};
 
-/// Where the account stands in a transaction that spends it, as an input and as an output. The
-/// account's own script fixes both.
+/// Where the scenes below put the account, as an input and as an output. No script fixes a place: a
+/// controller is found by its covenant ID, and a successor by its binding.
 pub const AT_ACCOUNT: usize = 0;
-/// Where a controller stands beside its account, as an input and as an output.
+/// Where the scenes below put the recovery policy the account names.
 pub const AT_CONTROLLER: usize = 1;
-/// Where the scenes below put the output that a path asks for. No script fixes this place.
+/// Where the scenes below put the controller that a path asks.
 pub const AT_NAMED: usize = 2;
+
+/// The request of the caller at input `caller`, changed or only spent.
+pub fn asked(caller: usize, changed: bool) -> Request {
+    Request::new(caller as u16, changed).unwrap()
+}
 
 // ---------------------------------------------------------------------------
 // Compiled
@@ -143,10 +150,17 @@ impl Fixture {
         Self { id, coin, tag: word }
     }
 
-    /// As an input. The witness holds nothing: the fixture asks for nothing.
+    /// As an input beside the recovery policy at input 1, which asks it about a spend.
     pub fn input(&self) -> Extra {
+        self.input_asked(asked(AT_CONTROLLER, false))
+    }
+
+    /// As an input beside the caller that asks `request` of it. The witness holds nothing else: the
+    /// fixture answers every request.
+    pub fn input_asked(&self, request: Request) -> Extra {
+        let args = [ArtifactValue::Bytes(request.number.to_vec())];
         let unlock = open_fixture()
-            .entry_witness(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &[])
+            .entry_witness(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
             .unwrap();
         Extra { coin: self.coin.clone(), unlock }
     }
@@ -244,7 +258,7 @@ impl Extra {
         }
     }
 
-    /// The account spent for the last time: it names zero next.
+    /// The account spent for the last time: its witness pushes nothing for the next controller.
     pub fn closing(account: &AccountCoin) -> Self {
         Self { unlock: account.account.close().to_vec(), coin: account.coin.clone() }
     }
@@ -261,18 +275,35 @@ impl Extra {
         Self { coin, unlock: vec![] }
     }
 
-    /// A recovery policy on its spend path. The witness holds nothing.
+    /// A recovery policy on its spend path, beside the account at input 0, which is only spent.
     pub fn spending(kit: &Kit<'_>, controller: &Recoverable) -> Self {
+        Self::spending_asked(kit, controller, asked(AT_ACCOUNT, false))
+    }
+
+    /// A recovery policy on its spend path, beside the caller that asks `request` of it. The
+    /// witness holds nothing else.
+    pub fn spending_asked(kit: &Kit<'_>, controller: &Recoverable, request: Request) -> Self {
         Self {
-            unlock: Recoverable::unlock_spend(kit, &controller.state).unwrap(),
+            unlock: Recoverable::unlock_spend(kit, &controller.state, &request).unwrap(),
             coin: controller.coin.clone(),
         }
     }
 
-    /// A recovery policy on its recovery path. The witness holds the two names of `next`.
+    /// A recovery policy on its recovery path, beside the account at input 0, which is only spent.
+    /// The witness holds the two names of `next`.
     pub fn recovering(kit: &Kit<'_>, controller: &Recoverable, next: &RecoverableState) -> Self {
+        Self::recovering_asked(kit, controller, next, asked(AT_ACCOUNT, false))
+    }
+
+    /// A recovery policy on its recovery path, beside the caller that asks `request` of it.
+    pub fn recovering_asked(
+        kit: &Kit<'_>,
+        controller: &Recoverable,
+        next: &RecoverableState,
+        request: Request,
+    ) -> Self {
         Self {
-            unlock: Recoverable::unlock_recovery(kit, &controller.state, next).unwrap(),
+            unlock: Recoverable::unlock_recovery(kit, &controller.state, &request, next).unwrap(),
             coin: controller.coin.clone(),
         }
     }
@@ -280,7 +311,16 @@ impl Extra {
 
 /// The account's successor holding `state`, admitted by input 0.
 pub fn account_output(account: &AccountCoin, state: &Account) -> TransactionOutput {
-    account.coin.back(state.script_public_key(), account.id, AT_ACCOUNT)
+    account_output_at(account, state, AT_ACCOUNT)
+}
+
+/// The account's successor holding `state`, admitted by input `input`.
+pub fn account_output_at(
+    account: &AccountCoin,
+    state: &Account,
+    input: usize,
+) -> TransactionOutput {
+    account.coin.back(state.script_public_key(), account.id, input)
 }
 
 /// The successor of a recovery policy holding `state`, admitted by input `input`.
@@ -350,9 +390,9 @@ impl Layout {
 }
 
 /// A payment of the whole of `coin`, less the fee, to whoever builds it. The account is input 0,
-/// `controller` takes its spend path at input 1, `beside` stands at input 2 if there is one, and
-/// the coin is the last input. Each of the first three comes back at the output of its index, and
-/// the payment is the last output.
+/// `controller` takes its spend path at input 1, `beside` stands at input 2 if there is one, asked
+/// about a spend by input 1, and the coin is the last input. Each of the first three comes back at
+/// the output of its index, and the payment is the last output.
 pub fn payment(
     kit: &Kit<'_>,
     account: &AccountCoin,
@@ -391,7 +431,7 @@ pub fn direct_payment(
             Extra::account(account, account.account.controller),
             account_output(account, &account.account),
         ),
-        (controller.input(), controller.output(AT_CONTROLLER)),
+        (controller.input_asked(asked(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
         (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
@@ -483,9 +523,11 @@ impl Scene {
 
     /// A recovery that leaves the account alone. A coin of whoever builds it is input 0 and pays
     /// the fee, the controller takes its recovery path at input 1 and comes back holding `next`,
-    /// and `beside` stands at input 2 if there is one. Neither the account nor the spend controller
-    /// is in the transaction.
+    /// and `beside` stands at input 2 if there is one, asked by input 1: about a change if `next`
+    /// is not what the controller holds, and about a spend otherwise. Neither the account nor the
+    /// spend controller is in the transaction.
     pub fn recovery(&self, next: &RecoverableState, beside: Option<&Fixture>) -> Layout {
+        let request = asked(AT_CONTROLLER, *next != self.controller.state);
         let mut pairs = vec![
             payer(),
             (
@@ -494,7 +536,7 @@ impl Scene {
             ),
         ];
         if let Some(beside) = beside {
-            pairs.push((beside.input(), beside.output(AT_NAMED)));
+            pairs.push((beside.input_asked(request), beside.output(AT_NAMED)));
         }
         Layout::paired(pairs)
     }

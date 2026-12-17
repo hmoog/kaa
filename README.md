@@ -78,9 +78,17 @@ and nothing has to be collected later. Details:
 
 The account holds no key and checks no signature. Its state is a single
 covenant ID: that of its controller, another output. The account is
-spent only with its controller at the input right after it, and comes
-back as it was, except that it may come to name another controller. Or
-it closes: its controller names zero for it, and it does not come back.
+spent only **beside** its controller, that is, in the same transaction
+at any input, and comes back as it was, except that it may come to name
+another controller. Or it closes: its witness names no controller, and
+it does not come back.
+
+The account also tells its controller what it does. The controller's
+witness (the data its input carries) starts with the account's
+**request**: the input the account stands at, and whether the account is
+changed or only spent. The account is changed when it comes to name
+another controller or closes. So a controller reads which input relies
+on it and for what, and answers one caller in a transaction.
 
 ![An asset requires the account, and the account requires its controller](docs/images/controller.svg)
 
@@ -105,8 +113,9 @@ of the controller it names and of every controller below that
 
 ![A payment, and which script checks what](docs/images/transaction.svg)
 
-Outputs can stand in any order: each script finds its successor by its
-binding, not by its place. Details:
+Inputs and outputs can stand in any order: each script finds a
+controller by its covenant ID and its successor by its binding, not by
+their places. Details:
 [what a controller owes the framework](core/account/docs/controllers.md#what-a-controller-owes).
 
 ### Two kinds of controller
@@ -114,8 +123,9 @@ binding, not by its place. Details:
 - A **sigscheme** checks a signature. It names no other controller and
   decides by itself.
 - A **policy** checks no signature and names other controllers, or
-  none. It is spent only **beside** a controller it names, that is, in
-  the same transaction at any input, and adds a rule of its own.
+  none. It asks one of them as an account asks its controller: that
+  controller is in the transaction and carries the policy's request. The
+  policy adds a rule of its own, such as which requests it answers.
   Authenticating the transaction falls to the sigscheme it leads to.
 
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
@@ -163,8 +173,8 @@ large as it needs to be, and a payment never carries it: the
 - **Parallel receives.** Paying an account never touches the account,
   so payments never contend and nothing has to be swept in later.
 - **Composable transactions.** Several accounts in one transaction,
-  outputs in any order, and no limit on inputs or outputs from script
-  loops.
+  inputs and outputs in any order, and no limit on inputs or outputs
+  from script loops.
 - **Modularity.** Anyone can deploy a sigscheme or a policy without
   changing the framework.
 - **Wallet neutrality.** Senders need nothing new. Owners drive every
@@ -172,7 +182,7 @@ large as it needs to be, and a payment never carries it: the
 
 ## Trade-offs
 
-The framework's share of a payment is the account's witness, 123 bytes,
+The framework's share of a payment is the account's witness, 136 bytes,
 and each coin's, 35. The controller's witness comes on top
 ([what the examples cost](#what-a-payment-costs)). Beyond bytes:
 
@@ -240,18 +250,17 @@ part of the proposal.
 The recovery policy names a spend controller and a recovery controller,
 and has one path for each:
 
-- On its **spend path** it is spent beside the spend controller. It
-  comes back as it was, and the input right before it, if there is one,
-  keeps its script. In a payment that input is the account, which stands right before the
-  controller it names, so the account keeps naming the policy. Whoever holds the spend
-  controller pays, but cannot change the policy or the controller the
-  account names.
-- On its **recovery path** it is spent beside the recovery controller
-  and comes back with its value, holding the two names its witness (the
-  data its input carries) gives. Such a transaction is a **repair**. The
-  recovery path asks nothing more:
-  whoever holds the recovery controller holds the account. The account
-  need not be in the transaction.
+- On its **spend path** it asks the spend controller, and only for a
+  caller that is only spent. It comes back as it was. So whoever holds
+  the spend controller pays, but cannot change the policy, make the
+  account name another controller or close it.
+- On its **recovery path** it asks the recovery controller, for any
+  caller, and comes back with its value, holding the two names its
+  witness gives. It asks about a change if it comes back holding other
+  names or its caller is changed, and about a spend otherwise. A
+  transaction that changes the names is a **repair**. The recovery path
+  asks nothing more: whoever holds the recovery controller holds the
+  account. The account need not be in a repair.
 
 ![The spend path and the recovery path of the recovery policy](docs/images/recovery.svg)
 
@@ -262,12 +271,16 @@ the spend controller takes the recovery path as well until it names one,
 or never, and then the recovery path never opens.
 
 A recovery controller that is itself a recovery policy gives a chain of
-recovery, each policy in it a **level**, so that a backup has a backup
-of its own. The spend controller of every lower level can repair the
-levels above it, so it holds the account as well. A level that names no
-recovery controller, ever, ends a chain.
+recovery, each policy in it a **level**. Asked about a spend, a lower
+level takes its spend path: its spend controller pays from the account
+when the one above it can sign no more, and changes nothing. Asked about
+a change, it takes its recovery path and asks the controller below it in
+turn. So each level adds one more controller that spends, and a chain
+has one controller that changes things: the recovery controller of its
+last level. A chain whose last level names no recovery controller, ever,
+is never changed.
 
-![A tree of controllers: an account, two recovery policies and two sigschemes. The lower recovery policy names no recovery controller, ever.](docs/images/composition.svg)
+![A tree of controllers: an account, two recovery policies and three sigschemes. The lower recovery policy names a sigscheme for recovery.](docs/images/composition.svg)
 
 A payment takes the spend path and a repair the recovery path, and each
 carries only the controllers on its own path.
@@ -275,7 +288,7 @@ carries only the controllers on its own path.
 ![Only the path a transaction takes is in it: a payment and a repair](docs/images/paths.svg)
 
 So a payment never carries the recovery side: it pays only for the
-recovery policy itself, one input and 385 bytes, whatever its recovery
+recovery policy itself, one input and 438 bytes, whatever its recovery
 controller is ([costs](#what-a-payment-costs)). Details:
 [kaa-examples-policy-recovery](examples/policy/recovery/README.md).
 
@@ -287,15 +300,17 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 935 | 340,500 |
-| the masked Schnorr sigscheme | 3 | 994 | 346,400 |
-| the one-time-signature sigscheme | 3 | 9,450 | 1,890,000 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,835 | 1,967,000 |
+| the Schnorr sigscheme | 3 | 958 | 342,800 |
+| the masked Schnorr sigscheme | 3 | 1,017 | 348,700 |
+| the one-time-signature sigscheme | 3 | 9,473 | 1,894,600 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,911 | 1,982,200 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
-outputs and framing. The rest is the controller's: a witness of 242 bytes for the Schnorr sigscheme, 301 for
-the masked one and 8,757 for the one-time-signature sigscheme, and 385
-bytes more for a recovery policy in front of it.
+outputs and framing. The rest is the controller's: a witness of 252
+bytes for the Schnorr sigscheme, 311 for the masked one and 8,767 for
+the one-time-signature sigscheme, and 438 bytes more for a recovery
+policy in front of it. Each controller's witness starts with the three
+bytes of its caller's request.
 
 ### What to weigh
 
@@ -303,7 +318,7 @@ bytes more for a recovery policy in front of it.
 | --- | --- |
 | The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](examples/sigscheme/ots/docs/protocol.md#the-argument) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme/ots/docs/wallet.md#what-it-does-not) |
-| The recovery controller, and the spend controller of every lower level, hold the account, with no delay and no veto. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
+| The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
 
 The open questions of a signature scheme start with
 [the one-time-signature sigscheme's](examples/sigscheme/ots/docs/open-questions.md):

@@ -31,7 +31,9 @@ use kaspa_consensus_core::{
     tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{
-    opcodes::codes::{Op1, OpDrop, OpNop, OpPushData1},
+    opcodes::codes::{
+        Op1, OpAuthOutputCount, OpDrop, OpNop, OpNumEqual, OpPushData1, OpTxInputIndex,
+    },
     pay_to_script_hash_script, pay_to_script_hash_signature_script,
 };
 
@@ -78,7 +80,12 @@ fn taken(value: u64) -> TransactionOutput {
     TransactionOutput::new(value, ScriptPublicKey::other())
 }
 
-/// The account spent for the last time: it names zero next.
+/// `controller` beside an account at input 0 that names another controller next, or none.
+fn asked_about_a_change(controller: &Controller) -> Extra {
+    Extra::controller_asked(controller, asked(0, true))
+}
+
+/// The account spent for the last time: its witness pushes nothing for the next controller.
 fn closing(account: &AccountCoin) -> Extra {
     Extra { unlock: account.account.close().to_vec(), coin: account.coin.clone() }
 }
@@ -137,10 +144,11 @@ fn the_account_follows_only_the_controller_it_names() {
     // so whatever it asks for, it is not asked. This check is the only thing between an account and
     // whoever writes that transaction.
     //
-    // Why the controller must stand right after the account, and not just anywhere among the
-    // inputs, cannot be shown with an open controller: a policy reads the input right before its
-    // own as the account it serves. The tests of kaa-examples-policy-recovery show what that holds.
-    admits(&without(AccountRule::ControllerFollowsAccount), |kit| {
+    // Why the controller must carry the account's request, and not just be among the inputs, cannot
+    // be shown with an open controller, which answers every request: a policy reads in its request
+    // whether its caller is changed. The tests of kaa-examples-policy-recovery show what that
+    // holds.
+    admits(&without(AccountRule::ControllerCarriesRequest), |kit| {
         let (account, _) = open_account(kit, 0x21);
         let coin = kit.deposit(account.id, 0x22, 5 * KAS);
         let theirs = open_controller(kit, 0x23);
@@ -160,12 +168,15 @@ fn an_account_never_comes_to_name_zero() {
     let weak = without(AccountRule::NextIsNonzero);
 
     // First, the account is made to name zero. With an open controller anybody tries it. Behind a
-    // real one it takes one careless approval. The real script reads zero as a close, and a closed
-    // account does not come back.
+    // real one it takes one careless approval. The real script takes zero for no name: zero reads
+    // as false, which goes to the branch that closes, and a closed account does not come back.
     let zeroed = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x51);
         let (tx, entries) = raw(
-            &[account_pushing(&account, naming(Hash::default())), Extra::controller(&controller)],
+            &[
+                account_pushing(&account, naming(Hash::default())),
+                asked_about_a_change(&controller),
+            ],
             &[zero_output(kit, account.id, 0), controller_output(kit, &controller, 1)],
         );
         (account, tx, entries)
@@ -175,32 +186,43 @@ fn an_account_never_comes_to_name_zero() {
         (tx, entries, 0)
     });
 
-    // Then, on the weakened copy, where the first transaction passes. Zero is no output, and it is
-    // worse than a dead end: zero is what the covenant ID of an input outside every covenant reads
-    // as. The account now follows any coin at all. No controller is in this transaction.
+    // Then, on the weakened copy, where the first transaction passes. Zero is the covenant ID of no
+    // output: an input outside every covenant carries none. So the account finds no controller to
+    // ask and is frozen, with every coin at its address: it is spent neither beside an ordinary
+    // coin nor beside a controller that carries its request, whether it keeps naming zero or names
+    // that controller. With the rule, no account comes to name zero: it keeps a name or closes in
+    // the open, and its reserve and its coins leave with it.
     let copy = weak;
     let (account, tx, _) = zeroed(&copy);
     let named_zero = Coin::from_output(&tx, 0).unwrap();
     let coin = copy.deposit(account.id, 0x52, 5 * KAS);
     let theirs = open_controller(&copy, 0x53);
-    let (tx, entries) = raw(
-        &[
-            zero_pushing(&copy, named_zero, naming(theirs.id)),
+    let moved = account_output(&account, &copy.framework.account(theirs.id).unwrap(), RESERVE, 0);
+    for (pushes, changed, successor) in [
+        (naming(Hash::default()), false, zero_output(&copy, account.id, 0)),
+        (naming(theirs.id), true, moved),
+    ] {
+        for beside in [
             Extra::ordinary(Coin::ordinary(0x54, KAS)),
-            Extra::address(&copy, account.id, coin),
-        ],
-        &[
-            account_output(&account, &copy.framework.account(theirs.id).unwrap(), RESERVE, 0),
-            taken(6 * KAS - FEE),
-        ],
-    );
-    tx.assert_accepted(&entries);
+            Extra::controller_asked(&theirs, asked(0, changed)),
+        ] {
+            let (tx, entries) = raw(
+                &[
+                    zero_pushing(&copy, named_zero.clone(), pushes.clone()),
+                    beside,
+                    Extra::address(&copy, account.id, coin.clone()),
+                ],
+                &[successor.clone(), taken(6 * KAS - FEE)],
+            );
+            assert_rejected(&tx, &entries, 0);
+        }
+    }
 
     // What the rule does not reach, on the real scripts. It guards every spend of an account and
     // cannot guard the start: a script does not run when its output is funded. Anybody can fund an
-    // account that names zero, and it follows any coin from its first transaction on. Nobody is
-    // robbed by that. Whoever relies on an account checks how it began, and the library cannot even
-    // name this one: it refuses an account that names zero.
+    // account that names zero, and it is frozen from its first transaction on. Nobody is robbed by
+    // that. Whoever relies on an account checks how it began, and the library cannot even name this
+    // one: it refuses an account that names zero.
     let kit = kit();
     assert!(kit.framework.account(Hash::default()).is_err());
     let script = zero_output(&kit, Hash::from_bytes([1; 32]), 0).script_public_key;
@@ -215,18 +237,20 @@ fn an_account_never_comes_to_name_zero() {
         .unwrap();
     let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
     let theirs = open_controller(&kit, 0x56);
-    let (tx, entries) = raw(
-        &[zero_pushing(&kit, coin, naming(theirs.id)), Extra::ordinary(Coin::ordinary(0x57, KAS))],
-        &[
-            TransactionOutput::with_covenant(
-                RESERVE,
-                kit.framework.account(theirs.id).unwrap().script_public_key(),
-                Some(CovenantBinding::new(0, id)),
-            ),
-            taken(KAS - FEE),
-        ],
-    );
-    tx.assert_accepted(&entries);
+    for beside in [Extra::ordinary(Coin::ordinary(0x57, KAS)), asked_about_a_change(&theirs)] {
+        let (tx, entries) = raw(
+            &[zero_pushing(&kit, coin.clone(), naming(theirs.id)), beside],
+            &[
+                TransactionOutput::with_covenant(
+                    RESERVE,
+                    kit.framework.account(theirs.id).unwrap().script_public_key(),
+                    Some(CovenantBinding::new(0, id)),
+                ),
+                taken(KAS - FEE),
+            ],
+        );
+        assert_rejected(&tx, &entries, 0);
+    }
 }
 
 #[test]
@@ -246,7 +270,7 @@ fn the_controller_named_next_is_32_bytes() {
         let script = pay_to_script_hash_script(&successor_redeem(&account, &next));
         let pushes = [&[OpPushData1, u8::try_from(next.len()).unwrap()][..], &next[..]].concat();
         let (tx, entries) = raw(
-            &[account_pushing(&account, pushes), Extra::controller(&controller)],
+            &[account_pushing(&account, pushes), asked_about_a_change(&controller)],
             &[
                 TransactionOutput::with_covenant(
                     RESERVE,
@@ -398,14 +422,14 @@ fn the_account_comes_back_as_an_account() {
 
 #[test]
 fn a_closed_account_does_not_come_back() {
-    // The witness names zero, so the account closes, and yet an output under its ID comes out of
-    // it, one that anybody can spend. On the weakened copy anybody then takes the coins at the
-    // address with it.
+    // The witness pushes nothing for the next controller, so the account closes, and yet an output
+    // under its ID comes out of it, one that anybody can spend. On the weakened copy anybody then
+    // takes the coins at the address with it.
     let weak = without(AccountRule::NoSuccessor);
     let attack = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0x81);
         let (tx, entries) = raw(
-            &[closing(&account), Extra::controller(&controller)],
+            &[closing(&account), asked_about_a_change(&controller)],
             &[loose(account.id, RESERVE, 0), controller_output(kit, &controller, 1)],
         );
         (account, tx, entries)
@@ -421,6 +445,61 @@ fn a_closed_account_does_not_come_back() {
     tx.assert_accepted(&entries);
 }
 
+#[test]
+fn an_account_closes_for_the_empty_push_alone() {
+    // The branch that closes compares the count of authorized outputs with the next controller byte
+    // for byte: no outputs, which the engine writes as no bytes, and the empty push. The copy here
+    // compares the two as numbers, and so closes for zero in two bytes as well. Behind the opcode
+    // that pushes them, two zero bytes are a request: that of a caller at input 0 that is changed.
+    // So on the copy an account's witness can answer a request, and an account that names its own
+    // ID answers itself. It closes at input 0 with no controller in the transaction, and whoever
+    // writes that takes its reserve and its coins.
+    let weak =
+        kit().replacing(AccountRule::NoSuccessor, &[OpTxInputIndex, OpAuthOutputCount, OpNumEqual]);
+    // The account comes to name its own ID. That takes one careless approval, here an open
+    // controller's.
+    let names_itself = |kit: &Kit<'static>| {
+        let (account, controller) = open_account(kit, 0x85);
+        let own = kit.framework.account(account.id).unwrap();
+        let (tx, entries) = raw(
+            &[Extra::account(&account, account.id), asked_about_a_change(&controller)],
+            &[account_output(&account, &own, RESERVE, 0), controller_output(kit, &controller, 1)],
+        );
+        tx.assert_accepted(&entries);
+        account.successor(&own, &tx, 0).unwrap()
+    };
+    admits(&weak, |kit| {
+        let account = names_itself(kit);
+        let coin = kit.deposit(account.id, 0x86, 5 * KAS);
+        let (tx, entries) = raw(
+            &[
+                account_pushing(&account, vec![0x02, 0x00, 0x00]),
+                Extra::address(kit, account.id, coin),
+            ],
+            &[taken(RESERVE + 5 * KAS - FEE)],
+        );
+        (tx, entries, 0)
+    });
+
+    // On the real scripts that account is frozen. It finds itself where it looks for its
+    // controller, and its own witness never starts with its request: not as it names itself again,
+    // not as it names another controller, and not as it closes.
+    let kit = kit();
+    let account = names_itself(&kit);
+    let theirs = open_controller(&kit, 0x87);
+    let again = account_output(&account, &account.account, RESERVE, 0);
+    let moved = account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0);
+    for (spent, outputs) in [
+        (Extra::account(&account, account.id), vec![again]),
+        (Extra::account(&account, theirs.id), vec![moved]),
+        (closing(&account), vec![]),
+    ] {
+        let outputs = [outputs, vec![taken(KAS - FEE)]].concat();
+        let (tx, entries) = raw(&[spent, Extra::ordinary(Coin::ordinary(0x88, KAS))], &outputs);
+        assert_rejected(&tx, &entries, 0);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Closing, as shipped
 // ---------------------------------------------------------------------------
@@ -428,44 +507,60 @@ fn a_closed_account_does_not_come_back() {
 #[test]
 fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // Beside its controller the account closes. Its reserve and the coin at its address go wherever
-    // the transaction sends them, and no output carries its ID afterwards. Zero reads as false in
-    // either form the witness can push it: empty, as `close` pushes it, or as 32 zero bytes, as
-    // `update_controller` pushes it when it names zero. A coin paid to the address afterwards is
-    // released by nothing: no input carries the ID.
+    // the transaction sends them, and no output carries its ID afterwards. A coin paid to the
+    // address afterwards is released by nothing: no input carries the ID.
     let kit = kit();
-    for close in [true, false] {
-        let (account, controller) = open_account(&kit, 0x91);
-        let coin = kit.deposit(account.id, 0x92, 5 * KAS);
-        let mut spent = account.account;
-        let unlock = if close {
-            spent.close().to_vec()
-        } else {
-            spent.update_controller(Hash::default()).to_vec()
-        };
-        let (tx, entries) = raw(
+    let (account, controller) = open_account(&kit, 0x91);
+    let coin = kit.deposit(account.id, 0x92, 5 * KAS);
+    let closes = |unlock: Vec<u8>| {
+        raw(
             &[
                 Extra { unlock, coin: account.coin.clone() },
-                Extra::controller(&controller),
-                Extra::address(&kit, account.id, coin),
+                asked_about_a_change(&controller),
+                Extra::address(&kit, account.id, coin.clone()),
             ],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
-        );
-        tx.assert_accepted(&entries);
-        assert!(!tx.outputs.iter().any(|output| {
-            output.covenant.is_some_and(|binding| binding.covenant_id == account.id)
-        }));
-        account.check_closed(&tx, &entries, 0).unwrap();
+        )
+    };
+    let (tx, entries) = closes(account.account.close().to_vec());
+    tx.assert_accepted(&entries);
+    assert!(
+        !tx.outputs
+            .iter()
+            .any(|output| output.covenant.is_some_and(|binding| binding.covenant_id == account.id))
+    );
+    account.check_closed(&tx, &entries, 0).unwrap();
 
-        let late = kit.deposit(account.id, 0x93, 5 * KAS);
-        let (tx, entries) = raw(&[Extra::address(&kit, account.id, late)], &[taken(5 * KAS - FEE)]);
+    let late = kit.deposit(account.id, 0x93, 5 * KAS);
+    let (tx, entries) = raw(&[Extra::address(&kit, account.id, late)], &[taken(5 * KAS - FEE)]);
+    assert_rejected(&tx, &entries, 0);
+
+    // The empty push is the one form it closes for. Zero in any other length reads as false too,
+    // and is refused: 32 zero bytes, as `update_controller` pushes them when it is handed zero, two
+    // zero bytes, one, and the zero with a sign.
+    let mut spent = account.account;
+    for unlock in [
+        spent.update_controller(Hash::default()).to_vec(),
+        account_pushing(&account, vec![0x02, 0x00, 0x00]).unlock,
+        account_pushing(&account, vec![0x01, 0x00]).unlock,
+        account_pushing(&account, vec![0x01, 0x80]).unlock,
+    ] {
+        let (tx, entries) = closes(unlock);
         assert_rejected(&tx, &entries, 0);
+        tx.assert_passes(&entries, 1);
     }
 
-    // Without its controller right after it, it does not close.
-    let (account, _) = open_account(&kit, 0x94);
+    // Without its controller it does not close, nor beside its controller when the request says the
+    // account stays as it is.
+    let (account, controller) = open_account(&kit, 0x94);
     let (tx, entries) = raw(
         &[closing(&account), Extra::ordinary(Coin::ordinary(0x95, KAS))],
         &[taken(RESERVE + KAS - FEE)],
+    );
+    assert_rejected(&tx, &entries, 0);
+    let (tx, entries) = raw(
+        &[closing(&account), Extra::controller(&controller)],
+        &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
     );
     assert_rejected(&tx, &entries, 0);
 }
@@ -476,8 +571,8 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     // is no account: no coin at the address sees it. It never comes back as one either. It
     // authorizes no output that the script engine counts, and the account asks for exactly one.
     //
-    // The coin gets every chance here: it is input 0, the controller it names is right after it,
-    // and output 0 holds its script and its value.
+    // The coin gets every chance here: it is input 0, the controller it names is beside it with its
+    // request, and output 0 holds its script and its value.
     let orphan = |kit: &Kit<'static>| {
         let (account, controller) = open_account(kit, 0xa1);
         let coin = Coin {
@@ -512,9 +607,9 @@ fn a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller(
     assert_rejected(&tx, &entries, 0);
 
     // What it does pass is a close, which authorizes nothing: the controller it names sweeps it, as
-    // it closes an account. Without that controller right after it, nobody does.
+    // it closes an account. Without that controller, nobody does.
     let (tx, entries) = raw(
-        &[closing(&copy), Extra::controller(&controller)],
+        &[closing(&copy), asked_about_a_change(&controller)],
         &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
     );
     tx.assert_accepted(&entries);
@@ -530,7 +625,7 @@ fn every_rule_is_a_block_of_its_own() {
     // Each rule taken out leaves another script: no rule is empty, and no two share a byte.
     use AccountRule::*;
     let rules = [
-        ControllerFollowsAccount,
+        ControllerCarriesRequest,
         NextIsNonzero,
         NextIs32Bytes,
         NoSuccessor,

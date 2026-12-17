@@ -148,7 +148,7 @@ carries the whole program in its witness.
 | Each further token output | 193 |
 | Each further token input | 4,094 |
 
-A spend with one coin is 811 bytes without tokens and 5,106 with one
+A spend with one coin is 740 bytes without tokens and 5,035 with one
 token output moved. Its controller is an open controller, which adds
 next to nothing.
 

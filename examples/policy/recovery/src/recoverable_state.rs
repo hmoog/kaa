@@ -54,8 +54,10 @@ impl RecoverableState {
     /// Whether the names can be the two controllers of the recovery policy with covenant ID `id`.
     /// The script holds whatever 32 bytes it is given. A spend slot that holds zero closes the
     /// spend path, which no one wants. Zero and the spend controller's ID in the recovery slot have
-    /// their own names, so neither is named by accident. The policy's own ID opens its path to
-    /// anybody, because the policy is always among the inputs when it is spent.
+    /// their own names, so neither is named by accident. The policy's own ID in the spend slot
+    /// closes the spend path for every account: beside the account the policy carries the account's
+    /// request, never its own. In the recovery slot it opens the recover entry to anybody: spent
+    /// without its caller, the policy carries whatever request its witness gives, its own included.
     pub fn check(&self, id: Hash) -> Result<()> {
         if self.spend == Hash::default() {
             return Err(

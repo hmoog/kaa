@@ -13,7 +13,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::InputSigScript;
-use kaa_core_account::Account;
+use kaa_core_account::{Account, Request};
 /// What the devkit adds to an account: its opening, its place in a transaction, and the spend
 /// builder.
 pub use kaa_devkit_argent::AccountCoinExt;
@@ -257,10 +257,17 @@ pub fn unsigned(coins: &[&Coin], outputs: Vec<TransactionOutput>) -> (Transactio
     (tx, coins.iter().map(|coin| coin.utxo.clone()).collect())
 }
 
+/// The request of an account at input 0 that is only spent: what the controller's witness starts
+/// with in most transactions here.
+pub const ONLY_SPENT: Request = Request::new(AT_ACCOUNT as u16, false).unwrap();
+
+/// The request of an account at input 0 that names another controller next, or none.
+pub const CHANGED: Request = Request::new(AT_ACCOUNT as u16, true).unwrap();
+
 /// Sign exactly `tx` at input `index` with `keypair`, as the controller `controller` that leaves
-/// holding `next_key`, and write its witness. Whoever holds `keypair` can do this for any
-/// transaction. A test uses it to sign what the library would not assemble, or to sign as a
-/// stranger.
+/// holding `next_key`, and write its witness, which starts with [`ONLY_SPENT`]. Whoever holds
+/// `keypair` can do this for any transaction. A test uses it to sign what the library would not
+/// assemble, or to sign as a stranger.
 pub fn sign_exactly(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -270,12 +277,27 @@ pub fn sign_exactly(
     keypair: &Keypair,
     next_key: Word,
 ) {
+    sign_exactly_asked(kit, tx, entries, index, controller, keypair, next_key, &ONLY_SPENT);
+}
+
+/// [`sign_exactly`] with a witness that starts with `request`.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_exactly_asked(
+    kit: &Kit<'_>,
+    tx: &mut Transaction,
+    entries: &[UtxoEntry],
+    index: usize,
+    controller: &Schnorr,
+    keypair: &Keypair,
+    next_key: Word,
+    request: &Request,
+) {
     let signature = sign(keypair, &tx.signing_hash(entries, index).unwrap());
-    put_signature(kit, tx, index, controller, &signature, next_key);
+    put_signature_asked(kit, tx, index, controller, &signature, next_key, request);
 }
 
 /// Write the witness of `controller` at input `index` with `signature`, whatever it was made for
-/// and however long it is, and `next_key`.
+/// and however long it is, and `next_key`. It starts with [`ONLY_SPENT`].
 ///
 /// The library's witness takes 64 bytes and no other length. For another length this builds that
 /// witness with a stand-in and puts the engine's canonical push of `signature` where the stand-in's
@@ -288,11 +310,25 @@ pub fn put_signature(
     signature: &[u8],
     next_key: Word,
 ) {
+    put_signature_asked(kit, tx, index, controller, signature, next_key, &ONLY_SPENT);
+}
+
+/// [`put_signature`] with a witness that starts with `request`.
+pub fn put_signature_asked(
+    kit: &Kit<'_>,
+    tx: &mut Transaction,
+    index: usize,
+    controller: &Schnorr,
+    signature: &[u8],
+    next_key: Word,
+    request: &Request,
+) {
+    let state = &controller.state;
     tx.inputs[index].signature_script = match <&[u8; Schnorr::SIGNATURE_LEN]>::try_from(signature) {
-        Ok(signature) => Schnorr::unlock(kit, &controller.state, signature, next_key).unwrap(),
+        Ok(signature) => Schnorr::unlock(kit, state, request, signature, next_key).unwrap(),
         Err(_) => {
             const STAND_IN: [u8; Schnorr::SIGNATURE_LEN] = [0x5a; Schnorr::SIGNATURE_LEN];
-            let encoded = Schnorr::unlock(kit, &controller.state, &STAND_IN, next_key).unwrap();
+            let encoded = Schnorr::unlock(kit, state, request, &STAND_IN, next_key).unwrap();
             let pushed = push(&STAND_IN);
             let at: Vec<usize> = (0..encoded.len() - pushed.len())
                 .filter(|at| encoded[*at..].starts_with(&pushed))

@@ -5,7 +5,7 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_core_account::Address;
+use kaa_core_account::{Address, Request};
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots::{MessageBytes, Ots, OtsState, SpendMessage};
@@ -168,8 +168,9 @@ fn the_controller_genesis_is_one_output_of_this_script() {
             previous,
             sighash: m,
         };
-        Ots::unlock(&kit, &state, 0, previous, &chain.key(0).sign(&message.bytes().unwrap()), m)
-            .unwrap()
+        let signature = chain.key(0).sign(&message.bytes().unwrap());
+        let request = Request::new(0, false).unwrap();
+        Ots::unlock(&kit, &state, &request, 0, previous, &signature, m).unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.
@@ -253,7 +254,7 @@ fn the_key_points_the_account_at_another_controller() {
     // library signs neither move.
     for (wrong, why) in [
         (account.id, "an account does not name itself"),
-        (Default::default(), "an account names a nonzero controller: zero closes it"),
+        (Default::default(), "an account names a nonzero controller: no output carries zero"),
     ] {
         let plan =
             spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(Some(wrong));

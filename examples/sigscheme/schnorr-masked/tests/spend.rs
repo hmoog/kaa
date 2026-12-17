@@ -11,6 +11,7 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
+use kaa_core_account::Request;
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::{SchnorrMasked, SchnorrMaskedState};
@@ -263,9 +264,10 @@ fn plan_after(
 }
 
 #[test]
-fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() {
-    // Shows: the controller's witness is five pushes: the key, the signature, the next commitment,
-    // the four-byte dispatch tag and the script with its state. The script hashes to the
+fn the_witness_holds_the_request_the_key_the_signature_the_next_commitment_and_the_script() {
+    // Shows: the controller's witness is six pushes: its caller's request, the key, the signature,
+    // the next commitment, the four-byte dispatch tag and the script with its state. The script
+    // hashes to the
     // controller's output script, and it holds the commitment, not the key. The witness the library
     // assembles through the Argent runtime is byte for byte the one the kit builds directly.
     let scene = scene();
@@ -282,21 +284,23 @@ fn the_witness_holds_the_key_the_signature_the_next_commitment_and_the_script() 
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
     let script_bytes = scripts().script_len().unwrap();
-    assert_eq!(lengths, [32, 64, 32, 4, script_bytes]);
+    assert_eq!(lengths, [2, 32, 64, 32, 4, script_bytes]);
     let m = tx.signing_hash(&plan.entries(), AT_CONTROLLER).unwrap();
-    assert_eq!(pushes[0], scene.key.public());
-    assert_eq!(pushes[1], scene.key.sign(&m));
-    assert_eq!(pushes[2], scene.next.commitment());
-    assert!(contains(&pushes[4], &scene.key.commitment()));
-    assert!(!contains(&pushes[4], &scene.key.public()));
-    assert_eq!(pay_to_script_hash_script(&pushes[4]), scene.signer.coin.utxo.script_public_key);
+    assert_eq!(pushes[0], ONLY_SPENT.number);
+    assert_eq!(pushes[1], scene.key.public());
+    assert_eq!(pushes[2], scene.key.sign(&m));
+    assert_eq!(pushes[3], scene.next.commitment());
+    assert!(contains(&pushes[5], &scene.key.commitment()));
+    assert!(!contains(&pushes[5], &scene.key.public()));
+    assert_eq!(pay_to_script_hash_script(&pushes[5]), scene.signer.coin.utxo.script_public_key);
     // Each push costs one byte more than it holds, the script two: one for the opcode that pushes
     // more than 75 bytes and one for its length.
-    assert_eq!(witness.len(), 33 + 65 + 33 + 5 + 2 + script_bytes);
+    assert_eq!(witness.len(), 3 + 33 + 65 + 33 + 5 + 2 + script_bytes);
     // The kit builds the same bytes directly.
     let direct = SchnorrMasked::unlock(
         &scene.kit,
         &scene.signer.state,
+        &ONLY_SPENT,
         &scene.key.signed(&m),
         &scene.next.state(),
     );
@@ -542,8 +546,9 @@ fn the_key_points_the_account_at_another_controller() {
 #[test]
 fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs() {
     // Shows: two accounts, each naming a masked Schnorr sigscheme of its own, pay in one
-    // transaction. Each account stands right before its controller, the two pairs in either order,
-    // and a coin of each follows. Five outputs: the four successors and one payment. In each of
+    // transaction. Each account stands before its controller, whose witness starts with that
+    // account's request, the two pairs in either order, and a coin of each follows. Five outputs:
+    // the four successors and one payment. In each of
     // their 120 orders both keys sign exactly that transaction, every input passes, and the library
     // pairs each account with its controller and finds every successor where it stands. Each
     // successor is bound to its own input, so one in the place of another is no harm to either. Two
@@ -580,7 +585,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         let signed = |outputs: &[TransactionOutput]| {
             let (mut tx, entries) = raw(&inputs, outputs);
             for (at, which) in pairs.into_iter().enumerate() {
-                sign_controller(
+                sign_controller_asked(
                     &kit,
                     &mut tx,
                     &entries,
@@ -588,6 +593,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
                     &signers[which].state,
                     keys[which],
                     &next[which],
+                    &Request::new(2 * at as u16, false).unwrap(),
                 );
             }
             (tx, entries)

@@ -1,35 +1,46 @@
 // The recovery policy: a policy that names a spend controller and a
 // recovery controller by covenant ID, holds no key and checks no
-// signature. It has one path for each:
+// signature. It has one entry for each:
 //
-//   spend      spent beside the spend controller. The policy comes back
-//              as it was, and so does the input right before it, where
-//              the account that names this policy stands.
-//   recover    spent beside the recovery controller. The policy comes
-//              back holding the two names its witness gives.
+//   spend      asks the spend controller, for a caller that is only
+//              spent. The policy comes back as it was.
+//   recover    asks the recovery controller, for any caller. The policy
+//              comes back holding the two names its witness gives.
 //
-// The witness picks the path, so anybody can pick either. That gives
-// nothing away: this script approves nothing, and the controller it is
-// spent beside decides. Being among the inputs shows that an output is
-// there, not that its owner agreed to this transaction. So a sigscheme in
-// a slot must authenticate everything the transaction does, and a
-// recovery policy in a slot leaves that to the controllers it names in
-// turn, down to the last level.
+// The caller is the account or the policy that names this one. Every
+// entry takes the caller's request first: two bytes that hold the number
+// 2 * index + spent, where index is the input the caller stands at and
+// spent is 1 for a caller that is only spent and 0 for one that is
+// changed (Request of kaa-core-account). The caller's own script requires that this policy's
+// signature script start with the push of exactly its request, so beside
+// its caller the policy reads what that caller asks. Spent without its
+// caller, nothing relies on what the policy answers.
+//
+// The policy asks the controller it names the same way. It finds that
+// controller among the inputs by covenant ID, and requires that its
+// signature script start with the push of this policy's request: this
+// input's index, and whether this policy is changed or was itself asked
+// about a change. Without an input of that covenant ID the lookup fails,
+// so the controller is among the inputs. The policy fixes no input index
+// and no output index: a controller is found by its covenant ID, and a
+// successor by its binding.
+//
+// The witness picks the entry, so anybody can pick either. That gives
+// nothing away: this script approves nothing, and the controller it asks
+// decides. Being among the inputs shows that an output is there, not that
+// its owner agreed to this transaction. So a sigscheme in a slot must
+// authenticate everything the transaction does, and a recovery policy in
+// a slot leaves that to the controllers it names in turn, down to the
+// last level.
 //
 // The two controllers are outputs of their own, so a transaction carries
-// only the script of the path it takes. A payment never reveals the
+// only the script of the controller it asks. A payment never reveals the
 // recovery controller.
 //
 // Either slot takes a sigscheme or another recovery policy. The recovery
-// slot may also hold the spend controller's own ID, which opens both paths
-// to it, or zero, which no input carries, so the recovery path never
-// opens. A recovery policy in the recovery slot is a level below this one, and that case is why this
-// script fixes no input index: two recovery policies stand in one
-// transaction when the lower one repairs the upper one. Nor does it fix an
-// output index: its successor is the one output bound to its input,
-// wherever it stands. The account asks for the controller it names at the
-// input right after it, so the account that names this policy stands
-// right before it.
+// slot may also hold the spend controller's own ID, which opens both
+// entries to it, or zero, which no input carries, so the recover entry
+// never opens.
 
 state PolicyState {
     // The covenant ID of the spend controller.
@@ -39,39 +50,40 @@ state PolicyState {
 }
 
 actor Policy owns PolicyState {
-    entry spend() emits next: Policy {
-        require(spend.co_spent());
-        // The pin: the input right before this one comes back with the
-        // script it had. Its successor is the first output it authorizes,
-        // wherever that stands. The account that names this policy stands
-        // there, so it keeps naming this policy: whoever holds the spend
-        // controller cannot take the account away from the recovery
-        // controller. An input for which the engine counts no output,
-        // such as an ordinary coin, is refused there. At input 0 nothing
-        // stands before this policy, and no account that names it can be
-        // in the transaction.
-        if (this.activeInputIndex > 0) {
-            require(tx.outputs[OpAuthOutputIdx(this.activeInputIndex - 1, 0)].scriptPubKey == tx.inputs[this.activeInputIndex - 1].scriptPubKey);
-        }
+    entry spend(byte[2] request) emits next: Policy {
+        // The caller is only spent. An account that names this policy
+        // comes back naming it, so whoever holds the spend controller
+        // cannot take the account away from the recovery controller, nor
+        // close it.
+        require(int(request) % 2 == 1);
+        // The spend controller carries this policy's request, a spend:
+        // the opcode that pushes two bytes, then 2 * index + 1.
+        require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));
         require(next.value == self.value);
         become next <- self;
     }
 
     // `next_spend` and `next_recovery` are the names this policy holds
-    // afterwards. The script does not judge them: whoever opens this path
+    // afterwards. The script does not judge them: whoever opens this entry
     // is trusted with the account. A name that no output carries, zero
-    // among them, closes its path. This policy's own ID would open its
-    // path to anybody, because the policy is itself an input of its own
-    // covenant.
-    //
-    // Nothing here restricts the account, so a repair may also move it to
-    // another controller. A recovery controller that is itself a recovery
-    // policy agrees through its spend path, which holds the input right
-    // before it. That input is never the account of this policy, which
-    // stands right before this one, so such a repair may move the account
-    // in the same transaction.
-    entry recover(byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
-        require(recovery.co_spent());
+    // among them, closes its entry. This policy's own ID as `next_spend`
+    // closes the spend entry for every account: beside the account this
+    // policy carries the account's request, never its own. As
+    // `next_recovery` it opens this entry to anybody: spent without its
+    // caller, the policy carries whatever request its witness gives, its
+    // own included.
+    entry recover(byte[2] request, byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
+        // The recovery controller is asked about a change if the caller is
+        // changed, or if this policy is: it comes back under another
+        // script. Otherwise it is asked about a spend, which a recovery
+        // policy in the recovery slot answers through its own spend entry.
+        // So that policy's spend controller can spend for this policy's
+        // caller, and cannot change this policy or its caller.
+        int spent = int(request) % 2;
+        if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
+            spent = 0;
+        }
+        require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));
         require(next.value == self.value);
         PolicyState updated = { spend: next_spend, recovery: next_recovery };
         become next <- Policy(updated);

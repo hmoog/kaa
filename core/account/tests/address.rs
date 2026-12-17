@@ -231,7 +231,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
 }
 
 #[test]
-fn one_account_input_releases_many_coins_anywhere_behind_the_controller() {
+fn one_account_input_releases_many_coins_wherever_they_stand() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x41);
     let coins: Vec<Coin> =
@@ -255,14 +255,14 @@ fn one_account_input_releases_many_coins_anywhere_behind_the_controller() {
     let (tx, entries) = raw(&inputs, &outputs);
     tx.assert_accepted(&entries);
 
-    // A coin in front of the account passes as well, and so does the account behind it, with its
-    // controller right after it.
+    // A coin in front of the account passes as well, and so does the account behind it, beside a
+    // controller that carries the request of input 1.
     let coin = Extra::address(&kit, account.id, coins[2].clone());
     let (tx, entries) = raw(
         &[
             coin.clone(),
             Extra::account(&account, account.account.controller),
-            Extra::controller(&controller),
+            Extra::controller_asked(&controller, asked(1, false)),
         ],
         &[
             taken(3 * KAS - FEE),
@@ -272,8 +272,7 @@ fn one_account_input_releases_many_coins_anywhere_behind_the_controller() {
     );
     tx.assert_accepted(&entries);
 
-    // A coin between the account and its controller still finds its account and passes. The account
-    // is what refuses: its controller is not right after it.
+    // And a coin between the account and its controller.
     let (tx, entries) = raw(
         &[
             Extra::account(&account, account.account.controller),
@@ -286,8 +285,7 @@ fn one_account_input_releases_many_coins_anywhere_behind_the_controller() {
             controller_output(&kit, &controller, 2),
         ],
     );
-    tx.assert_passes(&entries, 1);
-    assert_rejected(&tx, &entries, 0);
+    tx.assert_accepted(&entries);
 }
 
 #[test]

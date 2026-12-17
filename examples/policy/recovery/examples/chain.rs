@@ -7,7 +7,9 @@
 //! that signs.
 //!
 //! The account starts out naming a sigscheme directly. That sigscheme signs it over to a recovery
-//! policy. Then journals are lost and the levels below repair the levels above.
+//! policy, which names a second recovery policy for recovery. Then journals are lost: the
+//! sigscheme of the second level still pays, and the sigscheme the second level names for recovery
+//! repairs both levels.
 //!
 //! Everything runs offline in Rusty Kaspa's script engine. No transaction is submitted anywhere.
 //! The journals are created in a temporary directory from public demo masters: these keys protect
@@ -18,7 +20,7 @@
 use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_core_account::{Account, Address};
+use kaa_core_account::{Account, Address, Request};
 use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, TxContextExt};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
@@ -285,27 +287,26 @@ fn main() -> Result<()> {
     );
     let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
 
-    step(3, "Open three levels of recovery");
+    step(3, "Open two levels of recovery");
     let (mut second, mut third) = (Keys::open(&kits, work, 0x22)?, Keys::open(&kits, work, 0x33)?);
-    let level3 = open_recoverable(&kits, 0x53, third.id(), Recovery::Never)?;
-    let level2 = open_recoverable(&kits, 0x52, second.id(), Recovery::Controller(level3.id))?;
+    let level2 = open_recoverable(&kits, 0x52, second.id(), Recovery::Controller(third.id()))?;
     let level1 = open_recoverable(&kits, 0x51, first.id(), Recovery::Controller(level2.id))?;
-    for (number, level, keys, below) in [
-        (1, &level1, &first, "level 2"),
-        (2, &level2, &second, "level 3"),
-        (3, &level3, &third, "nothing, ever"),
-    ] {
-        println!(
-            "   level {number}, policy ID {}: S{number} ({}) to spend, {below} to recover",
-            short(&level.id.as_bytes()),
-            short(&keys.id().as_bytes())
-        );
-    }
     println!(
-        "   A level holds no key. It is spent only beside one of the two controllers it names."
+        "   level 1, policy ID {}: S1 ({}) to spend, level 2 to recover",
+        short(&level1.id.as_bytes()),
+        short(&first.id().as_bytes())
     );
     println!(
-        "   Level 1 names S1, the sigscheme the account names now. Nothing of the account has moved yet."
+        "   level 2, policy ID {}: S2 ({}) to spend, S3 ({}) to recover",
+        short(&level2.id.as_bytes()),
+        short(&second.id().as_bytes()),
+        short(&third.id().as_bytes())
+    );
+    println!(
+        "   A level holds no key. It asks one of the two controllers it names: about a spend, or about a change."
+    );
+    println!(
+        "   S1 spends. S2 spends when S1 is lost. S3 is the one sigscheme that changes a level or moves the account."
     );
 
     step(4, "S1 signs the account over to level 1");
@@ -333,29 +334,56 @@ fn main() -> Result<()> {
         .next_controller(Some(first.id()));
     let refused = first.authorize(&kits, &leaving, 0).is_err();
     println!(
-        "   S1 cannot take the account back out: its signing library refuses that transaction: {refused}"
+        "   S1 cannot take the account back out: the account would ask level 1 about a change, and its spend path answers none: {refused}"
     );
     println!("   No key was used for it: {}", first.next_key_is_free()?);
 
-    step(6, "The journal of S1 is lost. Level 2 gives level 1 a fresh sigscheme");
-    let mut fresh = Keys::open(&kits, work, 0x1a)?;
-    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Controller(level2.id) };
-    let path = vec![level1.recovery_policy(&kits.rec, &next)?, level2.spend_policy(&kits.rec)?];
-    let spend = second.spend(&account, path, &coin)?.repair(true);
-    let unsaid = second.authorize(&kits, &spend.clone().repair(false), 0).is_err();
+    step(6, "The journal of S1 is lost. S2 still pays");
+    let way = |level1: &Recoverable, level2: &Recoverable| -> Result<Vec<Policy>> {
+        Ok(vec![level1.recovery_policy(&kits.rec, &level1.state)?, level2.spend_policy(&kits.rec)?])
+    };
+    let spend = second.spend(&account, way(&level1, &level2)?, &coin)?;
+    let (paid, entries) = second.sign(&kits, &spend, 10 * KAS)?;
+    show(&paid, &entries)?;
     println!(
-        "   The spend has to say that it is a repair. Asked for it as a payment, the signing library refuses: {unsaid}"
+        "   Inputs: the account, level 1 on its recovery path, level 2 on its spend path, S2, the coin at the address."
     );
-    let (repaired, entries) = second.sign(&kits, &spend, 0)?;
+    println!(
+        "   Level 1 comes back as it was, so it asks level 2 about a spend, and level 2 asks S2."
+    );
+    let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
+    let level1 = after(&level1, &level1.state, &paid)?;
+    let level2 = after(&level2, &level2.state, &paid)?;
+    let fresh = Keys::open(&kits, work, 0x1a)?;
+    let next = RecoverableState { spend: fresh.id(), ..level1.state };
+    let renaming = vec![level1.recovery_policy(&kits.rec, &next)?, level2.spend_policy(&kits.rec)?];
+    let refused = second.authorize(&kits, &second.spend(&account, renaming, &coin)?, 0).is_err();
+    println!(
+        "   S2 cannot give level 1 another sigscheme: level 1 would ask level 2 about a change: {refused}"
+    );
+    let moving =
+        second.spend(&account, way(&level1, &level2)?, &coin)?.next_controller(Some(second.id()));
+    let refused = second.authorize(&kits, &moving, 0).is_err();
+    println!("   Nor can it move the account: {refused}");
+    println!("   No key was used for either: {}", second.next_key_is_free()?);
+
+    step(7, "S3 gives level 1 a fresh sigscheme");
+    let mut fresh = fresh;
+    let path = vec![
+        level1.recovery_policy(&kits.rec, &next)?,
+        level2.recovery_policy(&kits.rec, &level2.state)?,
+    ];
+    let spend = third.spend(&account, path, &coin)?;
+    let (repaired, entries) = third.sign(&kits, &spend, 0)?;
     show(&repaired, &entries)?;
     println!(
-        "   Inputs: level 2 on its spend path, the account, level 1 on its recovery path, S2, the coin at the address."
+        "   Inputs: the account, levels 1 and 2 on their recovery paths, S3, the coin at the address."
     );
     println!(
-        "   Level 2 holds the input right before it. Level 1 comes back changed, so level 2 stands at input 0."
+        "   Level 1 is changed, so it asks level 2 about a change, and level 2 passes that on to S3."
     );
     println!(
-        "   S2 signed all of it. Its journal ran the repair in the script engine before it bound a key."
+        "   S3 signed all of it. Its journal ran the repair in the script engine before it bound a key."
     );
     let (account, coin) = (spend.successors(&repaired)?.0, change(&repaired)?);
     let level1 = after(&level1, &next, &repaired)?;
@@ -365,7 +393,7 @@ fn main() -> Result<()> {
     let late = first.spend(&account, vec![level1.spend_policy(&kits.rec)?], &coin)?;
     let refused = first.authorize(&kits, &late, 10 * KAS).is_err();
     println!(
-        "   If the lost journal turns up: asked to pay, its signing library refuses, as level 1 asks for the fresh sigscheme: {refused}"
+        "   If the lost journal turns up: asked to pay, its signing library refuses, as level 1 asks the fresh sigscheme: {refused}"
     );
     let spend = fresh.spend(&account, vec![level1.spend_policy(&kits.rec)?], &coin)?;
     let (paid, entries) = fresh.sign(&kits, &spend, 10 * KAS)?;
@@ -374,59 +402,49 @@ fn main() -> Result<()> {
     let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
     let level1 = after(&level1, &level1.state, &paid)?;
 
-    step(
-        7,
-        "The journals of the fresh sigscheme and of S2 are lost. Level 3 repairs levels 1 and 2 in one transaction",
-    );
-    let (fresh_first, fresh_second) =
-        (Keys::open(&kits, work, 0x1b)?, Keys::open(&kits, work, 0x2b)?);
-    let first_next =
-        RecoverableState { spend: fresh_first.id(), recovery: Recovery::Controller(level2.id) };
-    let second_next =
-        RecoverableState { spend: fresh_second.id(), recovery: Recovery::Controller(level3.id) };
+    step(8, "S3 replaces S2 and itself, in one transaction");
+    let (fresh_second, fresh_third) =
+        (Keys::open(&kits, work, 0x2b)?, Keys::open(&kits, work, 0x3b)?);
+    let second_next = RecoverableState {
+        spend: fresh_second.id(),
+        recovery: Recovery::Controller(fresh_third.id()),
+    };
     let path = vec![
-        level1.recovery_policy(&kits.rec, &first_next)?,
+        level1.recovery_policy(&kits.rec, &level1.state)?,
         level2.recovery_policy(&kits.rec, &second_next)?,
-        level3.spend_policy(&kits.rec)?,
     ];
-    let spend = third.spend(&account, path, &coin)?.repair(true);
+    let spend = third.spend(&account, path, &coin)?;
     let (repaired, entries) = third.sign(&kits, &spend, 0)?;
     show(&repaired, &entries)?;
-    println!(
-        "   Inputs: level 3 on its spend path, the account, levels 1 and 2 on their recovery paths, S3, the coin at the address."
-    );
-    println!(
-        "   Level 2 among the inputs is all that level 1's recovery path asks for, so one signature repairs both."
-    );
-    let level1 = after(&level1, &first_next, &repaired)?;
     let level2 = after(&level2, &second_next, &repaired)?;
-    let level3 = after(&level3, &level3.state, &repaired)?;
     println!(
-        "   Level 1 names fresh sigscheme {}, level 2 names fresh sigscheme {}.",
-        short(&level1.state.spend.as_bytes()),
-        short(&level2.state.spend.as_bytes())
+        "   Level 2 names fresh sigscheme {} to spend and {} to recover. Level 1 names level 2 as before.",
+        short(&level2.state.spend.as_bytes()),
+        short(&level2.state.recovery_id().as_bytes())
     );
 
-    step(8, "Nothing repairs the last level");
-    // Level 3 names no recovery controller, ever: its recovery slot holds zero, and no input
-    // carries covenant ID zero. The library refuses the path. Built by hand past the library: an
-    // ordinary coin pays the fee at input 0, and level 3 takes its recovery path at input 1.
-    let next = RecoverableState { spend: fresh.id(), recovery: Recovery::Never };
-    let Err(refusal) = level3.recovery_policy(&kits.rec, &next) else {
-        return Err("the library handed out the recovery path of level 3".into());
+    step(9, "A level that names no recovery controller is never changed");
+    // A level whose recovery slot holds zero: no input carries covenant ID zero. The library
+    // refuses the path. Built by hand past the library: an ordinary coin pays the fee at input 0,
+    // and the level takes its recovery path at input 1.
+    let last = open_recoverable(&kits, 0x53, fresh.id(), Recovery::Never)?;
+    let next = RecoverableState { spend: fresh_second.id(), recovery: Recovery::Never };
+    let Err(refusal) = last.recovery_policy(&kits.rec, &next) else {
+        return Err("the library handed out the recovery path of a level that names none".into());
     };
     println!("   The library refuses: {refusal}.");
     let payer = funding(0xb2, KAS);
+    let request = Request::new(0, false).ok_or("a request of input 0")?;
     let inputs = [
         (&payer, vec![]),
-        (&level3.coin, Recoverable::unlock_recovery(&kits.rec, &level3.state, &next)?),
+        (&last.coin, Recoverable::unlock_recovery(&kits.rec, &last.state, &request, &next)?),
     ];
     let outputs = vec![
         TransactionOutput::new(payer.utxo.amount - FEE, ordinary_script()),
         TransactionOutput::with_covenant(
-            level3.coin.utxo.amount,
+            last.coin.utxo.amount,
             Recoverable::script(&kits.rec, &next)?,
-            Some(CovenantBinding::new(1, level3.id)),
+            Some(CovenantBinding::new(1, last.id)),
         ),
     ];
     let entries: Vec<UtxoEntry> = inputs.iter().map(|(coin, _)| coin.utxo.clone()).collect();
@@ -448,13 +466,13 @@ fn main() -> Result<()> {
     let run = |index: usize| tx.run(&entries, index);
     run(0).map_err(|error| format!("the ordinary coin did not pass: {error}"))?;
     let Err(refusal) = run(1) else {
-        return Err("level 3 took its recovery path in the script engine".into());
+        return Err("a level that names no recovery controller took its recovery path".into());
     };
     println!(
-        "   Past the library, the script engine refuses level 3, beside an ordinary coin: {refusal}"
+        "   Past the library, the script engine refuses that level, beside an ordinary coin: {refusal}"
     );
     println!(
-        "   One refused input makes the transaction invalid. If the journal of S3 is lost, level 3 stays as it is."
+        "   One refused input makes the transaction invalid. Such a level keeps its sigscheme for good."
     );
 
     println!(

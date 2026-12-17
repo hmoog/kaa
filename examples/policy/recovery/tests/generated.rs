@@ -17,7 +17,7 @@ use kaa_devkit_argent::{Compiled, Controller};
 use kaa_examples_policy_recovery::Recoverable;
 
 /// The size of the compiled script in bytes, as `Compiled::script_len` counts it.
-const SCRIPT_BYTES: usize = 237;
+const SCRIPT_BYTES: usize = 286;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -101,11 +101,15 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     let entry = |name: &str, arguments: &[&str]| {
         (name.to_string(), arguments.iter().map(|argument| argument.to_string()).collect())
     };
-    // The spend path takes no argument at all: its witness can carry no signature and nothing about
-    // the transaction. The recovery path takes the two names it installs.
+    // Each path takes the request of its caller, as every controller's entry does. The spend path
+    // takes nothing else: its witness can carry no signature. The recovery path also takes the two
+    // names it installs.
     assert_eq!(
         entries(&scripts.artifact, "Policy"),
-        [entry("recover", &["next_spend", "next_recovery"]), entry("spend", &[])]
+        [
+            entry("recover", &["request", "next_spend", "next_recovery"]),
+            entry("spend", &["request"])
+        ]
     );
 
     // One app, and the library qualifies the actor by it.
@@ -115,7 +119,10 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     // The same in the source.
     let source = read("policy.ag");
     assert_eq!(source.matches("\n    entry ").count(), 2);
-    for entry in ["spend()", "recover(byte[32] next_spend, byte[32] next_recovery)"] {
+    for entry in [
+        "spend(byte[2] request)",
+        "recover(byte[2] request, byte[32] next_spend, byte[32] next_recovery)",
+    ] {
         assert_eq!(
             source.matches(&format!("\n    entry {entry} emits next: Policy {{")).count(),
             1,
@@ -131,11 +138,18 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     // The script imports nothing: no verifier, no helper.
     assert_eq!(source.matches("import ").count(), 0);
 
-    // Each path of the recovery policy asks for one of the two outputs it names, and for nothing
-    // else of that kind.
-    assert_eq!(source.matches("require(spend.co_spent());").count(), 1);
-    assert_eq!(source.matches("require(recovery.co_spent());").count(), 1);
-    assert_eq!(source.matches(".co_spent()").count(), 2);
+    // Each path of the recovery policy asks one of the two outputs it names, and nothing else: it
+    // reads the start of that input's signature script, and of no other input's.
+    assert_eq!(
+        source.matches("OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3)").count(),
+        1
+    );
+    assert_eq!(
+        source.matches("OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3)").count(),
+        1
+    );
+    assert_eq!(source.matches("OpTxInputScriptSigSubstr(").count(), 2);
+    assert_eq!(source.matches("OpCovInputIdx(").count(), 2);
 
     // Every source the library compiles exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))

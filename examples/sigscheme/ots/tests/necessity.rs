@@ -2,9 +2,9 @@
 //! tell.
 //!
 //! The subject is the script that signs: `contracts/sigscheme.ag`. In every case here the account
-//! names the sigscheme directly: the account is input 0 and the sigscheme stands right after it at
-//! input 1. A policy can stand between the two. The rules of the recovery policy are removed one by
-//! one in its own crate, `kaa-examples-policy-recovery`.
+//! names the sigscheme directly: the account is input 0 and the sigscheme input 1. A policy can
+//! stand between the two. The rules of the recovery policy are removed one by one in its own crate,
+//! `kaa-examples-policy-recovery`.
 //!
 //! Every case compiles a copy of the script with one rule removed, then runs one concrete
 //! transaction against both. The shipped script must refuse it and the weakened copy must accept
@@ -15,11 +15,11 @@
 //!
 //! "Every input" includes the account at input 0, which stands there as it is shipped. The account
 //! has rules of its own (`src/account_rule.rs` in kaa-core-account): its successor keeps its value,
-//! and the controller it names stands right after it. A transaction that broke one of them would
-//! show nothing about the sigscheme, so no transaction that a weakened copy must accept does. Two
-//! cases differ and say so. One has no account in its transaction: it is about the rule that asks
-//! for one. The other cuts a rule of the account as well. It shows what a field of the message
-//! would be for if the account did not cover it.
+//! and the controller it names is among the inputs and carries its request. A transaction that
+//! broke one of them would show nothing about the sigscheme, so no transaction that a weakened copy
+//! must accept does. Two cases differ and say so. One has no account in its transaction: it is
+//! about the rule that asks for one. The other cuts a rule of the account as well. It shows what a
+//! field of the message would be for if the account did not cover it.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node.
@@ -170,12 +170,12 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
     let account_rule = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
         for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {
             assert_eq!(
-                cut.from, "ControllerFollowsAccount",
+                cut.from, "ControllerCarriesRequest",
                 "the one rule of the account a case takes out"
             );
             applied.set(applied.get() + 1);
         }
-        AccountRule::ControllerFollowsAccount
+        AccountRule::ControllerCarriesRequest
     });
     assert_eq!(applied.get(), cuts.len(), "a cut names a file that is no contract source");
     let weak: &'static Weak = Box::leak(Box::new(Weak {
@@ -417,6 +417,7 @@ fn redirected(kit: &Kit<'_>, helper: Option<Rewitness>) -> Attack {
         tx.inputs[AT_OTS].signature_script = Ots::unlock_with_helper(
             kit,
             &layout.signer.state,
+            &layout.request(),
             AT_ACCOUNT,
             layout.previous,
             &signature,
@@ -642,8 +643,16 @@ fn a_controller_acts_for_an_account_in_front_of_it() {
             Extra::ordinary(front),
             Extra {
                 coin: signer.coin.clone(),
-                unlock: Ots::unlock(kit, &signer.state, AT_ACCOUNT, layout.previous, &signature, m)
-                    .unwrap(),
+                unlock: Ots::unlock(
+                    kit,
+                    &signer.state,
+                    &layout.request(),
+                    AT_ACCOUNT,
+                    layout.previous,
+                    &signature,
+                    m,
+                )
+                .unwrap(),
             },
         ];
         let (tx, entries) = raw(&inputs, &layout.outputs, &[], 0);
@@ -692,22 +701,30 @@ fn two_sign(
         sighash: m,
     };
     let signature = chain.key(0).sign(&theirs.bytes().unwrap());
-    layout.extras[0].unlock =
-        Ots::unlock(kit, &other.state, AT_ACCOUNT, chain.after(0), &signature, m).unwrap();
+    layout.extras[0].unlock = Ots::unlock(
+        kit,
+        &other.state,
+        &layout.request(),
+        AT_ACCOUNT,
+        chain.after(0),
+        &signature,
+        m,
+    )
+    .unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
 }
 
 #[test]
 fn a_second_controller_may_sign_along() {
     // Nothing is cut here. No rule says at which input a controller stands, so two
-    // one-time-signature sigschemes can stand in one transaction: the one the account names right
-    // after it, and a second one behind that, which signs the same transaction under its own ID.
-    // Every input of it passes the shipped script.
+    // one-time-signature sigschemes can stand in one transaction: the one the account names, and a
+    // second one, which signs the same transaction under its own ID. Every input of it passes the
+    // shipped script.
     //
     // Nobody gains by it. Each signature covers the whole transaction through the signing hash of
     // its own input, so the second controller adds nothing that the first has not signed and takes
-    // nothing away. And the account still asks for the controller it names right after it, so the
-    // second one decides nothing for the account. It uses up a key of its own chain.
+    // nothing away. And the account still asks the controller it names, so the second one decides
+    // nothing for the account. It uses up a key of its own chain.
     let kit = kit();
     let (chain, account, signer, coin) = funded(&kit);
     let other = Chain::new(0x30, 2);
@@ -718,16 +735,22 @@ fn a_second_controller_may_sign_along() {
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
     tx.assert_accepted(&entries);
 
-    // The other half: the second controller in the place of the first. The one the account names
-    // still signs, at input 2. Both signatures are good and both controllers pass, and the coin
-    // passes. The account refuses: `require(OpInputCovenantId(this.activeInputIndex + 1) ==
-    // controller);` in its script.
-    let (tx, entries) = two_sign(&kit, &account, coin, (&second, &other), (&signer, &chain));
+    // The other half: the second controller in front of the one the account names, which signs at
+    // input 2. The account finds its controller there by its covenant ID, with its request, and
+    // every input passes as before.
+    let (tx, entries) =
+        two_sign(&kit, &account, coin.clone(), (&second, &other), (&signer, &chain));
     assert_eq!(entries.len(), 4);
-    tx.assert_rejected(&entries, AT_ACCOUNT);
-    for index in 1..entries.len() {
-        tx.run(&entries, index).unwrap();
-    }
+    tx.assert_accepted(&entries);
+
+    // Without the one the account names, the second controller's signature opens nothing: the
+    // account refuses, and nothing else does.
+    let layout = Raw::honest(
+        &kit,
+        &spend(&account, &second, other.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+    );
+    let tx = layout.owner_signed(&kit, other.key(0));
+    assert_rejected_only_at(&tx, &layout.entries(), AT_ACCOUNT);
 }
 
 // ---------------------------------------------------------------------------
@@ -944,9 +967,9 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // signing hash covers other outpoints and other covenant IDs at outputs 0 and 1.
     build.refuses(|kit| shown_to_a_twin(kit, fields, [1, 1]));
     // The second controller in the place of the first, behind the first account. Two inputs refuse.
-    // The account does: it names one controller and asks for that ID at the input right after it
-    // (the rule `ControllerFollowsAccount` of kaa-core-account's scripts). The controller does: the
-    // signing hash covers the first controller's outpoint and its covenant ID at output 1.
+    // The account does: it names one controller and asks the input that carries that ID (the rule
+    // `ControllerCarriesRequest` of kaa-core-account's scripts). The controller does: the signing
+    // hash covers the first controller's outpoint and its covenant ID at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
     tx.assert_rejected(&entries, AT_ACCOUNT);
     tx.assert_rejected(&entries, AT_OTS);
@@ -971,7 +994,7 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // which no other case here does. The payment is the one the owner signed. What moves is the
     // wrong controller: the second gives up a key nobody used for it, and the first still waits for
     // a key that has signed.
-    let naming = cut(ACCOUNT, "ControllerFollowsAccount");
+    let naming = cut(ACCOUNT, "ControllerCarriesRequest");
     necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| {
         shown_to_a_twin(kit, fields, [0, 1])
     });

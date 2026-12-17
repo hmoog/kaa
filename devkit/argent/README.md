@@ -88,10 +88,13 @@ flow with a real controller, from its opening on.
 the policies of the path after it and the sigscheme behind them, then
 the coins and the token inputs. Each successor is appended as an output
 bound to its input, and is found by that binding wherever it stands, so
-the caller may move the outputs. A spend that changes a policy, a
-[repair](../../README.md#the-recovery-policy), says so with
-`Spend::repair`, and the [recovery
-policy](../../examples/policy/recovery/README.md) shows how a repair is laid out.
+the caller may move the outputs. The spend writes each controller the
+[request](../../core/account/README.md#the-request) of the input before
+it: about a change if the account is changed, or a policy before it on
+the path is. So a spend that changes a policy, a
+[repair](../../README.md#the-recovery-policy), is one whose path holds
+that policy changed, and the [recovery
+policy](../../examples/policy/recovery/README.md) shows how one is laid out.
 
 The spend signs while the transaction is built. Every check runs on the
 transaction being built, and only then is the signing function called

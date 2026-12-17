@@ -17,43 +17,46 @@ library.
 
 The recovery policy holds two names: in its **spend slot** the covenant
 ID of its spend controller, in its **recovery slot** that of its
-recovery controller. It is spent only beside the output one of them
-names, and it has one path for each:
+recovery controller. It asks one of them, the way an account asks its
+controller: that controller is among the inputs, and its witness starts
+with the policy's [request](../../../core/account/README.md#the-request).
+It has one path for each:
 
 | | Spend path | Recovery path |
 | --- | --- | --- |
-| Spent beside | the spend controller | the recovery controller |
+| Asks | the spend controller | the recovery controller |
+| Answers | a caller that is only spent | every caller |
+| Asks about | a spend | a change, if its caller is changed or it comes back holding other names, and a spend otherwise |
 | Comes back | as it was: both names and its value | holding the two names its witness gives, with its value |
-| The input right before it | comes back with the script it had | is not looked at |
 | The rest of the transaction | is not looked at | is not looked at |
 
-The witness picks the path, so anybody can pick either. That gives
-nothing away: the policy approves nothing, and the controller it is
-spent beside decides. A name is a covenant ID, so an output of the same
+The **caller** is whatever names the policy: the account, or a recovery
+policy above it. The witness picks the path, so anybody can pick either.
+That gives nothing away: the policy approves nothing, and the controller
+it asks decides. A name is a covenant ID, so an output of the same
 script in another lineage opens nothing.
 
-**The spend path holds the account.** The account asks for the
-controller it names at the input right after it, so on a payment the
-account stands right before the policy. The spend path requires that
-the input right before the policy comes back with the script it had.
-That rule is called the pin. The account's script holds the ID of the
-controller it names, so the account comes back still naming the policy.
-Whoever holds the spend controller pays out what the account holds, but
-cannot move the account away from its recovery controller. At input 0
-nothing stands before the policy, and the pin asks for nothing.
+**The spend path holds the account.** The policy's witness starts with
+the request of the account that names it: the account's script requires
+that. The request says whether the account is changed, that is, comes
+back naming another controller or closes, and the spend path answers
+only an account that is only spent. So whoever holds the spend
+controller pays out what the account holds, but cannot move the account
+away from its recovery controller, nor close it, nor change the policy.
 
-**The recovery path checks nothing else.** A transaction on it, a
-[repair](../../../README.md#the-recovery-policy), may install any
-two names, move the account to another controller and pay out what the
-account holds. The account need not be in the transaction at all.
-Whoever can open the recovery path holds the account.
+**The recovery path checks nothing else.** A transaction on it may
+install any two names, move the account to another controller, close it
+and pay out what the account holds. One that changes the names is a
+[repair](../../../README.md#the-recovery-policy), and the account need
+not be in it. Whoever the recovery controller answers about a change
+holds the account.
 
 **What a slot takes.** A slot can name any output. These are meant:
 
 | In the slot | The path that names it |
 | --- | --- |
 | A sigscheme | opens when the sigscheme accepts the transaction |
-| Another recovery policy | opens when that policy is spent, on either of its paths |
+| Another recovery policy | opens when that policy answers: about a spend on either of its paths, about a change on its recovery path alone |
 | In the recovery slot, no recovery controller yet (`Recovery::NotYet`) | opens beside the spend controller |
 | In the recovery slot, no recovery controller ever (`Recovery::Never`) | never opens |
 
@@ -79,20 +82,34 @@ turn, down to the last level.
 
 ### Chains of recovery
 
-A recovery policy in the recovery slot is a level below. A level's
-recovery path opens whenever the level below is among the inputs, and
-the level below is spent only beside a controller it names. So any
-level whose spend controller still signs repairs every level above it,
-in one transaction. A last level that names no recovery controller,
-ever, ends the chain: nothing repairs it. One that names none yet can
-name another level later.
+A recovery policy in the recovery slot is a level below. What it does
+depends on what it is asked:
 
-![A chain of three levels, each naming a one-time-signature sigscheme for spending and the level below for recovery, the last naming no recovery controller. Beside it, the inputs of two repairs: level 2 repairs level 1, and level 3 repairs levels 1 and 2.](docs/images/repair.svg)
+- **Asked about a spend**, it takes its spend path. That is the case
+  when the level above takes its recovery path and comes back as it was,
+  for an account that is only spent. So the spend controller of the
+  level below pays from the account, and changes nothing: not the
+  account, not the level above, not its own level.
+- **Asked about a change**, it takes its recovery path, the one that
+  answers, and asks its own recovery controller about a change in turn.
+  So a change to the account or to any level is asked all the way down,
+  and the recovery controller of the last level decides it.
 
-The spend controller of every lower level is a key to the account. The
-account stands right before the level it names, the one being repaired,
-so a lower level holds no account, and a repair through it may also
-move the account.
+Each level adds one more controller that spends, for when those above it
+can sign no more. One controller changes things: the recovery controller
+of the last level. It repairs every level in one transaction, moves the
+account and closes it. A last level that names no recovery controller
+yet leaves all of that to its spend controller. One that names none,
+ever, makes a chain that nothing changes: its spend controllers pay, and
+no name is ever replaced.
+
+![A chain of two levels. Level 1 names a one-time-signature sigscheme for spending and level 2 for recovery, and level 2 names a second sigscheme for spending and a third for recovery. Beside it, the inputs of a payment by the spend controller of level 2 and of a repair of level 1 by the recovery controller of level 2.](docs/images/repair.svg)
+
+A level is asked only by the level that names it, so a path leaves out
+no level: the controller that signs is reached through every level
+above its own. A lower level is repaired without the account and
+without the levels above it. They name it by its covenant ID, which a
+repair does not change.
 
 ## Using it
 
@@ -105,9 +122,9 @@ recovery policy to that spend as a `Policy`.
 | --- | --- |
 | `RecoverableState`, `Recovery` | The two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. |
 | `Recoverable` | The live output of a recovery policy, a `Controller` of kaa-devkit-argent. `Recoverable::genesis` builds its opening, `Recoverable::verify_genesis` checks one, `Recoverable::successor` finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). |
-| `Recoverable::spend_policy` | The recovery policy on its spend path, for a payment. |
-| `Recoverable::recovery_policy` | The recovery policy on its recovery path, coming back holding new names, for a repair. |
-| `Recoverable::unlock_spend`, `Recoverable::unlock_recovery` | The two witnesses, for a transaction built by hand. |
+| `Recoverable::spend_policy` | The recovery policy on its spend path: for a payment by its spend controller. |
+| `Recoverable::recovery_policy` | The recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
+| `Recoverable::unlock_spend`, `Recoverable::unlock_recovery` | The two witnesses, each for the request of the policy's caller, for a transaction built by hand. |
 
 1. **Open.** Open the controllers it names first, since it holds their
    IDs. Then open the recovery policy and verify the opening. An account
@@ -116,13 +133,18 @@ recovery policy to that spend as a `Policy`.
    its ID and its address.
 2. **Pay.** The spend's path is the policy that
    `Recoverable::spend_policy` makes. The spend lays in the account,
-   the policy, the sigscheme that signs and the coins, in that order.
-3. **Repair.** The path is the policy that
-   `Recoverable::recovery_policy` makes, followed by the spend policy of
-   the level below when a recovery policy stands in the recovery slot,
-   one entry for each level the repair passes. The spend is marked as a
-   repair with `Spend::repair(true)`: a policy that comes back changed
-   is signed for only in a spend marked so.
+   the policy, the sigscheme that signs and the coins, in that order,
+   and writes each controller the request of the input before it.
+3. **Pay with the spend controller of a lower level.** The path is one
+   entry for each level down to that one: `Recoverable::recovery_policy`
+   with the names it holds for every level above, then
+   `Recoverable::spend_policy` of the level whose spend controller
+   signs.
+4. **Repair.** The path is `Recoverable::recovery_policy` for every
+   level down to the last, with new names for each level that is
+   changed and the names it holds for the others. The recovery
+   controller of the last level signs. The same path moves or closes
+   the account.
 
 ```rust
 // scripts, signing: the compiled scripts of this crate and of kaa-examples-sigscheme-ots
@@ -130,11 +152,12 @@ recovery policy to that spend as a `Policy`.
 // next: the RecoverableState level 1 holds after the repair
 let rec = scripts.kit(&[&signing.artifact])?;
 let payment = vec![level1.spend_policy(&rec)?];
-let repair = vec![level1.recovery_policy(&rec, &next)?, level2.spend_policy(&rec)?];
+let fallback = vec![level1.recovery_policy(&rec, &level1.state)?, level2.spend_policy(&rec)?];
+let repair = vec![level1.recovery_policy(&rec, &next)?, level2.recovery_policy(&rec, &level2.state)?];
 
 // signer, previous: level 1's spend controller and its next guard, as in kaa-examples-sigscheme-ots
 let spend = account.spend(signer, OtsState { guard: previous }).path(payment).coins(coins);
-// A repair takes `repair` as its path, is signed by level 2's spend controller, and adds `.repair(true)`.
+// `fallback` is signed by level 2's spend controller, `repair` by its recovery controller.
 ```
 
 What the libraries refuse before anything is signed:
@@ -152,13 +175,15 @@ What the libraries refuse before anything is signed:
   path never opens.
 - The spend refuses what
   [kaa-core-account](../../../core/account/docs/security.md#what-the-library-refuses)
-  lists, among it a changed policy in a spend not marked as a repair.
+  lists, among it a policy on its spend path that is asked about a
+  change.
 
 The walkthrough `cargo run -p kaa-examples-policy-recovery --example chain`
-opens an account that names a one-time-signature sigscheme directly,
-moves it behind three levels, pays through level 1, and has level 2 and
-then level 3 repair the levels above. Every key is a public demo value,
-and nothing is submitted anywhere.
+opens an account that names a one-time-signature sigscheme directly and
+moves it behind two levels. It pays through level 1, pays with the
+spend controller of level 2 once that of level 1 is lost, and has the
+recovery controller of level 2 repair both levels. Every key is a public
+demo value, and nothing is submitted anywhere.
 
 ## What it costs
 
@@ -167,32 +192,41 @@ walkthrough prints them:
 
 | Transaction | Inputs | Bytes |
 | --- | ---: | ---: |
-| A payment by an account that names the sigscheme directly | 3 | 9,450 |
-| The same payment behind a recovery policy | 4 | 9,835 |
-| Level 2 repairs level 1 | 5 | 10,234 |
-| Level 3 repairs levels 1 and 2 | 6 | 10,685 |
+| A payment by an account that names the sigscheme directly | 3 | 9,473 |
+| The same payment behind a recovery policy | 4 | 9,911 |
+| The same payment by the spend controller of level 2 | 5 | 10,415 |
+| The recovery controller of level 2 repairs level 1 | 5 | 10,429 |
 
-Bytes are the estimated serialized size. The recovery policy adds 385
+Bytes are the estimated serialized size. The recovery policy adds 438
 bytes to a payment, whatever stands in its recovery slot, and each
-further level adds 451 bytes to a repair. Its script is 237 bytes. It
-runs 718 script units on its spend path right after the account, 632
-at input 0, and 2,006 on its recovery path. Nearly all the rest is the
-sigscheme that signs.
+level between the account and the one whose controller signs adds 504.
+Its script is 286 bytes. Its witness is 297 bytes on its spend path and
+363 on its recovery path, which carries the two names. It runs 755
+script units on its spend path and 2,394 to 2,396 on its recovery path.
+Nearly all the rest is the sigscheme that signs.
 
 ## Limits
 
-- **No delay and no veto.** Whoever holds the recovery controller, or
-  the spend controller of a lower level, holds the account
+- **No delay and no veto.** Whoever holds the recovery controller of the
+  last level holds the account, and the spend controller of every level
+  spends what the account holds
   ([who holds what](docs/security.md#who-holds-what)).
+- **One controller changes things.** The spend controller of a lower
+  level replaces no name, its own level's included. With the recovery
+  controller of the last level lost, a chain keeps its names for good.
 - **Nothing checks what a new name leads to** outside the spend.
   Whoever signs a repair has to know what each new name is the ID of.
 - **A repair without the account is built by hand** from the two
   witnesses, and no signing journal runs it before it binds a key.
-- **Nothing repairs the last level** of a chain that names no recovery
-  controller, ever.
-- **Only the recovery path closes the account.** The spend path keeps
-  the account as it was, so a spend controller closes the account only
-  while the policy names no recovery controller yet.
+- **Nothing repairs a chain whose last level names no recovery
+  controller, ever.** No level of it is ever changed, and the account
+  never moves.
+- **One controller answers one caller in a transaction.** Two accounts
+  behind one recovery policy, or two policies that name one sigscheme,
+  never act in one transaction.
+- **Only the recovery path closes the account.** The spend path answers
+  no account that is changed, so a spend controller closes the account
+  only while the policy names no recovery controller yet.
 - **The policy's value is locked** for as long as it lives: both paths
   keep it.
 
@@ -210,9 +244,8 @@ assumed and what is not verified.
 | [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
-| [`tests/necessity.rs`](tests/necessity.rs) | Each `require` of the script removed in a compiled copy. |
-| [`tests/relative.rs`](tests/relative.rs) | Copies with other rules in place of the pin, and why the pin is needed. |
-| [`tests/pairing.rs`](tests/pairing.rs) | The inputs of a payment and of repairs in every order. |
+| [`tests/necessity.rs`](tests/necessity.rs) | Each rule of the script removed in a compiled copy, and what then gets through. |
+| [`tests/requests.rs`](tests/requests.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
 | [`tests/signed_paths.rs`](tests/signed_paths.rs), [`tests/signed_chain.rs`](tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
 | [`tests/common/`](tests/common/), [`tests/keys/`](tests/keys/), [`tests/contracts/open.ag`](tests/contracts/open.ag) | Shared helpers, the one-time-signature key chains of the signing tests, and the fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |

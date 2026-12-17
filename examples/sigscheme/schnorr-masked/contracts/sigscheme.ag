@@ -24,6 +24,11 @@
 // cannot choose a weaker hash type. `emits next` in an app with one actor
 // returns exactly one successor, and the start of the lineage is checked
 // off chain when the sigscheme is opened.
+//
+// The entry takes the request of whoever names this sigscheme first, as
+// every controller's entry does (Request of kaa-core-account), and reads
+// nothing of it. The signature covers whatever the caller does, a change
+// of the caller included, so the key answers every request.
 
 state SigSchemeState {
     // key_commitment(x-only public key), of commitment.ag
@@ -31,10 +36,11 @@ state SigSchemeState {
 }
 
 actor SigScheme owns SigSchemeState {
-    // `key` is the x-only public key the commitment is made of, `signature`
-    // a BIP-340 signature by it over the engine's signing hash of this
-    // input, and `next_commitment` the commitment the successor holds.
-    entry authorize(byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {
+    // `request` is the caller's request. `key` is the x-only public key
+    // the commitment is made of, `signature` a BIP-340 signature by it over
+    // the engine's signing hash of this input, and `next_commitment` the
+    // commitment the successor holds.
+    entry authorize(byte[2] request, byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {
         // key_commitment of commitment.ag, written out with its tag 0x01,
         // the byte of src/signing.rs, without the cost of a function call.
         require(blake3(byte[](byte[1](0x01) + key)) == commitment);

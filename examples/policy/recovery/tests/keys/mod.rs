@@ -12,6 +12,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::InputSigScript;
+use kaa_core_account::Request;
 use kaa_devkit_argent::{Compiled, Controller, Kit};
 use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableState, Recovery};
@@ -141,10 +142,6 @@ impl Keys {
 
     /// A transaction of `account` that the next key of this chain signs: the controllers of `path`
     /// stand between the account and this chain's controller, and the account comes back as it is.
-    ///
-    /// The plan says it is a repair whenever a policy comes back changed. The signing library
-    /// refuses a changed policy otherwise, and most tests here ask what the scripts do, not the
-    /// library.
     pub fn plan(
         &self,
         account: &AccountCoin,
@@ -155,7 +152,6 @@ impl Keys {
         Plan {
             spend: Spend {
                 account: account.clone(),
-                repair: path.iter().any(Policy::changed),
                 path,
                 signer: self.signer.clone(),
                 next_controller: None,
@@ -197,7 +193,9 @@ impl Keys {
     /// `plan` built by hand, input for input and output for output what the signing library would
     /// build, with `signature` in the witness of this chain's controller whatever it was made for.
     /// Beside it the witness carries this transaction's own signing hash as `m` and the helper
-    /// signature over it. Nothing is run.
+    /// signature over it. Every controller carries the request of the input before it, as the
+    /// library writes it: about a change if the account is changed or a policy before it is.
+    /// Nothing is run.
     pub fn built_with(
         &self,
         kits: &Kits,
@@ -210,12 +208,18 @@ impl Keys {
         );
         let kit = &kits.ots;
         let next = plan.next_account().unwrap();
-        // Each input where the signing library puts it.
+        // Each input where the signing library puts it, with the request of the input before it.
+        let mut changed = next.controller != plan.account.account.controller;
         let mut inputs = vec![None; plan.signer_index()];
         inputs[plan.account_index()] = Some(Extra::account(&plan.account, next.controller));
+        let mut caller = plan.account_index();
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
-            inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock: policy.unlock.clone() });
+            let unlock = policy.signature_script(&asked(caller, changed)).unwrap();
+            inputs[at] = Some(Extra { coin: policy.coin.clone(), unlock });
+            changed |= policy.changed;
+            caller = at;
         }
+        let request = asked(caller, changed);
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), unlock: vec![] });
         inputs.extend(
@@ -228,6 +232,7 @@ impl Keys {
         tx.inputs[at].signature_script = Ots::unlock(
             kit,
             &plan.signer.state,
+            &request,
             plan.account_index(),
             plan.next.guard,
             signature,
@@ -240,7 +245,8 @@ impl Keys {
 
     /// Sign exactly `tx` with the next key, as a careless or coerced holder of the chain might, for
     /// the account at input `account`, and write the witness of this chain's controller at input
-    /// `index`. For a transaction the signing library would not assemble.
+    /// `index`, which starts with `request`: the one of the input that names this controller. For
+    /// a transaction the signing library would not assemble.
     pub fn sign_exactly(
         &self,
         kits: &Kits,
@@ -248,6 +254,7 @@ impl Keys {
         entries: &[UtxoEntry],
         index: usize,
         account: usize,
+        request: Request,
     ) {
         let kit = &kits.ots;
         let previous = self.chain.after(self.used);
@@ -262,7 +269,8 @@ impl Keys {
         };
         let signature = self.key().sign(&message.bytes().unwrap());
         tx.inputs[index].signature_script =
-            Ots::unlock(kit, &self.signer.state, account, previous, &signature, m).unwrap();
+            Ots::unlock(kit, &self.signer.state, &request, account, previous, &signature, m)
+                .unwrap();
         tx.finalize();
     }
 
@@ -321,4 +329,10 @@ pub fn agreeing(kits: &Kits, controller: &Recoverable) -> Policy {
 /// `controller` as a policy on its recovery path, coming back naming `next`.
 pub fn repaired(kits: &Kits, controller: &Recoverable, next: &RecoverableState) -> Policy {
     controller.recovery_policy(&kits.rec, next).unwrap()
+}
+
+/// `controller` as a policy on its recovery path, coming back as it is: it passes what it is asked
+/// on to its recovery controller.
+pub fn passing(kits: &Kits, controller: &Recoverable) -> Policy {
+    repaired(kits, controller, &controller.state)
 }

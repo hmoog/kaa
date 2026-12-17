@@ -1270,10 +1270,10 @@ fn a_stopped_chain_stays_stopped() {
     // account holds. So the account stays with its stopped chain, for good.
     //
     // Here is the transaction that would repair it, built in full. A controller opened with the
-    // head of a fresh journal stands at input 1, right after the account, and signs for the account
-    // to name it from now on. The fresh journal does not sign that, and its key stays free. Signed
+    // head of a fresh journal stands at input 1, beside the account, and signs for the account to
+    // name it from now on. The fresh journal does not sign that, and its key stays free. Signed
     // with no journal, the new controller passes and so does the coin. The account refuses: it asks
-    // for the controller it names at the input right after it.
+    // for the controller it names, and that one is not among the inputs.
     //
     // An account that names a recovery policy (kaa-examples-policy-recovery) with this sigscheme
     // for its spend path has a second way. That crate tests it.

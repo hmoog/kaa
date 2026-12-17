@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args};
+use kaa_core_account::Request;
 use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, kcc20::Transfer};
 use kaa_devkit_wallet::{Coin, Result, TransactionExt, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
@@ -94,12 +95,14 @@ impl Ots {
     }
 
     /// The signature script that spends a sigscheme holding `state` with `signature` over a message
-    /// with `m`, for the account at input `account_input`, and leaves it holding the guard
-    /// `previous`. It carries the helper signature over `m`. This is the direct form of what
-    /// [`crate::Spend`] builds through the Argent runtime.
+    /// with `m`, beside the caller that asks `request` of it, for the account at input
+    /// `account_input`, and leaves it holding the guard `previous`. It carries the helper signature
+    /// over `m`. This is the direct form of what [`crate::Spend`] builds through the Argent
+    /// runtime.
     pub fn unlock(
         kit: &Kit<'_>,
         state: &OtsState,
+        request: &Request,
         account_input: usize,
         previous: Word,
         signature: &Signature,
@@ -108,6 +111,7 @@ impl Ots {
         Self::unlock_presenting(
             kit,
             state,
+            request,
             account_input,
             previous,
             signature,
@@ -119,22 +123,26 @@ impl Ots {
     /// As [`Ots::unlock`], with `helper` in the place of the helper signature. Tests use it to
     /// present a wrong one. Only with the feature `test-hooks`, which only the tests turn on.
     #[cfg(feature = "test-hooks")]
+    #[allow(clippy::too_many_arguments)]
     pub fn unlock_with_helper(
         kit: &Kit<'_>,
         state: &OtsState,
+        request: &Request,
         account_input: usize,
         previous: Word,
         signature: &Signature,
         m: Word,
         helper: &[u8],
     ) -> Result<Vec<u8>> {
-        Self::unlock_presenting(kit, state, account_input, previous, signature, m, helper)
+        Self::unlock_presenting(kit, state, request, account_input, previous, signature, m, helper)
     }
 
     /// The witness of [`Ots::unlock`], presenting `helper` as the helper signature.
+    #[allow(clippy::too_many_arguments)]
     fn unlock_presenting(
         kit: &Kit<'_>,
         state: &OtsState,
+        request: &Request,
         account_input: usize,
         previous: Word,
         signature: &Signature,
@@ -142,6 +150,7 @@ impl Ots {
         helper: &[u8],
     ) -> Result<Vec<u8>> {
         let args = [
+            ArtifactValue::Bytes(request.number.to_vec()),
             ArtifactValue::Int(i64::try_from(account_input)?),
             ArtifactValue::Bytes(previous.to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),

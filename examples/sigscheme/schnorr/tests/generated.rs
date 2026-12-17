@@ -15,7 +15,7 @@ use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::Popu
 use kaspa_txscript::{opcodes::codes, parse_script};
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 137;
+const SCRIPT_BYTES: usize = 144;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -63,22 +63,22 @@ fn checked_in_silverscript_is_current() {
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a Schnorr sigscheme. One
-    // entry, which takes the signature and the next key, and nothing else: no field of the
-    // transaction, no ID, no index.
+    // entry, which takes its caller's request, the signature and the next key, and nothing else:
+    // no field of the transaction and no ID.
     let contracts = &scripts().artifact.sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
-    assert_eq!(params, ["signature", "next_key"]);
+    assert_eq!(params, ["request", "signature", "next_key"]);
     assert_eq!(scripts().artifact.app, "KaaExamplesSigschemeSchnorr");
     assert_eq!(Schnorr::ACTOR, "kaa_examples_sigscheme_schnorr::SigScheme");
 
     // The same in the source.
     let source = read("sigscheme.ag");
     assert_eq!(source.matches("\n    entry ").count(), 1);
-    assert_eq!(source.matches("\n    entry authorize(byte[64] signature, byte[32] next_key) emits next: SigScheme {").count(), 1);
+    assert_eq!(source.matches("\n    entry authorize(byte[2] request, byte[64] signature, byte[32] next_key) emits next: SigScheme {").count(), 1);
     assert_eq!(source.matches("\nactor ").count(), 1);
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(

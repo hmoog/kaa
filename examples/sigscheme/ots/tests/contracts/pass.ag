@@ -1,6 +1,9 @@
 // A test fixture: a policy that passes the question on. It names one other
-// controller and asks for it among the inputs, the way an account asks for
-// its controller. It comes back as it is, at any output.
+// controller and asks it what its own caller asks, the way an account asks
+// its controller: that controller is among the inputs, and its signature
+// script starts with this policy's request, which carries this input's
+// index and whether the caller is changed. It comes back as it is, at any
+// output.
 //
 // It stands for any policy on the path between an account and the
 // one-time-signature sigscheme: this crate ships none and knows none.
@@ -19,8 +22,8 @@ state PassState {
 }
 
 actor Pass owns PassState {
-    entry pass() emits next: Pass {
-        require(named.co_spent());
+    entry pass(byte[2] request) emits next: Pass {
+        require(OpTxInputScriptSigSubstr(OpCovInputIdx(named, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + int(request) % 2, 2)));
         require(next.value == self.value);
         become next <- self;
     }

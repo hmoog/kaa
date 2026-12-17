@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">A transaction of an account that moves KAS and KCC-20 tokens, and which script checks what</title>
-  <desc id="d">Inputs: the account, its controller right after it, a coin and a token output whose owner is the account ID. Outputs, in any order: the successors of the account and the controller, change, tokens for a payee and token change back to the account ID. The token's script checks its own amounts and asks for an input of its owner's covenant, which is the account. The coin asks for the account too, the account for its controller, and the controller authenticates every output.</desc>
+  <desc id="d">Inputs: the account, its controller, a coin and a token output whose owner is the account ID. Outputs, in any order: the successors of the account and the controller, change, tokens for a payee and token change back to the account ID. The token's script checks its own amounts and asks for an input of its owner's covenant, which is the account. The coin asks for the account too, the account for its controller, and the controller authenticates every output.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -15,7 +15,7 @@
   <text x="64" y="134.5" font-size="13">at any input</text>
   <rect x="50" y="152" width="380" height="48" rx="8" fill="#fdecef" stroke="#c2385a" stroke-width="1.5"/>
   <text x="64" y="172.5" font-size="15" font-weight="600">Controller C</text>
-  <text x="64" y="190.5" font-size="13">right after the account</text>
+  <text x="64" y="190.5" font-size="13">its witness starts with the account's request</text>
   <rect x="50" y="208" width="380" height="48" rx="8" fill="#e8f6ee" stroke="#2a8f55" stroke-width="1.5"/>
   <text x="64" y="228.5" font-size="15" font-weight="600">Coin, 10 KAS</text>
   <text x="64" y="246.5" font-size="13">at any other input</text>
@@ -49,7 +49,7 @@
   <text x="214" y="448" font-size="13">the account is an input of this transaction. Nothing else.</text>
   <rect x="30" y="464" width="18" height="18" rx="4" fill="#eaf2ff" stroke="#2b6cd4" stroke-width="1.2"/>
   <text x="58" y="478" font-size="13" font-weight="600">The account checks</text>
-  <text x="214" y="478" font-size="13">its controller stands right after it, and it comes back bound to its input.</text>
+  <text x="214" y="478" font-size="13">its controller is an input and carries its request, and it comes back bound to its input.</text>
   <rect x="30" y="494" width="18" height="18" rx="4" fill="#fdecef" stroke="#c2385a" stroke-width="1.2"/>
   <text x="58" y="508" font-size="13" font-weight="600">The controller checks</text>
   <text x="214" y="508" font-size="13">everything else. It authenticates every output, token outputs included.</text>

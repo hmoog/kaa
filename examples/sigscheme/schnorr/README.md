@@ -12,8 +12,8 @@ the account keeps its address.
 ## How it works
 
 The sigscheme's state is one 32-byte x-only public key. Its script
-has one entry, `authorize(signature, next_key)`, and accepts a spend
-only if:
+has one entry, `authorize(request, signature, next_key)`, and accepts a
+spend only if:
 
 1. `signature`, 64 bytes, is a BIP-340 signature by the key over the
    engine's signing hash of the sigscheme's own input, with hash type
@@ -35,12 +35,18 @@ authenticates everything the transaction does, as
 payments, the fee, the controller the account names next and the key
 the sigscheme holds next.
 
+`request` is the
+[request](../../../core/account/README.md#the-request) of whatever names
+the sigscheme, which every controller's entry takes first. The script
+does not read it: the signature covers the caller's successor, so the
+sigscheme answers every request.
+
 The script never reads the account. The signature covers the account's
 input and the account's successor like any other input and output, so
 a signature made for one account is good for no other. The script
-fixes no place either: where the sigscheme stands is the rule of
-whatever names it, and its successor is the one output bound to its
-input, wherever the key signed it.
+fixes no place either: whatever names the sigscheme finds it by its
+covenant ID, and its successor is the one output bound to its input,
+wherever the key signed it.
 
 `next_key` may be the key the sigscheme holds: replacing the key is the
 choice of each spend, not a rule. The script does not judge `next_key`
@@ -79,7 +85,8 @@ A wallet follows this flow:
    pays out its reserve.
 
 Behind policies, `path` puts them between the account and this
-sigscheme, and `repair` marks a spend that changes one of them
+sigscheme, and the spend writes each controller the request of the
+input before it
 ([kaa-examples-policy-recovery](../../policy/recovery/README.md)).
 
 ```rust
@@ -104,18 +111,18 @@ this sigscheme in its place:
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 137 bytes |
-| Witness of the sigscheme's input | 242 bytes |
-| Script units of the sigscheme | 101,399 |
-| Transaction | 935 bytes |
-| Compute / transient / storage mass | 3,405 / 3,740 / 2,631 |
-| Relay fee floor | 340,500 sompi |
-| Transactions per block, by mass alone | 146 |
+| Script of the sigscheme | 144 bytes |
+| Witness of the sigscheme's input | 252 bytes |
+| Script units of the sigscheme | 101,444 |
+| Transaction | 958 bytes |
+| Compute / transient / storage mass | 3,428 / 3,832 / 2,631 |
+| Relay fee floor | 342,800 sompi |
+| Transactions per block, by mass alone | 145 |
 
-The witness is the signature, the next key, the entry's dispatch tag
-and the script, each with its push, so replacing the key costs nothing
-extra. The same payment with the one-time-signature sigscheme is 9,450
-bytes. The masses use the pinned mainnet parameters, and nothing was
+The witness is the request, the signature, the next key, the entry's
+dispatch tag and the script, each with its push, so replacing the key
+costs nothing extra. The same payment with the one-time-signature
+sigscheme is 9,473 bytes. The masses use the pinned mainnet parameters, and nothing was
 submitted to a node.
 `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture`
 prints every number.

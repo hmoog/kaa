@@ -10,9 +10,9 @@ use crate::{Kit, SigScheme, Spend};
 /// What the kit adds to an [`AccountCoin`]: its opening, its place in a transaction the Argent
 /// runtime builds, and the spend.
 ///
-/// The account's script asks that the account stand at any input, followed by the controller it
-/// names at the input right after it, and that its successor stand at any output, bound to the
-/// account's input.
+/// The account's script asks that the controller it names be among the inputs with the account's
+/// request first in its witness ([`kaa_core_account::Account::request`]), and that the account's
+/// successor be bound to the account's input. Neither has a fixed place.
 pub trait AccountCoinExt {
     /// Fund a new account holding `initial`, which names a controller already open: `funding` is
     /// input 0 and authorizes it, and it is output 0. `change` outputs follow it. Open and verify
@@ -28,12 +28,14 @@ pub trait AccountCoinExt {
     ) -> Result<Transaction>;
 
     /// Append the account to `context` as its next input, and its successor, holding `next` and
-    /// bound to that input, as its next output. The caller appends the controller the account names
-    /// right after it; [`AccountCoin::check_paired`] checks the finished transaction.
+    /// bound to that input, as its next output. The caller appends the controller the account
+    /// names, with the account's request first in its witness; [`AccountCoin::check_paired`] checks
+    /// the finished transaction.
     fn enter<'a>(&self, context: TxContext<'a>, next: &Account) -> Result<TxContext<'a>>;
 
-    /// Append the account to `context` as its next input, closing: it names zero next and has no
-    /// successor. The caller appends the controller the account names right after it.
+    /// Append the account to `context` as its next input, closing: it names no controller next and
+    /// has no successor. The caller appends the controller the account names, with the account's
+    /// request first in its witness.
     fn enter_closing<'a>(&self, context: TxContext<'a>) -> TxContext<'a>;
 
     /// The account's successor for an account spent at input `index`, bound to that input, as a

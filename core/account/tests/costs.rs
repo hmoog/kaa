@@ -25,9 +25,9 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
     let (three, entries) = spend(&kit, &account, &controller, None, &coins, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
-    // The account's witness: its 88-byte script, which holds the controller ID, the one it names
+    // The account's witness: its 101-byte script, which holds the controller ID, the one it names
     // next, and push framing. No signature.
-    assert_eq!(one.input_script_bytes[0], 123);
+    assert_eq!(one.input_script_bytes[0], 136);
     assert_eq!(one.script_units[0], three.script_units[0]);
     // The witness of a coin at the address: its 34-byte script and push framing.
     assert_eq!(one.input_script_bytes[2], 35);
@@ -52,7 +52,7 @@ fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_cont
 }
 
 /// Script units the account's entry uses, as the pinned engine counts them.
-const ACCOUNT_UNITS: u64 = 783;
+const ACCOUNT_UNITS: u64 = 906;
 /// Script units the address's entry uses.
 const COIN_UNITS: u64 = 102;
 /// Transaction bytes one more coin at the address adds.

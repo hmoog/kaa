@@ -98,8 +98,8 @@ fn an_account_is_opened_on_the_controller_and_verified() {
 
 #[test]
 fn an_account_pays_by_one_schnorr_signature() {
-    // Shows: the payment passes in every input. The controller's witness holds the 64-byte
-    // signature and the next key, and nothing about the account. The account comes back naming the
+    // Shows: the payment passes in every input. The controller's witness holds the account's
+    // request, the 64-byte signature and the next key. The account comes back naming the
     // controller, and the controller comes back at output 1 with its key and its value.
     let scene = scene(0x16);
     let kit = &scene.kit;
@@ -112,9 +112,8 @@ fn an_account_pays_by_one_schnorr_signature() {
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     tx.assert_accepted(&entries);
 
-    let witness =
-        Schnorr::unlock(kit, &scene.controller.state, &signature, scene.controller.state.key)
-            .unwrap();
+    let state = &scene.controller.state;
+    let witness = Schnorr::unlock(kit, state, &ONLY_SPENT, &signature, state.key).unwrap();
     assert_eq!(tx.inputs[AT_CONTROLLER].signature_script, witness);
 
     let (account, controller) = plan.successors(&tx).unwrap();
@@ -128,11 +127,11 @@ fn an_account_pays_by_one_schnorr_signature() {
 
 #[test]
 fn a_spend_may_close_the_account_for_good() {
-    // Shows: a spend that closes the account names zero for it. The account has no successor, so in
-    // the builder's order every output after the controller's stands one place earlier, and the
-    // account's reserve leaves with the coin at its address, wherever the signature sends them. The
-    // controller comes back as ever. The library refuses a close that also names a next controller,
-    // and has no successor of the account to give.
+    // Shows: a spend that closes the account names no controller for it. The account has no
+    // successor, so in the builder's order every output after the controller's stands one place
+    // earlier, and the account's reserve leaves with the coin at its address, wherever the
+    // signature sends them. The controller comes back as ever. The library refuses a close that
+    // also names a next controller, and has no successor of the account to give.
     let scene = scene(0x19);
     let kit = &scene.kit;
     let plan =
@@ -315,11 +314,11 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
 }
 
 #[test]
-fn the_witness_holds_the_signature_the_next_key_and_the_script() {
-    // Shows: the controller's witness is four pushes and nothing else: the 64-byte signature, the
-    // 32-byte next key, the 4-byte tag by which the compiled script finds its entry, and the
-    // 137-byte script with the key it holds, whose P2SH is the controller's output script. 242
-    // bytes in all. It holds no hash type byte, no ID and no index.
+fn the_witness_holds_the_request_the_signature_the_next_key_and_the_script() {
+    // Shows: the controller's witness is five pushes and nothing else: the 2-byte request of its
+    // caller, the 64-byte signature, the 32-byte next key, the 4-byte tag by which the compiled
+    // script finds its entry, and the 144-byte script with the key it holds, whose P2SH is the
+    // controller's output script. 252 bytes in all. It holds no hash type byte and no ID.
     let scene = scene(0x10);
     let plan = scene.plan(public(0x0f), scene.payment().outputs);
     let signature = plan.sign(&scene.kit, &scene.owner).unwrap();
@@ -334,15 +333,16 @@ fn the_witness_holds_the_signature_the_next_key_and_the_script() {
             })
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    assert_eq!(lengths, [64, 32, 4, 137]);
-    assert_eq!(pushes[0], signature);
-    assert_eq!(pushes[1], public(0x0f));
-    assert_eq!(pay_to_script_hash_script(&pushes[3]), scene.controller.coin.utxo.script_public_key);
+    assert_eq!(lengths, [2, 64, 32, 4, 144]);
+    assert_eq!(pushes[0], ONLY_SPENT.number);
+    assert_eq!(pushes[1], signature);
+    assert_eq!(pushes[2], public(0x0f));
+    assert_eq!(pay_to_script_hash_script(&pushes[4]), scene.controller.coin.utxo.script_public_key);
     assert_eq!(
-        pushes[3].windows(32).filter(|window| *window == scene.controller.state.key).count(),
+        pushes[4].windows(32).filter(|window| *window == scene.controller.state.key).count(),
         1
     );
-    assert_eq!(witness.len(), 242);
+    assert_eq!(witness.len(), 252);
 }
 
 #[test]

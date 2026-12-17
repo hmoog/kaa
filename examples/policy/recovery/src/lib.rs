@@ -5,10 +5,13 @@
 //! no key and checks no signature. Its live output is a [`Recoverable`]. It has one path for each
 //! name:
 //!
-//! - on its **spend path** it is spent beside the spend controller and comes back as it was, and so
-//!   does the input right before it, where the account that names it stands;
-//! - on its **recovery path** it is spent beside the recovery controller and comes back holding two
-//!   new names.
+//! - on its **spend path** it asks the spend controller, for a caller that is only spent, and comes
+//!   back as it was: an account that names it keeps naming it;
+//! - on its **recovery path** it asks the recovery controller, for any caller, and comes back
+//!   holding the two names its witness gives.
+//!
+//! The caller is the account or the policy that names it, and its request is what every entry takes
+//! first ([`kaa_core_account::Request`]).
 //!
 //! Either slot takes a sigscheme or another recovery policy, which gives chains of recovery. The
 //! recovery slot may also name no recovery controller ([`Recovery`]): not yet, and then it holds

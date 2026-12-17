@@ -9,14 +9,15 @@
 // It keeps the one rule every controller needs for its ID to keep meaning
 // one output: every spend emits exactly one successor with the same
 // script. It also keeps its own value, so that a fixture lasts a whole
-// test.
+// test. Its entry takes the caller's request first, as every controller's
+// entry does, and answers every request.
 
 state OpenState {
     byte[32] tag;
 }
 
 actor Open owns OpenState {
-    entry spend() emits next: Open {
+    entry spend(byte[2] request) emits next: Open {
         require(next.value == self.value);
         become next <- self;
     }
