@@ -348,13 +348,9 @@ fn a_token_moves_from_behind_a_policy() {
     // A token held at the address points at a coin at the account's address. The first coin stands
     // one input further back behind a policy, and the token's witness follows it there.
     let scene = behind(&kit, 0x44, 1, &chain);
-    let at_address = kaa_devkit_argent::kcc20::TokenState::held_at(
-        &kit,
-        scene.account.id,
-        500,
-        Token::EXTENSION,
-    )
-    .unwrap();
+    let at_address =
+        kaa_devkit_argent::kcc20::TokenState::held_at(scene.account.id, 500, Token::EXTENSION)
+            .unwrap();
     let held = minter.mint(&kit, 0x4a, at_address);
     let mut plan = (spend(
         &scene.account,

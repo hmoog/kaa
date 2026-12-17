@@ -13,8 +13,12 @@
 mod common;
 
 use common::*;
-use kaa_core_account::AccountOperation::{ChangeController, Keep};
-use kaa_devkit_wallet::{Coin, TransactionExt, Word};
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Keep},
+    Address,
+};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, TransactionExt, Word};
 use kaspa_consensus_core::{
     hashing::{
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
@@ -151,7 +155,7 @@ fn the_successors_cannot_be_changed() {
     let paid = paid();
     let scene = &paid.scene;
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
-    let moved = scene.kit.framework.account(elsewhere.id).unwrap();
+    let moved = Account::try_new(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         tx.inputs[AT_ACCOUNT].signature_script =
             scene.account.state.signature_script(ChangeController(moved.controller)).to_vec();
@@ -246,7 +250,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
-        scene.kit.framework.address(second.id).unwrap().signature_script().to_vec();
+        Address::try_new(second.id).unwrap().signature_script().to_vec();
     tx.finalize();
     let entries = plan.entries();
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
@@ -279,7 +283,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
-        scene.kit.framework.address(account.id).unwrap().signature_script().to_vec();
+        Address::try_new(account.id).unwrap().signature_script().to_vec();
     tx.finalize();
     tx.assert_refused_by(&plan.entries(), &[AT_CONTROLLER]);
 }

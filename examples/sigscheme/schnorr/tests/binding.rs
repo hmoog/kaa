@@ -17,7 +17,7 @@ use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Keep},
 };
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_devkit_wallet::{AccountExt, Coin, Live};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
@@ -30,7 +30,6 @@ fn built_with(scene: &Scene, plan: &Plan, signature: &[u8]) -> (Transaction, Vec
     let coins: Vec<(usize, _)> =
         (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((&plan.account, plan.account_operation)),
@@ -101,7 +100,6 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let mut tx = plan.clone().signer(twin.clone()).unsigned(kit).unwrap();
     let entries = plan.clone().signer(twin.clone()).entries();
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((&scene.account, Keep)),
@@ -126,14 +124,13 @@ fn only_the_key_changes_the_accounts_successor() {
     let scene = scene(0x35);
     let kit = &scene.kit;
     let elsewhere = open_controller(kit, 0x36, public(0x36));
-    let moved = kit.framework.account(elsewhere.id).unwrap();
+    let moved = Account::try_new(elsewhere.id).unwrap();
     let (tx, entries) = scene.signed(&scene.payment());
     let mut renamed = tx.clone();
     renamed.outputs[AT_ACCOUNT] = scene.account.successor_output(&moved, AT_ACCOUNT).unwrap();
     renamed.finalize();
     renamed.assert_refused_by(&entries, &[AT_ACCOUNT, AT_CONTROLLER]);
     put_framework_witnesses(
-        kit,
         &mut renamed,
         &entries,
         Some((&scene.account, ChangeController(moved.controller))),
@@ -171,7 +168,6 @@ fn only_the_key_changes_the_accounts_successor() {
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((&account, Keep)),
@@ -228,7 +224,7 @@ fn the_script_reads_no_account() {
             TransactionOutput::new(DEPOSIT, ScriptPublicKey::ordinary()),
         ],
     );
-    put_framework_witnesses(kit, &mut third, &entries, None, &[(AT_COIN, scene.account.id)], &[]);
+    put_framework_witnesses(&mut third, &entries, None, &[(AT_COIN, scene.account.id)], &[]);
     sign_exactly(kit, &mut third, &entries, 1, controller, &scene.owner, controller.state.key);
     third.sign_ordinary(&entries, 0);
     third.assert_refused_by(&entries, &[AT_COIN]);

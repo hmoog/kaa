@@ -39,11 +39,8 @@ fn one_signature_moves_kas_and_tokens() {
     let account = kit.open_account(0x82, controller.id);
     let coin = kit.deposit(account.id, 0x83, DEPOSIT);
     let mut minter = Minter::launch(&kit, 0x84);
-    let at_address = minter.mint(
-        &kit,
-        0x85,
-        TokenState::held_at(&kit, account.id, 500, Token::EXTENSION).unwrap(),
-    );
+    let at_address =
+        minter.mint(&kit, 0x85, TokenState::held_at(account.id, 500, Token::EXTENSION).unwrap());
     let by_id = minter.mint(&kit, 0x86, TokenState::held_by(account.id, 200, Token::EXTENSION));
 
     let kept = TokenState::held_by(account.id, 100, Token::EXTENSION);

@@ -18,7 +18,7 @@ use argent_runtime::{Artifact, InputSigScript, TxContext};
 use common::*;
 use kaa_core_account::{Account, AccountOperation::ChangeController};
 use kaa_devkit_argent::{Controller, Kit, TxContextExt};
-use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, SigningKey, SlotStatus, SpendMessage, Wallet};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -696,7 +696,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     let mut layout = honest.clone();
     layout.operation = ChangeController(target.id);
     layout.outputs[AT_ACCOUNT].script_public_key =
-        kit.framework.account(target.id).unwrap().script_public_key();
+        Account::try_new(target.id).unwrap().script_public_key();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
     assert_eq!(layout.message(), message.bytes().unwrap());
 
@@ -705,7 +705,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     released.transaction.execute(&moving.entries()).unwrap();
     layout.build(&kit, &released.signature).assert_accepted(&layout.entries());
     let (moved, left_behind) = moving.successors(&released.transaction).unwrap();
-    assert_eq!((moved.id, moved.state), (account.id, kit.framework.account(target.id).unwrap()));
+    assert_eq!((moved.id, moved.state), (account.id, Account::try_new(target.id).unwrap()));
     // With the account's successor put back as it was, the controller refuses: the key signed the
     // other transaction.
     refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_OTS);

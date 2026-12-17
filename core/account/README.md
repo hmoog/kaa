@@ -114,7 +114,7 @@ the account ID in its slot and has one rule: the transaction has an input that
 carries that covenant ID. The address is the ordinary P2SH
 address of that script: the hash of a fixed script with the account ID
 in it. A coin is an ordinary output there with no covenant binding, the
-only kind kaa-devkit-wallet counts as a coin (`Framework::check_coins`). Any
+only kind kaa-devkit-wallet counts as a coin (`AddressExt::check_coins`). Any
 wallet pays the address, and a payment touches nothing of the account.
 
 One rule is enough. Once the opening is checked, the account's lineage
@@ -257,7 +257,7 @@ output, and `AccountExt::verify_genesis` there checks its opening.
 
 **The crate refuses nothing.** Every account the crate makes holds
 `CODE`, with whatever covenant ID it is given, zero included: the scripts
-take any. A wallet holds the line: kaa-devkit-argent refuses zero as a
+take any. A wallet holds the line: kaa-devkit-wallet refuses zero as a
 controller and as an account ID, and refuses an account that names
 itself.
 

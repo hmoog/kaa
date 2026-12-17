@@ -64,7 +64,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
             &[
                 Extra { signature_script, coin: account.coin.clone() },
                 asked_about_a_change(&controller),
-                Extra::address(&kit, account.id, coin.clone()),
+                Extra::address(account.id, coin.clone()),
             ],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         )
@@ -79,7 +79,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     account.check_closed(&tx, &entries, 0).unwrap();
 
     let late = kit.deposit(account.id, 0x93, 5 * KAS);
-    let (tx, entries) = raw(&[Extra::address(&kit, account.id, late)], &[taken(5 * KAS - FEE)]);
+    let (tx, entries) = raw(&[Extra::address(account.id, late)], &[taken(5 * KAS - FEE)]);
     assert_rejected(&tx, &entries, 0);
 
     // The empty push is the one form it closes for. Zero in any other length reads as false too,

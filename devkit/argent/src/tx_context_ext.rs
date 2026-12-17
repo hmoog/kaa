@@ -1,8 +1,8 @@
 //! What the kit adds to an Argent transaction context.
 
 use argent_runtime::{ContextInput, TxContext};
-use kaa_core_account::{Account, AccountOperation};
-use kaa_devkit_wallet::{Coin, Live, P2sh, Result};
+use kaa_core_account::{Account, AccountOperation, Address};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, Result};
 use kaspa_consensus_core::{Hash, tx::UtxoEntry};
 
 use crate::{Kit, SigScheme, Spend};
@@ -40,11 +40,11 @@ pub trait TxContextExt<'a>: Sized {
     fn account(self, account: &Live<Account>, operation: AccountOperation) -> Result<Self>;
 
     /// Append a coin at the address of `account_id` as the next input, with sequence zero.
-    fn coin(self, kit: &Kit<'_>, account_id: Hash, coin: &Coin) -> Result<Self>;
+    fn coin(self, account_id: Hash, coin: &Coin) -> Result<Self>;
 
     /// Append an output at the address of `account_id` that holds what the inputs hold beyond the
     /// outputs and `fee`, unless that is nothing. Refused if they hold less.
-    fn change(self, kit: &Kit<'_>, account_id: Hash, fee: u64) -> Result<Self>;
+    fn change(self, account_id: Hash, fee: u64) -> Result<Self>;
 
     /// The UTXO entries the context spends, in input order.
     fn entries(&self) -> Vec<UtxoEntry>;
@@ -71,12 +71,12 @@ impl<'a> TxContextExt<'a> for TxContext<'a> {
         Ok(context.output(successor.script_public_key, successor.covenant, successor.value))
     }
 
-    fn coin(self, kit: &Kit<'_>, account_id: Hash, coin: &Coin) -> Result<Self> {
-        let signature_script = kit.framework.address(account_id)?.signature_script().to_vec();
+    fn coin(self, account_id: Hash, coin: &Coin) -> Result<Self> {
+        let signature_script = Address::try_new(account_id)?.signature_script().to_vec();
         Ok(self.input(coin.outpoint, coin.utxo.clone(), signature_script, 0))
     }
 
-    fn change(self, kit: &Kit<'_>, account_id: Hash, fee: u64) -> Result<Self> {
+    fn change(self, account_id: Hash, fee: u64) -> Result<Self> {
         let mut rest = Some(0u64);
         for entry in self.entries() {
             rest = rest.and_then(|rest| rest.checked_add(entry.amount));
@@ -86,9 +86,7 @@ impl<'a> TxContextExt<'a> for TxContext<'a> {
         }
         match rest.ok_or("the inputs do not hold the outputs and the fee")? {
             0 => Ok(self),
-            rest => {
-                Ok(self.output(kit.framework.address(account_id)?.script_public_key(), None, rest))
-            }
+            rest => Ok(self.output(Address::try_new(account_id)?.script_public_key(), None, rest)),
         }
     }
 

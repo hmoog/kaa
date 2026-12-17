@@ -22,7 +22,7 @@ use std::path::Path;
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend, TxContextExt};
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy, Result};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, Result};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::{
@@ -94,7 +94,7 @@ impl Keys {
         if paid > 0 {
             context = context.output(ScriptPublicKey::ordinary(), None, paid);
         }
-        let context = context.change(kit, spend.account.id, FEE)?;
+        let context = context.change(spend.account.id, FEE)?;
         Ok((self.journal.authorize(kit, &context)?.transaction, context.entries()))
     }
 
@@ -177,7 +177,7 @@ fn main() -> Result<()> {
 
     step(2, "An account that names a sigscheme directly");
     let mut first = Keys::open(&kit, work, 0x11)?;
-    let initial = kit.framework.account(first.id())?;
+    let initial = Account::try_new(first.id())?;
     let opening = kit.launch_account(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
@@ -186,7 +186,7 @@ fn main() -> Result<()> {
         &[],
     )?;
     let account = initial.verify_genesis(&opening)?;
-    let address = kit.framework.address(account.id)?.p2sh_address(Prefix::Testnet);
+    let address = Address::try_new(account.id)?.p2sh_address(Prefix::Testnet);
     println!("   sigscheme S1, one-time signatures, ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
@@ -231,7 +231,7 @@ fn main() -> Result<()> {
     let (account, coin) = (spend.successors(&moved)?.0, change(&moved)?);
     level1.check_named_by(&kit, &account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
-        kit.framework.address(account.id)?.p2sh_address(Prefix::Testnet) == address
+        Address::try_new(account.id)?.p2sh_address(Prefix::Testnet) == address
     });
 
     step(5, "Pay through level 1");

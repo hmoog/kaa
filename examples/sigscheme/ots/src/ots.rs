@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, Kit, SigScheme, Spend, kcc20::Transfer};
+use kaa_devkit_argent::{Contracts, Controller, SigScheme, Spend, kcc20::Transfer};
 use kaa_devkit_wallet::{Result, TransactionExt, Word};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 use secp256k1::{Keypair, Message, SECP256K1};
@@ -66,13 +66,13 @@ impl Controller for Ots {
 
 impl SigScheme for Ots {
     /// Refuses a guard that stays in place, and a token input that is open to borrowed receive.
-    fn check_spend(spend: &Spend<Self>, kit: &Kit<'_>) -> Result<()> {
+    fn check_spend(spend: &Spend<Self>) -> Result<()> {
         if spend.next_state.guard == spend.signer.state.guard {
             return Err(SpendMessage::GUARD_UNCHANGED.into());
         }
         // A key that signs once cannot afford an input that anyone may replace before the
         // transaction confirms.
-        Transfer::check_closed_to_borrowing(kit, spend.account.id, &spend.transfers)
+        Transfer::check_closed_to_borrowing(spend.account.id, &spend.transfers)
     }
 
     /// The sigscheme, the account, the guard the key opens, the guard the sigscheme holds

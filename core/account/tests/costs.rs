@@ -56,8 +56,7 @@ fn a_token_transfer_costs_what_the_token_program_costs() {
     let (account, controller) = open_account(&kit, 0x11);
     let coin = kit.deposit(account.id, 0x12, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x13);
-    let at_address =
-        |amount| TokenState::held_at(&kit, account.id, amount, Token::EXTENSION).unwrap();
+    let at_address = |amount| TokenState::held_at(account.id, amount, Token::EXTENSION).unwrap();
     let by_id = |amount| TokenState::held_by(account.id, amount, Token::EXTENSION);
     let bob = |amount| TokenState::key_held(&[0xb2; 32], amount);
     // The account's transaction with one coin and its change, and the same with `transfers` behind

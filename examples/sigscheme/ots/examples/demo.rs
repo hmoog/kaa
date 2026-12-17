@@ -18,7 +18,7 @@ use kaa_devkit_argent::{
     Controller, Kit, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::{
     CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
@@ -188,7 +188,7 @@ fn main() -> Result<()> {
     println!("   It verifies the one-time signatures. It names no controller: it is a sigscheme.");
 
     step(4, "Open the account that names the sigscheme, and verify it");
-    let state = kit.framework.account(signer.id)?;
+    let state = Account::try_new(signer.id)?;
     let opening = kit.launch_account(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
@@ -197,7 +197,7 @@ fn main() -> Result<()> {
         &[],
     )?;
     let account = state.verify_genesis(&opening)?;
-    let address = kit.framework.address(account.id)?.p2sh_address(Prefix::Testnet);
+    let address = Address::try_new(account.id)?.p2sh_address(Prefix::Testnet);
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     println!("   The address is derived from the account ID alone. The account holds no key.");
@@ -219,9 +219,8 @@ fn main() -> Result<()> {
         Spend::new(&account, &signer, wallet.next(&signer.state)?).coins(vec![first, second]);
     let context = TxContext::new().spend(&kit, &spend, &wallet)?;
     let to_payee = context.outputs.len();
-    let context = context
-        .output(ScriptPublicKey::ordinary(), None, 120 * KAS)
-        .change(&kit, account.id, FEE)?;
+    let context =
+        context.output(ScriptPublicKey::ordinary(), None, 120 * KAS).change(account.id, FEE)?;
     // The journal builds the transaction, in which the spend checks it and the key signs, runs it,
     // and only then binds the key.
     let authorized = wallet.authorize(&kit, &context)?;
@@ -241,7 +240,7 @@ fn main() -> Result<()> {
     let other = TxContext::new()
         .spend(&kit, &spend, &wallet)?
         .output(ScriptPublicKey::ordinary(), None, 119 * KAS)
-        .change(&kit, account.id, FEE)?;
+        .change(account.id, FEE)?;
     println!(
         "   Asked for a different transaction with the same key, it refuses: {}",
         wallet.authorize(&kit, &other).is_err()
@@ -307,7 +306,7 @@ fn main() -> Result<()> {
     // 5 KAS of the coin go to the payee and the rest comes back, less the fee. The KAS in the token
     // output that came in is split between the two token outputs that replace it.
     let context =
-        context.output(ScriptPublicKey::ordinary(), None, 5 * KAS).change(&kit, account.id, FEE)?;
+        context.output(ScriptPublicKey::ordinary(), None, 5 * KAS).change(account.id, FEE)?;
     let paid = wallet.authorize(&kit, &context)?.transaction;
     let entries = context.entries();
     show(&paid, &entries)?;
@@ -335,7 +334,7 @@ fn main() -> Result<()> {
     let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?)
         .change_controller(second_signer.id)
         .coins(vec![change]);
-    let context = TxContext::new().spend(&kit, &spend, &wallet)?.change(&kit, account.id, FEE)?;
+    let context = TxContext::new().spend(&kit, &spend, &wallet)?.change(account.id, FEE)?;
     let handed = wallet.authorize(&kit, &context)?.transaction;
     show(&handed, &context.entries())?;
     let (moved, left_behind) = spend.successors(&handed)?;
@@ -346,7 +345,7 @@ fn main() -> Result<()> {
     );
     println!(
         "   Its address stayed: {}",
-        kit.framework.address(moved.id)?.p2sh_address(Prefix::Testnet) == address
+        Address::try_new(moved.id)?.p2sh_address(Prefix::Testnet) == address
     );
     println!(
         "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
@@ -359,7 +358,7 @@ fn main() -> Result<()> {
         let context = TxContext::new()
             .spend(&kit, &spend, wallet)?
             .output(ScriptPublicKey::ordinary(), None, KAS)
-            .change(&kit, moved.id, FEE)?;
+            .change(moved.id, FEE)?;
         Ok((wallet.authorize(&kit, &context)?.transaction, context.entries()))
     };
     let Err(refusal) = pay(&wallet, &left_behind) else {

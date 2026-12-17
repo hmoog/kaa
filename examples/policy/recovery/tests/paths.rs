@@ -23,9 +23,12 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_core_account::AccountOperation::{ChangeController, Close};
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Close},
+};
 use kaa_devkit_argent::{Controller, LiveExt};
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_devkit_wallet::{AccountExt, Coin, Live};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
@@ -133,7 +136,7 @@ fn the_spend_path_does_not_move_the_account() {
     // controller refuses. With the reference to an account that is only spent in the controller's
     // witness, the controller passes, and the account refuses: that reference is not the one to it.
     let scene = scene();
-    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
+    let elsewhere = Account::try_new(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
     layout.inputs[AT_ACCOUNT] =
         Extra::account(&scene.account, ChangeController(elsewhere.controller));
@@ -487,7 +490,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     // controls the account outright: it installs a spend controller, or it takes the account
     // elsewhere. That is also how an account leaves this controller for another one.
     let scene = scene();
-    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
+    let elsewhere = Account::try_new(scene.unnamed.id).unwrap();
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
         (
@@ -515,7 +518,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     // The account now names a fixture output directly. It is spent beside that output, and no
     // recovery policy is in the transaction.
     let moved = scene.account.successor(&elsewhere, &moving).unwrap();
-    let layout = direct_payment(&scene.kit, &moved, &scene.unnamed, &scene.coin);
+    let layout = direct_payment(&moved, &scene.unnamed, &scene.coin);
     let (tx, entries) = layout.build();
     tx.assert_accepted(&entries);
 
@@ -667,7 +670,7 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     lowered.outputs[AT_NAMED].value -= KAS;
     lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
-    let elsewhere = scene.kit.framework.account(scene.unnamed.id).unwrap();
+    let elsewhere = Account::try_new(scene.unnamed.id).unwrap();
     moving.inputs[AT_ACCOUNT] =
         Extra::account(&scene.account, ChangeController(elsewhere.controller));
     moving.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();

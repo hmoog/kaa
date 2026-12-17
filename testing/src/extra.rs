@@ -1,8 +1,7 @@
 //! An input of a transaction built by hand, and the transaction built from such inputs.
 
-use kaa_core_account::{Account, AccountOperation};
-use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_core_account::{Account, AccountOperation, Address};
+use kaa_devkit_wallet::{AddressExt, Coin, Live};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
@@ -31,14 +30,9 @@ impl Extra {
     }
 
     /// `coin` at the address of the account `account_id`, with the witness of that address.
-    pub fn address(kit: &Kit<'_>, account_id: Hash, coin: Coin) -> Self {
+    pub fn address(account_id: Hash, coin: Coin) -> Self {
         Self {
-            signature_script: kit
-                .framework
-                .address(account_id)
-                .unwrap()
-                .signature_script()
-                .to_vec(),
+            signature_script: Address::try_new(account_id).unwrap().signature_script().to_vec(),
             coin,
         }
     }

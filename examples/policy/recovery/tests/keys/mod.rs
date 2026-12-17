@@ -198,9 +198,7 @@ impl Keys {
         let caller_ref = caller_at(caller, changed);
         let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Extra { coin: plan.signer.coin.clone(), signature_script: vec![] });
-        inputs.extend(
-            plan.coins.iter().map(|coin| Extra::address(kit, plan.account.id, coin.clone())),
-        );
+        inputs.extend(plan.coins.iter().map(|coin| Extra::address(plan.account.id, coin.clone())));
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         let at = plan.signer_index();

@@ -158,7 +158,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
                     signature_script: policy.signature_script(&caller_ref),
                 },
                 Extra::unsigned(scene.spender.coin.clone()),
-                Extra::address(kit, scene.account.id, scene.coin.clone()),
+                Extra::address(scene.account.id, scene.coin.clone()),
             ],
             outputs: moving.unsigned(kit).unwrap().outputs,
         }
@@ -232,7 +232,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
                 signature_script: old.path[0].signature_script(&caller_at(0, false)),
             },
             Extra::unsigned(scene.spender.coin.clone()),
-            Extra::address(kit, account.id, old.coins[0].clone()),
+            Extra::address(account.id, old.coins[0].clone()),
         ],
         outputs: old.unsigned(kit).unwrap().outputs,
     }

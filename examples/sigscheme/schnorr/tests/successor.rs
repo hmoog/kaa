@@ -156,7 +156,6 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let entries = first.entries();
     let account = &first.account;
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((account, Keep)),
@@ -173,7 +172,6 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let entries = second.entries();
     let account = &second.account;
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((account, Keep)),
@@ -221,7 +219,6 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
     let account = &scene.account;
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((account, Keep)),
@@ -279,7 +276,6 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
     tx.outputs[AT_PAYEE].value += KAS;
     let account = &scene.account;
     put_framework_witnesses(
-        kit,
         &mut tx,
         &entries,
         Some((account, Keep)),

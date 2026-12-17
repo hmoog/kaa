@@ -6,7 +6,10 @@ use kaspa_consensus_core::{Hash, tx::Transaction};
 use crate::{Live, P2sh, Result, TransactionExt};
 
 /// What a wallet asks of an [`Account`].
-pub trait AccountExt {
+pub trait AccountExt: Sized {
+    /// The account naming `controller` ([`Account::new`]). Refused for zero.
+    fn try_new(controller: Hash) -> Result<Self>;
+
     /// Whether the account names a controller, refused for zero: an account that names zero, as
     /// [`Account::default`] does, is frozen.
     fn check_names_a_controller(&self) -> Result<()>;
@@ -16,12 +19,18 @@ pub trait AccountExt {
     /// account that names zero.
     ///
     /// It does not establish that the controller it names exists, or that a network accepted `tx`.
-    /// Anyone can fund another genuine account that names the same controller, with another
-    /// account ID.
+    /// Anyone can fund another genuine account that names the same controller, with another account
+    /// ID.
     fn verify_genesis(&self, tx: &Transaction) -> Result<Live<Account>>;
 }
 
 impl AccountExt for Account {
+    fn try_new(controller: Hash) -> Result<Self> {
+        let account = Account::new(controller);
+        account.check_names_a_controller()?;
+        Ok(account)
+    }
+
     fn check_names_a_controller(&self) -> Result<()> {
         if self.controller == Hash::default() {
             return Err("an account names a nonzero controller: no output carries zero".into());

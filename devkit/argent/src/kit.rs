@@ -10,7 +10,7 @@ use argent_runtime::{
     artifact_app_alias,
 };
 use kaa_core_account::Account;
-use kaa_devkit_wallet::{AccountExt, Coin, Framework, P2sh, Result, TransactionExt};
+use kaa_devkit_wallet::{AccountExt, Coin, P2sh, Result, TransactionExt};
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput};
 
 use crate::{
@@ -22,8 +22,7 @@ use crate::{
 /// token programs. It adds the signature script that spends an output of any of its apps
 /// ([`Kit::signature_script`]) and the opening of a new lineage ([`Kit::launch`]).
 ///
-/// The account and its address belong to no app: their scripts are kaa-core-account's, as the kit's
-/// [`Kit::framework`] gives them.
+/// The account and its address belong to no app: their scripts are kaa-core-account's.
 pub struct Kit<'a> {
     /// The Argent runtime's builder over the apps.
     builder: TxBuilder<'a>,
@@ -31,8 +30,6 @@ pub struct Kit<'a> {
     apps: Vec<&'a Artifact>,
     /// The KCC-20 token programs the kit moves.
     tokens: Vec<&'a Token>,
-    /// The account and the address the kit opens, pays and spends.
-    pub framework: Framework,
 }
 
 impl<'a> Kit<'a> {
@@ -52,7 +49,7 @@ impl<'a> Kit<'a> {
             bundle = bundle.with_artifact(artifact)?;
         }
         let builder = TxBuilder::from_bundle(&bundle)?;
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), framework: Framework })
+        Ok(Kit { builder, apps, tokens: tokens.to_vec() })
     }
 }
 

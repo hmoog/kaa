@@ -25,7 +25,7 @@ use kaa_core_account::{
     CallerRef,
 };
 use kaa_devkit_argent::{ArtifactExt, Kit};
-use kaa_devkit_wallet::{Coin, Live, TransactionExt};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -187,7 +187,7 @@ impl Scene {
     }
 
     fn coin(&self) -> Extra {
-        Extra::address(&self.kit, self.account.id, self.deposit.clone())
+        Extra::address(self.account.id, self.deposit.clone())
     }
 
     /// A payment on the spend path, with `with` pulled in at input 2.
@@ -294,7 +294,7 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     // controller decides, and the reference to the account tells it. This policy refuses a caller
     // that is changed on the spend path. With a reference that says the account stays as it is, the
     // policy passes and the account refuses: that reference is not the one to it.
-    let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
+    let elsewhere = Account::try_new(scene.fresh.id).unwrap();
     for (caller_ref, refuses) in [(caller_at(0, true), AT_POLICY), (caller_at(0, false), 0)] {
         let (tx, entries) = raw(
             &[
@@ -352,7 +352,7 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
     // controller, and it can take the account elsewhere. That is also how an account moves to
     // another policy.
     let scene = scene();
-    let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
+    let elsewhere = Account::try_new(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
         &[
             Extra::account(&scene.account, ChangeController(scene.fresh.id)),
@@ -496,7 +496,7 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     let account = kit.open_account(0x42, policy.id);
     let coin = kit.deposit(account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
-        &[Extra::account(&account, Keep), policy.spend(), Extra::address(&kit, account.id, coin)],
+        &[Extra::account(&account, Keep), policy.spend(), Extra::address(account.id, coin)],
         &[
             account_output(&account, &account.state, account.coin.utxo.amount, 0),
             policy.output(&kit, policy.names),

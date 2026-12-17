@@ -315,7 +315,7 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMasked) -> Layout {
         inputs: vec![
             Extra::account(&scene.account, Keep),
             Extra::unsigned(scene.signer.coin.clone()),
-            Extra::address(&scene.kit, scene.account.id, scene.coin.clone()),
+            Extra::address(scene.account.id, scene.coin.clone()),
         ],
         outputs,
     }

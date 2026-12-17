@@ -20,7 +20,7 @@ use kaa_devkit_argent::{
     ArtifactExt, Kit, TxContextExt,
     kcc20::{Token, Transfer},
 };
-use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt, Word};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -105,7 +105,7 @@ pub fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction 
     kit.launch_account(
         &Coin::funding(tag, 3, RESERVE + FEE),
         InputSigScript::ordinary(),
-        &kit.framework.account(controller).unwrap(),
+        &Account::try_new(controller).unwrap(),
         RESERVE,
         &[],
     )
@@ -152,7 +152,7 @@ pub fn spend(
             controller.coin.utxo.amount,
         );
     for coin in coins {
-        context = context.coin(kit, account.id, coin).unwrap();
+        context = context.coin(account.id, coin).unwrap();
     }
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
@@ -261,7 +261,7 @@ pub fn honest(
     outputs: &[TransactionOutput],
 ) -> (Vec<Extra>, Vec<TransactionOutput>) {
     let mut inputs = vec![Extra::account(account, Keep), Extra::controller(controller)];
-    inputs.extend(coins.iter().map(|coin| Extra::address(kit, account.id, coin.clone())));
+    inputs.extend(coins.iter().map(|coin| Extra::address(account.id, coin.clone())));
     let mut created = vec![
         account_output(account, &account.state, account.coin.utxo.amount, 0),
         controller_output(kit, controller, 1),
@@ -340,7 +340,7 @@ pub fn try_token_spend(
             controller.coin.utxo.amount,
         );
     for coin in coins {
-        context = context.coin(kit, account.id, coin).unwrap();
+        context = context.coin(account.id, coin).unwrap();
     }
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);

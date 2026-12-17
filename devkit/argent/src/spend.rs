@@ -17,7 +17,9 @@
 
 use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext, args};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
-use kaa_devkit_wallet::{Coin, Live, P2sh, Policy, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{
+    AccountExt, AddressExt, Coin, Live, P2sh, Policy, Result, TransactionExt, Word,
+};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -166,15 +168,15 @@ impl<S: SigScheme> Spend<S> {
                 false => "the account does not name the first controller of the path".into(),
             });
         }
-        self.check_no_other_account(kit)?;
+        self.check_no_other_account()?;
         self.check_way()?;
         self.check_names()?;
-        kit.framework.check_coins(self.account.id, &self.coins)?;
+        Address::try_new(self.account.id)?.check_coins(&self.coins)?;
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
         self.next_state
             .check(self.signer.id)
             .map_err(|error| format!("the next state is refused: {error}"))?;
-        S::check_spend(self, kit)
+        S::check_spend(self)
     }
 
     /// What the signing controller's key signs for this spend in the transaction `context`
@@ -238,7 +240,7 @@ impl<S: SigScheme> Spend<S> {
             );
         let coin = (!self.coins.is_empty()).then_some(context.inputs.len());
         for coin in &self.coins {
-            context = context.coin(kit, self.account.id, coin)?;
+            context = context.coin(self.account.id, coin)?;
         }
         for transfer in &self.transfers {
             context = transfer.append(context, kit, self.account.id, coin)?;
@@ -264,11 +266,11 @@ impl<S: SigScheme> Spend<S> {
     /// No policy is an account: an account among the inputs is signed for only when the caller
     /// names it as the spend's account. An input is an account if it holds the account script
     /// naming a controller of the spend, and an account that names none can never be spent in it.
-    fn check_no_other_account(&self, kit: &Kit<'_>) -> Result<()> {
+    fn check_no_other_account(&self) -> Result<()> {
         let mut accounts = Vec::new();
         for coin in self.inputs() {
             if let Some(id) = coin.utxo.covenant_id {
-                accounts.push(kit.framework.account(id)?.script_public_key());
+                accounts.push(Account::try_new(id)?.script_public_key());
             }
         }
         for (at, policy) in self.path.iter().enumerate() {
@@ -347,7 +349,7 @@ impl<S: SigScheme> Spend<S> {
         for policy in &self.path {
             policy.check_laid_in(tx, tx.input_index(&policy.coin.outpoint)?)?;
         }
-        self.check_other_inputs(kit, tx, entries, &spent)?;
+        self.check_other_inputs(tx, entries, &spent)?;
         self.check_made(kit, tx, &spent)?;
 
         let nobody = Address::default().script_public_key();
@@ -367,12 +369,11 @@ impl<S: SigScheme> Spend<S> {
     /// account's address.
     fn check_other_inputs(
         &self,
-        kit: &Kit<'_>,
         tx: &Transaction,
         entries: &[UtxoEntry],
         spent: &[&Coin],
     ) -> Result<()> {
-        let address = kit.framework.address(self.account.id)?.script_public_key();
+        let address = Address::try_new(self.account.id)?.script_public_key();
         for (index, (input, entry)) in tx.inputs.iter().zip(entries).enumerate() {
             if spent.iter().any(|coin| coin.outpoint == input.previous_outpoint) {
                 continue;

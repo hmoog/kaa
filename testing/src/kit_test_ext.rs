@@ -1,9 +1,9 @@
 //! Openings of controllers and accounts, deposits to an account's address, and change back to it.
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_core_account::Account;
+use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{Controller, Kit};
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -42,7 +42,7 @@ impl KitTestExt for Kit<'_> {
     }
 
     fn open_account(&self, tag: u8, controller: Hash) -> Live<Account> {
-        let account = self.framework.account(controller).unwrap();
+        let account = Account::try_new(controller).unwrap();
         let funding = Coin::funding(tag, 3, RESERVE + FEE);
         let signature_script = InputSigScript::ordinary();
         let tx = self.launch_account(&funding, signature_script, &account, RESERVE, &[]).unwrap();
@@ -53,7 +53,7 @@ impl KitTestExt for Kit<'_> {
         let funding = Coin::ordinary(tag, value + FEE);
         let context = TxContext::new()
             .input(funding.outpoint, funding.utxo.clone(), InputSigScript::ordinary(), 0)
-            .output(self.framework.address(account_id).unwrap().script_public_key(), None, value);
+            .output(Address::try_new(account_id).unwrap().script_public_key(), None, value);
         let mut tx = self.build(&context).unwrap();
         tx.commit_storage_mass(std::slice::from_ref(&funding.utxo)).unwrap();
         (tx, funding.utxo)
@@ -64,9 +64,6 @@ impl KitTestExt for Kit<'_> {
     }
 
     fn change(&self, account_id: Hash, value: u64) -> TransactionOutput {
-        TransactionOutput::new(
-            value,
-            self.framework.address(account_id).unwrap().script_public_key(),
-        )
+        TransactionOutput::new(value, Address::try_new(account_id).unwrap().script_public_key())
     }
 }

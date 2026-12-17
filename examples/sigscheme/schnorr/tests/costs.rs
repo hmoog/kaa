@@ -18,6 +18,7 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
+use kaa_core_account::Account;
 use kaa_devkit_argent::{Controller, Spend};
 use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr::Schnorr;
@@ -65,7 +66,7 @@ fn what_the_reference_payment_costs() {
     let opening =
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
-    let account_state = kit.framework.account(controller.id).unwrap();
+    let account_state = Account::try_new(controller.id).unwrap();
     let account_tx = kit
         .launch_account(&account_coin, InputSigScript::ordinary(), &account_state, RESERVE_20, &[])
         .unwrap();

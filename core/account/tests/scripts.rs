@@ -4,15 +4,12 @@
 //! They are written opcode by opcode there, not compiled. This file holds them once more as a
 //! listing, so that a change to either is a change here too, and pins their sizes.
 
-mod common;
-
-use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
     Address, RedeemScript,
 };
-use kaa_devkit_wallet::P2sh;
+use kaa_devkit_wallet::{AccountExt, AddressExt, P2sh};
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
 use zerocopy::IntoBytes;
@@ -139,19 +136,18 @@ fn the_address_script_is_this_listing() {
 #[test]
 fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     // The address is a function of the account ID and nothing else: the template with the ID in its
-    // slot, hashed into a P2SH script. A kit gives the same, and the KCC-2 commitment is that hash.
-    let kit = kit();
+    // slot, hashed into a P2SH script. The KCC-2 commitment is that hash.
     let id = Hash::from_bytes([0x3c; 32]);
     let redeem = address_listing(&id.as_bytes());
     assert_eq!(Address::new(id).script_public_key(), pay_to_script_hash_script(&redeem));
-    assert_eq!(kit.framework.address(id).unwrap(), Address::new(id));
+    assert_eq!(Address::try_new(id).unwrap(), Address::new(id));
     assert_eq!(
-        kit.framework.address(id).unwrap().script_hash()[..],
+        Address::try_new(id).unwrap().script_hash()[..],
         pay_to_script_hash_script(&redeem).script()[2..34]
     );
     // And the account's script is the account template with the controller in it.
     let controller = Hash::from_bytes([0x4d; 32]);
-    assert_eq!(kit.framework.account(controller).unwrap(), Account::new(controller));
+    assert_eq!(Account::try_new(controller).unwrap(), Account::new(controller));
     assert_eq!(
         Account::new(controller).script_public_key(),
         pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
@@ -159,14 +155,13 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
 }
 
 #[test]
-fn the_scripts_take_zero_and_the_kit_refuses_it() {
-    // kaa-core-account writes any covenant ID, as the scripts take any. The kit, the wallet layer,
-    // refuses zero as a controller and as an account ID.
+fn the_scripts_take_zero_and_the_wallet_layer_refuses_it() {
+    // kaa-core-account writes any covenant ID, as the scripts take any. kaa-devkit-wallet, the
+    // wallet layer, refuses zero as a controller and as an account ID.
     assert_eq!(Account::new(Hash::default()), Account::default());
     assert_eq!(Address::new(Hash::default()), Address::default());
-    let kit = kit();
-    assert!(kit.framework.account(Hash::default()).is_err());
-    assert!(kit.framework.address(Hash::default()).is_err());
+    assert!(Account::try_new(Hash::default()).is_err());
+    assert!(Address::try_new(Hash::default()).is_err());
 }
 
 #[test]

@@ -295,7 +295,7 @@ opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
 refuse some mistakes before anything is signed: `Live<Account>::next_account` refuses
-zero and the account's own ID, `Framework::address` refuses account ID
+zero and the account's own ID, `AddressExt::try_new` refuses account ID
 zero, and a spend refuses an account that comes back naming itself, a
 changed policy that names the account, and an output to a script the
 engine's `is_unspendable` names or to the address of account ID zero. What a name leads to outside the spend no library
@@ -327,7 +327,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
 | Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
 | Commit to the account's successor | `Live<Account>::successor_output` |
-| Add coins and tokens | `Framework::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
+| Add coins and tokens | `AddressExt::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |

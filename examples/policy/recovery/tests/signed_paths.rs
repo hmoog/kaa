@@ -33,9 +33,9 @@ mod common;
 mod keys;
 
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep};
+use kaa_core_account::{Account, AccountOperation::Keep, Address};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend};
-use kaa_devkit_wallet::{Coin, Live, P2sh, Policy};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
@@ -128,7 +128,7 @@ fn without_the_controller_that_signs_the_account_is_not_spent() {
     let inputs = [
         Extra::account(&scene.account, Keep),
         Extra::spending(kit, &scene.controller),
-        Extra::address(kit, scene.account.id, scene.coin.clone()),
+        Extra::address(scene.account.id, scene.coin.clone()),
     ];
     let outputs = [
         scene.account.successor_output(&scene.account.state, AT_ACCOUNT).unwrap(),
@@ -218,7 +218,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         renamed(Recoverable { recovery: Recovery::Controller(unnamed), ..controller.state }),
         renamed(Recoverable { spend: other.id(), recovery: Recovery::Controller(unnamed) }),
         ScriptPublicKey::ordinary(),
-        kit.framework.address(scene.account.id).unwrap().script_public_key(),
+        Address::try_new(scene.account.id).unwrap().script_public_key(),
     ] {
         let policy = Policy { next_script_public_key: script, ..agreeing(kit, controller) };
         let plan = scene.paying(&scene.spending, vec![policy]);
@@ -382,13 +382,10 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     let policy_first = Kit::new(&[scripts(), ots_scripts()]).unwrap();
     let signer_first = Kit::new(&[ots_scripts(), scripts()]).unwrap();
     let id = kaspa_consensus_core::Hash::from_bytes([0x5a; 32]);
+    assert_eq!(Account::try_new(id).unwrap(), Account::try_new(id).unwrap());
     assert_eq!(
-        policy_first.framework.account(id).unwrap(),
-        signer_first.framework.account(id).unwrap()
-    );
-    assert_eq!(
-        policy_first.framework.address(id).unwrap().script_public_key(),
-        signer_first.framework.address(id).unwrap().script_public_key()
+        Address::try_new(id).unwrap().script_public_key(),
+        Address::try_new(id).unwrap().script_public_key()
     );
 
     // So is each library's own script: a kit finds an actor by its app, wherever that app stands.

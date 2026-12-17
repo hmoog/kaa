@@ -61,9 +61,7 @@ impl Transfer {
             // What authenticates the owner: nothing for a covenant ID, and the index of the input
             // that carries the script for a script hash.
             let mut owner = Vec::new();
-            if input.state.owner_scheme == TokenState::OWNER_P2SH
-                && input.state.is_held(kit, account)?
-            {
+            if input.state.owner_scheme == TokenState::OWNER_P2SH && input.state.is_held(account)? {
                 owner.push(u8::try_from(coin.ok_or(Self::NEEDS_COIN)?)?);
             }
             let call = if position == 0 {
@@ -133,7 +131,7 @@ impl Transfer {
                 )
                 .into());
             }
-            if !input.state.is_held(kit, account)? {
+            if !input.state.is_held(account)? {
                 return Err(format!(
                     "token input {} is not held by this account",
                     input.coin.outpoint
@@ -173,7 +171,7 @@ impl Transfer {
 
     /// Whether the transfer keeps the account's tokens closed to borrowed receive: none of its
     /// inputs is open to it, and no output the account keeps is.
-    fn check_closed(&self, kit: &Kit<'_>, account: Hash) -> Result<()> {
+    fn check_closed(&self, account: Hash) -> Result<()> {
         for input in &self.inputs {
             if input.state.borrow_scheme != TokenState::BORROW_DISABLED {
                 return Err(format!(
@@ -185,7 +183,7 @@ impl Transfer {
         }
         for output in &self.outputs {
             if output.state.borrow_scheme != TokenState::BORROW_DISABLED
-                && output.state.is_held(kit, account)?
+                && output.state.is_held(account)?
             {
                 return Err("a token output the account keeps is open to borrowed receive".into());
             }
@@ -230,11 +228,7 @@ impl Transfer {
     }
 
     /// Whether the transfers keep the account's tokens closed to borrowed receive.
-    pub fn check_closed_to_borrowing(
-        kit: &Kit<'_>,
-        account: Hash,
-        transfers: &[Transfer],
-    ) -> Result<()> {
-        transfers.iter().try_for_each(|transfer| transfer.check_closed(kit, account))
+    pub fn check_closed_to_borrowing(account: Hash, transfers: &[Transfer]) -> Result<()> {
+        transfers.iter().try_for_each(|transfer| transfer.check_closed(account))
     }
 }

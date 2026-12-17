@@ -20,12 +20,12 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
-use kaa_core_account::Account;
+use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
     Kit,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{Coin, Live, P2sh};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::Measurement;
 use kaspa_addresses::{Prefix, Version};
@@ -67,8 +67,8 @@ impl Scene {
     }
 
     /// `amount` tokens at the account's address: what a sender pays who knows only the address.
-    fn address(&self, kit: &Kit<'_>, amount: u64) -> TokenState {
-        TokenState::held_at(kit, self.id(), amount, Token::EXTENSION).unwrap()
+    fn address(&self, amount: u64) -> TokenState {
+        TokenState::held_at(self.id(), amount, Token::EXTENSION).unwrap()
     }
 
     /// `amount` tokens owned by the account's covenant ID: the default form.
@@ -83,7 +83,7 @@ impl Scene {
 
     /// Mint `amount` tokens to the account's address.
     fn at_address(&mut self, kit: &Kit<'_>, tag: u8, amount: u64) -> TokenCoin {
-        let state = self.address(kit, amount);
+        let state = self.address(amount);
         self.minter.mint(kit, tag, state)
     }
 
@@ -138,15 +138,15 @@ fn tokens_reach_an_account_without_its_keys() {
     // A sender that knows the address and nothing else pays to it. The script hash in it is the
     // token output's owner, under the KCC-2 scheme `p2sh/v1`. The account holds and moves such
     // tokens as well.
-    let address = kit.framework.address(account).unwrap().p2sh_address(Prefix::Testnet);
-    let at_address = scene.address(&kit, 300);
+    let address = Address::try_new(account).unwrap().p2sh_address(Prefix::Testnet);
+    let at_address = scene.address(300);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(
         (at_address.owner_scheme, &at_address.owner[..]),
         (TokenState::OWNER_P2SH, address.payload.as_slice())
     );
     assert_eq!(
-        &kit.framework.address(account).unwrap().script_public_key().script()[2..34],
+        &Address::try_new(account).unwrap().script_public_key().script()[2..34],
         &at_address.owner
     );
 
@@ -164,7 +164,7 @@ fn tokens_reach_an_account_without_its_keys() {
     assert!(untouched(&entries, &ours));
 
     // A mint straight to the account, in either form.
-    for (tag, state) in [(0x76, scene.covenant(500)), (0x77, scene.address(&kit, 500))] {
+    for (tag, state) in [(0x76, scene.covenant(500)), (0x77, scene.address(500))] {
         let (minted, entries) = scene.minter.mint_tx(&kit, tag, state);
         minted.assert_accepted(&entries);
         assert!(untouched(&entries, &ours));
@@ -192,7 +192,7 @@ fn one_signature_moves_kas_and_tokens() {
     let held = scene.at_address(&kit, 0x74, 500);
 
     // 4 KAS to a payee, 300 tokens to Bob, the rest of both back to the address.
-    let kept = scene.address(&kit, 200);
+    let kept = scene.address(200);
     let outputs = vec![pay(4 * KAS), kit.change(account, 5 * KAS - TOKEN_FEE)];
     let mut plan = scene.spending(vec![scene.coin.clone()], outputs);
     plan.transfers = vec![Transfer {
@@ -361,7 +361,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     // A sender can see to it in the transfer itself: one transaction that pays the tokens and a
     // little KAS to the same address. What arrives then moves with no help from anybody.
     let alice = scene.minter.mint(&kit, 0x77, TokenState::key_held(&ALICE, 40));
-    let at_address = scene.address(&kit, 40);
+    let at_address = scene.address(40);
     let (sent, entries) = key_transfer_with(
         &kit,
         &alice,
@@ -479,7 +479,7 @@ fn two_tokens_move_in_one_spend() {
 /// token. The outputs are the two successors, the coin's change and the two token outputs.
 fn payment(kit: &Kit<'_>, scene: &mut Scene) -> (Plan, Transaction) {
     let held = scene.at_address(kit, 0x74, 500);
-    let kept = scene.address(kit, 200);
+    let kept = scene.address(200);
     let plan = scene.moving(
         kit,
         Transfer {
@@ -898,7 +898,7 @@ fn the_token_keeps_its_own_rules() {
     let held = scene.minter.mint(
         &lenient_kit,
         0x84,
-        TokenState::held_at(&lenient_kit, account.id, 400, Token::EXTENSION).unwrap(),
+        TokenState::held_at(account.id, 400, Token::EXTENSION).unwrap(),
     );
     let previous = wallet.previous(signer.state.guard, None).unwrap();
     let back = lenient_kit.change(account.id, 7 * KAS - TOKEN_FEE);
@@ -978,7 +978,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
     let ours = scene.lineages();
 
     for (tag, state) in
-        [(0x74, borrowable(scene.covenant(200))), (0x84, borrowable(scene.address(&kit, 200)))]
+        [(0x74, borrowable(scene.covenant(200))), (0x84, borrowable(scene.address(200)))]
     {
         let open = scene.minter.mint(&kit, tag, state);
         let alice = scene.minter.mint(&kit, tag + 1, TokenState::key_held(&ALICE, 100));
@@ -1039,7 +1039,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
 
     // Nor does such an account leave its own tokens open.
     let closed = scene.at_address(&kit, 0x94, 300);
-    for kept in [borrowable(scene.address(&kit, 300)), borrowable(scene.covenant(300))] {
+    for kept in [borrowable(scene.address(300)), borrowable(scene.covenant(300))] {
         let plan = scene.moving(
             &kit,
             Transfer { inputs: vec![closed.clone()], outputs: vec![TokenOutput::of(kept)] },
@@ -1072,7 +1072,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let (account, signer) = open_account(&kit, 0x71, wallet.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x73);
-    let at_address = TokenState::held_at(&kit, account.id, 500, Token::EXTENSION).unwrap();
+    let at_address = TokenState::held_at(account.id, 500, Token::EXTENSION).unwrap();
     let held = minter.mint(&kit, 0x74, at_address);
 
     let guard = signer.state.guard;

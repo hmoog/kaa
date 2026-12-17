@@ -39,7 +39,8 @@ mod common;
 use std::{fs, path::Path};
 
 use common::*;
-use kaa_devkit_wallet::Coin;
+use kaa_core_account::Account;
+use kaa_devkit_wallet::{AccountExt, Coin};
 use kaspa_consensus_core::{
     Hash,
     hashing::covenant_id::covenant_id,
@@ -456,7 +457,7 @@ fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it
         // another script under the ID.
         for extra in [
             honest_outputs[0].clone(),
-            account_output(&account, &kit.framework.account(theirs.id).unwrap(), RESERVE, 0),
+            account_output(&account, &Account::try_new(theirs.id).unwrap(), RESERVE, 0),
             TransactionOutput::with_covenant(
                 KAS,
                 ScriptPublicKey::other(),

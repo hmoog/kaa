@@ -11,9 +11,9 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
+use kaa_core_account::{Account, AccountOperation::Keep, Address, CallerRef};
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit, LiveExt};
-use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
@@ -124,7 +124,7 @@ fn an_account_that_names_the_controller_is_opened_and_verified() {
     // controller the account names from one it does not.
     let scene = scene();
     scene.account.check().unwrap();
-    assert_eq!(scene.account.state, scene.kit.framework.account(scene.signer.id).unwrap());
+    assert_eq!(scene.account.state, Account::try_new(scene.signer.id).unwrap());
     scene.signer.check_named_by(&scene.kit, &scene.account).unwrap();
     let other = open_controller(&scene.kit, 0x60, Key(0x11));
     other.check(&scene.kit).unwrap();
@@ -156,7 +156,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     assert_eq!(tx.outputs[FIRST_FREE].value, 6 * KAS);
     assert_eq!(
         tx.outputs[FIRST_FREE + 1].script_public_key,
-        scene.kit.framework.address(scene.account.id).unwrap().script_public_key()
+        Address::try_new(scene.account.id).unwrap().script_public_key()
     );
 }
 
@@ -329,7 +329,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
         inputs: vec![
             Extra::account(&account, Keep),
             Extra::unsigned(signer.coin.clone()),
-            Extra::address(&scene.kit, account.id, next_plan.coins[0].clone()),
+            Extra::address(account.id, next_plan.coins[0].clone()),
         ],
         outputs: next_plan.unsigned(&scene.kit).unwrap().outputs,
     };
@@ -579,7 +579,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
     let layout = Layout {
         inputs: vec![
             Extra::unsigned(scene.signer.coin.clone()),
-            Extra::address(&scene.kit, scene.account.id, scene.coin.clone()),
+            Extra::address(scene.account.id, scene.coin.clone()),
         ],
         outputs: vec![
             scene.signer.back(&scene.kit, &scene.next.state(), 0),
@@ -609,7 +609,7 @@ fn the_key_points_the_account_at_another_controller() {
     let tx = signed(&scene.kit, &plan, scene.key);
     let (account, _) = plan.successors(&tx).unwrap();
     assert_eq!(account.id, scene.account.id);
-    assert_eq!(account.state, scene.kit.framework.account(elsewhere.id).unwrap());
+    assert_eq!(account.state, Account::try_new(elsewhere.id).unwrap());
 
     // The controller it named before is no longer named by it.
     let (_, old) = plan.successors(&tx).unwrap();
@@ -652,7 +652,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             parts.push(signer.back(&kit, &next[which], 2 * at + 1));
         }
         for which in 0..2 {
-            inputs.push(Extra::address(&kit, accounts[which].id, coins[which].clone()));
+            inputs.push(Extra::address(accounts[which].id, coins[which].clone()));
         }
         parts.push(TransactionOutput::new(20 * KAS - FEE, ScriptPublicKey::other()));
         let signed = |outputs: &[TransactionOutput]| {

@@ -29,12 +29,12 @@ mod common;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, RedeemScript};
+use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
 use kaa_devkit_argent::{
     Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{Coin, Live, P2sh};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -62,7 +62,7 @@ impl Scene {
 
     /// `amount` tokens held at the account's address: what a sender pays who has only the address.
     fn at_address(&mut self, kit: &Kit<'_>, tag: u8, amount: u64) -> TokenCoin {
-        let state = TokenState::held_at(kit, self.id(), amount, Token::EXTENSION).unwrap();
+        let state = TokenState::held_at(self.id(), amount, Token::EXTENSION).unwrap();
         self.minter.mint(kit, tag, state)
     }
 
@@ -223,7 +223,7 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     let mut scene = Scene::new(&kit);
     let id = scene.id();
     // Neither the account, nor its controller, nor one of its coins is in a deposit.
-    let receive_script = kit.framework.address(id).unwrap().script_public_key();
+    let receive_script = Address::try_new(id).unwrap().script_public_key();
     let ours = [id, scene.controller.id];
     let untouched = |entries: &[UtxoEntry]| {
         entries.iter().all(|entry| {
@@ -234,12 +234,12 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
 
     // The address form. What the token output names is the script hash in the account's receive
     // address, under KCC-2's `p2sh/v1`. A sender needs the address and nothing else.
-    let at_address = TokenState::held_at(&kit, id, 300, Token::EXTENSION).unwrap();
+    let at_address = TokenState::held_at(id, 300, Token::EXTENSION).unwrap();
     assert_eq!(at_address.owner_scheme, TokenState::OWNER_P2SH);
-    let address = kit.framework.address(id).unwrap().p2sh_address(Prefix::Testnet);
+    let address = Address::try_new(id).unwrap().p2sh_address(Prefix::Testnet);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(address.payload.as_slice(), at_address.owner);
-    assert_eq!(kit.framework.address(id).unwrap().script_hash(), at_address.owner);
+    assert_eq!(Address::try_new(id).unwrap().script_hash(), at_address.owner);
     // The covenant-ID form names the account ID, under `covenant-id/v1`.
     let by_id = TokenState::held_by(id, 200, Token::EXTENSION);
     assert_eq!((by_id.owner_scheme, by_id.owner), (TokenState::OWNER_COVENANT_ID, id.as_bytes()));
@@ -261,7 +261,7 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     sent.assert_accepted(&entries);
     assert!(untouched(&entries));
     // So does a mint.
-    let minted_state = TokenState::held_at(&kit, id, 50, Token::EXTENSION).unwrap();
+    let minted_state = TokenState::held_at(id, 50, Token::EXTENSION).unwrap();
     let (minted, entries) = scene.minter.mint_tx(&kit, 0x76, minted_state);
     assert!(untouched(&entries));
 
@@ -346,14 +346,13 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
 
     // A sigscheme whose keys sign once cannot afford that, and asks `check_closed_to_borrowing`
     // before it signs.
-    let closed = |tokens: &Transfer| {
-        Transfer::check_closed_to_borrowing(&kit, id, std::slice::from_ref(tokens))
-    };
+    let closed =
+        |tokens: &Transfer| Transfer::check_closed_to_borrowing(id, std::slice::from_ref(tokens));
     let error = closed(&stale).unwrap_err().to_string();
     assert!(error.contains("is open to borrowed receive"), "{error}");
     // Nor does such an account leave its own tokens open, in either form.
     let held = scene.by_id(&kit, 0x77, 300);
-    let at_address = TokenState::held_at(&kit, id, 300, Token::EXTENSION).unwrap();
+    let at_address = TokenState::held_at(id, 300, Token::EXTENSION).unwrap();
     for kept in [
         borrowable(300),
         TokenState { borrow_scheme: TokenState::BORROW_AMOUNT_THRESHOLD, ..at_address },
@@ -386,7 +385,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     // 300 to Bob, the rest back to the address. The token asks for an input locked to the address's
     // script. A coin at the account's address is one, the coin asks for the account, and the
     // account asks for its controller.
-    let kept = TokenState::held_at(&kit, id, 200, Token::EXTENSION).unwrap();
+    let kept = TokenState::held_at(id, 200, Token::EXTENSION).unwrap();
     let tokens = transfer(vec![held.clone()], vec![TokenState::key_held(&BOB, 300), kept]);
     let (tx, entries) = scene.moving(&kit, &tokens);
     tx.assert_accepted(&entries);
@@ -540,7 +539,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
             CovenantBinding::new(2, controller.id),
             controller.coin.utxo.amount,
         );
-    context = context.coin(&kit, id, &scene.coin).unwrap();
+    context = context.coin(id, &scene.coin).unwrap();
     let back = kit.change(id, 10 * KAS - TOKEN_FEE);
     context = context.output(back.script_public_key, back.covenant, back.value);
     for transfer in &transfers {
@@ -573,7 +572,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
         Extra::ordinary(Coin::ordinary(0x77, RESERVE)),
         Extra::controller(controller),
     ];
-    inputs.push(Extra::address(&kit, id, scene.coin.clone()));
+    inputs.push(Extra::address(id, scene.coin.clone()));
     let mut outputs = tx.outputs.clone();
     outputs[1] = TransactionOutput::new(RESERVE, ScriptPublicKey::ordinary());
     for (input, witness) in tx.inputs[4..].iter().zip(token_coins(&transfers)) {
@@ -734,7 +733,7 @@ fn a_token_does_not_move_without_its_account() {
     let beside = |loot: &Loot, coin: Coin, coin_of: Hash| {
         let (mut inputs, mut outputs) =
             honest(&kit, &thief, &thiefs_controller, &[], std::slice::from_ref(&thiefs_change));
-        inputs.push(Extra::address(&kit, coin_of, coin));
+        inputs.push(Extra::address(coin_of, coin));
         inputs.push(loot.token.clone());
         outputs.extend(loot.admitted_by(TOKEN, token_id));
         raw(&inputs, &outputs)
@@ -774,7 +773,7 @@ fn a_token_does_not_move_without_its_account() {
     let coins =
         [Extra::ordinary(Coin::ordinary(0x94, KAS)), Extra::ordinary(Coin::ordinary(0x95, KAS))];
     let mut inputs = coins.to_vec();
-    inputs.push(Extra::address(&kit, scene.id(), bait));
+    inputs.push(Extra::address(scene.id(), bait));
     inputs.push(at_address.token.clone());
     let (stolen, entries) = raw(&inputs, &at_address.admitted_by(TOKEN, token_id));
     for index in [0, 1, TOKEN] {

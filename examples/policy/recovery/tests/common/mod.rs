@@ -229,26 +229,21 @@ pub fn payment(
     if let Some(beside) = beside {
         pairs.push((beside.input(), beside.output(AT_NAMED)));
     }
-    pairs.push((Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
+    pairs.push((Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
     Layout::paired(pairs)
 }
 
 /// The same payment by an account that names a fixture output directly: the account is input 0,
 /// `controller` is input 1, and the coin is the last input. No recovery policy is in the
 /// transaction.
-pub fn direct_payment(
-    kit: &Kit<'_>,
-    account: &Live<Account>,
-    controller: &Fixture,
-    coin: &Coin,
-) -> Layout {
+pub fn direct_payment(account: &Live<Account>, controller: &Fixture, coin: &Coin) -> Layout {
     Layout::paired(vec![
         (
             Extra::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
         (controller.input_asked(caller_at(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
-        (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
+        (Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
 
@@ -299,7 +294,7 @@ impl Scene {
     }
 
     pub fn coin_in(&self) -> Extra {
-        Extra::address(&self.kit, self.account.id, self.coin.clone())
+        Extra::address(self.account.id, self.coin.clone())
     }
 
     /// The controller's successor as it was, admitted by input 1.

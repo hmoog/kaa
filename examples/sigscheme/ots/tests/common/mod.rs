@@ -161,7 +161,7 @@ impl Raw {
         outputs.extend(plan.outputs.iter().chain(&tokens).cloned());
         // The coins, then the token inputs.
         let mut extras: Vec<Extra> =
-            plan.coins.iter().map(|coin| Extra::address(kit, account, coin.clone())).collect();
+            plan.coins.iter().map(|coin| Extra::address(account, coin.clone())).collect();
         let witnesses = token_witnesses(&plan.transfers, plan.coins.len());
         extras.extend(
             token_coins(&plan.transfers)

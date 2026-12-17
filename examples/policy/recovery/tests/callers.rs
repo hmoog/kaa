@@ -29,7 +29,7 @@ mod keys;
 use common::*;
 use kaa_core_account::{Account, AccountOperation::ChangeController};
 use kaa_devkit_argent::Kit;
-use kaa_devkit_wallet::{Coin, Live, P2sh, Policy};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -142,13 +142,12 @@ fn sweep(
 /// The account's input, and its successor at the output of input `at`: as it is, or naming
 /// `elsewhere`.
 fn account_at(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     elsewhere: Option<Hash>,
     at: usize,
 ) -> (Extra, TransactionOutput) {
     let state = match elsewhere {
-        Some(controller) => kit.framework.account(controller).unwrap(),
+        Some(controller) => Account::try_new(controller).unwrap(),
         None => account.state,
     };
     (
@@ -160,7 +159,7 @@ fn account_at(
 /// The coin at the account's address, and its value less the fee back at the account's address.
 fn coin_back(kit: &Kit<'_>, account: &Live<Account>, coin: &Coin) -> (Extra, TransactionOutput) {
     let change = kit.change(account.id, coin.utxo.amount - FEE);
-    (Extra::address(kit, account.id, coin.clone()), change)
+    (Extra::address(account.id, coin.clone()), change)
 }
 
 // ---------------------------------------------------------------------------
@@ -236,7 +235,7 @@ impl Chained {
     }
 
     fn account_at(&self, at: usize, moved: bool) -> (Extra, TransactionOutput) {
-        account_at(&self.kit, &self.account, moved.then(|| self.theirs.id()), at)
+        account_at(&self.account, moved.then(|| self.theirs.id()), at)
     }
 }
 
@@ -262,7 +261,7 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
             1 => scene.agreeing(&scene.first, place[1], caller_at(place[0], moved)),
             2 => scene.first.keys.by_hand(kit, place[2]),
             3 => payer(),
-            _ => (Extra::address(kit, scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
+            _ => (Extra::address(scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
             let caller_ref = caller_at(place[1], false);
@@ -367,13 +366,13 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     };
     let both = || {
         Layout::paired(vec![
-            account_at(kit, &first, None, 0),
+            account_at(&first, None, 0),
             agreeing(&first_controller, 1),
-            account_at(kit, &second, None, 2),
+            account_at(&second, None, 2),
             agreeing(&second_controller, 3),
             spending.by_hand(kit, 4),
-            (Extra::address(kit, first.id, first_coin.clone()), pay(10 * KAS - FEE)),
-            (Extra::address(kit, second.id, second_coin.clone()), pay(10 * KAS - FEE)),
+            (Extra::address(first.id, first_coin.clone()), pay(10 * KAS - FEE)),
+            (Extra::address(second.id, second_coin.clone()), pay(10 * KAS - FEE)),
         ])
         .build()
     };
@@ -428,7 +427,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     let names = second_controller.state;
     let second_moved = |at: usize| {
         [
-            account_at(kit, &second, Some(theirs.id()), at),
+            account_at(&second, Some(theirs.id()), at),
             (
                 Extra::recovering_asked(kit, &second_controller, &names, caller_at(at, true)),
                 second_controller.back(kit, &names, at + 1),
@@ -438,7 +437,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     let [moved, recovering] = second_moved(2);
     let both = || {
         Layout::paired(vec![
-            account_at(kit, &first, None, 0),
+            account_at(&first, None, 0),
             (
                 Extra::spending(kit, &first_controller),
                 first_controller.back(kit, &first_controller.state, 1),
@@ -446,7 +445,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
             moved.clone(),
             recovering.clone(),
             shared.by_hand(kit, 4),
-            (Extra::address(kit, first.id, coin.clone()), pay(10 * KAS - FEE)),
+            (Extra::address(first.id, coin.clone()), pay(10 * KAS - FEE)),
         ])
         .build()
     };
@@ -477,7 +476,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         refusal(kit, &plan),
         "policy 0 of the path does not ask for the controller after it"
     );
-    let taken = kit.framework.account(theirs.id()).unwrap();
+    let taken = Account::try_new(theirs.id()).unwrap();
     let smuggled = plan.clone().path(vec![
         plan.path[0].clone(),
         as_policy(&second, &taken),

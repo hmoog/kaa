@@ -67,7 +67,7 @@ A wallet follows this flow:
 1. **Open.** `Schnorr::genesis` opens the sigscheme and
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
    the account that names its covenant ID (`Kit::launch_account` with
-   `Framework::account`) and checks it (`AccountExt::verify_genesis`).
+   `AccountExt::try_new`) and checks it (`AccountExt::verify_genesis`).
 2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`, where
    `next` is what the sigscheme holds afterwards: the same key, or a new
    one that replaces it. `coins` and `transfers` add what the spend
@@ -104,7 +104,7 @@ let spend = Spend::new(&account, &controller, state).coins(coins);
 let context = TxContext::new()
     .spend(&kit, &spend, &keypair)?
     .output(payee, None, amount)
-    .change(&kit, account.id, fee)?;
+    .change(account.id, fee)?;
 let tx = kit.prove(&context)?; // checks, signs, runs every input, checks the relay fee floor
 let (account, controller) = spend.successors(&tx)?;
 ```

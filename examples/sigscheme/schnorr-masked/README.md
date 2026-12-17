@@ -81,7 +81,7 @@ let spend = Spend::new(&account, &controller, next).coins(coins);
 let context = TxContext::new()
     .spend(&kit, &spend, &keypair)?
     .output(payee, None, amount)
-    .change(&kit, account.id, fee)?;
+    .change(account.id, fee)?;
 let tx = kit.prove(&context)?;
 let (account, controller) = spend.successors(&tx)?;
 ```

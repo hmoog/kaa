@@ -15,6 +15,7 @@ mod common;
 
 use argent_runtime::InputSigScript;
 use common::*;
+use kaa_core_account::Account;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
@@ -55,13 +56,12 @@ fn what_the_reference_payment_costs() {
         .launch_account(
             &funding_account,
             InputSigScript::ordinary(),
-            &kit.framework.account(signer.id).unwrap(),
+            &Account::try_new(signer.id).unwrap(),
             RESERVE_20,
             &[],
         )
         .unwrap();
-    let account =
-        kit.framework.account(signer.id).unwrap().verify_genesis(&account_opening).unwrap();
+    let account = Account::try_new(signer.id).unwrap().verify_genesis(&account_opening).unwrap();
     let coin = kit.deposit(account.id, 0x21, DEPOSIT);
 
     let outputs = vec![pay(PAID), kit.change(account.id, DEPOSIT - PAID - FEE)];

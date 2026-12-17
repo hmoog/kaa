@@ -28,7 +28,7 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
-| `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the signature script that spends an output of any of its apps (`signature_script`), and opens a new lineage under a script (`launch`), an account's with `launch_account`. `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `prove` checks the relay fee as well. |
+| `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It derives the signature script that spends an output of any of its apps (`signature_script`), and opens a new lineage under a script (`launch`), an account's with `launch_account`. `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `prove` checks the relay fee as well. |
 | `Contracts` | A controller's Argent sources, which its `Controller` implementation holds as `CONTRACTS`. `compile` compiles them to the app, an Argent `Artifact`, which goes into a `Kit` beside the apps of the other controllers a transaction contains; `compile_edited`, under the feature `test-hooks` that only tests turn on, compiles an edited copy: another script, for a test that needs one. |
 | `ArtifactExt` | What the kit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Kit::signature_script` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
 | `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its sources, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). |
@@ -46,8 +46,8 @@ A wallet follows this flow:
    `AccountExt::verify_genesis` of kaa-devkit-wallet checks the opening
    and gives the account ID.
 2. **Receive.** `P2sh::p2sh_address` of kaa-devkit-wallet, on the `Address`
-   of `Framework::address`, gives the address.
-   Payments arrive as coins, which `Framework::check_coins` of
+   of `AddressExt::try_new`, gives the address.
+   Payments arrive as coins, which `AddressExt::check_coins` of
    kaa-devkit-wallet confirms. Tokens
    arrive as outputs owned by the account ID
    (`kcc20::TokenState::held_by`).
@@ -70,21 +70,22 @@ A wallet follows this flow:
 
 ```rust
 use argent_runtime::TxContext;
+use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{Kit, Spend, TxContextExt};
-use kaa_devkit_wallet::{AccountExt, P2sh};
+use kaa_devkit_wallet::{AccountExt, AddressExt, P2sh};
 
 let kit = Kit::new(&[&sigscheme_app])?;  // the compiled apps of the controllers in use
-let initial = kit.framework.account(controller.id)?;  // `controller` is a `Live` sigscheme
+let initial = Account::try_new(controller.id)?;  // `controller` is a `Live` sigscheme
 // `funding` is any output the wallet can unlock, and `signature_script` unlocks it.
 let opening = kit.launch_account(&funding, signature_script, &initial, reserve, &[])?;
 let account = initial.verify_genesis(&opening)?;
-let address = kit.framework.address(account.id)?.p2sh_address(Prefix::Mainnet);
+let address = Address::try_new(account.id)?.p2sh_address(Prefix::Mainnet);
 
 let spend = Spend::new(&account, &controller, next_state).coins(coins);
 let context = TxContext::new()
     .spend(&kit, &spend, &key)?  // `key` is what the sigscheme signs with
     .output(payee, None, amount)
-    .change(&kit, account.id, fee)?;
+    .change(account.id, fee)?;
 let tx = kit.prove(&context)?;  // checks, signs, runs every input, checks the relay fee
 let (account, controller) = spend.successors(&tx)?;
 ```
