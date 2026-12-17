@@ -1,8 +1,9 @@
 //! Openings of controllers and accounts, deposits to an account's address, and change back to it.
 
 use argent_runtime::{InputSigScript, TxContext};
-use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, TransactionExt};
+use kaa_core_account::Account;
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -19,7 +20,7 @@ pub trait KitTestExt {
 
     /// Fund an account that names `controller` with [`RESERVE`] from output 3 of the pretended
     /// transaction `tag`, and return it verified.
-    fn open_account(&self, tag: u8, controller: Hash) -> AccountCoin;
+    fn open_account(&self, tag: u8, controller: Hash) -> Live<Account>;
 
     /// Pay `value` to the address of the account `account_id` from the ordinary coin `tag`, and
     /// return the transaction and what it spent.
@@ -40,12 +41,12 @@ impl KitTestExt for Kit<'_> {
         state.verify_genesis(self, &tx).unwrap()
     }
 
-    fn open_account(&self, tag: u8, controller: Hash) -> AccountCoin {
+    fn open_account(&self, tag: u8, controller: Hash) -> Live<Account> {
         let account = self.framework.account(controller).unwrap();
         let funding = Coin::funding(tag, 3, RESERVE + FEE);
-        let unlock = InputSigScript::ordinary();
-        let tx = AccountCoin::genesis(self, &funding, unlock, &account, RESERVE, &[]).unwrap();
-        AccountCoin::verify_genesis(&tx, &account).unwrap()
+        let signature_script = InputSigScript::ordinary();
+        let tx = self.launch_account(&funding, signature_script, &account, RESERVE, &[]).unwrap();
+        account.verify_genesis(&tx).unwrap()
     }
 
     fn deposit_tx(&self, account_id: Hash, tag: u8, value: u64) -> (Transaction, UtxoEntry) {

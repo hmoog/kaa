@@ -19,9 +19,13 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
-use kaa_core_account::Request;
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Keep},
+    Request,
+};
 use kaa_devkit_argent::{ArtifactExt, Kit};
-use kaa_devkit_wallet::{AccountCoin, Coin, TransactionExt};
+use kaa_devkit_wallet::{Coin, Live, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -53,7 +57,7 @@ impl Names {
         state! { spend: self.spend.as_bytes(), recovery: self.recovery.as_bytes() }
     }
 
-    fn script(&self, kit: &Kit<'_>) -> ScriptPublicKey {
+    fn script_public_key(&self, kit: &Kit<'_>) -> ScriptPublicKey {
         kit.script_public_key_for_actor(POLICY, self.state()).unwrap()
     }
 }
@@ -72,12 +76,13 @@ impl TestPolicy {
             .launch(
                 &Coin::funding(tag, 1, RESERVE + FEE),
                 InputSigScript::ordinary(),
-                names.script(kit),
+                names.script_public_key(kit),
                 RESERVE,
                 &[],
             )
             .unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&names.script(kit), "policy").unwrap();
+        let (id, coin) =
+            tx.verify_singleton_genesis(&names.script_public_key(kit), "policy").unwrap();
         Self { id, coin, names }
     }
 
@@ -89,10 +94,10 @@ impl TestPolicy {
     /// The everyday path. The witness holds the request of the policy's caller and nothing else.
     fn spend_asked(&self, request: Request) -> Extra {
         let args = [ArtifactValue::Bytes(request.number.to_vec())];
-        let unlock = policy_app()
-            .entry_witness(POLICY_CONTRACT, self.names.state(), "spend", &args)
+        let signature_script = policy_app()
+            .entry_signature_script(POLICY_CONTRACT, self.names.state(), "spend", &args)
             .unwrap();
-        Extra { coin: self.coin.clone(), unlock }
+        Extra { coin: self.coin.clone(), signature_script }
     }
 
     /// The recovery path beside an account at input 0 that is only spent.
@@ -108,10 +113,10 @@ impl TestPolicy {
             ArtifactValue::Bytes(next.spend.as_bytes().to_vec()),
             ArtifactValue::Bytes(next.recovery.as_bytes().to_vec()),
         ];
-        let unlock = policy_app()
-            .entry_witness(POLICY_CONTRACT, self.names.state(), "recover", &args)
+        let signature_script = policy_app()
+            .entry_signature_script(POLICY_CONTRACT, self.names.state(), "recover", &args)
             .unwrap();
-        Extra { coin: self.coin.clone(), unlock }
+        Extra { coin: self.coin.clone(), signature_script }
     }
 
     /// The policy's successor as output 1, holding `names`.
@@ -123,7 +128,7 @@ impl TestPolicy {
     fn output_at(&self, kit: &Kit<'_>, names: Names, input: u16) -> TransactionOutput {
         TransactionOutput::with_covenant(
             self.coin.utxo.amount,
-            names.script(kit),
+            names.script_public_key(kit),
             Some(CovenantBinding::new(input, self.id)),
         )
     }
@@ -139,7 +144,7 @@ impl TestPolicy {
 /// third controller is ready to be installed.
 struct Scene {
     kit: Kit<'static>,
-    account: AccountCoin,
+    account: Live<Account>,
     policy: TestPolicy,
     spender: Controller,
     recoverer: Controller,
@@ -174,11 +179,11 @@ fn asked_by_policy(controller: &Controller, changed: bool) -> Extra {
 
 impl Scene {
     fn account_in(&self) -> Extra {
-        Extra::account(&self.account, self.account.account.controller)
+        Extra::account(&self.account, Keep)
     }
 
     fn account_out(&self) -> TransactionOutput {
-        account_output(&self.account, &self.account.account, self.account.coin.utxo.amount, 0)
+        account_output(&self.account, &self.account.state, self.account.coin.utxo.amount, 0)
     }
 
     fn coin(&self) -> Extra {
@@ -293,7 +298,7 @@ fn the_spend_path_changes_neither_the_policy_nor_the_account() {
     for (request, refuses) in [(asked(0, true), AT_POLICY), (asked(0, false), 0)] {
         let (tx, entries) = raw(
             &[
-                Extra::account(&scene.account, scene.fresh.id),
+                Extra::account(&scene.account, ChangeController(scene.fresh.id)),
                 scene.policy.spend_asked(request),
                 asked_by_policy(&scene.spender, false),
                 scene.coin(),
@@ -328,7 +333,7 @@ fn recovery_pulls_in_the_recovery_controller_and_replaces_the_spend_controller()
     let (tx, entries) = scene.recovers_with(&scene.recoverer, next);
     tx.assert_accepted(&entries);
     let renewed = scene.policy.successor(&tx, next);
-    let account = AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
+    let account = Live { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
     let after = Scene { policy: renewed.clone(), account, ..scene };
 
     // The controller that was replaced no longer spends, and the new one does. The account and its
@@ -350,7 +355,7 @@ fn the_recovery_path_may_move_the_account_away_from_the_policy() {
     let elsewhere = scene.kit.framework.account(scene.fresh.id).unwrap();
     let (tx, entries) = raw(
         &[
-            Extra::account(&scene.account, scene.fresh.id),
+            Extra::account(&scene.account, ChangeController(scene.fresh.id)),
             scene.policy.recover_asked(scene.policy.names, asked(0, true)),
             asked_by_policy(&scene.recoverer, true),
             Extra::ordinary(Coin::ordinary(0x61, KAS)),
@@ -411,7 +416,7 @@ fn the_recovery_path_takes_no_other_controller() {
     // asks about a change.
     for request in [asked(1, false), asked(0, true), asked(2, true)] {
         let mut tx = honest.clone();
-        tx.inputs[2].signature_script = scene.recoverer.unlock_asked(request);
+        tx.inputs[2].signature_script = scene.recoverer.signature_script_asked(request);
         tx.finalize();
         tx.assert_passes(&entries, 2);
         assert_rejected(&tx, &entries, AT_POLICY);
@@ -435,7 +440,7 @@ fn installing_zero_closes_a_path_like_any_dead_name() {
             tx.assert_accepted(&entries);
             let renewed = scene.policy.successor(&tx, names);
             let account =
-                AccountCoin { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
+                Live { coin: Coin::from_output(&tx, 0).unwrap(), ..scene.account.clone() };
             let after = Scene { policy: renewed.clone(), account, ..scene };
 
             // An ordinary coin where the named controller would stand.
@@ -491,13 +496,9 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     let account = kit.open_account(0x42, policy.id);
     let coin = kit.deposit(account.id, 0x52, 10 * KAS);
     let (tx, entries) = raw(
+        &[Extra::account(&account, Keep), policy.spend(), Extra::address(&kit, account.id, coin)],
         &[
-            Extra::account(&account, account.account.controller),
-            policy.spend(),
-            Extra::address(&kit, account.id, coin),
-        ],
-        &[
-            account_output(&account, &account.account, account.coin.utxo.amount, 0),
+            account_output(&account, &account.state, account.coin.utxo.amount, 0),
             policy.output(&kit, policy.names),
             payment(),
         ],
@@ -540,7 +541,7 @@ fn the_policy_does_not_say_where_the_controller_stands() {
             &[
                 pulled(&scene.kit, &scene.spender, 0),
                 scene.policy.output_at(&scene.kit, scene.policy.names, 1),
-                account_output(&scene.account, &scene.account.account, RESERVE, 2),
+                account_output(&scene.account, &scene.account.state, RESERVE, 2),
                 payment(),
             ],
         )

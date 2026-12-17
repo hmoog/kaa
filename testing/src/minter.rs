@@ -78,7 +78,7 @@ impl Minter {
             .actor_input(
                 Self::actor().as_str(),
                 Self::state(self.remaining),
-                EntryCall::new("mint").args(args![state.artifact().unwrap()]),
+                EntryCall::new("mint").args(args![state.values().unwrap()]),
                 self.coin.outpoint,
                 self.coin.utxo.clone(),
                 0,
@@ -87,7 +87,7 @@ impl Minter {
             .actor_output(Self::actor().as_str(), Self::state(left), binding, self.coin.utxo.amount)
             .actor_output(
                 Token::reference().actor(),
-                state.artifact().unwrap(),
+                state.values().unwrap(),
                 binding,
                 TokenOutput::SOMPI,
             );

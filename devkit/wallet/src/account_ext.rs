@@ -1,15 +1,24 @@
 //! What a wallet asks of an account's script.
 
 use kaa_core_account::Account;
-use kaspa_consensus_core::Hash;
+use kaspa_consensus_core::{Hash, tx::Transaction};
 
-use crate::Result;
+use crate::{Live, P2sh, Result, TransactionExt};
 
 /// What a wallet asks of an [`Account`].
 pub trait AccountExt {
     /// Whether the account names a controller, refused for zero: an account that names zero, as
     /// [`Account::default`] does, is frozen.
     fn check_names_a_controller(&self) -> Result<()>;
+
+    /// The account that the funding transaction `tx` opens holding this script, with its account
+    /// ID: the lineage starts with one output, and that output holds this script. Refused for an
+    /// account that names zero.
+    ///
+    /// It does not establish that the controller it names exists, or that a network accepted `tx`.
+    /// Anyone can fund another genuine account that names the same controller, with another
+    /// account ID.
+    fn verify_genesis(&self, tx: &Transaction) -> Result<Live<Account>>;
 }
 
 impl AccountExt for Account {
@@ -18,5 +27,11 @@ impl AccountExt for Account {
             return Err("an account names a nonzero controller: no output carries zero".into());
         }
         Ok(())
+    }
+
+    fn verify_genesis(&self, tx: &Transaction) -> Result<Live<Account>> {
+        self.check_names_a_controller()?;
+        let (id, coin) = tx.verify_singleton_genesis(&self.script_public_key(), "account")?;
+        Ok(Live { id, coin, state: *self })
     }
 }

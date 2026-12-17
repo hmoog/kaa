@@ -13,6 +13,7 @@
 mod common;
 
 use common::*;
+use kaa_core_account::AccountOperation::{ChangeController, Keep};
 use kaa_devkit_wallet::{Coin, TransactionExt, Word};
 use kaspa_consensus_core::{
     hashing::{
@@ -153,7 +154,7 @@ fn the_successors_cannot_be_changed() {
     let moved = scene.kit.framework.account(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         tx.inputs[AT_ACCOUNT].signature_script =
-            scene.account.account.signature_script(moved.controller).to_vec();
+            scene.account.state.signature_script(ChangeController(moved.controller)).to_vec();
         tx.outputs[AT_ACCOUNT] = scene.account.successor_output(&moved, AT_ACCOUNT).unwrap();
     });
     bent.assert_refused_by(&paid.entries, &[AT_ACCOUNT, AT_CONTROLLER]);
@@ -241,8 +242,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
         vec![pay(6 * KAS), scene.kit.change(second.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script =
-        second.account.signature_script(second.account.controller).to_vec();
+    tx.inputs[AT_ACCOUNT].signature_script = second.state.signature_script(Keep).to_vec();
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =
@@ -275,8 +275,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
         vec![pay(6 * KAS), scene.kit.change(account.id, 4 * KAS - FEE)],
     );
     let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script =
-        account.account.signature_script(account.account.controller).to_vec();
+    tx.inputs[AT_ACCOUNT].signature_script = account.state.signature_script(Keep).to_vec();
     tx.inputs[AT_CONTROLLER].signature_script =
         paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
     tx.inputs[FIRST_FREE].signature_script =

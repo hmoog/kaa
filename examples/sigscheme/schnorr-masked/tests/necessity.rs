@@ -38,8 +38,9 @@ mod common;
 use std::{fmt, fs, path::Path, sync::OnceLock};
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt};
+use kaa_core_account::Account;
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt};
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
 
@@ -133,7 +134,7 @@ fn weakened(cut: &Cut) -> Kit<'static> {
     let weak = kit_of(Box::leak(Box::new(copy)));
     // A copy is another script: the same state gives another output script.
     let state = Key(0x11).state();
-    assert_ne!(state.script(&weak).unwrap(), state.script(&kit()).unwrap());
+    assert_ne!(state.script_public_key(&weak).unwrap(), state.script_public_key(&kit()).unwrap());
     weak
 }
 
@@ -265,7 +266,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
 
     // The second payment, by the same key, from the change of the first.
     let mut plan = weak.payment();
-    plan.next.commitment = weak.key.commitment();
+    plan.next_state.commitment = weak.key.commitment();
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(signer.state, weak.key.state());
     let coin = Coin::from_output(&tx, (FIRST_FREE + 1) as u32).unwrap();
@@ -278,7 +279,7 @@ fn without_the_rotation_rule_a_revealed_key_keeps_the_controller() {
 /// A spend of `coin` by `account` and `signer` as they stand, to `outputs`, installing the
 /// commitment of a third key.
 fn plan_of(
-    account: &AccountCoin,
+    account: &Live<Account>,
     signer: &Live<SchnorrMasked>,
     coin: Coin,
     outputs: Vec<TransactionOutput>,

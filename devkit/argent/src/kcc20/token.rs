@@ -83,9 +83,9 @@ impl Token {
         &self.actor
     }
 
-    /// The script of a token output holding `state`.
-    pub fn script(&self, kit: &Kit<'_>, state: &TokenState) -> Result<ScriptPublicKey> {
-        Ok(kit.script_public_key_for_actor(self.actor.as_str(), state.artifact()?)?)
+    /// The script public key of a token output holding `state`.
+    pub fn script_public_key(&self, kit: &Kit<'_>, state: &TokenState) -> Result<ScriptPublicKey> {
+        Ok(kit.script_public_key_for_actor(self.actor.as_str(), state.values()?)?)
     }
 
     /// The token of `config` whose program is `artifact`.

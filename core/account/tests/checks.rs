@@ -2,10 +2,10 @@
 //!
 //! The account's script refuses a layout that does not pair it with its controller. The library
 //! checks the same before a signer uses a key, and gives a reason instead of a failed execution:
-//! [`AccountCoin::check_paired`] for a finished transaction, [`AccountCoinExt::enter`] for the
-//! place an account is appended at, and [`Policy::check_laid_in`] for a policy at its input with
-//! its one successor. Each account layout the library refuses here is also run in the script
-//! engine, where the account's script refuses it too.
+//! [`Live::check_paired`] for a finished transaction, [`TxContextExt::account`] for the place an
+//! account is appended at, and [`Policy::check_laid_in`] for a policy at its input with its one
+//! successor. Each account layout the library refuses here is also run in the script engine, where
+//! the account's script refuses it too.
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing.
 
@@ -13,8 +13,17 @@ mod common;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy, TransactionExt};
-use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry};
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Close, Keep},
+    Request,
+};
+use kaa_devkit_argent::TxContextExt;
+use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
+};
 
 fn coin(tag: u8) -> Extra {
     Extra::ordinary(Coin::ordinary(tag, KAS))
@@ -24,8 +33,8 @@ fn change() -> TransactionOutput {
     TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary())
 }
 
-fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&AccountCoin], reason: &str) {
-    let error = AccountCoin::check_paired(tx, entries, accounts).unwrap_err().to_string();
+fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Live<Account>], reason: &str) {
+    let error = Live::check_paired(tx, entries, accounts).unwrap_err().to_string();
     assert!(error.contains(reason), "{error}");
 }
 
@@ -33,8 +42,8 @@ fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&AccountCoin], r
 fn the_library_refuses_an_account_without_the_controller_it_names() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
-    let kept = |at: u16| account_output(&account, &account.account, RESERVE, at);
-    let me = || Extra::account(&account, account.account.controller);
+    let kept = |at: u16| account_output(&account, &account.state, RESERVE, at);
+    let me = || Extra::account(&account, Keep);
     // The controller beside the account at input `index`.
     let asked_by = |index: usize| Extra::controller_asked(&controller, asked(index, false));
 
@@ -44,7 +53,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[coin(0x92), me(), asked_by(1)],
         &[change(), kept(1), controller_output(&kit, &controller, 2)],
     );
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
     tx.assert_accepted(&entries);
 
     // A coin between the account and its controller, and the controller in front of the account:
@@ -53,11 +62,11 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[me(), coin(0x93), asked_by(0)],
         &[kept(0), change(), controller_output(&kit, &controller, 2)],
     );
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![0]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![0]);
     tx.assert_accepted(&entries);
     let (tx, entries) =
         raw(&[asked_by(1), me()], &[controller_output(&kit, &controller, 0), kept(1)]);
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
     tx.assert_accepted(&entries);
 
     // Another open controller in its place.
@@ -80,7 +89,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[coin(0x95), me(), asked_by(1)],
         &[kept(1), change(), controller_output(&kit, &controller, 2)],
     );
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
     tx.assert_accepted(&entries);
 
     // No successor, a successor bound to another input, and two.
@@ -124,7 +133,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let kit = kit();
     let (first, controller) = open_account(&kit, 0xa1);
     let second = kit.open_account(0xa2, controller.id);
-    let one = |account: &AccountCoin| Extra::account(account, account.account.controller);
+    let one = |account: &Live<Account>| Extra::account(account, Keep);
 
     // Both accounts beside the one controller, in either order. The library refuses before looking
     // at the layout, and the scripts refuse each: the controller carries one request, that of the
@@ -135,9 +144,9 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
             let (tx, entries) = raw(
                 &[one(a), Extra::controller_asked(&controller, asked(answered, false)), one(b)],
                 &[
-                    account_output(a, &a.account, RESERVE, 0),
+                    account_output(a, &a.state, RESERVE, 0),
                     controller_output(&kit, &controller, 1),
-                    account_output(b, &b.account, RESERVE, 2),
+                    account_output(b, &b.state, RESERVE, 2),
                 ],
             );
             refused(&tx, &entries, &[a, b], "two accounts in one transaction name one controller");
@@ -156,13 +165,13 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
             Extra::controller_asked(&own, asked(2, false)),
         ],
         &[
-            account_output(&first, &first.account, RESERVE, 0),
+            account_output(&first, &first.state, RESERVE, 0),
             controller_output(&kit, &controller, 1),
-            account_output(&other, &other.account, RESERVE, 2),
+            account_output(&other, &other.state, RESERVE, 2),
             controller_output(&kit, &own, 3),
         ],
     );
-    assert_eq!(AccountCoin::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
+    assert_eq!(Live::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
     tx.assert_accepted(&entries);
 }
 
@@ -182,14 +191,18 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
         (paid(), 1, 0),
         (paid().output(ScriptPublicKey::ordinary(), None, KAS - FEE), 1, 1),
     ] {
-        let entered = account.enter(context, &account.account).unwrap();
+        let entered = context.account(&account, Keep).unwrap();
         assert_eq!((entered.inputs.len(), entered.outputs.len()), (input + 1, output + 1));
         let tx = kit.build_unsigned(&entered).unwrap().tx;
         assert_eq!(tx.inputs[input].previous_outpoint, account.coin.outpoint);
-        assert_eq!(tx.outputs[output], account.successor_output(&account.account, input).unwrap());
+        assert_eq!(tx.outputs[output], account.successor_output(&account.state, input).unwrap());
     }
-    // A successor that names no controller is refused.
-    assert!(account.enter(paid(), &zero_account(&kit)).is_err());
+    // An account that closes is the next input and has no successor.
+    let closing = paid().account(&account, Close).unwrap();
+    assert_eq!((closing.inputs.len(), closing.outputs.len()), (2, 0));
+    // A successor that names no controller is refused, and one that names the account itself.
+    assert!(paid().account(&account, ChangeController(Hash::default())).is_err());
+    assert!(paid().account(&account, ChangeController(account.id)).is_err());
 }
 
 #[test]
@@ -199,8 +212,9 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
     let policy = Policy {
         id: controller.id,
         coin: controller.coin.clone(),
-        unlock: controller.unlock(),
-        script: controller.script(&kit),
+        signature_script_after_request: controller.signature_script()[size_of::<Request>()..]
+            .to_vec(),
+        next_script_public_key: controller.script_public_key(&kit),
         changed: false,
         answers_change: true,
         asks_for: None,
@@ -209,9 +223,9 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
 
     // Beside the account that names it.
     let (tx, entries) = raw(
-        &[Extra::account(&account, account.account.controller), Extra::controller(&controller)],
+        &[Extra::account(&account, Keep), Extra::controller(&controller)],
         &[
-            account_output(&account, &account.account, RESERVE, 0),
+            account_output(&account, &account.state, RESERVE, 0),
             controller_output(&kit, &controller, 1),
         ],
     );
@@ -230,18 +244,11 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request()
     policy.check_laid_in(&tx, 1).unwrap();
     tx.assert_accepted(&entries);
 
-    // The library writes the request of the policy's caller in the place of the one the witness
-    // starts with, and refuses a witness that starts with none, as an account's does.
+    // The library writes the request of the policy's caller before the rest of its witness.
     let request = asked(7, true);
-    let asking = policy.signature_script(&request).unwrap();
-    assert_eq!(asking, controller.unlock_asked(request));
+    let asking = policy.signature_script(&request);
+    assert_eq!(asking, controller.signature_script_asked(request));
     assert_eq!(asking[..3], *request.script());
-    let unasked = Policy {
-        unlock: account.account.signature_script(account.account.controller).to_vec(),
-        ..policy.clone()
-    };
-    let error = unasked.signature_script(&request).unwrap_err().to_string();
-    assert!(error.contains("the witness of a policy starts with a request"), "{error}");
 
     // The policy's successor: none, bound to another input, or two.
     let (tx, _) = raw(&[coin(0xc5), Extra::controller(&controller)], &[change()]);

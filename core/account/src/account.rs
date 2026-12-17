@@ -2,12 +2,12 @@
 //!
 //! Its ID is the output's covenant ID, which consensus derives from the opening, so the script does
 //! not hold it: the address does ([`crate::Address`]). Each spend's witness pushes the controller
-//! the account names next, and an empty push closes the account. The controller it names stands at
-//! any input and carries the account's request ([`Request`]).
+//! the account names next, and an empty push closes the account ([`AccountOperation`]). The
+//! controller it names stands at any input and carries the account's request ([`Request`]).
 
 use kaa_core_txscript::{
     Asm::{self, AuthorizedOutput, If},
-    Assembled, RedeemScript,
+    Assembled, RedeemScript, SignatureScript,
     opcodes::{OpData32, OpFalse},
     pay_to_script_hash_signature_script_len,
 };
@@ -15,6 +15,7 @@ use kaspa_hashes::Hash;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 use crate::{
+    AccountOperation,
     AccountRule::{self, *},
     Request,
 };
@@ -39,33 +40,52 @@ impl Account {
         Account { controller, ..Account::default() }
     }
 
-    /// The signature script that spends the account naming `next` afterwards.
-    pub fn signature_script(&self, next: Hash) -> [u8; Self::SIGNATURE_SCRIPT_LEN] {
-        // The witness: the push of the next controller.
-        let mut witness = [OpData32; 1 + size_of::<Hash>()];
-        witness[1..].copy_from_slice(&next.as_bytes());
-        self.pay_to_script_hash_signature_script(&witness)
+    /// What the account holds after `operation`, its code unchanged, or `None` if the operation
+    /// closes it.
+    pub fn next_account(&self, operation: AccountOperation) -> Option<Account> {
+        match operation {
+            AccountOperation::Keep => Some(*self),
+            AccountOperation::ChangeController(controller) => Some(Account { controller, ..*self }),
+            AccountOperation::Close => None,
+        }
     }
 
-    /// The signature script that spends the account for the last time.
-    pub fn closing_signature_script(&self) -> [u8; Self::CLOSING_SIGNATURE_SCRIPT_LEN] {
-        // The witness: an empty push, the one form the account closes for.
-        self.pay_to_script_hash_signature_script(&[OpFalse])
+    /// The signature script that spends the account for `operation`.
+    pub fn signature_script(
+        &self,
+        operation: AccountOperation,
+    ) -> SignatureScript<{ Self::SIGNATURE_SCRIPT_LEN }> {
+        match self.next_account(operation) {
+            // The witness: the push of the next controller.
+            Some(next) => {
+                let mut witness = [OpData32; 1 + size_of::<Hash>()];
+                witness[1..].copy_from_slice(&next.controller.as_bytes());
+                let script: [u8; Self::SIGNATURE_SCRIPT_LEN] =
+                    self.pay_to_script_hash_signature_script(&witness);
+                SignatureScript::new(&script)
+            }
+            // The witness: an empty push, the one form the account closes for.
+            None => {
+                let script: [u8; Self::CLOSING_SIGNATURE_SCRIPT_LEN] =
+                    self.pay_to_script_hash_signature_script(&[OpFalse]);
+                SignatureScript::new(&script)
+            }
+        }
     }
 
-    /// The request of the account spent at input `index` naming `next` afterwards, or `None` behind
-    /// [`Request::LAST_CALLER`]. The account is changed if `next` is not the controller it names.
-    pub fn request(&self, index: u16, next: Hash) -> Option<Request> {
-        Request::new(index, next != self.controller)
+    /// The request of the account spent at input `index` for `operation`, or `None` behind
+    /// [`Request::LAST_CALLER`]. The account is changed unless it holds afterwards what it holds.
+    pub fn request(&self, index: u16, operation: AccountOperation) -> Option<Request> {
+        Request::new(index, self.next_account(operation) != Some(*self))
     }
 
-    /// The length of [`Account::signature_script`]: the push of the next controller, then the push
-    /// of the script.
+    /// The length of [`Account::signature_script`] for an operation that does not close the
+    /// account: the push of the next controller, then the push of the script.
     pub const SIGNATURE_SCRIPT_LEN: usize =
         pay_to_script_hash_signature_script_len(1 + size_of::<Hash>(), size_of::<Self>());
 
-    /// The length of [`Account::closing_signature_script`]: an empty push, then the push of the
-    /// script.
+    /// The length of [`Account::signature_script`] for [`AccountOperation::Close`]: an empty push,
+    /// then the push of the script.
     pub const CLOSING_SIGNATURE_SCRIPT_LEN: usize =
         pay_to_script_hash_signature_script_len(1, size_of::<Self>());
 

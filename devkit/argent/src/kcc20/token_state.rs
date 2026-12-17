@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, state};
+use kaa_core_account::RedeemScript;
 use kaa_devkit_wallet::{Result, Word};
 use kaspa_consensus_core::Hash;
 
@@ -47,14 +48,14 @@ impl TokenState {
         extension_commitment: Word,
     ) -> Result<Self> {
         Ok(Self {
-            owner: kit.framework.address_commitment(account)?,
+            owner: kit.framework.address(account)?.script_hash(),
             owner_scheme: Self::OWNER_P2SH,
             ..Self::held_by(account, amount, extension_commitment)
         })
     }
 
     /// The state as the Argent runtime takes it.
-    pub fn artifact(&self) -> Result<BTreeMap<String, ArtifactValue>> {
+    pub fn values(&self) -> Result<BTreeMap<String, ArtifactValue>> {
         let amount = i64::try_from(self.amount)
             .map_err(|_| "a token amount exceeds the script integer range")?;
         Ok(state! {
@@ -71,7 +72,7 @@ impl TokenState {
     pub(super) fn is_held(&self, kit: &Kit<'_>, account: Hash) -> Result<bool> {
         Ok(match self.owner_scheme {
             Self::OWNER_COVENANT_ID => self.owner == account.as_bytes(),
-            Self::OWNER_P2SH => self.owner == kit.framework.address_commitment(account)?,
+            Self::OWNER_P2SH => self.owner == kit.framework.address(account)?.script_hash(),
             _ => false,
         })
     }

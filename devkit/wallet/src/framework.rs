@@ -1,9 +1,9 @@
 //! The framework's account and address as a wallet uses them, and the guards around them.
 
-use kaa_core_account::{Account, Address, RedeemScript};
+use kaa_core_account::{Account, Address};
 use kaspa_consensus_core::Hash;
 
-use crate::{AccountExt, Coin, P2sh, Result, Word};
+use crate::{AccountExt, Coin, P2sh, Result};
 
 /// The account script and the address script a wallet opens, pays and spends, each as a template
 /// whose slot is still to be filled: the standard ones by default. It gives an account only for a
@@ -33,13 +33,6 @@ impl Framework {
             return Err("an address needs a nonzero account ID".into());
         }
         Ok(Address { account_id, ..self.address_template })
-    }
-
-    /// The script hash inside the address of `account_id`: what a KCC-2 `p2sh/v1` authority value
-    /// holds for it.
-    pub fn address_commitment(&self, account_id: Hash) -> Result<Word> {
-        // `OpBlake2b`, the push of 32 bytes, the hash, `OpEqual`.
-        Ok(self.address(account_id)?.pay_to_script_hash_script()[2..34].try_into()?)
     }
 
     /// Whether every coin is an unbound KAS coin at the address of `account_id`.

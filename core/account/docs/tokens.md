@@ -43,8 +43,8 @@ for the account, and nothing stands between them.
 
 **The address form is for a sender who has only the address.** A token
 wallet given an address writes the script hash in it as the owner, and
-nothing can stop that deposit. `Framework::address_commitment` gives the 32
-bytes such an output names, and the account moves it. The price: a spend
+nothing can stop that deposit. `RedeemScript::script_hash` of the address
+gives the 32 bytes such an output names, and the account moves it. The price: a spend
 that moves such tokens needs one of the account's coins at the address
 among its inputs, for the token to point at. Any coin does, of any size,
 whoever paid it in.

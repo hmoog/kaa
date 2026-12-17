@@ -76,7 +76,7 @@ The crate is used as the
 
 ```rust
 let next = SchnorrMasked::of_key(&next_keypair);
-let spend = account.spend(&controller, next).coins(coins);
+let spend = Spend::new(&account, &controller, next).coins(coins);
 // The signature reveals the x-only public key of `keypair`.
 let context = TxContext::new()
     .spend(&kit, &spend, &keypair)?

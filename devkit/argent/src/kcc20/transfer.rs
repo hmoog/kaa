@@ -34,7 +34,7 @@ impl Transfer {
         let binding = Some(CovenantBinding::new(u16::try_from(leader)?, self.token_id()?));
         let mut created = Vec::with_capacity(self.outputs.len());
         for output in &self.outputs {
-            let script = token.script(kit, &output.state)?;
+            let script = token.script_public_key(kit, &output.state)?;
             created.push(TransactionOutput::with_covenant(output.value, script, binding));
         }
         Ok(created)
@@ -55,7 +55,7 @@ impl Transfer {
         let leader = context.inputs.len();
         let mut next = Vec::with_capacity(self.outputs.len());
         for output in &self.outputs {
-            next.push(output.state.artifact()?);
+            next.push(output.state.values()?);
         }
         for (position, input) in self.inputs.iter().enumerate() {
             // What authenticates the owner: nothing for a covenant ID, and the index of the input
@@ -75,7 +75,7 @@ impl Transfer {
             };
             context = context.actor_input(
                 token.actor.as_str(),
-                input.state.artifact()?,
+                input.state.values()?,
                 call,
                 input.coin.outpoint,
                 input.coin.utxo.clone(),
@@ -124,7 +124,8 @@ impl Transfer {
         let mut spent = 0u64;
         for input in &self.inputs {
             if input.token_id()? != token_id
-                || input.coin.utxo.script_public_key != token.script(kit, &input.state)?
+                || input.coin.utxo.script_public_key
+                    != token.script_public_key(kit, &input.state)?
             {
                 return Err(format!(
                     "input {} is not an output of this token holding the stated state",

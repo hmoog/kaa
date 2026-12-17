@@ -42,7 +42,7 @@ impl Ots {
 }
 
 impl Controller for Ots {
-    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+    fn values(&self) -> BTreeMap<String, ArtifactValue> {
         state! { guard: self.guard }
     }
 
@@ -56,7 +56,7 @@ impl Controller for Ots {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
-    const WHAT: &'static str = "one-time-signature sigscheme";
+    const NAME: &'static str = "one-time-signature sigscheme";
     /// `sigscheme.ag`, and `ots.ag`, the verifier it imports.
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
@@ -67,7 +67,7 @@ impl Controller for Ots {
 impl SigScheme for Ots {
     /// Refuses a guard that stays in place, and a token input that is open to borrowed receive.
     fn check_spend(spend: &Spend<Self>, kit: &Kit<'_>) -> Result<()> {
-        if spend.next.guard == spend.signer.state.guard {
+        if spend.next_state.guard == spend.signer.state.guard {
             return Err(SpendMessage::GUARD_UNCHANGED.into());
         }
         // A key that signs once cannot afford an input that anyone may replace before the
@@ -82,7 +82,7 @@ impl SigScheme for Ots {
             controller_id: spend.signer.id.as_bytes(),
             account_id: spend.account.id.as_bytes(),
             guard: spend.signer.state.guard,
-            previous: spend.next.guard,
+            previous: spend.next_state.guard,
             sighash: m,
         })
     }
@@ -102,7 +102,7 @@ impl SigScheme for Ots {
         let account_input = i64::try_from(tx.input_index(&spend.account.coin.outpoint)?)?;
         Ok(args![
             account_input,
-            spend.next.guard,
+            spend.next_state.guard,
             signature.salt,
             signature.proof.clone(),
             m,

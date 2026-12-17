@@ -47,29 +47,36 @@ impl Recoverable {
 
     /// The signature script that spends a policy holding these names through its spend entry,
     /// beside the caller that asks `request` of it.
-    pub fn unlock_spend(&self, kit: &Kit<'_>, request: &Request) -> Result<Vec<u8>> {
-        self.unlock(kit, "spend", request, &[])
+    pub fn spend_signature_script(&self, kit: &Kit<'_>, request: &Request) -> Result<Vec<u8>> {
+        self.signature_script(kit, Self::SPEND, request, &[])
     }
 
     /// The signature script that spends a policy holding these names through its recover entry,
     /// beside the caller that asks `request` of it, and leaves it holding `next`.
-    pub fn unlock_recovery(
+    pub fn recovery_signature_script(
         &self,
         kit: &Kit<'_>,
         request: &Request,
         next: &Self,
     ) -> Result<Vec<u8>> {
-        let names = [next.spend, next.recovery_id()].map(IntoArtifactValue::into_artifact_value);
-        self.unlock(kit, "recover", request, &names)
+        self.signature_script(kit, Self::RECOVER, request, &next.recover_arguments())
     }
 
-    /// The placeholder request of a policy's signature script, which
-    /// [`kaa_devkit_wallet::Policy::signature_script`] replaces with the caller's.
-    pub(crate) const UNASKED: Request = Request::new(0, false).unwrap();
+    /// The arguments of the recover entry, after the request, that leave the policy holding these
+    /// names.
+    pub(crate) fn recover_arguments(&self) -> [ArtifactValue; 2] {
+        [self.spend, self.recovery_id()].map(IntoArtifactValue::into_artifact_value)
+    }
+
+    /// The entry of the spend path.
+    pub(crate) const SPEND: &'static str = "spend";
+
+    /// The entry of the recovery path.
+    pub(crate) const RECOVER: &'static str = "recover";
 }
 
 impl Controller for Recoverable {
-    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+    fn values(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend, recovery: self.recovery_id() }
     }
 
@@ -109,7 +116,7 @@ impl Controller for Recoverable {
     }
 
     const ACTOR: &'static str = "kaa_examples_policy_recovery::Policy";
-    const WHAT: &'static str = "recovery policy";
+    const NAME: &'static str = "recovery policy";
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
         sources: &["policy.ag"],

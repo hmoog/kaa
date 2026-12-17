@@ -119,7 +119,7 @@ fn fabricated(tag: u8, script: ScriptPublicKey, id: Option<Hash>) -> Extra {
         outpoint: TransactionOutpoint::new(Hash::from_bytes([tag; 32]), 0),
         utxo: UtxoEntry::new(KAS, script, 0, false, id),
     };
-    Extra { coin, unlock: vec![] }
+    Extra { coin, signature_script: vec![] }
 }
 
 fn bound(input: u16, id: Hash) -> TransactionOutput {
@@ -525,7 +525,7 @@ fn a_reader_finds_the_accounts_successor_by_its_binding_in_every_order() {
         let (tx, entries) = raw(&inputs, &outputs);
         tx.assert_accepted(&entries);
         assert_eq!(
-            account.successor(&account.account, &tx).unwrap().coin.outpoint.index as usize,
+            account.successor(&account.state, &tx).unwrap().coin.outpoint.index as usize,
             successor
         );
         // A reader that expects the successor anywhere else is refused.

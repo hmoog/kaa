@@ -29,12 +29,12 @@ mod common;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_core_account::{AccountRule, AddressRule};
+use kaa_core_account::{Account, AccountOperation::Keep, AccountRule, AddressRule, RedeemScript};
 use kaa_devkit_argent::{
     Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh};
+use kaa_devkit_wallet::{Coin, Live, P2sh};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -43,7 +43,7 @@ use kaspa_consensus_core::{
 
 /// An account behind an open controller, one 10 KAS coin, and a token it can be given.
 struct Scene {
-    account: AccountCoin,
+    account: Live<Account>,
     controller: Controller,
     coin: Coin,
     minter: Minter,
@@ -139,7 +139,7 @@ fn open_covenant(tag: u8, id: Hash) -> Extra {
             utxo: UtxoEntry::new(RESERVE, script, 1, false, Some(id)),
             ..Coin::ordinary(tag, RESERVE)
         },
-        unlock: vec![1, 0x51],
+        signature_script: vec![1, 0x51],
     }
 }
 
@@ -236,10 +236,10 @@ fn tokens_reach_an_account_without_the_account_taking_part() {
     // address, under KCC-2's `p2sh/v1`. A sender needs the address and nothing else.
     let at_address = TokenState::held_at(&kit, id, 300, Token::EXTENSION).unwrap();
     assert_eq!(at_address.owner_scheme, TokenState::OWNER_P2SH);
-    let address = kit.framework.address(id).unwrap().p2sh(Prefix::Testnet);
+    let address = kit.framework.address(id).unwrap().p2sh_address(Prefix::Testnet);
     assert_eq!(address.version, Version::ScriptHash);
     assert_eq!(address.payload.as_slice(), at_address.owner);
-    assert_eq!(kit.framework.address_commitment(id).unwrap(), at_address.owner);
+    assert_eq!(kit.framework.address(id).unwrap().script_hash(), at_address.owner);
     // The covenant-ID form names the account ID, under `covenant-id/v1`.
     let by_id = TokenState::held_by(id, 200, Token::EXTENSION);
     assert_eq!((by_id.owner_scheme, by_id.owner), (TokenState::OWNER_COVENANT_ID, id.as_bytes()));
@@ -294,7 +294,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     // Alice adds 11 tokens. The account's output leads the transfer on the borrowed path, and Alice
     // signs for her own.
     let after = [borrowable(211), TokenState::key_held(&ALICE, 89)];
-    let next: Vec<_> = after.iter().map(|state| state.artifact().unwrap()).collect();
+    let next: Vec<_> = after.iter().map(|state| state.values().unwrap()).collect();
     let lead = EntryCall::new("transfer").args(args![next.clone(), vec![Transfer::PATH_BORROW]]);
     let follow = EntryCall::new("transfer_delegator")
         .args_with(|tx, index| args![tx.signature_by(index, &ALICE)]);
@@ -303,7 +303,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
     let context = TxContext::new()
         .actor_input(
             Token::reference().actor(),
-            open.state.artifact().unwrap(),
+            open.state.values().unwrap(),
             lead,
             open.coin.outpoint,
             open.coin.utxo.clone(),
@@ -311,7 +311,7 @@ fn a_sender_tops_up_the_accounts_tokens_without_the_account() {
         )
         .actor_input(
             Token::reference().actor(),
-            alice.state.artifact().unwrap(),
+            alice.state.values().unwrap(),
             follow,
             alice.coin.outpoint,
             alice.coin.utxo.clone(),
@@ -401,7 +401,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     }
     assert_eq!(
         tx.outputs[PAID].script_public_key,
-        Token::reference().script(&kit, &TokenState::key_held(&BOB, 300)).unwrap()
+        Token::reference().script_public_key(&kit, &TokenState::key_held(&BOB, 300)).unwrap()
     );
     // The token input carries its program, the two new states and a few bytes more. Nothing in it
     // is a signature.
@@ -418,7 +418,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
         key_transfer(&kit, &bob, &BOB, &[TokenOutput::of(TokenState::key_held(&ALICE, 300))], 0x75);
     sent.assert_accepted(&entries);
     // What the account kept moves again, beside the coin's change.
-    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
+    let account = scene.account.successor(&scene.account.state, &tx).unwrap();
     let controller = scene.controller.successor(&tx);
     assert_eq!(account.id, id);
     let coin = Coin::from_output(&tx, 2).unwrap();
@@ -521,14 +521,10 @@ fn tokens_move_with_the_account_away_from_input_0() {
     Transfer::check_all(&kit, id, &transfers, true).unwrap();
     let payer = Coin::ordinary(0x76, KAS);
     let controller = &scene.controller;
-    let mut context = scene
-        .account
-        .enter(
-            TxContext::new()
-                .input(payer.outpoint, payer.utxo.clone(), InputSigScript::ordinary(), 0)
-                .output(ScriptPublicKey::ordinary(), None, KAS - FEE),
-            &scene.account.account,
-        )
+    let mut context = TxContext::new()
+        .input(payer.outpoint, payer.utxo.clone(), InputSigScript::ordinary(), 0)
+        .output(ScriptPublicKey::ordinary(), None, KAS - FEE)
+        .account(&scene.account, Keep)
         .unwrap()
         .actor_input(
             OPEN,
@@ -558,14 +554,14 @@ fn tokens_move_with_the_account_away_from_input_0() {
         .collect();
     tx.assert_accepted(&entries);
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (6, 6));
-    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
+    let account = scene.account.successor(&scene.account.state, &tx).unwrap();
     assert_eq!(account.id, id);
     for (index, state) in
         [(4, TokenState::key_held(&BOB, 500)), (5, TokenState::key_held(&ALICE, 300))]
     {
         assert_eq!(
             tx.outputs[index].script_public_key,
-            Token::reference().script(&kit, &state).unwrap()
+            Token::reference().script_public_key(&kit, &state).unwrap()
         );
     }
 
@@ -581,7 +577,10 @@ fn tokens_move_with_the_account_away_from_input_0() {
     let mut outputs = tx.outputs.clone();
     outputs[1] = TransactionOutput::new(RESERVE, ScriptPublicKey::ordinary());
     for (input, witness) in tx.inputs[4..].iter().zip(token_coins(&transfers)) {
-        inputs.push(Extra { coin: witness.clone(), unlock: input.signature_script.clone() });
+        inputs.push(Extra {
+            coin: witness.clone(),
+            signature_script: input.signature_script.clone(),
+        });
     }
     let (without, entries) = raw(&inputs, &outputs);
     for index in [3, 4] {
@@ -708,7 +707,10 @@ fn loot(kit: &Kit<'_>, scene: &Scene, held: TokenCoin) -> Loot {
     tx.assert_accepted(&entries);
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 5));
     Loot {
-        token: Extra { coin: held.coin, unlock: tx.inputs[TOKEN].signature_script.clone() },
+        token: Extra {
+            coin: held.coin,
+            signature_script: tx.inputs[TOKEN].signature_script.clone(),
+        },
         outputs: tx.outputs[PAID..].to_vec(),
     }
 }
@@ -783,12 +785,12 @@ fn a_token_does_not_move_without_its_account() {
     // 5. The victim's account output itself, beside the thief's controller. The token sees its
     //    account. The account does not see the controller it names.
     let inputs = [
-        Extra::account(&scene.account, scene.account.account.controller),
+        Extra::account(&scene.account, Keep),
         Extra::controller(&thiefs_controller),
         by_id.token.clone(),
     ];
     let mut outputs = vec![
-        account_output(&scene.account, &scene.account.account, scene.account.coin.utxo.amount, 0),
+        account_output(&scene.account, &scene.account.state, scene.account.coin.utxo.amount, 0),
         controller_output(&kit, &thiefs_controller, 1),
     ];
     outputs.extend(by_id.admitted_by(2, token_id));
@@ -797,11 +799,10 @@ fn a_token_does_not_move_without_its_account() {
     stolen.assert_passes(&entries, 2);
     assert_rejected(&stolen, &entries, ACCOUNT);
     // And with no controller at all: the token sits where the controller belongs.
-    let inputs =
-        [Extra::account(&scene.account, scene.account.account.controller), by_id.token.clone()];
+    let inputs = [Extra::account(&scene.account, Keep), by_id.token.clone()];
     let mut outputs = vec![account_output(
         &scene.account,
-        &scene.account.account,
+        &scene.account.state,
         scene.account.coin.utxo.amount,
         0,
     )];
@@ -826,7 +827,10 @@ fn a_token_does_not_move_without_its_account() {
         std::slice::from_ref(&tokens),
     );
     let own = Loot {
-        token: Extra { coin: theirs.coin, unlock: own.inputs[TOKEN].signature_script.clone() },
+        token: Extra {
+            coin: theirs.coin,
+            signature_script: own.inputs[TOKEN].signature_script.clone(),
+        },
         outputs: own.outputs[PAID..].to_vec(),
     };
     let (moved, entries) = beside(&own, thiefs_coin, thief.id);
@@ -866,19 +870,11 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
         let held = scene.by_id(kit, 0x74, 500);
         let held = loot(kit, &scene, held);
         let other = open_controller(kit, 0x91);
-        assert_ne!(other.id, scene.account.account.controller);
-        let inputs = [
-            Extra::account(&scene.account, scene.account.account.controller),
-            Extra::controller(&other),
-            held.token.clone(),
-        ];
+        assert_ne!(other.id, scene.account.state.controller);
+        let inputs =
+            [Extra::account(&scene.account, Keep), Extra::controller(&other), held.token.clone()];
         let mut outputs = vec![
-            account_output(
-                &scene.account,
-                &scene.account.account,
-                scene.account.coin.utxo.amount,
-                0,
-            ),
+            account_output(&scene.account, &scene.account.state, scene.account.coin.utxo.amount, 0),
             controller_output(kit, &other, 1),
         ];
         outputs.extend(held.admitted_by(2, scene.minter.token_id));
@@ -937,7 +933,7 @@ fn under_an_open_controller_anybody_moves_the_tokens() {
     );
     tx.assert_accepted(&entries);
     assert!(entries.iter().all(|entry| entry.script_public_key != ScriptPublicKey::ordinary()));
-    assert_eq!(scene.account.successor(&scene.account.account, &tx).unwrap().id, id);
+    assert_eq!(scene.account.successor(&scene.account.state, &tx).unwrap().id, id);
 
     // The thief's key moves them on.
     let stolen = TokenCoin::from_output(&tx, PAID as u32, TokenState::key_held(&THIEF, 500));

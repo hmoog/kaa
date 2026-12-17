@@ -11,14 +11,15 @@ use std::{collections::BTreeMap, fmt::Display};
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    AccountCoinExt, Controller, Kit, Live, Spend, TxContextExt,
+    Controller, Kit, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Result, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_ots::{Ots, SigningKey};
 use kaa_testing::{
-    CoinTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt, Measurement,
-    MutableTransactionTestExt, ScriptPublicKeyTestExt, TokenStateTestExt, TokenTestExt,
+    CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
+    Measurement, MutableTransactionTestExt, ScriptPublicKeyTestExt, TokenStateTestExt,
+    TokenTestExt,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -54,7 +55,7 @@ fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
 }
 
 struct Opened {
-    account: AccountCoin,
+    account: Live<Account>,
     signer: Live<Ots>,
     seeds: [Word; 2],
     guards: [Word; 2],
@@ -74,8 +75,8 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let account_coin = Coin::funding(tag, 3, reserve + FEE);
     let state = kit.framework.account(signer.id)?;
     let account_tx =
-        AccountCoin::genesis(kit, &account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
-    let account = AccountCoin::verify_genesis(&account_tx, &state)?;
+        kit.launch_account(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
+    let account = state.verify_genesis(&account_tx)?;
 
     Ok(Opened {
         account,
@@ -117,7 +118,8 @@ fn payment(
     }
     let share = 60 * KAS * count as u64 / payees as u64;
     let outputs = vec![TransactionOutput::new(share, ScriptPublicKey::ordinary()); payees];
-    let spend = opened.account.spend(&opened.signer, Ots { guard: opened.guards[1] }).coins(coins);
+    let spend =
+        Spend::new(&opened.account, &opened.signer, Ots { guard: opened.guards[1] }).coins(coins);
     Ok((spend, outputs))
 }
 
@@ -234,14 +236,14 @@ impl<'a> Minter<'a> {
             .actor_input(
                 minter.as_str(),
                 Self::state(self.remaining),
-                EntryCall::new("mint").args(args![state.artifact()?]),
+                EntryCall::new("mint").args(args![state.values()?]),
                 self.coin.outpoint,
                 self.coin.utxo.clone(),
                 0,
             )
             .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
             .actor_output(minter.as_str(), Self::state(left), binding, self.coin.utxo.amount)
-            .actor_output(self.token.actor(), state.artifact()?, binding, sompi);
+            .actor_output(self.token.actor(), state.values()?, binding, sompi);
         let tx = kit.build(&context)?;
         self.coin = Coin::from_output(&tx, 0)?;
         self.remaining = left;
@@ -261,7 +263,7 @@ fn key_transfer(
     tag: u8,
 ) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let coin = Coin::ordinary(tag, KAS + FEE);
-    let next = vec![to.artifact()?];
+    let next = vec![to.values()?];
     let call = EntryCall::new("transfer").args_with(|tx, index| {
         // The path byte, then the signature and its type without the push.
         let mut witness = vec![Transfer::PATH_NORMAL];
@@ -272,14 +274,14 @@ fn key_transfer(
     let context = TxContext::new()
         .actor_input(
             token.actor(),
-            from.state.artifact()?,
+            from.state.values()?,
             call,
             from.coin.outpoint,
             from.coin.utxo.clone(),
             0,
         )
         .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
-        .actor_output(token.actor(), to.artifact()?, binding, from.coin.utxo.amount)
+        .actor_output(token.actor(), to.values()?, binding, from.coin.utxo.amount)
         .output(ScriptPublicKey::ordinary(), None, KAS);
     let mut tx = kit.build(&context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
@@ -349,9 +351,7 @@ fn token_spend(
         outputs[0].value -= FEE;
         vec![]
     };
-    let spend = opened
-        .account
-        .spend(&opened.signer, Ots { guard: opened.guards[1] })
+    let spend = Spend::new(&opened.account, &opened.signer, Ots { guard: opened.guards[1] })
         .coins(coins)
         .transfers(vec![Transfer { inputs, outputs }]);
     Ok((opened, spend))
@@ -505,7 +505,7 @@ fn main() -> Result<()> {
     );
     println!("\nWhere the bytes of that payment go:\n");
     println!("| Part | Bytes |\n| --- | ---: |");
-    println!("| AccountCoin witness (input 0) | {} |", one_coin.input_script_bytes[0]);
+    println!("| Account witness (input 0) | {} |", one_coin.input_script_bytes[0]);
     println!(
         "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte proof, salt, arguments | {} |",
         thousands(proof_bytes as u64),

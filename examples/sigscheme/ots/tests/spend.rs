@@ -50,7 +50,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     // Both come back: the account unchanged, the controller one key on.
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
     next_account.check().unwrap();
-    assert_eq!(next_account.account, account.account);
+    assert_eq!(next_account.state, account.state);
     assert_eq!(next_signer.state, Ots { guard: chain.after(0) });
     next_signer.check_named_by(&kit, &next_account).unwrap();
     let (account, signer) = (next_account, next_signer);
@@ -129,7 +129,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     // input, so both can stand in one transaction, each with its successor bound to it. It is why
     // the library opens and accepts one output only.
     let fund = Coin::funding(0x23, 7, 2 * RESERVE + FEE);
-    let script = state.script(&kit).unwrap();
+    let script = state.script_public_key(&kit).unwrap();
     let mut created = vec![
         TransactionOutput::new(RESERVE, script.clone()),
         TransactionOutput::new(RESERVE, script),
@@ -146,9 +146,11 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     assert!(state.verify_genesis(&kit, &opening).is_err());
 
     let previous = chain.after(0);
-    let next = Ots { guard: previous }.script(&kit).unwrap();
-    let inputs = [0, 1]
-        .map(|index| Extra { coin: Coin::from_output(&opening, index).unwrap(), unlock: vec![] });
+    let next = Ots { guard: previous }.script_public_key(&kit).unwrap();
+    let inputs = [0, 1].map(|index| Extra {
+        coin: Coin::from_output(&opening, index).unwrap(),
+        signature_script: vec![],
+    });
     let outputs = [0, 1].map(|index| {
         TransactionOutput::with_covenant(
             RESERVE,
@@ -170,8 +172,17 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         };
         let signature = chain.key(0).sign(&message.bytes().unwrap());
         let request = Request::new(0, false).unwrap();
-        unlock(&kit, &state, &request, 0, previous, &signature, m, &Ots::helper_signature(&m))
-            .unwrap()
+        signature_script(
+            &kit,
+            &state,
+            &request,
+            0,
+            previous,
+            &signature,
+            m,
+            &Ots::helper_signature(&m),
+        )
+        .unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.
@@ -222,14 +233,14 @@ fn the_key_points_the_account_at_another_controller() {
     let other = open_ots(&kit, 0x62, other_chain.head());
     let coin = kit.deposit(account.id, 0x63, 4 * KAS);
 
-    let plan = spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(other.id);
+    let plan = spend(&account, &signer, chain.after(0), vec![], vec![]).change_controller(other.id);
     // The fee comes out of a coin: neither successor may shrink.
     let plan = plan.coins(vec![coin.clone()]).outputs(vec![kit.change(account.id, 4 * KAS - FEE)]);
     let tx = signed(&kit, &plan, chain.key(0));
     tx.assert_accepted(&plan.entries());
     let (moved, left_behind) = plan.successors(&tx).unwrap();
     assert_eq!(moved.id, account.id);
-    assert_eq!(moved.account.controller, other.id);
+    assert_eq!(moved.state.controller, other.id);
     other.check_named_by(&kit, &moved).unwrap();
     assert!(left_behind.check_named_by(&kit, &moved).is_err());
 
@@ -256,7 +267,8 @@ fn the_key_points_the_account_at_another_controller() {
         (account.id, "an account does not name itself"),
         (Default::default(), "an account names a nonzero controller: no output carries zero"),
     ] {
-        let plan = spend(&account, &signer, chain.after(0), vec![], vec![]).next_controller(wrong);
+        let plan =
+            spend(&account, &signer, chain.after(0), vec![], vec![]).change_controller(wrong);
         assert_eq!(plan.message(&kit).unwrap_err().to_string(), why);
     }
 }
@@ -397,7 +409,7 @@ fn a_lock_time_is_signed_and_carried() {
     let without = spend(
         &plan.account,
         &plan.signer,
-        plan.next.guard,
+        plan.next_state.guard,
         plan.coins.clone(),
         plan.outputs.clone(),
     );

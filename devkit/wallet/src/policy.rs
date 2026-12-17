@@ -13,18 +13,18 @@ use crate::{Coin, Result};
 /// a signature and names no other controller.
 ///
 /// A policy checks no signature. It asks the controller it names, which is among the inputs. So the
-/// script that spends it is complete before anything is signed, but for the request of its caller.
+/// signature script that spends it is complete before anything is signed, but for the request of
+/// its caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
     /// Its covenant ID: what the account or the policy before it names.
     pub id: Hash,
     /// The coin of its live output.
     pub coin: Coin,
-    /// The signature script that spends it. It starts with a request ([`Request`]), which
-    /// [`Policy::signature_script`] replaces with the caller's.
-    pub unlock: Vec<u8>,
-    /// The script of its successor.
-    pub script: ScriptPublicKey,
+    /// The signature script that spends it, without the request ([`Request`]) it starts with.
+    pub signature_script_after_request: Vec<u8>,
+    /// The script public key of its successor.
+    pub next_script_public_key: ScriptPublicKey,
     /// Whether the policy is changed, by its own rules.
     pub changed: bool,
     /// Whether the entry the witness takes answers a caller that is changed.
@@ -37,22 +37,16 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// The signature script that spends the policy beside the caller that asks `request` of it:
-    /// [`Policy::unlock`] with that request in the place of the one it starts with.
-    pub fn signature_script(&self, request: &Request) -> Result<Vec<u8>> {
-        let asked = request.script();
-        if self.unlock.len() < asked.len() || self.unlock[0] != request.push {
-            return Err("the witness of a policy starts with a request".into());
-        }
-        let mut signature_script = self.unlock.clone();
-        signature_script[..asked.len()].copy_from_slice(asked);
-        Ok(signature_script)
+    /// The signature script that spends the policy beside the caller that asks `request` of it: the
+    /// request, then [`Policy::signature_script_after_request`].
+    pub fn signature_script(&self, request: &Request) -> Vec<u8> {
+        [request.script(), &self.signature_script_after_request].concat()
     }
 
     /// The successor of the policy spent at input `index`: its script and its value, bound to that
     /// input. It may stand at any output.
     pub fn successor_output(&self, index: usize) -> Result<TransactionOutput> {
-        self.coin.successor_output(self.script.clone(), self.id, index)
+        self.coin.successor_output(self.next_script_public_key.clone(), self.id, index)
     }
 
     /// The policy's output after the transaction `tx` that spent it: the output bound to its input,

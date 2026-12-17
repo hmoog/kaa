@@ -9,7 +9,11 @@
 mod common;
 
 use common::*;
-use kaa_core_account::{Account, AccountRule, Address, AddressRule, RedeemScript};
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Close, Keep},
+    AccountRule, Address, AddressRule, RedeemScript,
+};
 use kaa_devkit_wallet::P2sh;
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
@@ -153,7 +157,7 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
     assert_eq!(Address::new(id).script_public_key(), pay_to_script_hash_script(&redeem));
     assert_eq!(kit.framework.address(id).unwrap(), Address::new(id));
     assert_eq!(
-        kit.framework.address_commitment(id).unwrap()[..],
+        kit.framework.address(id).unwrap().script_hash()[..],
         pay_to_script_hash_script(&redeem).script()[2..34]
     );
     // And the account's script is the account template with the controller in it.
@@ -174,7 +178,6 @@ fn the_scripts_take_zero_and_the_kit_refuses_it() {
     let kit = kit();
     assert!(kit.framework.account(Hash::default()).is_err());
     assert!(kit.framework.address(Hash::default()).is_err());
-    assert!(kit.framework.address_commitment(Hash::default()).is_err());
 }
 
 #[test]
@@ -185,22 +188,25 @@ fn each_signature_script_spends_the_account_as_it_was() {
     let next = Hash::from_bytes([0x65; 32]);
     let spent = account_listing(&first.as_bytes());
     let account = Account::new(first);
-    // Naming the same controller next, the account comes back as it is.
-    assert_eq!(
-        account.signature_script(first)[..],
-        [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 101], &spent].concat()
-    );
+    // Kept, the account comes back as it is: its witness pushes the controller it names. Changing
+    // to that controller is the same witness.
+    let kept = [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 101], &spent].concat();
+    assert_eq!(account.signature_script(Keep)[..], kept);
+    assert_eq!(account.signature_script(ChangeController(first))[..], kept);
+    assert_eq!(account.next_account(Keep), Some(account));
     // Naming another, the witness pushes that one, then the script as it was.
-    let signature_script = account.signature_script(next);
+    let signature_script = account.signature_script(ChangeController(next));
+    assert_eq!(account.next_account(ChangeController(next)), Some(Account::new(next)));
     assert_eq!(
         signature_script[..],
         [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 101], &spent].concat()
     );
-    assert_eq!(signature_script.len(), 136);
+    assert_eq!((signature_script.len(), Account::SIGNATURE_SCRIPT_LEN), (136, 136));
     // The close pushes an empty item, the one form the account closes for, then the script.
-    let closing = account.closing_signature_script();
+    let closing = account.signature_script(Close);
     assert_eq!(closing[..], [&[OpFalse][..], &[OpPushData1, 101], &spent].concat());
-    assert_eq!(closing.len(), 104);
+    assert_eq!((closing.len(), Account::CLOSING_SIGNATURE_SCRIPT_LEN), (104, 104));
+    assert_eq!(account.next_account(Close), None);
 }
 
 #[test]
@@ -214,13 +220,13 @@ fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
     assert_eq!(account.as_bytes(), account_listing(&controller.as_bytes()));
     // A signature script ends with the account's script, here after 35 bytes, an odd offset. The
     // account is read there, in place.
-    let signature_script = account.signature_script(controller);
+    let signature_script = account.signature_script(Keep);
     let (witness, read) = Account::ref_from_suffix(&signature_script).unwrap();
     assert_eq!((witness.len(), *read, read.controller), (35, account, controller));
     assert!(Account::ref_from_bytes(&signature_script[36..]).is_err());
     // Written in place, the next controller lands in those bytes, and nothing before them changes.
     let next = Hash::from_bytes([0x67; 32]);
-    let mut bytes = signature_script;
+    let mut bytes = signature_script.to_vec();
     Account::mut_from_suffix(&mut bytes).unwrap().1.controller = next;
     assert_eq!(bytes[..35], signature_script[..35]);
     assert_eq!(*Account::ref_from_suffix(&bytes).unwrap().1, Account::new(next));

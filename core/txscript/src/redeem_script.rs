@@ -10,12 +10,19 @@ pub trait RedeemScript {
     /// The script's bytes.
     fn redeem_script(&self) -> &[u8];
 
+    /// The script's hash: what a P2SH script public key holds of it.
+    fn script_hash(&self) -> [u8; SCRIPT_HASH_LEN] {
+        let hash = Params::new().hash_length(SCRIPT_HASH_LEN).hash(self.redeem_script());
+        let mut bytes = [0; SCRIPT_HASH_LEN];
+        bytes.copy_from_slice(hash.as_bytes());
+        bytes
+    }
+
     /// The script public key, of version 0, that pays to the script's hash.
     fn pay_to_script_hash_script(&self) -> [u8; SCRIPT_PUBLIC_KEY_LEN] {
-        let hash = Params::new().hash_length(32).hash(self.redeem_script());
         let mut script = [OpBlake2b; SCRIPT_PUBLIC_KEY_LEN];
         script[1] = OpData32;
-        script[2..SCRIPT_PUBLIC_KEY_LEN - 1].copy_from_slice(hash.as_bytes());
+        script[2..SCRIPT_PUBLIC_KEY_LEN - 1].copy_from_slice(&self.script_hash());
         script[SCRIPT_PUBLIC_KEY_LEN - 1] = OpEqual;
         script
     }
@@ -66,5 +73,8 @@ const fn push_len(len: usize) -> usize {
     if len <= 75 { 1 } else { 2 }
 }
 
-/// The length of a P2SH script public key: `OpBlake2b`, the push of a 32-byte hash, `OpEqual`.
-const SCRIPT_PUBLIC_KEY_LEN: usize = 35;
+/// The length of a script's hash.
+const SCRIPT_HASH_LEN: usize = 32;
+
+/// The length of a P2SH script public key: `OpBlake2b`, the push of the hash, `OpEqual`.
+const SCRIPT_PUBLIC_KEY_LEN: usize = 3 + SCRIPT_HASH_LEN;

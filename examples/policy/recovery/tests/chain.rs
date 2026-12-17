@@ -32,8 +32,12 @@
 mod common;
 
 use common::*;
-use kaa_devkit_argent::{Controller, Kit, Live};
-use kaa_devkit_wallet::{AccountCoin, Coin};
+use kaa_core_account::{
+    Account,
+    AccountOperation::{ChangeController, Keep},
+};
+use kaa_devkit_argent::{Kit, LiveExt};
+use kaa_devkit_wallet::{Coin, Live};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaspa_consensus_core::{
     Hash,
@@ -85,7 +89,7 @@ struct Chained {
     third: Level,
     /// The recovery controller of the last level.
     last: Fixture,
-    account: AccountCoin,
+    account: Live<Account>,
     coin: Coin,
 }
 
@@ -106,7 +110,11 @@ fn chained_ending(kit: Kit<'static>, end: Recovery, last: Fixture) -> Chained {
 }
 
 /// `coin` of `account` as an input, and its value back at the account's address less the fee.
-fn paying_the_fee(kit: &Kit<'_>, account: &AccountCoin, coin: &Coin) -> (Extra, TransactionOutput) {
+fn paying_the_fee(
+    kit: &Kit<'_>,
+    account: &Live<Account>,
+    coin: &Coin,
+) -> (Extra, TransactionOutput) {
     let change = kit.change(account.id, coin.utxo.amount - FEE);
     (Extra::address(kit, account.id, coin.clone()), change)
 }
@@ -171,7 +179,7 @@ impl Chained {
     fn account_naming(&self, controller: Hash) -> (Extra, TransactionOutput) {
         let state = self.kit.framework.account(controller).unwrap();
         (
-            Extra::account(&self.account, controller),
+            Extra::account(&self.account, ChangeController(controller)),
             self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
         )
     }
@@ -182,7 +190,7 @@ impl Chained {
         through(
             &self.kit,
             self.account_naming(controller),
-            controller != self.account.account.controller,
+            controller != self.account.state.controller,
             way,
             decider,
             paying_the_fee(&self.kit, &self.account, &self.coin),
@@ -191,7 +199,7 @@ impl Chained {
 
     /// [`Chained::spend`] with the account as it is.
     fn kept(&self, way: &[(&Level, Path)], decider: &Fixture) -> Layout {
-        self.spend(self.account.account.controller, way, decider)
+        self.spend(self.account.state.controller, way, decider)
     }
 
     /// `level` on its recovery path with its names as they are.
@@ -248,7 +256,7 @@ fn the_spend_controller_of_a_lower_level_changes_nothing_above_it() {
     let (first, second) = (&scene.first, &scene.second);
     let theirs = Fixture::open(kit, 0x61);
     let renamed = Path::Recover(first.renamed(&theirs));
-    let own = scene.account.account.controller;
+    let own = scene.account.state.controller;
     for (controller, path) in [
         // The first level comes back naming another spend controller.
         (own, renamed),
@@ -297,7 +305,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
 
     // The account is the one it was, and each level names its fresh spend controller and the level
     // below as before.
-    let account = scene.account.successor(&scene.account.account, &tx).unwrap();
+    let account = scene.account.successor(&scene.account.state, &tx).unwrap();
     let renewed = |level: &Level, at: usize| Level {
         spend_controller: fresh[at - 1].clone(),
         controller: level.controller.successor(&next[at - 1], &tx).unwrap(),
@@ -347,7 +355,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
     let (tx, entries) = after.spend(away.id, &way, &after.last).build();
     tx.assert_accepted(&entries);
     let moved = after.account.successor(&kit.framework.account(away.id).unwrap(), &tx).unwrap();
-    assert_eq!(moved.account.controller, away.id);
+    assert_eq!(moved.state.controller, away.id);
 
     // And it pays, asked about a spend: nothing is changed.
     let (tx, entries) = after.kept(&way, &after.last).build();
@@ -494,8 +502,8 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
         let place = |which: usize| order.iter().position(|part| *part == which).unwrap();
         let part = |which: usize| match which {
             0 => (
-                Extra::account(&scene.account, scene.account.account.controller),
-                scene.account.successor_output(&scene.account.account, place(0)).unwrap(),
+                Extra::account(&scene.account, Keep),
+                scene.account.successor_output(&scene.account.state, place(0)).unwrap(),
             ),
             1 => level_at(kit, first, Chained::passing(first), asked(place(0), false), place(1)),
             2 => level_at(kit, second, Path::Spend, asked(place(1), false), place(2)),

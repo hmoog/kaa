@@ -29,12 +29,12 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
-use kaa_core_account::Request;
+use kaa_core_account::{Account, AccountOperation::Keep, Request};
 use kaa_devkit_argent::{
-    ArtifactExt, Kit, Live,
+    ArtifactExt, Kit, LiveExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountCoin, Coin, Policy, TransactionExt};
+use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
 use kaa_examples_sigscheme_ots::{Ots, SpendMessage, Wallet};
 use kaspa_consensus_core::{
     Hash,
@@ -93,10 +93,11 @@ impl Pass {
         Policy {
             id: self.id,
             coin: self.coin.clone(),
-            unlock: pass_policy()
-                .entry_witness(PASS_CONTRACT, Self::state(self.named), "pass", &request)
-                .unwrap(),
-            script: self.coin.utxo.script_public_key.clone(),
+            signature_script_after_request: pass_policy()
+                .entry_signature_script(PASS_CONTRACT, Self::state(self.named), "pass", &request)
+                .unwrap()[size_of::<Request>()..]
+                .to_vec(),
+            next_script_public_key: self.coin.utxo.script_public_key.clone(),
             changed: false,
             answers_change: true,
             asks_for: Some(self.named),
@@ -108,7 +109,7 @@ impl Pass {
 /// An account behind `depth` fixture controllers, the last of which names a one-time-signature
 /// sigscheme on `chain`, with one coin of 10 KAS.
 struct Behind {
-    account: AccountCoin,
+    account: Live<Account>,
     passes: Vec<Pass>,
     signer: Live<Ots>,
     coin: Coin,
@@ -165,7 +166,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
 
     // In the builder's order each comes back at the output with the index of its input.
     let (account, signer) = plan.successors(&tx).unwrap();
-    assert_eq!(account.account, scene.account.account);
+    assert_eq!(account.state, scene.account.state);
     assert_eq!(signer.coin.outpoint.index, 2);
     assert_eq!(signer.state.guard, chain.after(0));
     signer.check(&kit).unwrap();
@@ -176,7 +177,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     // The policy's witness holds the account's request, no signature and nothing else about the
     // transaction. The witness of the controller that signs starts with the policy's request. The
     // work is in the controller that signs.
-    assert_eq!(tx.inputs[1].signature_script, policy.signature_script(&asked(0, false)).unwrap());
+    assert_eq!(tx.inputs[1].signature_script, policy.signature_script(&asked(0, false)));
     assert_eq!(tx.inputs[2].signature_script[..3], *asked(1, false).script());
     let units: Vec<u64> =
         (0..entries.len()).map(|index| tx.run(&entries, index).unwrap()).collect();
@@ -188,7 +189,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
         .account(account)
         .path(vec![Policy { coin: again, ..policy.clone() }])
         .signer(signer)
-        .next(Ots { guard: chain.after(1) })
+        .next_state(Ots { guard: chain.after(1) })
         .coins(vec![])
         .outputs(vec![]);
     // Nothing pays a fee here, so only the scripts are asked.
@@ -398,7 +399,8 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     // policy's own to say, and the library has no objection: the signature covers the successor.
     // This fixture has no entry that changes it, so its own script refuses the transaction.
     let mut changing = scene.payment(&chain);
-    changing.path[0].script = kit.script_public_key_for_actor(PASS, Pass::state(other.id)).unwrap();
+    changing.path[0].next_script_public_key =
+        kit.script_public_key_for_actor(PASS, Pass::state(other.id)).unwrap();
     changing.path[0].changed = true;
     let message = changing.message(&kit).unwrap();
     assert!(changing.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).is_err());
@@ -445,7 +447,7 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     // asked about a change, and so is the second, because the first passes the question on. Either
     // one that answers none is refused. Without the flag the scripts accept, and every request says
     // so.
-    let moving = scene.payment(&chain).next_controller(scene.signer.id);
+    let moving = scene.payment(&chain).change_controller(scene.signer.id);
     for at in [0, 1] {
         assert_eq!(
             unanswering(moving.clone(), at).message(&kit).unwrap_err().to_string(),
@@ -522,12 +524,15 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let mut inputs = vec![
         Extra {
             coin: account.coin.clone(),
-            unlock: account.account.signature_script(account.account.controller).to_vec(),
+            signature_script: account.state.signature_script(Keep).to_vec(),
         },
-        Extra { coin: astray.coin.clone(), unlock: astray.policy().unlock },
+        Extra {
+            coin: astray.coin.clone(),
+            signature_script: astray.policy().signature_script(&asked(0, false)),
+        },
         Extra {
             coin: signer.coin.clone(),
-            unlock: unlock(
+            signature_script: signature_script(
                 &kit,
                 &signer.state,
                 &asked(1, false),

@@ -8,11 +8,9 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript};
-use kaa_core_account::Request;
-/// What the devkit adds to an account: its opening, its place in a transaction and a `Spend`.
-pub use kaa_devkit_argent::AccountCoinExt;
-use kaa_devkit_argent::{Controller, Kit, Live, SigScheme};
-use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
+use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::{MaskedSignature, SchnorrMasked};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -132,13 +130,13 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Key) -> Live<SchnorrMasked> 
 /// A spend of `account` signed by `signer`, which the account names directly. The account comes
 /// back as it is.
 pub fn plan(
-    account: &AccountCoin,
+    account: &Live<Account>,
     signer: &Live<SchnorrMasked>,
     next: Key,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
-    Plan::new(account.spend(signer, next.state()).coins(coins)).outputs(outputs)
+    Plan::new(Spend::new(account, signer, next.state()).coins(coins)).outputs(outputs)
 }
 
 /// `plan` signed by `key` and assembled by the library, which runs every input as it builds.
@@ -154,7 +152,7 @@ pub struct Scene {
     /// The key the spend of [`Scene::payment`] installs.
     pub next: Key,
     pub signer: Live<SchnorrMasked>,
-    pub account: AccountCoin,
+    pub account: Live<Account>,
     pub coin: Coin,
 }
 
@@ -201,7 +199,7 @@ pub fn controller_witness(
     signature: &MaskedSignature,
     next: &SchnorrMasked,
 ) -> Result<Vec<u8>> {
-    state.unlock(
+    state.signature_script(
         kit,
         SchnorrMasked::ENTRY,
         request,
@@ -325,7 +323,7 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMasked) -> Layout {
     outputs[AT_CONTROLLER] = scene.signer.back(&scene.kit, next, AT_CONTROLLER);
     Layout {
         inputs: vec![
-            Extra::account(&scene.account, scene.account.account.controller),
+            Extra::account(&scene.account, Keep),
             Extra::unsigned(scene.signer.coin.clone()),
             Extra::address(&scene.kit, scene.account.id, scene.coin.clone()),
         ],

@@ -35,7 +35,7 @@ impl SchnorrMasked {
 }
 
 impl Controller for SchnorrMasked {
-    fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
+    fn values(&self) -> BTreeMap<String, ArtifactValue> {
         state! { commitment: self.commitment }
     }
 
@@ -51,7 +51,7 @@ impl Controller for SchnorrMasked {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked::SigScheme";
-    const WHAT: &'static str = "masked Schnorr sigscheme";
+    const NAME: &'static str = "masked Schnorr sigscheme";
     /// `sigscheme.ag`, the app, imports nothing. `commitment.ag` is the commitment as a function.
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
@@ -63,7 +63,7 @@ impl SigScheme for SchnorrMasked {
     /// Refuses a next commitment that is the one the controller holds.
     fn check_spend(spend: &Spend<Self>, _kit: &Kit<'_>) -> Result<()> {
         // The script refuses it as well: the key that signs now is revealed by this spend.
-        if spend.next == spend.signer.state {
+        if spend.next_state == spend.signer.state {
             return Err("the next commitment is the one the controller holds".into());
         }
         Ok(())
@@ -91,7 +91,7 @@ impl SigScheme for SchnorrMasked {
         signature: &MaskedSignature,
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
-        Ok(args![signature.key, signature.signature, spend.next.commitment])
+        Ok(args![signature.key, signature.signature, spend.next_state.commitment])
     }
 
     type Key = Keypair;

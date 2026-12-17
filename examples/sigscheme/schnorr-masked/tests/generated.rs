@@ -9,7 +9,7 @@ use std::{fs, path::Path, sync::OnceLock};
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
 use kaa_examples_sigscheme_schnorr_masked::SchnorrMasked;
-use kaa_testing::assert_silverscript_current;
+use kaa_testing::{ControllerTestExt, assert_silverscript_current};
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 

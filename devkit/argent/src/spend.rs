@@ -1,22 +1,23 @@
 //! What one signature of a sigscheme authorizes in a transaction.
 //!
-//! A [`Spend`] is started from the account ([`AccountCoinExt::spend`]) with the sigscheme that
-//! signs and what that sigscheme holds afterwards. The caller adds the policies between the account
-//! and the sigscheme, the coins and the token transfers. [`TxContextExt::spend`] lays the spend
-//! into an Argent [`TxContext`], before, between or after whatever else the transaction holds, with
-//! the key that signs. [`Kit::assemble`] or [`Kit::prove`] builds the transaction, and the spend
-//! signs while it is built: every check of the library runs on that transaction, and only then does
-//! the key sign. A signing library signs only a transaction in which every covenant among the
-//! inputs is one the spend spends. [`Spend::message`] gives the same message beforehand, for a
-//! signer that wants to see it first.
+//! A [`Spend`] is started ([`Spend::new`]) from the account, the sigscheme that signs and what that
+//! sigscheme holds afterwards. The caller adds the policies between the account and the sigscheme,
+//! the coins and the token transfers, and what the spend does to the account ([`AccountOperation`])
+//! if it does not keep it. [`TxContextExt::spend`] lays the spend into an Argent [`TxContext`],
+//! before, between or after whatever else the transaction holds, with the key that signs.
+//! [`Kit::assemble`] or [`Kit::prove`] builds the transaction, and the spend signs while it is
+//! built: every check of the library runs on that transaction, and only then does the key sign. A
+//! signing library signs only a transaction in which every covenant among the inputs is one the
+//! spend spends. [`Spend::message`] gives the same message beforehand, for a signer that wants to
+//! see it first.
 //!
 //! What differs from one sigscheme to another is the [`SigScheme`] trait: what its key signs, given
 //! the engine's signing hash of its input, how it signs, the arguments of its witness, and what it
 //! refuses beyond the checks here.
 
 use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext, args};
-use kaa_core_account::{Account, Address, Request};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation, Address, Request};
+use kaa_devkit_wallet::{Coin, Live, P2sh, Policy, Result, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash::SigHashReusedValuesUnsync,
@@ -27,15 +28,17 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 
-use crate::{AccountCoinExt, Kit, Live, SigScheme, TxContextExt, kcc20::Transfer};
+use crate::{Kit, LiveExt, SigScheme, TxContextExt, kcc20::Transfer};
 
-/// What one signature authorizes: the account, the controllers between it and the one that signs,
-/// the controller that signs, and what the spend takes at the account's address: coins, and token
-/// transfers.
+/// What one signature authorizes: the account and what happens to it, the controllers between it
+/// and the one that signs, the controller that signs, and what the spend takes at the account's
+/// address: coins, and token transfers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spend<S: SigScheme> {
     /// The account the spend spends.
-    pub account: AccountCoin,
+    pub account: Live<Account>,
+    /// What the spend does to the account.
+    pub account_operation: AccountOperation,
     /// The controllers between the account and the one that signs, in order. The account names the
     /// first, each is meant to name the next, and the last to name `signer`. Empty when the
     /// account names `signer` itself.
@@ -43,11 +46,7 @@ pub struct Spend<S: SigScheme> {
     /// The controller that signs.
     pub signer: Live<S>,
     /// What the signing controller holds afterwards.
-    pub next: S,
-    /// The controller the account names afterwards, or `None` to leave the account as it is.
-    pub next_controller: Option<Hash>,
-    /// Whether the spend closes the account: it is spent for the last time and has no successor.
-    pub close: bool,
+    pub next_state: S,
     /// The coins at the account's address that the spend takes.
     pub coins: Vec<Coin>,
     /// KCC-20 transfers of tokens the account holds, at most one per token.
@@ -55,21 +54,37 @@ pub struct Spend<S: SigScheme> {
 }
 
 impl<S: SigScheme> Spend<S> {
+    /// A spend of `account` that `signer` signs and leaves holding `next_state`. It keeps the
+    /// account ([`AccountOperation::Keep`]), and has no path, no coins and no transfers.
+    pub fn new(account: &Live<Account>, signer: &Live<S>, next_state: S) -> Self {
+        Spend {
+            account: account.clone(),
+            account_operation: AccountOperation::Keep,
+            path: vec![],
+            signer: signer.clone(),
+            next_state,
+            coins: vec![],
+            transfers: vec![],
+        }
+    }
+
     /// The policies between the account and the signer.
     pub fn path(mut self, path: Vec<Policy>) -> Self {
         self.path = path;
         self
     }
 
-    /// The spend with the account naming `controller` afterwards.
-    pub fn next_controller(mut self, controller: Hash) -> Self {
-        self.next_controller = Some(controller);
+    /// The spend with the account naming `controller` afterwards
+    /// ([`AccountOperation::ChangeController`]), whatever it did to the account before.
+    pub fn change_controller(mut self, controller: Hash) -> Self {
+        self.account_operation = AccountOperation::ChangeController(controller);
         self
     }
 
-    /// The spend closing the account.
+    /// The spend closing the account ([`AccountOperation::Close`]), whatever it did to the account
+    /// before.
     pub fn close(mut self) -> Self {
-        self.close = true;
+        self.account_operation = AccountOperation::Close;
         self
     }
 
@@ -98,22 +113,19 @@ impl<S: SigScheme> Spend<S> {
         coins
     }
 
-    /// What the account holds after this spend. Refused for a spend that closes it.
-    pub fn next_account(&self) -> Result<Account> {
-        if self.close {
-            return Err("the spend closes the account: it holds nothing afterwards".into());
-        }
-        match self.next_controller {
-            Some(controller) => self.account.next_account(controller),
-            None => Ok(self.account.account),
-        }
+    /// What the account holds after this spend, or `None` if the spend closes it
+    /// ([`Live::next_account`]).
+    pub fn next_account(&self) -> Result<Option<Account>> {
+        self.account.next_account(self.account_operation)
     }
 
     /// The account and the signing controller after this spend confirms in `tx`, each found by its
     /// binding to the input that spends it. Refused if the spend closes the account.
-    pub fn successors(&self, tx: &Transaction) -> Result<(AccountCoin, Live<S>)> {
-        let account = self.account.successor(&self.next_account()?, tx)?;
-        Ok((account, self.signer.successor(&self.next, tx)?))
+    pub fn successors(&self, tx: &Transaction) -> Result<(Live<Account>, Live<S>)> {
+        let next =
+            self.next_account()?.ok_or("the spend closes the account: it has no successor")?;
+        let account = self.account.successor(&next, tx)?;
+        Ok((account, self.signer.successor(&self.next_state, tx)?))
     }
 
     /// Check the spend itself: the account and the signing controller are the live outputs they
@@ -128,10 +140,9 @@ impl<S: SigScheme> Spend<S> {
     /// [`Policy`] says it.
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
         self.account.check()?;
-        self.check_close()?;
+        let mut changed = self.changes_account()?;
         self.signer.check(kit)?;
         let mut seen = vec![self.account.id, self.signer.id];
-        let mut changed = self.changes_account();
         for (at, policy) in self.path.iter().enumerate() {
             if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
                 return Err("a policy of the path does not carry its covenant ID".into());
@@ -149,7 +160,7 @@ impl<S: SigScheme> Spend<S> {
             seen.push(policy.id);
         }
         let named = self.path.first().map_or(self.signer.id, |policy| policy.id);
-        if self.account.account.controller != named {
+        if self.account.state.controller != named {
             return Err(match self.path.is_empty() {
                 true => "the account does not name this controller".into(),
                 false => "the account does not name the first controller of the path".into(),
@@ -160,7 +171,7 @@ impl<S: SigScheme> Spend<S> {
         self.check_names()?;
         kit.framework.check_coins(self.account.id, &self.coins)?;
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
-        self.next
+        self.next_state
             .check(self.signer.id)
             .map_err(|error| format!("the next state is refused: {error}"))?;
         S::check_spend(self, kit)
@@ -184,11 +195,8 @@ impl<S: SigScheme> Spend<S> {
         Self: 'a,
     {
         self.check(kit)?;
-        let mut changed = self.changes_account();
-        context = match self.close {
-            true => self.account.enter_closing(context),
-            false => self.account.enter(context, &self.next_account()?)?,
-        };
+        let mut changed = self.changes_account()?;
+        context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
             let request = Self::request(&context, changed)?;
             changed |= policy.changed;
@@ -197,7 +205,7 @@ impl<S: SigScheme> Spend<S> {
                 .input(
                     policy.coin.outpoint,
                     policy.coin.utxo.clone(),
-                    policy.signature_script(&request)?,
+                    policy.signature_script(&request),
                     0,
                 )
                 .output(successor.script_public_key, successor.covenant, successor.value);
@@ -216,7 +224,7 @@ impl<S: SigScheme> Spend<S> {
         context = context
             .actor_input(
                 S::ACTOR,
-                self.signer.state.artifact(),
+                self.signer.state.values(),
                 call,
                 signer.outpoint,
                 signer.utxo.clone(),
@@ -224,7 +232,7 @@ impl<S: SigScheme> Spend<S> {
             )
             .actor_output(
                 S::ACTOR,
-                self.next.artifact(),
+                self.next_state.values(),
                 CovenantBinding::new(index, self.signer.id),
                 signer.utxo.amount,
             );
@@ -239,9 +247,9 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// Whether the spend changes the account: it closes, or comes back naming another controller.
-    fn changes_account(&self) -> bool {
-        self.close
-            || self.next_controller.is_some_and(|next| next != self.account.account.controller)
+    /// Refused as [`Spend::next_account`] is.
+    fn changes_account(&self) -> Result<bool> {
+        Ok(self.next_account()? != Some(self.account.state))
     }
 
     /// What the last input of `context` asks of the controller laid in after it, about a change if
@@ -249,18 +257,6 @@ impl<S: SigScheme> Spend<S> {
     fn request(context: &TxContext<'_>, changed: bool) -> Result<Request> {
         Request::new(u16::try_from(context.inputs.len() - 1)?, changed)
             .ok_or_else(|| "the spend stands too far back among the inputs for a request".into())
-    }
-
-    /// A spend that closes the account names no controller for it. Without a close, the account
-    /// comes back naming a controller it may name.
-    fn check_close(&self) -> Result<()> {
-        if !self.close {
-            return self.next_account().map(|_| ());
-        }
-        if self.next_controller.is_some() {
-            return Err("a spend that closes the account names no controller for it".into());
-        }
-        Ok(())
     }
 
     /// No policy is an account: an account among the inputs is signed for only when the caller
@@ -316,9 +312,8 @@ impl<S: SigScheme> Spend<S> {
     /// - it spends every input of the spend once, and its covenant bindings are what the engine
     ///   accepts;
     /// - the controller the account names is among the inputs, and the account comes back as one
-    ///   output bound to it ([`AccountCoin::check_paired`]), or closes
-    ///   ([`AccountCoin::check_closed`]), and each policy comes back as one output bound to it
-    ///   ([`Policy::check_laid_in`]);
+    ///   output bound to it ([`Live::check_paired`]), or closes ([`Live::check_closed`]), and each
+    ///   policy comes back as one output bound to it ([`Policy::check_laid_in`]);
     /// - no other input belongs to a covenant or is a coin at the account's address: the signature
     ///   covers the whole transaction, and either would move under it;
     /// - the outputs that continue a lineage of the spend are the successors and token outputs the
@@ -340,11 +335,11 @@ impl<S: SigScheme> Spend<S> {
         CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec())).map_err(
             |error| format!("the engine refuses the covenant bindings of the outputs: {error}"),
         )?;
-        if self.close {
+        if self.account_operation == AccountOperation::Close {
             let index = tx.input_index(&self.account.coin.outpoint)?;
             self.account.check_closed(tx, entries, index)?;
         } else {
-            AccountCoin::check_paired(tx, entries, &[&self.account])?;
+            Live::check_paired(tx, entries, &[&self.account])?;
         }
         for policy in &self.path {
             policy.check_laid_in(tx, tx.input_index(&policy.coin.outpoint)?)?;
@@ -401,15 +396,15 @@ impl<S: SigScheme> Spend<S> {
     /// ones the spend makes, wherever they stand, and those of each transfer keep their order.
     fn check_made(&self, kit: &Kit<'_>, tx: &Transaction, spent: &[&Coin]) -> Result<()> {
         let mut made = Vec::new();
-        if !self.close {
+        if let Some(next) = self.next_account()? {
             let index = tx.input_index(&self.account.coin.outpoint)?;
-            made.push(self.account.successor_output(&self.next_account()?, index)?);
+            made.push(self.account.successor_output(&next, index)?);
         }
         for policy in &self.path {
             made.push(policy.successor_output(tx.input_index(&policy.coin.outpoint)?)?);
         }
         let signer = tx.input_index(&self.signer.coin.outpoint)?;
-        let script = self.next.script(kit)?;
+        let script = self.next_state.script_public_key(kit)?;
         made.push(self.signer.coin.successor_output(script, self.signer.id, signer)?);
         let mut transfers = Vec::new();
         for transfer in &self.transfers {

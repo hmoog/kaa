@@ -21,13 +21,13 @@ use std::path::Path;
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address, Request};
-use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, Live, Spend, TxContextExt};
-use kaa_devkit_wallet::{AccountCoin, Coin, P2sh, Policy, Result};
+use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend, TxContextExt};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy, Result};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaa_testing::{
-    CoinTestExt, FEE, InputSigScriptTestExt, KAS, KitTestExt, Measurement, ScriptPublicKeyTestExt,
-    TransactionTestExt,
+    CoinTestExt, ControllerTestExt, FEE, InputSigScriptTestExt, KAS, KitTestExt, LiveTestExt,
+    Measurement, ScriptPublicKeyTestExt, TransactionTestExt,
 };
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
@@ -74,9 +74,9 @@ impl Keys {
 
     /// A spend of `account` for the next key of this journal to sign, with `path` between the
     /// account and this controller. It takes the one `coin`.
-    fn spend(&self, account: &AccountCoin, path: Vec<Policy>, coin: &Coin) -> Result<Spend<Ots>> {
+    fn spend(&self, account: &Live<Account>, path: Vec<Policy>, coin: &Coin) -> Result<Spend<Ots>> {
         let next = self.journal.next(&self.signer.state)?;
-        Ok(account.spend(&self.signer, next).path(path).coins(vec![coin.clone()]))
+        Ok(Spend::new(account, &self.signer, next).path(path).coins(vec![coin.clone()]))
     }
 
     /// Have the journal build the transaction of `spend`, run it in the script engine and sign it.
@@ -178,16 +178,15 @@ fn main() -> Result<()> {
     step(2, "An account that names a sigscheme directly");
     let mut first = Keys::open(&kit, work, 0x11)?;
     let initial = kit.framework.account(first.id())?;
-    let opening = AccountCoin::genesis(
-        &kit,
+    let opening = kit.launch_account(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
         &initial,
         RESERVE,
         &[],
     )?;
-    let account = AccountCoin::verify_genesis(&opening, &initial)?;
-    let address = kit.framework.address(account.id)?.p2sh(Prefix::Testnet);
+    let account = initial.verify_genesis(&opening)?;
+    let address = kit.framework.address(account.id)?.p2sh_address(Prefix::Testnet);
     println!("   sigscheme S1, one-time signatures, ID {}", short(&first.id().as_bytes()));
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
@@ -226,13 +225,13 @@ fn main() -> Result<()> {
     );
 
     step(4, "S1 signs the account over to level 1");
-    let spend = first.spend(&account, vec![], &coin)?.next_controller(level1.id);
+    let spend = first.spend(&account, vec![], &coin)?.change_controller(level1.id);
     let (moved, entries) = first.carry_out(&kit, &spend, 0)?;
     show(&moved, &entries)?;
     let (account, coin) = (spend.successors(&moved)?.0, change(&moved)?);
     level1.check_named_by(&kit, &account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
-        kit.framework.address(account.id)?.p2sh(Prefix::Testnet) == address
+        kit.framework.address(account.id)?.p2sh_address(Prefix::Testnet) == address
     });
 
     step(5, "Pay through level 1");
@@ -245,8 +244,9 @@ fn main() -> Result<()> {
     println!("   That level adds {} bytes to the payment.", behind_bytes - direct_bytes);
     let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
     let level1 = level1.successor(&level1.state, &paid)?;
-    let leaving =
-        first.spend(&account, vec![level1.spend_policy(&kit)?], &coin)?.next_controller(first.id());
+    let leaving = first
+        .spend(&account, vec![level1.spend_policy(&kit)?], &coin)?
+        .change_controller(first.id());
     let refused = first.authorize(&kit, &leaving, 0).is_err();
     println!(
         "   S1 cannot take the account back out: the account would ask level 1 about a change, and its spend path answers none: {refused}"
@@ -277,7 +277,7 @@ fn main() -> Result<()> {
         "   S2 cannot give level 1 another sigscheme: level 1 would ask level 2 about a change: {refused}"
     );
     let moving =
-        second.spend(&account, way(&level1, &level2)?, &coin)?.next_controller(second.id());
+        second.spend(&account, way(&level1, &level2)?, &coin)?.change_controller(second.id());
     let refused = second.authorize(&kit, &moving, 0).is_err();
     println!("   Nor can it move the account: {refused}");
     println!("   No key was used for either: {}", second.next_key_is_free()?);
@@ -346,14 +346,14 @@ fn main() -> Result<()> {
     println!("   The library refuses: {refusal}.");
     let payer = Coin::ordinary(0xb2, KAS);
     let request = Request::new(0, false).ok_or("a request of input 0")?;
-    let unlock = last.state.unlock_recovery(&kit, &request, &next)?;
+    let signature_script = last.state.recovery_signature_script(&kit, &request, &next)?;
     let inputs = vec![
         TransactionInput::new_with_compute_budget(payer.outpoint, vec![], 0, 0),
-        TransactionInput::new_with_compute_budget(last.coin.outpoint, unlock, 0, 0),
+        TransactionInput::new_with_compute_budget(last.coin.outpoint, signature_script, 0, 0),
     ];
     let outputs = vec![
         TransactionOutput::new(payer.utxo.amount - FEE, ScriptPublicKey::ordinary()),
-        last.coin.back(next.script(&kit)?, last.id, 1),
+        last.coin.back(next.script_public_key(&kit)?, last.id, 1),
     ];
     let entries = [payer.utxo, last.coin.utxo.clone()];
     let mut tx =

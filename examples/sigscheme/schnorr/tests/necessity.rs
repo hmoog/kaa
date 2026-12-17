@@ -39,6 +39,7 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue};
 use common::*;
+use kaa_core_account::AccountOperation::Keep;
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::Result;
 use kaa_examples_sigscheme_schnorr::Schnorr;
@@ -107,7 +108,10 @@ fn copy(edit: impl Fn(&str) -> Result<String>) -> (&'static Artifact, Vec<String
     ));
     // A copy is another script: the same key gives another output script.
     let state = Schnorr { key: public(1) };
-    assert_ne!(state.script(&kit_of(scripts)).unwrap(), state.script(&kit()).unwrap());
+    assert_ne!(
+        state.script_public_key(&kit_of(scripts)).unwrap(),
+        state.script_public_key(&kit()).unwrap()
+    );
     (scripts, silverscript(work.path()))
 }
 
@@ -164,7 +168,7 @@ fn takeover(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
         kit,
         &mut tx,
         &entries,
-        Some((account, account.account.controller)),
+        Some((account, Keep)),
         &[(AT_COIN, account.id)],
         &[],
     );
@@ -184,7 +188,7 @@ fn without_the_signature_check_anybody_pays_themselves_and_takes_the_controller(
     tx.assert_accepted(&entries);
     assert_eq!(
         tx.outputs[AT_CONTROLLER].script_public_key,
-        Schnorr { key: public(0x5f) }.script(&weak.kit).unwrap()
+        Schnorr { key: public(0x5f) }.script_public_key(&weak.kit).unwrap()
     );
 }
 
@@ -206,7 +210,7 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
         kit,
         &mut tx,
         &entries,
-        Some((account, account.account.controller)),
+        Some((account, Keep)),
         &[(AT_COIN, account.id)],
         &[],
     );
@@ -217,7 +221,7 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
         AT_CONTROLLER,
         &scene.controller,
         &scene.owner,
-        plan.next.key,
+        plan.next_state.key,
     );
     (tx, entries)
 }
@@ -270,7 +274,7 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
         kit,
         &mut tx,
         &entries,
-        Some((account, account.account.controller)),
+        Some((account, Keep)),
         &[(AT_COIN, account.id)],
         &[],
     );
@@ -281,7 +285,7 @@ fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
         AT_CONTROLLER,
         &scene.controller,
         &scene.owner,
-        plan.next.key,
+        plan.next_state.key,
     );
     (tx, entries)
 }
@@ -344,7 +348,7 @@ fn redirected_under_none(
         kit,
         &mut tx,
         &entries,
-        Some((account, account.account.controller)),
+        Some((account, Keep)),
         &[(AT_COIN, account.id)],
         &[],
     );
@@ -354,18 +358,23 @@ fn redirected_under_none(
         signature.to_vec()
     };
     match copied {
-        None => {
-            put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &witness, plan.next.key)
-        }
+        None => put_signature(
+            kit,
+            &mut tx,
+            AT_CONTROLLER,
+            &scene.controller,
+            &witness,
+            plan.next_state.key,
+        ),
         Some(scripts) => {
             let args = [
                 ArtifactValue::Bytes(ONLY_SPENT.number.to_vec()),
                 ArtifactValue::Bytes(witness),
-                ArtifactValue::Bytes(plan.next.key.to_vec()),
+                ArtifactValue::Bytes(plan.next_state.key.to_vec()),
             ];
-            let state = scene.controller.state.artifact();
+            let state = scene.controller.state.values();
             tx.inputs[AT_CONTROLLER].signature_script =
-                scripts.entry_witness("SigScheme", state, "authorize", &args).unwrap();
+                scripts.entry_signature_script("SigScheme", state, "authorize", &args).unwrap();
             tx.finalize();
         }
     }

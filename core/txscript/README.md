@@ -53,9 +53,11 @@ kaa-core-account implements it for its two scripts.
 
 | Item | What it is |
 | --- | --- |
+| `RedeemScript::script_hash()` | The script's hash, 32 bytes: what a P2SH script public key holds of it. |
 | `RedeemScript::pay_to_script_hash_script()` | The script public key, of version 0, that pays to the script's hash: `OpBlake2b`, the push of the hash, `OpEqual`, 35 bytes. The one Kaspa's `pay_to_script_hash_script` gives. |
 | `RedeemScript::pay_to_script_hash_signature_script::<N>(witness)` | The signature script that spends that output: the witness, then the push of the script. The one Kaspa's `pay_to_script_hash_signature_script` gives. `N` is its length, checked. |
 | `pay_to_script_hash_signature_script_len(witness, redeem_script)` | That length, from the lengths of the two, as a `const fn` for `N`. |
+| `SignatureScript<N>` | A signature script of at most `N` bytes, held in place, for a script whose length is known only when it is written: `new(script)` takes its bytes, and it derefs to them. kaa-core-account gives an account's signature script as one, because the one that closes the account is shorter than the others. |
 
 ## Using it
 
@@ -112,7 +114,9 @@ let signature_script: [u8; SIGNATURE_SCRIPT_LEN] =
 | [`src/opcodes.rs`](src/opcodes.rs) | Kaspa's opcodes by kaspa-txscript's names and values, which `kaspa-txscript` itself holds only with `std`. |
 | [`src/assembled.rs`](src/assembled.rs) | `Assembled`: the bytes and where each block stands. |
 | [`src/redeem_script.rs`](src/redeem_script.rs) | `RedeemScript`: the P2SH script public key and signature script, and the signature script's length. |
+| [`src/signature_script.rs`](src/signature_script.rs) | `SignatureScript`: a signature script held in place. |
 | [`tests/opcodes.rs`](tests/opcodes.rs) | Every opcode against kaspa-txscript's. |
 | [`tests/redeem_script.rs`](tests/redeem_script.rs) | The script public key and the signature script against kaspa-txscript's, across the lengths a redeem script takes, and the lengths `RedeemScript` refuses. |
+| [`tests/signature_script.rs`](tests/signature_script.rs) | A signature script held in place, of every length up to its own, and the one that does not fit. |
 | [`tests/asm.rs`](tests/asm.rs) | Every push and number against Kaspa's `ScriptBuilder`, a branch with its blocks, the built-ins, run in Kaspa's script engine where they run without a transaction, and the code `assemble` refuses. |
 | [`docs/security.md`](docs/security.md) | What the crate guarantees, and the evidence. |

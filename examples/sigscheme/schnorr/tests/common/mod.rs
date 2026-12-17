@@ -13,9 +13,9 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
-use kaa_core_account::Request;
-use kaa_devkit_argent::{AccountCoinExt, Controller, Kit, Live, SigScheme};
-use kaa_devkit_wallet::{AccountCoin, Coin, Result, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation, Request};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
+use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr::Schnorr;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -94,7 +94,7 @@ pub struct Scene {
     pub kit: Kit<'static>,
     pub owner: Keypair,
     pub controller: Live<Schnorr>,
-    pub account: AccountCoin,
+    pub account: Live<Account>,
     pub coin: Coin,
 }
 
@@ -118,7 +118,7 @@ impl Scene {
     /// A spend of the coin at the account's address to `outputs`, with no path. The controller
     /// comes back holding `next_key`.
     pub fn plan(&self, next_key: Word, outputs: Vec<TransactionOutput>) -> Plan {
-        let spend = self.account.spend(&self.controller, Schnorr { key: next_key });
+        let spend = Spend::new(&self.account, &self.controller, Schnorr { key: next_key });
         Plan::new(spend.coins(vec![self.coin.clone()])).outputs(outputs)
     }
 
@@ -154,7 +154,7 @@ pub fn unsigned(coins: &[&Coin], outputs: Vec<TransactionOutput>) -> (Transactio
 
 /// The signature script that spends a controller holding `state` with `signature`, beside the
 /// caller that asks `request` of it, and leaves it holding `next_key`.
-pub fn unlock(
+pub fn signature_script(
     kit: &Kit<'_>,
     state: &Schnorr,
     request: &Request,
@@ -162,7 +162,7 @@ pub fn unlock(
     next_key: Word,
 ) -> Vec<u8> {
     let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-    state.unlock(kit, "authorize", request, &args).unwrap()
+    state.signature_script(kit, "authorize", request, &args).unwrap()
 }
 
 /// Sign exactly `tx` at input `index` with `keypair`, as the controller `controller` that leaves
@@ -198,10 +198,10 @@ pub fn put_signature(
 ) {
     let state = &controller.state;
     tx.inputs[index].signature_script = match <&[u8; SCHNORR_SIGNATURE_SIZE]>::try_from(signature) {
-        Ok(signature) => unlock(kit, state, &ONLY_SPENT, signature, next_key),
+        Ok(signature) => signature_script(kit, state, &ONLY_SPENT, signature, next_key),
         Err(_) => {
             const STAND_IN: [u8; SCHNORR_SIGNATURE_SIZE] = [0x5a; SCHNORR_SIGNATURE_SIZE];
-            let encoded = unlock(kit, state, &ONLY_SPENT, &STAND_IN, next_key);
+            let encoded = signature_script(kit, state, &ONLY_SPENT, &STAND_IN, next_key);
             let pushed = push(&STAND_IN);
             let at: Vec<usize> = (0..encoded.len() - pushed.len())
                 .filter(|at| encoded[*at..].starts_with(&pushed))
@@ -218,20 +218,19 @@ pub fn push(data: &[u8]) -> Vec<u8> {
     ScriptBuilder::new().add_data(data).unwrap().drain()
 }
 
-/// The witness of the account at input 0, coming back naming `next_controller`, and of each coin of
-/// `account` at the inputs of `coins`. Ordinary coins at the inputs of `ordinary` are signed last,
-/// over the transaction as it then stands.
+/// The witness of the account at input 0 for the operation beside it, and of each coin of `account`
+/// at the inputs of `coins`. Ordinary coins at the inputs of `ordinary` are signed last, over the
+/// transaction as it then stands.
 pub fn put_framework_witnesses(
     kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
-    account: Option<(&AccountCoin, Hash)>,
+    account: Option<(&Live<Account>, AccountOperation)>,
     coins: &[(usize, Hash)],
     ordinary: &[usize],
 ) {
-    if let Some((account, next_controller)) = account {
-        tx.inputs[AT_ACCOUNT].signature_script =
-            account.account.signature_script(next_controller).to_vec();
+    if let Some((account, operation)) = account {
+        tx.inputs[AT_ACCOUNT].signature_script = account.state.signature_script(operation).to_vec();
     }
     for (index, account_id) in coins {
         tx.inputs[*index].signature_script =
