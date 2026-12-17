@@ -19,3 +19,8 @@ kaspa-txscript.workspace       = true
 serde.workspace                = true
 serde_json.workspace           = true
 silverscript-abi.workspace     = true
+
+[dev-dependencies]
+kaa-testing.workspace     = true
+kaspa-addresses.workspace = true
+tempfile.workspace        = true

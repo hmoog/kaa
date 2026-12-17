@@ -50,7 +50,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     // The account is pointed at another controller. Its script changes and its ID does not, so its
     // address does not.
     let before = kit.deposit(account.id, 0x13, 5 * KAS);
-    let second = open_controller(&kit, 0x14);
+    let second = OpenController::open(&kit, 0x14);
     let (tx, entries) = spend(&kit, &account, &first, ChangeController(second.id), &[], &[]);
     tx.assert_accepted(&entries);
     let next = account.next_account(ChangeController(second.id)).unwrap().unwrap();
@@ -403,7 +403,7 @@ fn with_an_open_controller_anybody_moves_a_coin_anywhere() {
     );
 
     // The same somebody can take the account along: it comes back naming a controller of theirs.
-    let theirs = open_controller(&kit, 0x73);
+    let theirs = OpenController::open(&kit, 0x73);
     let (tx, entries) = spend(
         &kit,
         &account,

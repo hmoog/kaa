@@ -1,6 +1,6 @@
 //! An input of a transaction built by hand, and the transaction built from such inputs.
 
-use kaa_core_account::{Account, AccountOperation, Address};
+use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_wallet::{AddressExt, Coin, Live};
 use kaspa_consensus_core::{
     Hash,
@@ -9,7 +9,7 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
 
-use crate::{ScriptPublicKeyTestExt, TransactionTestExt};
+use crate::{ScriptPublicKeyTestExt, TransactionTestExt, open::OpenController};
 
 /// An input and the signature script that spends it.
 #[derive(Clone)]
@@ -40,6 +40,19 @@ impl Extra {
     /// `coin` with no witness yet.
     pub fn unsigned(coin: Coin) -> Self {
         Self { coin, signature_script: vec![] }
+    }
+
+    /// The open controller `controller` beside an account at input 0 that is only spent.
+    pub fn controller(controller: &OpenController) -> Self {
+        Self { signature_script: controller.signature_script(), coin: controller.coin.clone() }
+    }
+
+    /// The open controller `controller` beside the caller that `caller_ref` names.
+    pub fn controller_asked(controller: &OpenController, caller_ref: CallerRef) -> Self {
+        Self {
+            signature_script: controller.signature_script_asked(caller_ref),
+            coin: controller.coin.clone(),
+        }
     }
 
     /// The ordinary coin `coin` with no witness yet: [`raw`] signs it.

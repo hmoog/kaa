@@ -45,12 +45,12 @@ fn genesis_creates_one_verified_account() {
 #[test]
 fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     let kit = kit();
-    let controller = open_controller(&kit, 0x11);
+    let controller = OpenController::open(&kit, 0x11);
     let opening = account_genesis(&kit, 0x11, controller.id);
     let account = Account::try_new(controller.id).unwrap().verify_genesis(&opening).unwrap();
 
     // The account names another controller than the verifier expects.
-    let other = open_controller(&kit, 0x12);
+    let other = OpenController::open(&kit, 0x12);
     assert!(Account::try_new(other.id).unwrap().verify_genesis(&opening).is_err());
     // An account names an output. Zero is the covenant ID of every coin, and the library makes no
     // account that names it.
@@ -137,7 +137,7 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 
     // Beside another open controller that receives the reference to the account. A controller is
     // one output, known by its ID. Its script is not what the account names.
-    let stranger = open_controller(&kit, 0x33);
+    let stranger = OpenController::open(&kit, 0x33);
     assert_eq!(
         stranger.script_public_key(&kit) == controller.script_public_key(&kit),
         stranger.tag == controller.tag
@@ -154,7 +154,7 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 fn the_controller_receives_the_reference_to_the_account() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x34);
-    let elsewhere = open_controller(&kit, 0x35);
+    let elsewhere = OpenController::open(&kit, 0x35);
     let moved = Account::try_new(elsewhere.id).unwrap();
     // The account at input 0 beside `controller_input`, the input of its controller. The account
     // comes back naming `next`, or closes.
@@ -393,7 +393,7 @@ fn the_accounts_value_is_its_controllers_to_decide() {
 fn the_account_holds_what_its_witness_names_and_never_zero() {
     let kit = kit();
     let (account, first) = open_account(&kit, 0x61);
-    let second = open_controller(&kit, 0x62);
+    let second = OpenController::open(&kit, 0x62);
 
     // Beside its controller the account takes whatever ID its witness gives. Whether that may
     // happen is for the controller to say, and an open controller says nothing.
@@ -459,7 +459,7 @@ fn an_account_opened_naming_zero_is_frozen() {
         )
         .unwrap();
     let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
-    let theirs = open_controller(&kit, 0x56);
+    let theirs = OpenController::open(&kit, 0x56);
     for beside in [
         Extra::ordinary(Coin::ordinary(0x57, KAS)),
         Extra::controller_asked(&theirs, caller_at(0, true)),
@@ -594,7 +594,7 @@ fn an_account_that_names_itself_is_frozen() {
     // A stranger opens a controller, which anybody can, spends it beside the account with the
     // reference to the account and writes its ID into the account's witness. The account never
     // named it, and still asks its own ID.
-    let front = open_controller(&kit, 0x76);
+    let front = OpenController::open(&kit, 0x76);
     let (tx, entries) = raw(
         &[
             Extra::account(&frozen, ChangeController(front.id)),

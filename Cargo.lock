@@ -1915,7 +1915,6 @@ dependencies = [
  "kaspa-hashes",
  "kaspa-txscript",
  "kaspa-txscript-errors",
- "serde_json",
  "tempfile",
  "zerocopy",
 ]
@@ -1937,11 +1936,14 @@ dependencies = [
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-wallet",
+ "kaa-testing",
+ "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "serde",
  "serde_json",
  "silverscript-abi",
+ "tempfile",
 ]
 
 [[package]]

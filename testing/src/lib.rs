@@ -21,6 +21,7 @@
 //!   controller's witness, and [`orders()`] is every order of a number of things.
 //! - [`assert_silverscript_current`]: the Silverscript a crate checks in is what the compiler
 //!   writes. [`ContractsTestExt`] compiles an edited copy of a crate's Argent sources.
+//! - [`open`]: the open controller, which checks nothing, and transactions of an account beside it.
 //!
 //! Every key and UTXO here is a public test value. Never use one with real funds.
 
@@ -38,6 +39,7 @@ mod live_test_ext;
 mod measurement;
 mod minter;
 mod mutable_transaction_test_ext;
+pub mod open;
 mod orders;
 mod pay;
 mod plan;

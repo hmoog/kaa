@@ -128,7 +128,7 @@ it (`Address::new(account_id).p2sh_address(prefix)`). The reverse does not work:
 the address is a hash. A sender of KAS needs the address, or the account ID if its wallet
 derives the address. A sender of tokens names the account ID as the
 owner, or the script hash in the address if that is all it has:
-[docs/tokens.md](docs/tokens.md).
+[tokens](../../devkit/argent/docs/tokens.md).
 
 ### Written by hand
 
@@ -274,7 +274,7 @@ input, and each input commits a budget of them. Each further coin adds
 controller, and `tests/costs.rs` pins them. What the controller adds
 depends on it, and its witness starts with the three bytes of the
 caller reference. A token transfer costs what the token's program costs:
-[docs/tokens.md](docs/tokens.md#what-it-costs).
+[tokens](../../devkit/argent/docs/tokens.md#what-it-costs).
 
 ## Limits
 
@@ -308,14 +308,11 @@ assumed and what is not verified.
 | [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller and the caller reference it receives, its successor, the controller it names. |
 | [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
 | [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |
-| [`tests/checks.rs`](tests/checks.rs) | What the library refuses before anything is signed: the account's checks and the devkit's. |
 | [`tests/closing.rs`](tests/closing.rs) | Closing: what a close takes with it, that a closed account does not come back, and a copy of the account outside every covenant. |
 | [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
-| [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
-| [`tests/costs.rs`](tests/costs.rs) | The costs above, and those of a token transfer. |
+| [`tests/costs.rs`](tests/costs.rs) | The costs above. |
 | [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 89 and 34 bytes, and the address as the hash of the address script with the account ID in it. |
-| [`tests/common/`](tests/common/mod.rs), [`tests/contracts/open.ag`](tests/contracts/open.ag) | The fixtures, beside those every crate shares in [kaa-testing](../../testing/README.md). Every controller in these tests is an open controller, which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
+| [`tests/common/`](tests/common/mod.rs) | The fixtures, beside those every crate shares in [kaa-testing](../../testing/README.md). Every controller in these tests is an open controller of kaa-testing, [`contracts/open.ag`](../../testing/contracts/open.ag), which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
-| [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |
 | [`docs/security.md`](docs/security.md) | What the framework guarantees, the evidence, the assumptions, and what is not verified. |
 | [`docs/open-questions.md`](docs/open-questions.md) | What is undecided. |

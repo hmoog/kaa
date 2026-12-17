@@ -36,7 +36,7 @@ once it is spent.
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
 | `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers. `Spend::new` starts one that keeps the account, and it signs when the context it was laid into is built. |
 | `TxContextExt` | What the kit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it with the key that signs, `spend_with` with a function that signs, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. |
-| `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](../../core/account/docs/tokens.md)). |
+| `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
 
 A wallet follows this flow:
 
@@ -152,3 +152,7 @@ acceptance by a node: mempool policy and relay are not exercised.
 | [`src/sig_scheme.rs`](src/sig_scheme.rs) | The `SigScheme` trait. |
 | [`src/tx_context_ext.rs`](src/tx_context_ext.rs) | `TxContextExt`. |
 | [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |
+| [`tests/checks.rs`](tests/checks.rs) | What the devkits refuse before anything is signed: the account's checks of kaa-devkit-wallet and this crate's. |
+| [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
+| [`tests/costs.rs`](tests/costs.rs) | What a token transfer adds to a transaction. |
+| [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

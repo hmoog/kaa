@@ -14,16 +14,16 @@ transaction with an input of that covenant. The account ID is a covenant
 ID, so an account is such an owner as it is. The token knows nothing
 about accounts, and the account's two scripts know nothing about tokens:
 tokens are library code only, in kaa-devkit-argent
-([`src/kcc20.rs`](../../../devkit/argent/src/kcc20.rs)).
+([`src/kcc20.rs`](../src/kcc20.rs)).
 
 The token checks no signature for the account. It asks for the account,
 the account asks for its controller, and the controller authenticates
 every output, token outputs included
-([controllers.md](controllers.md#1-it-authenticates-everything-the-transaction-does-with-what-the-account-holds)).
+([controllers.md](../../../core/account/docs/controllers.md#1-it-authenticates-everything-the-transaction-does-with-what-the-account-holds)).
 KCC-2 asks the same of an owner that is a covenant: "participation is
 only the minimum approval condition".
 
-![A transaction of an account that moves KAS and KCC-20 tokens, and which script checks what](images/tokens.svg)
+![A transaction of an account that moves KAS and KCC-20 tokens, and which script checks what](../../../core/account/docs/images/tokens.svg)
 
 ## Two owner forms
 
@@ -125,7 +125,7 @@ pinned Argent does not read the reference token's.
 
 A token's script runs only in the token's own inputs. Nothing the
 account holds asks a token for anything. So, by reasoning
-([security.md](security.md#not-verified)), a token program can make its
+([security.md](../../../core/account/docs/security.md#not-verified)), a token program can make its
 own tokens unmovable, and nothing else.
 
 ## What it costs
@@ -151,6 +151,27 @@ carries the whole program in its witness.
 A spend with one coin is 740 bytes without tokens and 5,035 with one
 token output moved. Its controller is an open controller, which adds
 next to nothing.
+
+## Evidence
+
+The tests are in [`tests/kcc20.rs`](../tests/kcc20.rs) and
+[`tests/costs.rs`](../tests/costs.rs). Every controller in them is an
+open controller, which checks nothing.
+
+| Property | Test |
+| --- | --- |
+| The token program in use is the one the reference publishes, script for script. | `the_token_is_the_published_reference_program` |
+| Tokens reach an account in an ordinary transfer or mint, without the account, its controller or a coin. | `tokens_reach_an_account_without_the_account_taking_part` |
+| Tokens held at the address move in a transaction of the account, pointed at any one of its coins, and not pointed at anything else. | `tokens_at_the_address_move_beside_a_coin_there` |
+| Tokens held by account ID move beside the account, with no coin. | `tokens_held_by_covenant_id_move_beside_the_account` |
+| Tokens move with the account away from input 0. | `tokens_move_with_the_account_away_from_input_0` |
+| Several token outputs, in both forms, merge in one transfer, and two tokens move in one transaction. | `several_token_outputs_merge_in_one_transaction`, `two_tokens_move_in_one_transaction` |
+| A token does not move without its account beside the controller it names. | `a_token_does_not_move_without_its_account` |
+| The token's own rules hold inside a transaction of the account, and `Transfer::check_all` gives the reason first. | `the_token_keeps_its_own_rules` |
+| A sender tops up an output open to borrowed receive without the account, and `Transfer::check_closed_to_borrowing` refuses such inputs. | `a_sender_tops_up_the_accounts_tokens_without_the_account` |
+| Under an open controller, anybody moves the account's tokens anywhere. | `under_an_open_controller_anybody_moves_the_tokens` |
+| To a token held by account ID, any input of the account's lineage is the owner. Only the account can be such an input, because the lineage stays one output. | `what_a_token_takes_for_its_account_is_any_input_of_that_lineage`, `the_account_comes_back_as_one_output` |
+| A token transfer costs what the token program costs, as [What it costs](#what-it-costs) says. | `a_token_transfer_costs_what_the_token_program_costs` |
 
 ## Limits
 

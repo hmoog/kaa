@@ -439,7 +439,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
 fn a_second_output_bound_to_the_account_or_its_controller_is_refused_wherever_it_stands() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
-    let theirs = open_controller(&kit, 0x92);
+    let theirs = OpenController::open(&kit, 0x92);
     let coin = kit.deposit(account.id, 0x93, 5 * KAS);
     let (inputs, honest_outputs) =
         honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[paid(5 * KAS - FEE)]);

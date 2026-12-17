@@ -42,7 +42,7 @@ fn policy_app() -> &'static Artifact {
 }
 
 fn policy_kit() -> Kit<'static> {
-    Kit::new(&[open_type(), policy_app()]).unwrap()
+    Kit::new(&[OpenController::app(), policy_app()]).unwrap()
 }
 
 /// What a policy holds: the two controllers it names.
@@ -146,16 +146,19 @@ struct Scene {
     kit: Kit<'static>,
     account: Live<Account>,
     policy: TestPolicy,
-    spender: Controller,
-    recoverer: Controller,
-    fresh: Controller,
+    spender: OpenController,
+    recoverer: OpenController,
+    fresh: OpenController,
     deposit: Coin,
 }
 
 fn scene() -> Scene {
     let kit = policy_kit();
-    let (spender, recoverer, fresh) =
-        (open_controller(&kit, 0x21), open_controller(&kit, 0x22), open_controller(&kit, 0x23));
+    let (spender, recoverer, fresh) = (
+        OpenController::open(&kit, 0x21),
+        OpenController::open(&kit, 0x22),
+        OpenController::open(&kit, 0x23),
+    );
     let policy = TestPolicy::open(&kit, 0x31, Names { spend: spender.id, recovery: recoverer.id });
     let account = kit.open_account(0x41, policy.id);
     let deposit = kit.deposit(account.id, 0x51, 10 * KAS);
@@ -167,13 +170,13 @@ fn payment() -> TransactionOutput {
 }
 
 /// The successor of an open controller pulled in at input `input`.
-fn pulled(kit: &Kit<'_>, controller: &Controller, input: u16) -> TransactionOutput {
+fn pulled(kit: &Kit<'_>, controller: &OpenController, input: u16) -> TransactionOutput {
     controller_output(kit, controller, input)
 }
 
 /// `controller` asked by the policy at input 1: on the spend path for a caller that is only spent,
 /// on the recovery path about a change.
-fn asked_by_policy(controller: &Controller, changed: bool) -> Extra {
+fn asked_by_policy(controller: &OpenController, changed: bool) -> Extra {
     Extra::controller_asked(controller, caller_at(1, changed))
 }
 
@@ -191,7 +194,11 @@ impl Scene {
     }
 
     /// A payment on the spend path, with `with` pulled in at input 2.
-    fn pays_with(&self, policy: &TestPolicy, with: &Controller) -> (Transaction, Vec<UtxoEntry>) {
+    fn pays_with(
+        &self,
+        policy: &TestPolicy,
+        with: &OpenController,
+    ) -> (Transaction, Vec<UtxoEntry>) {
         raw(
             &[self.account_in(), policy.spend(), asked_by_policy(with, false), self.coin()],
             &[
@@ -205,7 +212,7 @@ impl Scene {
 
     /// The recovery path, with `with` pulled in at input 2 and `next` installed. It moves nothing:
     /// a coin of whoever builds it pays the fee.
-    fn recovers_with(&self, with: &Controller, next: Names) -> (Transaction, Vec<UtxoEntry>) {
+    fn recovers_with(&self, with: &OpenController, next: Names) -> (Transaction, Vec<UtxoEntry>) {
         raw(
             &[
                 self.account_in(),
@@ -490,7 +497,7 @@ fn a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner() {
     // "covenant zero", so such a policy cannot be spent on that path at all. Whoever writes a
     // policy's ID into an account checks the policy's opening first, as for any controller.
     let kit = policy_kit();
-    let recoverer = open_controller(&kit, 0x22);
+    let recoverer = OpenController::open(&kit, 0x22);
     let policy =
         TestPolicy::open(&kit, 0x32, Names { spend: Hash::default(), recovery: recoverer.id });
     let account = kit.open_account(0x42, policy.id);

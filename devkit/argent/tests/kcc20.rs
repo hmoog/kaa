@@ -23,18 +23,17 @@
 //! They do not show that anybody in particular decided where the tokens go. With an open controller
 //! anybody can build the account's transaction, and
 //! `under_an_open_controller_anybody_moves_the_tokens` does. Who may, and over which outputs, is
-//! the controller's to settle: `docs/controllers.md` says what a controller owes the framework.
-
-mod common;
+//! the controller's to settle: kaa-core-account's `docs/controllers.md` says what a controller owes
+//! the framework.
 
 use argent_runtime::{InputSigScript, TxContext};
-use common::*;
 use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
 use kaa_devkit_argent::{
     Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
+use kaa_testing::{open::*, *};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
     Hash,
@@ -44,7 +43,7 @@ use kaspa_consensus_core::{
 /// An account behind an open controller, one 10 KAS coin, and a token it can be given.
 struct Scene {
     account: Live<Account>,
-    controller: Controller,
+    controller: OpenController,
     coin: Coin,
     minter: Minter,
 }
@@ -526,15 +525,15 @@ fn tokens_move_with_the_account_away_from_input_0() {
         .account(&scene.account, Keep)
         .unwrap()
         .actor_input(
-            OPEN,
+            OpenController::ACTOR,
             controller.state(),
-            open_call(caller_at(1, false)),
+            OpenController::call(caller_at(1, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,
         )
         .actor_output(
-            OPEN,
+            OpenController::ACTOR,
             controller.state(),
             CovenantBinding::new(2, controller.id),
             controller.coin.utxo.amount,
@@ -944,7 +943,7 @@ fn the_token_keeps_its_own_rules() {
     let directory = tempfile::tempdir().unwrap();
     let mut lenient = Token::rebuild(directory.path());
     lenient.max_outputs = 4;
-    let lenient_kit = Kit::holding(&[open_type()], &[&lenient]).unwrap();
+    let lenient_kit = Kit::holding(&[OpenController::app()], &[&lenient]).unwrap();
     Transfer::check_all(&lenient_kit, id, std::slice::from_ref(&four), true).unwrap();
     assert_eq!(refused_input(scene.laid_out(&lenient_kit, &four)), TOKEN);
 
@@ -992,7 +991,7 @@ fn the_token_keeps_its_own_rules() {
             .contains("carries a covenant ID")
     );
     // A wallet that was not given the token's program moves none of it.
-    let plain = common::kit();
+    let plain = kaa_testing::open::kit();
     let tokens = transfer(vec![held.clone()], vec![TokenState::key_held(&BOB, 500)]);
     let error = Transfer::check_all(&plain, id, std::slice::from_ref(&tokens), true)
         .unwrap_err()

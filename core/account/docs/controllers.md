@@ -103,7 +103,7 @@ gets which tokens. A token input is a script, so the rule that admits
 only key-locked inputs beyond the signed part refuses it, as it refuses a
 coin. Two things belong in a controller's library, not its script: a
 sigscheme whose keys sign once refuses token inputs that are open to
-borrowed receive ([tokens.md](tokens.md#receiving)), and a controller
+borrowed receive ([tokens.md](../../../devkit/argent/docs/tokens.md#receiving)), and a controller
 with bounds on inputs and outputs counts the token inputs and outputs
 against them.
 
@@ -336,7 +336,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 ## Testing one
 
 The tests of this crate use an open controller,
-[`tests/contracts/open.ag`](../tests/contracts/open.ag), which checks
+[`contracts/open.ag`](../../../testing/contracts/open.ag) of kaa-testing, which checks
 nothing. Whatever holds with it is the framework's. Everything else is
 the controller's, and needs tests of its own:
 

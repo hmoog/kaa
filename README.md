@@ -72,7 +72,7 @@ Anyone pays the address with any wallet. A payment creates a coin and
 touches nothing of the account, so payments never wait for each other
 and nothing has to be collected later. Details:
 [the address](core/account/README.md#the-address) and
-[tokens](core/account/docs/tokens.md).
+[tokens](devkit/argent/docs/tokens.md).
 
 ### The account requires its controller
 

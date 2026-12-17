@@ -25,7 +25,7 @@ fn taken(value: u64) -> TransactionOutput {
 }
 
 /// `controller` beside an account at input 0 that names another controller next, or none.
-fn asked_about_a_change(controller: &Controller) -> Extra {
+fn asked_about_a_change(controller: &OpenController) -> Extra {
     Extra::controller_asked(controller, caller_at(0, true))
 }
 

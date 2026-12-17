@@ -82,11 +82,11 @@ rules of the libraries, not of a script.
 
 | Property | Test |
 | --- | --- |
-| `Live<Account>::check_paired` finds the account at any input and refuses an account without the controller it names among the inputs, an account that is no input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_without_the_controller_it_names` |
-| `Live<Account>::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` |
-| The fee of a transaction that spends an outpoint twice is refused, and so is the storage mass of one without an input or with a zero amount. The relay floor is a number for any committed storage mass. | `the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take` |
-| `TxContextExt::account` appends the account as the next input of a transaction and its successor as the next output, bound to that input, or no output for an account that closes, and refuses a successor that names zero or the account itself. | `the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it` |
-| `Policy::check_laid_in` refuses a policy at another input than the one given, and a policy with no successor, two, or one bound to another input. `Policy::signature_script` puts the reference to the policy's caller where its witness starts. | `a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference` |
+| `Live<Account>::check_paired` finds the account at any input and refuses an account without the controller it names among the inputs, an account that is no input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_without_the_controller_it_names` (kaa-devkit-argent) |
+| `Live<Account>::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` (kaa-devkit-argent) |
+| The fee of a transaction that spends an outpoint twice is refused, and so is the storage mass of one without an input or with a zero amount. The relay floor is a number for any committed storage mass. | `the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take` (kaa-devkit-argent) |
+| `TxContextExt::account` appends the account as the next input of a transaction and its successor as the next output, bound to that input, or no output for an account that closes, and refuses a successor that names zero or the account itself. | `the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it` (kaa-devkit-argent) |
+| `Policy::check_laid_in` refuses a policy at another input than the one given, and a policy with no successor, two, or one bound to another input. `Policy::signature_script` puts the reference to the policy's caller where its witness starts. | `a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference` (kaa-devkit-argent) |
 | `Live<Account>::next_account` refuses zero and the account's own ID, and `AccountExt::verify_genesis` and `Live<Account>::check` an account that names zero. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `Live<Account>::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
 | kaa-core-account takes any covenant ID, as the scripts do. `AddressExt::try_new` and everything built on it refuse account ID zero, and `AccountExt::try_new` and `Live<Account>::next_account` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `the_scripts_take_zero_and_the_wallet_layer_refuses_it` |
@@ -126,28 +126,11 @@ slots.
 | Zero is a dead name: no input counts as an input of covenant zero, and a slot that names it never opens. | `installing_zero_closes_a_path_like_any_dead_name`, `a_policy_that_names_zero_is_open_to_nobody_and_closed_to_its_owner` |
 | The policy finds the controller it asks by covenant ID, wherever it stands. | `the_policy_does_not_say_where_the_controller_stands` |
 
-### Tokens
-
-| Property | Test |
-| --- | --- |
-| The token program in use is the one the reference publishes, script for script. | `the_token_is_the_published_reference_program` |
-| Tokens reach an account in an ordinary transfer or mint, without the account, its controller or a coin. | `tokens_reach_an_account_without_the_account_taking_part` |
-| Tokens held at the address move in a transaction of the account, pointed at any one of its coins, and not pointed at anything else. | `tokens_at_the_address_move_beside_a_coin_there` |
-| Tokens held by account ID move beside the account, with no coin. | `tokens_held_by_covenant_id_move_beside_the_account` |
-| Tokens move with the account away from input 0. | `tokens_move_with_the_account_away_from_input_0` |
-| Several token outputs, in both forms, merge in one transfer, and two tokens move in one transaction. | `several_token_outputs_merge_in_one_transaction`, `two_tokens_move_in_one_transaction` |
-| A token does not move without its account beside the controller it names. | `a_token_does_not_move_without_its_account` |
-| The token's own rules hold inside a transaction of the account, and `Transfer::check_all` gives the reason first. | `the_token_keeps_its_own_rules` |
-| A sender tops up an output open to borrowed receive without the account, and `Transfer::check_closed_to_borrowing` refuses such inputs. | `a_sender_tops_up_the_accounts_tokens_without_the_account` |
-| Under an open controller, anybody moves the account's tokens anywhere. | `under_an_open_controller_anybody_moves_the_tokens` |
-| To a token held by account ID, any input of the account's lineage is the owner. Only the account can be such an input, because the lineage stays one output. | `what_a_token_takes_for_its_account_is_any_input_of_that_lineage`, `the_account_comes_back_as_one_output` |
-
 ### Costs
 
 | Property | Test |
 | --- | --- |
 | The account and each coin cost the same under every controller, as the README's table says. | `the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller` |
-| A token transfer costs what the token program costs, as [tokens.md](tokens.md#what-it-costs) says. | `a_token_transfer_costs_what_the_token_program_costs` |
 | A payment through the policy of these tests is larger than the same payment by an account that names its controller directly. | `what_the_policy_costs` |
 
 ## Assumptions
