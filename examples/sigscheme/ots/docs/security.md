@@ -172,9 +172,9 @@ between, which names one output and has no rule about the account.
 - **BLAKE3** is collision and preimage resistant.
 - **The BIP-340 challenge hash, taken modulo the group order, and the
   engine's signing hash are collision resistant**, the pinned engine
-  computes the signing hash as `kaspa-consensus-core` 2.1.0 does, and
+  computes the signing hash as `kaspa-consensus-core` 2.3.0 does, and
   both `OpCheckSig` and `OpCheckSigFromStack` verify BIP-340 over the 32
-  bytes they are given, as `kaspa-txscript` 2.2.0 does.
+  bytes they are given, as `kaspa-txscript` 2.3.0 does.
   [The argument](protocol.md#the-argument) that `m` is the transaction
   rests on these.
 - **One journal file, never restored and never copied,** on a filesystem

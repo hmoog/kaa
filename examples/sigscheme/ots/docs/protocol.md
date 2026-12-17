@@ -134,7 +134,7 @@ m = the engine's Schnorr signing hash of the sigscheme's input, hash type "all" 
 ```
 
 It is the hash `OpCheckSig` checks a Schnorr signature against:
-`calc_schnorr_signature_hash` in `kaspa-consensus-core` 2.1.0, a
+`calc_schnorr_signature_hash` in `kaspa-consensus-core` 2.3.0, a
 BLAKE2b-256 hash keyed with `TransactionSigningHash`. For a transaction
 of version 1 and hash type "all" it covers, in this order:
 

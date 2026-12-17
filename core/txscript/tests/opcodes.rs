@@ -11,6 +11,7 @@ macro_rules! same {
 }
 
 #[test]
+#[allow(deprecated, reason = "kaspa-txscript deprecates OpZkPrecompile, and the table holds it")]
 fn every_opcode_has_kaspas_value() {
     same!(
         OpFalse,
