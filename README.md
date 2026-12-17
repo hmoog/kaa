@@ -211,8 +211,8 @@ and each coin's, 35. The controller's witness comes on top
   larger the storage mass, Kaspa's charge on small outputs
   ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
   Once it outweighs a payment's other masses it sets the fee: for the
-  one-time-signature sigscheme somewhere between a reserve of 5 KAS and
-  one of 2 KAS
+  one-time-signature sigscheme somewhere between a reserve of 20 KAS and
+  one of 10 KAS
   ([measured](examples/sigscheme/ots/docs/costs.md#the-reserve)), for
   lighter controllers already at a larger reserve.
 
@@ -243,7 +243,7 @@ part of the proposal.
 
 | Controller | Kind | What it does |
 | --- | --- | --- |
-| [One-time signatures](examples/sigscheme/ots/README.md) | sigscheme | Hash-based one-time signatures: every spend uses a key once and installs the next. |
+| [One-time signatures](examples/sigscheme/ots/README.md) | sigscheme | Hash-based one-time signatures, WOTS+C, which the script engine verifies: every spend uses a key once and installs the next. |
 | [Schnorr](examples/sigscheme/schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
 | [Masked Schnorr](examples/sigscheme/schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
 | [Recovery](examples/policy/recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
@@ -305,12 +305,12 @@ reserve of 20 KAS:
 | --- | ---: | ---: | ---: |
 | the Schnorr sigscheme | 3 | 940 | 341,000 |
 | the masked Schnorr sigscheme | 3 | 999 | 346,900 |
-| the one-time-signature sigscheme | 3 | 9,292 | 1,858,400 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,718 | 1,943,600 |
+| the one-time-signature sigscheme | 3 | 2,743 | 548,600 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 3,169 | 633,800 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 246
-bytes for the Schnorr sigscheme, 305 for the masked one and 8,598 for
+bytes for the Schnorr sigscheme, 305 for the masked one and 2,049 for
 the one-time-signature sigscheme, and 426 bytes more for a recovery
 policy in front of it. Each controller's witness starts with the three
 bytes of the reference to its caller.
@@ -319,15 +319,14 @@ bytes of the reference to its caller.
 
 | Point | Where |
 | --- | --- |
-| The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash`, an opcode of Rusty Kaspa's branch `pq`. No release of Kaspa holds it and only testnet 14 activates it: on any other network the script fails, and a sigscheme opened there cannot be spent. | [How the script takes it](examples/sigscheme/ots/docs/protocol.md#how-the-script-takes-it) |
+| The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash` and has the engine verify its signature with `OpWotsC`, two opcodes of Rusty Kaspa's branch `pq`. No release of Kaspa holds them and only testnet 14 activates them: on any other network the script fails, and a sigscheme opened there cannot be spent. | [The opcodes of the branch `pq`](examples/sigscheme/ots/docs/open-questions.md#7-the-opcodes-of-the-branch-pq) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme/ots/docs/wallet.md#what-it-does-not) |
 | The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
 
 The open questions of a signature scheme start with
 [the one-time-signature sigscheme's](examples/sigscheme/ots/docs/open-questions.md):
-whether a many-time hash-based verifier such as SLH-DSA fits a
-transaction at an acceptable mass, and an opcode that would give a
-script the transaction's hash.
+what a many-time hash-based sigscheme such as SLH-DSA costs, and when
+the opcodes it would need reach a release of Kaspa.
 
 ## This repository
 

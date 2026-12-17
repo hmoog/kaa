@@ -57,8 +57,8 @@ for i, x in enumerate(xs):
 
 f.comment("what a spend does")
 header(f, 30, 280, "What each spend does")
-steps = ["The spend is signed by the key the guard commits to, and its witness gives the next guard.",
-         "The script recovers the key from the signature and checks that the key and the next guard give the guard.",
+steps = ["The spend is signed by the key the guard commits to. Its witness gives the public key and the next guard.",
+         "The engine verifies the signature under that key. The script checks that the key and the next guard give the guard.",
          "The sigscheme comes back holding the next guard. The key that signed opens nothing any more.",
          "The last key commits to no further guard. Its spend installs the head of a fresh chain, which it signs."]
 for i, line in enumerate(steps):
@@ -72,9 +72,10 @@ f = Fig("signature", 960, 520, "What one spend of the one-time-signature sigsche
         "signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. "
         "Second, the message: five 32-byte words, the sigscheme's covenant ID, "
         "the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds "
-        "afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message "
-        "says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which "
-        "with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard.")
+        "afterwards, and m. Third, the key the guard commits to signed the message: the witness gives a one-time public "
+        "key and a signature, the script engine verifies the signature over the hash of the spend tag and the message under "
+        "that key, and the key with the next guard must give the guard. Fourth, the sigscheme comes back holding the next "
+        "guard.")
 BX, BW = 30, 900
 
 f.comment("1. m is this transaction")
@@ -100,8 +101,8 @@ for i, (kind, title, lines) in enumerate(words):
 f.comment("3. the key the guard commits to signed it")
 f.rect(BX, 318, BW, 124, "frame", rx=10)
 numbered(f, BX + 16, 348, 3, "The key the guard commits to signed the message", 560, bold=True)
-steps = [("Digest", ["of the spend tag, the salt", "and the message"]),
-         ("One-time public key", ["the proof's 64 chain values,", "hashed as far as the digest says"]),
+steps = [("Message hash", ["of the spend tag", "and the message"]),
+         ("One-time signature", ["the engine verifies it under", "the public key of the witness"]),
          ("Guard", ["the public key and the next", "guard must give the guard"])]
 SW = 250
 for i, (title, lines) in enumerate(steps):

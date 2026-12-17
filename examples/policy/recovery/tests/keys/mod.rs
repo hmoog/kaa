@@ -103,8 +103,8 @@ fn signature_script(
     let args = [
         ArtifactValue::Int(account_input as i64),
         ArtifactValue::Bytes(previous.to_vec()),
-        ArtifactValue::Bytes(signature.salt.to_vec()),
-        ArtifactValue::Bytes(signature.proof.clone()),
+        ArtifactValue::Bytes(signature.public_key.to_vec()),
+        ArtifactValue::Bytes(signature.bytes()),
     ];
     state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }

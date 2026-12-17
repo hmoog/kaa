@@ -43,10 +43,10 @@
   <text x="30" y="280" font-size="12" font-weight="600" fill="#52606d">WHAT EACH SPEND DOES</text>
   <circle cx="41" cy="307.5" r="11" fill="#1f2933"/>
   <text x="41" y="312.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">1</text>
-  <text x="62" y="312" font-size="13">The spend is signed by the key the guard commits to, and its witness gives the next guard.</text>
+  <text x="62" y="312" font-size="13">The spend is signed by the key the guard commits to. Its witness gives the public key and the next guard.</text>
   <circle cx="41" cy="333.5" r="11" fill="#1f2933"/>
   <text x="41" y="338.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="62" y="338" font-size="13">The script recovers the key from the signature and checks that the key and the next guard give the guard.</text>
+  <text x="62" y="338" font-size="13">The engine verifies the signature under that key. The script checks that the key and the next guard give the guard.</text>
   <circle cx="41" cy="359.5" r="11" fill="#1f2933"/>
   <text x="41" y="364.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
   <text x="62" y="364" font-size="13">The sigscheme comes back holding the next guard. The key that signed opens nothing any more.</text>

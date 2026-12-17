@@ -1,26 +1,29 @@
-//! The one-time signature: fixed-sum, base-16 hash chains over BLAKE3.
+//! The one-time signature: WOTS+C over BLAKE3, in the format the opcode `OpWotsC` verifies.
 //!
-//! This is the signature of kaspa-ots-chain (`github.com/michaelsutton/kaspa-ots-chain`), its
-//! `src/ots.rs` at commit `1ceab42`. Its `docs/cryptography.md` describes the structure: BLAKE3
-//! with 32-byte outputs, 64 chains that end after 15 steps, a digit sum of 480, a 32-byte salt, a
-//! proof of 2,048 bytes, the keyed derivation of the chain starts, the nonce and the salt, the
-//! commitment to the chain ends, and the link that chains guards. All of that is kept here.
+//! WOTS+C is the one-time signature of SPHINCS+C (<https://eprint.iacr.org/2022/778>, section 5).
+//! A signer searches for a counter that puts the digits of the signed challenge on a fixed sum, so
+//! a signature needs no checksum chains. The format is the one of `kaspa-txscript` in Rusty Kaspa's
+//! branch `pq`, its `src/opcodes/wots_c.rs`:
 //!
-//! What differs:
+//! - **Chains.** 52 chains of 31 steps over 32-byte words. A step is keyed BLAKE3 of the public
+//!   seed and the word, under a key BLAKE3 derives from [`CHAIN_CONTEXT`] and two bytes: the index
+//!   of the chain and the index of the step.
+//! - **The public key.** Keyed BLAKE3 of the public seed and the 52 chain ends, under the key
+//!   BLAKE3 derives from [`COMPRESSION_CONTEXT`].
+//! - **The challenge.** Keyed BLAKE3 of the public seed, the 32-byte message hash and a 32-byte
+//!   counter, under the key BLAKE3 derives from [`MESSAGE_CONTEXT`]. Its 52 digits of five bits
+//!   each say how far each chain is opened, and they sum to 806 in every signature.
+//! - **The signature.** The public seed, the value of each chain at its digit and the counter:
+//!   1,728 bytes.
 //!
-//! - **The tags.** kaspa-ots-chain tags each of its hashes with a string, such as `"KOC1/link"`.
-//!   Here each is tagged with one byte of this crate's own: a private constant below, spelled in
-//!   one function and nowhere else in Rust. The three a script computes have a function of the same
-//!   name in `contracts/ots.ag`, with the same byte, and this crate's script,
-//!   `contracts/sigscheme.ag`, writes the three out with the same bytes.
-//! - **One tag for what a key signs.** In kaspa-ots-chain the digest is `BLAKE3("KOC2/msg" || salt
-//!   || message)`. Here it is `BLAKE3(SPEND || salt || message)` ([`Signature::spend_digest`]), and
-//!   the message holds no tag.
-//! - **One profile.** Only the profile this crate signs in is copied, the one kaspa-ots-chain calls
-//!   KOC2. Its `sign_v2` and `verify_v2` are [`SigningKey::sign`] and [`Signature::verify`] here.
+//! What is this crate's own:
 //!
-//! So the same seed gives another public key here than in kaspa-ots-chain, and no signature of the
-//! one verifies under the other.
+//! - **The message hash.** `OpWotsC` takes 32 bytes. Here they are `BLAKE3(SPEND || message)`
+//!   ([`Signature::spend_digest`]).
+//! - **The seed.** A key is 32 secret bytes. The chain starts and the public seed are keyed BLAKE3
+//!   under them.
+//! - **The guard.** `BLAKE3(LINK || previous || pk)` ([`SigningKey::link`]), which chains the keys
+//!   as kaspa-ots-chain (`github.com/michaelsutton/kaspa-ots-chain`) chains its own.
 
 mod signature;
 mod signing_key;
@@ -28,26 +31,26 @@ mod signing_key;
 pub use signature::Signature;
 pub use signing_key::SigningKey;
 
-/// The steps of a chain: a chain start hashed this often is its end.
-const CHAIN_END: u8 = 15;
+/// The context BLAKE3 derives the key of a chain step from. The index of the chain and the index of
+/// the step follow as the two bytes of key material.
+const CHAIN_CONTEXT: &str = "Kaspa WOTS+C BLAKE3 chain key v1";
+/// The context BLAKE3 derives the key of the challenge from, with no key material.
+const MESSAGE_CONTEXT: &str = "Kaspa WOTS+C BLAKE3 message key v1";
+/// The context BLAKE3 derives the key of the public key from, with no key material.
+const COMPRESSION_CONTEXT: &str = "Kaspa WOTS+C BLAKE3 compression key v1";
 
 // The tags of this crate. Each is one byte, no two are the same, and each is spelled in one
 // function only. A format that changes gets a new byte, and a byte that is retired is never used
-// again.
+// again: 0x01 and 0x03 to 0x06 are retired.
 //
-// A script computes these three too, with the same bytes: in the function of the same name in
-// contracts/ots.ag (the key commitment in `recover_key`), and written out in
-// contracts/sigscheme.ag, this crate's own script.
-/// The digest a one-time key signs: [`Signature::spend_digest`].
-const SPEND: u8 = 0x01;
+// A script computes these two too, with the same bytes: contracts/sigscheme.ag, this crate's own
+// script, writes them out.
+/// The message hash a one-time key signs: [`Signature::spend_digest`].
+const SPEND: u8 = 0x07;
 /// A guard: [`SigningKey::link`].
 const LINK: u8 = 0x02;
-/// The commitment to the 64 chain ends, which is the public key: `SigningKey::key_hasher`.
-const KEY: u8 = 0x03;
 // Only the signer computes these, in keyed BLAKE3.
 /// A chain start, under the key's seed: `SigningKey::start`.
-const START: u8 = 0x04;
-/// The nonce key, under the key's seed: `SigningKey::nonce_key`.
-const NONCE: u8 = 0x05;
-/// One salt trial, under the nonce key: `SigningKey::salt`.
-const SALT: u8 = 0x06;
+const START: u8 = 0x08;
+/// The public seed, under the key's seed: `SigningKey::public_seed`.
+const SEED: u8 = 0x09;

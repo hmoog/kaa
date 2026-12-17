@@ -192,10 +192,10 @@ walkthrough prints them:
 
 | Transaction | Inputs | Bytes |
 | --- | ---: | ---: |
-| A payment by an account that names the sigscheme directly | 3 | 9,292 |
-| The same payment behind a recovery policy | 4 | 9,718 |
-| The same payment by the spend controller of level 2 | 5 | 10,210 |
-| The recovery controller of level 2 repairs level 1 | 5 | 10,224 |
+| A payment by an account that names the sigscheme directly | 3 | 2,743 |
+| The same payment behind a recovery policy | 4 | 3,169 |
+| The same payment by the spend controller of level 2 | 5 | 3,661 |
+| The recovery controller of level 2 repairs level 1 | 5 | 3,675 |
 
 Bytes are the estimated serialized size. The recovery policy adds 426
 bytes to a payment, whatever stands in its recovery slot, and each
@@ -203,7 +203,7 @@ level between the account and the one whose controller signs adds 492.
 Its script is 274 bytes. Its witness is 285 bytes on its spend path and
 351 on its recovery path, which carries the two names. It runs 720
 script units on its spend path and 2,311 to 2,313 on its recovery path.
-Nearly all the rest is the sigscheme that signs.
+Most of the rest is the sigscheme that signs.
 
 ## Limits
 

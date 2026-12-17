@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">What one spend of the one-time-signature sigscheme checks</title>
-  <desc id="d">Four checks in order. First, m is this transaction: the script takes m from the engine, which gives it the signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. Second, the message: five 32-byte words, the sigscheme's covenant ID, the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard.</desc>
+  <desc id="d">Four checks in order. First, m is this transaction: the script takes m from the engine, which gives it the signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. Second, the message: five 32-byte words, the sigscheme's covenant ID, the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds afterwards, and m. Third, the key the guard commits to signed the message: the witness gives a one-time public key and a signature, the script engine verifies the signature over the hash of the spend tag and the message under that key, and the key with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -54,13 +54,13 @@
   <text x="57" y="348.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
   <text x="78" y="348" font-size="13" font-weight="600">The key the guard commits to signed the message</text>
   <rect x="50" y="362" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="64" y="383.5" font-size="15" font-weight="600">Digest</text>
-  <text x="64" y="401.5" font-size="13">of the spend tag, the salt</text>
+  <text x="64" y="383.5" font-size="15" font-weight="600">Message hash</text>
+  <text x="64" y="401.5" font-size="13">of the spend tag</text>
   <text x="64" y="419.5" font-size="13">and the message</text>
   <rect x="355" y="362" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="369" y="383.5" font-size="15" font-weight="600">One-time public key</text>
-  <text x="369" y="401.5" font-size="13">the proof's 64 chain values,</text>
-  <text x="369" y="419.5" font-size="13">hashed as far as the digest says</text>
+  <text x="369" y="383.5" font-size="15" font-weight="600">One-time signature</text>
+  <text x="369" y="401.5" font-size="13">the engine verifies it under</text>
+  <text x="369" y="419.5" font-size="13">the public key of the witness</text>
   <rect x="660" y="362" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="674" y="383.5" font-size="15" font-weight="600">Guard</text>
   <text x="674" y="401.5" font-size="13">the public key and the next</text>

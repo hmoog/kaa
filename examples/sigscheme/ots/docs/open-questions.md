@@ -67,22 +67,27 @@ stays locked. Open: whether a sigscheme should have an entry that closes
 it and releases its value, who may use it, and what becomes of whatever
 still names it.
 
-## 7. An opcode for the transaction's hash
+## 7. The opcodes of the branch `pq`
 
 The script takes the engine's signing hash of its input with `OpSigHash`
-([`m` is the transaction](protocol.md#m-is-the-transaction)). The opcode
-is in Rusty Kaspa's branch `pq`, which this workspace
+([`m` is the transaction](protocol.md#m-is-the-transaction)) and has the
+engine verify the one-time signature with `OpWotsC`
+([the one-time signature](protocol.md#the-one-time-signature)). Both
+opcodes are in Rusty Kaspa's branch `pq`, which this workspace
 [builds from](../../../../docs/building.md#pinned-versions), and in no
-release of Kaspa. The branch activates it on testnet 14 and on no other
-network, and the sigscheme's script fails wherever the opcode is off.
-Open: when a release holds the opcode, and whether it stays as the
-branch has it, taking one byte of hash type and pushing the Schnorr
-signing hash of the input it runs at.
+release of Kaspa. `OpWotsC` is in a pull request into that branch. The
+branch activates its opcodes on testnet 14 and on no other network, and
+the sigscheme's script fails wherever they are off. Open: when a release
+holds them, and whether they stay as the branch has them: the byte of
+hash type that `OpSigHash` takes, the format of the signature that
+`OpWotsC` verifies, and the script units each costs.
 
 ## 8. A hash-based sigscheme whose keys sign more than once
 
-A sigscheme for SLH-DSA (FIPS 205) would sign more than once per key and
-could stand beside this one, named directly or by a recovery policy.
-Kaspa Script has no loop, so every hash chain of its verifier is spelled
-out. Open: whether such a verifier fits a transaction at an acceptable
-mass.
+A sigscheme for SLH-DSA (FIPS 205) would sign more than once per key,
+need no signing journal, and could stand beside this one, named directly
+or by a recovery policy. The branch `pq` has an opcode for it,
+`OpSphincs`, which the compilers this workspace builds from compile as a
+builtin. No script here uses it. Open: what such a sigscheme costs. A
+signature of the smallest parameter set is 7,856 bytes, against 1,728
+here.

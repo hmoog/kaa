@@ -37,6 +37,7 @@ use kaspa_consensus_core::{
         TransactionOutput, UtxoEntry,
     },
 };
+use kaspa_txscript::opcodes::codes;
 
 struct Scene {
     kit: Kit<'static>,
@@ -357,24 +358,43 @@ fn covenant_bindings_cannot_be_added_or_removed() {
     scene.refuses(|tx| tx.outputs[AT_OTS].covenant = None);
 }
 
-// What a test needs to craft proofs an honest signer never would: the digits of a digest, the chain
-// values of a key at any digits, and one step of a chain, which is BLAKE3 of 32 bytes with no tag.
+// What a test needs to craft signatures an honest signer never would: the digits of a challenge,
+// the chain values of a key at any digits, and the steps of a chain.
 
-fn hash_steps(mut word: Word, steps: u8) -> Word {
-    for _ in 0..steps {
-        word = *blake3::hash(&word).as_bytes();
+/// The value of chain `chain` after `to` steps, from `word`, its value after `from` steps. A step
+/// is keyed BLAKE3 of the public seed and the word, under the key of that chain and step.
+fn hash_steps(public_seed: &Word, mut word: Word, chain: usize, from: u8, to: u8) -> Word {
+    for step in from..to {
+        let key = blake3::derive_key("Kaspa WOTS+C BLAKE3 chain key v1", &[chain as u8, step]);
+        let mut hasher = blake3::Hasher::new_keyed(&key);
+        hasher.update(public_seed);
+        hasher.update(&word);
+        word = *hasher.finalize().as_bytes();
     }
     word
 }
 
-/// The 64 base-16 digits of the digest a key signs for `salt` and `message`.
-fn digits(salt: &Word, message: &[u8]) -> [u8; 64] {
-    Signature::digits_of(&Signature::spend_digest(salt, message))
+/// The 52 digits of the challenge a key with `public_seed` signs for `message` under `counter`.
+fn digits(public_seed: &Word, counter: &Word, message: &[u8]) -> [u8; Signature::CHAINS] {
+    let digest = Signature::spend_digest(message);
+    Signature::digits_of(&Signature::challenge(public_seed, &digest, counter))
 }
 
-/// The proof words a holder of `seed` reveals for `digits`, whatever their sum.
-fn proof_for(seed: &Word, digits: &[u8; 64]) -> Vec<u8> {
+/// The chain values a holder of `seed` reveals for `digits`, whatever their sum.
+fn values_for(seed: &Word, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
     SigningKey::from_seed(*seed).chain_values(digits)
+}
+
+/// The engine's canonical push of `data`, for the lengths these tests push: none, or 256 to 65,535
+/// bytes.
+fn push(data: &[u8]) -> Vec<u8> {
+    match data.len() {
+        0 => vec![codes::OpFalse],
+        length @ 256..=65_535 => {
+            [&[codes::OpPushData2][..], &(length as u16).to_le_bytes(), data].concat()
+        }
+        length => panic!("no push of {length} bytes here"),
+    }
 }
 
 #[test]
@@ -385,85 +405,116 @@ fn a_signature_needs_the_chains_next_key() {
         scene.raw.build(&scene.kit, &signature).assert_rejected(&scene.raw.entries(), AT_OTS);
     };
     // A later key of the same chain, the chain's last key, and a key of another chain. Each signs
-    // the very message the owner signed. The guard commits to one key and to no other.
-    refused(scene.chain.key(1).sign(&message));
-    refused(scene.chain.key(2).sign(&message));
-    refused(Chain::new(0x90, 1).key(0).sign(&message));
+    // the very message the owner signed, and each signature is valid under its own public key. The
+    // guard commits to one key and to no other.
+    let others = || [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)];
+    for key in others() {
+        let signature = key.sign(&message);
+        assert!(signature.verify(&message));
+        refused(signature);
+    }
+    // The same signatures beside the public key the guard commits to: none verifies under it.
+    for key in others() {
+        refused(Signature { public_key: scene.signature.public_key, ..key.sign(&message) });
+    }
     // The right key is the owner's signature.
     assert_eq!(scene.chain.key(0).sign(&message), scene.signature);
 }
 
 #[test]
-fn an_altered_proof_or_salt_is_refused() {
+fn an_altered_signature_is_refused() {
     let scene = scene();
     let refused = |signature: Signature| {
         scene.raw.build(&scene.kit, &signature).assert_rejected(&scene.raw.entries(), AT_OTS);
     };
     // One bit of one chain value, in the first lane, a middle one and the last.
-    for lane in [0, 31, 63] {
+    for lane in [0, 25, 51] {
         let mut signature = scene.signature.clone();
-        signature.proof[32 * lane] ^= 1;
+        signature.chain_values[32 * lane] ^= 1;
         refused(signature);
     }
     // Two lanes exchanged.
     let mut signature = scene.signature.clone();
-    let (first, second) = signature.proof.split_at_mut(32);
+    let (first, second) = signature.chain_values.split_at_mut(32);
     first.swap_with_slice(&mut second[..32]);
     refused(signature);
-    // Another salt: the digest changes, and with it the digits the proof would have to open.
+    // Another counter: the challenge changes, and with it the digits the chain values would have to
+    // open.
     let mut signature = scene.signature.clone();
-    signature.salt[0] ^= 1;
+    signature.counter[31] ^= 1;
     refused(signature);
-    // A proof of another length.
-    for length in [2047, 2049, 0] {
-        let mut signature = scene.signature.clone();
-        signature.proof.resize(length, 0);
-        let tx = scene.raw.build(&scene.kit, &signature);
-        assert!(tx.run(&scene.raw.entries(), AT_OTS).is_err(), "a proof of {length} bytes passed");
+    // Another public seed: every hash of the signature starts with it.
+    let mut signature = scene.signature.clone();
+    signature.public_seed[0] ^= 1;
+    refused(signature);
+    // Another public key.
+    let mut signature = scene.signature.clone();
+    signature.public_key[0] ^= 1;
+    refused(signature);
+    // A signature of another length. The library writes no witness with one, so this is the owner's
+    // witness with the push of the signature replaced.
+    let honest = scene.raw.build(&scene.kit, &scene.signature);
+    let script = &honest.inputs[AT_OTS].signature_script;
+    let pushed = push(&scene.signature.bytes());
+    let at = script.windows(pushed.len()).position(|window| window == pushed).unwrap();
+    for length in [Signature::LEN - 1, Signature::LEN + 1, 0] {
+        let mut bytes = scene.signature.bytes();
+        bytes.resize(length, 0);
+        let mut tx = honest.clone();
+        tx.inputs[AT_OTS].signature_script =
+            [&script[..at], &push(&bytes), &script[at + pushed.len()..]].concat();
+        tx.finalize();
+        assert!(tx.run(&scene.raw.entries(), AT_OTS).is_err(), "{length} bytes passed");
     }
 }
 
 #[test]
-fn a_reground_salt_cannot_reuse_the_revealed_chain_values() {
+fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
     let scene = scene();
     let honest = scene.raw.message();
-    let honest_digits = digits(&scene.signature.salt, &honest);
-    assert_eq!(scene.signature.proof, proof_for(&scene.chain.seeds[0], &honest_digits));
+    let public_seed = scene.signature.public_seed;
+    let honest_digits = digits(&public_seed, &scene.signature.counter, &honest);
+    assert_eq!(scene.signature.chain_values, values_for(&scene.chain.seeds[0], &honest_digits));
 
-    // The attacker redirects the payment and searches for a salt that puts the new digest on the
-    // fixed sum. That part is easy.
+    // The attacker redirects the payment and searches for a counter that puts the new challenge on
+    // the fixed sum. That part is easy.
     let mut raw = scene.raw.clone();
     raw.outputs[PAYEE].script_public_key = attacker_script();
     let forged = raw.message();
-    let sum = |d: &[u8; 64]| d.iter().map(|x| u32::from(*x)).sum::<u32>();
-    let salt = (0u64..)
+    let on_target = |digits: &[u8; Signature::CHAINS]| {
+        digits.iter().map(|digit| u16::from(*digit)).sum::<u16>() == Signature::TARGET_SUM
+    };
+    let counter = (0u64..)
         .map(|n| *blake3::hash(&n.to_le_bytes()).as_bytes())
-        .find(|salt| sum(&digits(salt, &forged)) == 480)
+        .find(|counter| on_target(&digits(&public_seed, counter, &forged)))
         .unwrap();
-    let wanted = digits(&salt, &forged);
+    let wanted = digits(&public_seed, &counter, &forged);
 
     // Where the new digit is not smaller, hashing the revealed value forward gives the right chain
     // value. Equal sums force at least one digit to be smaller, and that lane needs a preimage the
     // attacker does not have.
-    let mut proof = Vec::new();
+    let mut chain_values = Vec::new();
     let mut stuck = 0;
-    for lane in 0..64 {
-        let revealed: [u8; 32] =
-            scene.signature.proof[32 * lane..32 * lane + 32].try_into().unwrap();
+    for lane in 0..Signature::CHAINS {
+        let revealed: Word =
+            scene.signature.chain_values[32 * lane..32 * lane + 32].try_into().unwrap();
         if wanted[lane] >= honest_digits[lane] {
-            proof.extend_from_slice(&hash_steps(revealed, wanted[lane] - honest_digits[lane]));
+            let value = hash_steps(&public_seed, revealed, lane, honest_digits[lane], wanted[lane]);
+            chain_values.extend_from_slice(&value);
         } else {
             stuck += 1;
-            proof.extend_from_slice(&revealed);
+            chain_values.extend_from_slice(&revealed);
         }
     }
     assert!(stuck > 0);
-    raw.build(&scene.kit, &Signature { salt, proof }).assert_rejected(&raw.entries(), AT_OTS);
+    let forgery = Signature { chain_values, counter, ..scene.signature.clone() };
+    raw.build(&scene.kit, &forgery).assert_rejected(&raw.entries(), AT_OTS);
 
-    // With the secret, the same salt does verify. The forgery failed for want of those preimages
+    // With the secret, the same counter does verify. The forgery failed for want of those preimages
     // and for no other reason.
-    let proof = proof_for(&scene.chain.seeds[0], &wanted);
-    raw.build(&scene.kit, &Signature { salt, proof }).assert_accepted(&raw.entries());
+    let chain_values = values_for(&scene.chain.seeds[0], &wanted);
+    let signed = Signature { chain_values, counter, ..scene.signature.clone() };
+    raw.build(&scene.kit, &signed).assert_accepted(&raw.entries());
 }
 
 #[test]

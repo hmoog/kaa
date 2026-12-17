@@ -15,7 +15,7 @@ use kaa_devkit_argent::{
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
-use kaa_examples_sigscheme_ots::{Ots, SigningKey};
+use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey};
 use kaa_testing::{
     CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
     Measurement, MutableTransactionTestExt, ScriptPublicKeyTestExt, TokenStateTestExt,
@@ -468,12 +468,10 @@ fn main() -> Result<()> {
         println!("{}", spend_row(count, &measured));
         sizes.push((count as u64, measured.estimated_tx_bytes, measured.compute_mass));
         if count == 1 {
-            let message = spend.message(&kit, &context(&kit, &opened, &spend, &outputs)?)?;
-            let signature = SigningKey::from_seed(opened.seeds[0]).sign(&message.bytes()?);
-            one_coin = Some((measured, signature.proof.len()));
+            one_coin = Some(measured);
         }
     }
-    let (one_coin, proof_bytes) = one_coin.ok_or("no one-coin row")?;
+    let one_coin = one_coin.ok_or("no one-coin row")?;
     let (first, last) = (sizes[0], sizes[sizes.len() - 1]);
     println!(
         "\nEach further coin adds about {} transaction bytes and {} compute mass.",
@@ -502,14 +500,14 @@ fn main() -> Result<()> {
         100.0 * (ours as f64 / theirs as f64 - 1.0),
     );
     println!(
-        "\nThis compares one kind of payment, not what the two projects can do. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This sigscheme has none: a signature here covers every input and every output."
+        "\nThis compares one kind of payment, not what the two projects can do. kaspa-ots-chain verifies its signature in script, with the opcodes of released Kaspa, and here the engine verifies it with `OpWotsC`. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This sigscheme has none: a signature here covers every input and every output."
     );
     println!("\nWhere the bytes of that payment go:\n");
     println!("| Part | Bytes |\n| --- | ---: |");
     println!("| Account witness (input 0) | {} |", one_coin.input_script_bytes[0]);
     println!(
-        "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte proof, salt, arguments | {} |",
-        thousands(proof_bytes as u64),
+        "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte signature, public key, arguments | {} |",
+        thousands(Signature::LEN as u64),
         thousands(one_coin.input_script_bytes[OTS_INPUT] as u64)
     );
     println!(
