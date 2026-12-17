@@ -76,3 +76,12 @@ jobs:
       # Every test binary runs, also after one fails: one run reports all of them.
       - name: Tests
         run: cargo test --workspace --no-fail-fast
+
+      # The walkthroughs of docs/building.md run to their end, also after a test fails. Their output
+      # is where the documents take their measurements from.
+      - name: Walkthroughs
+        if: ${{ !cancelled() }}
+        run: |
+          cargo run -p kaa-examples-sigscheme-ots --example demo
+          cargo run -p kaa-examples-sigscheme-ots --example bench
+          cargo run -p kaa-examples-policy-recovery --example chain
