@@ -237,7 +237,7 @@ fn every_opcode_has_kaspas_value() {
         OpBlake3WithKey,
         OpSphincs,
         OpSigHash,
-        OpUnknown221,
+        OpWotsC,
         OpUnknown222,
         OpUnknown223,
         OpUnknown224,
