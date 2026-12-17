@@ -273,7 +273,7 @@ accounts. `IsStandard` of kaa-testing tells an edited copy apart.
 
 | | Witness bytes | Script units |
 | --- | ---: | ---: |
-| The account, only spent, at input 0 | 136 | 906 |
+| The account, only spent, at input 0 | 129 | 856 |
 | Each coin | 35 | 102 |
 
 Script units are what Rusty Kaspa's script engine meters when it runs an

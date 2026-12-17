@@ -177,7 +177,7 @@ struct Numbers {
 }
 
 /// Script units the account's entry uses, as the pinned engine counts them.
-const ACCOUNT_UNITS: u64 = 906;
+const ACCOUNT_UNITS: u64 = 856;
 /// Script units the address's entry uses.
 const COIN_UNITS: u64 = 102;
 /// Transaction bytes one more coin at the address adds.

@@ -303,10 +303,10 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 958 | 342,800 |
-| the masked Schnorr sigscheme | 3 | 1,017 | 348,700 |
-| the one-time-signature sigscheme | 3 | 9,473 | 1,894,600 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,911 | 1,982,200 |
+| the Schnorr sigscheme | 3 | 951 | 342,100 |
+| the masked Schnorr sigscheme | 3 | 1,010 | 348,000 |
+| the one-time-signature sigscheme | 3 | 9,466 | 1,893,200 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,904 | 1,980,800 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 252

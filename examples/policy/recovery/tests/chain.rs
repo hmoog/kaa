@@ -620,13 +620,13 @@ fn what_the_controller_costs() {
     // The numbers as measured. If one of these fails, a script or a layout changed: read the
     // change, then record the new number here and wherever a document quotes it.
     assert_eq!(bytes, 286);
-    assert_eq!((through.bytes, direct.bytes), (1177, 739));
+    assert_eq!((through.bytes, direct.bytes), (1170, 732));
     assert_eq!(
         (through.witness_bytes[AT_CONTROLLER], one_level.witness_bytes[AT_CONTROLLER]),
         (297, 363)
     );
     assert_eq!(
         (one_level.bytes, second_pays.bytes, third_pays.bytes, all_renamed.bytes),
-        (997, 1682, 2186, 2252)
+        (990, 1675, 2179, 2245)
     );
 }
