@@ -100,7 +100,7 @@ then the two. The dispatch tag is the four bytes by which the compiled
 script selects its entry, and the script is the compiled script with its
 state. The compiled script checks the length of each fixed-size argument
 on entry. `Ots::signature_script` builds the witness. With the account
-at input 0 it is 8,767 bytes.
+at input 0 it is 8,759 bytes.
 
 ## The message
 
@@ -246,8 +246,8 @@ The one entry, `authorize`, in order:
    digits that sum to 480, and recovers `pk`;
 6. checks `pk` against the guard with the link rule
    ([The key chain](#the-key-chain));
-7. returns exactly one successor, the output bound to its input, with the
-   same value and the guard `previous`.
+7. returns exactly one successor, the output bound to its input, with
+   the guard `previous`. Its value is whatever the key signed.
 
 The script fixes no input and no output for itself. Its successor is the
 one output bound to its input, wherever the key signed it, and the

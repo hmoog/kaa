@@ -57,13 +57,15 @@ question 1.
 
 ## 6. The sigscheme's own value
 
-The sigscheme holds a reserve, chosen at its opening. Every spend returns
-it unchanged, so it is never topped up and never drawn on. Small reserves
+The sigscheme holds a reserve, chosen at its opening. The script has no
+rule on it: the key that signs a spend decides what the successor holds,
+so the reserve is topped up or drawn on like any amount. Small reserves
 raise the relay fee floor of every payment ([the reserve](costs.md#the-reserve)).
-When an account stops naming the sigscheme, its reserve stays locked:
-the script has no other entry. Open: whether a sigscheme should have an
-entry that closes it and releases its value, who may use it, and what
-becomes of whatever still names it.
+The sigscheme never closes: every spend returns one output of its
+script, so when an account stops naming it, the last of its reserve
+stays locked. Open: whether a sigscheme should have an entry that closes
+it and releases its value, who may use it, and what becomes of whatever
+still names it.
 
 ## 7. An opcode for the transaction's hash
 

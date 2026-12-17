@@ -168,9 +168,10 @@ fn the_spend_path_changes_neither_name() {
 }
 
 #[test]
-fn the_spend_path_keeps_the_controllers_value() {
-    // Shows: on the spend path the controller's value cannot change, in either direction. A spend
-    // takes nothing out of the controller, and it puts nothing in.
+fn the_spend_path_leaves_the_controllers_value_to_the_spend_controller() {
+    // Shows: the spend path has no rule on the controller's value. With the spend controller among
+    // the inputs, a spend takes 1 KAS out of the controller, or puts a sompi in, and every input
+    // passes: what the controller holds is the spend controller's to decide.
     let scene = scene();
     let last = scene.payment(Some(&scene.spender)).outputs.len() - 1;
 
@@ -178,13 +179,13 @@ fn the_spend_path_keeps_the_controllers_value() {
     layout.outputs[AT_CONTROLLER].value -= KAS;
     layout.outputs[last].value += KAS;
     let (tx, entries) = layout.build();
-    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    tx.assert_accepted(&entries);
 
     let mut layout = scene.payment(Some(&scene.spender));
     layout.outputs[AT_CONTROLLER].value += 1;
     layout.outputs[last].value -= 1;
     let (tx, entries) = layout.build();
-    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    tx.assert_accepted(&entries);
 }
 
 #[test]
@@ -470,8 +471,10 @@ fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
 }
 
 #[test]
-fn a_recovery_keeps_the_controllers_value() {
-    // Shows: on the recovery path the controller's value cannot change, in either direction.
+fn a_recovery_leaves_the_controllers_value_to_the_recovery_controller() {
+    // Shows: the recovery path has no rule on the controller's value. With the recovery controller
+    // among the inputs, a repair takes 1 KAS out of the controller, or puts a sompi in, and every
+    // input passes.
     let scene = scene();
     let next = scene.renamed(scene.unnamed.id);
     for (taken, given) in [(KAS, 0), (0, 1)] {
@@ -479,7 +482,7 @@ fn a_recovery_keeps_the_controllers_value() {
         layout.outputs[AT_CONTROLLER].value = layout.outputs[AT_CONTROLLER].value - taken + given;
         layout.outputs[0].value = layout.outputs[0].value + taken - given;
         let (tx, entries) = layout.build();
-        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+        tx.assert_accepted(&entries);
     }
 }
 
@@ -639,9 +642,9 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     // Shows: the script asks nothing about the index of its successor. With the successor of the
     // controller and the successor of the fixture beside it in each other's places, a spend and a
     // recovery pass, and the library finds the successor where it stands. Every other rule follows
-    // the successor there: another name, a lower value, an account that moves and a missing named
-    // controller are refused as they are with the successor at the controller's index. This is a
-    // list of attempts, not a proof.
+    // the successor there: another name, an account that moves and a missing named controller are
+    // refused as they are with the successor at the controller's index. This is a list of attempts,
+    // not a proof.
     let misplaced_spend = |scene: &Scene| misplaced(scene.payment(Some(&scene.spender)));
     let misplaced_recovery = |scene: &Scene| {
         misplaced(scene.recovery(&scene.renamed(scene.unnamed.id), Some(&scene.recoverer)))
@@ -666,9 +669,6 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let mut renamed = misplaced_spend(&scene);
     let other = Recoverable { recovery: Recovery::Controller(scene.unnamed.id), ..names };
     renamed.outputs[AT_NAMED] = scene.controller.back(&scene.kit, &other, AT_CONTROLLER);
-    let mut lowered = misplaced_spend(&scene);
-    lowered.outputs[AT_NAMED].value -= KAS;
-    lowered.outputs[3].value += KAS;
     let mut moving = misplaced_spend(&scene);
     let elsewhere = Account::try_new(scene.unnamed.id).unwrap();
     moving.inputs[AT_ACCOUNT] =
@@ -677,24 +677,20 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     moving.inputs[AT_CONTROLLER] =
         Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
-    for attempt in [renamed, lowered, moving, unseen] {
+    for attempt in [renamed, moving, unseen] {
         let (tx, entries) = attempt.build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 
-    // On the recovery path: other names than the witness gives, a lower value and a missing
-    // recovery controller.
+    // On the recovery path: other names than the witness gives and a missing recovery controller.
     let mut renamed = misplaced_recovery(&scene);
     renamed.outputs[AT_NAMED] = scene.controller.back(
         &scene.kit,
         &Recoverable { recovery: Recovery::Controller(scene.unnamed.id), ..next },
         AT_CONTROLLER,
     );
-    let mut lowered = misplaced_recovery(&scene);
-    lowered.outputs[AT_NAMED].value -= KAS;
-    lowered.outputs[0].value += KAS;
     let unseen = misplaced(scene.recovery(&next, Some(&scene.unnamed)));
-    for attempt in [renamed, lowered, unseen] {
+    for attempt in [renamed, unseen] {
         let (tx, entries) = attempt.build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }

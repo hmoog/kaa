@@ -501,11 +501,10 @@ fn the_successor_stands_where_the_key_signed_it() {
 }
 
 #[test]
-fn the_key_does_not_take_the_controllers_value() {
-    // Shows: the controller's value stays in the controller, also against its own key. The key
-    // signs exactly a payment whose successor holds 1 KAS less and whose payee gets 1 KAS more, and
-    // the controller refuses. The value is the controller's reserve against storage mass, not money
-    // the account spends.
+fn the_controllers_value_is_its_keys_to_decide() {
+    // Shows: the script has no rule on its own value. The key signs exactly a payment whose
+    // successor holds 1 KAS less and whose payee gets 1 KAS more, and every input passes: what the
+    // controller holds is the key's to decide, as what the account holds is.
     let scene = scene();
     let mut layout = payment_layout(&scene, &scene.next.state());
     layout.outputs[AT_CONTROLLER].value -= KAS;
@@ -520,7 +519,7 @@ fn the_key_does_not_take_the_controllers_value() {
         scene.key,
         &scene.next.state(),
     );
-    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    tx.assert_accepted(&entries);
 }
 
 #[test]

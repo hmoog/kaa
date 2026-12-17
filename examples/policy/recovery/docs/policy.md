@@ -1,6 +1,6 @@
 # The recovery policy, rule by rule
 
-The script is [`contracts/policy.ag`](../contracts/policy.ag), 286 bytes
+The script is [`contracts/policy.ag`](../contracts/policy.ag), 274 bytes
 compiled. The Silverscript the pinned Argent compiler writes for it is
 checked in under [`contracts/generated/`](../contracts/generated/Policy.sil).
 This document goes through its rules, where it stands in a transaction
@@ -55,7 +55,7 @@ it answers.
 entry spend(byte[2] caller_ref) emits next: Policy {
     require(int(caller_ref) % 2 == 1);
     require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));
-    require(next.value == self.value);
+    unrestricted(next.value);
     become next <- self;
 }
 ```
@@ -66,8 +66,9 @@ entry spend(byte[2] caller_ref) emits next: Policy {
    back with both names, and its own caller is only spent.
 2. **The spend controller is asked about a spend.** It is among the
    inputs and receives the reference to this policy with the last bit 1.
-3. **The value stays.** The successor holds the value the policy held.
-   A payment takes nothing out of the policy and puts nothing in.
+3. **The value is free.** `unrestricted(next.value)` writes no rule into
+   the script: what the policy holds afterwards is the spend
+   controller's to decide.
 4. **The policy comes back as it was.** `become next <- self`: its
    successor holds its script, and so both names.
 
@@ -90,7 +91,7 @@ entry recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery) e
         spent = 0;
     }
     require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));
-    require(next.value == self.value);
+    unrestricted(next.value);
     PolicyState updated = { spend: next_spend, recovery: next_recovery };
     become next <- Policy(updated);
 }
@@ -102,8 +103,8 @@ entry recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery) e
 2. **The recovery controller is asked.** It is among the inputs and
    receives the reference to this policy, with what rule 1 found in the
    last bit.
-3. **The value stays.** A repair takes nothing out of the policy and
-   puts nothing in.
+3. **The value is free.** What the policy holds afterwards is the
+   recovery controller's to decide.
 4. **The policy comes back holding the witness's names.**
    `become next <- Policy(updated)`: the successor holds the script with
    exactly the two names of the witness. A successor with other names
@@ -162,9 +163,10 @@ successor, wherever it stands. On the spend path the successor holds the
 same script (`become next <- self`). On the recovery path it holds the
 script with the new state (`validateOutputState(gen__next_output_idx,
 updated)`). These rules make the policy's covenant ID mean one output of
-this script for as long as the lineage lives. The value rule stands in
-the source because the compiler insists that every entry says something
-about the value of what it emits.
+this script for as long as the lineage lives. `unrestricted(next.value)`
+stands in the source because the compiler insists that every entry says
+something about the value of what it emits, and writes nothing into the
+script.
 
 ## Where the policy stands
 

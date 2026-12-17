@@ -202,13 +202,13 @@ and each coin's, 35. The controller's witness comes on top
   ([the options](examples/sigscheme/ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
 - **The opening is checked off chain**, because the account's script
   does not run when the account is created.
-- **A reserve** stays in the account and in each controller. Each
-  controller's script here returns its own in every spend and never
-  releases it, so a controller that is replaced keeps its reserve
-  locked. The account's script has no rule on the account's value: the
-  controller decides it like every other amount, and it is released when
-  the account closes. The smaller the reserve, the larger the storage
-  mass, Kaspa's charge on small outputs
+- **A reserve** stays in the account and in each controller: each comes
+  back as an output in every spend. No script here has a rule on its
+  own value, so whoever approves the spend decides it like every other
+  amount. The account's reserve is released when the account closes. A
+  controller's script here has no entry that closes it, so a controller
+  that is replaced keeps what it holds. The smaller the reserve, the
+  larger the storage mass, Kaspa's charge on small outputs
   ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
   Once it outweighs a payment's other masses it sets the fee: for the
   one-time-signature sigscheme somewhere between a reserve of 5 KAS and
@@ -258,7 +258,7 @@ and has one path for each:
   the spend controller pays, but cannot change the policy, make the
   account name another controller or close it.
 - On its **recovery path** it asks the recovery controller, for any
-  caller, and comes back with its value, holding the two names its
+  caller, and comes back holding the two names its
   witness gives. It asks about a change if it comes back holding other
   names or its caller is changed, and about a spend otherwise. A
   transaction that changes the names is a **repair**. The recovery path
@@ -291,7 +291,7 @@ carries only the controllers on its own path.
 ![Only the path a transaction takes is in it: a payment and a repair](docs/images/paths.svg)
 
 So a payment never carries the recovery side: it pays only for the
-recovery policy itself, one input and 438 bytes, whatever its recovery
+recovery policy itself, one input and 426 bytes, whatever its recovery
 controller is ([costs](#what-a-payment-costs)). Details:
 [kaa-examples-policy-recovery](examples/policy/recovery/README.md).
 
@@ -303,15 +303,15 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 946 | 341,600 |
-| the masked Schnorr sigscheme | 3 | 1,005 | 347,500 |
-| the one-time-signature sigscheme | 3 | 9,461 | 1,892,200 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,899 | 1,979,800 |
+| the Schnorr sigscheme | 3 | 940 | 341,000 |
+| the masked Schnorr sigscheme | 3 | 999 | 346,900 |
+| the one-time-signature sigscheme | 3 | 9,453 | 1,890,600 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,879 | 1,975,800 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
-outputs and framing. The rest is the controller's: a witness of 252
-bytes for the Schnorr sigscheme, 311 for the masked one and 8,767 for
-the one-time-signature sigscheme, and 438 bytes more for a recovery
+outputs and framing. The rest is the controller's: a witness of 246
+bytes for the Schnorr sigscheme, 305 for the masked one and 8,759 for
+the one-time-signature sigscheme, and 426 bytes more for a recovery
 policy in front of it. Each controller's witness starts with the three
 bytes of the reference to its caller.
 

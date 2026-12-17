@@ -74,7 +74,7 @@ f = Fig("signature", 960, 520, "What one spend of the one-time-signature sigsche
         "the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds "
         "afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message "
         "says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which "
-        "with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard, with its value.")
+        "with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard.")
 BX, BW = 30, 900
 
 f.comment("1. m is this transaction")
@@ -113,7 +113,7 @@ for i in range(2):
 
 f.comment("4. the successor")
 f.rect(BX, 458, BW, 44, "frame", rx=10)
-numbered(f, BX + 16, 485, 4, "The sigscheme comes back holding the next guard, with its value: the one output bound to its input.", 840, bold=True)
+numbered(f, BX + 16, 485, 4, "The sigscheme comes back holding the next guard: the one output bound to its input.", 840, bold=True)
 figs.append(f)
 
 

@@ -13,10 +13,10 @@
 //!
 //! - A payment runs three scripts beside the coin, and one of them checks a signature.
 //! - Only the key chain that is named opens a path, however good another one's signature is.
-//! - The key chain that spends cannot move the account, cannot change the two names, cannot take
-//!   the controller's value, cannot give the controller a second output or none and does not open
-//!   the recovery path, although its signature covers each of those transactions exactly. It may
-//!   put the outputs of a payment in any order.
+//! - The key chain that spends cannot move the account, cannot change the two names, cannot give
+//!   the controller a second output or none and does not open the recovery path, although its
+//!   signature covers each of those transactions exactly. It may put the outputs of a payment in
+//!   any order, and it decides what the controller holds.
 //! - A signature for one account is not good for another whose controller names the same key chain.
 //! - The key chain that is named for recovery repairs the account. It is also a master key: it can
 //!   pay out what the account holds and move the account.
@@ -198,7 +198,7 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
 }
 
 #[test]
-fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers_value() {
+fn the_key_chain_that_spends_cannot_change_the_two_names() {
     let scene = pair(0x14);
     let kit = &scene.kit;
     let controller = &scene.controller;
@@ -225,8 +225,15 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         let (tx, entries) = scene.spending.signed_unrun(kit, &plan);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
+}
 
-    // Nor does a payment take anything out of the controller's own value, or put anything into it.
+#[test]
+fn the_key_chain_that_spends_decides_what_the_controller_holds() {
+    // The policy has no rule on its own value. The key chain signs exactly a payment that takes 1
+    // KAS out of the controller, and one that puts 1 KAS into it, and every input passes.
+    let scene = pair(0x15);
+    let kit = &scene.kit;
+    let honest = scene.payment();
     for taken in [true, false] {
         let (mut tx, entries) = scene.spending.signed_unrun(kit, &honest);
         let (from, to) = if taken {
@@ -238,7 +245,7 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         tx.outputs[to].value += KAS;
         let caller_ref = caller_at(AT_CONTROLLER, false);
         scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
-        tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+        tx.assert_accepted(&entries);
     }
 }
 

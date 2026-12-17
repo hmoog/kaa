@@ -295,11 +295,10 @@ fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
 }
 
 #[test]
-fn the_key_does_not_take_the_controllers_value() {
-    // Shows: the controller's value stays in the controller, also against its own key. The owner
-    // signs exactly a payment that moves 1 KAS of it to the payee, and the controller refuses. The
-    // value is the controller's reserve, and the key can pay out everything the account holds
-    // anyway.
+fn the_controllers_value_is_its_keys_to_decide() {
+    // Shows: the script has no rule on its own value. The owner signs exactly a payment that moves
+    // 1 KAS out of the controller's successor to the payee, and every input passes: what the
+    // controller holds is the key's to decide, as what the account holds is.
     let (tx, entries) = taking(&scene(0x52));
-    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
+    tx.assert_accepted(&entries);
 }

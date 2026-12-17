@@ -28,7 +28,8 @@ policy. It has one path for each:
 | Asks | the spend controller | the recovery controller |
 | Answers | a caller that is only spent | every caller |
 | Asks about | a spend | a change, if its caller is changed or it comes back holding other names, and a spend otherwise |
-| Comes back | as it was: both names and its value | holding the two names its witness gives, with its value |
+| Comes back | as it was: both names | holding the two names its witness gives |
+| Its value | is the spend controller's to decide | is the recovery controller's to decide |
 | The rest of the transaction | is not looked at | is not looked at |
 
 The **caller** is whatever names the policy: the account, or a recovery
@@ -190,17 +191,17 @@ walkthrough prints them:
 
 | Transaction | Inputs | Bytes |
 | --- | ---: | ---: |
-| A payment by an account that names the sigscheme directly | 3 | 9,461 |
-| The same payment behind a recovery policy | 4 | 9,899 |
-| The same payment by the spend controller of level 2 | 5 | 10,403 |
-| The recovery controller of level 2 repairs level 1 | 5 | 10,417 |
+| A payment by an account that names the sigscheme directly | 3 | 9,453 |
+| The same payment behind a recovery policy | 4 | 9,879 |
+| The same payment by the spend controller of level 2 | 5 | 10,371 |
+| The recovery controller of level 2 repairs level 1 | 5 | 10,385 |
 
-Bytes are the estimated serialized size. The recovery policy adds 438
+Bytes are the estimated serialized size. The recovery policy adds 426
 bytes to a payment, whatever stands in its recovery slot, and each
-level between the account and the one whose controller signs adds 504.
-Its script is 286 bytes. Its witness is 297 bytes on its spend path and
-363 on its recovery path, which carries the two names. It runs 755
-script units on its spend path and 2,394 to 2,396 on its recovery path.
+level between the account and the one whose controller signs adds 492.
+Its script is 274 bytes. Its witness is 285 bytes on its spend path and
+351 on its recovery path, which carries the two names. It runs 720
+script units on its spend path and 2,311 to 2,313 on its recovery path.
 Nearly all the rest is the sigscheme that signs.
 
 ## Limits
@@ -225,8 +226,9 @@ Nearly all the rest is the sigscheme that signs.
 - **Only the recovery path closes the account.** The spend path answers
   no account that is changed, so a spend controller closes the account
   only while the policy names no recovery controller yet.
-- **The policy's value is locked** for as long as it lives: both paths
-  keep it.
+- **The policy never closes.** Both paths bring it back as one output
+  of its script, so it holds some value for as long as it lives. How
+  much is for the controller it asks to decide.
 
 [docs/security.md](docs/security.md) says what is established, what is
 assumed and what is not verified.

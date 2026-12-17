@@ -341,8 +341,8 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
 fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_script() {
     // Shows: the controller's witness is five pushes and nothing else: the 2-byte reference to its
     // caller, the 64-byte signature, the 32-byte next key, the 4-byte tag by which the compiled
-    // script finds its entry, and the 144-byte script with the key it holds, whose P2SH is the
-    // controller's output script. 252 bytes in all. It holds no hash type byte and no ID.
+    // script finds its entry, and the 138-byte script with the key it holds, whose P2SH is the
+    // controller's output script. 246 bytes in all. It holds no hash type byte and no ID.
     let scene = scene(0x10);
     let plan = scene.plan(public(0x0f), scene.payment().outputs);
     let signature = plan.sign(&scene.kit, &scene.owner).unwrap();
@@ -357,7 +357,7 @@ fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_scr
             })
             .collect();
     let lengths: Vec<usize> = pushes.iter().map(Vec::len).collect();
-    assert_eq!(lengths, [2, 64, 32, 4, 144]);
+    assert_eq!(lengths, [2, 64, 32, 4, 138]);
     assert_eq!(pushes[0], ONLY_SPENT.number());
     assert_eq!(pushes[1], signature);
     assert_eq!(pushes[2], public(0x0f));
@@ -366,7 +366,7 @@ fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_scr
         pushes[4].windows(32).filter(|window| *window == scene.controller.state.key).count(),
         1
     );
-    assert_eq!(witness.len(), 252);
+    assert_eq!(witness.len(), 246);
 }
 
 #[test]

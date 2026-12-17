@@ -113,13 +113,13 @@ const DEPOSIT: u64 = 100 * KAS;
 const PAID: u64 = 60 * KAS;
 
 const RECORDED: Recorded = Recorded {
-    script_bytes: 170,
-    controller_witness_bytes: 311,
-    tx_bytes: 1005,
-    controller_script_units: 101_864,
-    compute_mass: 3475,
-    transient_mass: 4020,
+    script_bytes: 164,
+    controller_witness_bytes: 305,
+    tx_bytes: 999,
+    controller_script_units: 101_817,
+    compute_mass: 3469,
+    transient_mass: 3996,
     storage_mass: 2631,
-    relay_fee_floor_sompi: 347_500,
-    txs_per_block: 143,
+    relay_fee_floor_sompi: 346_900,
+    txs_per_block: 144,
 };

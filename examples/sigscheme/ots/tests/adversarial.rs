@@ -201,18 +201,13 @@ fn amounts_cannot_be_changed() {
                 tx.outputs[PAYEE].value = paid;
             });
             tx.assert_rejected(&scene.entries, AT_OTS);
-            // The owner's key signs the shifted values. The controller still refuses to give
-            // anything up or to take anything in. The account has no rule on its value: signed,
-            // what it holds moves like any coin's value.
+            // The owner's key signs the shifted values, and every input passes. Neither script has
+            // a rule on its own value: signed, what each holds moves like any coin's value.
             let (tx, entries) = scene.signed_as_changed(|raw| {
                 raw.outputs[successor].value = kept;
                 raw.outputs[PAYEE].value = paid;
             });
-            if successor == AT_OTS {
-                tx.assert_rejected(&entries, AT_OTS);
-            } else {
-                tx.assert_accepted(&entries);
-            }
+            tx.assert_accepted(&entries);
         }
     }
 }

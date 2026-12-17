@@ -19,7 +19,7 @@ spend only if:
    engine's signing hash of the sigscheme's own input, with hash type
    "all";
 2. the sigscheme comes back as exactly one output bound to its input,
-   with its value, holding `next_key`.
+   holding `next_key`.
 
 The engine's own `OpCheckSig` checks the signature, against the
 signing hash an ordinary Kaspa signature uses. The script appends the
@@ -116,18 +116,18 @@ this sigscheme in its place:
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 144 bytes |
-| Witness of the sigscheme's input | 252 bytes |
-| Script units of the sigscheme | 101,444 |
-| Transaction | 946 bytes |
-| Compute / transient / storage mass | 3,416 / 3,784 / 2,631 |
-| Relay fee floor | 341,600 sompi |
+| Script of the sigscheme | 138 bytes |
+| Witness of the sigscheme's input | 246 bytes |
+| Script units of the sigscheme | 101,397 |
+| Transaction | 940 bytes |
+| Compute / transient / storage mass | 3,410 / 3,760 / 2,631 |
+| Relay fee floor | 341,000 sompi |
 | Transactions per block, by mass alone | 146 |
 
 The witness is the caller reference, the signature, the next key, the
 entry's dispatch tag and the script, each with its push, so replacing
 the key costs nothing extra. The same payment with the
-one-time-signature sigscheme is 9,461 bytes. The masses use the pinned
+one-time-signature sigscheme is 9,453 bytes. The masses use the pinned
 mainnet parameters, and nothing was submitted to a node.
 `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture`
 prints every number.

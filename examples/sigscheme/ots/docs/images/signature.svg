@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">What one spend of the one-time-signature sigscheme checks</title>
-  <desc id="d">Four checks in order. First, m is this transaction: the witness carries m and a helper signature by a key whose secret is 1. The same helper signature is checked against the engine's signing hash of this input and against m, and passes both only if the two are equal. Second, the message: five 32-byte words, the sigscheme's covenant ID, the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard, with its value.</desc>
+  <desc id="d">Four checks in order. First, m is this transaction: the witness carries m and a helper signature by a key whose secret is 1. The same helper signature is checked against the engine's signing hash of this input and against m, and passes both only if the two are equal. Second, the message: five 32-byte words, the sigscheme's covenant ID, the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which with the next guard must give the guard. Fourth, the sigscheme comes back holding the next guard.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -77,5 +77,5 @@
   <rect x="30" y="458" width="900" height="44" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
   <circle cx="57" cy="480.5" r="11" fill="#1f2933"/>
   <text x="57" y="485.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">4</text>
-  <text x="78" y="485" font-size="13" font-weight="600">The sigscheme comes back holding the next guard, with its value: the one output bound to its input.</text>
+  <text x="78" y="485" font-size="13" font-weight="600">The sigscheme comes back holding the next guard: the one output bound to its input.</text>
 </svg>

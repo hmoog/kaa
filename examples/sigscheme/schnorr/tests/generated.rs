@@ -89,7 +89,7 @@ fn the_script_reads_no_account_and_no_other_input_or_output() {
     ] {
         assert_eq!(source.matches(absent).count(), 0, "{absent}");
     }
-    assert_eq!(source.matches("require(").count(), 2);
+    assert_eq!(source.matches("require(").count(), 1);
     assert_eq!(
         source
             .matches(
@@ -160,4 +160,4 @@ fn the_script_size_is_the_recorded_one() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 144;
+const SCRIPT_BYTES: usize = 138;

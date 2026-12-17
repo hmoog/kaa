@@ -24,7 +24,7 @@ spend only if:
    in the [Schnorr sigscheme](../schnorr/README.md#how-it-works);
 3. `next_commitment` differs from the commitment the sigscheme holds;
 4. the sigscheme comes back as exactly one output bound to its input,
-   with its value, holding `next_commitment`.
+   holding `next_commitment`.
 
 `caller_ref` is the
 [reference](../../../core/account/README.md#the-caller-reference) to
@@ -96,13 +96,13 @@ this sigscheme in its place:
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 170 bytes |
-| Witness of the sigscheme's input | 311 bytes |
-| Script units of the sigscheme | 101,864 |
-| Transaction | 1,005 bytes |
-| Compute / transient / storage mass | 3,475 / 4,020 / 2,631 |
-| Relay fee floor | 347,500 sompi |
-| Transactions per block, by mass alone | 143 |
+| Script of the sigscheme | 164 bytes |
+| Witness of the sigscheme's input | 305 bytes |
+| Script units of the sigscheme | 101,817 |
+| Transaction | 999 bytes |
+| Compute / transient / storage mass | 3,469 / 3,996 / 2,631 |
+| Relay fee floor | 346,900 sompi |
+| Transactions per block, by mass alone | 144 |
 
 The witness is the caller reference, the key, the signature, the next
 commitment, the entry's dispatch tag and the script, each with its push.
