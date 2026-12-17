@@ -56,23 +56,14 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpData1,
         32,
         OpNumEqualVerify,
-        // The account authorizes one output, which keeps its value.
+        // The account authorizes one output.
         OpTxInputIndex,
         OpAuthOutputCount,
         Op1,
         OpNumEqualVerify,
-        OpTxInputIndex,
-        Op0,
-        OpAuthOutputIdx,
-        OpDup,
-        OpTxOutputAmount,
-        OpTxInputIndex,
-        OpTxInputAmount,
-        OpNumEqualVerify,
         // That output holds this script, naming the next controller: the push of it, with the
-        // opcode its size makes, then the last 68 bytes of this input's signature script, which
+        // opcode its size makes, then the last 61 bytes of this input's signature script, which
         // end with this script's tail.
-        OpSwap,
         OpSize,
         OpSwap,
         OpCat,
@@ -81,7 +72,7 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpTxInputScriptSigLen,
         OpDup,
         OpData1,
-        0x80 | 68,
+        0x80 | 61,
         OpAdd,
         OpSwap,
         OpTxInputScriptSigSubstr,
@@ -97,7 +88,9 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         OpData1,
         0x87,
         OpCat,
-        OpSwap,
+        OpTxInputIndex,
+        Op0,
+        OpAuthOutputIdx,
         OpTxOutputSpk,
         OpEqual,
         OpElse,
@@ -127,10 +120,10 @@ fn the_account_script_is_this_listing() {
     let controller = Hash::from_bytes([0x5a; 32]);
     let account = Account::new(controller);
     assert_eq!(account.redeem_script(), account_listing(&controller.as_bytes()));
-    assert_eq!(size_of::<Account>(), 101);
-    // Field by field: the push of the controller, the controller, and the 68 bytes of code that the
+    assert_eq!(size_of::<Account>(), 94);
+    // Field by field: the push of the controller, the controller, and the 61 bytes of code that the
     // script reads back.
-    assert_eq!((account.push, account.controller, account.code.len()), (OpData32, controller, 68));
+    assert_eq!((account.push, account.controller, account.code.len()), (OpData32, controller, 61));
     assert_eq!(
         account.script_public_key(),
         pay_to_script_hash_script(&account_listing(&controller.as_bytes()))
@@ -190,7 +183,7 @@ fn each_signature_script_spends_the_account_as_it_was() {
     let account = Account::new(first);
     // Kept, the account comes back as it is: its witness pushes the controller it names. Changing
     // to that controller is the same witness.
-    let kept = [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 101], &spent].concat();
+    let kept = [&[OpData32][..], &first.as_bytes(), &[OpPushData1, 94], &spent].concat();
     assert_eq!(account.signature_script(Keep)[..], kept);
     assert_eq!(account.signature_script(ChangeController(first))[..], kept);
     assert_eq!(account.next_account(Keep), Some(account));
@@ -199,13 +192,13 @@ fn each_signature_script_spends_the_account_as_it_was() {
     assert_eq!(account.next_account(ChangeController(next)), Some(Account::new(next)));
     assert_eq!(
         signature_script[..],
-        [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 101], &spent].concat()
+        [&[OpData32][..], &next.as_bytes(), &[OpPushData1, 94], &spent].concat()
     );
-    assert_eq!((signature_script.len(), Account::SIGNATURE_SCRIPT_LEN), (136, 136));
+    assert_eq!((signature_script.len(), Account::SIGNATURE_SCRIPT_LEN), (129, 129));
     // The close pushes an empty item, the one form the account closes for, then the script.
     let closing = account.signature_script(Close);
-    assert_eq!(closing[..], [&[OpFalse][..], &[OpPushData1, 101], &spent].concat());
-    assert_eq!((closing.len(), Account::CLOSING_SIGNATURE_SCRIPT_LEN), (104, 104));
+    assert_eq!(closing[..], [&[OpFalse][..], &[OpPushData1, 94], &spent].concat());
+    assert_eq!((closing.len(), Account::CLOSING_SIGNATURE_SCRIPT_LEN), (97, 97));
     assert_eq!(account.next_account(Close), None);
 }
 
@@ -213,7 +206,7 @@ fn each_signature_script_spends_the_account_as_it_was() {
 fn an_account_and_an_address_are_their_bytes_read_and_written_in_place() {
     // Each is its script field by field, with an alignment of one and no padding: its bytes are its
     // script.
-    assert_eq!((size_of::<Account>(), align_of::<Account>()), (101, 1));
+    assert_eq!((size_of::<Account>(), align_of::<Account>()), (94, 1));
     assert_eq!((size_of::<Address>(), align_of::<Address>()), (34, 1));
     let controller = Hash::from_bytes([0x66; 32]);
     let account = Account::new(controller);

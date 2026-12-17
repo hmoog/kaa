@@ -401,6 +401,6 @@ fn what_a_repair_costs() {
     // them. A level costs one input, one output and a script that checks no signature.
     assert_eq!(
         (direct_bytes, bytes, repair_bytes, all_bytes),
-        (9_473, vec![9_911, 10_415, 10_919], 10_933, 10_933)
+        (9_466, vec![9_904, 10_408, 10_912], 10_926, 10_926)
     );
 }

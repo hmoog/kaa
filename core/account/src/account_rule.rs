@@ -3,7 +3,7 @@
 use core::ops::Range;
 
 use kaa_core_txscript::{
-    Asm::{self, AsPush, Num, Ops, OwnCode, PayToScriptHash},
+    Asm::{self, AsPush, AuthorizedOutput, Num, Ops, OwnCode, PayToScriptHash},
     opcodes::*,
 };
 
@@ -21,8 +21,6 @@ pub enum AccountRule {
     NextControllerIs32Bytes,
     /// The account's input authorizes exactly one output: its successor.
     OneSuccessor,
-    /// The successor keeps the account's value.
-    SuccessorKeepsValue,
     /// The successor holds the account's script naming `next`.
     SuccessorNamesNextController,
     /// In the branch that closes, the witness pushed nothing for the next controller, and the
@@ -67,18 +65,18 @@ impl AccountRule {
             AccountRule::NextControllerIs32Bytes => &[Ops(&[OpSize]), Num(32), Ops(&[OpNumEqualVerify])],
             // [next] -> [next]
             AccountRule::OneSuccessor => &[Ops(&[OpTxInputIndex, OpAuthOutputCount, Op1, OpNumEqualVerify])],
-            // [next, i] -> [next, i]
-            AccountRule::SuccessorKeepsValue => &[Ops(&[OpDup, OpTxOutputAmount, OpTxInputIndex, OpTxInputAmount, OpNumEqualVerify])],
-            // [next, i] -> [true or false]
+            // [next] -> [true or false]
             AccountRule::SuccessorNamesNextController => &[
-                // [next, i] -> [i, slot]: the push of `next`, 32 bytes by NextControllerIs32Bytes.
-                Ops(&[OpSwap]), AsPush,
-                // [i, slot] -> [i, script]: the slot, then this input's own code.
+                // [next] -> [slot]: the push of `next`, 32 bytes by NextControllerIs32Bytes.
+                AsPush,
+                // [slot] -> [script]: the slot, then this input's own code.
                 OwnCode, Ops(&[OpCat]),
-                // [i, script] -> [i, P2SH script]
+                // [script] -> [P2SH script]
                 PayToScriptHash,
-                // [i, P2SH script] -> [true or false]: the successor holds it.
-                Ops(&[OpSwap, OpTxOutputSpk, OpEqual]),
+                // [P2SH script] -> [P2SH script, i]: the output the account's input authorizes.
+                AuthorizedOutput(0),
+                // [P2SH script, i] -> [true or false]: the successor holds it.
+                Ops(&[OpTxOutputSpk, OpEqual]),
             ],
             // [next] -> [true or false]: `next` is the count of authorized outputs byte for byte,
             // and both are empty.

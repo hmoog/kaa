@@ -362,37 +362,6 @@ fn the_account_comes_back_as_one_output() {
 }
 
 #[test]
-fn the_account_keeps_its_value() {
-    let weak = without(AccountRule::SuccessorKeepsValue);
-
-    // The reserve is drained to one sompi, and whoever writes the transaction takes the rest. With
-    // an open controller the reserve is anybody's in any case, so this shows the rule and not a
-    // theft. What it is for: the account keeps its own reserve, whatever its controller signs or
-    // leaves unsigned, and whoever assembles a transaction cannot shave it.
-    admits(&weak, |kit| {
-        let (account, controller) = open_account(kit, 0x61);
-        let (inputs, mut outputs) =
-            honest(kit, &account, &controller, &[], &[taken(RESERVE - 1 - FEE)]);
-        outputs[0].value = 1;
-        let (tx, entries) = raw(&inputs, &outputs);
-        (tx, entries, 0)
-    });
-
-    // The other direction: a coin's value is folded into the account output. An account's funds are
-    // its coins. The account output holds the reserve it was opened with, and the rule keeps it
-    // there.
-    admits(&weak, |kit| {
-        let (account, controller) = open_account(kit, 0x62);
-        let coin = kit.deposit(account.id, 0x63, 5 * KAS);
-        let (inputs, mut outputs) =
-            honest(kit, &account, &controller, std::slice::from_ref(&coin), &[]);
-        outputs[0].value = RESERVE + 5 * KAS - FEE;
-        let (tx, entries) = raw(&inputs, &outputs);
-        (tx, entries, 0)
-    });
-}
-
-#[test]
 fn the_account_comes_back_as_an_account() {
     // The one output under the ID holds a script anybody can spend, not the account's. On the
     // weakened copy anybody then takes the coins at the address with it.
@@ -637,7 +606,6 @@ fn every_rule_is_a_block_of_its_own() {
         NextControllerIs32Bytes,
         NoSuccessor,
         OneSuccessor,
-        SuccessorKeepsValue,
         SuccessorNamesNextController,
     ];
     let id = Hash::from_bytes([0x55; 32]);

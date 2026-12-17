@@ -182,7 +182,7 @@ large as it needs to be, and a payment never carries it: the
 
 ## Trade-offs
 
-The framework's share of a payment is the account's witness, 136 bytes,
+The framework's share of a payment is the account's witness, 129 bytes,
 and each coin's, 35. The controller's witness comes on top
 ([what the examples cost](#what-a-payment-costs)). Beyond bytes:
 
@@ -202,16 +202,19 @@ and each coin's, 35. The controller's witness comes on top
   ([the options](examples/sigscheme/ots/docs/open-questions.md#1-a-transaction-that-never-confirms)).
 - **The opening is checked off chain**, because the account's script
   does not run when the account is created.
-- **A reserve** stays in the account and in each controller for as long
-  as it lives: every spend returns it. The account's is released when it
-  closes. No controller's script here releases its own, so a controller
-  that is replaced keeps its reserve locked. The
-  smaller the reserve, the larger the storage mass, Kaspa's charge on
-  small outputs ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
+- **A reserve** stays in the account and in each controller. Each
+  controller's script here returns its own in every spend and never
+  releases it, so a controller that is replaced keeps its reserve
+  locked. The account's script has no rule on the account's value: the
+  controller decides it like every other amount, and it is released when
+  the account closes. The smaller the reserve, the larger the storage
+  mass, Kaspa's charge on small outputs
+  ([KIP-9](https://github.com/kaspanet/kips/blob/master/kip-0009.md)).
   Once it outweighs a payment's other masses it sets the fee: for the
   one-time-signature sigscheme somewhere between a reserve of 5 KAS and
-  one of 2 KAS ([measured](examples/sigscheme/ots/docs/costs.md#the-reserve)),
-  for lighter controllers already at a larger reserve.
+  one of 2 KAS
+  ([measured](examples/sigscheme/ots/docs/costs.md#the-reserve)), for
+  lighter controllers already at a larger reserve.
 
 ## Security and open questions
 
@@ -300,10 +303,10 @@ reserve of 20 KAS:
 
 | Controller | Inputs | Transaction bytes | Relay fee floor (sompi) |
 | --- | ---: | ---: | ---: |
-| the Schnorr sigscheme | 3 | 958 | 342,800 |
-| the masked Schnorr sigscheme | 3 | 1,017 | 348,700 |
-| the one-time-signature sigscheme | 3 | 9,473 | 1,894,600 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,911 | 1,982,200 |
+| the Schnorr sigscheme | 3 | 951 | 342,100 |
+| the masked Schnorr sigscheme | 3 | 1,010 | 348,000 |
+| the one-time-signature sigscheme | 3 | 9,466 | 1,893,200 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,904 | 1,980,800 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 252
