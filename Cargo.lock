@@ -1964,7 +1964,6 @@ dependencies = [
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
- "kaa-examples-policy-recovery",
  "kaa-examples-sigscheme-ots",
  "kaa-testing",
  "kaspa-addresses",

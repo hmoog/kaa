@@ -25,6 +25,7 @@ only.
 | [`src/minter.rs`](src/minter.rs) | `Minter`, which mints the reference token. |
 | [`src/key_transfer.rs`](src/key_transfer.rs) | `key_transfer` and `key_transfer_with`: an ordinary transfer of the reference token by a key holder, paid by an ordinary coin. |
 | [`src/transfers.rs`](src/transfers.rs) | The transfers of one transaction: the token outputs they create (`tokens_created`), the token coins they spend (`token_coins`), and `left_over`, what remains of a coin of 10 KAS that pays for one. |
+| [`src/contracts_test_ext.rs`](src/contracts_test_ext.rs) | `ContractsTestExt`: an edited copy of a crate's Argent sources, compiled. |
 | [`src/silverscript.rs`](src/silverscript.rs) | `assert_silverscript_current`: the Silverscript in a crate's `contracts/generated` is what the compiler writes for its contracts, and nothing else lives there. |
 
 Every key and coin here is a public test value. Never use one with real
@@ -32,6 +33,5 @@ funds.
 
 **Another script.** A test that needs another script than a crate ships
 compiles an edited copy of the crate's Argent sources with
-`Contracts::compile_edited` of kaa-devkit-argent. It exists only with the
-feature `test-hooks`, which only tests turn on. The account's and the
-address's scripts are fixed bytes, and no copy of them is made.
+`ContractsTestExt::compile_edited`. The account's and the address's
+scripts are fixed bytes, and no copy of them is made.

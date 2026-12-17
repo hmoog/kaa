@@ -331,7 +331,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
-| Run another script than the crate ships, in a test | `Contracts::compile_edited` of kaa-devkit-argent, under the feature `test-hooks` that only tests turn on |
+| Run another script than the crate ships, in a test | `ContractsTestExt::compile_edited` of kaa-testing |
 
 ## Testing one
 

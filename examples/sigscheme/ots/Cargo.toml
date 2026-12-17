@@ -8,10 +8,9 @@ rust-version.workspace = true
 version.workspace      = true
 
 [features]
-# The hooks of the tests: `Contracts::compile_edited` of kaa-devkit-argent,
-# for a test that needs another script than the crate ships, and the chain
-# values of a one-time key for any digits. Only the tests turn it on.
-test-hooks = ["kaa-devkit-argent/test-hooks"]
+# The hook of the tests: the chain values of a one-time key for any digits.
+# Only the tests turn it on.
+test-hooks = []
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
