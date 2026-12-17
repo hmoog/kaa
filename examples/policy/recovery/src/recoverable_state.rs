@@ -28,7 +28,7 @@ impl RecoverableState {
     }
 
     /// The controller that opens the recovery path: the recovery controller, or the spend
-    /// controller while there is none yet. `None` when the path never opens.
+    /// controller while there is none yet, or `None` if the path never opens.
     pub fn recoverer(&self) -> Option<Hash> {
         match self.recovery {
             Recovery::Never => None,
@@ -45,25 +45,23 @@ impl RecoverableState {
         }
     }
 
-    /// The state as the Argent runtime takes it, for code that builds a transaction with this
-    /// policy in it.
+    /// The state as the Argent runtime takes it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend.as_bytes(), recovery: self.recovery_id().as_bytes() }
     }
 
-    /// Whether the names can be the two controllers of the recovery policy with covenant ID `id`.
-    /// The script holds whatever 32 bytes it is given. A spend slot that holds zero closes the
-    /// spend path, which no one wants. Zero and the spend controller's ID in the recovery slot have
-    /// their own names, so neither is named by accident. The policy's own ID in the spend slot
-    /// closes the spend path for every account: beside the account the policy carries the account's
-    /// request, never its own. In the recovery slot it opens the recover entry to anybody: spent
-    /// without its caller, the policy carries whatever request its witness gives, its own included.
+    /// Whether the names can be the two controllers of the recovery policy with covenant ID `id`:
+    /// the spend controller is nonzero, a recovery controller is nonzero and another output than
+    /// the spend controller, and neither is the policy itself.
     pub fn check(&self, id: Hash) -> Result<()> {
+        // Zero in the spend slot closes the spend path.
         if self.spend == Hash::default() {
             return Err(
                 "the spend controller of a recovery policy has a nonzero covenant ID".into()
             );
         }
+
+        // In the recovery slot, zero and the spend controller's ID have their own names.
         if let Recovery::Controller(recovery) = self.recovery {
             if recovery == Hash::default() {
                 return Err(
@@ -75,6 +73,10 @@ impl RecoverableState {
                 return Err("the spend controller and the recovery controller are two outputs: Recovery::NotYet leaves recovery to the spend controller".into());
             }
         }
+
+        // The policy's own ID in the spend slot closes the spend path: beside its caller the policy
+        // carries the caller's request, never its own. In the recovery slot it opens the recover
+        // entry to anybody: spent without its caller, it carries any request its witness gives.
         if self.named().contains(&id) {
             return Err("a recovery policy does not name itself".into());
         }

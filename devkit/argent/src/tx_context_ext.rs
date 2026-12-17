@@ -5,8 +5,7 @@ use kaspa_consensus_core::tx::UtxoEntry;
 
 /// What the kit reads off a [`TxContext`].
 pub trait TxContextExt {
-    /// The UTXO entries the context spends, in input order: what the script engine runs its
-    /// transaction against.
+    /// The UTXO entries the context spends, in input order.
     fn entries(&self) -> Vec<UtxoEntry>;
 }
 

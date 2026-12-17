@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 use argent_runtime::{ArtifactValue, state};
 use kaa_devkit_wallet::{Result, Word};
 
-/// The tag of the commitment, the one tag of this crate: one byte, spelled here and in
-/// [`SchnorrMaskedState::commitment`] only. In script, `key_commitment` of
+/// The tag of the commitment, the one tag of this crate: one byte. In script, `key_commitment` of
 /// `contracts/commitment.ag` spells the same byte, and so does `contracts/sigscheme.ag`, which
 /// writes the commitment out. A format that changes gets a new byte, and a byte that is retired is
 /// never used again.
@@ -36,8 +35,7 @@ impl SchnorrMaskedState {
         *hasher.finalize().as_bytes()
     }
 
-    /// The state as the Argent runtime takes it, for code that builds a transaction with this
-    /// controller in it.
+    /// The state as the Argent runtime takes it.
     pub fn artifact(&self) -> BTreeMap<String, ArtifactValue> {
         state! { commitment: self.commitment }
     }

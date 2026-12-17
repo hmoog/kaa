@@ -13,9 +13,7 @@ use silverscript_abi::encode_entry_sig_script;
 /// What the kit asks of a compiled Argent app ([`Artifact`]).
 pub trait ArtifactExt {
     /// The signature script that spends an output of `contract`, holding `state`, through `entry`
-    /// with `args`: what [`TxBuilder`] builds for an actor input. [`crate::Kit::unlock`] returns it
-    /// for an actor of the kit's apps; this takes any compiled app, so a test can build what the
-    /// runtime would refuse to.
+    /// with `args`: what [`TxBuilder`] builds for an actor input.
     fn entry_witness(
         &self,
         contract: &str,

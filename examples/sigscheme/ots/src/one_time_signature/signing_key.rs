@@ -30,8 +30,7 @@ impl SigningKey {
     }
 
     /// The guard that authenticates the one-time public key `pk` and its predecessor guard
-    /// together: `BLAKE3(LINK || previous || pk)`. `contracts/sigscheme.ag` computes the same
-    /// bytes, and so does `link` of `contracts/ots.ag`.
+    /// together: `BLAKE3(LINK || previous || pk)`.
     pub fn link(previous: Word, pk: Word) -> Word {
         let mut hasher = blake3::Hasher::new();
         hasher.update(&[LINK]);
@@ -54,9 +53,8 @@ impl SigningKey {
     }
 
     /// The value of each chain at its digit, in order: the proof of a signature over a digest with
-    /// these digits, whatever their sum. [`SigningKey::sign`] reveals them once, for one digest
-    /// whose digits sum to 480. Values for a second set of digits can reveal enough to forge. Only
-    /// tests call this, to make what an honest signer never would.
+    /// these digits, whatever their sum. A test hook: values for a second set of digits can reveal
+    /// enough to forge.
     #[doc(hidden)]
     pub fn chain_values(&self, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
         let mut proof = Vec::with_capacity(Signature::PROOF_LEN);
@@ -82,8 +80,7 @@ impl SigningKey {
     }
 
     /// The hasher of the key commitment, `BLAKE3(KEY || end 0 || ... || end 63)`, with the tag in
-    /// it: the chain ends follow. `contracts/sigscheme.ag` computes the commitment, and so does
-    /// `recover_key` of `contracts/ots.ag`.
+    /// it: the chain ends follow.
     pub(super) fn key_hasher() -> blake3::Hasher {
         let mut hasher = blake3::Hasher::new();
         hasher.update(&[KEY]);

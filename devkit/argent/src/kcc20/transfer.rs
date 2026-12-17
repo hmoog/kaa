@@ -37,9 +37,8 @@ impl Transfer {
         self.inputs.first().ok_or("a transfer spends at least one token output")?.token_id()
     }
 
-    /// Check what a signer must know is true before it signs: every input is a token output this
-    /// account holds, and the token's own rules will accept the outputs. The token script enforces
-    /// the same rules. This gives a reason instead of a failed execution.
+    /// Whether every input is a token output `account` holds and the token's own rules accept the
+    /// outputs. `has_coin` says whether a coin at the account's address is among the inputs.
     fn check_one(&self, kit: &Kit<'_>, account: Hash, has_coin: bool) -> Result<()> {
         let token_id = self.token_id()?;
         let token = kit.token_of(&self.inputs[0])?;
@@ -139,8 +138,7 @@ impl Transfer {
     }
 
     /// The token outputs as a transaction creates them whose leader, the transfer's first input,
-    /// stands at input `leader`. The leader admits every one of them to the token's lineage, and
-    /// checks them in this order.
+    /// stands at input `leader`: each bound to that input, in the transfer's order.
     pub fn created(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<TransactionOutput>> {
         let token = kit.token_of(&self.inputs[0])?;
         let binding = CovenantBinding::new(u16::try_from(leader)?, self.token_id()?);
@@ -236,10 +234,6 @@ impl Transfer {
     }
 
     /// Whether the transfers keep the account's tokens closed to borrowed receive.
-    ///
-    /// A sigscheme whose keys sign once asks for this. Anyone may replace a token output that is
-    /// open to borrowed receive, by topping it up. A signature over the old output then fits no
-    /// transaction, and its key is spent for nothing.
     pub fn check_closed_to_borrowing(
         kit: &Kit<'_>,
         account: Hash,

@@ -5,6 +5,6 @@
 pub enum Budget {
     /// The budget committed in the transaction, as a node enforces it.
     Committed,
-    /// No limit. Tests use this to see why a mutated script fails.
+    /// No limit.
     Unlimited,
 }

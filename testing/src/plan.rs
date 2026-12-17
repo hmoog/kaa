@@ -16,8 +16,7 @@ use kaspa_consensus_core::{
 };
 
 /// A transaction made of one [`Spend`] and nothing else: the spend, the outputs the caller adds,
-/// the lock time and the order of the outputs. Most tests build their transactions from one, and
-/// reach the spend's own fields through it.
+/// the lock time and the order of the outputs. It derefs to the spend.
 ///
 /// The inputs are the spend's, in its order. The outputs are the successors of the spend, each in
 /// the order of its input, then `outputs`, then the token outputs, unless `output_order` says
@@ -200,6 +199,8 @@ impl<S: SigScheme> Plan<S> {
         if self.output_order.is_empty() {
             return Ok(outputs);
         }
+
+        // The order holds every output of the plan once.
         let mut order = self.output_order.clone();
         order.sort_unstable();
         if order != (0..outputs.len()).collect::<Vec<_>>() {
@@ -209,6 +210,8 @@ impl<S: SigScheme> Plan<S> {
             )
             .into());
         }
+
+        // Each output goes where the order puts it.
         let mut slots: Vec<Option<T>> = outputs.into_iter().map(Some).collect();
         Ok(self
             .output_order
@@ -218,11 +221,12 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// The transaction without witnesses, compute budgets or storage mass, laid out by hand and
-    /// with no check of the spend: what the engine's signing hash covers. A test changes it into a
-    /// transaction the library would not build.
+    /// with no check of the spend: what the engine's signing hash covers.
     pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
         let spend = &self.spend;
         let coins = spend.inputs();
+
+        // The successors of the account and of each policy, bound to their inputs.
         let mut outputs = Vec::new();
         for (index, coin) in coins.iter().take(self.signer_index()).enumerate() {
             if coin.outpoint == spend.account.coin.outpoint {
@@ -238,6 +242,8 @@ impl<S: SigScheme> Plan<S> {
                 .ok_or("an input before the signing controller is no policy of the path")?;
             outputs.push(policy.successor_output(index));
         }
+
+        // The signing controller's successor.
         let signer = spend.signer.coin();
         outputs.push(TransactionOutput {
             value: signer.utxo.amount,
@@ -247,12 +253,16 @@ impl<S: SigScheme> Plan<S> {
                 spend.signer.id(),
             )),
         });
+
+        // The plan's outputs, then the token outputs of each transfer.
         outputs.extend(self.outputs.iter().cloned());
         let mut leader = self.first_free() + spend.coins.len();
         for transfer in &spend.transfers {
             outputs.extend(transfer.created(kit, leader)?);
             leader += transfer.inputs.len();
         }
+
+        // The inputs, without witnesses or compute budgets.
         let inputs = coins
             .into_iter()
             .map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0))
@@ -280,6 +290,8 @@ impl<S: SigScheme> Plan<S> {
     {
         let mut context =
             self.spend.append(TxContext::new().lock_time(self.lock_time), kit, sign)?;
+
+        // The plan's outputs, laid in after the successors.
         let added = self
             .outputs
             .iter()
@@ -289,6 +301,8 @@ impl<S: SigScheme> Plan<S> {
             .outputs;
         let at = self.first_output();
         context.outputs.splice(at..at, added);
+
+        // Every output, in the order the plan gives.
         context.outputs = self.ordered(std::mem::take(&mut context.outputs))?;
         Ok(context)
     }
@@ -313,9 +327,8 @@ impl<S: SigScheme> Plan<S> {
         self.unsigned(kit)?.signing_hash(&self.entries(), self.signer_index())
     }
 
-    /// Build the transaction, signing with `sign`: every check of the spend and of the transaction,
-    /// then every input run in Rusty Kaspa's script engine, with the measured compute budgets and
-    /// the storage mass committed ([`Kit::assemble`]).
+    /// Build the transaction with [`Kit::assemble`], signing with `sign` after every check of the
+    /// spend and of the transaction.
     pub fn assemble_with(
         &self,
         kit: &Kit<'_>,

@@ -25,9 +25,7 @@ impl Signature {
     /// The length of a proof: 32 bytes per chain.
     pub const PROOF_LEN: usize = Self::CHAINS * 32;
 
-    /// The digest a one-time key signs for `message` under `salt`: `BLAKE3(SPEND || salt ||
-    /// message)`. `contracts/sigscheme.ag` computes the same bytes, and so does `spend_digest` of
-    /// `contracts/ots.ag`.
+    /// The digest a key signs for `message` under `salt`: `BLAKE3(SPEND || salt || message)`.
     pub fn spend_digest(salt: &Word, message: &[u8]) -> Word {
         let mut hasher = blake3::Hasher::new();
         hasher.update(&[SPEND]);
@@ -36,8 +34,7 @@ impl Signature {
         *hasher.finalize().as_bytes()
     }
 
-    /// The 64 base-16 digits of a digest, the high nibble of each byte first. A signature opens
-    /// chain `i` at digit `i`.
+    /// The 64 base-16 digits of `digest`, the high nibble of each byte first.
     pub fn digits_of(digest: &Word) -> [u8; Self::CHAINS] {
         let mut digits = [0; Self::CHAINS];
         for (&byte, pair) in digest.iter().zip(digits.as_chunks_mut::<2>().0) {
@@ -47,7 +44,7 @@ impl Signature {
         digits
     }
 
-    /// Whether `digits` sum to [`Signature::TARGET_SUM`], as the digits of a signed digest do.
+    /// Whether `digits` sum to [`Signature::TARGET_SUM`].
     pub(super) fn has_target_sum(digits: &[u8; Self::CHAINS]) -> bool {
         digits.iter().copied().map(u16::from).sum::<u16>() == Self::TARGET_SUM
     }

@@ -19,10 +19,6 @@ use program::Program;
 use published::Published;
 
 /// A token program: the artifact a KCC-20 token publishes and the configuration that goes with it.
-///
-/// A covenant ID does not say which program runs under it. A wallet takes the program for a token
-/// from a source it trusts, and every check here compares a token output's script with the one this
-/// program produces.
 pub struct Token {
     /// The compiled token program.
     pub artifact: Artifact,
@@ -41,23 +37,20 @@ pub struct Token {
 }
 
 impl Token {
-    /// Read a token's KCC-20 configuration file and the program artifact it points to. Nothing is
-    /// compiled: the scripts are the published bytes. The artifact has to be one the Argent in use
-    /// reads. [`Token::load_with`] takes a token published with another Argent revision.
+    /// The token of the configuration file `configuration` and the program artifact it points to.
+    /// Nothing is compiled: the scripts are the published bytes. Refused for an artifact the Argent
+    /// in use does not read.
     pub fn load(configuration: &Path) -> Result<Self> {
         let (config, published) = Self::read(configuration)?;
         Self::of(config, serde_json::from_slice(&published)?)
     }
 
     /// The token of the configuration file `configuration` with `artifact`, a compilation of its
-    /// source, in place of the program artifact it points to, if the scripts of `artifact` are the
-    /// published ones byte for byte.
+    /// source, in place of the program artifact it points to. Refused unless the app's name, the
+    /// contracts and their scripts in `artifact` are the published ones, byte for byte.
     ///
-    /// An artifact is written in the format of the Argent that built it, and carries interface
-    /// receipts that the runtime recomputes before it builds a transaction. A token published with
-    /// another Argent revision can therefore be unreadable, or refused, although its scripts are
-    /// exactly what a current compiler produces. Neither the format nor the receipts reach the
-    /// chain. The scripts do, so they are what is read of the published artifact and compared here.
+    /// Of the published artifact only those are read. The rest is in the format of the Argent that
+    /// built it and does not reach the chain.
     pub fn load_with(configuration: &Path, artifact: Artifact) -> Result<Self> {
         let (config, published) = Self::read(configuration)?;
         let published: Published = serde_json::from_slice(&published)?;

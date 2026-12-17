@@ -102,10 +102,11 @@ nothing.
 
 Both `authorize` and `sign` take the transaction, never a bare message:
 a message carries the signing hash of a transaction the journal cannot
-see. `signer` is handed a message by the spend, and signs it with a free
-key only while `authorize` builds the transaction it is for. A
-transaction in which no spend signs through the journal binds no key,
-and `authorize` refuses it.
+see, and so could cover an account the caller did not name. `signer` is
+handed a message by the spend, and signs it with a free key only while
+`authorize` builds the transaction it is for. A transaction in which no
+spend signs through the journal binds no key, and `authorize` refuses
+it.
 
 ### The last key
 

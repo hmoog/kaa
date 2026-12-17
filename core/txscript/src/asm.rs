@@ -10,9 +10,8 @@ use crate::{
 };
 
 /// Script code written as what it does: opcodes, pushes, numbers, labeled blocks and branches, and
-/// four Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time, and
-/// notes where each labeled block stands, so that whoever writes the code can find each of its runs
-/// again.
+/// four Kaspa idioms built in. [`Asm::assemble`] writes it out into bytes at compile time and notes
+/// where each labeled block stands.
 ///
 /// ```
 /// use kaa_core_txscript::{
@@ -61,18 +60,16 @@ pub enum Asm {
         /// The code taken otherwise.
         otherwise: &'static [Asm],
     },
-    /// `[data] -> [push]`: the push of the data, as script bytes: its length, then the data.
-    /// `OpSize` pushes the length as a number, whose one byte, for 1 to 75 bytes, is the opcode
-    /// that pushes that many. Only for data of 1 to 75 bytes, which the script checks itself.
+    /// `[data] -> [push]`: the push of the data, as script bytes: its length, then the data. Only
+    /// for data of 1 to 75 bytes, which the script checks itself.
     AsPush,
     /// `[script] -> [script public key]`: the script public key of an output that pays to the
     /// script's hash, as `OpTxOutputSpk` pushes an output's: the version, 0, in two bytes, then
     /// `OpBlake2b`, a 32-byte push of the script's hash, and `OpEqual`. What Kaspa's
     /// `pay_to_script_hash_script` gives for the script.
     PayToScriptHash,
-    /// `[] -> [bytes]`: the last `len` bytes of this input's signature script. In P2SH the last
-    /// push of a signature script is the script it runs, so these bytes end the running script
-    /// itself.
+    /// `[] -> [bytes]`: the last `len` bytes of this input's signature script, which in P2SH end
+    /// the running script itself.
     SignatureScriptTail(usize),
     /// `[] -> [i]`: the index of the `n`-th output this input authorizes, counting from 0.
     AuthorizedOutput(usize),
@@ -168,7 +165,8 @@ impl Asm {
     }
 
     /// What [`Asm::AsPush`] writes. `[data] -> [data, length] -> [length, data] -> [length ||
-    /// data]`.
+    /// data]`: `OpSize` pushes the length as a number, whose one byte, for 1 to 75 bytes, is the
+    /// opcode that pushes that many.
     const AS_PUSH: &[Asm] = &[Asm::Ops(&[OpSize, OpSwap, OpCat])];
 
     /// What [`Asm::PayToScriptHash`] writes. `[script] -> [hash] -> [hash, head] -> [head || hash]
@@ -199,8 +197,7 @@ impl Asm {
         [Asm::Ops(&[OpTxInputIndex]), Asm::Num(n as i64), Asm::Ops(&[OpAuthOutputIdx])]
     }
 
-    /// The length of the shortest push of `data`: one opcode for nothing and for the single bytes
-    /// an opcode pushes, otherwise the length as the opcode, then the bytes.
+    /// The length of the shortest push of `data`, as [`Asm::write_push`] writes it.
     const fn push_len(data: &[u8]) -> usize {
         match data {
             [] | [1..=16] | [0x81] => 1,
@@ -208,9 +205,9 @@ impl Asm {
         }
     }
 
-    /// Writes the shortest push of `data` at `end`: `Op0` for nothing, `Op1` to `Op16` and
-    /// `Op1Negate` for the single bytes they push, and otherwise the length as the opcode, then the
-    /// bytes.
+    /// Writes the shortest push of `data` at `end`, and gives where it ends: `Op0` for nothing,
+    /// `Op1` to `Op16` and `Op1Negate` for the single bytes they push, and otherwise the length as
+    /// the opcode, then the bytes.
     const fn write_push(data: &[u8], bytes: &mut [u8], end: usize) -> usize {
         match data {
             [] => Asm::write_bytes(&[Op0], bytes, end),
@@ -227,7 +224,7 @@ impl Asm {
         }
     }
 
-    /// Writes the push of `number` at `end`.
+    /// Writes the push of `number` at `end`, and gives where it ends.
     const fn write_num(number: i64, bytes: &mut [u8], end: usize) -> usize {
         let (digits, len) = Asm::digits(number);
         Asm::write_push(digits.split_at(len).0, bytes, end)

@@ -50,7 +50,7 @@ pub trait TransactionTestExt {
     fn assert_rejected(&self, entries: &[UtxoEntry], index: usize);
 
     /// Assert that exactly the inputs in `refusing` are rejected by their own scripts and that
-    /// every other input passes. This is how a test says which script refuses a transaction.
+    /// every other input passes.
     fn assert_refused_by(&self, entries: &[UtxoEntry], refusing: &[usize]);
 
     /// Sign input `index`, which spends [`crate::ScriptPublicKeyTestExt::ordinary`], over the whole

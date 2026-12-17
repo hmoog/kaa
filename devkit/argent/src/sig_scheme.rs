@@ -22,17 +22,15 @@ pub trait SigScheme: Controller + Clone + Debug + PartialEq + Eq {
     /// sigscheme's caller, `byte[2]`, as every controller's entry takes it.
     const ENTRY: &'static str;
 
-    /// What the sigscheme refuses in `spend` beyond what the spend checks: its own successor, and
-    /// inputs its key cannot afford. [`Spend::check`] runs it before anything is signed.
+    /// What the sigscheme refuses in `spend` beyond what the spend checks.
     fn check_spend(spend: &Spend<Self>, kit: &Kit<'_>) -> Result<()>;
 
-    /// What its key signs for `spend`, whose transaction has the engine's signing hash `m` at the
-    /// sigscheme's input. The spend calls it after every check.
+    /// What its key signs for `spend`, where `m` is the engine's signing hash of its input.
     fn message(spend: &Spend<Self>, m: Word) -> Result<Self::Message>;
 
-    /// The arguments of [`SigScheme::ENTRY`] after the request of the sigscheme's caller, which
-    /// the spend puts first: those for `spend` in the unsigned transaction `tx`, carrying
-    /// `signature` over the message whose signing hash is `m`.
+    /// The arguments of [`SigScheme::ENTRY`] after the request of the sigscheme's caller, for
+    /// `spend` in the unsigned transaction `tx`, carrying `signature` over the message whose
+    /// signing hash is `m`.
     fn arguments(
         spend: &Spend<Self>,
         tx: &Transaction,
