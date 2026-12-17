@@ -30,9 +30,9 @@ is then left alone has used up a key.
 The journal signs only a `Spend`, and a `Spend` starts at an account. A
 transaction without one, such as the repair of a lower recovery level on
 its own, is signed with a key held in memory, outside the journal and its
-guarantee. Open: a plan for such a transaction (what stands where, which
-input the message names, who pays the fee), the checks a signer needs
-before it uses a key for one, and what the journal stores to rebuild it.
+guarantee. Open: a plan for such a transaction (what stands where and
+who pays the fee), the checks a signer needs before it uses a key for
+one, and what the journal stores to rebuild it.
 
 ## 4. Backups and several devices
 

@@ -186,7 +186,7 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
     tx.inputs[AT_CONTROLLER].signature_script =
         plan.path[0].signature_script(&caller_at(AT_ACCOUNT, false));
     let caller_ref = caller_at(AT_CONTROLLER, false);
-    scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
+    scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, caller_ref);
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
 }
 
@@ -237,7 +237,7 @@ fn the_key_chain_that_spends_decides_what_the_controller_holds() {
         tx.outputs[from].value -= KAS;
         tx.outputs[to].value += KAS;
         let caller_ref = caller_at(AT_CONTROLLER, false);
-        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
+        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, caller_ref);
         tx.assert_accepted(&entries);
     }
 }
@@ -293,7 +293,7 @@ fn a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_o
         let (mut tx, entries) = scene.spending.signed_unrun(kit, &honest);
         change(&mut tx);
         let caller_ref = caller_at(AT_CONTROLLER, false);
-        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
+        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, caller_ref);
         println!("{what}: refused by the controller");
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
@@ -342,15 +342,12 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
         vec![kit.deposit(second.id, 0x74, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
-    // The message names the account. Its words before the signing hash are otherwise the same. The
-    // hash differs too: it covers the outpoints of the account and of its recovery policy, and the
-    // outpoint of the key chain's controller is the only one the two transactions share.
-    let message = |plan: &Plan| plan.message(kit).unwrap().bytes().unwrap();
-    let (signed, presented) = (message(&plan), message(&other));
-    assert_eq!(presented[..32], signed[..32]);
-    assert_ne!(presented[32..64], signed[32..64]);
-    assert_eq!(presented[64..128], signed[64..128]);
-    assert_ne!(presented[128..], signed[128..]);
+    // The key signs the same guards in both and another hash: the signing hash covers the outpoints
+    // of the account and of its recovery policy, and the outpoint of the key chain's controller is
+    // the only one the two transactions share.
+    let (signed, presented) = (plan.message(kit).unwrap(), other.message(kit).unwrap());
+    assert_eq!((presented.guard, presented.previous), (signed.guard, signed.previous));
+    assert_ne!(presented.sighash, signed.sighash);
     let inputs = |plan: &Plan| {
         plan.unsigned(kit)
             .unwrap()
@@ -407,7 +404,9 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_eq!(names.script_public_key(&kit()).unwrap(), script);
     let wider = Ots::CONTRACTS
         .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-            source.replace(" + previous + m);", " + previous + m + m);")
+            let (rule, more) = ("require(previous != zero);", "require(pk != zero);");
+            assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
+            source.replace(rule, &format!("{rule}\n        {more}"))
         })
         .unwrap();
     assert_ne!(Ots::script_len(&wider).unwrap(), Ots::script_len(ots_scripts()).unwrap());

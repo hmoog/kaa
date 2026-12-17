@@ -651,7 +651,7 @@ fn no_token_rides_along_unsigned() {
         let mut scene = Scene::new(&kit);
         let own = scene.spending(vec![scene.coin.clone()], vec![pay(10 * KAS - FEE)]);
         let mut layout = Raw::honest(&kit, &own);
-        let signature = scene.chain.key(0).sign(&layout.message());
+        let signature = scene.chain.key(0).sign(&layout.sighash());
         layout.build(&kit, &signature).assert_accepted(&layout.entries());
         let (token, taken) = loot(&kit, &mut scene, 0x74, TOKEN, at_address);
         layout.extras.push(token);
@@ -678,7 +678,7 @@ fn no_token_rides_along_unsigned() {
     let paid = TokenOutput::of(TokenState::key_held(&BOB, 500));
     let own = scene.moving(&kit, Transfer { inputs: vec![held.clone()], outputs: vec![paid] });
     let layout = Raw::honest(&kit, &own);
-    let signature = scene.chain.key(0).sign(&layout.message());
+    let signature = scene.chain.key(0).sign(&layout.sighash());
     layout.build(&kit, &signature).assert_accepted(&layout.entries());
     let mut extra = TokenOutput::of(TokenState::key_held(&THIEF, 0));
     extra.value = TOKEN_FEE / 2;
@@ -994,7 +994,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
         // No script does. Signed by hand, the transfer is a valid transaction: this is a rule for
         // the signer, not for the chain.
         let layout = Raw::honest(&kit, &plan);
-        let signature = scene.chain.key(0).sign(&layout.message());
+        let signature = scene.chain.key(0).sign(&layout.sighash());
         let signed = layout.build(&kit, &signature);
         signed.assert_accepted(&layout.entries());
 
@@ -1167,13 +1167,13 @@ fn a_spend_with_tokens_has_no_bound() {
     let layout = Raw::honest(&kit, &large);
     let mut short = layout.clone();
     let last = short.extras.pop().unwrap();
-    let partial = scene.chain.key(0).sign(&short.message());
+    let partial = scene.chain.key(0).sign(&short.sighash());
     short.extras.push(last);
     short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
     // Nor does one without the last token output let it follow.
     let mut short = layout.clone();
     let last = short.outputs.pop().unwrap();
-    let partial = scene.chain.key(0).sign(&short.message());
+    let partial = scene.chain.key(0).sign(&short.sighash());
     short.outputs.push(last);
     short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
 }

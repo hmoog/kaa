@@ -67,9 +67,9 @@ between, which names one output and has no rule about the account.
 | Property | Test |
 | --- | --- |
 | A transaction changed after signing has another signing hash and is refused by the sigscheme, and every other input passes. | `a_redirected_payee_with_the_original_witness_is_refused` |
-| A signature by the owner's key over the message with the engine's hash under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_signature_over_the_hash_of_a_weaker_type_is_refused` |
-| The signing hash leaves out the amounts of the other inputs, the compute budgets and the storage mass commitment: with any of them changed, `m` is the same and the owner's witness still passes. | `the_hash_leaves_out_the_amounts_of_the_other_inputs`, `fields_outside_the_message_are_documented_not_protected` |
-| The library's message is the bytes of [the protocol](protocol.md#the-message), and its `m` stays the same when witnesses, budgets and storage mass are added. | `the_message_is_the_bytes_the_protocol_document_gives`, `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
+| A signature by the owner's key over the engine's hash under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_signature_over_the_hash_of_a_weaker_type_is_refused` |
+| The signing hash leaves out the amounts of the other inputs, the compute budgets and the storage mass commitment: with any of them changed, `m` is the same and the owner's witness still passes. | `the_hash_leaves_out_the_amounts_of_the_other_inputs`, `fields_outside_the_signing_hash_are_documented_not_protected` |
+| The library asks the key chain to sign the engine's signing hash of the sigscheme's input and nothing else, beside the guard the key opens and the guard that follows ([the protocol](protocol.md#what-the-key-signs)). That hash stays the same when witnesses, budgets and storage mass are added. | `the_key_signs_the_signing_hash_of_the_controllers_input`, `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
 | The compiled script takes the signing hash once, for the hash type "all", has the engine verify one one-time signature after it, and checks no signature of a secp256k1 key. The script counts no input and no output, and spells no key. | `the_compiled_script_takes_one_signing_hash_and_verifies_one_signature`, `the_script_has_no_bound_and_holds_no_key` |
 
 ### Keys
@@ -83,17 +83,17 @@ between, which names one output and has no rule about the account.
 | A signature names the outputs it spends, not only the guard. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` |
 | The script accepts two transactions under one key, and their signatures reveal different chain values. The journal refuses the second message. | `the_script_accepts_two_transactions_under_one_key`, `a_bound_key_refuses_every_other_message` |
 
-### One signature, one account
+### One signature, one transaction
 
 | Property | Test |
 | --- | --- |
-| A signature does not serve another sigscheme that holds the same guard, or another account that names the same sigscheme. | `a_signature_cannot_be_used_on_another_controller_with_the_same_guard`, `the_controller_id_alone_separates_otherwise_identical_transactions`, `a_signature_cannot_be_used_for_another_account_that_names_the_same_controller`, `the_account_id_alone_separates_otherwise_identical_transactions` |
-| The witness says where the account stands, and the signature holds it there. A caller reference that names another input than the account's is refused by the account. The library refuses an index that does not point at the account. | `the_witness_says_where_the_account_stands_and_the_signature_holds_it_there`, `the_library_refuses_a_witness_index_that_does_not_point_at_the_account` |
+| A signature does not serve another sigscheme that holds the same guard, or another account that names the same sigscheme: each has another signing hash. | `a_signature_cannot_be_used_on_another_controller_with_the_same_guard`, `the_controller_id_alone_separates_otherwise_identical_transactions`, `a_signature_cannot_be_used_for_another_account_that_names_the_same_controller`, `the_account_id_alone_separates_otherwise_identical_transactions` |
+| The account stands at any input. A caller reference that names another input than the account's is refused by the account, under the same signature: the sigscheme reads nothing of the reference, and its signature covers no witness. The library says at which input each account stands. | `the_account_stands_behind_other_inputs_and_checks_the_caller_reference_itself`, `the_library_finds_each_account_at_its_own_input` |
 | The account and the sigscheme stand where the key signed them. Moved under the owner's witness, the sigscheme refuses, and the account as well where the caller reference no longer names its input. The account finds the sigscheme behind a coin by its covenant ID, and under a signature over that order every input passes. | `the_account_and_its_controller_stand_where_the_key_signed_them` |
-| Nothing of an account leaves without the account: with it left out, or an ordinary coin in its place, the coins refuse. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
+| Nothing of an account leaves without the account: with it left out, or an ordinary coin in its place, the coins refuse. The sigscheme itself asks for no account: where the owner's key signs such a transaction, the sigscheme passes and the coins still refuse. | `the_account_cannot_be_left_out`, `an_ordinary_coin_cannot_stand_in_for_the_account` |
 | A copy of the sigscheme's output outside every covenant is not spent, even when the owner's key signs for it: the script refuses to run on an output without a covenant ID. | `a_copy_of_the_controller_outside_every_covenant_is_not_spent` |
 | A coin follows only its own account, even where the owner's key signs. | `a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs` |
-| Two accounts with sigschemes of their own pay in one transaction, and each signature is needed. Two accounts that name one sigscheme never act in one transaction: in every order of the inputs, signed for either account, the other account refuses. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` |
+| Two accounts with sigschemes of their own pay in one transaction, and each signature is needed. Two accounts that name one sigscheme never act in one transaction: in every order of the inputs, with the reference to either account, the other account refuses. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` |
 | No rule fixes the sigscheme's input. A second sigscheme signs along in the same transaction, in front of the one the account names or behind it, decides nothing for the account and uses up a key of its own. Without the one the account names, the account refuses. | `a_second_controller_may_sign_along` |
 
 ### The key chain decides the account
@@ -140,7 +140,7 @@ between, which names one output and has no rule about the account.
 | Property | Test |
 | --- | --- |
 | The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and it is one file that imports nothing. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_script_has_no_bound_and_holds_no_key` |
-| Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The two the script computes (the message hash and the guard) are written out in `sigscheme.ag` with the same bytes, and the Rust function and the script's own expression give the same bytes for each. | `every_tag_is_one_private_byte_spelled_in_one_function_and_in_the_crates_script`, `each_tagged_hash_gives_the_same_bytes_in_rust_and_in_the_script` |
+| Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The one the script computes, the guard, is written out in `sigscheme.ag` with the same byte, and the Rust function and the script's own expressions give the same bytes. | `every_tag_is_one_private_byte_spelled_in_one_function_and_in_the_crates_script`, `a_guard_is_the_same_bytes_in_rust_and_in_the_script` |
 | The library signs in the format the engine verifies: every signature in these tests is made by `SigningKey::sign` and checked by `OpWotsC`, and the library's own verifier takes it too. | `an_account_receives_at_its_address_and_pays_by_one_signature` |
 
 ### The journal
@@ -172,9 +172,9 @@ between, which names one output and has no rule about the account.
   (<https://eprint.iacr.org/2022/778>), instantiated with keyed BLAKE3
   as `OpWotsC` has it. Nothing here redoes that analysis for this
   instantiation, for the parameters (52 chains of 31 steps, a digit sum
-  of 806) or for a message hash without randomness of the signer's own:
-  the signed 32 bytes are `BLAKE3(SPEND || message)`, and only the
-  counter varies.
+  of 806) or for signed bytes without randomness of the signer's own:
+  the key signs the engine's signing hash as it is, and only the counter
+  varies.
 - **`OpWotsC` verifies as the pinned source of `kaspa-txscript` does**,
   and reaches the network that way. It is in no release of Kaspa.
 - **A key's seed is secret and uniformly random**, and keyed BLAKE3
@@ -202,6 +202,10 @@ between, which names one output and has no rule about the account.
 ## Not verified
 
 - **Any independent review** of the script, the journal or the signer.
+- **That the signing hash alone binds a signature** to its sigscheme,
+  its guard, the guard that follows and the accounts in its transaction
+  ([what the key signs](protocol.md#what-the-key-signs)). The tests show
+  it for the transactions they build. It is argued, not proven.
 - **Acceptance by a node.** No node, mempool, relay policy or
   reorganization is exercised. The relay fee floor is computed locally.
 - **That one of two transactions that spend the same outputs confirms**,

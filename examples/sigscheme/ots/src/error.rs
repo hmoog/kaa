@@ -2,7 +2,7 @@
 
 use crate::Wallet;
 
-/// Why this crate refuses a state, a spend, a message or a journal.
+/// Why this crate refuses a state, a spend or a journal.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// What the kit refuses.
@@ -21,21 +21,9 @@ pub enum Error {
     #[error("operating system random source: {0}")]
     Random(getrandom::Error),
 
-    /// The guard a sigscheme holds, or the one a message says the key opens, is zero.
+    /// The guard a sigscheme holds is zero.
     #[error("a one-time-signature sigscheme needs a nonzero guard")]
     ZeroGuard,
-
-    /// The guard a sigscheme would hold after a spend is zero.
-    #[error("successor guard must be nonzero")]
-    ZeroSuccessor,
-
-    /// The controller ID of a message is zero.
-    #[error("controller ID must be nonzero")]
-    ZeroController,
-
-    /// The account ID of a message is zero.
-    #[error("account ID must be nonzero")]
-    ZeroAccount,
 
     /// The guard a sigscheme would hold after a spend is the guard the key opens.
     #[error("a one-time guard cannot stay in place")]

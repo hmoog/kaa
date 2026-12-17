@@ -42,7 +42,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] pk, byte[1728] signature) emits next: SigScheme {"
+                "\n    entry authorize(byte[2] caller_ref, byte[32] previous, byte[32] pk, byte[1728] signature) emits next: SigScheme {"
             )
             .count(),
         1
@@ -52,19 +52,10 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("    actor SigScheme;").count(), 1);
 
     // The entry takes the engine's signing hash of its input for the hash type "all", once, and
-    // has the engine verify a signature over the hash of a message that holds it. It writes that
-    // hash out: see tests/tags.rs.
+    // has the engine verify a signature over exactly those 32 bytes.
     assert_eq!(source.matches("byte[32] m = OpSigHash(1);").count(), 1);
     assert_eq!(source.matches("OpSigHash(").count(), 1);
-    assert_eq!(
-        source.matches("byte[] message = byte[](id + account + guard + previous + m);").count(),
-        1
-    );
-    assert_eq!(
-        source.matches("byte[32] digest = blake3(byte[](byte[1](0x07) + message));").count(),
-        1
-    );
-    assert_eq!(source.matches("require(OpWotsC(signature, digest, pk));").count(), 1);
+    assert_eq!(source.matches("require(OpWotsC(signature, m, pk));").count(), 1);
     assert_eq!(source.matches("OpWotsC(").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
 }
@@ -148,4 +139,4 @@ fn the_compiled_script_takes_one_signing_hash_and_verifies_one_signature() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 241;
+const SCRIPT_BYTES: usize = 203;

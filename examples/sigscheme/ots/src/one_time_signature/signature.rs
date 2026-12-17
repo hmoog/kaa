@@ -2,10 +2,7 @@
 
 use kaa_devkit_wallet::Word;
 
-use crate::{
-    SigningKey,
-    one_time_signature::{MESSAGE_CONTEXT, SPEND},
-};
+use crate::{SigningKey, one_time_signature::MESSAGE_CONTEXT};
 
 /// A one-time signature with the public key it verifies under: what a witness carries of it. It is
 /// valid only if the digits of its challenge sum to [`Signature::TARGET_SUM`].
@@ -22,13 +19,12 @@ pub struct Signature {
 }
 
 impl Signature {
-    /// Whether this is a signature over `message` under its public key.
-    pub fn verify(&self, message: &[u8]) -> bool {
+    /// Whether this is a signature over `hash` under its public key.
+    pub fn verify(&self, hash: &Word) -> bool {
         if self.chain_values.len() != Self::CHAINS * 32 {
             return false;
         }
-        let digest = Self::spend_digest(message);
-        let digits = Self::digits_of(&Self::challenge(&self.public_seed, &digest, &self.counter));
+        let digits = Self::digits_of(&Self::challenge(&self.public_seed, hash, &self.counter));
         if !Self::has_target_sum(&digits) {
             return false;
         }
@@ -47,19 +43,11 @@ impl Signature {
         [&self.public_seed[..], &self.chain_values[..], &self.counter[..]].concat()
     }
 
-    /// The message hash a key signs for `message`: `BLAKE3(SPEND || message)`.
-    pub fn spend_digest(message: &[u8]) -> Word {
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(&[SPEND]);
-        hasher.update(message);
-        *hasher.finalize().as_bytes()
-    }
-
-    /// The challenge of a signature over the message hash `digest`: keyed BLAKE3 of the public
-    /// seed, the message hash and the counter.
-    pub fn challenge(public_seed: &Word, digest: &Word, counter: &Word) -> Word {
+    /// The challenge of a signature over `hash`: keyed BLAKE3 of the public seed, the hash and the
+    /// counter.
+    pub fn challenge(public_seed: &Word, hash: &Word, counter: &Word) -> Word {
         let key = blake3::derive_key(MESSAGE_CONTEXT, &[]);
-        SigningKey::keyed_hash(&key, &[public_seed, digest, counter])
+        SigningKey::keyed_hash(&key, &[public_seed, hash, counter])
     }
 
     /// The 52 digits of `challenge`, five bits each, the most significant bit first. The last digit

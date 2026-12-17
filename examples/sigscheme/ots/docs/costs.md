@@ -34,12 +34,12 @@ the rest back at the address as change. The first row is the
 
 | Coins | Inputs | Estimated tx bytes | Sigscheme witness bytes | Sigscheme script units | Compute mass | Transient mass | Storage mass | Relay fee floor (sompi) | Txs/block |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 3 | 2,743 | 2,049 | 119,215 | 5,313 | 10,972 | 2,631 | 548,600 | 91 |
-| 2 | 4 | 2,832 | 2,049 | 119,215 | 5,402 | 11,328 | 2,708 | 566,400 | 88 |
-| 4 | 6 | 3,010 | 2,049 | 119,215 | 5,580 | 12,040 | 2,655 | 602,000 | 83 |
-| 8 | 10 | 3,366 | 2,049 | 119,215 | 5,936 | 13,464 | 2,347 | 673,200 | 74 |
-| 14 | 16 | 3,900 | 2,049 | 119,215 | 6,470 | 15,600 | 1,778 | 780,000 | 64 |
-| 30 | 32 | 5,324 | 2,049 | 119,215 | 7,894 | 21,296 | 239 | 1,064,800 | 46 |
+| 1 | 3 | 2,704 | 2,010 | 117,767 | 5,274 | 10,816 | 2,631 | 540,800 | 92 |
+| 2 | 4 | 2,793 | 2,010 | 117,767 | 5,363 | 11,172 | 2,708 | 558,600 | 89 |
+| 4 | 6 | 2,971 | 2,010 | 117,767 | 5,541 | 11,884 | 2,655 | 594,200 | 84 |
+| 8 | 10 | 3,327 | 2,010 | 117,767 | 5,897 | 13,308 | 2,347 | 665,400 | 75 |
+| 14 | 16 | 3,861 | 2,010 | 117,767 | 6,431 | 15,444 | 1,778 | 772,200 | 64 |
+| 30 | 32 | 5,285 | 2,010 | 117,767 | 7,855 | 21,140 | 239 | 1,057,000 | 47 |
 
 Each further coin adds about 89 transaction bytes and 89 compute mass.
 The bytes of the one-coin payment:
@@ -47,7 +47,7 @@ The bytes of the one-coin payment:
 | Part | Bytes |
 | --- | ---: |
 | Account witness (input 0) | 124 |
-| Sigscheme witness (input 1): script, 1,728-byte signature, public key, arguments | 2,049 |
+| Sigscheme witness (input 1): script, 1,728-byte signature, public key, arguments | 2,010 |
 | Address witness (input 2) | 35 |
 | Everything else: outpoints, 4 outputs, framing | 535 |
 
@@ -57,13 +57,13 @@ mass.
 
 | Outputs | Estimated tx bytes | Sigscheme script units | Compute mass |
 | ---: | ---: | ---: | ---: |
-| 4 | 2,743 | 119,215 | 5,313 |
-| 8 | 2,951 | 119,215 | 6,961 |
-| 16 | 3,367 | 119,215 | 10,257 |
-| 32 | 4,199 | 119,215 | 16,849 |
+| 4 | 2,704 | 117,767 | 5,274 |
+| 8 | 2,912 | 117,767 | 6,922 |
+| 16 | 3,328 | 117,767 | 10,218 |
+| 32 | 4,160 | 117,767 | 16,810 |
 
 The outputs are the two successors, the payees and the change. The
-sigscheme runs 119,215 script units in every payment of the two tables
+sigscheme runs 117,767 script units in every payment of the two tables
 above, from 3 to 32 inputs and from 4 to 32 outputs. Of these, 112,000
 are what `kaspa-txscript` charges for `OpWotsC`, and the signing hash
 costs the script the same whatever transaction it hashes.
@@ -80,8 +80,8 @@ each of the two:
 | 2 | 38,016 | 3,801,600 | 13 |
 | 5 | 14,146 | 1,414,600 | 35 |
 | 10 | 6,336 | 633,600 | 78 |
-| 20 | 2,631 | 548,600 | 91 |
-| 50 | 766 | 548,600 | 91 |
+| 20 | 2,631 | 540,800 | 92 |
+| 50 | 766 | 540,800 | 92 |
 
 ## Tokens
 
@@ -101,10 +101,10 @@ coin that pays the fee unless the row says otherwise:
 
 | Token transfer in one signed spend | Inputs | Estimated tx bytes | Compute mass | Transient mass | Storage mass | Relay fee floor (sompi) | Txs/block |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| One token input, all to one payee | 4 | 6,985 | 9,765 | 27,940 | 3,041 | 1,397,000 | 35 |
-| One token input, a payee and the rest kept | 4 | 7,178 | 10,528 | 28,712 | 5,066 | 1,435,600 | 34 |
-| Three token inputs merged to one payee | 6 | 15,173 | 19,153 | 60,692 | 21 | 3,034,600 | 16 |
-| One token input, all to one payee, no coin in the spend | 3 | 6,843 | 9,253 | 27,372 | 5 | 1,368,600 | 36 |
+| One token input, all to one payee | 4 | 6,946 | 9,726 | 27,784 | 3,041 | 1,389,200 | 35 |
+| One token input, a payee and the rest kept | 4 | 7,139 | 10,489 | 28,556 | 5,066 | 1,427,800 | 35 |
+| Three token inputs merged to one payee | 6 | 15,134 | 19,114 | 60,536 | 21 | 3,026,800 | 16 |
+| One token input, all to one payee, no coin in the spend | 3 | 6,804 | 9,214 | 27,216 | 5 | 1,360,800 | 36 |
 
 These tokens are held by the account ID. Held at the address instead,
 each of the first three spends is one byte larger.
@@ -117,19 +117,19 @@ block". They were measured with other fixtures and amounts.
 
 | | kaspa-ots-chain's vault | This sigscheme, named by the account |
 | --- | ---: | ---: |
-| Script | 7,073 bytes | 241 bytes |
+| Script | 7,073 bytes | 203 bytes |
 | An ordinary wallet pays the owner | 7,436 bytes | 267 bytes |
-| The owner pays one ordinary output and the fee | 9,530 bytes | 2,743 bytes |
-| Its compute mass | 12,060 | 5,313 |
-| Its transient mass | 38,120 | 10,972 |
+| The owner pays one ordinary output and the fee | 9,530 bytes | 2,704 bytes |
+| Its compute mass | 12,060 | 5,274 |
+| Its transient mass | 38,120 | 10,816 |
 | Its storage mass | 1,011 | 2,631 |
-| Its txs/block | 26 | 91 |
+| Its txs/block | 26 | 92 |
 
-The payment is 6,787 bytes smaller than kaspa-ots-chain's (-71.2%).
+The payment is 6,826 bytes smaller than kaspa-ots-chain's (-71.6%).
 The two do not verify the same way: kaspa-ots-chain verifies its
 one-time signature in script, with the opcodes of released Kaspa, and
 its script holds the verifier. Here the engine verifies the signature
-with `OpWotsC`, which no release of Kaspa holds, so the script is 241
+with `OpWotsC`, which no release of Kaspa holds, so the script is 203
 bytes and the signature 1,728. Receiving differs too: a payer of the
 vault spends the vault, and its script travels in that transaction,
 while a payment to the account's address is an ordinary payment that

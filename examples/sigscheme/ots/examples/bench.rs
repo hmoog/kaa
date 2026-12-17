@@ -137,7 +137,7 @@ fn context<'a>(
 ) -> Result<TxContext<'a>> {
     let seed = opened.seeds[0];
     let context = TxContext::new().spend_with(kit, spend, move |message| {
-        Ok(SigningKey::from_seed(seed).sign(&message.bytes()?))
+        Ok(SigningKey::from_seed(seed).sign(&message.sighash))
     })?;
     let paying = payees.iter().fold(context, |context, payee| {
         context.output(payee.script_public_key.clone(), payee.covenant, payee.value)

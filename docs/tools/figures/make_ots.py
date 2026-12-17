@@ -7,7 +7,6 @@ import pathlib, sys
 import svg
 from svg import Fig, MUTED
 
-svg.KINDS["account"] = ("#eaf2ff", "#2b6cd4")
 svg.KINDS["sigscheme"] = ("#e6f4f5", "#1d7f86")
 svg.KINDS["sigschemewhite"] = ("#ffffff", "#1d7f86")
 
@@ -67,15 +66,12 @@ figs.append(f)
 
 
 # ---------------------------------------------------------------- 2. signature
-f = Fig("signature", 960, 520, "What one spend of the one-time-signature sigscheme checks",
-        "Four checks in order. First, m is this transaction: the script takes m from the engine, which gives it the "
+f = Fig("signature", 960, 380, "What one spend of the one-time-signature sigscheme checks",
+        "Three checks in order. First, m is this transaction: the script takes m from the engine, which gives it the "
         "signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. "
-        "Second, the message: five 32-byte words, the sigscheme's covenant ID, "
-        "the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds "
-        "afterwards, and m. Third, the key the guard commits to signed the message: the witness gives a one-time public "
-        "key and a signature, the script engine verifies the signature over the hash of the spend tag and the message under "
-        "that key, and the key with the next guard must give the guard. Fourth, the sigscheme comes back holding the next "
-        "guard.")
+        "Second, the key the guard commits to signed m: the witness gives a one-time public key and a signature, the "
+        "script engine verifies the signature over m under that key, and the key with the next guard must give the "
+        "guard. Third, the sigscheme comes back holding the next guard.")
 BX, BW = 30, 900
 
 f.comment("1. m is this transaction")
@@ -86,33 +82,21 @@ f.box(BX + 580, 72, 300, 60, "sigschemewhite", "m", ["never part of a witness"])
 labelled(f, [(BX + 322, 102), (BX + 578, 102)], "the script takes it from the engine")
 f.text(BX + 20, 152, "The script asks for the hash type that covers every input and every output. A witness holds no hash.", 13, fill=MUTED, limit=860)
 
-f.comment("2. the message")
+f.comment("2. the key the guard commits to signed m")
 f.rect(BX, 178, BW, 124, "frame", rx=10)
-numbered(f, BX + 16, 208, 2, "The message: five words of 32 bytes", 400, bold=True)
-words = [("sigscheme", "Sigscheme ID", ["covenant ID of", "this input"]),
-         ("account", "Account ID", ["covenant ID where", "the witness points"]),
-         ("sigscheme", "Guard", ["what the sigscheme", "holds now"]),
-         ("sigscheme", "Next guard", ["what it holds", "afterwards"]),
-         ("sigschemewhite", "m", ["the transaction,", "taken in 1"])]
-WW, WG = 164, 10
-for i, (kind, title, lines) in enumerate(words):
-    f.box(BX + 20 + i * (WW + WG), 222, WW, 68, kind, title, lines)
-
-f.comment("3. the key the guard commits to signed it")
-f.rect(BX, 318, BW, 124, "frame", rx=10)
-numbered(f, BX + 16, 348, 3, "The key the guard commits to signed the message", 560, bold=True)
-steps = [("Message hash", ["of the spend tag", "and the message"]),
-         ("One-time signature", ["the engine verifies it under", "the public key of the witness"]),
-         ("Guard", ["the public key and the next", "guard must give the guard"])]
+numbered(f, BX + 16, 208, 2, "The key the guard commits to signed m", 560, bold=True)
+steps = [("sigschemewhite", "m", ["the transaction,", "taken in 1"]),
+         ("sigscheme", "One-time signature", ["the engine verifies it over m,", "under the witness's public key"]),
+         ("sigscheme", "Guard", ["the public key and the next", "guard must give the guard"])]
 SW = 250
-for i, (title, lines) in enumerate(steps):
-    f.box(BX + 20 + i * 305, 362, SW, 68, "sigscheme", title, lines)
+for i, (kind, title, lines) in enumerate(steps):
+    f.box(BX + 20 + i * 305, 222, SW, 68, kind, title, lines)
 for i in range(2):
-    f.arrow([(BX + 20 + i * 305 + SW + 2, 396), (BX + 20 + (i + 1) * 305 - 2, 396)])
+    f.arrow([(BX + 20 + i * 305 + SW + 2, 256), (BX + 20 + (i + 1) * 305 - 2, 256)])
 
-f.comment("4. the successor")
-f.rect(BX, 458, BW, 44, "frame", rx=10)
-numbered(f, BX + 16, 485, 4, "The sigscheme comes back holding the next guard: the one output bound to its input.", 840, bold=True)
+f.comment("3. the successor")
+f.rect(BX, 318, BW, 44, "frame", rx=10)
+numbered(f, BX + 16, 345, 3, "The sigscheme comes back holding the next guard: the one output bound to its input.", 840, bold=True)
 figs.append(f)
 
 

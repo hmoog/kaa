@@ -7,13 +7,7 @@ contract SigScheme(byte[32] init_guard) {
 
     // :: entrypoints
     // :: leader entry (1:N)
-    entry authorize(
-        byte[2] caller_ref,
-        int account_input,
-        byte[32] previous,
-        byte[32] pk,
-        byte[1728] signature
-    ) {
+    entry authorize(byte[2] caller_ref, byte[32] previous, byte[32] pk, byte[1728] signature) {
         // :: auth outputs
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         // :: output next: SigScheme
@@ -23,12 +17,8 @@ contract SigScheme(byte[32] init_guard) {
         require(id != zero);
         require(previous != zero);
         require(previous != guard);
-        byte[32] account = OpInputCovenantId(account_input);
-        require(account != zero);
         byte[32] m = OpSigHash(1);
-        byte[] message = byte[](id + account + guard + previous + m);
-        byte[32] digest = blake3(byte[](byte[1](0x07) + message));
-        require(OpWotsC(signature, digest, pk));
+        require(OpWotsC(signature, m, pk));
         if (blake3(byte[](byte[1](0x02) + previous + pk)) != guard) {
             require(blake3(byte[](byte[1](0x02) + zero + pk)) == guard);
         }

@@ -35,7 +35,7 @@ use kaa_devkit_argent::{
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{Coin, Error as WalletError, Live, Policy, TransactionExt};
-use kaa_examples_sigscheme_ots::{Ots, SpendMessage, Wallet};
+use kaa_examples_sigscheme_ots::{Ots, Wallet};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction},
@@ -226,18 +226,10 @@ fn the_controller_signs_from_behind_two_policies() {
     for index in [1, 2] {
         tx.outputs[index].covenant.as_mut().unwrap().authorizing_input = index as u16;
     }
-    let m = sighash(&tx, &entries, 3);
-    let message = SpendMessage {
-        controller_id: scene.signer.id.as_bytes(),
-        account_id: scene.account.id.as_bytes(),
-        guard: scene.signer.state.guard,
-        previous: chain.after(0),
-        sighash: m,
-    };
-    let signature = chain.key(0).sign(&message.bytes().unwrap());
+    let signature = chain.key(0).sign(&sighash(&tx, &entries, 3));
     let sign = |tx: &mut Transaction, caller_ref: CallerRef| {
         let state = &scene.signer.state;
-        put_witness_asked(&kit, tx, 3, AT_ACCOUNT, state, chain.after(0), &signature, &caller_ref)
+        put_witness_asked(&kit, tx, 3, state, chain.after(0), &signature, &caller_ref)
     };
     // With the caller references of the first order, two of them name an input where their caller
     // no longer stands, and those two callers refuse: the policy at input 1 and the one at input 2.
@@ -404,7 +396,7 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
         kit.script_public_key_for_actor(PASS, Pass::state(other.id)).unwrap();
     changing.path[0].changed = true;
     let message = changing.message(&kit).unwrap();
-    assert!(changing.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).is_err());
+    assert!(changing.assemble(&kit, &chain.key(0).sign(&message.sighash)).is_err());
 
     // A path in front of a controller the account names itself.
     let (account, signer) = open_account(&kit, 0x5a, chain.head());
@@ -426,9 +418,8 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
         plan.path[at].answers_change = false;
         plan
     };
-    let signed = |plan: &Plan| {
-        plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().bytes().unwrap()))
-    };
+    let signed =
+        |plan: &Plan| plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().sighash));
     let caller_refs = |tx: &Transaction| -> Vec<Vec<u8>> {
         (1..=3).map(|index| tx.inputs[index].signature_script[..3].to_vec()).collect()
     };
@@ -527,7 +518,6 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
                 &kit,
                 &signer.state,
                 &caller_at(1, false),
-                AT_ACCOUNT,
                 previous,
                 &signature,
             )

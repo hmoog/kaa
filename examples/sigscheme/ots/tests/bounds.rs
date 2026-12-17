@@ -8,15 +8,8 @@
 //! commits to. Nothing is submitted anywhere, and every key here is a public test value. One-time
 //! keys sign raw, with no journal.
 //!
-//! Observed with the pinned compiler, as the first two tests print them under `--nocapture`:
-//!
-//!   30 coins, 1 payee    32 inputs, 3 outputs    5,271 tx bytes
-//!       compute mass 7,471
-//!   1 coin, 12 payees    3 inputs, 14 outputs    3,262 tx bytes
-//!       compute mass 9,422
-//!
-//! The sigscheme runs 119,215 script units in each. The numbers are measurements, not limits the
-//! tests assert.
+//! Each test prints what it measured under `--nocapture`. `docs/costs.md` has the measurements of
+//! such spends. They are no limits the tests assert.
 
 mod common;
 

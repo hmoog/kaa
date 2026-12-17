@@ -14,7 +14,7 @@ use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
-use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, SpendMessage, Wallet};
+use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, Wallet};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -90,18 +90,15 @@ impl Chain {
 }
 
 /// The signature script that spends a sigscheme holding `state` with `signature`, beside the caller
-/// that `caller_ref` names, for the account at input `account_input`, and leaves it holding the
-/// guard `previous`.
+/// that `caller_ref` names, and leaves it holding the guard `previous`.
 fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     caller_ref: &CallerRef,
-    account_input: usize,
     previous: Word,
     signature: &Signature,
 ) -> Vec<u8> {
     let args = [
-        ArtifactValue::Int(account_input as i64),
         ArtifactValue::Bytes(previous.to_vec()),
         ArtifactValue::Bytes(signature.public_key.to_vec()),
         ArtifactValue::Bytes(signature.bytes()),
@@ -156,18 +153,18 @@ impl Keys {
 
     /// The next key's signature over `plan`.
     pub fn signature(&self, kit: &Kit<'_>, plan: &Plan) -> Signature {
-        self.key().sign(&plan.message(kit).unwrap().bytes().unwrap())
+        self.key().sign(&plan.message(kit).unwrap().sighash)
     }
 
     /// `plan` signed by the next key and built by hand, with nothing run. For a transaction that an
     /// input refuses: the library does not assemble one, and a test says which input it is. The
-    /// message is [`unchecked`]'s, so this signs a plan the library refuses to sign as well, to
+    /// signed hash is [`unchecked`]'s, so this signs a plan the library refuses to sign as well, to
     /// show what the scripts do with it.
     pub fn signed_unrun(&self, kit: &Kit<'_>, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
-        let message = unchecked(kit, plan);
-        let (tx, entries) = self.built_with(kit, plan, &self.key().sign(&message.bytes().unwrap()));
+        let m = unchecked(kit, plan);
+        let (tx, entries) = self.built_with(kit, plan, &self.key().sign(&m));
         // The signature is over exactly this transaction.
-        assert_eq!(tx.signing_hash(&entries, plan.signer_index()).unwrap(), message.sighash);
+        assert_eq!(tx.signing_hash(&entries, plan.signer_index()).unwrap(), m);
         (tx, entries)
     }
 
@@ -209,7 +206,6 @@ impl Keys {
             kit,
             &plan.signer.state,
             &caller_ref,
-            plan.account_index(),
             plan.next_state.guard,
             signature,
         );
@@ -217,32 +213,22 @@ impl Keys {
         (tx, entries)
     }
 
-    /// Sign exactly `tx` with the next key, as a careless or coerced holder of the chain might, for
-    /// the account at input `account`, and write the witness of this chain's controller at input
-    /// `index`, which starts with `caller_ref`: the reference to the input that names this
-    /// controller. For a transaction the signing library would not assemble.
+    /// Sign exactly `tx` with the next key, as a careless or coerced holder of the chain might, and
+    /// write the witness of this chain's controller at input `index`, which starts with
+    /// `caller_ref`: the reference to the input that names this controller. For a transaction the
+    /// signing library would not assemble.
     pub fn sign_exactly(
         &self,
         kit: &Kit<'_>,
         tx: &mut Transaction,
         entries: &[UtxoEntry],
         index: usize,
-        account: usize,
         caller_ref: CallerRef,
     ) {
         let previous = self.chain.after(self.used);
-        let m = tx.signing_hash(entries, index).unwrap();
-        let message = SpendMessage {
-            controller_id: self.signer.id.as_bytes(),
-            // Whatever stands at that input takes the account's place.
-            account_id: entries[account].covenant_id.unwrap_or_default().as_bytes(),
-            guard: self.signer.state.guard,
-            previous,
-            sighash: m,
-        };
-        let signature = self.key().sign(&message.bytes().unwrap());
+        let signature = self.key().sign(&tx.signing_hash(entries, index).unwrap());
         tx.inputs[index].signature_script =
-            signature_script(kit, &self.signer.state, &caller_ref, account, previous, &signature);
+            signature_script(kit, &self.signer.state, &caller_ref, previous, &signature);
         tx.finalize();
     }
 
@@ -285,21 +271,11 @@ impl Level {
     }
 }
 
-/// The message of `plan` as [`Plan::message`] makes it, without the library's checks: the fields it
-/// signs and the signing hash of the transaction the library lays out. For a plan the library
-/// refuses, to show that the scripts refuse it too.
-pub fn unchecked(kit: &Kit<'_>, plan: &Plan) -> SpendMessage {
-    SpendMessage {
-        controller_id: plan.signer.id.as_bytes(),
-        account_id: plan.account.id.as_bytes(),
-        guard: plan.signer.state.guard,
-        previous: plan.next_state.guard,
-        sighash: plan
-            .unsigned(kit)
-            .unwrap()
-            .signing_hash(&plan.entries(), plan.signer_index())
-            .unwrap(),
-    }
+/// What the key signs for `plan`, without the library's checks: the signing hash of the
+/// controller's input in the transaction the library lays out. For a plan the library refuses, to
+/// show that the scripts refuse it too.
+pub fn unchecked(kit: &Kit<'_>, plan: &Plan) -> Word {
+    plan.unsigned(kit).unwrap().signing_hash(&plan.entries(), plan.signer_index()).unwrap()
 }
 
 /// `controller` as a policy on its spend path.

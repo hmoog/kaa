@@ -122,7 +122,7 @@ fn keyed(master: &Word, domain: &[u8], parts: &[&[u8]]) -> Word {
 /// The domain of a key's seed: the crate's full name, the version of the format and what is
 /// derived.
 fn domain(what: &str) -> Vec<u8> {
-    format!("{}/v1/wallet/{what}", env!("CARGO_PKG_NAME")).into_bytes()
+    format!("{}/v2/wallet/{what}", env!("CARGO_PKG_NAME")).into_bytes()
 }
 
 fn slot_seed(master: &Word, slot: u32) -> Word {
@@ -149,7 +149,7 @@ fn a_journal_is_created_once_and_reopens_as_it_was() {
     assert_eq!(&pristine[..MAGIC.len()], MAGIC);
     assert_eq!(pristine[COUNT as usize..MASTER_AT as usize], 3u32.to_le_bytes());
     // The sizes docs/wallet.md gives: the header and one record.
-    assert_eq!((HEADER, RECORD), (104, 205));
+    assert_eq!((HEADER, RECORD), (104, 77));
     // Nothing but the header, the guard table and one record per key.
     assert_eq!(pristine.len() as u64, record_offset(3, 4));
     assert_eq!(pristine[(HEADER + 64) as usize..(HEADER + 96) as usize], head);
@@ -217,7 +217,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
 
     // One seed per slot, under a domain that carries the crate's full name and the version of the
     // format.
-    assert_eq!(domain("slot"), b"kaa-examples-sigscheme-ots/v1/wallet/slot");
+    assert_eq!(domain("slot"), b"kaa-examples-sigscheme-ots/v2/wallet/slot");
     let seeds: Vec<Word> = (1..=3).map(|slot| slot_seed(&MASTER, slot)).collect();
     assert!(seeds[0] != seeds[1] && seeds[1] != seeds[2] && seeds[0] != seeds[2]);
     // The domain of the earlier format gives other seeds.
@@ -240,10 +240,7 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
     // The journal's signature is the one that slot's key gives with no journal, and the script
     // takes it.
     let released = wallet.authorize_plan(&kit, &plan).unwrap();
-    assert_eq!(
-        released.signature,
-        slot_key(&MASTER, 3).sign(&plan.message(&kit).unwrap().bytes().unwrap())
-    );
+    assert_eq!(released.signature, slot_key(&MASTER, 3).sign(&plan.message(&kit).unwrap().sighash));
     released.transaction.execute(&plan.entries()).unwrap();
 
     // The same master gives the same chain again. Another master gives another.
@@ -499,10 +496,10 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     assert_eq!(wallet.status(guard).unwrap(), SlotStatus { slot: 3, bound: true, terminal: false });
 }
 
-/// The script with two words of its message exchanged: a script that expects another message than
-/// this crate signs.
+/// The script with the hash type "none" in place of "all": a script whose key signs another hash
+/// than this crate signs.
 fn odd_script() -> &'static Artifact {
-    const WORDS: &str = "byte[](id + account + guard";
+    const WORDS: &str = "OpSigHash(1)";
     static BUILT: OnceLock<(tempfile::TempDir, Artifact)> = OnceLock::new();
     &BUILT
         .get_or_init(|| {
@@ -517,7 +514,7 @@ fn odd_script() -> &'static Artifact {
                         1,
                         "`{WORDS}` must occur exactly once"
                     );
-                    source.replace(WORDS, "byte[](account + id + guard")
+                    source.replace(WORDS, "OpSigHash(2)")
                 })
                 .unwrap();
             (directory, odd)
@@ -527,9 +524,9 @@ fn odd_script() -> &'static Artifact {
 
 #[test]
 fn a_spend_the_script_would_refuse_is_never_released() {
-    // The wallet and the controller's script must agree on the message. Here they do not. Every
-    // check a wallet can make from the outside passes. Only running the transaction shows it, and
-    // the wallet runs it before it binds the key.
+    // The wallet and the controller's script must agree on what the key signs. Here they do not.
+    // Every check a wallet can make from the outside passes. Only running the transaction shows it,
+    // and the wallet runs it before it binds the key.
     let kit = Kit::new(&[odd_script()]).unwrap();
     let fixture = Fixture::new();
     let wallet = Wallet::create(&fixture.path, 3).unwrap();
@@ -537,7 +534,7 @@ fn a_spend_the_script_would_refuse_is_never_released() {
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let previous = wallet.previous(wallet.head(), None).unwrap();
     let plan = spend(&account, &signer, previous, vec![coin], vec![pay(10 * KAS - FEE)]);
-    plan.message(&kit).unwrap().bytes().unwrap();
+    plan.message(&kit).unwrap();
 
     // The account passes, and then the controller does not.
     assert_refused!(
@@ -704,7 +701,6 @@ fn a_key_of_the_chain_can_move_the_account() {
     layout.outputs[AT_ACCOUNT].script_public_key =
         Account::try_new(target.id).unwrap().script_public_key();
     assert_eq!(message, SpendMessage { sighash: layout.sighash(), ..stays.message(&kit).unwrap() });
-    assert_eq!(layout.message(), message.bytes().unwrap());
 
     // The journal signs it, and every script takes it. The account goes.
     let released = wallet.authorize_plan(&kit, &moving).unwrap();
@@ -828,7 +824,7 @@ fn a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other() {
     // key to the message. Written here byte by byte from the layout, with no call to the journal.
     // The stored transaction is the unsigned one, as `Wallet::sign` stores it.
     let (fixture, kit, _, signer, plan, other) = funded_from_master(2);
-    let message = plan.message(&kit).unwrap().bytes().unwrap();
+    let message = plan.message(&kit).unwrap().sighash;
     let unsigned = plan.unsigned(&kit).unwrap();
     let stored_plan = serde_json::to_vec(&unsigned).unwrap();
     let slot = 2u32;
@@ -950,7 +946,7 @@ fn a_damaged_reservation_never_releases_a_signature() {
     let fields = [
         0,
         1,
-        100,
+        20,
         MESSAGE,
         MESSAGE + 1,
         MESSAGE + 8,
@@ -997,7 +993,7 @@ fn a_damaged_reservation_never_releases_a_signature() {
 
     // A record whose write was cut short: the first bytes of the new record over the old one, or a
     // new record that lost its tail.
-    for written in [1u64, 100, 1 + MESSAGE, RECORD - 32, RECORD - 1] {
+    for written in [1u64, 20, 1 + MESSAGE, RECORD - 32, RECORD - 1] {
         let (fixture, kit, .., plan, other) = funded(2);
         let free = peek(&fixture.path, record_offset(2, 2), RECORD);
         Wallet::open(&fixture.path).unwrap().authorize_plan(&kit, &plan).unwrap();
@@ -1111,9 +1107,10 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
     assert_eq!(pristine.len() as u64, record_offset(2, 3));
     for magic in [
         &b"KOAWLT01"[..],
-        b"kaa-sigscheme-ots/v1/wallet",
-        b"kaa-examples-sigscheme-ots/v2/wallet",
-        b"kaa-examples-sigscheme-otz/v1/wallet",
+        b"kaa-sigscheme-ots/v2/wallet",
+        b"kaa-examples-sigscheme-ots/v1/wallet",
+        b"kaa-examples-sigscheme-ots/v3/wallet",
+        b"kaa-examples-sigscheme-otz/v2/wallet",
     ] {
         fs::write(&fixture.path, &pristine).unwrap();
         poke(&fixture.path, 0, magic);
@@ -1294,13 +1291,14 @@ const MASTER: Word = [0xa7; 32];
 
 // The file, as src/wallet.rs lays it out.
 /// What the file starts with: the crate's name and the version of the format.
-const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
+const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet";
 /// Where the slot count, the master and the guard table's tag start.
 const COUNT: u64 = MAGIC.len() as u64;
 const MASTER_AT: u64 = COUNT + 4;
 const TABLE_TAG: u64 = MASTER_AT + 32;
 /// Magic, slot count, master, guard table tag.
 const HEADER: u64 = TABLE_TAG + 32;
-const MESSAGE: u64 = SpendMessage::LEN as u64;
+/// The message a record holds: a signing hash.
+const MESSAGE: u64 = 32;
 /// Free or bound, the message, where the stored transaction starts and its length, the tag.
 const RECORD: u64 = 1 + MESSAGE + 8 + 4 + 32;

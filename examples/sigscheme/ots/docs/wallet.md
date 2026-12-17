@@ -22,8 +22,8 @@ exactly one copy of the file:
 
 - **One message per key.** A key's signature is released for one message
   at most, and only after a record that binds the key to that exact
-  160-byte message has been written and synced. Asking again for the same
-  message returns the same signature.
+  message, the signing hash of a transaction, has been written and
+  synced. Asking again for the same message returns the same signature.
 - **Never unreserved.** No function frees a record. A key bound to a
   transaction that never confirms is used up.
 - **No key for a transaction that does not run.** `Wallet::authorize`
@@ -145,18 +145,19 @@ builds one shows which policies change and into what.
 ## File layout
 
 The file starts with the crate's name and the version of its format,
-`kaa-examples-sigscheme-ots/v1/wallet`, 36 bytes of ASCII. Integers are
+`kaa-examples-sigscheme-ots/v2/wallet`, 36 bytes of ASCII. Integers are
 little-endian.
 
 | Part | Bytes | Content |
 | --- | ---: | --- |
 | Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the guard table (32) |
 | Guard table | 32 per key | the guard of each key. Key 1 is the last key, the highest is the head. |
-| Records | 205 per key | free or bound (1), the signed message (160), where the stored transaction starts (8) and its length (4), the tag (32) |
+| Records | 77 per key | free or bound (1), the signed message (32), where the stored transaction starts (8) and its length (4), the tag (32) |
 | Stored transactions | variable | each transaction as JSON, followed by its 32-byte tag |
 
-The signed message is the one in [the protocol](protocol.md#the-message).
-Its last word is `m`, so a record binds its key to one transaction. The
+The signed message is `m`, the signing hash of the sigscheme's input
+([the protocol](protocol.md#what-the-key-signs)), so a record binds its
+key to one transaction. The
 stored transaction is that one: the executed transaction `authorize`
 returned, with its signature, or the unsigned one `sign` signed. It
 holds no secret.
@@ -167,10 +168,10 @@ that no two crates or versions derive the same key:
 
 | Domain | Derives |
 | --- | --- |
-| `kaa-examples-sigscheme-ots/v1/wallet/slot` | the seed of one one-time key, from its number |
-| `kaa-examples-sigscheme-ots/v1/wallet/table` | the tag over the guard table |
-| `kaa-examples-sigscheme-ots/v1/wallet/record` | the tag over one record, with its number |
-| `kaa-examples-sigscheme-ots/v1/wallet/plan` | the tag over one stored transaction |
+| `kaa-examples-sigscheme-ots/v2/wallet/slot` | the seed of one one-time key, from its number |
+| `kaa-examples-sigscheme-ots/v2/wallet/table` | the tag over the guard table |
+| `kaa-examples-sigscheme-ots/v2/wallet/record` | the tag over one record, with its number |
+| `kaa-examples-sigscheme-ots/v2/wallet/plan` | the tag over one stored transaction |
 
 Each file has its own master, so two journals share no key. A file of
 another format, version or crate does not open.
