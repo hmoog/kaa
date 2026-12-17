@@ -1,13 +1,12 @@
-//! `Asm` assembles what Kaspa's `ScriptBuilder` writes, and notes where each labeled block stands.
+//! `Asm` assembles what Kaspa's `ScriptBuilder` writes.
 //!
-//! Each push and number below is a block of its own, labeled with its place, and all of them are
-//! assembled once at compile time. The block of each then holds exactly what `ScriptBuilder` writes
-//! for it. The built-ins are held to their listings, and Kaspa's script engine runs those it runs
+//! The pushes below are assembled once at compile time, one after the other, and so are the
+//! numbers. Each then holds exactly what `ScriptBuilder` writes for it, where `Asm::len` says it
+//! stands. The built-ins are held to their listings, and Kaspa's script engine runs those it runs
 //! without a transaction.
 
-use kaa_core_txscript::{
-    Asm::{self, AsPush, AuthorizedOutput, Block, If, Num, Ops, OwnCode, PayToScriptHash, Push},
-    Assembled,
+use kaa_core_txscript::Asm::{
+    self, AsPush, AuthorizedOutput, If, Num, Ops, OwnCode, PayToScriptHash, Push,
 };
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{
@@ -27,25 +26,28 @@ const fn pushed(at: usize) -> &'static [u8] {
     if at < 76 { FILLER.split_at(at).0 } else { &SINGLE[at - 76] }
 }
 
-/// Each part of `parts` as a block of its own, labeled with its place.
-const fn blocks<const L: usize>(parts: &'static [Asm; L]) -> [Asm; L] {
-    let mut blocks = [Ops(&[]); L];
-    let mut at = 0;
-    while at < L {
-        blocks[at] = Block { label: at, body: std::slice::from_ref(&parts[at]) };
-        at += 1;
-    }
-    blocks
+/// Where each part of `parts` stands in the code they assemble to, one after the other.
+fn places(parts: &[Asm]) -> Vec<std::ops::Range<usize>> {
+    let mut end = 0;
+    parts
+        .iter()
+        .map(|part| {
+            let start = end;
+            end += Asm::len(std::slice::from_ref(part));
+            start..end
+        })
+        .collect()
 }
 
 #[test]
 fn a_push_is_the_one_kaspa_writes() {
-    static CODE: [Asm; PUSHES] = blocks(&PUSH);
-    static ASSEMBLED: Assembled<{ Asm::len(&CODE) }, PUSHES> = Asm::assemble(&CODE);
-    for (at, block) in ASSEMBLED.blocks.iter().enumerate() {
+    static ASSEMBLED: [u8; Asm::len(&PUSH)] = Asm::assemble(&PUSH);
+    let places = places(&PUSH);
+    assert_eq!(places.last().unwrap().end, ASSEMBLED.len());
+    for (at, place) in places.into_iter().enumerate() {
         let data = pushed(at);
         assert_eq!(
-            ASSEMBLED.bytes[block.clone()],
+            ASSEMBLED[place],
             ScriptBuilder::new().add_data(data).unwrap().drain(),
             "{data:02x?}"
         );
@@ -54,12 +56,13 @@ fn a_push_is_the_one_kaspa_writes() {
 
 #[test]
 fn a_number_is_the_one_kaspa_writes() {
-    static CODE: [Asm; NUMBERS] = blocks(&NUM);
-    static ASSEMBLED: Assembled<{ Asm::len(&CODE) }, NUMBERS> = Asm::assemble(&CODE);
-    for (at, block) in ASSEMBLED.blocks.iter().enumerate() {
+    static ASSEMBLED: [u8; Asm::len(&NUM)] = Asm::assemble(&NUM);
+    let places = places(&NUM);
+    assert_eq!(places.last().unwrap().end, ASSEMBLED.len());
+    for (at, place) in places.into_iter().enumerate() {
         let number = NUMBER[at];
         assert_eq!(
-            ASSEMBLED.bytes[block.clone()],
+            ASSEMBLED[place],
             ScriptBuilder::new().add_i64(number).unwrap().drain(),
             "{number}"
         );
@@ -67,11 +70,10 @@ fn a_number_is_the_one_kaspa_writes() {
 }
 
 #[test]
-fn a_branch_and_its_blocks_stand_where_they_are_written() {
-    const ASSEMBLED: Assembled<8, 3> = Asm::assemble(BRANCH);
+fn a_branch_stands_as_it_is_written() {
+    const ASSEMBLED: [u8; 8] = Asm::assemble(BRANCH);
     assert_eq!(Asm::len(BRANCH), 8);
-    assert_eq!(ASSEMBLED.bytes, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
-    assert_eq!(ASSEMBLED.blocks, [0..1, 1..2, 0..0]);
+    assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
 }
 
 /// Whether `script` runs to true in Kaspa's script engine, alone, with no transaction.
@@ -95,26 +97,26 @@ fn push(data: &[u8]) -> Vec<u8> {
 #[test]
 fn as_push_makes_the_push_of_1_to_75_bytes() {
     const CODE: &[Asm] = &[AsPush];
-    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.bytes, [OpSize, OpSwap, OpCat]);
+    const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED, [OpSize, OpSwap, OpCat]);
     for len in 1..=75 {
         let data = &FILLER[..len];
         // The engine turns the data into its push, which is the one `ScriptBuilder` writes, and
         // which pushes the data when it runs.
-        let made = [&push(data)[..], &ASSEMBLED.bytes, &push(&push(data)), &[OpEqual]].concat();
+        let made = [&push(data)[..], &ASSEMBLED, &push(&push(data)), &[OpEqual]].concat();
         assert!(runs(&made), "{len}");
         assert!(runs(&[&push(data)[..], &push(data), &[OpEqual]].concat()), "{len}");
     }
     // Empty data has no length byte: a limit the script checks itself.
-    assert!(!runs(&[&push(&[])[..], &ASSEMBLED.bytes, &push(&push(&[])), &[OpEqual]].concat()));
+    assert!(!runs(&[&push(&[])[..], &ASSEMBLED, &push(&push(&[])), &[OpEqual]].concat()));
 }
 
 #[test]
 fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
     const CODE: &[Asm] = &[PayToScriptHash];
-    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
+    const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
     assert_eq!(
-        ASSEMBLED.bytes,
+        ASSEMBLED,
         [OpBlake2b, OpData4, 0, 0, OpBlake2b, OpData32, OpSwap, OpCat, OpData1, OpEqual, OpCat]
     );
     // Kaspa's script public key of a script, as `OpTxOutputSpk` pushes it: the version in two
@@ -122,11 +124,9 @@ fn pay_to_script_hash_makes_the_script_public_key_kaspa_does() {
     for script in [&[OpTrue][..], &FILLER] {
         let spk = pay_to_script_hash_script(script);
         let pushed = [&spk.version().to_be_bytes()[..], spk.script()].concat();
-        assert!(runs(&[&push(script)[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()));
+        assert!(runs(&[&push(script)[..], &ASSEMBLED, &push(&pushed), &[OpEqual]].concat()));
         // Another script makes another one.
-        assert!(!runs(
-            &[&push(&[OpEqual])[..], &ASSEMBLED.bytes, &push(&pushed), &[OpEqual]].concat()
-        ));
+        assert!(!runs(&[&push(&[OpEqual])[..], &ASSEMBLED, &push(&pushed), &[OpEqual]].concat()));
     }
 }
 
@@ -149,19 +149,15 @@ fn own_code_reads_back_as_many_bytes_as_the_whole_code_has() {
         assert_eq!(Asm::len(&[Ops(&NOPS[..padding]), OwnCode]), len, "{padding}");
         assert_eq!(padding + listing(len).len(), len, "{padding}");
     }
-    // Twice, in a block and in both arms of a branch, it is the length of all of the code both
-    // times.
-    const CODE: &[Asm] = &[
-        Ops(&[OpNop; 119]),
-        If { condition: &[], then: &[Block { label: 0, body: &[OwnCode] }], otherwise: &[OwnCode] },
-    ];
-    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 1> = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.bytes.len(), 142);
+    // Twice, in both arms of a branch, it is the length of all of the code both times.
+    const CODE: &[Asm] =
+        &[Ops(&[OpNop; 119]), If { condition: &[], then: &[OwnCode], otherwise: &[OwnCode] }];
+    const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED.len(), 142);
     assert_eq!(
-        ASSEMBLED.bytes[..],
+        ASSEMBLED[..],
         [&NOPS[..119], &[OpIf], &listing(142), &[OpElse], &listing(142), &[OpEndIf]].concat()
     );
-    assert_eq!(ASSEMBLED.bytes[ASSEMBLED.block(0)], listing(142));
 }
 
 #[test]
@@ -175,27 +171,14 @@ fn an_authorized_output_is_found_by_its_place() {
         assert_eq!(Asm::len(&[AuthorizedOutput(n)]), listing(n).len(), "{n}");
     }
     const CODE: &[Asm] = &[AuthorizedOutput(0), AuthorizedOutput(17)];
-    const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 0> = Asm::assemble(CODE);
-    assert_eq!(ASSEMBLED.bytes[..], [listing(0), listing(17)].concat());
-}
-
-#[test]
-#[should_panic(expected = "every label stands in the code")]
-fn a_label_without_its_block_is_refused() {
-    Asm::assemble::<8, 4>(BRANCH);
-}
-
-#[test]
-#[should_panic(expected = "a label stands once")]
-fn a_label_stands_once() {
-    let twice = [Block { label: 0, body: &[] }, Block { label: 0, body: &[] }];
-    Asm::assemble::<0, 1>(&twice);
+    const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
+    assert_eq!(ASSEMBLED[..], [listing(0), listing(17)].concat());
 }
 
 #[test]
 #[should_panic(expected = "the code is shorter than its bytes")]
 fn code_shorter_than_its_bytes_is_refused() {
-    Asm::assemble::<9, 3>(BRANCH);
+    Asm::assemble::<9>(BRANCH);
 }
 
 /// Data of every length a push here takes, 0 to 75 bytes, then every single byte.
@@ -264,16 +247,9 @@ static NUM: [Asm; NUMBERS] = {
     num
 };
 
-/// Two labeled blocks, one of them the condition of a branch, and an empty one at the start.
-const BRANCH: &[Asm] = &[
-    Block { label: 2, body: &[] },
-    Block { label: 0, body: &[Ops(&[OpDup])] },
-    If {
-        condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
-        then: &[Num(32)],
-        otherwise: &[Push(&[])],
-    },
-];
+/// Opcodes, then a branch with a number in one arm and a push in the other.
+const BRANCH: &[Asm] =
+    &[Ops(&[OpDup]), If { condition: &[Ops(&[OpNot])], then: &[Num(32)], otherwise: &[Push(&[])] }];
 
 /// Opcodes that do nothing, which pad code to a length.
 static NOPS: [u8; 32_758] = [OpNop; 32_758];

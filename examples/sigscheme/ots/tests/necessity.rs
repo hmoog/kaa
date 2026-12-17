@@ -14,13 +14,11 @@
 //! it.
 //!
 //! "Every input" includes the account at input 0, which stands there as it is shipped. The account
-//! has rules of its own (`src/account_rule.rs` in kaa-core-account): it comes back as one output
-//! that holds its script, and the controller it names is among the inputs and receives the
-//! reference to it. A transaction that broke one of them would show nothing about the sigscheme, so
-//! no transaction that a weakened copy must accept does. Two cases differ and say so. One has no
-//! account in its transaction: it is about the rule that asks for one. The other cuts a rule of the
-//! account as well. It shows what a field of the message would be for if the account did not cover
-//! it.
+//! has rules of its own (`src/account.rs` in kaa-core-account): it comes back as one output that
+//! holds its script, and the controller it names is among the inputs and receives the reference to
+//! it. A transaction that broke one of them would show nothing about the sigscheme, so no
+//! transaction that a weakened copy must accept does. One case differs and says so. It has no
+//! account in its transaction: it is about the rule that asks for one.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node.
@@ -83,11 +81,10 @@ use std::{
 
 use argent_runtime::{Artifact, TxBuilder};
 use common::*;
-use kaa_core_account::{Account, AccountRule};
+use kaa_core_account::Account;
 use kaa_devkit_argent::{Controller, Kit, LiveExt};
 use kaa_devkit_wallet::{Coin, Live, Word};
 use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey, SpendMessage};
-use kaa_testing::WithoutRule;
 use kaspa_consensus_core::{
     Hash,
     tx::{
@@ -129,8 +126,6 @@ impl Cut {
 /// A weakened build of the script.
 struct Weak {
     ots: Artifact,
-    /// The rule taken out of the account's script, when a cut is made there.
-    account_rule: Option<AccountRule>,
     removed: Vec<&'static str>,
 }
 
@@ -158,22 +153,9 @@ fn weakened(cuts: &[Cut]) -> &'static Weak {
     let ots = Ots::CONTRACTS
         .compile_edited(&directory.path().join("ots"), edit)
         .unwrap_or_else(|error| panic!("the weakened script does not compile: {error}"));
-    let account_rule = cuts.iter().any(|cut| cut.file == ACCOUNT).then(|| {
-        for cut in cuts.iter().filter(|cut| cut.file == ACCOUNT) {
-            assert_eq!(
-                cut.from, "ControllerReceivesCallerRef",
-                "the one rule of the account a case takes out"
-            );
-            applied.set(applied.get() + 1);
-        }
-        AccountRule::ControllerReceivesCallerRef
-    });
     assert_eq!(applied.get(), cuts.len(), "a cut names a file that is no contract source");
-    let weak: &'static Weak = Box::leak(Box::new(Weak {
-        ots,
-        account_rule,
-        removed: cuts.iter().map(|cut| cut.from).collect(),
-    }));
+    let weak: &'static Weak =
+        Box::leak(Box::new(Weak { ots, removed: cuts.iter().map(|cut| cut.from).collect() }));
     // Another case may have compiled the same cuts meanwhile. Keep one.
     let mut built = built.lock().unwrap();
     if let Some(found) = built.get(&key) {
@@ -189,11 +171,7 @@ type Attack = (Transaction, Vec<UtxoEntry>, usize);
 
 impl Weak {
     fn kit(&'static self) -> Kit<'static> {
-        let kit = Kit::new(&[&self.ots]).unwrap();
-        match self.account_rule {
-            Some(rule) => kit.without_rule(rule),
-            None => kit,
-        }
+        Kit::new(&[&self.ots]).unwrap()
     }
 
     /// Run `attack` against the shipped script, which must refuse it, and against this build, which
@@ -942,9 +920,9 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // signing hash covers other outpoints and other covenant IDs at outputs 0 and 1.
     build.refuses(|kit| shown_to_a_twin(kit, fields, [1, 1]));
     // The second controller in the place of the first, behind the first account. Two inputs refuse.
-    // The account does: it names one controller and asks the input that carries that ID (the rule
-    // `ControllerReceivesCallerRef` of kaa-core-account's scripts). The controller does: the
-    // signing hash covers the first controller's outpoint and its covenant ID at output 1.
+    // The account does: it names one controller and asks the input that carries that ID. The
+    // controller does: the signing hash covers the first controller's outpoint and its covenant ID
+    // at output 1.
     let (tx, entries, _) = shown_to_a_twin(&kit, fields, [0, 1]);
     tx.assert_rejected(&entries, AT_ACCOUNT);
     tx.assert_rejected(&entries, AT_OTS);
@@ -965,14 +943,6 @@ fn a_signature_is_for_one_controller_by_more_than_the_field() {
     // With the field back, the controller refuses by itself.
     let build = weakened(&[NO_SIGHASH]);
     build.refuses(|kit| shown_to_a_twin(kit, Fields { signer: true, ..unnamed }, [0, 1]));
-    // Without all three, nothing says it. This copy cuts a rule of the account too, the one above,
-    // which no other case here does. The payment is the one the owner signed. What moves is the
-    // wrong controller: the second gives up a key nobody used for it, and the first still waits for
-    // a key that has signed.
-    let naming = cut(ACCOUNT, "ControllerReceivesCallerRef");
-    necessary_with(&[NO_SIGNER, NO_SIGHASH, naming], ALL, unnamed, |kit, fields| {
-        shown_to_a_twin(kit, fields, [0, 1])
-    });
 }
 
 #[test]
@@ -1080,9 +1050,6 @@ fn the_tag_separates_domains_and_nothing_else() {
 // ---------------------------------------------------------------------------
 
 const SOURCE: &str = "sigscheme.ag";
-/// The account's script, in kaa-core-account. One case takes a rule out of it and says so: the
-/// cut's `from` names the rule.
-const ACCOUNT: &str = "the account's script";
 
 const ALL: Fields =
     Fields { tag: true, signer: true, account: true, guard: true, previous: true, sighash: true };

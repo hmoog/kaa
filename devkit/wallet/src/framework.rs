@@ -1,38 +1,29 @@
-//! The framework's account and address as a wallet uses them, and the guards around them.
+//! The guards a wallet puts around the framework's account and address.
 
 use kaa_core_account::{Account, Address};
 use kaspa_consensus_core::Hash;
 
 use crate::{AccountExt, Coin, P2sh, Result};
 
-/// The account script and the address script a wallet opens, pays and spends, each as a template
-/// whose slot is still to be filled: the standard ones by default. It gives an account only for a
-/// nonzero controller and an address only for a nonzero account ID, and checks the coins at an
-/// address.
+/// The account and the address a wallet opens, pays and spends: an account only for a nonzero
+/// controller, an address only for a nonzero account ID, and the check of the coins at an address.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Framework {
-    /// The account every account is made from, by replacing its `controller`.
-    pub account_template: Account,
-    /// The address every address is made from, by replacing its `account_id`.
-    pub address_template: Address,
-}
+pub struct Framework;
 
 impl Framework {
-    /// The account naming `controller`: [`Framework::account_template`] with `controller` in its
-    /// slot. Refused for zero.
+    /// The account naming `controller`. Refused for zero.
     pub fn account(&self, controller: Hash) -> Result<Account> {
-        let account = Account { controller, ..self.account_template };
+        let account = Account::new(controller);
         account.check_names_a_controller()?;
         Ok(account)
     }
 
-    /// The address of `account_id`: [`Framework::address_template`] with `account_id` in its slot.
-    /// Refused for zero.
+    /// The address of `account_id`. Refused for zero.
     pub fn address(&self, account_id: Hash) -> Result<Address> {
         if account_id == Hash::default() {
             return Err("an address needs a nonzero account ID".into());
         }
-        Ok(Address { account_id, ..self.address_template })
+        Ok(Address::new(account_id))
     }
 
     /// Whether every coin is an unbound KAS coin at the address of `account_id`.

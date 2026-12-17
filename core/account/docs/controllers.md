@@ -331,7 +331,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
-| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Contracts::compile_edited` of kaa-devkit-argent. For a rule of the account or the address, `without_rule` of kaa-testing. |
+| Show what a rule of its script stops, in a test | A function that compiles an edited copy, under a feature `test-hooks` that only its tests turn on, as each crate here does with `Contracts::compile_edited` of kaa-devkit-argent. |
 
 ## Testing one
 
@@ -352,8 +352,7 @@ the controller's, and needs tests of its own:
   each. For a policy, each path with every caller reference it answers,
   beside its caller and without it.
 - **Necessity tests.** Remove one `require` at a time from a copy of the
-  script and show a transaction that then gets through, as
-  [`tests/necessity.rs`](../tests/necessity.rs) does for the framework.
+  script and show a transaction that then gets through.
 
 ## Checklist
 

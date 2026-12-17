@@ -48,7 +48,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     assert_ne!(kit.framework.address(sibling.id).unwrap().p2sh_address(Prefix::Testnet), address);
 
     // No controller is in the script. The framework alone, with no kit, derives the same.
-    let bare = Framework::default();
+    let bare = Framework;
     assert_eq!(bare.address(account.id).unwrap().script_public_key(), script);
 
     // The account is pointed at another controller. Its script changes and its ID does not, so its

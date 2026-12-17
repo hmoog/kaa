@@ -219,23 +219,18 @@ pub fn naming(next: Hash) -> Vec<u8> {
     [&[OpData32][..], &next.as_bytes()].concat()
 }
 
-/// The account of `kit` naming zero, which its script never lets it come to name.
-pub fn zero_account(kit: &Kit<'_>) -> Account {
-    Account { controller: Hash::default(), ..kit.framework.account_template }
-}
-
 /// An account naming zero as an output under `id`, bound to input `input`, holding [`RESERVE`].
-pub fn zero_output(kit: &Kit<'_>, id: Hash, input: u16) -> TransactionOutput {
+pub fn zero_output(id: Hash, input: u16) -> TransactionOutput {
     TransactionOutput::with_covenant(
         RESERVE,
-        zero_account(kit).script_public_key(),
+        Account::default().script_public_key(),
         Some(CovenantBinding::new(input, id)),
     )
 }
 
-/// `coin`, an account in `kit` naming zero, spent with `pushes`.
-pub fn zero_pushing(kit: &Kit<'_>, coin: Coin, pushes: Vec<u8>) -> Extra {
-    let redeem = zero_account(kit).redeem_script().to_vec();
+/// `coin`, an account naming zero, spent with `pushes`.
+pub fn zero_pushing(coin: Coin, pushes: Vec<u8>) -> Extra {
+    let redeem = Account::default().redeem_script().to_vec();
     Extra {
         signature_script: pay_to_script_hash_signature_script_with_flags(
             redeem,
