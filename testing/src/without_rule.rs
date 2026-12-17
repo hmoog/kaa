@@ -79,15 +79,17 @@ fn put(block: &mut [u8], code: &[u8]) {
 fn account_stand_in(rule: AccountRule) -> &'static [u8] {
     match rule {
         // The controller is left on the stack, and dropped.
-        AccountRule::ControllerCarriesRequest => &[OpDrop],
+        AccountRule::ControllerReceivesCallerRef => &[OpDrop],
         // Every next controller takes the branch that names it.
-        AccountRule::NextIsNonzero => &[Op1],
+        AccountRule::NextControllerIsNonZero => &[Op1],
         // `[next, i]` is left, and the script must end true.
-        AccountRule::SuccessorNamesNext => &[OpDrop, OpDrop, Op1],
+        AccountRule::SuccessorNamesNextController => &[OpDrop, OpDrop, Op1],
         // `[next]` is left, and the script must end true.
         AccountRule::NoSuccessor => &[OpDrop, Op1],
         // The block changes nothing on the stack.
-        AccountRule::NextIs32Bytes | AccountRule::OneSuccessor | AccountRule::ValueIsKept => &[],
+        AccountRule::NextControllerIs32Bytes
+        | AccountRule::OneSuccessor
+        | AccountRule::SuccessorKeepsValue => &[],
     }
 }
 

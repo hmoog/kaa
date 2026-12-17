@@ -28,8 +28,8 @@ fn account_listing(controller: &[u8; 32]) -> Vec<u8> {
         // The account is only spent when it names the same controller next.
         Op2Dup,
         OpEqual,
-        // Its request: twice its input index and that flag, in two bytes, behind the opcode that
-        // pushes two bytes, which is the byte 2.
+        // The reference to it: twice its input index and that flag, in two bytes, behind the
+        // opcode that pushes two bytes, which is the byte 2.
         OpTxInputIndex,
         OpDup,
         OpAdd,
@@ -254,7 +254,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // Code put in place of a rule is padded with `OpNop` to the rule's block in the code, so the
     // code keeps its length, which the script holds. Nothing else changes.
     let account = Account::new(Hash::from_bytes([0x61; 32]));
-    let block = AccountRule::ControllerCarriesRequest.block();
+    let block = AccountRule::ControllerReceivesCallerRef.block();
     assert_eq!(
         Account::CODE.bytes[block.clone()],
         [
@@ -278,7 +278,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
         ]
     );
     assert_eq!(account.code, Account::CODE.bytes);
-    let edited = account.replacing(AccountRule::ControllerCarriesRequest, &[OpDrop]);
+    let edited = account.replacing(AccountRule::ControllerReceivesCallerRef, &[OpDrop]);
     assert!(!edited.is_standard());
     assert_eq!(edited.code[block.start], OpDrop);
     assert!(edited.code[block.start + 1..block.end].iter().all(|byte| *byte == OpNop));
@@ -287,7 +287,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
     // Its successor carries the same code, and so does a kit's account.
     let next = Hash::from_bytes([0x62; 32]);
     let successor = Account { controller: next, ..edited };
-    let kit = kit().replacing(AccountRule::ControllerCarriesRequest, &[OpDrop]);
+    let kit = kit().replacing(AccountRule::ControllerReceivesCallerRef, &[OpDrop]);
     assert_eq!(kit.framework.account(next).unwrap(), successor);
     // The address likewise.
     let address =
@@ -299,7 +299,7 @@ fn code_in_place_of_a_rule_keeps_the_length_and_is_seen() {
 #[test]
 #[should_panic(expected = "the code is longer than the block of the rule it stands in")]
 fn code_longer_than_the_rule_is_refused() {
-    let block = AccountRule::ControllerCarriesRequest.block();
+    let block = AccountRule::ControllerReceivesCallerRef.block();
     let _ = Account::default()
-        .replacing(AccountRule::ControllerCarriesRequest, &vec![OpNop; block.len() + 1]);
+        .replacing(AccountRule::ControllerReceivesCallerRef, &vec![OpNop; block.len() + 1]);
 }

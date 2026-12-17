@@ -79,7 +79,7 @@
   <text x="716" y="465.5" font-size="13">pays the fee</text>
 
   <!-- notes -->
-  <text x="30" y="548" font-size="13" fill="#52606d">Each controller carries the request of the input that asks it: that input's index, and whether it is changed.</text>
+  <text x="30" y="548" font-size="13" fill="#52606d">Each controller receives the reference to the input that asks it: that input's index, and whether it is changed.</text>
   <text x="30" y="570" font-size="13" fill="#52606d">A level on its recovery path that comes back as it was asks the level below about a spend. That level's spend path answers.</text>
   <text x="30" y="592" font-size="13" fill="#52606d">A level that is changed asks about a change. Only a recovery path answers one, so the question goes down to S3.</text>
   <text x="30" y="614" font-size="13" fill="#52606d">S2 pays and changes nothing. S3 is the one sigscheme that changes a level, moves the account or closes it.</text>

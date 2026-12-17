@@ -42,7 +42,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[2] request, int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {"
+                "\n    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {"
             )
             .count(),
         1

@@ -10,8 +10,8 @@
 //! - on its **recovery path** it asks the recovery controller, for any caller, and comes back
 //!   holding the two names its witness gives.
 //!
-//! The caller is the account or the policy that names it, and its request is what every entry takes
-//! first ([`kaa_core_account::Request`]).
+//! The caller is the account or the policy that names it, and the reference to it is what every
+//! entry takes first ([`kaa_core_account::CallerRef`]).
 //!
 //! Either slot takes a sigscheme or another recovery policy, which gives chains of recovery. The
 //! recovery slot may also name no recovery controller ([`Recovery`]): not yet, and then it holds

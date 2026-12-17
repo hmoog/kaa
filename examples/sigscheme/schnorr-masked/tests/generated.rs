@@ -74,15 +74,15 @@ fn the_script_size_is_the_recorded_one() {
 #[test]
 fn the_app_holds_one_actor_with_one_entry() {
     // Shows: one actor, so nothing else can ever sit in the lineage of a masked Schnorr sigscheme.
-    // One entry, which takes its caller's request, the key, the signature and the next commitment,
-    // in that order.
+    // One entry, which takes the reference to its caller, the key, the signature and the next
+    // commitment, in that order.
     let contracts = &built().sil_abi.contracts;
     assert_eq!(contracts.keys().collect::<Vec<_>>(), ["SigScheme"]);
     let entries = &contracts["SigScheme"].entries;
     assert_eq!(entries.keys().collect::<Vec<_>>(), ["authorize"]);
     let params: Vec<&str> =
         entries["authorize"].params.iter().map(|param| param.name.as_str()).collect();
-    assert_eq!(params, ["request", "key", "signature", "next_commitment"]);
+    assert_eq!(params, ["caller_ref", "key", "signature", "next_commitment"]);
     assert_eq!(built().app, "KaaExamplesSigschemeSchnorrMasked");
     assert_eq!(SchnorrMasked::ACTOR, "kaa_examples_sigscheme_schnorr_masked::SigScheme");
 
@@ -91,7 +91,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\n    entry ").count(), 1);
     assert_eq!(
         source
-            .matches("\n    entry authorize(byte[2] request, byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {")
+            .matches("\n    entry authorize(byte[2] caller_ref, byte[32] key, byte[64] signature, byte[32] next_commitment) emits next: SigScheme {")
             .count(),
         1
     );

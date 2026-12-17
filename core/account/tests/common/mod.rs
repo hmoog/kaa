@@ -14,7 +14,7 @@ use argent_runtime::{
 use kaa_core_account::{
     Account,
     AccountOperation::{self, Keep},
-    RedeemScript, Request,
+    CallerRef, RedeemScript,
 };
 use kaa_devkit_argent::{
     ArtifactExt, Kit, TxContextExt,
@@ -63,15 +63,15 @@ impl Controller {
     }
 
     /// The signature script that spends this controller beside an account at input 0 that is only
-    /// spent: [`Controller::signature_script_asked`] with that account's request.
+    /// spent: [`Controller::signature_script_asked`] with the reference to that account.
     pub fn signature_script(&self) -> Vec<u8> {
-        self.signature_script_asked(asked(0, false))
+        self.signature_script_asked(caller_at(0, false))
     }
 
-    /// The signature script that spends this controller beside the caller that asks `request` of
-    /// it. It holds nothing else: an open controller answers every request.
-    pub fn signature_script_asked(&self, request: Request) -> Vec<u8> {
-        let args = [ArtifactValue::Bytes(request.number.to_vec())];
+    /// The signature script that spends this controller beside the caller that `caller_ref` names.
+    /// It holds nothing else: an open controller answers every caller.
+    pub fn signature_script_asked(&self, caller_ref: CallerRef) -> Vec<u8> {
+        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
         open_type().entry_signature_script(OPEN_CONTRACT, self.state(), "spend", &args).unwrap()
     }
 
@@ -118,9 +118,9 @@ pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Controller) {
     (kit.open_account(tag, controller.id), controller)
 }
 
-/// The open controller's entry, called with `request` of its caller.
-pub fn open_call(request: Request) -> EntryCall<'static> {
-    EntryCall::new("spend").args(args![ArtifactValue::Bytes(request.number.to_vec())])
+/// The open controller's entry, called with `caller_ref`, the reference to its caller.
+pub fn open_call(caller_ref: CallerRef) -> EntryCall<'static> {
+    EntryCall::new("spend").args(args![ArtifactValue::Bytes(caller_ref.number.to_vec())])
 }
 
 /// A transaction of `account` beside `controller`, built through the Argent runtime: the account
@@ -140,7 +140,7 @@ pub fn spend(
         .actor_input(
             OPEN,
             controller.state(),
-            open_call(account.state.request(0, operation).unwrap()),
+            open_call(account.state.caller_ref(0, operation).unwrap()),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,
@@ -174,10 +174,10 @@ pub trait ExtraExt {
         Extra { signature_script: controller.signature_script(), coin: controller.coin.clone() }
     }
 
-    /// The controller beside the caller that asks `request` of it.
-    fn controller_asked(controller: &Controller, request: Request) -> Extra {
+    /// The controller beside the caller that `caller_ref` names.
+    fn controller_asked(controller: &Controller, caller_ref: CallerRef) -> Extra {
         Extra {
-            signature_script: controller.signature_script_asked(request),
+            signature_script: controller.signature_script_asked(caller_ref),
             coin: controller.coin.clone(),
         }
     }
@@ -333,7 +333,7 @@ pub fn try_token_spend(
         .actor_input(
             OPEN,
             controller.state(),
-            open_call(asked(0, false)),
+            open_call(caller_at(0, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,

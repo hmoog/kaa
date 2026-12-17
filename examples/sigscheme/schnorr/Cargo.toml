@@ -25,7 +25,7 @@ secp256k1.workspace = true
 # This crate with its test hooks, for its own tests.
 kaa-examples-sigscheme-schnorr = { path = ".", features = ["test-hooks"] }
 
-# The account and the request it makes of its controller, for the tests
+# The account and the reference to it as a caller, for the tests
 # that write an output or a witness by hand.
 kaa-core-account.workspace = true
 kaa-testing.workspace      = true

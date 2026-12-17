@@ -22,8 +22,8 @@ pub trait TxContextExt<'a>: Sized {
 
     /// Append `spend`, after [`Spend::check`]: its inputs as the next inputs, in the order of
     /// [`Spend::inputs`], each with sequence zero, and each successor and token output as the next
-    /// outputs, bound to its input. Each controller's witness starts with the request of the input
-    /// before it.
+    /// outputs, bound to its input. Each controller's witness starts with the reference to the
+    /// input before it, its caller.
     ///
     /// The spend signs when the context is built: every check of the transaction runs on the one
     /// being built, and only then is `sign` called with what the signing controller's key signs.

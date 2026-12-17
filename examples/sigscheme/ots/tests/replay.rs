@@ -189,8 +189,8 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
     assert_eq!(second_inputs[AT_OTS], first_inputs[AT_OTS]);
     let tx = replay.build(&kit, &signature);
-    // The second account finds the controller it names, with its request. The controller does not
-    // see what it signed.
+    // The second account finds the controller it names, with the reference to that account. The
+    // controller does not see what it signed.
     tx.run(&replay.entries(), AT_ACCOUNT).unwrap();
     tx.assert_rejected(&replay.entries(), AT_OTS);
     // The owner could sign it. The layout itself is fine.

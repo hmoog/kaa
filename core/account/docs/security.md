@@ -6,11 +6,11 @@ and what is not verified.
 ## What it guarantees
 
 That an asset moves only in a transaction that spends its account, and
-the account only beside the controller it names, which carries the
-account's request, is the framework's guarantee
-([kaa-core-account](../README.md)). So an
-account whose opening was checked is exactly as sound as the controller
-it names ([the controller decides](../../../README.md#the-controller-decides)).
+the account only beside the controller it names, which receives the
+reference to the account, is the framework's guarantee
+([kaa-core-account](../README.md)). So an account whose opening was
+checked is exactly as sound as the controller it names
+([the controller decides](../../../README.md#the-controller-decides)).
 
 The framework protects an account from everybody except its controller.
 With the controller, every coin and every token of the account may
@@ -34,8 +34,8 @@ that name another crate use that crate's controllers.
 | --- | --- |
 | An account opens as exactly one output of the account script, naming the expected controller, under the covenant ID consensus derives for it. Every other opening is refused by `AccountExt::verify_genesis`. | `genesis_creates_one_verified_account`, `genesis_verification_rejects_wrong_state_and_ambiguous_lineages` |
 | The account is spent beside the controller it names and comes back with the same ID, state and value. | `the_account_is_spent_beside_the_controller_it_names_and_comes_back` |
-| The account is spent only beside the output it names. Not beside an ordinary coin, and not beside another controller that carries its request, even one with the same script. | `the_account_is_not_spent_without_the_controller_it_names`, `the_controller_id_alone_separates_otherwise_identical_transactions` (kaa-examples-sigscheme-ots) |
-| The controller's signature script starts with the account's request: the account's input index, and whether the account is changed. The account refuses a request that names another input, one that says changed of an account that is only spent, one that says only spent of an account that comes to name another controller or closes, and the same two bytes pushed by another opcode. `Account::request` gives what the account asks. | `the_controller_carries_the_accounts_request` |
+| The account is spent only beside the output it names. Not beside an ordinary coin, and not beside another controller that receives the reference to it, even one with the same script. | `the_account_is_not_spent_without_the_controller_it_names`, `the_controller_id_alone_separates_otherwise_identical_transactions` (kaa-examples-sigscheme-ots) |
+| The controller's signature script starts with the reference to the account: the account's input index, and whether the account is changed. The account refuses a reference that names another input, one that says changed of an account that is only spent, one that says only spent of an account that comes to name another controller or closes, and the same two bytes pushed by another opcode. `Account::caller_ref` gives the reference to an account. | `the_controller_receives_the_reference_to_the_account` |
 | The account and its controller stand at any input: the account behind coins, a coin between the two, the controller in front of the account. | `the_account_and_its_controller_stand_at_any_input` |
 | Two accounts with controllers of their own act in one transaction. Two accounts that name one controller never do, in any order of the inputs and whichever account the controller answers: the other one refuses. | `two_accounts_with_controllers_of_their_own_pay_in_one_transaction`, `two_accounts_that_name_one_controller_never_act_in_one_transaction` (kaa-examples-sigscheme-ots) |
 | The account comes back as exactly one output under its ID, holding the account script, bound to its input, with its value, at any output. | `the_account_comes_back_as_one_output_bound_to_it_with_its_value`, `the_account_comes_back_as_one_output`, `the_account_comes_back_as_an_account` |
@@ -46,7 +46,7 @@ that name another crate use that crate's controllers.
 | Behind a recovery policy the spend path does not let the account close, and the recovery path does. | `the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does` (kaa-examples-policy-recovery), `only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy` (kaa-examples-sigscheme-schnorr) |
 | A copy of the account's script outside every covenant never comes back as an account. The controller it names sweeps it with a close. | `a_copy_of_the_account_outside_every_covenant_is_only_swept_by_its_controller` |
 | An account that names itself is frozen, and its coins stay where they are. | `an_account_that_names_itself_is_frozen` |
-| An account is no controller: its witness starts with the controller it names next or with the empty push that closes it, never with a request. An account that names another account's ID is refused beside that account, as that one is only spent and as it closes. Made to start with the namer's request, two bytes where its next controller stands, the witness of the named account is refused by that account itself, for a namer that is only spent and for one that is changed. | `an_account_answers_no_request` |
+| An account is no controller: its witness starts with the controller it names next or with the empty push that closes it, never with a caller reference. An account that names another account's ID is refused beside that account, as that one is only spent and as it closes. Made to start with the reference to the namer, two bytes where its next controller stands, the witness of the named account is refused by that account itself, for a namer that is only spent and for one that is changed. | `an_account_answers_no_caller` |
 | A coin at the address is spent only in a transaction that spends its account. Not alone, not beside the controller without the account, not beside another account. | `a_coin_at_the_address_is_spent_only_beside_its_account` |
 | One account input releases any number of coins, at any other input. | `one_account_input_releases_many_coins_wherever_they_stand` |
 | An output at the address under a covenant ID of its own, which anybody can fund, leaves only beside its account, like a coin. The address does not look at that ID: the spend may drop it or carry it on. It is never the account's ID, because the account's lineage stays one output. | `a_coin_under_a_covenant_id_of_its_own_leaves_only_beside_its_account_and_may_carry_that_id_on`, `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
@@ -82,9 +82,9 @@ the account ID that anybody can spend releases every coin at the address.
 | Property | Test |
 | --- | --- |
 | Without the address's rule that an input carries the account ID, a coin leaves alone. | `a_coin_at_the_address_leaves_only_beside_its_account` |
-| Without the rule that an input carries the controller's ID and the account's request, the account follows anything, and a coin leaves with no controller in the transaction. What the request holds takes a controller that reads it: a recovery policy whose spend controller is handed a request that the account does not ask is refused by the account. | `the_account_follows_only_the_controller_it_names`, `the_account_checks_the_request_its_controller_reads` (kaa-examples-policy-recovery) |
+| Without the rule that an input carries the controller's ID and receives the reference to the account, the account follows anything, and a coin leaves with no controller in the transaction. What the reference holds takes a controller that reads it: a recovery policy whose own witness starts with the reference to another input than the account's passes, and the account refuses. | `the_account_follows_only_the_controller_it_names`, `the_account_checks_the_caller_reference_its_controller_reads` (kaa-examples-policy-recovery) |
 | Without the rule that a next controller which reads as false goes to the close, the account is made to name zero and is then frozen with every coin at its address: no input counts as an input of covenant zero. With the rule, an account keeps a name or ends in the open, and its reserve and its coins leave with it. | `an_account_never_comes_to_name_zero` |
-| The close compares the next controller with the count of authorized outputs byte for byte, so it takes the empty push alone. A copy that compares the two as numbers closes for zero in two bytes as well, and two zero bytes behind their push are the request of a caller at input 0 that is changed. On that copy an account that names its own ID answers itself: it closes with no controller in the transaction, and whoever writes that takes its reserve and its coins. On the real scripts that account is frozen. | `an_account_closes_for_the_empty_push_alone` |
+| The close compares the next controller with the count of authorized outputs byte for byte, so it takes the empty push alone. A copy that compares the two as numbers closes for zero in two bytes as well, and two zero bytes behind their push are the reference to a caller at input 0 that is changed. On that copy an account that names its own ID answers itself: it closes with no controller in the transaction, and whoever writes that takes its reserve and its coins. On the real scripts that account is frozen. | `an_account_closes_for_the_empty_push_alone` |
 | Without the rule that the next controller is 32 bytes, a name of 97 bytes, whose length makes `OpNop`, runs as code and turns the successor into a script anybody spends, and the coins at the address go with it. | `the_controller_named_next_is_32_bytes` |
 | Without the rule of one successor, a second output under the account ID that anybody spends takes the coins at the address. An account with no successor is refused without the rule as well. | `the_account_comes_back_as_one_output` |
 | Without the rule on the successor's value, the account's reserve is drained or changed. | `the_account_keeps_its_value` |
@@ -107,7 +107,7 @@ rules of the libraries, not of a script.
 | `Live<Account>::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` |
 | The fee of a transaction that spends an outpoint twice is refused, and so is the storage mass of one without an input or with a zero amount. The relay floor is a number for any committed storage mass. | `the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take` |
 | `TxContextExt::account` appends the account as the next input of a transaction and its successor as the next output, bound to that input, or no output for an account that closes, and refuses a successor that names zero or the account itself. | `the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it` |
-| `Policy::check_laid_in` refuses a policy at another input than the one given, and a policy with no successor, two, or one bound to another input. `Policy::signature_script` puts the request of the policy's caller where its witness starts. | `a_policy_is_laid_in_at_its_input_with_one_successor_and_its_callers_request` |
+| `Policy::check_laid_in` refuses a policy at another input than the one given, and a policy with no successor, two, or one bound to another input. `Policy::signature_script` puts the reference to the policy's caller where its witness starts. | `a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference` |
 | `Live<Account>::next_account` refuses zero and the account's own ID, and `AccountExt::verify_genesis` and `Live<Account>::check` an account that names zero. | `the_account_holds_what_its_witness_names_and_never_zero`, `an_account_that_names_itself_is_frozen` |
 | `Live<Account>::check_closed` checks that a transaction closes the account as its script asks. | `a_close_takes_the_account_and_its_coins_once_and_for_good` |
 | kaa-core-account takes any covenant ID, as the scripts do. `Framework::address` and everything built on it refuse account ID zero, and `Framework::account` and `Live<Account>::next_account` a controller of zero. | `the_receive_address_depends_on_the_account_id_alone`, `the_scripts_take_zero_and_the_kit_refuses_it` |
@@ -120,7 +120,7 @@ function that signs is called.
 | Property | Test |
 | --- | --- |
 | A spend does one thing to its account. One that closes it has no next account and no successor of the account to give, and one that is given a controller afterwards closes no longer. | `a_spend_may_close_the_account_for_good` (kaa-examples-sigscheme-schnorr) |
-| A spend writes each controller the request of the input before it: about a change if the account is changed or a policy before it on the path is. A policy that is asked about a change and whose witness answers none is refused, so a spend that changes the account or closes it takes no path whose first policy keeps its caller as it was. | `the_key_chain_that_spends_cannot_move_the_account` (kaa-examples-policy-recovery), `only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy` (kaa-examples-sigscheme-schnorr) |
+| A spend writes each controller the reference to the input before it: as changed if the account is changed or a policy before it on the path is. A policy that is asked about a change and whose witness answers none is refused, so a spend that changes the account or closes it takes no path whose first policy keeps its caller as it was. | `the_key_chain_that_spends_cannot_move_the_account` (kaa-examples-policy-recovery), `only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy` (kaa-examples-sigscheme-schnorr) |
 | The path runs as the account's way to the signing sigscheme does: a policy that does not ask for the controller right after it is refused, and so are policies that ask for each other in a circle. | `a_payment_repairs_nothing_on_the_side`, `a_way_that_goes_round_in_a_circle_is_refused`, `a_path_in_another_order_is_refused_before_a_key_signs` (kaa-examples-policy-recovery) |
 | The last policy of the path asks for the sigscheme that signs: one that asks for another controller is refused. | `another_key_chain_does_not_open_the_spend_path`, `the_journal_runs_the_whole_path_before_it_binds_a_key` (kaa-examples-policy-recovery), `the_journal_runs_a_path_before_it_binds_a_key` (kaa-examples-sigscheme-ots) |
 | A spend is of one account. The policy of another account on the path is refused, and so is another account handed over as a policy. The scripts refuse the same: one controller answers one caller in a transaction. | `one_key_chain_answers_one_caller_in_a_transaction`, `a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account_in_a_payment_of_the_first` (kaa-examples-policy-recovery) |
@@ -139,7 +139,7 @@ slots.
 
 | Property | Test |
 | --- | --- |
-| A spend pulls in the spend controller, which carries the policy's request, and takes no other. | `a_spend_pulls_in_the_spend_controller`, `the_spend_path_takes_no_other_controller` |
+| A spend pulls in the spend controller, which receives the reference to the policy, and takes no other. | `a_spend_pulls_in_the_spend_controller`, `the_spend_path_takes_no_other_controller` |
 | The spend path changes neither the policy nor the account. | `the_spend_path_changes_neither_the_policy_nor_the_account` |
 | Recovery pulls in the recovery controller, takes no other, and installs a new spend controller. | `recovery_pulls_in_the_recovery_controller_and_replaces_the_spend_controller`, `the_recovery_path_takes_no_other_controller` |
 | On the recovery path the account may come to name another controller. | `the_recovery_path_may_move_the_account_away_from_the_policy` |
@@ -180,10 +180,10 @@ slots.
   The account cannot see what an ID leads to.
 - **The controller keeps its side** of
   [controllers.md](controllers.md#what-a-controller-owes).
-- **The covenant rules of the [pinned
-  engine](../../../docs/building.md#pinned-versions)** are what consensus
-  enforces: one covenant ID per lineage, `OpAuthOutputCount` and
-  `OpAuthOutputIdx` as the engine implements them, and a covenant ID
+- **The covenant rules of the
+  [pinned engine](../../../docs/building.md#pinned-versions)** are what
+  consensus enforces: one covenant ID per lineage, `OpAuthOutputCount`
+  and `OpAuthOutputIdx` as the engine implements them, and a covenant ID
   derived from the opening outpoint and outputs.
 - **The account and the address are what `tests/scripts.rs` lists.**
   They are written by hand: no compiler stands between the listing and

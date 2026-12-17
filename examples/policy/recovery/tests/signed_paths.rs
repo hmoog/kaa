@@ -101,11 +101,11 @@ fn a_payment_runs_three_scripts_and_only_one_of_them_checks_a_signature() {
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
 
-    // The recovery policy's witness holds no secret: the request of the account, which says where
+    // The recovery policy's witness holds no secret: the reference to the account, which says where
     // the account stands and that it is only spent. Anybody can write it.
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
-        controller.state.spend_signature_script(kit, &asked(AT_ACCOUNT, false)).unwrap()
+        controller.state.spend_signature_script(kit, &caller_at(AT_ACCOUNT, false)).unwrap()
     );
 
     // It comes back with the same script and the same value.
@@ -187,13 +187,13 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
     let (mut tx, entries) = scene.spending.signed_unrun(kit, &plan);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
-    // The request is covered by no signature. With the request of an account that is only spent in
-    // the policy's witness, and the same transaction signed again, the policy passes, and the
-    // account refuses: that request is not its own.
+    // The caller reference is covered by no signature. With the reference to an account that is
+    // only spent in the policy's witness, and the same transaction signed again, the policy passes,
+    // and the account refuses: that reference is not the one to it.
     tx.inputs[AT_CONTROLLER].signature_script =
-        plan.path[0].signature_script(&asked(AT_ACCOUNT, false));
-    let request = asked(AT_CONTROLLER, false);
-    scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, request);
+        plan.path[0].signature_script(&caller_at(AT_ACCOUNT, false));
+    let caller_ref = caller_at(AT_CONTROLLER, false);
+    scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
 }
 
@@ -236,8 +236,8 @@ fn the_key_chain_that_spends_cannot_change_the_two_names_or_take_the_controllers
         };
         tx.outputs[from].value -= KAS;
         tx.outputs[to].value += KAS;
-        let request = asked(AT_CONTROLLER, false);
-        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, request);
+        let caller_ref = caller_at(AT_CONTROLLER, false);
+        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
@@ -292,8 +292,8 @@ fn a_payment_passes_in_every_order_of_its_outputs_and_the_controller_stays_one_o
     for (what, change) in cases {
         let (mut tx, entries) = scene.spending.signed_unrun(kit, &honest);
         change(&mut tx);
-        let request = asked(AT_CONTROLLER, false);
-        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, request);
+        let caller_ref = caller_at(AT_CONTROLLER, false);
+        scene.spending.sign_exactly(kit, &mut tx, &entries, AT_SIGNER, AT_ACCOUNT, caller_ref);
         println!("{what}: refused by the controller");
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
@@ -364,9 +364,9 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     assert_ne!(second_inputs[AT_CONTROLLER], first_inputs[AT_CONTROLLER]);
     assert_eq!(second_inputs[AT_SIGNER], first_inputs[AT_SIGNER]);
 
-    // The second account finds the controller it names with its request, and that controller finds
-    // the key chain's controller it names with its own. The key chain's controller does not see
-    // what it signed.
+    // The second account finds the controller it names, and that controller finds the key chain's
+    // controller it names, each with the reference to its caller. The key chain's controller does
+    // not see what it signed.
     let (tx, entries) = scene.spending.built_with(kit, &other, &signature);
     tx.assert_refused_by(&entries, &[AT_SIGNER]);
     // The owner could sign it. The layout itself is fine.
@@ -786,8 +786,8 @@ fn a_payment_repairs_nothing_on_the_side() {
     // The signing library reads what each policy says it asks for, and signs only when every policy
     // is on the way from the spend's account to the signing controller. So a journal changes no
     // controller the account does not lead to. The scripts refuse the transaction as well: a
-    // controller's witness starts with one request, so the key chain answers one caller
-    // (`one_key_chain_answers_one_caller_in_a_transaction` in requests.rs).
+    // controller's witness starts with one caller reference, so the key chain answers one caller
+    // (`one_key_chain_answers_one_caller_in_a_transaction` in callers.rs).
     let kit = &signing_kit();
     let directory = tempfile::tempdir().unwrap();
     let (wallet, daily) = journal(kit, directory.path(), 0x54);

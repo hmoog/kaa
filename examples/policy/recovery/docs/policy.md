@@ -10,19 +10,20 @@ each claim, is in [security.md](security.md).
 ## State and entries
 
 The state is two names, `spend` and `recovery`: the covenant IDs of the
-spend controller and of the recovery controller. `spend(request)` is the
-spend path. `recover(request, next_spend, next_recovery)` is the
+spend controller and of the recovery controller. `spend(caller_ref)` is
+the spend path. `recover(caller_ref, next_spend, next_recovery)` is the
 recovery path and takes the two names the policy holds afterwards.
 
-`request` is the
-[request](../../../../core/account/README.md#the-request) of the
-policy's caller, which every controller's entry takes first: two bytes
-that hold the number `2 * index + spent`, where `index` is the input
-the caller stands at and `spent` is 1 for a caller that is only spent
-and 0 for one that is changed. The caller is the account that names the policy, or a recovery
-policy that names it in a slot. Its script requires that the policy's
-signature script start with the push of exactly its request, so beside
-its caller the policy reads what that caller does.
+`caller_ref` is the
+[reference](../../../../core/account/README.md#the-caller-reference) to
+the policy's caller, which every controller's entry takes first: two
+bytes that hold the number `2 * index + spent`, where `index` is the
+input the caller stands at and `spent` is 1 for a caller that is only
+spent and 0 for one that is changed. The caller is the account that
+names the policy, or a recovery policy that names it in a slot. Its
+script requires that the policy's signature script start with the push
+of exactly that reference, so beside its caller the policy reads what
+that caller does.
 
 No entry takes a signature. The app holds one actor, so no other script
 can enter the lineage of a recovery policy.
@@ -36,54 +37,55 @@ require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1
 ```
 
 `OpCovInputIdx(spend, 0)` is the index of the first input that carries
-the covenant ID held as `spend`. Without such an input the script
-fails, so the controller is among the inputs, at any index. The first
-three bytes of that input's signature script are compared with the
-policy's own request: `0x02`, the opcode that pushes two bytes, then
-the number `2 * index + spent` in two bytes, where `index` is the
-input the policy stands at.
+the covenant ID held as `spend`. Without such an input the script fails,
+so the controller is among the inputs, at any index. The first three
+bytes of that input's signature script are compared with the reference
+to the policy: `0x02`, the opcode that pushes two bytes, then the number
+`2 * index + spent` in two bytes, where `index` is the input the policy
+stands at.
 
-So the controller that is asked carries the request of this policy and
-of no other input, and reads in its last bit whether the policy asks
-about a spend, 1, or about a change, 0. Its own script decides whether it answers.
+So the controller that is asked receives the reference to this policy
+and to no other input, and reads in its last bit whether the policy asks
+about a spend, 1, or about a change, 0. Its own script decides whether
+it answers.
 
 ## The spend path
 
 ```
-entry spend(byte[2] request) emits next: Policy {
-    require(int(request) % 2 == 1);
+entry spend(byte[2] caller_ref) emits next: Policy {
+    require(int(caller_ref) % 2 == 1);
     require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));
     require(next.value == self.value);
     become next <- self;
 }
 ```
 
-1. **The caller is only spent.** The last bit of the request is 1. An
-   account that names the policy comes back naming it and does not
-   close. A recovery policy that names it in its recovery slot comes
+1. **The caller is only spent.** The last bit of the caller reference
+   is 1. An account that names the policy comes back naming it and does
+   not close. A recovery policy that names it in its recovery slot comes
    back with both names, and its own caller is only spent.
 2. **The spend controller is asked about a spend.** It is among the
-   inputs and carries this policy's request with the last bit 1.
+   inputs and receives the reference to this policy with the last bit 1.
 3. **The value stays.** The successor holds the value the policy held.
    A payment takes nothing out of the policy and puts nothing in.
 4. **The policy comes back as it was.** `become next <- self`: its
    successor holds its script, and so both names.
 
 Rule 1 is what holds the account. Beside the account that names the
-policy, the request is the account's own, and the account's script
-refuses any other. Without the rule, whoever holds the spend controller
-moves the account away from its recovery controller.
+policy, the reference is the one to the account, and the account's
+script refuses any other. Without the rule, whoever holds the spend
+controller moves the account away from its recovery controller.
 
 Spent without its caller, the policy reads whatever its witness says,
-and nothing holds the request to the truth. The spend path then changes
+and nothing holds its witness to the truth. The spend path then changes
 nothing but what the spend controller lets through, and the policy
 itself comes back as it was.
 
 ## The recovery path
 
 ```
-entry recover(byte[2] request, byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
-    int spent = int(request) % 2;
+entry recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
+    int spent = int(caller_ref) % 2;
     if (tx.outputs[OpAuthOutputIdx(this.activeInputIndex, 0)].scriptPubKey != tx.inputs[this.activeInputIndex].scriptPubKey) {
         spent = 0;
     }
@@ -98,8 +100,8 @@ entry recover(byte[2] request, byte[32] next_spend, byte[32] next_recovery) emit
    policy is changed when its successor holds another script than its
    input, that is, other names. Otherwise it asks about a spend.
 2. **The recovery controller is asked.** It is among the inputs and
-   carries this policy's request, with what rule 1 found in the last
-   bit.
+   receives the reference to this policy, with what rule 1 found in the
+   last bit.
 3. **The value stays.** A repair takes nothing out of the policy and
    puts nothing in.
 4. **The policy comes back holding the witness's names.**
@@ -114,9 +116,9 @@ close, not the rest of the transaction, and not what the names are.
 each kind of name does.
 
 Rule 1 is what makes a chain sound. A sigscheme in the recovery slot
-answers every request, so the rule changes nothing for it. A recovery
-policy in the recovery slot answers a spend through its spend path and
-a change only through its recovery path:
+answers every caller, so the rule changes nothing for it. A recovery
+policy in the recovery slot answers a spend through its spend path and a
+change only through its recovery path:
 
 | The policy comes back | Its caller is | It asks about | A recovery policy in the recovery slot answers through |
 | --- | --- | --- | --- |
@@ -124,8 +126,8 @@ a change only through its recovery path:
 | with both names | changed | a change | its recovery path |
 | holding other names | only spent or changed | a change | its recovery path |
 
-Without the caller's change in the request, the spend controller of the
-level below would move the account. Without the policy's own change,
+Without the caller's change in the reference, the spend controller of
+the level below would move the account. Without the policy's own change,
 that controller would replace the policy's names.
 
 ### No recovery controller
@@ -177,24 +179,24 @@ transaction:
 | Input | What stands there | Its witness starts with | Comes back |
 | ---: | --- | --- | --- |
 | 0 | the account | | as it was |
-| 1 | the recovery policy, on its spend path | the account's request: input 0, only spent | as it was |
-| 2 | the spend controller, a sigscheme | the policy's request: input 1, a spend | as its own script says |
+| 1 | the recovery policy, on its spend path | the reference to the account: input 0, only spent | as it was |
+| 2 | the spend controller, a sigscheme | the reference to the policy: input 1, only spent | as its own script says |
 | 3 and on | coins at the account's address | | as payments and change |
 
 **Through a chain**, the spend lays in the account, then each level of
 the path from the top down, then the sigscheme that signs and the coins.
-Each controller carries the request of the input before it. In a payment
-by the spend controller of a lower level, every level above takes its
-recovery path with the names it holds, and that level its spend path.
-In a repair every level takes its recovery path, and the request is
-about a change from the first level that is changed on. The
-[README](../README.md#chains-of-recovery) shows both for a chain of
-two levels.
+Each controller receives the reference to the input before it. In a
+payment by the spend controller of a lower level, every level above
+takes its recovery path with the names it holds, and that level its
+spend path. In a repair every level takes its recovery path, and the
+reference says changed from the first level that is changed on. The
+[README](../README.md#chains-of-recovery) shows both for a chain of two
+levels.
 
-**In a repair without the account**, a coin pays the fee, and the
-policy on its recovery path stands anywhere beside its recovery
-controller. No caller holds its request to anything there. A spend is
-of an account, so such a repair is built by hand.
+**In a repair without the account**, a coin pays the fee, and the policy
+on its recovery path stands anywhere beside its recovery controller.
+Nothing holds the policy's witness to the truth there. A spend is of an
+account, so such a repair is built by hand.
 
 ## How it is opened
 

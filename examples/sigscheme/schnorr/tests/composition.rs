@@ -8,10 +8,10 @@
 //!
 //! The layout is the one this library builds: the account at input 0, the recovery policy at input
 //! 1, the Schnorr sigscheme that signs at input 2, the coin at input 3. The witness of each
-//! controller starts with the request of the input before it: the account asks the recovery policy,
-//! and the recovery policy asks the Schnorr sigscheme. With a second recovery policy in the first
-//! one's recovery slot the path has two policies, in that order. These tests sit in a file of their
-//! own because they depend on the recovery policy's script.
+//! controller starts with the reference to the input before it: the account asks the recovery
+//! policy, and the recovery policy asks the Schnorr sigscheme. With a second recovery policy in the
+//! first one's recovery slot the path has two policies, in that order. These tests sit in a file of
+//! their own because they depend on the recovery policy's script.
 //!
 //! Every transaction runs in Rusty Kaspa's script engine with covenant rules on. That is local
 //! execution, not acceptance by a node. Every key is a public test value.
@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 
 use argent_runtime::Artifact;
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live};
 use kaa_examples_policy_recovery::{self as recovery, Recoverable, RecoverableExt, Recovery};
@@ -65,9 +65,9 @@ fn behind(tag: u8) -> Behind {
 #[test]
 fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // Shows: the Schnorr sigscheme signs a payment from behind a recovery policy on its spend path.
-    // Every input passes. The recovery policy's witness holds the account's request and nothing of
-    // the signature, and in the builder's order the Schnorr sigscheme comes back at the output of
-    // its own index, input 2.
+    // Every input passes. The recovery policy's witness holds the reference to the account and
+    // nothing of the signature, and in the builder's order the Schnorr sigscheme comes back at the
+    // output of its own index, input 2.
     let scene = behind(0x71);
     let kit = &scene.kit;
     let policy = scene.controller.spend_policy(kit).unwrap();
@@ -81,15 +81,16 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
-    let request = scene.account.state.request(0, Keep).unwrap();
+    let caller_ref = scene.account.state.caller_ref(0, Keep).unwrap();
     assert_eq!(
         tx.inputs[AT_CONTROLLER].signature_script,
-        scene.controller.state.spend_signature_script(kit, &request).unwrap()
+        scene.controller.state.spend_signature_script(kit, &caller_ref).unwrap()
     );
-    // The Schnorr sigscheme's witness starts with the recovery policy's request: input 1, a spend.
+    // The Schnorr sigscheme's witness starts with the reference to the recovery policy: input 1,
+    // only spent.
     assert_eq!(
         tx.inputs[AT_SIGNER].signature_script[..3],
-        *Request::new(1, false).unwrap().script()
+        *CallerRef::new(1, false).unwrap().script()
     );
     let (account, spender) = plan.successors(&tx).unwrap();
     assert_eq!(account.state, scene.account.state);
@@ -123,7 +124,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     tx.assert_accepted(&repair.entries());
     assert_eq!(
         tx.inputs[AT_SIGNER].signature_script[..3],
-        *Request::new(1, true).unwrap().script()
+        *CallerRef::new(1, true).unwrap().script()
     );
 
     // The fresh spend controller pays from the same account.
@@ -186,7 +187,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     for (index, asked) in [(1, 0), (2, 1), (3, 2)] {
         assert_eq!(
             tx.inputs[index].signature_script[..3],
-            *Request::new(asked, false).unwrap().script()
+            *CallerRef::new(asked, false).unwrap().script()
         );
     }
     // The same key over a first level that comes back changed, or over an account that moves.
@@ -220,7 +221,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     for (index, asked, changed) in [(1, 0, false), (2, 1, true), (3, 2, true)] {
         assert_eq!(
             tx.inputs[index].signature_script[..3],
-            *Request::new(asked, changed).unwrap().script()
+            *CallerRef::new(asked, changed).unwrap().script()
         );
     }
 

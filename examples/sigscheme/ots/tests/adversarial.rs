@@ -91,7 +91,7 @@ impl Scene {
             fresh.inputs[AT_OTS].signature_script = signature_script(
                 &self.kit,
                 &self.signer.state,
-                &self.raw.request(),
+                &self.raw.caller_ref(),
                 AT_ACCOUNT,
                 self.raw.previous,
                 &self.signature,
@@ -576,7 +576,7 @@ fn signed_as_it_stands(
 fn the_account_and_its_controller_stand_where_the_key_signed_them() {
     let scene = scene();
     // The account and its controller in each other's place. Both refuse. The account at input 1
-    // asks the controller it names, whose witness starts with the request of input 0. The
+    // asks the controller it names, whose witness starts with the reference to input 0. The
     // controller signed another order of the inputs, and its witness points at input 0 for the
     // account, which now carries the controller itself.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, AT_OTS);
@@ -584,15 +584,15 @@ fn the_account_and_its_controller_stand_where_the_key_signed_them() {
     tx.assert_rejected(&entries, AT_OTS);
 
     // The account behind the coins, as the last input. The controller's witness still starts with
-    // the request of input 0, and the account refuses. The controller finds no account at input 0,
-    // where its witness points.
+    // the reference to input 0, and the account refuses. The controller finds no account at input
+    // 0, where its witness points.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, SECOND_COIN);
     tx.assert_rejected(&entries, SECOND_COIN);
     tx.assert_rejected(&entries, AT_OTS);
 
-    // The controller behind a coin. The account finds it there by its covenant ID, with the request
-    // of input 0, and passes: no rule keeps the two side by side. The controller signed another
-    // order, and refuses alone.
+    // The controller behind a coin. The account finds it there by its covenant ID, with the
+    // reference to input 0, and passes: no rule keeps the two side by side. The controller signed
+    // another order, and refuses alone.
     let (tx, entries) = exchanged(&scene, AT_OTS, FIRST_COIN);
     assert_rejected_only_at(&tx, &entries, FIRST_COIN);
     // The owner's key signs that order, and every input passes. The controller's script lets it
@@ -759,8 +759,8 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
 
     // The owner's key signs it. The controller verifies a signature and knows nothing of the
     // account's address, so it passes. So does the second account, which finds the controller it
-    // names, with its request. The first account's coins do not: their account is not in the
-    // transaction.
+    // names, with the reference to that account. The first account's coins do not: their account is
+    // not in the transaction.
     let mut read = scene.raw.clone();
     read.account = second.clone();
     read.outputs[AT_ACCOUNT] = first.clone();
@@ -814,7 +814,7 @@ fn with_helper(scene: &Scene, tx: &Transaction, m: Word, helper: &[u8]) -> Trans
     let encoded = signature_script(
         &scene.kit,
         &scene.signer.state,
-        &scene.raw.request(),
+        &scene.raw.caller_ref(),
         AT_ACCOUNT,
         scene.raw.previous,
         &scene.signature,

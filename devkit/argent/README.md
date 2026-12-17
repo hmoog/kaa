@@ -31,7 +31,7 @@ once it is spent.
 | `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It holds the account and the address it opens, pays and spends (`framework`, a `Framework` of kaa-devkit-wallet), derives the signature script that spends an output of any of its apps (`signature_script`), and opens a new lineage under a script (`launch`), an account's with `launch_account`. `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `prove` checks the relay fee as well. |
 | `Contracts` | A controller's Argent sources, which its `Controller` implementation holds as `CONTRACTS`. `compile` compiles them to the app, an Argent `Artifact`, which goes into a `Kit` beside the apps of the other controllers a transaction contains; `compile_edited`, under the feature `test-hooks` that only tests turn on, compiles a copy with one rule taken out. |
 | `ArtifactExt` | What the kit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Kit::signature_script` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
-| `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its sources, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the request of its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_request`). |
+| `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its sources, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). |
 | `LiveExt` | What the kit adds to a `Live` of kaa-devkit-wallet that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
 | `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers. `Spend::new` starts one that keeps the account, and it signs when the context it was laid into is built. |
@@ -97,9 +97,9 @@ the policies of the path after it and the sigscheme behind them, then
 the coins and the token inputs. Each successor is appended as an output
 bound to its input, and is found by that binding wherever it stands, so
 the caller may move the outputs. The spend writes each controller the
-[request](../../core/account/README.md#the-request) of the input before
-it: about a change if the account is changed, or a policy before it on
-the path is. So a spend that changes a policy, a
+[reference](../../core/account/README.md#the-caller-reference) to the
+input before it, its caller: as changed if the account is changed, or a
+policy before it on the path is. So a spend that changes a policy, a
 [repair](../../README.md#the-recovery-policy), is one whose path holds
 that policy changed, and the [recovery
 policy](../../examples/policy/recovery/README.md) shows how one is laid out.

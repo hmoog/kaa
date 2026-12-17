@@ -8,16 +8,17 @@
 //! slots take theirs from `tests/keys/mod.rs`.
 //!
 //! Transactions are built by hand, with the witnesses the library hands out, so that a test can
-//! build what a wallet would not. Every controller's witness starts with the request of its caller
-//! ([`asked`]). A helper that takes no request writes the one of the scenes below: the account at
-//! input 0 and the recovery policy at input 1, each only spent. Every input runs in Rusty Kaspa's
-//! script engine with covenant rules on. That is local execution, not acceptance by a node.
+//! build what a wallet would not. Every controller's witness starts with the reference to its
+//! caller ([`caller_at`]). A helper that takes no caller reference writes the one of the scenes
+//! below: the account at input 0 and the recovery policy at input 1, each only spent. Every input
+//! runs in Rusty Kaspa's script engine with covenant rules on. That is local execution, not
+//! acceptance by a node.
 #![allow(dead_code)]
 
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::{Coin, Live, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
@@ -90,13 +91,13 @@ impl Fixture {
 
     /// As an input beside the recovery policy at input 1, which asks it about a spend.
     pub fn input(&self) -> Extra {
-        self.input_asked(asked(AT_CONTROLLER, false))
+        self.input_asked(caller_at(AT_CONTROLLER, false))
     }
 
-    /// As an input beside the caller that asks `request` of it. The witness holds nothing else: the
-    /// fixture answers every request.
-    pub fn input_asked(&self, request: Request) -> Extra {
-        let args = [ArtifactValue::Bytes(request.number.to_vec())];
+    /// As an input beside the caller that `caller_ref` names. The witness holds nothing else: the
+    /// fixture answers every caller.
+    pub fn input_asked(&self, caller_ref: CallerRef) -> Extra {
+        let args = [ArtifactValue::Bytes(caller_ref.number.to_vec())];
         let signature_script = open_fixture()
             .entry_signature_script(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
             .unwrap();
@@ -171,14 +172,18 @@ pub fn open_recoverable_unchecked(
 pub trait ExtraExt {
     /// A recovery policy on its spend path, beside the account at input 0, which is only spent.
     fn spending(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Extra {
-        Self::spending_asked(kit, controller, asked(AT_ACCOUNT, false))
+        Self::spending_asked(kit, controller, caller_at(AT_ACCOUNT, false))
     }
 
-    /// A recovery policy on its spend path, beside the caller that asks `request` of it. The
-    /// witness holds nothing else.
-    fn spending_asked(kit: &Kit<'_>, controller: &Live<Recoverable>, request: Request) -> Extra {
+    /// A recovery policy on its spend path, beside the caller that `caller_ref` names. The witness
+    /// holds nothing else.
+    fn spending_asked(
+        kit: &Kit<'_>,
+        controller: &Live<Recoverable>,
+        caller_ref: CallerRef,
+    ) -> Extra {
         Extra {
-            signature_script: controller.state.spend_signature_script(kit, &request).unwrap(),
+            signature_script: controller.state.spend_signature_script(kit, &caller_ref).unwrap(),
             coin: controller.coin.clone(),
         }
     }
@@ -186,20 +191,20 @@ pub trait ExtraExt {
     /// A recovery policy on its recovery path, beside the account at input 0, which is only spent.
     /// The witness holds the two names of `next`.
     fn recovering(kit: &Kit<'_>, controller: &Live<Recoverable>, next: &Recoverable) -> Extra {
-        Self::recovering_asked(kit, controller, next, asked(AT_ACCOUNT, false))
+        Self::recovering_asked(kit, controller, next, caller_at(AT_ACCOUNT, false))
     }
 
-    /// A recovery policy on its recovery path, beside the caller that asks `request` of it.
+    /// A recovery policy on its recovery path, beside the caller that `caller_ref` names.
     fn recovering_asked(
         kit: &Kit<'_>,
         controller: &Live<Recoverable>,
         next: &Recoverable,
-        request: Request,
+        caller_ref: CallerRef,
     ) -> Extra {
         Extra {
             signature_script: controller
                 .state
-                .recovery_signature_script(kit, &request, next)
+                .recovery_signature_script(kit, &caller_ref, next)
                 .unwrap(),
             coin: controller.coin.clone(),
         }
@@ -247,7 +252,7 @@ pub fn direct_payment(
             Extra::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
-        (controller.input_asked(asked(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
+        (controller.input_asked(caller_at(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
         (Extra::address(kit, account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
@@ -323,7 +328,7 @@ impl Scene {
     /// is not what the controller holds, and about a spend otherwise. Neither the account nor the
     /// spend controller is in the transaction.
     pub fn recovery(&self, next: &Recoverable, beside: Option<&Fixture>) -> Layout {
-        let request = asked(AT_CONTROLLER, *next != self.controller.state);
+        let caller_ref = caller_at(AT_CONTROLLER, *next != self.controller.state);
         let mut pairs = vec![
             payer(),
             (
@@ -332,7 +337,7 @@ impl Scene {
             ),
         ];
         if let Some(beside) = beside {
-            pairs.push((beside.input_asked(request), beside.output(AT_NAMED)));
+            pairs.push((beside.input_asked(caller_ref), beside.output(AT_NAMED)));
         }
         Layout::paired(pairs)
     }

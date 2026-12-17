@@ -8,7 +8,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript};
-use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
 use kaa_devkit_wallet::{Coin, Live, Result, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked::{MaskedSignature, SchnorrMasked};
@@ -190,19 +190,19 @@ impl Scene {
 // Transactions by hand
 // ---------------------------------------------------------------------------
 
-/// The witness of a controller holding `state`: `request`, the key and the signature of
+/// The witness of a controller holding `state`: `caller_ref`, the key and the signature of
 /// `signature`, and the commitment `next`.
 pub fn controller_witness(
     kit: &Kit<'_>,
     state: &SchnorrMasked,
-    request: &Request,
+    caller_ref: &CallerRef,
     signature: &MaskedSignature,
     next: &SchnorrMasked,
 ) -> Result<Vec<u8>> {
     state.signature_script(
         kit,
         SchnorrMasked::ENTRY,
-        request,
+        caller_ref,
         &[
             ArtifactValue::Bytes(signature.key.to_vec()),
             ArtifactValue::Bytes(signature.signature.to_vec()),
@@ -225,7 +225,7 @@ pub fn put_controller_witness(
     put_controller_witness_asked(kit, tx, index, state, key, signature, next, &ONLY_SPENT);
 }
 
-/// [`put_controller_witness`] with a witness that starts with `request`.
+/// [`put_controller_witness`] with a witness that starts with `caller_ref`.
 #[allow(clippy::too_many_arguments)]
 pub fn put_controller_witness_asked(
     kit: &Kit<'_>,
@@ -235,12 +235,12 @@ pub fn put_controller_witness_asked(
     key: &Word,
     signature: &[u8; 64],
     next: &SchnorrMasked,
-    request: &Request,
+    caller_ref: &CallerRef,
 ) {
     tx.inputs[index].signature_script = controller_witness(
         kit,
         state,
-        request,
+        caller_ref,
         &MaskedSignature { key: *key, signature: *signature },
         next,
     )
@@ -298,7 +298,7 @@ pub fn sign_controller(
     sign_controller_asked(kit, tx, entries, index, state, key, next, &ONLY_SPENT);
 }
 
-/// [`sign_controller`] with a witness that starts with `request`.
+/// [`sign_controller`] with a witness that starts with `caller_ref`.
 #[allow(clippy::too_many_arguments)]
 pub fn sign_controller_asked(
     kit: &Kit<'_>,
@@ -308,11 +308,11 @@ pub fn sign_controller_asked(
     state: &SchnorrMasked,
     key: Key,
     next: &SchnorrMasked,
-    request: &Request,
+    caller_ref: &CallerRef,
 ) {
     let m = tx.signing_hash(entries, index).unwrap();
     let (public, signature) = (key.public(), key.sign(&m));
-    put_controller_witness_asked(kit, tx, index, state, &public, &signature, next, request);
+    put_controller_witness_asked(kit, tx, index, state, &public, &signature, next, caller_ref);
 }
 
 /// The payment of `scene`, laid out by hand as the library lays it out, with the controller's

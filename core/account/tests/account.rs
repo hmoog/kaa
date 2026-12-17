@@ -10,7 +10,7 @@ use common::*;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
-    Request,
+    CallerRef,
 };
 use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh};
 use kaspa_consensus_core::{
@@ -133,8 +133,8 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
     );
     assert_rejected(&tx, &entries, 0);
 
-    // Beside another open controller that carries the account's request. A controller is one
-    // output, known by its ID. Its script is not what the account names.
+    // Beside another open controller that receives the reference to the account. A controller is
+    // one output, known by its ID. Its script is not what the account names.
     let stranger = open_controller(&kit, 0x33);
     assert_eq!(
         stranger.script_public_key(&kit) == controller.script_public_key(&kit),
@@ -149,14 +149,14 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 }
 
 #[test]
-fn the_controller_carries_the_accounts_request() {
+fn the_controller_receives_the_reference_to_the_account() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x34);
     let elsewhere = open_controller(&kit, 0x35);
     let moved = kit.framework.account(elsewhere.id).unwrap();
-    // The account at input 0 beside its controller, whose witness starts with `request`. The
-    // account comes back naming `next`, or closes.
-    let beside = |next: Option<&Account>, request: Extra| {
+    // The account at input 0 beside `controller_input`, the input of its controller. The account
+    // comes back naming `next`, or closes.
+    let beside = |next: Option<&Account>, controller_input: Extra| {
         let (spent, back) = match next {
             Some(next) => (
                 Extra::account(&account, ChangeController(next.controller)),
@@ -165,24 +165,25 @@ fn the_controller_carries_the_accounts_request() {
             None => (account_pushing(&account, vec![0x00]), vec![]),
         };
         let outputs = [back, vec![controller_output(&kit, &controller, 1)]].concat();
-        raw(&[spent, request], &outputs)
+        raw(&[spent, controller_input], &outputs)
     };
-    let carrying =
-        |index: usize, changed: bool| Extra::controller_asked(&controller, asked(index, changed));
+    let carrying = |index: usize, changed: bool| {
+        Extra::controller_asked(&controller, caller_at(index, changed))
+    };
 
-    // The account is only spent, and the request says so.
+    // The account is only spent, and the caller reference says so.
     let (tx, entries) = beside(Some(&account.state), carrying(0, false));
     tx.assert_accepted(&entries);
-    // The request names another input, or says the account is changed.
-    for request in [carrying(1, false), carrying(0, true)] {
-        let (tx, entries) = beside(Some(&account.state), request);
+    // The caller reference names another input, or says the account is changed.
+    for controller_input in [carrying(1, false), carrying(0, true)] {
+        let (tx, entries) = beside(Some(&account.state), controller_input);
         assert_rejected(&tx, &entries, 0);
         tx.assert_passes(&entries, 1);
     }
 
     // The account comes back naming another controller, or closes: it is changed, and only a
-    // request that says so is the account's. So a controller reads in its witness that the account
-    // it is spent beside does not stay as it is.
+    // reference that says so is the one to the account. So a controller reads in its witness that
+    // the account it is spent beside does not stay as it is.
     for next in [Some(&moved), None] {
         let (tx, entries) = beside(next, carrying(0, true));
         tx.assert_accepted(&entries);
@@ -193,9 +194,9 @@ fn the_controller_carries_the_accounts_request() {
 
     // The engine takes a push in more than one form, and a controller's script sees the same two
     // bytes in each. The account reads the bytes of the witness, so it asks for the one form: the
-    // opcode that pushes two bytes, then the two. Here the same request is pushed by `OpPushData1`.
-    // The controller passes, and the account refuses.
-    let honest = controller.signature_script_asked(asked(0, false));
+    // opcode that pushes two bytes, then the two. Here the same caller reference is pushed by
+    // `OpPushData1`. The controller passes, and the account refuses.
+    let honest = controller.signature_script_asked(caller_at(0, false));
     assert_eq!(honest[..3], [0x02, 0x01, 0x00]);
     let reworded = Extra {
         signature_script: [&[OpPushData1, 0x02, 0x01, 0x00][..], &honest[3..]].concat(),
@@ -206,16 +207,19 @@ fn the_controller_carries_the_accounts_request() {
     tx.assert_passes(&entries, 1);
 
     // The library says what the account asks.
-    assert_eq!(account.state.request(0, Keep), Some(asked(0, false)));
+    assert_eq!(account.state.caller_ref(0, Keep), Some(caller_at(0, false)));
     let same = ChangeController(account.state.controller);
-    assert_eq!(account.state.request(0, same), Some(asked(0, false)));
-    assert_eq!(account.state.request(3, ChangeController(elsewhere.id)), Some(asked(3, true)));
-    assert_eq!(account.state.request(3, Close), Some(asked(3, true)));
+    assert_eq!(account.state.caller_ref(0, same), Some(caller_at(0, false)));
+    assert_eq!(
+        account.state.caller_ref(3, ChangeController(elsewhere.id)),
+        Some(caller_at(3, true))
+    );
+    assert_eq!(account.state.caller_ref(3, Close), Some(caller_at(3, true)));
     // The last bit is set for a caller that is only spent.
-    assert_eq!(asked(3, false).script(), [0x02, 0x07, 0x00]);
-    assert_eq!(asked(3, true).script(), [0x02, 0x06, 0x00]);
-    assert_eq!(asked(Request::LAST_CALLER.into(), false).script(), [0x02, 0xff, 0x7f]);
-    assert_eq!(Request::new(Request::LAST_CALLER + 1, false), None);
+    assert_eq!(caller_at(3, false).script(), [0x02, 0x07, 0x00]);
+    assert_eq!(caller_at(3, true).script(), [0x02, 0x06, 0x00]);
+    assert_eq!(caller_at(CallerRef::LAST_INDEX.into(), false).script(), [0x02, 0xff, 0x7f]);
+    assert_eq!(CallerRef::new(CallerRef::LAST_INDEX + 1, false), None);
 }
 
 #[test]
@@ -225,7 +229,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     let coin = |tag: u8| Extra::ordinary(Coin::ordinary(tag, KAS));
     let change = || TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary());
     // The controller beside an account at input `index` that is only spent.
-    let asked_by = |index: usize| Extra::controller_asked(&controller, asked(index, false));
+    let asked_by = |index: usize| Extra::controller_asked(&controller, caller_at(index, false));
 
     // Behind one ordinary coin and behind two, with its controller right after it and each
     // successor at the output of its input's index.
@@ -274,7 +278,8 @@ fn the_account_and_its_controller_stand_at_any_input() {
     );
     tx.assert_accepted(&entries);
 
-    // The same inputs with a request that names input 0, where the controller stands itself.
+    // The same inputs with a caller reference that names input 0, where the controller stands
+    // itself.
     let (tx, entries) = raw(
         &[asked_by(0), Extra::account(&account, Keep)],
         &[
@@ -403,7 +408,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     let (tx, entries) = raw(
         &[
             account_pushing(&account, naming(Hash::default())),
-            Extra::controller_asked(&first, asked(0, true)),
+            Extra::controller_asked(&first, caller_at(0, true)),
         ],
         &[zero_output(&kit, account.id, 0), controller_output(&kit, &first, 1)],
     );
@@ -428,7 +433,7 @@ fn an_account_that_names_itself_is_frozen() {
     let (tx, entries) = raw(
         &[
             Extra::account(&account, ChangeController(account.id)),
-            Extra::controller_asked(&controller, asked(0, true)),
+            Extra::controller_asked(&controller, caller_at(0, true)),
         ],
         &[account_output(&account, &own, RESERVE, 0), controller_output(&kit, &controller, 1)],
     );
@@ -436,9 +441,10 @@ fn an_account_that_names_itself_is_frozen() {
     let frozen = Live { id: account.id, coin: Coin::from_output(&tx, 0).unwrap(), state: own };
     let left = controller.successor(&tx);
 
-    // It asks itself for its request. Its own witness starts with the push of the controller it
-    // names next, and a request is the push of two bytes. So nothing spends it again: not beside
-    // its old controller, not beside an ordinary coin, at input 0 or behind another input.
+    // It asks itself for the reference to it. Its own witness starts with the push of the
+    // controller it names next, and a caller reference is the push of two bytes. So nothing spends
+    // it again: not beside its old controller, not beside an ordinary coin, at input 0 or behind
+    // another input.
     for beside in [Extra::controller(&left), Extra::ordinary(Coin::ordinary(0x73, KAS))] {
         let (tx, entries) = raw(
             &[
@@ -468,11 +474,11 @@ fn an_account_that_names_itself_is_frozen() {
         assert_rejected(&tx, &entries, 1);
     }
 
-    // Its witness cannot start with the request it asks for. Two bytes pushed in the place of the
-    // next controller pass as the request of input 0, changed, and are no covenant ID.
+    // Its witness cannot start with the reference it asks for. Two bytes pushed in the place of the
+    // next controller pass as the reference to input 0, changed, and are no covenant ID.
     let (tx, entries) = raw(
         &[
-            account_pushing(&frozen, asked(0, true).script().to_vec()),
+            account_pushing(&frozen, caller_at(0, true).script().to_vec()),
             Extra::address(&kit, account.id, coin.clone()),
         ],
         &[TransactionOutput::new(5 * KAS, ScriptPublicKey::ordinary())],
@@ -480,13 +486,13 @@ fn an_account_that_names_itself_is_frozen() {
     assert_rejected(&tx, &entries, 0);
 
     // A stranger opens a controller, which anybody can, spends it beside the account with the
-    // account's request and writes its ID into the account's witness. The account never named it,
-    // and still asks its own ID.
+    // reference to the account and writes its ID into the account's witness. The account never
+    // named it, and still asks its own ID.
     let front = open_controller(&kit, 0x76);
     let (tx, entries) = raw(
         &[
             Extra::account(&frozen, ChangeController(front.id)),
-            Extra::controller_asked(&front, asked(0, true)),
+            Extra::controller_asked(&front, caller_at(0, true)),
             Extra::address(&kit, account.id, coin.clone()),
         ],
         &[
@@ -506,11 +512,11 @@ fn an_account_that_names_itself_is_frozen() {
 }
 
 #[test]
-fn an_account_answers_no_request() {
-    // An account is no controller. A request is the push of two bytes. An account's witness starts
-    // with the push of the controller it names next, 33 bytes, or with the empty push that closes
-    // it, one byte. Two bytes in that place neither name a controller nor close, whatever they
-    // hold. So an account whose name is the ID of an account finds nobody to ask.
+fn an_account_answers_no_caller() {
+    // An account is no controller. A caller reference is the push of two bytes. An account's
+    // witness starts with the push of the controller it names next, 33 bytes, or with the empty
+    // push that closes it, one byte. Two bytes in that place neither name a controller nor close,
+    // whatever they hold. So an account whose name is the ID of an account finds nobody to ask.
     let kit = kit();
     let (named, controller) = open_account(&kit, 0x81);
     let namer = kit.open_account(0x82, named.id);
@@ -524,7 +530,7 @@ fn an_account_answers_no_request() {
         &[
             Extra::account(&namer, ChangeController(named.id)),
             Extra::account(&named, ChangeController(controller.id)),
-            Extra::controller_asked(&controller, asked(1, false)),
+            Extra::controller_asked(&controller, caller_at(1, false)),
             Extra::address(&kit, namer.id, coin.clone()),
         ],
         &[
@@ -538,13 +544,13 @@ fn an_account_answers_no_request() {
     tx.assert_passes(&entries, 1);
 
     // Beside the account it names as that one closes. Its witness starts with the empty push, which
-    // is no request.
+    // is no caller reference.
     let beside = |namer_spent: Extra, named_pushes: Vec<u8>, back: TransactionOutput| {
         raw(
             &[
                 namer_spent,
                 account_pushing(&named, named_pushes),
-                Extra::controller_asked(&controller, asked(1, true)),
+                Extra::controller_asked(&controller, caller_at(1, true)),
                 Extra::address(&kit, namer.id, coin.clone()),
             ],
             &[back, controller_output(&kit, &controller, 2), paid.clone()],
@@ -555,21 +561,22 @@ fn an_account_answers_no_request() {
     assert_rejected(&tx, &entries, 0);
     tx.assert_passes(&entries, 1);
 
-    // The only way an account could answer: the two bytes of the namer's request where its next
-    // controller stands. Then the naming account passes, since it reads the bytes it asks for, and
-    // the account that is made to answer refuses. The request of a namer that is only spent reads
-    // as true, so it is taken for a controller, and is not 32 bytes. The request of a namer at
-    // input 0 that is changed is zero in two bytes. It reads as false and goes to the branch that
-    // closes, which takes the empty push alone.
+    // The only way an account could answer: the two bytes of the reference to the namer where its
+    // next controller stands. Then the naming account passes, since it reads the bytes it asks for,
+    // and the account that is made to answer refuses. The reference to a namer that is only spent
+    // reads as true, so it is taken for a controller, and is not 32 bytes. The reference to a namer
+    // at input 0 that is changed is zero in two bytes. It reads as false and goes to the branch
+    // that closes, which takes the empty push alone.
     let moved = kit.framework.account(controller.id).unwrap();
     for (changed, next, back) in [
         (false, named.id, kept.clone()),
         (true, controller.id, account_output(&namer, &moved, RESERVE, 0)),
     ] {
-        let request = asked(0, changed).script().to_vec();
-        let (tx, entries) = beside(Extra::account(&namer, ChangeController(next)), request, back);
+        let caller_ref = caller_at(0, changed).script().to_vec();
+        let (tx, entries) =
+            beside(Extra::account(&namer, ChangeController(next)), caller_ref, back);
         tx.assert_passes(&entries, 0);
         assert_rejected(&tx, &entries, 1);
     }
-    assert_eq!(asked(0, true).script(), [0x02, 0x00, 0x00]);
+    assert_eq!(caller_at(0, true).script(), [0x02, 0x00, 0x00]);
 }

@@ -61,11 +61,11 @@ figs.append(f)
 # ---------------------------------------------------------------- 2. controller
 f = Fig("controller", 960, 320, "The account requires its controller, and the controller decides",
         "Three outputs in a row. An asset requires the account. The account names its controller and requires it among the "
-        "inputs, carrying the account's request. The controller's script decides whether the transaction is fine. The account "
+        "inputs, with the reference to the account. The controller's script decides whether the transaction is fine. The account "
         "checks no signature.")
 W, H, Y = 270, 108, 60
 f.box(30, Y, W, H, "coin", "Asset", ["a coin or a token of A", "requires the account"])
-f.box(345, Y, W, H, "account", "Account A", ["names its controller C", "requires C, with its request", "checks no signature"])
+f.box(345, Y, W, H, "account", "Account A", ["names its controller C", "requires C, with a reference to A", "checks no signature"])
 f.box(660, Y, W, H, "controller", "Controller C", ["its script decides whether", "the transaction is fine"])
 f.arrow([(302, Y + H / 2), (343, Y + H / 2)])
 f.arrow([(617, Y + H / 2), (658, Y + H / 2)])
@@ -80,15 +80,15 @@ figs.append(f)
 # ---------------------------------------------------------------- 3. transaction
 f = Fig("transaction", 960, 480, "A payment and which script checks what",
         "Inputs: the account, its controller, here a sigscheme, and two coins. Outputs: the successors of the "
-        "account and the controller, a payment and change. The account checks that its controller is an input and carries its "
-        "request, and that it comes back bound to its input with its value. Each coin checks only that the account is an input. The controller "
+        "account and the controller, a payment and change. The account checks that its controller is an input and receives the "
+        "reference to the account, and that the account comes back bound to its input with its value. Each coin checks only that the account is an input. The controller "
         "checks everything else.")
 f.rect(30, 22, 900, 330, "frame", rx=10)
 f.text(50, 50, "One payment", 13, bold=True, fill=MUTED)
 header(f, 50, 82, "Inputs, in any order")
 header(f, 500, 82, "Outputs, in any order")
 ins = [("account", "Account A", "at any input"),
-       ("sigscheme", "Controller C, a sigscheme", "its witness starts with the account's request"),
+       ("sigscheme", "Controller C, a sigscheme", "its witness starts with the reference to the account"),
        ("coin", "Coin, 10 KAS", "at any other input"),
        ("coin", "Coin, 5 KAS", "any number of them")]
 outs = [("account", "Account A", "same script and value, bound to the account's input"),
@@ -99,7 +99,7 @@ for i, (kind, title, line) in enumerate(ins):
     f.box(50, 96 + i * 62, 380, 52, kind, title, [line])
 for i, (kind, title, line) in enumerate(outs):
     f.box(500, 96 + i * 62, 410, 52, kind, title, [line])
-checks = [("account", "The account checks", "its controller is an input and carries its request, and it comes back bound to its input with its value"),
+checks = [("account", "The account checks", "its controller is an input and receives the reference to it, and it comes back bound to its input with its value"),
           ("coin", "Each coin checks", "the account is an input of this transaction. Nothing else."),
           ("sigscheme", "The controller checks", "everything else: a signature over the whole transaction, the controller the account names next")]
 for i, (kind, title, line) in enumerate(checks):

@@ -29,15 +29,16 @@ lists the tests.
    owns. The account is spent only with the output it names among the
    inputs, wherever the two stand.
 2. **A controller reads what its caller does.** The account requires
-   that its controller's signature script start with the account's
-   [request](../README.md#the-request): the input the account stands at,
-   and whether the account is changed, that is, comes back naming
-   another controller or closes. So beside the account that names it, a
-   controller reads the truth about that account in the first argument
-   of its entry. A request names one input, so a controller answers one
-   caller in a transaction. Spent without its caller, a controller reads
-   whatever its witness says: nothing holds the request then, and
-   nothing relies on the answer.
+   that its controller's signature script start with a
+   [reference](../README.md#the-caller-reference) to the account: the
+   input the account stands at, and whether the account is changed, that
+   is, comes back naming another controller or closes. So beside the
+   account that names it, a controller reads the truth about that
+   account in the first argument of its entry. A caller reference names
+   one input, so a controller answers one caller in a transaction. Spent
+   without its caller, a controller reads whatever its witness says:
+   nothing holds its witness to the truth then, and nothing relies on
+   the answer.
 3. **The one output the account's input
    [authorizes](../README.md#the-account) is its next state.** An output
    that starts a new lineage is bound to its input too, but not
@@ -104,27 +105,29 @@ borrowed receive ([tokens.md](tokens.md#receiving)), and a controller
 with bounds on inputs and outputs counts the token inputs and outputs
 against them.
 
-### 2. It takes its caller's request and says which requests it answers
+### 2. It takes the reference to its caller and says which callers it answers
 
-Every entry takes the request as its first argument, `byte[2] request`,
-so that its signature script starts with the three bytes its caller
-compares: `OpData2` and the two bytes of `2 * index + spent`. An entry
-with another first argument is never asked: the caller refuses.
+Every entry takes the caller reference as its first argument,
+`byte[2] caller_ref`, so that its signature script starts with the three
+bytes its caller compares: `OpData2` and the two bytes of
+`2 * index + spent`. An entry with another first argument is never
+asked: the caller refuses.
 
 The last bit is 1 for a caller that is only spent and 0 for one that is
 changed, and each entry decides which of the two it answers:
 
-- A sigscheme answers every request. Its signature covers the caller's
+- A sigscheme answers every caller. Its signature covers the caller's
   successor, so whoever signs has approved the change.
 - A policy path that must leave its caller as it is requires
-  `int(request) % 2 == 1`. Without that rule the path changes whatever
-  the controller it asks lets through.
+  `int(caller_ref) % 2 == 1`. Without that rule the path changes
+  whatever the controller it asks lets through.
 - A policy that asks a controller in turn passes the change on
   ([policies](#policies)).
 
 The engine takes a push in more than one form, and the caller reads the
-bytes of the witness. So whoever writes the witness pushes the request
-with `OpData2`, as `Request::script` of kaa-core-account does.
+bytes of the witness. So whoever writes the witness pushes the caller
+reference with `OpData2`, as `CallerRef::script` of kaa-core-account
+does.
 
 ### 3. It returns exactly one successor of its own
 
@@ -201,10 +204,11 @@ require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3)
 
 `OpCovInputIdx(spend, 0)` is the first input of the covenant the slot
 `spend` names, and there is none unless that controller is in the
-transaction. Its signature script starts with the policy's own request:
-the input the policy stands at, and in `spent` whether the policy asks
-about a spend, 1, or about a change, 0. The policy checks no signature. A transaction carries only the
-policies on its path, so a recovery path costs a payment nothing ([root
+transaction. Its signature script starts with the reference to the
+policy: the input the policy stands at, and in `spent` whether the
+policy asks about a spend, 1, or about a change, 0. The policy checks no
+signature. A transaction carries only the policies on its path, so a
+recovery path costs a payment nothing ([root
 README](../../../README.md#policies-compose)).
 
 What to get right:
@@ -224,11 +228,12 @@ What to get right:
   policy that kept either to itself would hide the change from the
   controller it asks: behind it, a path that answers only a caller that
   is only spent would move the account, or replace the policy's names.
-- **Know the caller by its request alone.** A policy names no account. It
-  knows what its caller does only from its request, and only beside that
-  caller is the request held to the truth. So each path is sound for
-  every request it answers, whoever wrote it: spent without its caller, a
-  policy does only what the controller it asks lets through.
+- **Know the caller by the reference to it alone.** A policy names no
+  account. It knows what its caller does only from the caller reference,
+  and only beside that caller is the reference held to the truth. So
+  each path is sound for every caller reference it answers, whoever
+  wrote it: spent without its caller, a policy does only what the
+  controller it asks lets through.
 - **Fix no input index.** A script that finds the controller it asks by
   covenant ID and its successor by its binding, and fixes no place of
   its own, serves wherever its inputs stand.
@@ -238,22 +243,22 @@ What to get right:
 
 A sigscheme and a policy meet without knowing each other. The sigscheme
 signs the whole transaction, so it covers every policy without reading
-one, and it answers every request. The policy asks for a covenant ID, so
+one, and it answers every caller. The policy asks for a covenant ID, so
 any sigscheme can stand behind it.
 
 In the library a policy's crate hands out a `Policy`, and the
 sigscheme's `Spend` lays it into the transaction: the account, the
 policies of the path and the sigscheme, each right after the input that
-asks it. The spend writes each controller the request of the input
-before it, about a change if the account is changed or a policy before
-it on the path is (`Policy::changed`). It holds each policy to
+asks it. The spend writes each controller the reference to the input
+before it, as changed if the account is changed or a policy before it on
+the path is (`Policy::changed`). It holds each policy to
 `Policy::asks_for`: a policy asks for the controller right after it, the
 last one for the signing sigscheme, and any other order is refused. And
-it refuses a policy that is asked about a change
-and whose witness answers none (`Policy::answers_change`). What a policy
-does not say of itself, the spend cannot read. The policy's own script
-refuses a transaction without the controller it asks, and
-`Kit::assemble` runs every script before it hands out a transaction.
+it refuses a policy that is asked about a change and whose witness
+answers none (`Policy::answers_change`). What a policy does not say of
+itself, the spend cannot read. The policy's own script refuses a
+transaction without the controller it asks, and `Kit::assemble` runs
+every script before it hands out a transaction.
 
 ## Names
 
@@ -266,14 +271,14 @@ like a right one:
   never opens. An account that names one is frozen.
 - **The ID of an account** is a dead name too: an account's witness
   starts with the controller it names next, 33 bytes, or with the empty
-  push that closes it, and never with a request. An account that names
-  itself or another account is frozen.
+  push that closes it, and never with a caller reference. An account
+  that names itself or another account is frozen.
 - **A policy's own ID** in a slot makes the policy its own caller there.
-  Beside the account that names it, the policy carries the account's
-  request and not its own, so that path is closed. Spent without the
-  account, it carries its own, and the path is open to anybody. Where
-  the path changes the policy, as a recovery path does, anybody then
-  takes the policy and the account behind it.
+  Beside the account that names it, the policy receives the reference to
+  the account and not one to itself, so that path is closed. Spent
+  without the account, it receives one to itself, and the path is open
+  to anybody. Where the path changes the policy, as a recovery path
+  does, anybody then takes the policy and the account behind it.
 
 A wrong name is the mistake of whoever holds the authority to write it,
 and they catch it by verifying the opening behind it.
@@ -312,13 +317,13 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 
 | To | Use |
 | --- | --- |
-| Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_request`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
+| Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
 | Open and verify it | `Controller::genesis`, which uses `Kit::launch`, and `Controller::verify_genesis` |
-| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the request, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
-| Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the request it starts with (`Controller::signature_script_after_request`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the request of its caller first. |
-| Ask and be asked | `Request` of kaa-core-account: `Request::new(caller, changed)` and its `script`, and `Account::request` for what an account asks. |
+| Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
+| Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the caller reference it starts with (`Controller::signature_script_after_caller_ref`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the reference to its caller first. |
+| Ask and be asked | `CallerRef` of kaa-core-account: `CallerRef::new(index, changed)` and its `script`, and `Account::caller_ref` for the reference to an account. |
 | Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
-| Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with its caller's request as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
+| Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
 | Commit to the account's successor | `Live<Account>::successor_output` |
 | Add coins and tokens | `Framework::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
@@ -340,10 +345,10 @@ the controller's, and needs tests of its own:
 - **Replay tests.** The same signature on the controller's next state, on
   another controller with the same key, and beside another account that
   names the same controller.
-- **Request tests.** A request that names another input, and one that
-  says the opposite of what its caller does: the caller refuses each.
-  For a policy, each path with every request it answers, beside its
-  caller and without it.
+- **Caller reference tests.** A reference that names another input, and
+  one that says the opposite of what its caller does: the caller refuses
+  each. For a policy, each path with every caller reference it answers,
+  beside its caller and without it.
 - **Necessity tests.** Remove one `require` at a time from a copy of the
   script and show a transaction that then gets through, as
   [`tests/necessity.rs`](../tests/necessity.rs) does for the framework.
@@ -354,10 +359,10 @@ the controller's, and needs tests of its own:
       does not prove harmless, the account's successor and every token
       output included.
 - [ ] The signed message fixes the account and the controller.
-- [ ] Every entry takes its caller's request as its first argument, and
-      says which requests it answers.
-- [ ] A policy asks the controller it names with its own request, about
-      a change when the policy or its caller is changed.
+- [ ] Every entry takes the reference to its caller as its first
+      argument, and says which callers it answers.
+- [ ] A policy asks the controller it names with the reference to
+      itself, as changed when the policy or its caller is changed.
 - [ ] Every entry returns exactly one successor of the same actor, in an
       app with that one actor.
 - [ ] Every tagged hash has a tag of its own, one byte, spelled only in

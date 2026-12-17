@@ -11,8 +11,8 @@
 //! transaction.
 //!
 //! The signing library assembles every transaction that has the account in it: the levels are
-//! policies between the account and the controller that signs, and each carries the request of the
-//! input before it. The one repair without the account is built by hand, because that library
+//! policies between the account and the controller that signs, and each receives the reference to
+//! the input before it. The one repair without the account is built by hand, because that library
 //! starts a transaction at an account.
 //!
 //! Every key chain here is of the same scheme. Nothing in the recovery policy depends on that.
@@ -193,8 +193,8 @@ fn a_level_is_asked_only_through_the_controller_that_names_it() {
     tx.assert_refused_by(&entries, &[1]);
 
     // The second level's controller beside a key chain it does not name: the third level's signs
-    // here. The first level's controller finds the second with its request and passes. The second
-    // refuses, and one refused input makes the transaction invalid.
+    // here. The first level's controller finds the second, which receives the reference to the
+    // first, and passes. The second refuses, and one refused input makes the transaction invalid.
     let plan = scene.paying(&scene.third.keys, scene.way_to(2));
     let (tx, entries) = scene.third.keys.signed_unrun(kit, &plan);
     tx.assert_refused_by(&entries, &[2]);
@@ -238,21 +238,22 @@ fn a_lower_level_is_repaired_without_the_account() {
     let next = Recoverable { spend: fresh.id(), ..second.state };
     let (signing, moved_on) = scene.last.by_hand(kit, 2);
     let inputs = [
-        // No caller holds this witness to a request.
-        Extra::recovering_asked(kit, second, &next, asked(3, false)),
-        Extra::recovering_asked(kit, third, &third.state, asked(0, true)),
+        // No caller holds this witness to a caller reference.
+        Extra::recovering_asked(kit, second, &next, caller_at(3, false)),
+        Extra::recovering_asked(kit, third, &third.state, caller_at(0, true)),
         signing,
         Extra::ordinary(Coin::ordinary(0xee, KAS)),
     ];
     let outputs =
         [second.back(kit, &next, 0), third.back(kit, &third.state, 1), moved_on, pay(KAS - FEE)];
     let (mut tx, entries) = raw(&inputs, &outputs);
-    // The second level finds the third with its request, and passes before anything is signed. The
-    // third level asks the key chain's controller, which has no witness yet.
+    // The second level finds the third, which receives the reference to the second, and passes
+    // before anything is signed. The third level asks the key chain's controller, which has no
+    // witness yet.
     tx.assert_passes(&entries, 0);
     assert!(tx.run(&entries, 1).is_err());
     assert!(tx.run(&entries, 2).is_err());
-    scene.last.sign_exactly(kit, &mut tx, &entries, 2, 0, asked(1, true));
+    scene.last.sign_exactly(kit, &mut tx, &entries, 2, 0, caller_at(1, true));
     assert_eq!(tx.inputs.len(), 4);
     tx.assert_accepted(&entries);
 
@@ -260,14 +261,14 @@ fn a_lower_level_is_repaired_without_the_account() {
     // level's spend path refuses.
     let (signing, moved_on) = scene.third.keys.by_hand(kit, 2);
     let inputs = [
-        Extra::recovering_asked(kit, second, &next, asked(3, false)),
-        Extra::spending_asked(kit, third, asked(0, true)),
+        Extra::recovering_asked(kit, second, &next, caller_at(3, false)),
+        Extra::spending_asked(kit, third, caller_at(0, true)),
         signing,
         Extra::ordinary(Coin::ordinary(0xee, KAS)),
     ];
     let outputs = [outputs[0].clone(), outputs[1].clone(), moved_on, pay(KAS - FEE)];
     let (mut tx, entries) = raw(&inputs, &outputs);
-    scene.third.keys.sign_exactly(kit, &mut tx, &entries, 2, 0, asked(1, false));
+    scene.third.keys.sign_exactly(kit, &mut tx, &entries, 2, 0, caller_at(1, false));
     tx.assert_refused_by(&entries, &[1]);
 }
 

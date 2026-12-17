@@ -19,8 +19,9 @@ The recovery policy holds two names: in its **spend slot** the covenant
 ID of its spend controller, in its **recovery slot** that of its
 recovery controller. It asks one of them, the way an account asks its
 controller: that controller is among the inputs, and its witness starts
-with the policy's [request](../../../core/account/README.md#the-request).
-It has one path for each:
+with the
+[reference](../../../core/account/README.md#the-caller-reference) to the
+policy. It has one path for each:
 
 | | Spend path | Recovery path |
 | --- | --- | --- |
@@ -37,10 +38,10 @@ it asks decides. A name is a covenant ID, so an output of the same
 script in another lineage opens nothing.
 
 **The spend path holds the account.** The policy's witness starts with
-the request of the account that names it: the account's script requires
-that. The request says whether the account is changed, that is, comes
-back naming another controller or closes, and the spend path answers
-only an account that is only spent. So whoever holds the spend
+the reference to the account that names it: the account's script
+requires that. The reference says whether the account is changed, that
+is, comes back naming another controller or closes, and the spend path
+answers only an account that is only spent. So whoever holds the spend
 controller pays out what the account holds, but cannot move the account
 away from its recovery controller, nor close it, nor change the policy.
 
@@ -119,7 +120,7 @@ recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the request of the policy's caller, for a transaction built by hand. |
+| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
 | `RecoverableExt::spend_policy` | A live recovery policy on its spend path: for a payment by its spend controller. |
 | `RecoverableExt::recovery_policy` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
 
@@ -131,7 +132,7 @@ recovery policy to that spend as a `Policy`.
 2. **Pay.** The spend's path is the policy that
    `RecoverableExt::spend_policy` makes. The spend lays in the account,
    the policy, the sigscheme that signs and the coins, in that order,
-   and writes each controller the request of the input before it.
+   and writes each controller the reference to the input before it.
 3. **Pay with the spend controller of a lower level.** The path is one
    entry for each level down to that one: `RecoverableExt::recovery_policy`
    with the names it holds for every level above, then
@@ -243,7 +244,7 @@ assumed and what is not verified.
 | [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
 | [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
 | [`tests/necessity.rs`](tests/necessity.rs) | Each rule of the script removed in a compiled copy, and what then gets through. |
-| [`tests/requests.rs`](tests/requests.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
+| [`tests/callers.rs`](tests/callers.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
 | [`tests/signed_paths.rs`](tests/signed_paths.rs), [`tests/signed_chain.rs`](tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
 | [`tests/common/`](tests/common/), [`tests/keys/`](tests/keys/), [`tests/contracts/open.ag`](tests/contracts/open.ag) | Shared helpers, the one-time-signature key chains of the signing tests, and the fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |

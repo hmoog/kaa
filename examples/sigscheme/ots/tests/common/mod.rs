@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
-use kaa_core_account::{Account, AccountOperation, Request};
+use kaa_core_account::{Account, AccountOperation, CallerRef};
 use kaa_devkit_argent::{
     ArtifactExt, Controller, Kit, Spend,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
@@ -202,10 +202,10 @@ impl Raw {
         )
     }
 
-    /// The account's request, which the controller's witness starts with: the account stands at
-    /// input 0, and is changed if it names another controller next, or none.
-    pub fn request(&self) -> Request {
-        self.account.state.request(AT_ACCOUNT as u16, self.operation).unwrap()
+    /// The reference to the account, which the controller's witness starts with: the account stands
+    /// at input 0, and is changed if it names another controller next, or none.
+    pub fn caller_ref(&self) -> CallerRef {
+        self.account.state.caller_ref(AT_ACCOUNT as u16, self.operation).unwrap()
     }
 
     /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.
@@ -243,7 +243,7 @@ impl Raw {
                 signature_script: signature_script(
                     kit,
                     &self.signer.state,
-                    &self.request(),
+                    &self.caller_ref(),
                     AT_ACCOUNT,
                     self.previous,
                     signature,
@@ -271,13 +271,13 @@ impl Raw {
 
 /// The signature script that spends a sigscheme holding `state` through `authorize` with
 /// `signature` over a message with `m` and `helper` as the helper signature, beside the caller that
-/// asks `request` of it, for the account at input `account_input`, and leaves it holding the guard
+/// `caller_ref` names, for the account at input `account_input`, and leaves it holding the guard
 /// `previous`.
 #[allow(clippy::too_many_arguments)]
 pub fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
-    request: &Request,
+    caller_ref: &CallerRef,
     account_input: usize,
     previous: Word,
     signature: &Signature,
@@ -292,7 +292,7 @@ pub fn signature_script(
         ArtifactValue::Bytes(m.to_vec()),
         ArtifactValue::Bytes(helper.to_vec()),
     ];
-    state.signature_script(kit, "authorize", request, &args)
+    state.signature_script(kit, "authorize", caller_ref, &args)
 }
 
 /// The engine's signing hash of input `index`: the `m` a controller spent there signs.
@@ -302,7 +302,7 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
 
 /// Put into input `at` of `tx` the witness of the controller `signer` with `signature` over a
 /// message with `m`, for the account at input `account`, the helper signature over `m`, and
-/// `previous` for its successor. It starts with the request of that account, only spent.
+/// `previous` for its successor. It starts with the reference to that account, only spent.
 #[allow(clippy::too_many_arguments)]
 pub fn put_witness(
     kit: &Kit<'_>,
@@ -314,11 +314,11 @@ pub fn put_witness(
     signature: &Signature,
     m: Word,
 ) {
-    let request = Request::new(account as u16, false).unwrap();
-    put_witness_asked(kit, tx, at, account, signer, previous, signature, m, &request);
+    let caller_ref = CallerRef::new(account as u16, false).unwrap();
+    put_witness_asked(kit, tx, at, account, signer, previous, signature, m, &caller_ref);
 }
 
-/// [`put_witness`] with a witness that starts with `request`.
+/// [`put_witness`] with a witness that starts with `caller_ref`.
 #[allow(clippy::too_many_arguments)]
 pub fn put_witness_asked(
     kit: &Kit<'_>,
@@ -329,11 +329,12 @@ pub fn put_witness_asked(
     previous: Word,
     signature: &Signature,
     m: Word,
-    request: &Request,
+    caller_ref: &CallerRef,
 ) {
     let helper = Ots::helper_signature(&m);
     tx.inputs[at].signature_script =
-        signature_script(kit, signer, request, account, previous, signature, m, &helper).unwrap();
+        signature_script(kit, signer, caller_ref, account, previous, signature, m, &helper)
+            .unwrap();
     tx.finalize();
 }
 

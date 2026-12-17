@@ -15,12 +15,12 @@
 // names it. An account can name it directly, and then it signs everything
 // the account does. Or a policy can name it, such as the recovery policy
 // (kaa-examples-policy-recovery) in either of its slots. Whoever names it
-// checks no signature. It asks for this output among the inputs, with its
-// request first in the witness (Request of kaa-core-account), and leaves
-// the rest to this script. The entry reads nothing of the request: the
-// signature covers whatever the caller does, a change of the caller
-// included, so the key answers every request. So this script owes what
-// kaa-core-account's
+// checks no signature. It asks for this output among the inputs, with
+// the reference to itself first in the witness (CallerRef of
+// kaa-core-account), and leaves the rest to this script. The entry reads
+// nothing of the reference: the signature covers whatever the caller
+// does, a change of the caller included, so the key answers every
+// caller. So this script owes what kaa-core-account's
 // docs/controllers.md asks of every controller. It has one entry, which
 // signs the engine's signing hash of this input, so the whole transaction
 // is authenticated without knowing the account's address or a token, and
@@ -58,10 +58,10 @@ actor SigScheme owns SigSchemeState {
     // zero instead, and then `previous` is the head of a fresh chain, which
     // the signature installs. `m` is the engine's signing hash of this
     // input and `helper` a signature of it by the helper key.
-    // `request` is the caller's request. `account_input` is the input the
-    // account stands at: the caller's own when the account names this
-    // sigscheme, and another one when a policy does.
-    entry authorize(byte[2] request, int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {
+    // `caller_ref` is the reference to the caller. `account_input` is the
+    // input the account stands at: the caller's own when the account names
+    // this sigscheme, and another one when a policy does.
+    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] salt, byte[] proof, byte[32] m, byte[64] helper) emits next: SigScheme {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);

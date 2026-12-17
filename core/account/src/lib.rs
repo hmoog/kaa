@@ -25,12 +25,12 @@ mod account_operation;
 mod account_rule;
 mod address;
 mod address_rule;
-mod request;
+mod caller_ref;
 
 pub use account::Account;
 pub use account_operation::AccountOperation;
 pub use account_rule::AccountRule;
 pub use address::Address;
 pub use address_rule::AddressRule;
+pub use caller_ref::CallerRef;
 pub use kaa_core_txscript::RedeemScript;
-pub use request::Request;

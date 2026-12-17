@@ -529,7 +529,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
         .actor_input(
             OPEN,
             controller.state(),
-            open_call(asked(1, false)),
+            open_call(caller_at(1, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
             0,
@@ -882,8 +882,9 @@ fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
     };
     let (tx, entries) = beside_another_controller(&token_kit());
     assert_rejected(&tx, &entries, ACCOUNT);
-    let (tx, entries) =
-        beside_another_controller(&token_kit().without_rule(AccountRule::ControllerCarriesRequest));
+    let (tx, entries) = beside_another_controller(
+        &token_kit().without_rule(AccountRule::ControllerReceivesCallerRef),
+    );
     tx.assert_accepted(&entries);
 }
 

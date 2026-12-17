@@ -119,23 +119,23 @@ fn paying_the_fee(
     (Extra::address(kit, account.id, coin.clone()), change)
 }
 
-/// A level at input `at` on `path`, beside the caller that asks `request` of it, with its successor
+/// A level at input `at` on `path`, beside the caller that `caller_ref` names, with its successor
 /// at output `at`.
 fn level_at(
     kit: &Kit<'_>,
     level: &Level,
     path: Path,
-    request: kaa_core_account::Request,
+    caller_ref: kaa_core_account::CallerRef,
     at: usize,
 ) -> (Extra, TransactionOutput) {
     let controller = &level.controller;
     match path {
         Path::Spend => (
-            Extra::spending_asked(kit, controller, request),
+            Extra::spending_asked(kit, controller, caller_ref),
             controller.back(kit, &controller.state, at),
         ),
         Path::Recover(next) => (
-            Extra::recovering_asked(kit, controller, &next, request),
+            Extra::recovering_asked(kit, controller, &next, caller_ref),
             controller.back(kit, &next, at),
         ),
     }
@@ -148,9 +148,9 @@ fn changes(level: &Level, path: Path) -> bool {
 
 /// A transaction through the levels of `way`, each right after the input that asks it, with
 /// `decider` after the last and then `fee`. `caller` stands at input 0 and is changed if
-/// `caller_changed`. Each controller carries the true request of the input before it: about a
-/// change if the caller is changed or a level before it is. A level on its spend path asks about a
-/// spend whatever it is asked.
+/// `caller_changed`. Each controller receives the true reference to the input before it: as changed
+/// if the caller is changed or a level before it is. A level on its spend path asks about a spend
+/// whatever it is asked.
 fn through(
     kit: &Kit<'_>,
     caller: (Extra, TransactionOutput),
@@ -162,14 +162,14 @@ fn through(
     let mut pairs = vec![caller];
     let mut changed = caller_changed;
     for (at, (level, path)) in way.iter().enumerate() {
-        pairs.push(level_at(kit, level, *path, asked(at, changed), at + 1));
+        pairs.push(level_at(kit, level, *path, caller_at(at, changed), at + 1));
         changed = match path {
             Path::Spend => false,
             Path::Recover(_) => changed || changes(level, *path),
         };
     }
     let at = way.len() + 1;
-    pairs.push((decider.input_asked(asked(at - 1, changed)), decider.output(at)));
+    pairs.push((decider.input_asked(caller_at(at - 1, changed)), decider.output(at)));
     pairs.push(fee);
     Layout::paired(pairs)
 }
@@ -248,9 +248,10 @@ fn the_spend_controller_of_a_lower_level_pays_through_the_levels_above_it() {
 fn the_spend_controller_of_a_lower_level_changes_nothing_above_it() {
     // Shows: a level that is changed, or whose caller is, asks its recovery controller about a
     // change, and the spend path of the level below answers none. So beside the second level's
-    // spend controller the first level keeps its names and the account stays. With the true request
-    // in its witness the second level refuses. With the request of a caller that is only spent
-    // there, the second level passes, and the first level refuses: that request is not its own.
+    // spend controller the first level keeps its names and the account stays. With the true
+    // reference in its witness the second level refuses. With the reference to a caller that is
+    // only spent there, the second level passes, and the first level refuses: that reference is not
+    // the one to it.
     let scene = chained();
     let kit = &scene.kit;
     let (first, second) = (&scene.first, &scene.second);
@@ -272,7 +273,7 @@ fn the_spend_controller_of_a_lower_level_changes_nothing_above_it() {
         );
         let (tx, entries) = layout.build();
         tx.assert_refused_by(&entries, &[2]);
-        layout.inputs[2] = Extra::spending_asked(kit, &second.controller, asked(1, false));
+        layout.inputs[2] = Extra::spending_asked(kit, &second.controller, caller_at(1, false));
         let (tx, entries) = layout.build();
         tx.assert_refused_by(&entries, &[1]);
     }
@@ -377,8 +378,9 @@ fn a_level_is_asked_only_through_the_controller_that_names_it() {
     tx.assert_refused_by(&entries, &[1]);
 
     // The second level's controller beside an output it does not name: the third level's spend
-    // controller. The first level's controller finds the second with its request and passes. The
-    // second refuses, and one refused input makes the transaction invalid.
+    // controller. The first level's controller finds the second, which receives the reference to
+    // the first, and passes. The second refuses, and one refused input makes the transaction
+    // invalid.
     let way = [(first, Chained::passing(first)), (second, Path::Spend)];
     let (tx, entries) = scene.kept(&way, &third.spend_controller).build();
     tx.assert_refused_by(&entries, &[2]);
@@ -404,7 +406,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     let fresh = Fixture::open(kit, 0x61);
     let next = second.renamed(&fresh);
     // A coin of whoever builds it stands at input 0. No caller holds the second level's witness to
-    // a request there.
+    // a caller reference there.
     let repair = |decider: &Fixture, lowest: Path| {
         let way = [(second, Path::Recover(next)), (third, lowest)];
         through(kit, payer(), false, &way, decider, payer_of(0xef)).build()
@@ -490,10 +492,10 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
 fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
     // Shows: the script fixes no input index and no output index. The second level's spend
     // controller pays through the first level: the account, the two levels, the spend controller
-    // and the coin in all 120 orders, each controller carrying the request of its caller where that
-    // one stands. Every order passes, with the outputs in the order of the inputs and reversed:
-    // each successor is bound to its input wherever it stands, and the library finds both levels'
-    // successors there.
+    // and the coin in all 120 orders, each controller receiving the reference to its caller where
+    // that one stands. Every order passes, with the outputs in the order of the inputs and
+    // reversed: each successor is bound to its input wherever it stands, and the library finds both
+    // levels' successors there.
     let scene = chained();
     let kit = &scene.kit;
     let (first, second) = (&scene.first, &scene.second);
@@ -505,10 +507,12 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
                 Extra::account(&scene.account, Keep),
                 scene.account.successor_output(&scene.account.state, place(0)).unwrap(),
             ),
-            1 => level_at(kit, first, Chained::passing(first), asked(place(0), false), place(1)),
-            2 => level_at(kit, second, Path::Spend, asked(place(1), false), place(2)),
+            1 => {
+                level_at(kit, first, Chained::passing(first), caller_at(place(0), false), place(1))
+            }
+            2 => level_at(kit, second, Path::Spend, caller_at(place(1), false), place(2)),
             3 => (
-                second.spend_controller.input_asked(asked(place(2), false)),
+                second.spend_controller.input_asked(caller_at(place(2), false)),
                 second.spend_controller.output(place(3)),
             ),
             _ => paying_the_fee(kit, &scene.account, &scene.coin),

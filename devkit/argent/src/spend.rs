@@ -16,7 +16,7 @@
 //! refuses beyond the checks here.
 
 use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext, args};
-use kaa_core_account::{Account, AccountOperation, Address, Request};
+use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_wallet::{Coin, Live, P2sh, Policy, Result, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
@@ -198,19 +198,19 @@ impl<S: SigScheme> Spend<S> {
         let mut changed = self.changes_account()?;
         context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
-            let request = Self::request(&context, changed)?;
+            let caller_ref = Self::caller_ref(&context, changed)?;
             changed |= policy.changed;
             let successor = policy.successor_output(context.inputs.len())?;
             context = context
                 .input(
                     policy.coin.outpoint,
                     policy.coin.utxo.clone(),
-                    policy.signature_script(&request),
+                    policy.signature_script(&caller_ref),
                     0,
                 )
                 .output(successor.script_public_key, successor.covenant, successor.value);
         }
-        let request = Self::request(&context, changed)?;
+        let caller_ref = Self::caller_ref(&context, changed)?;
         let index = u16::try_from(context.inputs.len())?;
         let signer = &self.signer.coin;
         let spend = self.clone();
@@ -218,7 +218,7 @@ impl<S: SigScheme> Spend<S> {
             name: S::ENTRY.into(),
             // The runtime calls this with the transaction it builds, before any witness is in it.
             args: EntryArgs::WithTransaction(Box::new(move |unsigned, _| {
-                spend.signed(kit, unsigned, &request, &sign)
+                spend.signed(kit, unsigned, &caller_ref, &sign)
             })),
         };
         context = context
@@ -252,11 +252,12 @@ impl<S: SigScheme> Spend<S> {
         Ok(self.next_account()? != Some(self.account.state))
     }
 
-    /// What the last input of `context` asks of the controller laid in after it, about a change if
-    /// `changed`: the account is changed, or a policy before that controller is.
-    fn request(context: &TxContext<'_>, changed: bool) -> Result<Request> {
-        Request::new(u16::try_from(context.inputs.len() - 1)?, changed)
-            .ok_or_else(|| "the spend stands too far back among the inputs for a request".into())
+    /// The reference to the last input of `context` as the caller of the controller laid in after
+    /// it, changed if `changed`: the account is changed, or a policy before that controller is.
+    fn caller_ref(context: &TxContext<'_>, changed: bool) -> Result<CallerRef> {
+        CallerRef::new(u16::try_from(context.inputs.len() - 1)?, changed).ok_or_else(|| {
+            "the spend stands too far back among the inputs for a caller reference".into()
+        })
     }
 
     /// No policy is an account: an account among the inputs is signed for only when the caller
@@ -297,7 +298,8 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// No policy that is changed names the account ([`Policy::names`]). An account is no
-    /// controller: its witness starts with no request, so the entry that names it never opens.
+    /// controller: its witness starts with no caller reference, so the entry that names it never
+    /// opens.
     fn check_names(&self) -> Result<()> {
         for (at, policy) in self.path.iter().enumerate() {
             if policy.changed && policy.names.contains(&self.account.id) {
@@ -450,19 +452,19 @@ impl<S: SigScheme> Spend<S> {
         tx.signing_hash(&entries, tx.input_index(&self.signer.coin.outpoint)?)
     }
 
-    /// The arguments of the signing controller's witness in the transaction `unsigned`: `request`,
-    /// what its caller asks, then what the sigscheme adds after every check of that transaction,
-    /// with the signature `sign` makes over what the key signs.
+    /// The arguments of the signing controller's witness in the transaction `unsigned`:
+    /// `caller_ref`, the reference to its caller, then what the sigscheme adds after every check of
+    /// that transaction, with the signature `sign` makes over what the key signs.
     fn signed(
         &self,
         kit: &Kit<'_>,
         unsigned: &MutableTransaction<Transaction>,
-        request: &Request,
+        caller_ref: &CallerRef,
         sign: &impl Fn(&S::Message) -> Result<S::Signature>,
     ) -> Result<Vec<ArgValue>> {
         let m = self.checked(kit, unsigned)?;
         let signature = sign(&S::message(self, m)?)?;
-        let mut arguments = args![request.number];
+        let mut arguments = args![caller_ref.number];
         arguments.extend(S::arguments(self, &unsigned.tx, &signature, m)?);
         Ok(arguments)
     }

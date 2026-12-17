@@ -1,10 +1,10 @@
 //! Where the account stands, and which account a signature is for.
 //!
 //! The account stands at any input and asks the controller it names, whose witness starts with the
-//! account's request: the input the account stands at. The one-time-signature sigscheme reads
-//! nothing of that request. It takes the input of the account from a second argument of its witness
-//! and puts that input's covenant ID into the signed message. So the witness says which account a
-//! signature is for, and the signature holds the witness to it.
+//! reference to the account: the input the account stands at. The one-time-signature sigscheme
+//! reads nothing of that reference. It takes the input of the account from a second argument of its
+//! witness and puts that input's covenant ID into the signed message. So the witness says which
+//! account a signature is for, and the signature holds the witness to it.
 //!
 //! The tests here put the account behind other inputs, point the witness at every other input, put
 //! two accounts with a sigscheme each into one transaction, present a signature in another layout,
@@ -17,7 +17,7 @@ mod common;
 
 use argent_runtime::{ArtifactValue, state};
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
 use kaa_devkit_wallet::{Coin, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots::{Ots, Signature, SpendMessage};
@@ -75,8 +75,8 @@ impl Signer {
         self.chain.key(0).sign(&message)
     }
 
-    /// The controller's witness with the request of a caller at input `caller` that is only spent,
-    /// and with `account_input` as the account's input, which may be any integer.
+    /// The controller's witness with the reference to a caller at input `caller` that is only
+    /// spent, and with `account_input` as the account's input, which may be any integer.
     fn witness(
         &self,
         caller: usize,
@@ -84,9 +84,9 @@ impl Signer {
         signature: &Signature,
         m: Word,
     ) -> Vec<u8> {
-        let request = Request::new(caller as u16, false).unwrap();
+        let caller_ref = CallerRef::new(caller as u16, false).unwrap();
         let args = [
-            ArtifactValue::Bytes(request.number.to_vec()),
+            ArtifactValue::Bytes(caller_ref.number.to_vec()),
             ArtifactValue::Int(account_input),
             ArtifactValue::Bytes(self.previous().to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),
@@ -105,8 +105,8 @@ impl Signer {
     }
 
     /// Sign exactly `tx` for the account at input `account` and write the witness of this
-    /// controller at input `at`, which starts with that account's request. Returns the signature
-    /// and the signing hash it covers.
+    /// controller at input `at`, which starts with the reference to that account. Returns the
+    /// signature and the signing hash it covers.
     fn sign(
         &self,
         tx: &mut Transaction,
@@ -117,7 +117,7 @@ impl Signer {
         self.sign_asked(tx, entries, at, account, account)
     }
 
-    /// [`Signer::sign`] with a witness that starts with the request of input `caller`.
+    /// [`Signer::sign`] with a witness that starts with the reference to input `caller`.
     fn sign_asked(
         &self,
         tx: &mut Transaction,
@@ -209,8 +209,8 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
 
     // The same signature with the witness pointing elsewhere: at the coin and at the coin, which
     // belong to no covenant; at the controller itself, whose ID is not the one signed; and past the
-    // last input. The controller refuses each, and only the controller: the request still names the
-    // account's input.
+    // last input. The controller refuses each, and only the controller: the caller reference still
+    // names the account's input.
     for pointed in [0, 2, 3, 4] {
         let mut pointing = tx.clone();
         pointing.inputs[2].signature_script = signer.witness(1, pointed, &signature, m);
@@ -235,12 +235,12 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
         assert_eq!(refusing(&tx, &entries), refused, "signed for input {pointed}");
     }
 
-    // The request is the account's to check, and the account does: with a request that names any
+    // The caller reference is the account's to check, and the account does: with one that names any
     // other input, the controller passes, and the account refuses.
     for caller in [0, 2, 3] {
         let (mut tx, entries) = layout();
         signer.sign_asked(&mut tx, &entries, 2, 1, caller);
-        assert_eq!(refusing(&tx, &entries), [1], "the request names input {caller}");
+        assert_eq!(refusing(&tx, &entries), [1], "the caller reference names input {caller}");
     }
 }
 
@@ -366,9 +366,9 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
 fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
     // Two accounts name one controller, and each holds one coin. The five inputs in all 120 orders.
     // The controller signs exactly each transaction, once for each account. Its witness starts with
-    // one request, which names one input. The account that stands there passes, wherever the
-    // controller stands, and the other account refuses: the request is not its own. So in every
-    // order one account refuses, and nothing else does.
+    // one caller reference, which names one input. The account that stands there passes, wherever
+    // the controller stands, and the other account refuses: the reference is not the one to it. So
+    // in every order one account refuses, and nothing else does.
     let kit = kit();
     let (first, signer, first_coin) = opened(&kit, 0x30);
     let second = kit.open_account(0x38, signer.controller.id);

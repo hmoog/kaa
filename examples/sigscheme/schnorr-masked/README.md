@@ -15,7 +15,7 @@ confirmed.
 The sigscheme's state is one commitment, `BLAKE3(0x01 || key)`, where
 `key` is a 32-byte x-only public key and the byte 0x01 is this crate's
 tag for the commitment. Its script has one entry,
-`authorize(request, key, signature, next_commitment)`, and accepts a
+`authorize(caller_ref, key, signature, next_commitment)`, and accepts a
 spend only if:
 
 1. `key` is the key the commitment was made of;
@@ -26,10 +26,10 @@ spend only if:
 4. the sigscheme comes back as exactly one output bound to its input,
    with its value, holding `next_commitment`.
 
-`request` is the
-[request](../../../core/account/README.md#the-request) of whatever names
-the sigscheme. The script does not read it: the signature covers the
-caller's successor, so the sigscheme answers every request.
+`caller_ref` is the
+[reference](../../../core/account/README.md#the-caller-reference) to
+whatever names the sigscheme. The script does not read it: the signature
+covers the caller's successor, so the sigscheme answers every caller.
 
 ![One spend of a masked Schnorr sigscheme, and how long the key it reveals stays in force](docs/images/lifecycle.svg)
 
@@ -104,10 +104,10 @@ this sigscheme in its place:
 | Relay fee floor | 348,700 sompi |
 | Transactions per block, by mass alone | 143 |
 
-The witness is the request, the key, the signature, the next
-commitment, the entry's dispatch tag and the script, each with its push. The payment is 59
-bytes larger than with the Schnorr sigscheme: the revealed key with its
-push, 33 bytes, and the longer script, 26.
+The witness is the caller reference, the key, the signature, the next
+commitment, the entry's dispatch tag and the script, each with its push.
+The payment is 59 bytes larger than with the Schnorr sigscheme: the
+revealed key with its push, 33 bytes, and the longer script, 26.
 `cargo test -p kaa-examples-sigscheme-schnorr-masked --test costs -- --nocapture`
 prints every number.
 

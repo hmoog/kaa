@@ -1,7 +1,7 @@
 // A test fixture: a policy with two entries. It names two other
 // controllers and asks one of them, the way an account asks its
 // controller: that controller is among the inputs, and its signature
-// script starts with this policy's request.
+// script starts with the reference to this policy.
 //
 // - `spend`: asks the spend controller, for a caller that is only spent.
 //   The policy comes back as it is.
@@ -20,19 +20,19 @@ state PolicyState {
 }
 
 actor Policy owns PolicyState {
-    entry spend(byte[2] request) emits next: Policy {
+    entry spend(byte[2] caller_ref) emits next: Policy {
         // The caller, an account that names this policy, is only spent:
         // it comes back naming this policy. The key that spends cannot
         // make the account name another controller, and so cannot take it
-        // away from its recovery. The last bit of a request is set for a
-        // caller that is only spent.
-        require(int(request) % 2 == 1);
+        // away from its recovery. The last bit of a caller reference is
+        // set for a caller that is only spent.
+        require(int(caller_ref) % 2 == 1);
         require(OpTxInputScriptSigSubstr(OpCovInputIdx(spend, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + 1, 2)));
         require(next.value == self.value);
         become next <- self;
     }
 
-    entry recover(byte[2] request, byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
+    entry recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery) emits next: Policy {
         require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex, 2)));
         require(next.value == self.value);
         PolicyState updated = { spend: next_spend, recovery: next_recovery };

@@ -29,7 +29,7 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, Request};
+use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{
     ArtifactExt, Kit, LiveExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
@@ -86,16 +86,16 @@ impl Pass {
     }
 
     /// The fixture as a policy: what its author hands to the library of whatever signs. Its witness
-    /// holds a request and nothing else, it comes back as it is, and it passes every request on,
-    /// one about a change included.
+    /// holds a caller reference and nothing else, it comes back as it is, and it passes on what
+    /// every caller asks, a change included.
     fn policy(&self) -> Policy {
-        let request = [ArtifactValue::Bytes(asked(0, false).number.to_vec())];
+        let caller_ref = [ArtifactValue::Bytes(caller_at(0, false).number.to_vec())];
         Policy {
             id: self.id,
             coin: self.coin.clone(),
-            signature_script_after_request: pass_policy()
-                .entry_signature_script(PASS_CONTRACT, Self::state(self.named), "pass", &request)
-                .unwrap()[size_of::<Request>()..]
+            signature_script_after_caller_ref: pass_policy()
+                .entry_signature_script(PASS_CONTRACT, Self::state(self.named), "pass", &caller_ref)
+                .unwrap()[size_of::<CallerRef>()..]
                 .to_vec(),
             next_script_public_key: self.coin.utxo.script_public_key.clone(),
             changed: false,
@@ -174,11 +174,11 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     let again = policy.successor(&tx).unwrap();
     assert_eq!(again.utxo, policy.coin.utxo);
 
-    // The policy's witness holds the account's request, no signature and nothing else about the
-    // transaction. The witness of the controller that signs starts with the policy's request. The
-    // work is in the controller that signs.
-    assert_eq!(tx.inputs[1].signature_script, policy.signature_script(&asked(0, false)));
-    assert_eq!(tx.inputs[2].signature_script[..3], *asked(1, false).script());
+    // The policy's witness holds the reference to the account, no signature and nothing else about
+    // the transaction. The witness of the controller that signs starts with the reference to the
+    // policy. The work is in the controller that signs.
+    assert_eq!(tx.inputs[1].signature_script, policy.signature_script(&caller_at(0, false)));
+    assert_eq!(tx.inputs[2].signature_script[..3], *caller_at(1, false).script());
     let units: Vec<u64> =
         (0..entries.len()).map(|index| tx.run(&entries, index).unwrap()).collect();
     assert!(units[2] > 50 * units[1], "{units:?}");
@@ -235,22 +235,32 @@ fn the_controller_signs_from_behind_two_policies() {
         sighash: m,
     };
     let signature = chain.key(0).sign(&message.bytes().unwrap());
-    let sign = |tx: &mut Transaction, request: Request| {
+    let sign = |tx: &mut Transaction, caller_ref: CallerRef| {
         let state = &scene.signer.state;
-        put_witness_asked(&kit, tx, 3, AT_ACCOUNT, state, chain.after(0), &signature, m, &request)
+        put_witness_asked(
+            &kit,
+            tx,
+            3,
+            AT_ACCOUNT,
+            state,
+            chain.after(0),
+            &signature,
+            m,
+            &caller_ref,
+        )
     };
-    // With the requests of the first order, two of them name an input where their caller no longer
-    // stands, and those two callers refuse: the policy at input 1 and the one at input 2.
-    sign(&mut tx, asked(2, false));
+    // With the caller references of the first order, two of them name an input where their caller
+    // no longer stands, and those two callers refuse: the policy at input 1 and the one at input 2.
+    sign(&mut tx, caller_at(2, false));
     for index in [1, 2] {
         tx.assert_rejected(&entries, index);
     }
     for index in [0, 3, 4] {
         tx.run(&entries, index).unwrap();
     }
-    // With each request naming the input where its caller stands, every input passes.
-    tx.inputs[1].signature_script[..3].copy_from_slice(asked(2, false).script());
-    sign(&mut tx, asked(1, false));
+    // With each caller reference naming the input where its caller stands, every input passes.
+    tx.inputs[1].signature_script[..3].copy_from_slice(caller_at(2, false).script());
+    sign(&mut tx, caller_at(1, false));
     tx.assert_accepted(&entries);
 }
 
@@ -415,9 +425,9 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
 #[test]
 fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() {
     // A policy may say that the entry its witness takes answers no caller that is changed, as the
-    // spend entry of a recovery policy does. The fixture's own script passes every request on, so
-    // each refusal here is the library's alone, and the same plans without the flag pass in the
-    // script engine.
+    // spend entry of a recovery policy does. The fixture's own script passes on what every caller
+    // asks, so each refusal here is the library's alone, and the same plans without the flag pass
+    // in the script engine.
     let kit = path_kit();
     let chain = Chain::new(0x60, 4);
     let scene = behind(&kit, 0x61, 2, &chain);
@@ -428,7 +438,7 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     let signed = |plan: &Plan| {
         plan.assemble(&kit, &chain.key(0).sign(&plan.message(&kit).unwrap().bytes().unwrap()))
     };
-    let requests = |tx: &Transaction| -> Vec<Vec<u8>> {
+    let caller_refs = |tx: &Transaction| -> Vec<Vec<u8>> {
         (1..=3).map(|index| tx.inputs[index].signature_script[..3].to_vec()).collect()
     };
 
@@ -438,15 +448,15 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     }
     let tx = signed(&scene.payment(&chain)).unwrap();
     assert_eq!(
-        requests(&tx),
-        [asked(0, false), asked(1, false), asked(2, false)]
-            .map(|request| request.script().to_vec())
+        caller_refs(&tx),
+        [caller_at(0, false), caller_at(1, false), caller_at(2, false)]
+            .map(|caller_ref| caller_ref.script().to_vec())
     );
 
     // The account moves to name the signing controller itself: it is changed, the first policy is
     // asked about a change, and so is the second, because the first passes the question on. Either
-    // one that answers none is refused. Without the flag the scripts accept, and every request says
-    // so.
+    // one that answers none is refused. Without the flag the scripts accept, and every caller
+    // reference says so.
     let moving = scene.payment(&chain).change_controller(scene.signer.id);
     for at in [0, 1] {
         assert_eq!(
@@ -458,8 +468,9 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     }
     let tx = signed(&moving).unwrap();
     assert_eq!(
-        requests(&tx),
-        [asked(0, true), asked(1, true), asked(2, true)].map(|request| request.script().to_vec())
+        caller_refs(&tx),
+        [caller_at(0, true), caller_at(1, true), caller_at(2, true)]
+            .map(|caller_ref| caller_ref.script().to_vec())
     );
 
     // The same for an account that closes.
@@ -528,14 +539,14 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
         },
         Extra {
             coin: astray.coin.clone(),
-            signature_script: astray.policy().signature_script(&asked(0, false)),
+            signature_script: astray.policy().signature_script(&caller_at(0, false)),
         },
         Extra {
             coin: signer.coin.clone(),
             signature_script: signature_script(
                 &kit,
                 &signer.state,
-                &asked(1, false),
+                &caller_at(1, false),
                 AT_ACCOUNT,
                 previous,
                 &signature,

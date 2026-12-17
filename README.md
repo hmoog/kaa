@@ -84,9 +84,9 @@ another controller. Or it closes: its witness names no controller, and
 it does not come back.
 
 The account also tells its controller what it does. The controller's
-witness (the data its input carries) starts with the account's
-**request**: the input the account stands at, and whether the account is
-changed or only spent. The account is changed when it comes to name
+witness (the data its input carries) starts with a **caller reference**
+to the account: the input the account stands at, and whether the account
+is changed or only spent. The account is changed when it comes to name
 another controller or closes. So a controller reads which input relies
 on it and for what, and answers one caller in a transaction.
 
@@ -122,10 +122,10 @@ their places. Details:
 
 - A **sigscheme** checks a signature. It names no other controller and
   decides by itself.
-- A **policy** checks no signature and names other controllers, or
-  none. It asks one of them as an account asks its controller: that
-  controller is in the transaction and carries the policy's request. The
-  policy adds a rule of its own, such as which requests it answers.
+- A **policy** checks no signature and names other controllers, or none.
+  It asks one of them as an account asks its controller: that controller
+  is in the transaction and receives the reference to the policy. The
+  policy adds a rule of its own, such as which callers it answers.
   Authenticating the transaction falls to the sigscheme it leads to.
 
 ![A controller is a sigscheme or a policy](docs/images/kinds.svg)
@@ -310,7 +310,7 @@ outputs and framing. The rest is the controller's: a witness of 252
 bytes for the Schnorr sigscheme, 311 for the masked one and 8,767 for
 the one-time-signature sigscheme, and 438 bytes more for a recovery
 policy in front of it. Each controller's witness starts with the three
-bytes of its caller's request.
+bytes of the reference to its caller.
 
 ### What to weigh
 

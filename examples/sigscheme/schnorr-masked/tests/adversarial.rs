@@ -145,9 +145,9 @@ fn the_successors_cannot_be_changed() {
     // Shows: the account's successor and the controller's successor are signed like every output.
     // The account comes back naming another controller only if the key signs that: with the
     // account's witness and output 0 changed to match, the account asks about a change, and the
-    // request in the controller's witness says it is only spent, so both refuse. No signature
-    // covers that request. With it rewritten too, the account passes and the controller refuses.
-    // The controller's successor with less value is refused by the controller as well.
+    // caller reference in the controller's witness says it is only spent, so both refuse. No
+    // signature covers that reference. With it rewritten too, the account passes and the controller
+    // refuses. The controller's successor with less value is refused by the controller as well.
     let paid = paid();
     let scene = &paid.scene;
     let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
