@@ -14,12 +14,13 @@
 //! it.
 //!
 //! "Every input" includes the account at input 0, which stands there as it is shipped. The account
-//! has rules of its own (`src/account_rule.rs` in kaa-core-account): its successor keeps its value,
-//! and the controller it names is among the inputs and receives the reference to it. A transaction
-//! that broke one of them would show nothing about the sigscheme, so no transaction that a weakened
-//! copy must accept does. Two cases differ and say so. One has no account in its transaction: it is
-//! about the rule that asks for one. The other cuts a rule of the account as well. It shows what a
-//! field of the message would be for if the account did not cover it.
+//! has rules of its own (`src/account_rule.rs` in kaa-core-account): it comes back as one output
+//! that holds its script, and the controller it names is among the inputs and receives the
+//! reference to it. A transaction that broke one of them would show nothing about the sigscheme, so
+//! no transaction that a weakened copy must accept does. Two cases differ and say so. One has no
+//! account in its transaction: it is about the rule that asks for one. The other cuts a rule of the
+//! account as well. It shows what a field of the message would be for if the account did not cover
+//! it.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node.
@@ -569,7 +570,7 @@ fn each_branch_of_the_link_rule_admits_one_kind_of_key() {
 fn the_controller_keeps_its_reserve() {
     // Signed by the owner: the fee comes out of what the controller holds. A controller is
     // recreated by every spend, so a reserve that may shrink shrinks until the output is too small
-    // to recreate. The account has the same rule for itself and none for the controller.
+    // to recreate. The account has no rule on a value, neither on its own nor on the controller's.
     necessary(
         cut(SOURCE, "require(next.value == self.value);").with("unrestricted(next.value);"),
         |kit| {

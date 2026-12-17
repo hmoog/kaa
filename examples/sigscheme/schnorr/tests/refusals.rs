@@ -51,7 +51,8 @@ fn an_output_redirected_after_signing_is_refused() {
 fn a_changed_amount_or_fee_is_refused() {
     // Shows: every amount is fixed by the signature, and with it the fee. One sompi more or less to
     // the payee or the change, which lowers or raises the fee, is refused by the controller. The
-    // two successors keep their values by their own rules as well.
+    // controller's successor keeps its value by the controller's own rule as well. The account has
+    // no rule on its value: the signature is what holds it.
     let scene = scene(0x22);
     let (tx, entries) = signed(&scene);
     for at in [AT_PAYEE, AT_CHANGE] {
@@ -62,13 +63,12 @@ fn a_changed_amount_or_fee_is_refused() {
             shifted.assert_refused_by(&entries, &[AT_CONTROLLER]);
         }
     }
-    // One sompi out of a successor into the payee: the fee stays, and the signature refuses. The
-    // account also refuses a lower value of its own.
+    // One sompi out of a successor into the payee: the fee stays, and the signature refuses.
     let from_account = changed(&tx, |tx| {
         tx.outputs[AT_ACCOUNT].value -= 1;
         tx.outputs[AT_PAYEE].value += 1;
     });
-    from_account.assert_refused_by(&entries, &[AT_ACCOUNT, AT_CONTROLLER]);
+    from_account.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let from_controller = changed(&tx, |tx| {
         tx.outputs[AT_CONTROLLER].value -= 1;
         tx.outputs[AT_PAYEE].value += 1;

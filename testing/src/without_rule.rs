@@ -82,14 +82,10 @@ fn account_stand_in(rule: AccountRule) -> &'static [u8] {
         AccountRule::ControllerReceivesCallerRef => &[OpDrop],
         // Every next controller takes the branch that names it.
         AccountRule::NextControllerIsNonZero => &[Op1],
-        // `[next, i]` is left, and the script must end true.
-        AccountRule::SuccessorNamesNextController => &[OpDrop, OpDrop, Op1],
         // `[next]` is left, and the script must end true.
-        AccountRule::NoSuccessor => &[OpDrop, Op1],
+        AccountRule::SuccessorNamesNextController | AccountRule::NoSuccessor => &[OpDrop, Op1],
         // The block changes nothing on the stack.
-        AccountRule::NextControllerIs32Bytes
-        | AccountRule::OneSuccessor
-        | AccountRule::SuccessorKeepsValue => &[],
+        AccountRule::NextControllerIs32Bytes | AccountRule::OneSuccessor => &[],
     }
 }
 

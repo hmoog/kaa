@@ -304,7 +304,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
 }
 
 #[test]
-fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
+fn the_account_comes_back_as_one_output_bound_to_it() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x51);
     let coin = kit.deposit(account.id, 0x52, 5 * KAS);
@@ -333,13 +333,6 @@ fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
         assert_eq!(account.successor(&account.state, &tx).unwrap().coin.outpoint.index, at);
     }
 
-    // The reserve changed, in either direction.
-    for value in [RESERVE - 1, RESERVE + 1, 1] {
-        let changed = account_output(&account, &account.state, value, 0);
-        let (tx, entries) = build(&[changed, controller_back.clone(), payment.clone()]);
-        assert_rejected(&tx, &entries, 0);
-    }
-
     // No successor: output 0 is an ordinary coin with the account's script.
     let unbound = TransactionOutput::new(RESERVE, returned.script_public_key.clone());
     let (tx, entries) = build(&[unbound, controller_back.clone(), payment.clone()]);
@@ -365,6 +358,37 @@ fn the_account_comes_back_as_one_output_bound_to_it_with_its_value() {
         let (tx, entries) = build(&[other, controller_back.clone(), payment.clone()]);
         assert_rejected(&tx, &entries, 0);
     }
+}
+
+#[test]
+fn the_accounts_value_is_its_controllers_to_decide() {
+    // The account's script says nothing about the value of its successor. Like the coins at the
+    // address, that value goes where the controller lets it, and the controller here is an open
+    // one: every input of each transaction below passes.
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x56);
+    let coin = kit.deposit(account.id, 0x57, 5 * KAS);
+    let (inputs, _) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
+    let controller_back = controller_output(&kit, &controller, 1);
+
+    // Less in the successor, down to one sompi: the rest leaves with the payment.
+    for kept in [RESERVE - 1, 1] {
+        let outputs = [
+            account_output(&account, &account.state, kept, 0),
+            controller_back.clone(),
+            TransactionOutput::new(RESERVE - kept + 5 * KAS - FEE, ScriptPublicKey::ordinary()),
+        ];
+        let (tx, entries) = raw(&inputs, &outputs);
+        tx.assert_accepted(&entries);
+        assert_eq!(account.successor(&account.state, &tx).unwrap().coin.utxo.amount, kept);
+    }
+
+    // More in the successor: the coin's value is folded into the account's output.
+    let folded = RESERVE + 5 * KAS - FEE;
+    let outputs = [account_output(&account, &account.state, folded, 0), controller_back];
+    let (tx, entries) = raw(&inputs, &outputs);
+    tx.assert_accepted(&entries);
+    assert_eq!(account.successor(&account.state, &tx).unwrap().coin.utxo.amount, folded);
 }
 
 #[test]

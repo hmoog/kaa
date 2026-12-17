@@ -43,9 +43,10 @@ lists the tests.
    [authorizes](../README.md#the-account) is its next state.** An output
    that starts a new lineage is bound to its input too, but not
    authorized by it. The account comes back as exactly one output, bound
-   to its input under the account ID, with its script and its value, at
-   any output. Only the controller ID inside it can differ. It is the
-   only output the account's input authorizes, so a script finds it with
+   to its input under the account ID, with its script, at any output.
+   Only the controller ID inside it can differ. Its value is not the
+   account's to fix: the controller decides it. It is the only output
+   the account's input authorizes, so a script finds it with
    `OpAuthOutputIdx(input, 0)`. Or the account closes, and its input
    authorizes no output at all. A controller that authenticates the
    script of that output has authenticated which controller the account
@@ -66,8 +67,9 @@ another coin of the account as an input and an output to themselves.
 There are two ways:
 
 - **Sign the whole transaction:** every input and every output, the
-  account's successor included. This is complete without knowing what a
-  coin or a token is. Every sigscheme of this repository does it.
+  account's successor with its value included. This is complete without
+  knowing what a coin or a token is. Every sigscheme of this repository
+  does it.
 - **Sign a part, and prove the rest harmless:** sign a leading part of
   the inputs and outputs that holds every successor of the spend (the
   account's, the controller's own, each policy's and each token output)

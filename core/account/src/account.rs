@@ -7,7 +7,7 @@
 //! ([`CallerRef`]).
 
 use kaa_core_txscript::{
-    Asm::{self, AuthorizedOutput, If},
+    Asm::{self, If},
     Assembled, RedeemScript, SignatureScript,
     opcodes::{OpData32, OpFalse},
     pay_to_script_hash_signature_script_len,
@@ -106,8 +106,6 @@ impl Account {
             then: &[
                 NextControllerIs32Bytes.asm(),
                 OneSuccessor.asm(),
-                AuthorizedOutput(0),
-                SuccessorKeepsValue.asm(),
                 SuccessorNamesNextController.asm(),
             ],
             otherwise: &[NoSuccessor.asm()],

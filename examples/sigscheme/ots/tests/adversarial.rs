@@ -192,8 +192,7 @@ fn amounts_cannot_be_changed() {
         tx.outputs[PAYEE].value -= KAS;
         tx.outputs[CHANGE].value += KAS;
     });
-    // What the account and its controller hold is signed like any output. Each of the two also
-    // refuses on its own to give anything up, or to take anything in.
+    // What the account and its controller hold is signed like any output.
     for successor in [AT_ACCOUNT, AT_OTS] {
         for (kept, paid) in [(RESERVE - KAS, 100 * KAS + KAS), (RESERVE + KAS, 100 * KAS - KAS)] {
             let tx = scene.changed(|tx| {
@@ -201,13 +200,18 @@ fn amounts_cannot_be_changed() {
                 tx.outputs[PAYEE].value = paid;
             });
             tx.assert_rejected(&scene.entries, AT_OTS);
-            tx.assert_rejected(&scene.entries, successor);
-            // The owner's key signs the shifted values. The output whose value moved still refuses.
+            // The owner's key signs the shifted values. The controller still refuses to give
+            // anything up or to take anything in. The account has no rule on its value: signed,
+            // what it holds moves like any coin's value.
             let (tx, entries) = scene.signed_as_changed(|raw| {
                 raw.outputs[successor].value = kept;
                 raw.outputs[PAYEE].value = paid;
             });
-            tx.assert_rejected(&entries, successor);
+            if successor == AT_OTS {
+                tx.assert_rejected(&entries, AT_OTS);
+            } else {
+                tx.assert_accepted(&entries);
+            }
         }
     }
 }
