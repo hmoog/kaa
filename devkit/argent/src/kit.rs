@@ -52,7 +52,7 @@ impl<'a> Kit<'a> {
             bundle = bundle.with_artifact(artifact)?;
         }
         let builder = TxBuilder::from_bundle(&bundle)?;
-        Ok(Kit { builder, apps, tokens: tokens.to_vec(), framework: Framework::default() })
+        Ok(Kit { builder, apps, tokens: tokens.to_vec(), framework: Framework })
     }
 }
 

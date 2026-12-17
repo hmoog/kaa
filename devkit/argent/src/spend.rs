@@ -321,8 +321,8 @@ impl<S: SigScheme> Spend<S> {
     /// - the outputs that continue a lineage of the spend are the successors and token outputs the
     ///   spend makes, those of each transfer in their order;
     /// - no output pays to a script that no transaction can spend: one the script engine's
-    ///   `is_unspendable` names, or the standard address of account ID zero ([`Address::default`]),
-    ///   which no account has.
+    ///   `is_unspendable` names, or the address of account ID zero ([`Address::default`]), which no
+    ///   account has.
     fn check_transaction(
         &self,
         kit: &Kit<'_>,

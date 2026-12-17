@@ -19,8 +19,6 @@
 //! - [`Extra`], [`raw`], [`raw_with`] and [`Layout`]: a transaction laid out by hand, input by
 //!   input. [`caller_at`], [`ONLY_SPENT`] and [`CHANGED`] are references to a caller in its
 //!   controller's witness, and [`orders()`] is every order of a number of things.
-//! - [`WithoutRule`]: the account's script, the address script, or a kit's, without one rule, for a
-//!   test that shows what the rule stops, and [`IsStandard`], which tells such a script apart.
 //! - [`assert_silverscript_current`]: the Silverscript a crate checks in is what the compiler
 //!   writes.
 //!
@@ -32,7 +30,6 @@ mod coin_test_ext;
 mod controller_test_ext;
 mod extra;
 mod input_sig_script_test_ext;
-mod is_standard;
 mod key_transfer;
 mod kit_test_ext;
 mod layout;
@@ -52,7 +49,6 @@ mod token_state_test_ext;
 mod token_test_ext;
 mod transaction_test_ext;
 mod transfers;
-mod without_rule;
 
 pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
 pub use caller_refs::{CHANGED, ONLY_SPENT, caller_at};
@@ -60,7 +56,6 @@ pub use coin_test_ext::CoinTestExt;
 pub use controller_test_ext::ControllerTestExt;
 pub use extra::{Extra, raw, raw_with};
 pub use input_sig_script_test_ext::InputSigScriptTestExt;
-pub use is_standard::IsStandard;
 pub use key_transfer::{key_transfer, key_transfer_with};
 pub use kit_test_ext::KitTestExt;
 pub use layout::Layout;
@@ -80,4 +75,3 @@ pub use token_state_test_ext::TokenStateTestExt;
 pub use token_test_ext::TokenTestExt;
 pub use transaction_test_ext::TransactionTestExt;
 pub use transfers::{left_over, token_coins, tokens_created};
-pub use without_rule::WithoutRule;

@@ -9,9 +9,8 @@
 //! script and the witness that spends it ([`Account`]) for what the spend does to the account
 //! ([`AccountOperation`]). From an account ID it gives the address script and its witness
 //! ([`Address`]). Each is its script ([`RedeemScript`]): a push of the covenant ID it holds, then
-//! the rules laid out as the script runs them, each written opcode by opcode beside what it checks
-//! ([`AccountRule`], [`AddressRule`]). Every field is public, and [`Account::new`] and
-//! [`Address::new`] take any covenant ID, zero included.
+//! the code of its rules, the same in every account and in every address ([`Account::CODE`],
+//! [`Address::CODE`]). [`Account::new`] and [`Address::new`] take any covenant ID, zero included.
 //!
 //! It runs without `std` and allocates nothing, so it builds for a zkVM too: every script it writes
 //! is held in place, in a size fixed at compile time.
@@ -22,15 +21,11 @@
 
 mod account;
 mod account_operation;
-mod account_rule;
 mod address;
-mod address_rule;
 mod caller_ref;
 
 pub use account::Account;
 pub use account_operation::AccountOperation;
-pub use account_rule::AccountRule;
 pub use address::Address;
-pub use address_rule::AddressRule;
 pub use caller_ref::CallerRef;
 pub use kaa_core_txscript::RedeemScript;

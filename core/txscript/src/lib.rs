@@ -6,9 +6,8 @@
 //! is written is held in place ([`SignatureScript`]). The script engine is kaspa-txscript's.
 //!
 //! A script written by hand is a run of bytes, and a reader has to tell opcodes from pushed data.
-//! [`Asm`] writes it as opcodes, pushes, numbers, labeled blocks, branches and four Kaspa idioms
-//! built in, and assembles it into bytes at compile time. Each labeled block is noted where it
-//! stands, so that a script can name the runs of its code.
+//! [`Asm`] writes it as opcodes, pushes, numbers, branches and four Kaspa idioms built in, and
+//! assembles it into bytes at compile time.
 //!
 //! It runs without `std` and allocates nothing, so it builds for a zkVM too. kaspa-txscript, which
 //! needs `std`, has the same opcodes and P2SH.
@@ -18,12 +17,10 @@
 #![no_std]
 
 mod asm;
-mod assembled;
 pub mod opcodes;
 mod redeem_script;
 mod signature_script;
 
 pub use asm::Asm;
-pub use assembled::Assembled;
 pub use redeem_script::{RedeemScript, pay_to_script_hash_signature_script_len};
 pub use signature_script::SignatureScript;

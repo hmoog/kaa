@@ -1,37 +1,27 @@
 //! An assembler for script code.
 
-use crate::{
-    Assembled,
-    opcodes::{
-        Op0, Op1, Op1Negate, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData32, OpDup, OpElse,
-        OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen,
-        OpTxInputScriptSigSubstr,
-    },
+use crate::opcodes::{
+    Op0, Op1, Op1Negate, OpAdd, OpAuthOutputIdx, OpBlake2b, OpCat, OpData32, OpDup, OpElse,
+    OpEndIf, OpEqual, OpIf, OpSize, OpSwap, OpTxInputIndex, OpTxInputScriptSigLen,
+    OpTxInputScriptSigSubstr,
 };
 
-/// One piece of unassembled script code: opcodes, a push, a number, a labeled block, a branch, or
-/// one of four Kaspa idioms. [`Asm::assemble`] writes a run of them out into bytes at compile time
-/// and notes where each labeled block stands.
+/// One piece of unassembled script code: opcodes, a push, a number, a branch, or one of four Kaspa
+/// idioms. [`Asm::assemble`] writes a run of them out into bytes at compile time.
 ///
 /// ```
 /// use kaa_core_txscript::{
-///     Asm::{self, Block, If, Num, Ops, Push},
-///     Assembled,
+///     Asm::{self, If, Num, Ops, Push},
 ///     opcodes::{Op0, OpData1, OpDup, OpElse, OpEndIf, OpIf, OpNot},
 /// };
 ///
 /// const CODE: &[Asm] = &[
-///     Block { label: 0, body: &[Ops(&[OpDup])] },
-///     If {
-///         condition: &[Block { label: 1, body: &[Ops(&[OpNot])] }],
-///         then: &[Num(32)],
-///         otherwise: &[Push(&[])],
-///     },
+///     Ops(&[OpDup]),
+///     If { condition: &[Ops(&[OpNot])], then: &[Num(32)], otherwise: &[Push(&[])] },
 /// ];
-/// const ASSEMBLED: Assembled<{ Asm::len(CODE) }, 2> = Asm::assemble(CODE);
+/// const ASSEMBLED: [u8; Asm::len(CODE)] = Asm::assemble(CODE);
 ///
-/// assert_eq!(ASSEMBLED.bytes, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
-/// assert_eq!(ASSEMBLED.blocks, [0..1, 1..2]);
+/// assert_eq!(ASSEMBLED, [OpDup, OpNot, OpIf, OpData1, 32, OpElse, Op0, OpEndIf]);
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub enum Asm {
@@ -43,13 +33,6 @@ pub enum Asm {
     /// A push of a number, as the script engine reads numbers: the magnitude little-endian in the
     /// fewest bytes, its sign in the top bit of the last, as `ScriptBuilder::add_i64` writes it.
     Num(i64),
-    /// The code of `body` under a label, whose place [`Asm::assemble`] notes.
-    Block {
-        /// The label, by which [`Asm::assemble`] notes the block's place.
-        label: usize,
-        /// The code under the label.
-        body: &'static [Asm],
-    },
     /// The code of `condition`, `OpIf`, the code of `then`, `OpElse`, the code of `otherwise`, and
     /// `OpEndIf`. `OpIf` takes `then` when the item the condition leaves on top reads as true.
     If {
@@ -77,23 +60,12 @@ pub enum Asm {
 }
 
 impl Asm {
-    /// `code` written out, exactly `N` bytes, and where the block of each of the `L` labels stands
-    /// in them. Every label below `L` stands exactly once. In a `const`, a mistake stops the build.
-    pub const fn assemble<const N: usize, const L: usize>(code: &[Asm]) -> Assembled<N, L> {
+    /// `code` written out, exactly `N` bytes. In a `const`, a mistake stops the build.
+    pub const fn assemble<const N: usize>(code: &[Asm]) -> [u8; N] {
         let mut bytes = [0; N];
-        let mut placed = [None; L];
-        let end = Asm::write(code, &mut bytes, &mut placed, 0);
+        let end = Asm::write(code, &mut bytes, 0);
         assert!(end == N, "the code is shorter than its bytes");
-        let mut blocks = [const { 0..0 }; L];
-        let mut label = 0;
-        while label < L {
-            let Some((start, end)) = placed[label] else {
-                panic!("every label stands in the code")
-            };
-            blocks[label] = start..end;
-            label += 1;
-        }
-        Assembled { bytes, blocks }
+        bytes
     }
 
     /// How many bytes `code` assembles to, as the whole code.
@@ -110,43 +82,26 @@ impl Asm {
         }
     }
 
-    /// Writes `code` into `bytes` from `end` on, notes in `placed` where each labeled block stands,
-    /// and gives where the code ends.
-    const fn write(
-        code: &[Asm],
-        bytes: &mut [u8],
-        placed: &mut [Option<(usize, usize)>],
-        mut end: usize,
-    ) -> usize {
+    /// Writes `code` into `bytes` from `end` on, and gives where the code ends.
+    const fn write(code: &[Asm], bytes: &mut [u8], mut end: usize) -> usize {
         let mut at = 0;
         while at < code.len() {
             end = match code[at] {
                 Asm::Ops(ops) => Asm::write_bytes(ops, bytes, end),
                 Asm::Push(data) => Asm::write_push(data, bytes, end),
                 Asm::Num(number) => Asm::write_num(number, bytes, end),
-                Asm::Block { label, body } => {
-                    assert!(label < placed.len(), "a label is below the number of labels");
-                    assert!(placed[label].is_none(), "a label stands once");
-                    let after = Asm::write(body, bytes, placed, end);
-                    placed[label] = Some((end, after));
-                    after
-                }
                 Asm::If { condition, then, otherwise } => {
-                    let end = Asm::write(condition, bytes, placed, end);
+                    let end = Asm::write(condition, bytes, end);
                     let end = Asm::write_bytes(&[OpIf], bytes, end);
-                    let end = Asm::write(then, bytes, placed, end);
+                    let end = Asm::write(then, bytes, end);
                     let end = Asm::write_bytes(&[OpElse], bytes, end);
-                    let end = Asm::write(otherwise, bytes, placed, end);
+                    let end = Asm::write(otherwise, bytes, end);
                     Asm::write_bytes(&[OpEndIf], bytes, end)
                 }
-                Asm::AsPush => Asm::write(Asm::AS_PUSH, bytes, placed, end),
-                Asm::PayToScriptHash => Asm::write(Asm::PAY_TO_SCRIPT_HASH, bytes, placed, end),
-                Asm::OwnCode => {
-                    Asm::write(&Asm::signature_script_tail(bytes.len()), bytes, placed, end)
-                }
-                Asm::AuthorizedOutput(n) => {
-                    Asm::write(&Asm::authorized_output(n), bytes, placed, end)
-                }
+                Asm::AsPush => Asm::write(Asm::AS_PUSH, bytes, end),
+                Asm::PayToScriptHash => Asm::write(Asm::PAY_TO_SCRIPT_HASH, bytes, end),
+                Asm::OwnCode => Asm::write(&Asm::signature_script_tail(bytes.len()), bytes, end),
+                Asm::AuthorizedOutput(n) => Asm::write(&Asm::authorized_output(n), bytes, end),
             };
             at += 1;
         }
@@ -164,7 +119,6 @@ impl Asm {
                     let (digits, len) = Asm::digits(number);
                     Asm::push_len(digits.split_at(len).0)
                 }
-                Asm::Block { body, .. } => Asm::len_in(body, whole),
                 // `OpIf`, `OpElse` and `OpEndIf`.
                 Asm::If { condition, then, otherwise } => {
                     Asm::len_in(condition, whole)

@@ -12,12 +12,15 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close, Keep},
     CallerRef,
 };
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh};
+use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutput},
 };
-use kaspa_txscript::opcodes::codes::{OpFalse, OpPushData1};
+use kaspa_txscript::{
+    opcodes::codes::{OpDrop, OpFalse, OpNop, OpPushData1},
+    pay_to_script_hash_script,
+};
 
 #[test]
 fn genesis_creates_one_verified_account() {
@@ -434,10 +437,94 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
             account_pushing(&account, naming(Hash::default())),
             Extra::controller_asked(&first, caller_at(0, true)),
         ],
-        &[zero_output(&kit, account.id, 0), controller_output(&kit, &first, 1)],
+        &[zero_output(account.id, 0), controller_output(&kit, &first, 1)],
     );
     assert_rejected(&tx, &entries, 0);
     assert!(account.next_account(ChangeController(Hash::default())).is_err());
+}
+
+#[test]
+fn an_account_opened_naming_zero_is_frozen() {
+    // The account's script guards every spend of an account and cannot guard the start: a script
+    // does not run when its output is funded. Anybody can fund an account that names zero, and it
+    // is frozen from its first transaction on. Zero is the covenant ID of no output, so it is spent
+    // neither beside an ordinary coin nor beside a controller that receives the reference to it.
+    // Nobody is robbed by that. Whoever relies on an account checks how it began, and the library
+    // cannot even name this one: it refuses an account that names zero.
+    let kit = kit();
+    assert!(kit.framework.account(Hash::default()).is_err());
+    let script = zero_output(Hash::from_bytes([1; 32]), 0).script_public_key;
+    let funded = kit
+        .launch(
+            &Coin::funding(0x55, 3, RESERVE + FEE),
+            InputSigScript::ordinary(),
+            script.clone(),
+            RESERVE,
+            &[],
+        )
+        .unwrap();
+    let (id, coin) = funded.verify_singleton_genesis(&script, "account").unwrap();
+    let theirs = open_controller(&kit, 0x56);
+    for beside in [
+        Extra::ordinary(Coin::ordinary(0x57, KAS)),
+        Extra::controller_asked(&theirs, caller_at(0, true)),
+    ] {
+        let (tx, entries) = raw(
+            &[zero_pushing(coin.clone(), naming(theirs.id)), beside],
+            &[
+                TransactionOutput::with_covenant(
+                    RESERVE,
+                    kit.framework.account(theirs.id).unwrap().script_public_key(),
+                    Some(CovenantBinding::new(0, id)),
+                ),
+                TransactionOutput::new(KAS - FEE, ScriptPublicKey::other()),
+            ],
+        );
+        assert_rejected(&tx, &entries, 0);
+    }
+}
+
+#[test]
+fn the_controller_named_next_is_32_bytes() {
+    // The account's successor pushes the next controller with the opcode its length makes, then
+    // holds the account's own code. Each case hands the account a next controller of another
+    // length, beside a successor that holds exactly the script that name would make. A name of 31
+    // or 33 bytes is pushed as data and names no controller: it would freeze the account. A name of
+    // 97 bytes makes `OpNop`, no push, and its bytes run as code: the successor would be a script
+    // anybody can spend, and the coins at the address would go with it. The account refuses each.
+    let kit = kit();
+    let (account, controller) = open_account(&kit, 0x31);
+    for next in [vec![0x77; 31], vec![0x77; 33], runs_as_code()] {
+        let len = u8::try_from(next.len()).unwrap();
+        let script = pay_to_script_hash_script(&[&[len][..], &next, &Account::CODE].concat());
+        let push = if len <= 75 { vec![len] } else { vec![OpPushData1, len] };
+        let (tx, entries) = raw(
+            &[
+                account_pushing(&account, [push, next].concat()),
+                Extra::controller_asked(&controller, caller_at(0, true)),
+            ],
+            &[
+                TransactionOutput::with_covenant(
+                    RESERVE,
+                    script,
+                    Some(CovenantBinding::new(0, account.id)),
+                ),
+                controller_output(&kit, &controller, 1),
+            ],
+        );
+        assert_rejected(&tx, &entries, 0);
+    }
+}
+
+/// A next controller of 97 bytes for the account's script, whose length makes `OpNop`, so that its
+/// bytes run as code: a push of filler, which it drops, then the push of the account's code that
+/// follows, as data.
+fn runs_as_code() -> Vec<u8> {
+    let len = usize::from(OpNop);
+    let filler = len - 4;
+    let code = u8::try_from(Account::CODE_LEN).unwrap();
+    [&[OpPushData1, u8::try_from(filler).unwrap()][..], &vec![0x77; filler], &[OpDrop, code]]
+        .concat()
 }
 
 #[test]

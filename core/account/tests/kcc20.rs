@@ -29,7 +29,7 @@ mod common;
 
 use argent_runtime::{InputSigScript, TxContext};
 use common::*;
-use kaa_core_account::{Account, AccountOperation::Keep, AccountRule, AddressRule, RedeemScript};
+use kaa_core_account::{Account, AccountOperation::Keep, RedeemScript};
 use kaa_devkit_argent::{
     Kit, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
@@ -835,57 +835,6 @@ fn a_token_does_not_move_without_its_account() {
     };
     let (moved, entries) = beside(&own, thiefs_coin, thief.id);
     moved.assert_accepted(&entries);
-}
-
-#[test]
-fn a_tokens_safety_rests_on_one_rule_of_the_address_and_one_of_the_account() {
-    // Two of the attempts above, each against the framework and against a copy of it with one rule
-    // taken out. The framework refuses and the copy accepts every input, so that rule is what stood
-    // between the token and whoever wrote the transaction. The token's script is the same in both.
-
-    // Tokens held at the address, an input locked to that address that somebody paid in, and two
-    // coins. No account anywhere.
-    let with_a_coin_alone = |kit: &Kit<'_>| {
-        let mut scene = Scene::new(kit);
-        let held = scene.at_address(kit, 0x75, 500);
-        let held = loot(kit, &scene, held);
-        let bait = kit.deposit(scene.id(), 0x93, KAS);
-        let inputs = [
-            Extra::ordinary(Coin::ordinary(0x94, KAS)),
-            Extra::ordinary(Coin::ordinary(0x95, KAS)),
-            Extra::address(kit, scene.id(), bait),
-            held.token.clone(),
-        ];
-        raw(&inputs, &held.admitted_by(TOKEN, scene.minter.token_id))
-    };
-    let (tx, entries) = with_a_coin_alone(&token_kit());
-    assert_rejected(&tx, &entries, ADDRESS);
-    let (tx, entries) = with_a_coin_alone(&token_kit().without_rule(AddressRule::AccountIsSpent));
-    tx.assert_accepted(&entries);
-
-    // Tokens held by covenant ID, the account, and right after it a controller that the account
-    // does not name.
-    let beside_another_controller = |kit: &Kit<'_>| {
-        let mut scene = Scene::new(kit);
-        let held = scene.by_id(kit, 0x74, 500);
-        let held = loot(kit, &scene, held);
-        let other = open_controller(kit, 0x91);
-        assert_ne!(other.id, scene.account.state.controller);
-        let inputs =
-            [Extra::account(&scene.account, Keep), Extra::controller(&other), held.token.clone()];
-        let mut outputs = vec![
-            account_output(&scene.account, &scene.account.state, scene.account.coin.utxo.amount, 0),
-            controller_output(kit, &other, 1),
-        ];
-        outputs.extend(held.admitted_by(2, scene.minter.token_id));
-        raw(&inputs, &outputs)
-    };
-    let (tx, entries) = beside_another_controller(&token_kit());
-    assert_rejected(&tx, &entries, ACCOUNT);
-    let (tx, entries) = beside_another_controller(
-        &token_kit().without_rule(AccountRule::ControllerReceivesCallerRef),
-    );
-    tx.assert_accepted(&entries);
 }
 
 #[test]
