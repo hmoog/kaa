@@ -12,10 +12,9 @@ contract SigScheme(byte[32] init_key) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         // :: output next: SigScheme
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
-        byte[32] m = OpSigHash(1);
-        require(OpSphincs(byte[](signature), m, byte[](key), 0));
-        State updated = State {key: next_key};
+        require(OpSphincs(byte[](signature), OpSigHash(1), byte[](key), 0));
+        State gen__0_route_source_next = State {key: next_key};
         // :: become SigScheme
-        validateOutputState(gen__next_output_idx, updated);
+        validateOutputState(gen__next_output_idx, gen__0_route_source_next);
     }
 }

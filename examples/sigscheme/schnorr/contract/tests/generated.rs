@@ -60,7 +60,10 @@ fn the_app_holds_one_actor_with_one_entry() {
 
     // The state is the key, and the successor holds the next key.
     assert_eq!(source.matches("\nstate SigSchemeState {\n    // The x-only public key that signs.\n    byte[32] key;\n}").count(), 1);
-    assert_eq!(source.matches("SigSchemeState updated = { key: next_key };").count(), 1);
+    assert_eq!(
+        source.matches("become next <- SigScheme(SigSchemeState { key: next_key });").count(),
+        1
+    );
 
     // Every source the tests compile exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root())

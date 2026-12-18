@@ -113,23 +113,23 @@ this sigscheme in its place:
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 142 bytes |
-| Witness of the sigscheme's input | 8,044 bytes |
-| Script units of the sigscheme | 217,008 |
-| Transaction | 8,738 bytes |
-| Compute / transient / storage mass | 12,308 / 34,952 / 2,631 |
-| Relay fee floor | 1,747,600 sompi |
+| Script of the sigscheme | 140 bytes |
+| Witness of the sigscheme's input | 8,042 bytes |
+| Script units of the sigscheme | 216,964 |
+| Transaction | 8,736 bytes |
+| Compute / transient / storage mass | 12,306 / 34,944 / 2,631 |
+| Relay fee floor | 1,747,200 sompi |
 | Transactions per block, by mass alone | 28 |
 
-The witness is the signature and 188 bytes more: the pushes, the caller
+The witness is the signature and 186 bytes more: the pushes, the caller
 reference, the next key, the entry's dispatch tag and the script.
 `OpSphincs` costs a fixed 200,000 script units, whatever the parameter
-set, and the rest of the script 17,008 more. The size is what the
+set, and the rest of the script 16,964 more. The size is what the
 payment pays for: the transient mass, four grams a byte, is the largest
 of the three masses once each is set against its limit, so it sets the
 relay fee floor. The same payment is 940 bytes with the Schnorr
-sigscheme and 2,609 with the one-time-signature sigscheme, with relay
-fee floors of 341,000 and 521,800 sompi. The masses use the pinned
+sigscheme and 2,607 with the one-time-signature sigscheme, with relay
+fee floors of 341,000 and 521,400 sompi. The masses use the pinned
 mainnet parameters, and nothing was submitted to a node.
 `cargo test -p kaa-examples-sigscheme-slh-dsa-contract --test costs -- --nocapture`
 prints every number.

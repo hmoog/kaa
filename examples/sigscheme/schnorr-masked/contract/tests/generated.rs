@@ -103,7 +103,9 @@ fn the_app_holds_one_actor_with_one_entry() {
         1
     );
     assert_eq!(
-        source.matches("SigSchemeState updated = { commitment: next_commitment };").count(),
+        source
+            .matches("become next <- SigScheme(SigSchemeState { commitment: next_commitment });")
+            .count(),
         1
     );
 
