@@ -15,14 +15,14 @@ recovery policy in front of the sigscheme adds is
 > holds the public key of, over the engine's signing hash of its input,
 > which covers every input by its outpoint and every output of the
 > transaction. Its successor is the one output bound to its input, where
-> the key signed it, holding the guard the key signed, which is another
-> than the one it held.
+> the key signed it, holding the guard the key signed.
 
-Which key signs next is what the signing key decides. The script holds
-no key to an order: a wallet's keys sign in the order of its key chain
-because the [signing journal](wallet.md) signs for no other guard. So a
-signature that somebody forges, which two signatures under one key can
-make possible, may install a key of the forger's.
+Which key signs next is what the signing key decides. The script has
+no rule about the next guard: a wallet's keys sign in the order of its
+key chain, once each, because the [signing journal](wallet.md) signs for
+no other guard. So a signature that somebody forges, which two
+signatures under one key can make possible, may install a key of the
+forger's.
 
 Where an account names the sigscheme directly, an asset of the account
 leaves only as that key signed, and the account comes back as the key
@@ -85,7 +85,7 @@ between, which names one output and has no rule about the account.
 | --- | --- |
 | Only the key the guard is the public key of signs: a signature by another key verifies under its own public key and is refused. A signature with an altered chain value, counter, public seed or length is refused, and revealed chain values do not serve another counter. | `a_signature_needs_the_chains_next_key`, `an_altered_signature_is_refused`, `a_reground_counter_cannot_reuse_the_revealed_chain_values` |
 | A signature is useless once the guard has moved, and a key signs only while the sigscheme holds its guard. | `a_signature_is_useless_after_the_guard_moves`, `keys_sign_in_chain_order` |
-| A key cannot leave its guard in place. The library refuses that before a key is used, and a zero guard as well. | `the_guard_must_move` |
+| The library refuses a guard that stays in place before a key is used, and a zero guard as well. The script takes a guard that stays, when its key signs that. | `the_library_refuses_a_guard_that_stays_and_the_script_does_not` |
 | A key installs the guard it signs and no other: a witness that names another guard, or a successor that holds another, is refused. | `a_key_installs_the_guard_it_signs_and_no_other` |
 | The script fixes no order of keys: a key installs a guard of another chain, or one two keys on, when it signs that. The journal signs for neither. | `the_script_fixes_no_order_of_keys`, `the_journal_lets_only_the_last_key_install_the_head_of_a_fresh_chain` |
 | A signature names the outputs it spends, not only the guard. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` |

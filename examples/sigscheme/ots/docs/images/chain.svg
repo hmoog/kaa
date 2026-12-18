@@ -46,7 +46,7 @@
   <text x="62" y="312" font-size="13">The spend is signed by the key the guard is the public key of. Its witness names the next guard.</text>
   <circle cx="41" cy="333.5" r="11" fill="#1f2933"/>
   <text x="41" y="338.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="62" y="338" font-size="13">The engine verifies the signature under the guard. The script takes any next guard but the one it holds.</text>
+  <text x="62" y="338" font-size="13">The engine verifies the signature under the guard. The script has no rule about the next guard.</text>
   <circle cx="41" cy="359.5" r="11" fill="#1f2933"/>
   <text x="41" y="364.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
   <text x="62" y="364" font-size="13">The sigscheme comes back holding the next guard. The wallet keeps to its chain: the script fixes no order.</text>

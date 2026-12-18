@@ -1,5 +1,5 @@
-//! A signature is for one transaction of one account under one sigscheme at one guard, and only
-//! the key that guard is the public key of signs. Which key signs next is what that key signs: the
+//! A signature is for one transaction of one account under one sigscheme at one guard, and only the
+//! key that guard is the public key of signs. Which key signs next is what that key signs: the
 //! script fixes no order. The account names the one-time-signature sigscheme directly here.
 //!
 //! What the chain cannot prevent, and the wallet's signing journal must: one key signing two
@@ -57,9 +57,9 @@ fn a_signature_is_useless_after_the_guard_moves() {
     let replay = Raw::honest(&kit, &again);
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 
-    // The old witness with the guard it actually signed for the successor. That guard is the one
-    // the controller now holds, so it cannot be installed again, and the key it would take is the
-    // one already used.
+    // The old witness with the guard it actually signed for the successor. The controller holds
+    // that guard now: the public key of the next key, under which the old signature does not
+    // verify.
     let mut stale = replay.clone();
     stale.next_guard = chain.after(0);
     stale.outputs[AT_OTS].script_public_key =
@@ -284,9 +284,8 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
 }
 
 #[test]
-fn the_guard_must_move() {
+fn the_library_refuses_a_guard_that_stays_and_the_script_does_not() {
     let kit = kit();
-    // A key may install any guard it signs but its own.
     let chain = Chain::new(0x10, 1);
     let fresh = Chain::new(0x40, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
@@ -300,12 +299,13 @@ fn the_guard_must_move() {
     let honest = Raw::honest(&kit, &plan);
     (honest.owner_signed(&kit, chain.key(0))).assert_accepted(&honest.entries());
 
-    // The guard it opened. The controller would come back as it was, and the same key would sign
-    // again.
+    // The guard the key opened, installed again. The controller comes back as it was, and the same
+    // key would have to sign a second time. The script takes it: it checks that the key signed the
+    // transaction, and it has no rule about the next guard.
     let mut stay = honest.clone();
     stay.next_guard = chain.head();
     stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
-    (stay.owner_signed(&kit, chain.key(0))).assert_rejected(&stay.entries(), AT_OTS);
+    (stay.owner_signed(&kit, chain.key(0))).assert_accepted(&stay.entries());
 
     // The library refuses that before a key is used, and a zero guard as well, which no key opens:
     // the account would be stuck.
@@ -350,8 +350,8 @@ fn a_key_installs_the_guard_it_signs_and_no_other() {
     assert_eq!(renewed.state, Ots { guard: fresh.head() });
 
     // Somebody substitutes a head of their own. With it the controller would be theirs. The key
-    // signed the successor that holds the head, so a witness that names another guard finds no
-    // such successor, and a successor that holds another guard is another transaction.
+    // signed the successor that holds the head, so a witness that names another guard finds no such
+    // successor, and a successor that holds another guard is another transaction.
     let mut stolen = raw.clone();
     stolen.next_guard = other.head();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
@@ -454,9 +454,8 @@ fn the_script_accepts_two_transactions_under_one_key() {
     for (plan, signature) in plans.iter().zip(&signatures) {
         plan.prove(&kit, signature).unwrap();
     }
-    // What is lost is off chain: the two signatures open different digits of the same key. In
-    // every lane where they differ, the lower one reveals a chain value the other signature kept
-    // back.
+    // What is lost is off chain: the two signatures open different digits of the same key. In every
+    // lane where they differ, the lower one reveals a chain value the other signature kept back.
     let lanes = (0..Signature::CHAINS).filter(|lane| {
         signatures[0].chain_values[32 * lane..32 * lane + 32]
             != signatures[1].chain_values[32 * lane..32 * lane + 32]

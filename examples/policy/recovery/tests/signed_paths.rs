@@ -404,7 +404,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_eq!(names.script_public_key(&kit()).unwrap(), script);
     let wider = Ots::CONTRACTS
         .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-            let (rule, more) = ("require(next_guard != guard);", "require(next_guard != zero);");
+            let (rule, more) = ("require(id != zero);", "require(next_guard != zero);");
             assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
             source.replace(rule, &format!("{rule}\n        {more}"))
         })

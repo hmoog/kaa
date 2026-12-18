@@ -15,7 +15,6 @@ contract SigScheme(byte[32] init_guard) {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
-        require(next_guard != guard);
         byte[32] m = OpSigHash(1);
         require(OpWotsC(signature, m, guard));
         State updated = State {guard: next_guard};

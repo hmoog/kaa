@@ -20,8 +20,8 @@ So each spend moves the sigscheme one key on.
 
 ![Three guards in a row, each the public key of a one-time key, each installed by the spend before it, and what each spend does](docs/images/chain.svg)
 
-Which key comes next is what the signing key signs: the script takes
-any guard but the one it holds. A wallet makes its keys in advance and
+Which key comes next is what the signing key signs: the script has no
+rule about it. A wallet makes its keys in advance and
 keeps to their order, its **key chain**. The
 [signing journal](docs/wallet.md) signs for no other guard than the
 chain's next. The last key of a chain installs the first guard of a
@@ -58,13 +58,13 @@ token output is an output, signed with its covenant binding.
 
 ### A key signs once
 
-The guard moves with every spend: the script lets no key install its
-own guard again. But
-nothing on chain stops a key from signing two different transactions
-before either confirms, and two signatures under one one-time key can
-reveal enough to forge a third. The [signing journal](docs/wallet.md)
-prevents that: it binds each key to one message on disk before the
-signature leaves it.
+A wallet moves the guard with every spend, so a key opens the sigscheme
+once. Nothing on chain holds a key to that: the script takes a second
+signature of the same key, over another transaction before the first
+confirms or over one that installs the same guard again. And two
+signatures under one one-time key can reveal enough to forge a third.
+The [signing journal](docs/wallet.md) prevents that: it binds each key
+to one message on disk before the signature leaves it.
 
 ## Using it
 
@@ -124,12 +124,12 @@ prints it.
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 160 bytes |
-| Witness of the sigscheme's input | 1,934 bytes |
-| Script units of the sigscheme | 117,119 |
-| Transaction | 2,628 bytes |
-| Compute / transient / storage mass | 5,198 / 10,512 / 2,631 |
-| Relay fee floor | 525,600 sompi |
+| Script of the sigscheme | 153 bytes |
+| Witness of the sigscheme's input | 1,927 bytes |
+| Script units of the sigscheme | 117,012 |
+| Transaction | 2,621 bytes |
+| Compute / transient / storage mass | 5,191 / 10,484 / 2,631 |
+| Relay fee floor | 524,200 sompi |
 | Transactions per block, by mass alone | 95 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script

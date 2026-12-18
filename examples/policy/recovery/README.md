@@ -192,10 +192,10 @@ walkthrough prints them:
 
 | Transaction | Inputs | Bytes |
 | --- | ---: | ---: |
-| A payment by an account that names the sigscheme directly | 3 | 2,628 |
-| The same payment behind a recovery policy | 4 | 3,054 |
-| The same payment by the spend controller of level 2 | 5 | 3,546 |
-| The recovery controller of level 2 repairs level 1 | 5 | 3,560 |
+| A payment by an account that names the sigscheme directly | 3 | 2,621 |
+| The same payment behind a recovery policy | 4 | 3,047 |
+| The same payment by the spend controller of level 2 | 5 | 3,539 |
+| The recovery controller of level 2 repairs level 1 | 5 | 3,553 |
 
 Bytes are the estimated serialized size. The recovery policy adds 426
 bytes to a payment, whatever stands in its recovery slot, and each

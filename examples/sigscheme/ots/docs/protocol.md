@@ -77,19 +77,21 @@ the library.
 guard = the public key of the one-time key that signs next
 ```
 
-The sigscheme holds one guard. A spend gives a signature and `next_guard`,
-the guard the sigscheme holds afterwards. The script accepts if the
-signature verifies under the guard and `next_guard` is not the guard
-itself, and the sigscheme comes back holding `next_guard`.
+The sigscheme holds one guard. A spend gives a signature and
+`next_guard`, the guard the sigscheme holds afterwards. The script
+accepts if the signature verifies under the guard, and the sigscheme
+comes back holding `next_guard`.
 
-The script fixes no order of keys. `next_guard` is whatever the key signs,
+The script has no rule about `next_guard`. It is whatever the key signs,
 with the successor that holds it. A wallet makes its keys in advance and
 holds itself to their order, its key chain: the signing journal signs
 only for the chain's next guard, and lets only the last key of a chain
 install the head of another one ([the journal](wallet.md)).
 
-A guard that is no key's public key is never opened again, zero among
-them. The library refuses a zero guard, and the script does not.
+So two guards are a wallet's to avoid, and the library refuses both. A
+guard that stays in place would have its key sign a second time. And a
+guard that is no key's public key is never opened again, zero among
+them.
 
 ## The witness
 
@@ -115,7 +117,7 @@ then the two. The dispatch tag is the four bytes by which the compiled
 script selects its entry, and the script is the compiled script with its
 state. The compiled script checks the length of each fixed-size argument
 on entry. `Ots::signature_script` builds the witness. With the account
-at input 0 it is 1,934 bytes.
+at input 0 it is 1,927 bytes.
 
 ## What the key signs
 
@@ -219,13 +221,11 @@ The one entry, `authorize`, in order:
 
 1. reads the covenant ID of its own input and requires it nonzero: the
    script runs only on an output of a covenant;
-2. requires `next_guard` different from the guard: a key signs once, so
-   the guard moves on;
-3. takes `m`, the engine's signing hash of its own input
+2. takes `m`, the engine's signing hash of its own input
    ([`m` is the transaction](#m-is-the-transaction));
-4. requires that `OpWotsC` verifies `signature` over `m` under the guard
+3. requires that `OpWotsC` verifies `signature` over `m` under the guard
    ([The guard](#the-guard));
-5. returns exactly one successor, the output bound to its input, with
+4. returns exactly one successor, the output bound to its input, with
    the guard `next_guard`. Its value is whatever the key signed.
 
 The script fixes no input and no output for itself, and it reads no

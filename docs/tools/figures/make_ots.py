@@ -57,7 +57,7 @@ for i, x in enumerate(xs):
 f.comment("what a spend does")
 header(f, 30, 280, "What each spend does")
 steps = ["The spend is signed by the key the guard is the public key of. Its witness names the next guard.",
-         "The engine verifies the signature under the guard. The script takes any next guard but the one it holds.",
+         "The engine verifies the signature under the guard. The script has no rule about the next guard.",
          "The sigscheme comes back holding the next guard. The wallet keeps to its chain: the script fixes no order.",
          "The last key of a chain has no key after it. Its spend installs the head of a fresh chain."]
 for i, line in enumerate(steps):

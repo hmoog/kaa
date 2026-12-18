@@ -32,8 +32,8 @@
 // docs/protocol.md says what the hash covers. OpSigHash and OpWotsC are
 // opcodes of Rusty Kaspa's branch `pq`, which no release of Kaspa holds.
 //
-// The script fixes no order of keys. Whoever signs decides which key
-// comes next, and a wallet keeps to an order of its own.
+// The script has no rule about the next guard. Whoever signs decides
+// which key comes next, and a wallet keeps to an order of its own.
 
 state SigSchemeState {
     // The public key of the one-time key that signs next.
@@ -50,8 +50,6 @@ actor SigScheme owns SigSchemeState {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
-        // A one-time key signs once, so the guard moves on.
-        require(next_guard != guard);
 
         // The key signs the engine's signing hash of this input, for the
         // hash type "all". That hash covers every input by its outpoint,
