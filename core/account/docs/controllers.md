@@ -330,7 +330,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the caller reference it starts with (`Controller::signature_script_after_caller_ref`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the reference to its caller first. |
 | Ask and be asked | `CallerRef` of kaa-core-account: `CallerRef::new(index, changed)` and its `script`, and `Account::caller_ref` for the reference to an account. |
 | Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
-| Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
+| Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry, and `Live<Account>::check_continued` on the result before signing. |
 | Commit to the account's successor | `Live<Account>::successor_output` |
 | Add coins and tokens | `AddressExt::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Kit::assemble_relayable` for the whole check |

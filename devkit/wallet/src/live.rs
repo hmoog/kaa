@@ -42,7 +42,7 @@ impl Live<Account> {
     ///
     /// Not checked: that the controller's witness starts with the reference to the account, which
     /// no unsigned transaction shows.
-    pub fn check_paired(
+    pub fn check_continued(
         tx: &Transaction,
         entries: &[UtxoEntry],
         accounts: &[&Live<Account>],

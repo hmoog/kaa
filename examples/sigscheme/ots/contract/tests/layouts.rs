@@ -160,7 +160,7 @@ fn the_account_stands_behind_other_inputs_and_checks_the_caller_reference_itself
 #[test]
 fn the_library_finds_each_account_at_its_own_input() {
     // The library says at which input an account stands: `Live::check_input` passes there and
-    // nowhere else, and `Live::check_paired` gives the input of each account.
+    // nowhere else, and `Live::check_continued` gives the input of each account.
     let kit = kit();
     let (account, signer, coin) = opened(&kit, 0x18);
     let (tx, entries) = paired(vec![
@@ -170,7 +170,7 @@ fn the_library_finds_each_account_at_its_own_input() {
         paid(&account, &coin),
     ]);
     account.check_input(&tx, 1).unwrap();
-    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), [1]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), [1]);
     for pointed in [0, 2, 3, 4] {
         assert_eq!(
             account.check_input(&tx, pointed).unwrap_err(),
@@ -188,7 +188,7 @@ fn the_library_finds_each_account_at_its_own_input() {
         paid(&account, &coin),
         paid(&second, &second_coin),
     ]);
-    assert_eq!(Live::check_paired(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&account, &second]).unwrap(), [0, 2]);
     account.check_input(&tx, 0).unwrap();
     second.check_input(&tx, 2).unwrap();
     assert!(account.check_input(&tx, 2).is_err());
@@ -281,7 +281,7 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
             );
             // The library refuses the two accounts before it looks at the order.
             assert_eq!(
-                Live::check_paired(&tx, &entries, &[&first, &second]).unwrap_err(),
+                Live::check_continued(&tx, &entries, &[&first, &second]).unwrap_err(),
                 WalletError::SharedController(first.state.controller)
             );
             signed += 1;

@@ -675,7 +675,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             let (tx, entries) = signed(&outputs);
             tx.assert_accepted(&entries);
             let placed = [&accounts[pairs[0]], &accounts[pairs[1]]];
-            assert_eq!(Live::check_paired(&tx, &entries, &placed).unwrap(), vec![0, 2]);
+            assert_eq!(Live::check_continued(&tx, &entries, &placed).unwrap(), vec![0, 2]);
             let found =
                 |part: usize| order.iter().position(|placed| *placed == part).unwrap() as u32;
             for (at, which) in pairs.into_iter().enumerate() {

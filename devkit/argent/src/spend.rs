@@ -303,8 +303,8 @@ impl<S: SigScheme> Spend<S> {
     /// - it spends every input of the spend once, and its covenant bindings are what the engine
     ///   accepts;
     /// - the controller the account names is among the inputs, and the account comes back as one
-    ///   output bound to it ([`Live::check_paired`]), or closes ([`Live::check_closed`]), and each
-    ///   policy comes back as one output bound to it ([`Policy::check_laid_in`]);
+    ///   output bound to it ([`Live::check_continued`]), or closes ([`Live::check_closed`]), and
+    ///   each policy comes back as one output bound to it ([`Policy::check_laid_in`]);
     /// - no other input belongs to a covenant or is a coin at the account's address: the signature
     ///   covers the whole transaction, and either would move under it;
     /// - the outputs that continue a lineage of the spend are the successors and token outputs the
@@ -329,7 +329,7 @@ impl<S: SigScheme> Spend<S> {
             let index = tx.input_index(&self.account.coin.outpoint)?;
             self.account.check_closed(tx, entries, index)?;
         } else {
-            Live::check_paired(tx, entries, &[&self.account])?;
+            Live::check_continued(tx, entries, &[&self.account])?;
         }
         for policy in &self.path {
             policy.check_laid_in(tx, tx.input_index(&policy.coin.outpoint)?)?;

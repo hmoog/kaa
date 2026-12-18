@@ -63,8 +63,8 @@ rules of the libraries, not of a script.
 
 | Property | Test |
 | --- | --- |
-| `Live<Account>::check_paired` finds the account at any input and refuses an account without the controller it names among the inputs, an account that is no input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_without_the_controller_it_names` (kaa-devkit-argent) |
-| `Live<Account>::check_paired` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` (kaa-devkit-argent) |
+| `Live<Account>::check_continued` finds the account at any input and refuses an account without the controller it names among the inputs, an account that is no input, and an account with no successor, two, or one bound to another input. | `the_library_refuses_an_account_without_the_controller_it_names` (kaa-devkit-argent) |
+| `Live<Account>::check_continued` refuses two accounts that name one controller. | `the_library_refuses_two_accounts_that_name_one_controller` (kaa-devkit-argent) |
 | The fee of a transaction that spends an outpoint twice is refused, and so is the storage mass of one without an input or with a zero amount. The relay floor is a number for any committed storage mass. | `the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take` (kaa-devkit-argent) |
 | `TxContextExt::account` appends the account as the next input of a transaction and its successor as the next output, bound to that input, or no output for an account that closes, and refuses a successor that names zero or the account itself. | `the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it` (kaa-devkit-argent) |
 | `Policy::check_laid_in` refuses a policy at another input than the one given, and a policy with no successor, two, or one bound to another input. `Policy::signature_script` puts the reference to the policy's caller where its witness starts. | `a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference` (kaa-devkit-argent) |
