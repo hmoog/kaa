@@ -132,8 +132,8 @@ prints it.
 | Transactions per block, by mass alone | 95 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script
-units are. [Costs](docs/costs.md) has more coins, more payees, tokens,
-other reserves, and kaspa-ots-chain's published numbers.
+units are. [Costs](docs/costs.md) has more coins, more payees, tokens
+and other reserves.
 
 ## Limits
 
@@ -186,5 +186,5 @@ assumed and what is not verified.
 | [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the public key, the witness, and what the key signs: the engine's signing hash. |
 | [`docs/wallet.md`](docs/wallet.md) | The signing journal. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |
-| [`docs/costs.md`](docs/costs.md) | Sizes and masses, beside kaspa-ots-chain's. |
+| [`docs/costs.md`](docs/costs.md) | Sizes and masses. |
 | [`docs/open-questions.md`](docs/open-questions.md) | What is still open. |

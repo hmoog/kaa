@@ -1761,7 +1761,6 @@ dependencies = [
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
- "kaa-examples-sigscheme-ots",
  "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",

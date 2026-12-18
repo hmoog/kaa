@@ -50,13 +50,6 @@ impl SigningKey {
         panic!("exhausted all 2^64 fixed-sum signature counter trials");
     }
 
-    /// The value of each chain at its digit, in order, whatever the sum of `digits`.
-    // Only behind the feature: values for a second set of digits can reveal enough to forge.
-    #[cfg(feature = "test-hooks")]
-    pub fn chain_values(&self, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
-        self.values(&self.public_seed(), digits)
-    }
-
     /// The value of chain `chain` after `steps.end` steps, from `word`, its value after
     /// `steps.start` steps, under `public_seed`.
     pub(super) fn advance(
