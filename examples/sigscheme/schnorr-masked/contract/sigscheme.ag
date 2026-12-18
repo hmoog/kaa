@@ -49,8 +49,7 @@ actor SigScheme owns SigSchemeState {
         require(next_commitment != commitment);
         // The signature fixes what the successor holds.
         unrestricted(next.value);
-        SigSchemeState updated = { commitment: next_commitment };
-        become next <- SigScheme(updated);
+        become next <- SigScheme(SigSchemeState { commitment: next_commitment });
     }
 }
 

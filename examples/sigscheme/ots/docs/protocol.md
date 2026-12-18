@@ -115,7 +115,7 @@ then the two. The dispatch tag is the four bytes by which the compiled
 script selects its entry, and the script is the compiled script with its
 state. The compiled script checks the length of each fixed-size argument
 on entry. `Ots::signature_script` builds the witness. With the account
-at input 0 it is 1,915 bytes.
+at input 0 it is 1,913 bytes.
 
 ## What the key signs
 

@@ -55,12 +55,13 @@ fn the_app_holds_one_actor_with_one_entry() {
 
     // The entry takes the engine's signing hash of its input for the hash type "all", once, and has
     // the engine verify a signature over exactly those 32 bytes under the public key it holds.
-    assert_eq!(source.matches("byte[32] m = OpSigHash(1);").count(), 1);
+    assert_eq!(source.matches("require(OpWotsC(signature, OpSigHash(1), public_key));").count(), 1);
     assert_eq!(source.matches("OpSigHash(").count(), 1);
-    assert_eq!(source.matches("require(OpWotsC(signature, m, public_key));").count(), 1);
     assert_eq!(source.matches("OpWotsC(").count(), 1);
     assert_eq!(
-        source.matches("SigSchemeState updated = { public_key: next_public_key };").count(),
+        source
+            .matches("become next <- SigScheme(SigSchemeState { public_key: next_public_key });")
+            .count(),
         1
     );
 }
@@ -143,4 +144,4 @@ fn the_compiled_script_takes_one_signing_hash_and_verifies_one_signature() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 141;
+const SCRIPT_BYTES: usize = 139;

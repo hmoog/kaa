@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "7ccb0557281d5ff8fd92ce5626e805d59194aacfd0a57bad54b6c298406e84e2",
+  "id": "847c33b5c677700a6c7b6f248ef4800bab310c866efd7e2e992095de56581a27",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -97,7 +97,7 @@
                   "kind": "constructed",
                   "actor": "SigScheme",
                   "template_id": "template/sig_scheme",
-                  "state_expr": "updated"
+                  "state_expr": "SigSchemeState { commitment: next_commitment }"
                 }
               }
             ]

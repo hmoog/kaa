@@ -65,7 +65,10 @@ fn the_app_holds_one_actor_with_one_entry() {
 
     // The state is the key, and the successor holds the next key.
     assert_eq!(source.matches("\n    byte[32] key;\n}").count(), 1);
-    assert_eq!(source.matches("SigSchemeState updated = { key: next_key };").count(), 1);
+    assert_eq!(
+        source.matches("become next <- SigScheme(SigSchemeState { key: next_key });").count(),
+        1
+    );
 
     // Every source the tests compile exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root())
@@ -102,10 +105,10 @@ fn the_script_reads_no_account_and_no_other_input_or_output() {
         assert_eq!(source.matches(absent).count(), 0, "{absent}");
     }
     assert_eq!(source.matches("require(").count(), 1);
-    assert_eq!(source.matches("byte[32] m = OpSigHash(1);").count(), 1);
+    assert_eq!(source.matches("OpSigHash(1)").count(), 1);
     assert_eq!(source.matches("OpSigHash(").count(), 1);
     let verified = format!(
-        "require(OpSphincs(byte[](signature), m, byte[](key), {}));",
+        "require(OpSphincs(byte[](signature), OpSigHash(1), byte[](key), {}));",
         SlhDsa::PARAMETER_SET
     );
     assert_eq!(source.matches(&verified).count(), 1);
@@ -181,4 +184,4 @@ fn the_script_size_is_the_recorded_one() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 142;
+const SCRIPT_BYTES: usize = 140;

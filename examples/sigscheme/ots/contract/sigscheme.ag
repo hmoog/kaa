@@ -49,13 +49,11 @@ actor SigScheme owns SigSchemeState {
         // The key signs the engine's signing hash of this input, for the
         // hash type "all". That hash covers every input by its outpoint,
         // the script this input spends and every output.
-        byte[32] m = OpSigHash(1);
-        require(OpWotsC(signature, m, public_key));
+        require(OpWotsC(signature, OpSigHash(1), public_key));
 
         // The signature fixes what the successor holds.
         unrestricted(next.value);
-        SigSchemeState updated = { public_key: next_public_key };
-        become next <- SigScheme(updated);
+        become next <- SigScheme(SigSchemeState { public_key: next_public_key });
     }
 }
 

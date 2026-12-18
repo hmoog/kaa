@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "33d2b1f3a943f5dd4e22841d9dfcc8db04688a0b212e01678eee72b26d7d2848",
+  "id": "c4c7f4f49d8479bf789455049da57a7601d34b9585aa3f84f570c65717716806",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -111,7 +111,7 @@
                   "kind": "constructed",
                   "actor": "Policy",
                   "template_id": "template/policy",
-                  "state_expr": "updated"
+                  "state_expr": "PolicyState { spend: next_spend, recovery: next_recovery }"
                 }
               }
             ]

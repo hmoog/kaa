@@ -90,8 +90,7 @@ actor Policy owns PolicyState {
         // What this policy holds afterwards is the recovery controller's
         // to decide.
         unrestricted(next.value);
-        PolicyState updated = { spend: next_spend, recovery: next_recovery };
-        become next <- Policy(updated);
+        become next <- Policy(PolicyState { spend: next_spend, recovery: next_recovery });
     }
 }
 

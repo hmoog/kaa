@@ -95,8 +95,7 @@ entry recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery) e
     }
     require(OpTxInputScriptSigSubstr(OpCovInputIdx(recovery, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + spent, 2)));
     unrestricted(next.value);
-    PolicyState updated = { spend: next_spend, recovery: next_recovery };
-    become next <- Policy(updated);
+    become next <- Policy(PolicyState { spend: next_spend, recovery: next_recovery });
 }
 ```
 
@@ -109,8 +108,8 @@ entry recover(byte[2] caller_ref, byte[32] next_spend, byte[32] next_recovery) e
 3. **The value is free.** What the policy holds afterwards is the
    recovery controller's to decide.
 4. **The policy comes back holding the witness's names.**
-   `become next <- Policy(updated)`: the successor holds the script with
-   exactly the two names of the witness. A successor with other names
+   `become next <- Policy(PolicyState { ... })`: the successor holds the
+   script with exactly the two names of the witness. A successor with other names
    is refused.
 
 The path answers every caller and looks at nothing else: not the
@@ -165,7 +164,7 @@ The policy's input authorizes exactly one output, and that output is its
 successor, wherever it stands. On the spend path the successor holds the
 same script (`become next <- self`). On the recovery path it holds the
 script with the new state (`validateOutputState(gen__next_output_idx,
-updated)`). These rules make the policy's covenant ID mean one output of
+...)`). These rules make the policy's covenant ID mean one output of
 this script for as long as the lineage lives. `unrestricted(next.value)`
 stands in the source because the compiler insists that every entry says
 something about the value of what it emits, and writes nothing into the
