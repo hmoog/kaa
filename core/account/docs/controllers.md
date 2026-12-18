@@ -13,6 +13,7 @@ with this crate.
 The examples are [kaa-examples-sigscheme-ots-contract](../../../examples/sigscheme/ots/README.md),
 [kaa-examples-sigscheme-schnorr-contract](../../../examples/sigscheme/schnorr/README.md),
 [kaa-examples-sigscheme-schnorr-masked-contract](../../../examples/sigscheme/schnorr-masked/README.md),
+[kaa-examples-sigscheme-slh-dsa-contract](../../../examples/sigscheme/slh-dsa/README.md),
 and [kaa-examples-policy-recovery-contract](../../../examples/policy/recovery/README.md). No library among
 them depends on another: only their tests and the recovery policy's
 example combine them.

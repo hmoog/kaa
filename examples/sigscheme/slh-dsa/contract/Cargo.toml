@@ -1,0 +1,28 @@
+[package]
+description            = "Example SLH-DSA sigscheme for kaa-core-account: the script engine verifies one stateless hash-based signature over the whole transaction"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-slh-dsa-contract"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace    = true
+kaa-devkit-argent.workspace = true
+kaa-devkit-wallet.workspace = true
+# SLH-DSA signing: the caller's key signs the engine's signing hash.
+slh-dsa.workspace = true
+
+[dev-dependencies]
+# The reference to a caller, for the tests that write a witness by hand.
+kaa-core-account.workspace                       = true
+kaa-examples-sigscheme-slh-dsa-testing.workspace = true
+kaa-testing.workspace                            = true
+# The recovery policy and its compiled script, for the tests that put this
+# controller in one of its slots (tests/composition.rs).
+kaa-examples-policy-recovery-contract.workspace = true
+kaa-examples-policy-recovery-testing.workspace  = true
+kaspa-consensus-core.workspace                  = true
+kaspa-txscript.workspace                        = true

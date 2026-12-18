@@ -1889,6 +1889,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "kaa-examples-sigscheme-slh-dsa-contract"
+version = "0.1.0"
+dependencies = [
+ "argent-runtime",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-policy-recovery-contract",
+ "kaa-examples-policy-recovery-testing",
+ "kaa-examples-sigscheme-slh-dsa-testing",
+ "kaa-testing",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "slh-dsa",
+]
+
+[[package]]
+name = "kaa-examples-sigscheme-slh-dsa-testing"
+version = "0.1.0"
+dependencies = [
+ "argent-runtime",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-sigscheme-slh-dsa-contract",
+ "kaa-testing",
+ "kaspa-consensus-core",
+ "slh-dsa",
+]
+
+[[package]]
 name = "kaa-testing"
 version = "0.1.0"
 dependencies = [

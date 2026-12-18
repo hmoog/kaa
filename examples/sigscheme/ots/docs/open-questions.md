@@ -84,10 +84,13 @@ hash type that `OpSigHash` takes, the format of the signature that
 
 ## 8. A hash-based sigscheme whose keys sign more than once
 
-A sigscheme for SLH-DSA (FIPS 205) would sign more than once per key,
-need no signing journal, and could stand beside this one, named directly
-or by a recovery policy. The branch `pq` has an opcode for it,
-`OpSphincs`, which the compilers this workspace builds from compile as a
-builtin. No script here uses it. Open: what such a sigscheme costs. A
-signature of the smallest parameter set is 7,856 bytes, against 1,728
-here.
+The [SLH-DSA sigscheme](../../slh-dsa/README.md) is one: its key signs
+any number of spends, it needs no signing journal, and it stands beside
+this one, named directly or by a recovery policy. The script engine
+verifies its signature with `OpSphincs`, another opcode of the branch
+`pq`. A signature of its smallest parameter set is 7,856 bytes, against
+1,728 here, and [what a payment costs](../../slh-dsa/README.md#what-it-costs)
+follows from that. Open: which of the two an account should name for
+spending and which for recovery. A key that signs rarely pays the larger
+signature rarely, and a key chain that is used rarely has a journal that
+must be kept for as long ([question 4](#4-backups-and-several-devices)).

@@ -46,6 +46,7 @@ a run holds what the walkthroughs print.
 | Source of Silverscript | commit `53b28e7` of `github.com/hmoog/silverscript`: the release 1.0.3 with the builtins `OpSigHash`, `OpSphincs` and `OpWotsC` added, as a patch over the release |
 | `blake3` | `1.8.5` |
 | `secp256k1` | `0.29` |
+| `slh-dsa` | `=0.2.0`, the version the script engine verifies with |
 | Rust | 1.95.0 or later, edition 2024 |
 
 Versions are set once in the [workspace manifest](../Cargo.toml), and
@@ -63,5 +64,6 @@ are built from forks that compile the three opcodes as builtins of the
 same names. The script engine runs here with the opcodes on, in the
 wallet kit and in Argent's runtime. The one-time-signature sigscheme's
 script uses `OpSigHash` and `OpWotsC`
-([how](../examples/sigscheme/ots/docs/protocol.md)). No script in this
-workspace uses `OpSphincs`.
+([how](../examples/sigscheme/ots/docs/protocol.md)), and the SLH-DSA
+sigscheme's uses `OpSigHash` and `OpSphincs`
+([how](../examples/sigscheme/slh-dsa/README.md#how-it-works)).
