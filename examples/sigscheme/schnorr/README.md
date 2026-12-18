@@ -174,7 +174,7 @@ The example is two crates. Keys come from the caller, as key pairs of
 | [`contract/generated/`](contract/generated/SigScheme.sil) | What the pinned compiler makes of it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/schnorr.rs`](contract/src/schnorr.rs) | `Schnorr`: what the sigscheme holds, and what it adds to the devkit's `Spend`: its signature, its witness and its check of a key. |
-| [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, a payment, the witness, closing the account, and what a spend signs beside. |
+| [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, a payment and the witness. |
 | [`contract/tests/refusals.rs`](contract/tests/refusals.rs) | A signed payment cannot be changed, and no other signature takes its place. |
 | [`contract/tests/successor.rs`](contract/tests/successor.rs) | The next key. |
 | [`contract/tests/composition.rs`](contract/tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery-contract as a dev-dependency. |
