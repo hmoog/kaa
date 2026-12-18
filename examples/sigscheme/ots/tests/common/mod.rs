@@ -244,11 +244,9 @@ impl Raw {
         self.message_with(self.sighash())
     }
 
-    /// Build the transaction with `signature` in the controller's witness, and with this layout's
-    /// own `m` and the helper signature over it: everything in the witness but the one-time
-    /// signature fits the layout.
+    /// Build the transaction with `signature` in the controller's witness, whatever it was made
+    /// for: everything in the witness but the one-time signature fits the layout.
     pub fn build(&self, kit: &Kit<'_>, signature: &Signature) -> Transaction {
-        let m = self.sighash();
         let mut inputs = vec![
             Extra {
                 coin: self.account.coin.clone(),
@@ -263,8 +261,6 @@ impl Raw {
                     AT_ACCOUNT,
                     self.previous,
                     signature,
-                    m,
-                    &Ots::helper_signature(&m),
                 )
                 .unwrap(),
             },
@@ -286,10 +282,8 @@ impl Raw {
 }
 
 /// The signature script that spends a sigscheme holding `state` through `authorize` with
-/// `signature` over a message with `m` and `helper` as the helper signature, beside the caller that
-/// `caller_ref` names, for the account at input `account_input`, and leaves it holding the guard
-/// `previous`.
-#[allow(clippy::too_many_arguments)]
+/// `signature`, beside the caller that `caller_ref` names, for the account at input
+/// `account_input`, and leaves it holding the guard `previous`.
 pub fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
@@ -297,16 +291,12 @@ pub fn signature_script(
     account_input: usize,
     previous: Word,
     signature: &Signature,
-    m: Word,
-    helper: &[u8],
 ) -> Result<Vec<u8>> {
     let args = [
         ArtifactValue::Int(i64::try_from(account_input)?),
         ArtifactValue::Bytes(previous.to_vec()),
         ArtifactValue::Bytes(signature.salt.to_vec()),
         ArtifactValue::Bytes(signature.proof.clone()),
-        ArtifactValue::Bytes(m.to_vec()),
-        ArtifactValue::Bytes(helper.to_vec()),
     ];
     state.signature_script(kit, "authorize", caller_ref, &args)
 }
@@ -316,10 +306,9 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
     tx.signing_hash(entries, index).unwrap()
 }
 
-/// Put into input `at` of `tx` the witness of the controller `signer` with `signature` over a
-/// message with `m`, for the account at input `account`, the helper signature over `m`, and
-/// `previous` for its successor. It starts with the reference to that account, only spent.
-#[allow(clippy::too_many_arguments)]
+/// Put into input `at` of `tx` the witness of the controller `signer` with `signature`, for the
+/// account at input `account`, and `previous` for its successor. It starts with the reference to
+/// that account, only spent.
 pub fn put_witness(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -328,10 +317,9 @@ pub fn put_witness(
     signer: &Ots,
     previous: Word,
     signature: &Signature,
-    m: Word,
 ) {
     let caller_ref = CallerRef::new(account as u16, false).unwrap();
-    put_witness_asked(kit, tx, at, account, signer, previous, signature, m, &caller_ref);
+    put_witness_asked(kit, tx, at, account, signer, previous, signature, &caller_ref);
 }
 
 /// [`put_witness`] with a witness that starts with `caller_ref`.
@@ -344,13 +332,10 @@ pub fn put_witness_asked(
     signer: &Ots,
     previous: Word,
     signature: &Signature,
-    m: Word,
     caller_ref: &CallerRef,
 ) {
-    let helper = Ots::helper_signature(&m);
     tx.inputs[at].signature_script =
-        signature_script(kit, signer, caller_ref, account, previous, signature, m, &helper)
-            .unwrap();
+        signature_script(kit, signer, caller_ref, account, previous, signature).unwrap();
     tx.finalize();
 }
 

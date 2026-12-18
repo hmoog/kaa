@@ -305,12 +305,12 @@ reserve of 20 KAS:
 | --- | ---: | ---: | ---: |
 | the Schnorr sigscheme | 3 | 940 | 341,000 |
 | the masked Schnorr sigscheme | 3 | 999 | 346,900 |
-| the one-time-signature sigscheme | 3 | 9,453 | 1,890,600 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,879 | 1,975,800 |
+| the one-time-signature sigscheme | 3 | 9,292 | 1,858,400 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 9,718 | 1,943,600 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 246
-bytes for the Schnorr sigscheme, 305 for the masked one and 8,759 for
+bytes for the Schnorr sigscheme, 305 for the masked one and 8,598 for
 the one-time-signature sigscheme, and 426 bytes more for a recovery
 policy in front of it. Each controller's witness starts with the three
 bytes of the reference to its caller.
@@ -319,7 +319,7 @@ bytes of the reference to its caller.
 
 | Point | Where |
 | --- | --- |
-| The one-time-signature sigscheme reaches the transaction through a helper Schnorr signature that anyone can make: its secret key is 1. The argument that this fixes the transaction rests on hash collision resistance, not on a secret or on the discrete logarithm, and has not been independently reviewed. | [The argument](examples/sigscheme/ots/docs/protocol.md#the-argument) |
+| The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash`, an opcode of Rusty Kaspa's branch `pq`. No release of Kaspa holds it and only testnet 14 activates it: on any other network the script fails, and a sigscheme opened there cannot be spent. | [How the script takes it](examples/sigscheme/ots/docs/protocol.md#how-the-script-takes-it) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme/ots/docs/wallet.md#what-it-does-not) |
 | The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
 

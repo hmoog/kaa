@@ -242,8 +242,7 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
         rest = rest.replacen(&written, "", 1);
     }
     // Apart from them the code of the script calls no function of `ots.ag` that makes a tagged
-    // hash, hashes nothing and spells no tag. The one byte 0x01 left is the hash type the script
-    // appends to the helper signature.
+    // hash, hashes nothing and spells no tag.
     let code: Vec<&str> =
         rest.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
     let code = code.join("\n");
@@ -253,10 +252,8 @@ fn every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_
     assert_eq!(code.matches("blake3(").count(), 0);
     for byte in bytes {
         let literal = format!("byte[1](0x{byte:02x})");
-        let left = if byte == 0x01 { 1 } else { 0 };
-        assert_eq!(code.matches(&literal).count(), left, "{literal}");
+        assert_eq!(code.matches(&literal).count(), 0, "{literal}");
     }
-    assert_eq!(code.matches("helper + byte[1](0x01)").count(), 1);
 }
 
 // ---------------------------------------------------------------------------

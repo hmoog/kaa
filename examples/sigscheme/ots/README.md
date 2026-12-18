@@ -28,12 +28,12 @@ A key signs a message of five 32-byte words: the sigscheme's covenant
 ID, the covenant ID of the account it signs for, the guard, the next
 guard, and `m`, the script engine's own signing hash of the sigscheme's
 input. That hash covers every input by its outpoint and every output of
-the transaction. No opcode returns it to a script, so the witness
-carries `m` with a helper signature: a BIP-340 signature by the public
-key whose secret is 1, which anyone can make. The script checks that
-one signature against both the engine's hash and `m`. Short of a
-collision of the BIP-340 challenge hash, it passes both only if they
-are equal ([the argument](docs/protocol.md#the-argument)).
+the transaction. The script takes it from the engine with `OpSigHash`,
+so a witness carries no hash
+([`m` is the transaction](docs/protocol.md#m-is-the-transaction)).
+`OpSigHash` is an opcode of Rusty Kaspa's branch `pq`. No release of
+Kaspa holds it, and only testnet 14 activates it
+([building](../../../docs/building.md#pinned-versions)).
 
 ![What one spend checks: m is the transaction, the five words of the message, the one-time signature over them, and the successor](docs/images/signature.svg)
 
@@ -112,12 +112,12 @@ prints it.
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 6,532 bytes |
-| Witness of the sigscheme's input | 8,759 bytes |
-| Script units of the sigscheme | 376,598 |
-| Transaction | 9,453 bytes |
-| Compute / transient / storage mass | 14,623 / 37,812 / 2,631 |
-| Relay fee floor | 1,890,600 sompi |
+| Script of the sigscheme | 6,469 bytes |
+| Witness of the sigscheme's input | 8,598 bytes |
+| Script units of the sigscheme | 175,827 |
+| Transaction | 9,292 bytes |
+| Compute / transient / storage mass | 12,462 / 37,168 / 2,631 |
+| Relay fee floor | 1,858,400 sompi |
 | Transactions per block, by mass alone | 26 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script
@@ -159,7 +159,7 @@ assumed and what is not verified.
 | [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots --test generated` rewrites it. |
 | [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature: verifier and tags, and the signing key and the signature, one file each. |
 | [`src/spend_message.rs`](src/spend_message.rs) | The signed message, `SpendMessage`. |
-| [`src/ots.rs`](src/ots.rs) | `Ots`: what the sigscheme holds, its helper key, and what it adds to the devkit's `Spend`. |
+| [`src/ots.rs`](src/ots.rs) | `Ots`: what the sigscheme holds and what it adds to the devkit's `Spend`. |
 | [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |
 | [`src/error.rs`](src/error.rs), [`src/result.rs`](src/result.rs) | `Error` and `Result`. |
 | [`examples/`](examples) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |

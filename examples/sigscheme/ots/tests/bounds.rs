@@ -10,10 +10,10 @@
 //!
 //! Observed with the pinned compiler, as the first two tests print them under `--nocapture`:
 //!
-//!   30 coins, 1 payee    32 inputs, 3 outputs    12,942 tx bytes
-//!       compute mass 17,742
-//!   1 coin, 12 payees    3 inputs, 14 outputs    10,063 tx bytes
-//!       compute mass 18,823
+//!   30 coins, 1 payee    32 inputs, 3 outputs    11,820 tx bytes
+//!       compute mass 14,620
+//!   1 coin, 12 payees    3 inputs, 14 outputs    9,811 tx bytes
+//!       compute mass 16,571
 //!
 //! The sigscheme's script units vary a little with the signature. The numbers are measurements, not
 //! limits the tests assert.
@@ -81,9 +81,9 @@ fn a_spend_of_fourteen_outputs_passes() {
 
 #[test]
 fn the_controller_runs_about_the_same_units_however_large_the_spend() {
-    // The engine charges each signature check a fixed cost, whatever the transaction it hashes.
-    // What still varies between spends is small: the one-time signature, which differs with what it
-    // signs.
+    // The engine charges the script the same for the signing hash, whatever the transaction it
+    // hashes. What still varies between spends is small: the one-time signature, which differs with
+    // what it signs.
     let kit = kit();
     let units: Vec<u64> = [(1, 1), (30, 1), (1, 12)]
         .into_iter()

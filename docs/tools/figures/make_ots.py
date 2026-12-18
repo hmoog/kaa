@@ -68,9 +68,9 @@ figs.append(f)
 
 # ---------------------------------------------------------------- 2. signature
 f = Fig("signature", 960, 520, "What one spend of the one-time-signature sigscheme checks",
-        "Four checks in order. First, m is this transaction: the witness carries m and a helper signature by a key whose "
-        "secret is 1. The same helper signature is checked against the engine's signing hash of this input and against m, "
-        "and passes both only if the two are equal. Second, the message: five 32-byte words, the sigscheme's covenant ID, "
+        "Four checks in order. First, m is this transaction: the script takes m from the engine, which gives it the "
+        "signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. "
+        "Second, the message: five 32-byte words, the sigscheme's covenant ID, "
         "the covenant ID of the account at the input the witness names, the guard the sigscheme holds, the guard it holds "
         "afterwards, and m. Third, the key the guard commits to signed the message: the digest of the spend tag, the salt and the message "
         "says how far each of the proof's 64 chain values is hashed, and their ends give the one-time public key, which "
@@ -80,12 +80,10 @@ BX, BW = 30, 900
 f.comment("1. m is this transaction")
 f.rect(BX, 22, BW, 140, "frame", rx=10)
 numbered(f, BX + 16, 52, 1, "m is this transaction", 400, bold=True)
-f.box(BX + 20, 72, 240, 60, "sigschemewhite", "Engine's signing hash", ["of this input: the transaction"])
-f.box(BX + 330, 72, 240, 60, "sigschemewhite", "Helper signature", ["by a key whose secret is 1"])
-f.box(BX + 640, 72, 240, 60, "sigschemewhite", "m", ["from the witness"])
-labelled(f, [(BX + 328, 102), (BX + 262, 102)], "checked")
-labelled(f, [(BX + 572, 102), (BX + 638, 102)], "checked")
-f.text(BX + 20, 152, "One signature passes both checks only if m is the engine's signing hash.", 13, fill=MUTED, limit=860)
+f.box(BX + 20, 72, 300, 60, "sigschemewhite", "Engine's signing hash", ["of this input: the transaction"])
+f.box(BX + 580, 72, 300, 60, "sigschemewhite", "m", ["never part of a witness"])
+labelled(f, [(BX + 322, 102), (BX + 578, 102)], "the script takes it from the engine")
+f.text(BX + 20, 152, "The script asks for the hash type that covers every input and every output. A witness holds no hash.", 13, fill=MUTED, limit=860)
 
 f.comment("2. the message")
 f.rect(BX, 178, BW, 124, "frame", rx=10)
@@ -94,7 +92,7 @@ words = [("sigscheme", "Sigscheme ID", ["covenant ID of", "this input"]),
          ("account", "Account ID", ["covenant ID where", "the witness points"]),
          ("sigscheme", "Guard", ["what the sigscheme", "holds now"]),
          ("sigscheme", "Next guard", ["what it holds", "afterwards"]),
-         ("sigschemewhite", "m", ["the transaction,", "checked in 1"])]
+         ("sigschemewhite", "m", ["the transaction,", "taken in 1"])]
 WW, WG = 164, 10
 for i, (kind, title, lines) in enumerate(words):
     f.box(BX + 20 + i * (WW + WG), 222, WW, 68, kind, title, lines)

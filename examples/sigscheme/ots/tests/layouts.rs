@@ -78,13 +78,7 @@ impl Signer {
 
     /// The controller's witness with the reference to a caller at input `caller` that is only
     /// spent, and with `account_input` as the account's input, which may be any integer.
-    fn witness(
-        &self,
-        caller: usize,
-        account_input: i64,
-        signature: &Signature,
-        m: Word,
-    ) -> Vec<u8> {
+    fn witness(&self, caller: usize, account_input: i64, signature: &Signature) -> Vec<u8> {
         let caller_ref = CallerRef::new(caller as u16, false).unwrap();
         let args = [
             ArtifactValue::Bytes(caller_ref.number().to_vec()),
@@ -92,8 +86,6 @@ impl Signer {
             ArtifactValue::Bytes(self.previous().to_vec()),
             ArtifactValue::Bytes(signature.salt.to_vec()),
             ArtifactValue::Bytes(signature.proof.clone()),
-            ArtifactValue::Bytes(m.to_vec()),
-            ArtifactValue::Bytes(Ots::helper_signature(&m).to_vec()),
         ];
         scripts()
             .entry_signature_script(
@@ -129,7 +121,7 @@ impl Signer {
     ) -> (Signature, Word) {
         let m = sighash(tx, entries, at);
         let signature = self.signature(entries[account].covenant_id.unwrap_or_default(), m);
-        tx.inputs[at].signature_script = self.witness(caller, account as i64, &signature, m);
+        tx.inputs[at].signature_script = self.witness(caller, account as i64, &signature);
         tx.finalize();
         (signature, m)
     }
@@ -196,7 +188,7 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
         paired(vec![ordinary(0x11), kept(&account, 1), signer.pair(&kit, 2), paid(&account, &coin)])
     };
     let (mut tx, entries) = layout();
-    let (signature, m) = signer.sign(&mut tx, &entries, 2, 1);
+    let (signature, _) = signer.sign(&mut tx, &entries, 2, 1);
     tx.assert_accepted(&entries);
 
     // The same signature with the witness pointing elsewhere: at the coin and at the coin, which
@@ -205,13 +197,13 @@ fn the_witness_says_where_the_account_stands_and_the_signature_holds_it_there() 
     // names the account's input.
     for pointed in [0, 2, 3, 4] {
         let mut pointing = tx.clone();
-        pointing.inputs[2].signature_script = signer.witness(1, pointed, &signature, m);
+        pointing.inputs[2].signature_script = signer.witness(1, pointed, &signature);
         pointing.finalize();
         assert_eq!(refusing(&pointing, &entries), [2], "the witness points at input {pointed}");
     }
     // At a negative index the engine stops the controller's script: no input has that index.
     let mut negative = tx.clone();
-    negative.inputs[2].signature_script = signer.witness(1, -1, &signature, m);
+    negative.inputs[2].signature_script = signer.witness(1, -1, &signature);
     negative.finalize();
     assert!(matches!(negative.run(&entries, 2), Err(TxScriptError::InvalidIndex(-1))));
     for index in [0, 1, 3] {
@@ -303,7 +295,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     first_signer.sign(&mut wrong, &entries, 1, 0);
     let other = sighash(&wrong, &entries, 3);
     wrong.inputs[3].signature_script =
-        second_signer.witness(2, 2, &second_signer.signature(first.id, other), other);
+        second_signer.witness(2, 2, &second_signer.signature(first.id, other));
     wrong.finalize();
     assert_eq!(refusing(&wrong, &entries), [3]);
 
@@ -311,7 +303,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     // either coin or nothing: the first controller refuses each.
     for pointed in [2, 3, 4, 5, 6] {
         let mut pointing = tx.clone();
-        pointing.inputs[1].signature_script = first_signer.witness(0, pointed, &signature, m);
+        pointing.inputs[1].signature_script = first_signer.witness(0, pointed, &signature);
         pointing.finalize();
         assert_eq!(refusing(&pointing, &entries), [1], "the witness points at input {pointed}");
     }
@@ -324,8 +316,8 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     second_signer.sign(&mut other, &entries, 3, 2);
     other.assert_accepted(&entries);
 
-    // The first signature in another layout: the second pair in front. Its own signing hash beside
-    // it, or the one it signed, which is not this transaction's.
+    // The first signature in another layout: the second pair in front. The signing hash of its
+    // input there is not the one it signed.
     let (mut swapped, entries) = paired(vec![
         kept(&second, 0),
         second_signer.pair(&kit, 1),
@@ -335,18 +327,15 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
         paid(&first, &first_coin),
     ]);
     second_signer.sign(&mut swapped, &entries, 1, 0);
-    let own = sighash(&swapped, &entries, 3);
-    assert_ne!(own, m);
-    for m in [own, m] {
-        swapped.inputs[3].signature_script = first_signer.witness(2, 2, &signature, m);
-        swapped.finalize();
-        assert_eq!(refusing(&swapped, &entries), [3]);
-    }
+    assert_ne!(sighash(&swapped, &entries, 3), m);
+    swapped.inputs[3].signature_script = first_signer.witness(2, 2, &signature);
+    swapped.finalize();
+    assert_eq!(refusing(&swapped, &entries), [3]);
 
     // The first account alone, its controller and its coin.
     let (mut alone, entries) =
         paired(vec![kept(&first, 0), first_signer.pair(&kit, 1), paid(&first, &first_coin)]);
-    alone.inputs[1].signature_script = first_signer.witness(0, 0, &signature, m);
+    alone.inputs[1].signature_script = first_signer.witness(0, 0, &signature);
     alone.finalize();
     assert_eq!(refusing(&alone, &entries), [1]);
 }
@@ -435,8 +424,6 @@ fn two_sign(
         AT_ACCOUNT,
         chain.after(0),
         &signature,
-        m,
-        &Ots::helper_signature(&m),
     )
     .unwrap();
     (layout.owner_signed(kit, front.1.key(0)), layout.entries())
