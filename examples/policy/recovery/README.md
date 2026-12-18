@@ -1,4 +1,4 @@
-# kaa-examples-policy-recovery
+# The recovery policy
 
 The recovery policy is an example
 [policy](../../../README.md#two-kinds-of-controller). It names a spend
@@ -7,9 +7,9 @@ signature. Payments go through the spend controller. When the spend
 controller can sign no more, the recovery controller installs a new
 one, and the account keeps its ID, its address and everything it
 holds. The root README
-[introduces it](../../../README.md#the-recovery-policy). This
-crate holds its script and the library that hands it to a signing
-library.
+[introduces it](../../../README.md#the-recovery-policy). The crate
+`kaa-examples-policy-recovery-contract` holds its script and the library
+that hands it to a signing library ([layout](#layout)).
 
 ## How it works
 
@@ -178,7 +178,7 @@ What the libraries refuse before anything is signed:
   lists, among it a policy on its spend path that is asked about a
   change.
 
-The walkthrough `cargo run -p kaa-examples-policy-recovery --example chain`
+The walkthrough `cargo run -p kaa-examples-policy-recovery-contract --example chain`
 opens an account that names a one-time-signature sigscheme directly and
 moves it behind two levels. It pays through level 1, pays with the
 spend controller of level 2 once that of level 1 is lost, and has the
@@ -236,21 +236,31 @@ assumed and what is not verified.
 
 ## Layout
 
+The example is two crates. The policy holds no key, so no crate here
+holds a secret.
+
+| Crate | What it holds |
+| --- | --- |
+| [`contract/`](contract), `kaa-examples-policy-recovery-contract` | The script, what the policy holds, and the policy as a part of a spend's path. |
+| [`testing/`](testing), `kaa-examples-policy-recovery-testing` | What its tests share. Test keys only. |
+
 | Path | What it holds |
 | --- | --- |
-| [`contracts/policy.ag`](contracts/policy.ag) | The script. |
-| [`contracts/generated/`](contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery --test generated` rewrites it. |
-| [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/recoverable.rs`](src/recoverable.rs) | `Recoverable`. |
-| [`src/recoverable_ext.rs`](src/recoverable_ext.rs) | `RecoverableExt`. |
-| [`src/recovery.rs`](src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
-| [`src/error.rs`](src/error.rs) | `Error`: the names and the path the library refuses. |
-| [`tests/paths.rs`](tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
-| [`tests/chain.rs`](tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
-| [`tests/callers.rs`](tests/callers.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
-| [`tests/signed_paths.rs`](tests/signed_paths.rs), [`tests/signed_chain.rs`](tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
-| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
-| [`tests/common/`](tests/common/), [`tests/keys/`](tests/keys/), [`tests/contracts/open.ag`](tests/contracts/open.ag) | Shared helpers, the one-time-signature key chains of the signing tests, and the fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |
-| [`examples/chain.rs`](examples/chain.rs) | The walkthrough. |
+| [`contract/contracts/policy.ag`](contract/contracts/policy.ag) | The script. |
+| [`contract/contracts/generated/`](contract/contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery-contract --test generated` rewrites it. |
+| [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
+| [`contract/src/recoverable.rs`](contract/src/recoverable.rs) | `Recoverable`. |
+| [`contract/src/recoverable_ext.rs`](contract/src/recoverable_ext.rs) | `RecoverableExt`. |
+| [`contract/src/recovery.rs`](contract/src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
+| [`contract/src/error.rs`](contract/src/error.rs) | `Error`: the names and the path the library refuses. |
+| [`contract/tests/paths.rs`](contract/tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
+| [`contract/tests/chain.rs`](contract/tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
+| [`contract/tests/callers.rs`](contract/tests/callers.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
+| [`contract/tests/signed_paths.rs`](contract/tests/signed_paths.rs), [`contract/tests/signed_chain.rs`](contract/tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
+| [`contract/tests/generated.rs`](contract/tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
+| [`contract/tests/keys/`](contract/tests/keys/) | The one-time-signature key chains of the signing tests. |
+| [`contract/examples/chain.rs`](contract/examples/chain.rs) | The walkthrough. |
+| [`testing/src/lib.rs`](testing/src/lib.rs) | Openings, the scene of one account behind one policy, and transactions laid out by hand. |
+| [`testing/contracts/open.ag`](testing/contracts/open.ag) | The fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |
 | [`docs/policy.md`](docs/policy.md) | The script rule by rule, where the policy stands, and how it is opened. |
 | [`docs/security.md`](docs/security.md) | What the policy guarantees, what it leaves to the slots, the evidence, the assumptions, and what is not verified. |

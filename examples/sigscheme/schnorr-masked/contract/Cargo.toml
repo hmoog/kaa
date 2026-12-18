@@ -1,0 +1,34 @@
+[package]
+description            = "Example sigscheme for kaa-core-account: it holds a BLAKE3 commitment to a Schnorr key and installs a new one on every spend"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-schnorr-masked-contract"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace = true
+# The commitment to a key: see src/schnorr_masked.rs.
+blake3.workspace               = true
+kaa-devkit-argent.workspace    = true
+kaa-devkit-wallet.workspace    = true
+kaspa-consensus-core.workspace = true
+# BIP-340 signatures over the engine's signing hash: see src/schnorr_masked.rs.
+secp256k1.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The Argent compiler, for the tests that compile a fixture of their own.
+argent.workspace = true
+# The account and the reference to it as a caller, for the tests
+# that write an output or a witness by hand.
+kaa-core-account.workspace                              = true
+kaa-examples-sigscheme-schnorr-masked-testing.workspace = true
+kaa-testing.workspace                                   = true
+# The policy in front of this controller in tests/composition.rs.
+kaa-examples-policy-recovery-contract.workspace = true
+kaspa-txscript.workspace                        = true
+kaspa-txscript-errors.workspace                 = true
+tempfile.workspace                              = true

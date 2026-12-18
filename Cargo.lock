@@ -1732,14 +1732,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-examples-policy-recovery"
+name = "kaa-examples-policy-recovery-contract"
 version = "0.1.0"
 dependencies = [
- "argent",
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
+ "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-ots-contract",
  "kaa-examples-sigscheme-ots-wallet",
  "kaa-testing",
@@ -1748,6 +1748,21 @@ dependencies = [
  "kaspa-txscript-errors",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kaa-examples-policy-recovery-testing"
+version = "0.1.0"
+dependencies = [
+ "argent",
+ "argent-runtime",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-policy-recovery-contract",
+ "kaa-testing",
+ "kaspa-consensus-core",
+ "tempfile",
 ]
 
 [[package]]
@@ -1809,14 +1824,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-examples-sigscheme-schnorr"
+name = "kaa-examples-sigscheme-schnorr-contract"
 version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
- "kaa-examples-policy-recovery",
+ "kaa-examples-policy-recovery-contract",
+ "kaa-examples-sigscheme-schnorr-testing",
  "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1826,7 +1842,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-examples-sigscheme-schnorr-masked"
+name = "kaa-examples-sigscheme-schnorr-masked-contract"
 version = "0.1.0"
 dependencies = [
  "argent",
@@ -1835,7 +1851,8 @@ dependencies = [
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
- "kaa-examples-policy-recovery",
+ "kaa-examples-policy-recovery-contract",
+ "kaa-examples-sigscheme-schnorr-masked-testing",
  "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-txscript",
@@ -1843,6 +1860,37 @@ dependencies = [
  "secp256k1",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kaa-examples-sigscheme-schnorr-masked-testing"
+version = "0.1.0"
+dependencies = [
+ "argent-runtime",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-sigscheme-schnorr-masked-contract",
+ "kaa-testing",
+ "kaspa-consensus-core",
+ "secp256k1",
+ "tempfile",
+]
+
+[[package]]
+name = "kaa-examples-sigscheme-schnorr-testing"
+version = "0.1.0"
+dependencies = [
+ "argent-runtime",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-sigscheme-schnorr-contract",
+ "kaa-testing",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "secp256k1",
+ "tempfile",
 ]
 
 [[package]]

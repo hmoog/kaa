@@ -1,4 +1,4 @@
-# kaa-examples-sigscheme-schnorr: security
+# The Schnorr sigscheme: security
 
 What the Schnorr sigscheme guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a

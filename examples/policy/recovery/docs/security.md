@@ -1,4 +1,4 @@
-# kaa-examples-policy-recovery: security
+# The recovery policy: security
 
 What the recovery policy guarantees, the tests that show it, what it
 assumes, and what is not verified. That an asset moves only in a

@@ -1,0 +1,30 @@
+[package]
+description            = "Example Schnorr sigscheme for kaa-core-account: it checks one BIP-340 signature over the whole transaction"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-schnorr-contract"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace       = true
+kaa-devkit-argent.workspace    = true
+kaa-devkit-wallet.workspace    = true
+kaspa-consensus-core.workspace = true
+# BIP-340 signing: the caller's key signs the engine's signing hash.
+secp256k1.workspace = true
+
+[dev-dependencies]
+# The account and the reference to it as a caller, for the tests
+# that write an output or a witness by hand.
+kaa-core-account.workspace                       = true
+kaa-examples-sigscheme-schnorr-testing.workspace = true
+kaa-testing.workspace                            = true
+# The recovery policy, for the tests that put this controller in one of
+# its slots (tests/composition.rs).
+kaa-examples-policy-recovery-contract.workspace = true
+kaspa-txscript.workspace                        = true
+kaspa-txscript-errors.workspace                 = true
+tempfile.workspace                              = true

@@ -1,4 +1,4 @@
-# kaa-examples-sigscheme-schnorr-masked
+# The masked Schnorr sigscheme
 
 The masked Schnorr sigscheme is an example
 [sigscheme](../../../README.md#two-kinds-of-controller): the
@@ -86,8 +86,9 @@ let tx = kit.prove(&context)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 
-[`contracts/commitment.ag`](contracts/commitment.ag) holds the same hash
-as an Argent function, `key_commitment`, for other scripts to import.
+[`contract/contracts/commitment.ag`](contract/contracts/commitment.ag)
+holds the same hash as an Argent function, `key_commitment`, for other
+scripts to import.
 
 ## What it costs
 
@@ -108,7 +109,7 @@ The witness is the caller reference, the key, the signature, the next
 commitment, the entry's dispatch tag and the script, each with its push.
 The payment is 59 bytes larger than with the Schnorr sigscheme: the
 revealed key with its push, 33 bytes, and the longer script, 26.
-`cargo test -p kaa-examples-sigscheme-schnorr-masked --test costs -- --nocapture`
+`cargo test -p kaa-examples-sigscheme-schnorr-masked-contract --test costs -- --nocapture`
 prints every number.
 
 ## Limits
@@ -129,21 +130,30 @@ assumed and what is not verified.
 
 ## Layout
 
+The example is two crates. Keys come from the caller, as key pairs of
+`secp256k1`, and so does the choice of the next one: no crate here
+holds a secret or keeps track of the keys a wallet has revealed.
+
+| Crate | What it holds |
+| --- | --- |
+| [`contract/`](contract), `kaa-examples-sigscheme-schnorr-masked-contract` | The scripts, the state, the commitment, and what the sigscheme adds to a spend, the signature included. |
+| [`testing/`](testing), `kaa-examples-sigscheme-schnorr-masked-testing` | What its tests share. Test keys only. |
+
 | Path | What it holds |
 | --- | --- |
-| [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script, in Argent. It writes the commitment out and imports nothing. |
-| [`contracts/commitment.ag`](contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
-| [`contracts/generated/`](contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked --test generated` rewrites it. |
-| [`src/lib.rs`](src/lib.rs) | What the crate exports. |
-| [`src/schnorr_masked.rs`](src/schnorr_masked.rs) | `SchnorrMasked`: what the sigscheme holds, with its `commitment`, the only place in Rust that spells the tag, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
-| [`src/masked_signature.rs`](src/masked_signature.rs) | `MaskedSignature`: the key a spend reveals and the signature by it. |
-| [`src/error.rs`](src/error.rs) | `Error`: the commitments the library refuses, which the kit carries as `Error::Controller`. |
-| [`tests/spend.rs`](tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
-| [`tests/adversarial.rs`](tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
-| [`tests/composition.rs`](tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery as a dev-dependency. |
-| [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
-| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size, its opcodes and the tag. |
-| [`tests/costs.rs`](tests/costs.rs) | The cost table above. |
-| [`tests/common/mod.rs`](tests/common/mod.rs) | Fixtures: the test keys, openings, and transactions and witnesses written by hand. |
-| [`tests/contracts/key_commitment.ag`](tests/contracts/key_commitment.ag) | A fixture that runs `key_commitment` against the library's bytes. |
+| [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script, in Argent. It writes the commitment out and imports nothing. |
+| [`contract/contracts/commitment.ag`](contract/contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
+| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked-contract --test generated` rewrites it. |
+| [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
+| [`contract/src/schnorr_masked.rs`](contract/src/schnorr_masked.rs) | `SchnorrMasked`: what the sigscheme holds, with its `commitment`, the only place in Rust that spells the tag, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
+| [`contract/src/masked_signature.rs`](contract/src/masked_signature.rs) | `MaskedSignature`: the key a spend reveals and the signature by it. |
+| [`contract/src/error.rs`](contract/src/error.rs) | `Error`: the commitments the library refuses, which the kit carries as `Error::Controller`. |
+| [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
+| [`contract/tests/adversarial.rs`](contract/tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
+| [`contract/tests/composition.rs`](contract/tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery-contract as a dev-dependency. |
+| [`contract/tests/tokens.rs`](contract/tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
+| [`contract/tests/generated.rs`](contract/tests/generated.rs) | The checked-in Silverscript, the script's size, its opcodes and the tag. |
+| [`contract/tests/costs.rs`](contract/tests/costs.rs) | The cost table above. |
+| [`contract/tests/contracts/key_commitment.ag`](contract/tests/contracts/key_commitment.ag) | A fixture that runs `key_commitment` against the library's bytes. |
+| [`testing/src/lib.rs`](testing/src/lib.rs) | Fixtures: the test keys, openings, and transactions and witnesses written by hand. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |

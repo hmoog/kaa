@@ -403,10 +403,10 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
     assert_eq!(
         names,
         [
-            "examples/policy/recovery/contracts/generated/Policy.sil",
+            "examples/policy/recovery/contract/contracts/generated/Policy.sil",
             "examples/sigscheme/ots/contract/contracts/generated/SigScheme.sil",
-            "examples/sigscheme/schnorr-masked/contracts/generated/SigScheme.sil",
-            "examples/sigscheme/schnorr/contracts/generated/SigScheme.sil",
+            "examples/sigscheme/schnorr-masked/contract/contracts/generated/SigScheme.sil",
+            "examples/sigscheme/schnorr/contract/contracts/generated/SigScheme.sil",
         ]
     );
     let mut successors = 0;

@@ -9,7 +9,7 @@
 //! The account names the sigscheme directly: the account is input 0, the sigscheme stands right
 //! after it at input 1, and nothing stands between them. So the key decides everything the account
 //! does, its successor included. What a policy between the two adds is tested in the crate of that
-//! policy, such as `kaa-examples-policy-recovery`.
+//! policy, such as `kaa-examples-policy-recovery-contract`.
 //!
 //! Inputs are run in Rusty Kaspa's script engine. Nothing is submitted anywhere, and every key here
 //! is a public test value. One-time keys sign raw, with no journal.
@@ -279,9 +279,9 @@ fn only_the_key_changes_the_accounts_successor() {
 
     // The owner's key signs the redirect, and every input passes. This is what an account that
     // names the controller directly allows and an account behind a recovery policy
-    // (`kaa-examples-policy-recovery`) does not: there the spend path returns the account only as
-    // it was, whoever signs. Here the signature covers output 0 and nothing else has a say, so the
-    // key can move the account to another controller.
+    // (`kaa-examples-policy-recovery-contract`) does not: there the spend path returns the account
+    // only as it was, whoever signs. Here the signature covers output 0 and nothing else has a say,
+    // so the key can move the account to another controller.
     // `the_key_points_the_account_at_another_controller` in `tests/spend.rs` follows such a move to
     // its end.
     let tx = raw.owner_signed(kit, scene.chain.key(0));

@@ -293,7 +293,7 @@ carries only the controllers on its own path.
 So a payment never carries the recovery side: it pays only for the
 recovery policy itself, one input and 426 bytes, whatever its recovery
 controller is ([costs](#what-a-payment-costs)). Details:
-[kaa-examples-policy-recovery](examples/policy/recovery/README.md).
+[kaa-examples-policy-recovery-contract](examples/policy/recovery/README.md).
 
 ### What a payment costs
 
@@ -321,7 +321,7 @@ bytes of the reference to its caller.
 | --- | --- |
 | The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash` and has the engine verify its signature with `OpWotsC`, two opcodes of Rusty Kaspa's branch `pq`. No release of Kaspa holds them and only testnet 14 activates them: on any other network the script fails, and a sigscheme opened there cannot be spent. | [The opcodes of the branch `pq`](examples/sigscheme/ots/docs/open-questions.md#7-the-opcodes-of-the-branch-pq) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The signing journal](examples/sigscheme/ots/docs/journal.md#what-it-does-not) |
-| The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
+| The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery-contract](examples/policy/recovery/README.md#limits) |
 
 The open questions of a signature scheme start with
 [the one-time-signature sigscheme's](examples/sigscheme/ots/docs/open-questions.md):
@@ -348,10 +348,14 @@ and the devkit is what wallets and controllers build with. Each crate is
 In every crate each type has a file of its own, named after it:
 `Live` is in `devkit/wallet/src/live.rs`.
 
-The library of every example depends on `kaa-core-account`, `kaa-devkit-wallet` and
-`kaa-devkit-argent`, and on no other crate here, and no crate of the framework depends on an
-example. The account and the address are written by hand,
-opcode by opcode, because every payment reveals both and pays for their
+An example is a folder of crates: `contract/` holds the script and its
+library, `testing/` holds what its tests share, and `wallet/` holds the
+keys of a sigscheme whose wallet has to keep a record of them, which
+only the one-time-signature sigscheme asks for. The library of every
+example depends on `kaa-core-account`, `kaa-devkit-wallet` and
+`kaa-devkit-argent`, and on no other example, and no crate of the
+framework depends on an example. The account and the address are
+written by hand, opcode by opcode, because every payment reveals both and pays for their
 size ([kaa-core-account](core/account/README.md#written-by-hand)), and
 `kaa-core-txscript` assembles the account's code and writes the P2SH of both. The
 controllers are written in [Argent](https://github.com/argent-lang/argent),

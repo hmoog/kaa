@@ -24,20 +24,20 @@
   <text x="564" y="229.5" font-size="13">checks no signature</text>
   <rect x="124" y="272" width="286" height="50" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="138" y="293.5" font-size="15" font-weight="600">One-time signatures</text>
-  <text x="138" y="311.5" font-size="13" fill="#52606d">kaa-examples-sigscheme-ots-contract</text>
+  <text x="138" y="311.5" font-size="13" fill="#52606d">examples/sigscheme/ots</text>
   <path d="M100,297 L122,297" fill="none" stroke="#52606d" stroke-width="1.5"/>
   <rect x="124" y="334" width="286" height="50" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="138" y="355.5" font-size="15" font-weight="600">Schnorr</text>
-  <text x="138" y="373.5" font-size="13" fill="#52606d">kaa-examples-sigscheme-schnorr</text>
+  <text x="138" y="373.5" font-size="13" fill="#52606d">examples/sigscheme/schnorr</text>
   <path d="M100,359 L122,359" fill="none" stroke="#52606d" stroke-width="1.5"/>
   <rect x="124" y="396" width="286" height="50" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="138" y="417.5" font-size="15" font-weight="600">Masked Schnorr</text>
-  <text x="138" y="435.5" font-size="13" fill="#52606d">kaa-examples-sigscheme-schnorr-masked</text>
+  <text x="138" y="435.5" font-size="13" fill="#52606d">examples/sigscheme/schnorr-masked</text>
   <path d="M100,421 L122,421" fill="none" stroke="#52606d" stroke-width="1.5"/>
   <path d="M100,246 L100,421" fill="none" stroke="#52606d" stroke-width="1.5"/>
   <rect x="594" y="272" width="286" height="50" rx="8" fill="#f3ecff" stroke="#7446c9" stroke-width="1.5"/>
   <text x="608" y="293.5" font-size="15" font-weight="600">Recovery policy</text>
-  <text x="608" y="311.5" font-size="13" fill="#52606d">kaa-examples-policy-recovery</text>
+  <text x="608" y="311.5" font-size="13" fill="#52606d">examples/policy/recovery</text>
   <path d="M570,297 L592,297" fill="none" stroke="#52606d" stroke-width="1.5"/>
   <path d="M570,246 L570,297" fill="none" stroke="#52606d" stroke-width="1.5"/>
 

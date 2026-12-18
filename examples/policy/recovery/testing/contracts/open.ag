@@ -1,0 +1,32 @@
+// A test fixture: a controller that checks nothing. Anybody can spend it.
+//
+// The recovery policy's library holds no signature scheme. Its tests
+// name an output of this script wherever the recovery policy takes a
+// spend controller or a recovery controller. Anybody can then build
+// every transaction, so whatever still holds in those tests is enforced
+// by the recovery policy's script alone.
+//
+// It keeps the one rule a controller needs for its covenant ID to keep
+// meaning one output: every spend returns exactly one successor of the
+// same script. It also keeps its own value, so that a fixture lasts a
+// whole test. Its entry takes the reference to its caller first, as
+// every controller's entry does, and answers every caller.
+//
+// Never name an output of this script in a real account, and never in a
+// slot of a real recovery policy. Whoever does gives the account
+// to anybody.
+
+state OpenState {
+    byte[32] tag;
+}
+
+actor Open owns OpenState {
+    entry spend(byte[2] caller_ref) emits next: Open {
+        require(next.value == self.value);
+        become next <- self;
+    }
+}
+
+app KaaOpenFixture {
+    actor Open;
+}

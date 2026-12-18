@@ -12,7 +12,8 @@
 // verifies no signature. What a transaction may do is decided by the
 // controller it asks.
 //
-// The recovery policy of kaa-examples-policy-recovery is the real one.
+// The recovery policy of kaa-examples-policy-recovery-contract is the
+// real one.
 
 state PolicyState {
     cov_id spend;
