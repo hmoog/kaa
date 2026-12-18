@@ -45,7 +45,7 @@ input 1 and a coin input 2.
 | The successor may stand at another output than its input's index, where the key signed it, and nobody else changes it. | `the_successor_stands_where_the_key_signed_it` |
 | Behind a recovery policy the sigscheme signs a payment as the spend controller and a repair as the recovery controller. As the spend controller of a second level it pays through the first level and cannot change it, and as the recovery controller of the second level it repairs the first. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_path` |
 | One signature moves KCC-20 tokens of the account beside a payment in KAS. | `one_signature_moves_kas_and_tokens` |
-| The checked-in Silverscript is current. The script has one actor with one entry, one `OpCheckSig` with the byte for "all" appended, and 138 bytes. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_emits_one_signature_check_with_the_type_byte_appended`, `the_script_size_is_the_recorded_one` |
+| The checked-in Silverscript and the shipped artifact are current. The script has one actor with one entry, one `OpCheckSig` with the byte for "all" appended, and 138 bytes. | `the_generated_files_are_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_emits_one_signature_check_with_the_type_byte_appended`, `the_script_size_is_the_recorded_one` |
 | The reference payment costs what the [README](../README.md#what-it-costs) says. | `what_the_reference_payment_costs` |
 
 ## Assumptions

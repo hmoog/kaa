@@ -1,5 +1,5 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
-//! the parts its documents say it is.
+//! The checked-in Silverscript and the artifact the crate ships are what the pinned compiler
+//! produces, and the script is built from the parts its documents say it is.
 //!
 //! No transaction runs in this file. It compares files, sizes, sources and the opcodes of the
 //! compiled script.
@@ -9,7 +9,8 @@ use std::{fs, path::Path, sync::OnceLock};
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
 use kaa_examples_sigscheme_schnorr_masked_contract::SchnorrMasked;
-use kaa_testing::{ControllerTestExt, assert_silverscript_current};
+use kaa_examples_sigscheme_schnorr_masked_testing::CONTRACTS;
+use kaa_testing::{ControllerTestExt, assert_generated_current};
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};
 use kaspa_txscript::{opcodes::codes, parse_script};
 
@@ -46,18 +47,17 @@ fn sources_but(except: &str) -> Vec<String> {
 
 /// The shipped script.
 fn built() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        SchnorrMasked::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
-    })
+    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
+    SHIPPED.get_or_init(|| SchnorrMasked::artifact().unwrap())
 }
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
-fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
-    // contract as it is, and nothing else lives beside it.
-    assert_silverscript_current(&SchnorrMasked::CONTRACTS, &["SigScheme.sil"]);
+fn the_generated_files_are_current() {
+    // Shows: `contracts/generated/` holds what the compiler writes for the sources as they are, and
+    // nothing else: `SigScheme.sil` byte for byte, and `artifact.json`, which the crate ships, the
+    // same in everything but the paths of the sources.
+    assert_generated_current(&CONTRACTS, &["SigScheme.sil"]);
 }
 
 #[test]
@@ -107,14 +107,14 @@ fn the_app_holds_one_actor_with_one_entry() {
         1
     );
 
-    // Every source the library compiles exists, and every source is compiled.
+    // Every source the tests compile exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    let mut sources = SchnorrMasked::CONTRACTS.sources.to_vec();
+    let mut sources = CONTRACTS.sources.to_vec();
     sources.sort();
     assert_eq!(on_disk, sources);
     // `sigscheme.ag` imports nothing. `commitment.ag` holds one function, for other crates to
@@ -136,7 +136,7 @@ fn the_script_reads_no_account_and_no_other_input() {
     for absent in
         ["tx.inputs", "tx.outputs", "OpInputCovenantId", "co_spent", "for (", "checkMsgSig"]
     {
-        for name in SchnorrMasked::CONTRACTS.sources {
+        for name in CONTRACTS.sources {
             assert_eq!(read(name).matches(absent).count(), 0, "{absent} in {name}");
         }
     }

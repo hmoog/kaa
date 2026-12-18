@@ -18,4 +18,3 @@ kaa-examples-sigscheme-ots-wallet.workspace   = true
 kaa-testing.workspace                         = true
 kaspa-consensus-core.workspace                = true
 kaspa-txscript-errors.workspace               = true
-tempfile.workspace                            = true

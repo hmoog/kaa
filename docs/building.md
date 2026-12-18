@@ -49,8 +49,9 @@ a run holds what the walkthroughs print.
 | Rust | 1.95.0 or later, edition 2024 |
 
 Versions are set once in the [workspace manifest](../Cargo.toml), and
-`Cargo.lock` is checked in. A test in each crate with an Argent script
-fails if a checked-in generated script is not what the pinned compiler
+`Cargo.lock` is checked in. Each crate with an Argent script ships the
+artifact the compiler wrote for it, checked in beside the Silverscript,
+and a test in the crate fails if either is not what the pinned compiler
 produces. The account and the address are written by hand, and
 `core/account/tests/scripts.rs` pins them opcode by opcode.
 

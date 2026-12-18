@@ -23,5 +23,6 @@ kaspa-txscript-errors.workspace = true
 # Test keys only.
 secp256k1.workspace        = true
 serde.workspace            = true
+serde_json.workspace       = true
 silverscript-abi.workspace = true
 tempfile.workspace         = true

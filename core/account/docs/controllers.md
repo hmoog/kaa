@@ -307,19 +307,22 @@ point of closing.
 ## Building one with the devkit
 
 A controller's crate depends on `kaa-core-account` and
-[kaa-devkit-argent](../../../devkit/argent/README.md), and compiles its own
-app.
+[kaa-devkit-argent](../../../devkit/argent/README.md), and ships its own
+app compiled: the artifact the Argent compiler writes for its sources,
+checked in beside them. The scripts in it are what every output of the
+controller is locked to, so they are the same bytes wherever the crate
+is built, and nothing is compiled when the library runs.
 
 ```rust
-let mine = argent::build_file("contracts/mine.ag", build_dir)?; // the controller's own app
-let kit = Kit::new(&[&mine])?;                                 // one builder over it
+let mine = Mine::artifact()?;   // the controller's own app, as its crate ships it
+let kit = Kit::new(&[&mine])?;  // one builder over it
 ```
 
 An actor in a kit is named `<app in snake case>::<Actor>`.
 
 | To | Use |
 | --- | --- |
-| Describe the controller | Implement `Controller` for what it holds: its actor, its sources, and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
+| Describe the controller | Implement `Controller` for what it holds: its actor, its compiled app (`ARTIFACT`, the artifact the crate checks in), and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
 | Refuse for a reason of its own | An error type of the crate, which `Error::controller` of kaa-devkit-argent takes. The kit carries it as `Error::Controller`, and `Error::controller_ref` gives it back to a caller as the crate's type. |
 | Open and verify it | `Controller::genesis`, which uses `Kit::genesis`, and `Controller::verify_genesis` |
 | Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, and `TxContextExt::spend` lays it into a transaction, where it runs every check on the transaction being built before the key signs. |
@@ -332,7 +335,8 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
-| Run another script than the crate ships, in a test | `ContractsTestExt::compile_edited` of kaa-testing |
+| Keep the shipped app what the compiler writes for the sources, in a test | `assert_generated_current` of kaa-testing |
+| Run another script than the crate ships, in a test | `Contracts::compile_edited` of kaa-testing |
 
 ## Testing one
 

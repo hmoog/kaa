@@ -1704,7 +1704,6 @@ dependencies = [
 name = "kaa-devkit-argent"
 version = "0.1.0"
 dependencies = [
- "argent",
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-wallet",
@@ -1762,7 +1761,6 @@ dependencies = [
  "kaa-examples-policy-recovery-contract",
  "kaa-testing",
  "kaspa-consensus-core",
- "tempfile",
 ]
 
 [[package]]
@@ -1799,7 +1797,6 @@ dependencies = [
  "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-txscript-errors",
- "tempfile",
 ]
 
 [[package]]
@@ -1875,7 +1872,6 @@ dependencies = [
  "kaa-testing",
  "kaspa-consensus-core",
  "secp256k1",
- "tempfile",
 ]
 
 [[package]]
@@ -1890,7 +1886,6 @@ dependencies = [
  "kaa-testing",
  "kaspa-consensus-core",
  "secp256k1",
- "tempfile",
 ]
 
 [[package]]
@@ -1909,6 +1904,7 @@ dependencies = [
  "kaspa-txscript-errors",
  "secp256k1",
  "serde",
+ "serde_json",
  "silverscript-abi",
  "tempfile",
 ]

@@ -14,7 +14,7 @@ use std::{
 
 use argent_runtime::{Artifact, BuilderError, InputSigScript, TxContext};
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit_argent::{Controller, Error as DevkitError, Kit, TxContextExt};
+use kaa_devkit_argent::{Error as DevkitError, Kit, TxContextExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Error as ContractError, Ots, SigningRequest};
 use kaa_examples_sigscheme_ots_testing::*;
@@ -511,19 +511,13 @@ fn odd_script() -> &'static Artifact {
     &BUILT
         .get_or_init(|| {
             let directory = tempfile::tempdir().unwrap();
-            let odd = Ots::CONTRACTS
-                .compile_edited(directory.path(), |name, source| {
-                    if name != "sigscheme.ag" {
-                        return source;
-                    }
-                    assert_eq!(
-                        source.matches(WORDS).count(),
-                        1,
-                        "`{WORDS}` must occur exactly once"
-                    );
-                    source.replace(WORDS, "OpSigHash(2)")
-                })
-                .unwrap();
+            let odd = CONTRACTS.compile_edited(directory.path(), |name, source| {
+                if name != "sigscheme.ag" {
+                    return source;
+                }
+                assert_eq!(source.matches(WORDS).count(), 1, "`{WORDS}` must occur exactly once");
+                source.replace(WORDS, "OpSigHash(2)")
+            });
             (directory, odd)
         })
         .1

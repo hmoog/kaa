@@ -1,9 +1,10 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and the crate holds the script
-//! its documents say it does.
+//! The checked-in Silverscript and the artifact the crate ships are what the pinned compiler
+//! produces, and the crate holds the script its documents say it does.
 //!
-//! `contracts/generated/` holds the Silverscript the compiler makes of `contracts/policy.ag`, so
-//! that a reader can see what is deployed without a build. These tests keep it current, count what
-//! is in the app and pin the size of the compiled script.
+//! `contracts/generated/` holds what the compiler makes of `contracts/policy.ag`: the Silverscript,
+//! so that a reader can see what is deployed without a build, and the artifact, which the crate
+//! ships. These tests keep both current, count what is in the app and pin the size of the compiled
+//! script.
 //!
 //! No transaction runs in this file and it needs no fixture. It compares files, sizes and sources.
 //! The other test files run transactions in Rusty Kaspa's script engine with covenant rules on,
@@ -15,7 +16,8 @@ use std::{fs, path::Path, sync::OnceLock};
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
 use kaa_examples_policy_recovery_contract::Recoverable;
-use kaa_testing::{ControllerTestExt, assert_silverscript_current};
+use kaa_examples_policy_recovery_testing::CONTRACTS;
+use kaa_testing::{ControllerTestExt, assert_generated_current};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -27,18 +29,17 @@ fn read(name: &str) -> String {
 
 /// The shipped script.
 fn built() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
-    })
+    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
+    SHIPPED.get_or_init(|| Recoverable::artifact().unwrap())
 }
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
-fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/Policy.sil` is byte for byte what the compiler writes for the
-    // contract as it is, and nothing else lives beside it.
-    assert_silverscript_current(&Recoverable::CONTRACTS, &["Policy.sil"]);
+fn the_generated_files_are_current() {
+    // Shows: `contracts/generated/` holds what the compiler writes for the source as it is, and
+    // nothing else: `Policy.sil` byte for byte, and `artifact.json`, which the crate ships, the
+    // same in everything but the path of the source.
+    assert_generated_current(&CONTRACTS, &["Policy.sil"]);
 }
 
 #[test]
@@ -113,15 +114,14 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     assert_eq!(source.matches("OpTxInputScriptSigSubstr(").count(), 2);
     assert_eq!(source.matches("OpCovInputIdx(").count(), 2);
 
-    // Every source the library compiles exists, and every source is compiled.
+    // Every source the tests compile exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> =
-        Recoverable::CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
+    let mut listed: Vec<String> = CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed);
 }
@@ -138,5 +138,5 @@ fn the_script_sizes_are_the_recorded_ones() {
     assert_eq!(scripts.sil_abi.contracts["Policy"].compiled.bytecode.len(), SCRIPT_BYTES);
 }
 
-/// The size of the compiled script in bytes, as `Contracts::script_len` counts it.
+/// The size of the compiled script in bytes, as `ControllerTestExt::script_len` counts it.
 const SCRIPT_BYTES: usize = 274;

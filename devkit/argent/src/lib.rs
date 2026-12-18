@@ -13,7 +13,6 @@
 //! Experimental research code. See `README.md`.
 
 mod artifact_ext;
-mod contracts;
 mod controller;
 mod error;
 pub mod kcc20;
@@ -25,7 +24,6 @@ mod spend;
 mod tx_context_ext;
 
 pub use artifact_ext::ArtifactExt;
-pub use contracts::Contracts;
 pub use controller::Controller;
 pub use error::Error;
 pub use kit::Kit;

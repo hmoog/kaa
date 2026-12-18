@@ -34,15 +34,13 @@ use kaspa_consensus_core::{
 };
 
 // ---------------------------------------------------------------------------
-// Compiled
+// The script
 // ---------------------------------------------------------------------------
 
-/// The script of the recovery policy.
+/// The script of the recovery policy, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
-    })
+    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
+    SHIPPED.get_or_init(|| Recoverable::artifact().unwrap())
 }
 
 /// The script in a kit that also knows the open controller.
@@ -302,3 +300,9 @@ impl Scene {
 /// asks. No script fixes a place: a controller is found by its covenant ID, and a successor by its
 /// binding.
 pub const AT_NAMED: usize = 2;
+
+/// The Argent sources of the recovery policy.
+pub const CONTRACTS: Contracts = Contracts {
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    sources: &["policy.ag"],
+};

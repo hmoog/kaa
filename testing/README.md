@@ -29,13 +29,13 @@ only.
 | [`src/minter.rs`](src/minter.rs) | `Minter`, which mints the reference token. |
 | [`src/key_transfer.rs`](src/key_transfer.rs) | `key_transfer` and `key_transfer_with`: an ordinary transfer of the reference token by a key holder, paid by an ordinary coin. |
 | [`src/transfers.rs`](src/transfers.rs) | The transfers of one transaction: the token outputs they create (`tokens_created`), the token coins they spend (`token_coins`), and `left_over`, what remains of a coin of 10 KAS that pays for one. |
-| [`src/contracts_test_ext.rs`](src/contracts_test_ext.rs) | `ContractsTestExt`: an edited copy of a crate's Argent sources, compiled. |
-| [`src/silverscript.rs`](src/silverscript.rs) | `assert_silverscript_current`: the Silverscript in a crate's `contracts/generated` is what the compiler writes for its contracts, and nothing else lives there. Where a file is missing or differs, the failure prints what the compiler writes for it, so the file can be taken from the output of a run (`a_missing_or_stale_file_is_reported_with_what_the_compiler_writes`). |
+| [`src/contracts.rs`](src/contracts.rs) | `Contracts`: the Argent sources of a controller's crate, compiled as they are (`compile`) or as an edited copy (`compile_edited`). |
+| [`src/generated.rs`](src/generated.rs) | `assert_generated_current`: a crate's `contracts/generated` holds what the compiler writes for its contracts, and nothing else: the Silverscript of each, byte for byte, and the artifact the crate ships, the same in everything but the paths of the sources. Where a file is missing or differs, the failure prints what the compiler writes for it, so the file can be taken from the output of a run (`a_missing_or_stale_file_is_reported_with_what_the_compiler_writes`). |
 
 Every key and coin here is a public test value. Never use one with real
 funds.
 
 **Another script.** A test that needs another script than a crate ships
 compiles an edited copy of the crate's Argent sources with
-`ContractsTestExt::compile_edited`. The account's and the address's
+`Contracts::compile_edited`. The account's and the address's
 scripts are fixed bytes, and no copy of them is made.

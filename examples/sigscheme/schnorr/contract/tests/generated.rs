@@ -1,5 +1,5 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
-//! the parts its documents say it is.
+//! The checked-in Silverscript and the artifact the crate ships are what the pinned compiler
+//! produces, and the script is built from the parts its documents say it is.
 //!
 //! No transaction runs in this file. It compares files, sizes, sources and the opcodes of the
 //! compiled script.
@@ -22,10 +22,11 @@ fn read(name: &str) -> String {
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
-fn checked_in_silverscript_is_current() {
-    // Shows: `contracts/generated/SigScheme.sil` is byte for byte what the compiler writes for the
-    // contract as it is, and nothing else lives beside it.
-    assert_silverscript_current(&Schnorr::CONTRACTS, &["SigScheme.sil"]);
+fn the_generated_files_are_current() {
+    // Shows: `contracts/generated/` holds what the compiler writes for the sources as they are, and
+    // nothing else: `SigScheme.sil` byte for byte, and `artifact.json`, which the crate ships, the
+    // same in everything but the paths of the sources.
+    assert_generated_current(&CONTRACTS, &["SigScheme.sil"]);
 }
 
 #[test]
@@ -61,14 +62,14 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\nstate SigSchemeState {\n    // The x-only public key that signs.\n    byte[32] key;\n}").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { key: next_key };").count(), 1);
 
-    // Every source the library compiles exists, and every source is compiled.
+    // Every source the tests compile exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    assert_eq!(on_disk, Schnorr::CONTRACTS.sources);
+    assert_eq!(on_disk, CONTRACTS.sources);
 }
 
 #[test]

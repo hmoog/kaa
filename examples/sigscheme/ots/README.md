@@ -76,7 +76,7 @@ The two crates add this sigscheme to `Spend` of
 
 | Item | What it is |
 | --- | --- |
-| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too, and its key is whatever implements `Signer`: the `Journal`. In the contract crate. |
+| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::artifact` reads the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too, and its key is whatever implements `Signer`: the `Journal`. In the contract crate. |
 | `Journal` | The signing journal of one key chain: what a spend of this sigscheme signs with, through `Journal::sign_request`. In the wallet crate. |
 | `Error` | Each crate has its own. The contract crate's says why it refuses a state or a spend. The wallet crate's says why it refuses a journal or to sign with one, one variant for each reason, and its `Result` is the result of the journal's functions. What the kit refuses while the journal builds a transaction is the wallet crate's `Error::Devkit`. A refusal of the wallet crate that passes through the kit comes back as itself: `Error::from` takes it out of a `kaa_devkit_argent::Error`. |
 
@@ -180,7 +180,7 @@ the contract.
 | Path | What it holds |
 | --- | --- |
 | [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
-| [`contract/contracts/generated/`](contract/contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots-contract --test generated` rewrites it. |
+| [`contract/contracts/generated/`](contract/contracts/generated) | What the pinned compiler produces, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots-contract --test generated` rewrites both. |
 | [`contract/src/ots.rs`](contract/src/ots.rs) | `Ots`: what the sigscheme holds and what it adds to the devkit's `Spend`. |
 | [`contract/src/signature.rs`](contract/src/signature.rs) | `Signature`: the one-time signature in the format `OpWotsC` verifies, and the check of one. |
 | [`contract/src/signer.rs`](contract/src/signer.rs), [`contract/src/signing_request.rs`](contract/src/signing_request.rs) | `Signer`, what holds the keys and signs, and `SigningRequest`: the hash a key signs for a spend, and which key signs it. |

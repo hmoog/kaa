@@ -1,16 +1,15 @@
-//! The check of a crate's checked-in Silverscript reports what to check in.
+//! The check of what a crate checks in of the compiler's output reports what to check in.
 //!
 //! The sources are a copy of this crate's fixture contract, `contracts/open.ag`, in a fresh folder,
 //! so the check finds no `generated` folder beside them.
 
 use std::{fs, panic, path::Path};
 
-use kaa_devkit_argent::Contracts;
-use kaa_testing::assert_silverscript_current;
+use kaa_testing::{Contracts, assert_generated_current};
 
 /// What the check reports for `contracts`: the message of its panic.
 fn report(contracts: &Contracts) -> String {
-    let caught = panic::catch_unwind(|| assert_silverscript_current(contracts, &["Open.sil"]));
+    let caught = panic::catch_unwind(|| assert_generated_current(contracts, &["Open.sil"]));
     *caught.unwrap_err().downcast::<String>().unwrap()
 }
 
@@ -36,15 +35,37 @@ fn a_missing_or_stale_file_is_reported_with_what_the_compiler_writes() {
     let folder: &'static str = work.path().to_str().unwrap().to_string().leak();
     let contracts = Contracts { folder, sources: &["open.ag"] };
     let file = work.path().join("generated").join("Open.sil");
+    let artifact = work.path().join("generated").join("artifact.json");
 
-    // Missing: the report holds the file. Written as reported, the check passes.
-    let text = reported(&report(&contracts), &file).to_string();
+    // Missing: the report holds both files. Written as reported, the check passes.
+    let missing = report(&contracts);
+    let text = reported(&missing, &file).to_string();
     assert!(text.contains("contract Open("), "{text}");
+    let json = reported(&missing, &artifact).to_string();
+    assert!(json.contains(APP), "{json}");
     fs::create_dir(work.path().join("generated")).unwrap();
     fs::write(&file, &text).unwrap();
-    assert_silverscript_current(&contracts, &["Open.sil"]);
+    fs::write(&artifact, &json).unwrap();
+    assert_generated_current(&contracts, &["Open.sil"]);
 
-    // Stale: the report holds the same text again.
+    // Stale: the report holds the text of the one file that differs, and not the other.
     fs::write(&file, text.replacen("contract Open(", "contract Other(", 1)).unwrap();
-    assert_eq!(reported(&report(&contracts), &file), text);
+    let stale = report(&contracts);
+    assert_eq!(reported(&stale, &file), text);
+    assert!(!stale.contains(&artifact.display().to_string()), "{stale}");
+    fs::write(&file, &text).unwrap();
+
+    // An artifact that differs only in where its sources were is current. One that differs in
+    // anything else is stale.
+    let moved = json.replacen("\"root\": \"", "\"root\": \"elsewhere", 1);
+    assert_ne!(moved, json);
+    fs::write(&artifact, &moved).unwrap();
+    assert_generated_current(&contracts, &["Open.sil"]);
+    fs::write(&artifact, json.replacen(APP, "\"app\": \"Other\"", 1)).unwrap();
+    let stale = report(&contracts);
+    assert_eq!(reported(&stale, &artifact), json);
+    assert!(!stale.contains(&file.display().to_string()), "{stale}");
 }
+
+/// The line of the fixture's artifact that names its app.
+const APP: &str = "\"app\": \"KaaOpenType\"";

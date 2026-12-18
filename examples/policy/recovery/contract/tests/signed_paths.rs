@@ -37,7 +37,7 @@ use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery_contract::{Error, Recoverable, RecoverableExt, Recovery};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;
-use kaa_examples_sigscheme_ots_testing::JournalTestExt;
+use kaa_examples_sigscheme_ots_testing::{CONTRACTS as OTS_CONTRACTS, JournalTestExt};
 use kaa_examples_sigscheme_ots_wallet::{Error::Devkit, Journal};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
 use keys::{Plan, *};
@@ -406,16 +406,14 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     // without the signing scheme in the kit, and the same beside a signing script compiled from an
     // edited copy, which is another script and so another sigscheme.
     assert_eq!(names.script_public_key(&kit()).unwrap(), script);
-    let wider = Ots::CONTRACTS
-        .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-            let (rule, more) = (
-                "require(OpWotsC(signature, m, public_key));",
-                "require(next_public_key != public_key);",
-            );
-            assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
-            source.replace(rule, &format!("{rule}\n        {more}"))
-        })
-        .unwrap();
+    let wider = OTS_CONTRACTS.compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
+        let (rule, more) = (
+            "require(OpWotsC(signature, m, public_key));",
+            "require(next_public_key != public_key);",
+        );
+        assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
+        source.replace(rule, &format!("{rule}\n        {more}"))
+    });
     assert_ne!(Ots::script_len(&wider).unwrap(), Ots::script_len(ots_scripts()).unwrap());
     assert_eq!(names.script_public_key(&Kit::new(&[scripts(), &wider]).unwrap()).unwrap(), script);
 

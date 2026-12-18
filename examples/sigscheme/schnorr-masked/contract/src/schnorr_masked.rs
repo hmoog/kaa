@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend};
+use kaa_devkit_argent::{Controller, Result, SigScheme, Spend};
 use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::Hash;
 use secp256k1::{Keypair, Message, SECP256K1};
@@ -51,11 +51,7 @@ impl Controller for SchnorrMasked {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked_contract::SigScheme";
-    /// `sigscheme.ag`, the app, imports nothing. `commitment.ag` is the commitment as a function.
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag", "commitment.ag"],
-    };
+    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
 }
 
 impl SigScheme for SchnorrMasked {

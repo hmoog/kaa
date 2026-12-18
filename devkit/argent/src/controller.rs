@@ -11,7 +11,7 @@
 
 use std::{collections::BTreeMap, fmt::Debug};
 
-use argent_runtime::{ArtifactValue, InputSigScript};
+use argent_runtime::{Artifact, ArtifactValue, InputSigScript};
 use kaa_core_account::CallerRef;
 use kaa_devkit_wallet::{Coin, Live, TransactionExt};
 use kaspa_consensus_core::{
@@ -19,12 +19,12 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::{Contracts, Error, Kit, Result};
+use crate::{Error, Kit, Result};
 
 /// What a controller holds: the state of its output.
 ///
-/// A controller's crate supplies its actor, its sources, how its state is written for the Argent
-/// runtime, and what its library refuses in a state. The rest is provided.
+/// A controller's crate supplies its actor, its compiled app, how its state is written for the
+/// Argent runtime, and what its library refuses in a state. The rest is provided.
 pub trait Controller: Clone + Debug + PartialEq + Eq {
     /// The state as the Argent runtime takes it: each field by its name.
     fn values(&self) -> BTreeMap<String, ArtifactValue>;
@@ -33,6 +33,11 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     /// `id`: nothing, unless its crate says so.
     fn check(&self, _id: Hash) -> Result<()> {
         Ok(())
+    }
+
+    /// The compiled app that holds the controller's actor, read from [`Controller::ARTIFACT`].
+    fn artifact() -> Result<Artifact> {
+        Ok(serde_json::from_str(Self::ARTIFACT)?)
     }
 
     /// The P2SH script public key of a controller holding this state.
@@ -102,6 +107,7 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     /// The actor, qualified by its app.
     const ACTOR: &'static str;
 
-    /// The Argent sources of the controller.
-    const CONTRACTS: Contracts;
+    /// The JSON of the artifact the Argent compiler writes for the controller's sources. Its
+    /// scripts are the ones every output of the controller is locked to.
+    const ARTIFACT: &'static str;
 }

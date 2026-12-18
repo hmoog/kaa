@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend, kcc20::Transfer};
+use kaa_devkit_argent::{Controller, Result, SigScheme, Spend, kcc20::Transfer};
 use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::Hash;
 
@@ -35,10 +35,7 @@ impl Controller for Ots {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_ots_contract::SigScheme";
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag"],
-    };
+    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
 }
 
 impl SigScheme for Ots {

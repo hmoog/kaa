@@ -147,7 +147,7 @@ between, which names one output and has no rule about the account.
 
 | Property | Test |
 | --- | --- |
-| The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and it is one file that imports nothing. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_script_has_no_bound_and_spells_no_hash` |
+| The checked-in Silverscript and the shipped artifact are what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and it is one file that imports nothing. | `the_generated_files_are_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_script_has_no_bound_and_spells_no_hash` |
 | The library signs in the format the engine verifies: every signature in these tests is made by `SigningKey::sign` and checked by `OpWotsC`, and the library's own verifier takes it too. | `an_account_receives_at_its_address_and_pays_by_one_signature` |
 
 ### The journal
