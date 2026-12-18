@@ -134,7 +134,7 @@ impl Kit<'_> {
     /// [`Kit::assemble`], and require what a node's mempool would: every script passes under its
     /// committed budget, mass is within limits, and the fee reaches the default relay floor. This
     /// is the library's own arithmetic, not a node's.
-    pub fn prove(&self, context: &TxContext<'_>) -> Result<Transaction> {
+    pub fn assemble_relayable(&self, context: &TxContext<'_>) -> Result<Transaction> {
         let tx = self.assemble(context)?;
         tx.check_relay(&context.entries())?;
         Ok(tx)

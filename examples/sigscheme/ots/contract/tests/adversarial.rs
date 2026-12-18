@@ -121,7 +121,7 @@ fn the_transaction_the_owner_signed_passes() {
         vec![pay(100 * KAS), scene.kit.change(scene.account.id, 30 * KAS - FEE)],
     );
     assert_eq!(plan.message(&scene.kit).unwrap().sighash, scene.raw.sighash());
-    let assembled = plan.prove(&scene.kit, &scene.signature).unwrap();
+    let assembled = plan.assemble_relayable(&scene.kit, &scene.signature).unwrap();
     assert_eq!(assembled.outputs, scene.tx.outputs);
     for index in 0..scene.entries.len() {
         assert_eq!(

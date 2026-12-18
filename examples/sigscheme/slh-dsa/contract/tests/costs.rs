@@ -76,8 +76,8 @@ fn what_the_reference_payment_costs() {
         kit.change(account.id, COIN_100 - 60 * KAS - FEE),
     ]);
     let signature = plan.sign(&kit, &owner).unwrap();
-    let mut tx = plan.prove(&kit, &signature).unwrap();
-    // `prove` committed the storage mass already. Committing it again changes nothing.
+    let mut tx = plan.assemble_relayable(&kit, &signature).unwrap();
+    // `assemble_relayable` committed the storage mass already. Committing it again changes nothing.
     let committed = tx.storage_mass();
     tx.commit_storage_mass(&plan.entries()).unwrap();
     assert_eq!(tx.storage_mass(), committed);

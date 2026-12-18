@@ -321,7 +321,7 @@ fn a_token_moves_from_behind_a_policy() {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&bob, 300)), TokenOutput::of(kept)],
     }];
-    let tx = plan.prove(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
     // The account, the policy, the controller, the coin and the token.
     assert_eq!(tx.inputs.len(), 5);
     tx.assert_accepted(&plan.entries());
@@ -346,7 +346,7 @@ fn a_token_moves_from_behind_a_policy() {
         outputs: vec![TokenOutput::of(TokenState::key_held(&bob, 500))],
     }];
     assert_eq!(plan.first_free(), 3);
-    let tx = plan.prove(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, chain.key(0))).unwrap();
     assert_eq!(tx.inputs.len(), 5);
     tx.assert_accepted(&plan.entries());
 }

@@ -135,7 +135,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let scene = scene();
     let plan = scene.payment();
     let m = plan.signing_hash(&scene.kit).unwrap();
-    let tx = plan.prove(&scene.kit, &scene.key.signed(&m)).unwrap();
+    let tx = plan.assemble_relayable(&scene.kit, &scene.key.signed(&m)).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     tx.execute(&entries).unwrap();

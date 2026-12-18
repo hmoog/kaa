@@ -103,7 +103,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
     let signature = plan.sign(kit, &scene.owner).unwrap();
     assert_eq!(signature.len(), secp256k1::constants::SCHNORR_SIGNATURE_SIZE);
-    let tx = plan.prove(kit, &signature).unwrap();
+    let tx = plan.assemble_relayable(kit, &signature).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     tx.assert_accepted(&entries);
@@ -257,7 +257,7 @@ fn a_lock_time_is_signed_and_carried() {
 #[test]
 fn the_smallest_spend_is_the_account_and_its_controller() {
     // Shows: the account and its controller with their two successors, and nothing else, is a spend
-    // the scripts accept. It pays no fee, so `Kit::prove` refuses it.
+    // the scripts accept. It pays no fee, so `Kit::assemble_relayable` refuses it.
     let scene = scene(0x1e);
     let kit = &scene.kit;
     let plan = scene.plan(scene.controller.state.key, vec![]).coins(vec![]);
@@ -265,7 +265,7 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     let tx = plan.assemble(kit, &signature).unwrap();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
     tx.assert_accepted(&plan.entries());
-    assert!(plan.prove(kit, &signature).is_err());
+    assert!(plan.assemble_relayable(kit, &signature).is_err());
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
         TransactionOutput::new(change.utxo.amount - FEE, ScriptPublicKey::ordinary()),
     ]);
     let signature = next.sign(kit, &scene.owner).unwrap();
-    let tx = next.prove(kit, &signature).unwrap();
+    let tx = next.assemble_relayable(kit, &signature).unwrap();
     tx.assert_accepted(&next.entries());
     assert_eq!(
         tx.outputs[AT_CONTROLLER].covenant,
@@ -307,7 +307,7 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
 
     let context = paying().change(scene.account.id, FEE).unwrap();
     let entries = context.entries();
-    let tx = kit.prove(&context).unwrap();
+    let tx = kit.assemble_relayable(&context).unwrap();
     tx.assert_accepted(&entries);
     assert_eq!(tx.fee(&entries).unwrap(), FEE);
     assert_eq!(tx.outputs[AT_CHANGE].value, DEPOSIT - 6 * KAS - FEE);

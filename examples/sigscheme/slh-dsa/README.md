@@ -99,7 +99,8 @@ let context = TxContext::new()
     .spend(&kit, &spend, &key)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
-let tx = kit.prove(&context)?; // checks, signs, runs every input, checks the relay fee floor
+// Checks, signs, runs every input, checks the relay fee floor.
+let tx = kit.assemble_relayable(&context)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

@@ -55,7 +55,7 @@ fn one_signature_moves_kas_and_tokens() {
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
-    let tx = plan.prove(&kit, &plan.sign(&kit, &owner).unwrap()).unwrap();
+    let tx = plan.assemble_relayable(&kit, &plan.sign(&kit, &owner).unwrap()).unwrap();
     tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
     for index in [4, 5] {
@@ -74,6 +74,6 @@ fn one_signature_moves_kas_and_tokens() {
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
-    let tx = next.prove(&kit, &next.sign(&kit, &owner).unwrap()).unwrap();
+    let tx = next.assemble_relayable(&kit, &next.sign(&kit, &owner).unwrap()).unwrap();
     tx.assert_accepted(&next.entries());
 }

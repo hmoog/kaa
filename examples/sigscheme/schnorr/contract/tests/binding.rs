@@ -72,7 +72,7 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     assert_ne!(theirs.signing_hash(kit).unwrap(), plan.signing_hash(kit).unwrap());
 
     let own = theirs.sign(kit, &scene.owner).unwrap();
-    let tx = theirs.prove(kit, &own).unwrap();
+    let tx = theirs.assemble_relayable(kit, &own).unwrap();
     tx.assert_accepted(&theirs.entries());
 }
 
@@ -158,8 +158,10 @@ fn only_the_key_changes_the_accounts_successor() {
         .next_state(Schnorr { key: elsewhere.state.key })
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
-    let (paid, entries) =
-        (next.prove(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(), next.entries());
+    let (paid, entries) = (
+        next.assemble_relayable(kit, &next.sign(kit, &key(0x36)).unwrap()).unwrap(),
+        next.entries(),
+    );
     paid.assert_accepted(&entries);
     let stale = next.signer(controller.clone()).next_state(Schnorr { key: controller.state.key });
     assert!(stale.signing_hash(kit).is_err());

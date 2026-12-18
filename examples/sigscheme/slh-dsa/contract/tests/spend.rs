@@ -67,7 +67,7 @@ fn an_account_pays_by_one_slh_dsa_signature() {
     assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
     let signature = plan.sign(kit, &scene.owner).unwrap();
     assert_eq!(signature.len(), SlhDsa::SIGNATURE_LEN);
-    let tx = plan.prove(kit, &signature).unwrap();
+    let tx = plan.assemble_relayable(kit, &signature).unwrap();
     let entries = plan.entries();
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 4));
     tx.assert_accepted(&entries);
@@ -98,13 +98,13 @@ fn the_same_key_signs_one_payment_after_another() {
     let first = scene.payment();
     let signature = first.sign(kit, &scene.owner).unwrap();
     assert_eq!(first.sign(kit, &scene.owner).unwrap(), signature);
-    let tx = first.prove(kit, &signature).unwrap();
+    let tx = first.assemble_relayable(kit, &signature).unwrap();
     tx.assert_accepted(&first.entries());
 
     let second = after(&first, &tx, scene.controller.state.key);
     let again = second.sign(kit, &scene.owner).unwrap();
     assert_ne!(again, signature);
-    let tx = second.prove(kit, &again).unwrap();
+    let tx = second.assemble_relayable(kit, &again).unwrap();
     tx.assert_accepted(&second.entries());
     let (_, controller) = second.successors(&tx).unwrap();
     assert_eq!(controller.state, scene.controller.state);
@@ -123,7 +123,7 @@ fn a_spend_installs_another_key_and_the_old_key_signs_no_more() {
     let second = after(&first, &tx, public(0x19));
     assert_eq!(second.signer.state.key, public(0x19));
 
-    let tx = second.prove(kit, &second.sign(kit, &key(0x19)).unwrap()).unwrap();
+    let tx = second.assemble_relayable(kit, &second.sign(kit, &key(0x19)).unwrap()).unwrap();
     let entries = second.entries();
     tx.assert_accepted(&entries);
 

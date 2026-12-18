@@ -453,7 +453,7 @@ fn the_script_accepts_two_transactions_under_one_key() {
     // Each is valid on its own. They spend the same outputs, so at most one confirms, and nothing
     // on chain is lost by that.
     for (plan, signature) in plans.iter().zip(&signatures) {
-        plan.prove(&kit, signature).unwrap();
+        plan.assemble_relayable(&kit, signature).unwrap();
     }
     // What is lost is off chain: the two signatures open different digits of the same key. In every
     // lane where they differ, the lower one reveals a chain value the other signature kept back.

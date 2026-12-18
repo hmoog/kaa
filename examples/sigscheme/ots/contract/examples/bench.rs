@@ -138,7 +138,7 @@ fn built(
     relay: bool,
 ) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let context = context(kit, opened, spend, payees)?;
-    let tx = if relay { kit.prove(&context)? } else { kit.assemble(&context)? };
+    let tx = if relay { kit.assemble_relayable(&context)? } else { kit.assemble(&context)? };
     Ok((tx, context.entries()))
 }
 

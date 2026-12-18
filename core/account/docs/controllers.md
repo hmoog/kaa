@@ -333,7 +333,7 @@ An actor in a kit is named `<app in snake case>::<Actor>`.
 | Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry, and `Live<Account>::check_paired` on the result before signing. |
 | Commit to the account's successor | `Live<Account>::successor_output` |
 | Add coins and tokens | `AddressExt::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
-| Run in the script engine | `TransactionExt::execute`, and `Kit::prove` for the whole check |
+| Run in the script engine | `TransactionExt::execute`, and `Kit::assemble_relayable` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
 | Keep the shipped app what the compiler writes for the sources, in a test | `assert_generated_current` of kaa-testing |

@@ -28,7 +28,7 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
-| `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It derives the signature script that spends an output of any of its apps (`signature_script`), and opens a new lineage under a script (`genesis`), an account's with `account_genesis`. `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `prove` checks the relay fee as well. |
+| `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It derives the signature script that spends an output of any of its apps (`signature_script`), and opens a new lineage under a script (`genesis`), an account's with `account_genesis`. `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `assemble_relayable` checks the relay fee as well. |
 | `ArtifactExt` | What the kit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Kit::signature_script` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
 | `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its compiled app, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). The compiled app is `ARTIFACT`, the artifact the Argent compiler writes for the controller's sources, which the crate ships: `artifact` reads it into an Argent `Artifact`, which goes into a `Kit` beside the apps of the other controllers a transaction contains. Nothing is compiled when the library runs. A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). |
 | `LiveExt` | What the kit adds to a `Live` of kaa-devkit-wallet that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
@@ -58,9 +58,9 @@ A wallet follows this flow:
    `TxContext`, with the key that signs. The rest of the transaction is
    the caller's to add to that context: the payees, the change
    (`TxContextExt::change`), a lock time, an ordinary coin that pays the
-   fee. `Kit::prove` builds the transaction, in which the spend checks it
-   and signs, and `Spend::successors` gives the account and the sigscheme
-   afterwards.
+   fee. `Kit::assemble_relayable` builds the transaction, in which the
+   spend checks it and signs, and `Spend::successors` gives the account
+   and the sigscheme afterwards.
 4. **Change the controller.** `Spend::change_controller` makes the account
    come back naming another controller. The current controller approves
    that like any other part of the spend.
@@ -86,7 +86,8 @@ let context = TxContext::new()
     .spend(&kit, &spend, &key)?  // `key` is what the sigscheme signs with
     .output(payee, None, amount)
     .change(account.id, fee)?;
-let tx = kit.prove(&context)?;  // checks, signs, runs every input, checks the relay fee
+// Checks, signs, runs every input, checks the relay fee.
+let tx = kit.assemble_relayable(&context)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 
@@ -120,8 +121,8 @@ it got.
 
 `Kit::assemble` builds a context and runs every input of the finished
 transaction in Rusty Kaspa's script engine, under the budget the
-transaction commits. `Kit::prove` checks as well that the fee reaches
-the default relay floor (`TransactionExt::check_relay` of
+transaction commits. `Kit::assemble_relayable` checks as well that the
+fee reaches the default relay floor (`TransactionExt::check_relay` of
 kaa-devkit-wallet). A wallet whose sigscheme signs once, as the
 one-time-signature sigscheme's does, relies on it: it releases a
 signature only for a transaction that passed. This is local execution with covenant rules on. It is not

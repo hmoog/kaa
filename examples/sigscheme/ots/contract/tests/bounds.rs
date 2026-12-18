@@ -36,13 +36,13 @@ fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
 /// A spend of `count` deposits holding `total` to `payees` payees, for the fixtures' fee, signed
 /// and assembled, and checked as a mempool would: every script under its committed budget, the mass
 /// limits and the relay fee floor.
-fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
+fn relayable(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
     let (account, signer): (Live<Account>, Live<Ots>) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, count, total);
     let outputs = payments(&coins, payees);
     let plan: Plan = spend(&account, &signer, chain.after(0), coins, outputs);
-    let tx = plan.prove(kit, &signature(kit, &plan, chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(kit, &signature(kit, &plan, chain.key(0))).unwrap();
     let measured = Measurement::take(&tx, &plan.entries()).unwrap();
     println!(
         "{count} coins, {payees} payees: {} inputs, {} outputs, {} tx bytes, controller {} script units, compute mass {}, relay floor {} sompi",
@@ -58,7 +58,7 @@ fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement
 
 #[test]
 fn a_spend_of_thirty_two_inputs_passes() {
-    let measured = proven(&kit(), 30, 1, 70 * KAS);
+    let measured = relayable(&kit(), 30, 1, 70 * KAS);
     assert_eq!((measured.inputs, measured.outputs), (32, 3));
 }
 
@@ -66,7 +66,7 @@ fn a_spend_of_thirty_two_inputs_passes() {
 fn a_spend_of_fourteen_outputs_passes() {
     // Larger payees than elsewhere, so that small outputs do not raise the relay floor above the
     // fixtures' fee.
-    let measured = proven(&kit(), 1, 12, 700 * KAS);
+    let measured = relayable(&kit(), 1, 12, 700 * KAS);
     assert_eq!((measured.inputs, measured.outputs), (3, 14));
 }
 
@@ -77,7 +77,9 @@ fn the_controller_runs_the_same_units_however_large_the_spend() {
     let kit = kit();
     let units: Vec<u64> = [(1, 1), (30, 1), (1, 12)]
         .into_iter()
-        .map(|(count, payees)| proven(&kit, count, payees, 700 * KAS).script_units[AT_CONTROLLER])
+        .map(|(count, payees)| {
+            relayable(&kit, count, payees, 700 * KAS).script_units[AT_CONTROLLER]
+        })
         .collect();
     let (low, high) = (units.iter().min().unwrap(), units.iter().max().unwrap());
     println!("controller script units: {units:?}");

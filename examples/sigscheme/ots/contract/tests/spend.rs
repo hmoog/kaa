@@ -37,7 +37,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     assert_eq!(signer.state.public_key, chain.key(0).public_key());
     assert!(signature.verify(&signer.state.public_key, &m));
 
-    let tx = plan.prove(&kit, &signature).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
     // The account, the controller it names and one coin. Only the controller checks a signature.
     assert_eq!(units.len(), 3);
@@ -58,21 +58,21 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let change_coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let plan =
         spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
-    let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
     let (account, signer) = plan.successors(&tx).unwrap();
 
     // The chain's last key has no key after it. Its signature installs the head of a fresh chain.
     let fresh = Chain::new(0x40, 2);
     let coin = kit.deposit(account.id, 0x13, 2 * KAS);
     let plan = spend(&account, &signer, fresh.head(), vec![coin], vec![pay(2 * KAS - FEE)]);
-    let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 2)).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &chain, 2)).unwrap();
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(signer.state.public_key, fresh.head());
 
     // And the fresh chain signs from there.
     let coin = kit.deposit(account.id, 0x14, 2 * KAS);
     let plan = spend(&account, &signer, fresh.after(0), vec![coin], vec![pay(2 * KAS - FEE)]);
-    plan.prove(&kit, &signature_of(&kit, &plan, &fresh, 0)).unwrap();
+    plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &fresh, 0)).unwrap();
 }
 
 fn signature_of(
@@ -313,7 +313,7 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
     tx.assert_accepted(&plan.entries());
     assert_eq!(plan.unsigned(&kit).unwrap().fee(&plan.entries()).unwrap(), 0);
-    assert!(plan.prove(&kit, &signature_of(&kit, &plan, &chain, 0)).is_err());
+    assert!(plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &chain, 0)).is_err());
 }
 
 #[test]

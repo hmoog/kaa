@@ -74,7 +74,7 @@ A wallet follows this flow:
    takes. `TxContextExt::spend` lays the spend into an Argent `TxContext`
    with the key that signs, the caller's `Keypair` (the crate holds no
    key), and the caller adds the payees and the change to that context.
-   `Kit::prove` builds the transaction, in which the spend
+   `Kit::assemble_relayable` builds the transaction, in which the spend
    checks it and signs, and runs it. `successors` gives the account and
    the sigscheme afterwards.
 3. **Change the controller.** `change_controller` points the account at
@@ -105,7 +105,8 @@ let context = TxContext::new()
     .spend(&kit, &spend, &keypair)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
-let tx = kit.prove(&context)?; // checks, signs, runs every input, checks the relay fee floor
+// Checks, signs, runs every input, checks the relay fee floor.
+let tx = kit.assemble_relayable(&context)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

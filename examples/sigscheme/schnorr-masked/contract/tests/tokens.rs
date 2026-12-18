@@ -54,7 +54,8 @@ fn one_signature_moves_kas_and_tokens() {
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
-    let tx = plan.prove(&kit, &plan.sign(&kit, &Key(0x81).keypair()).unwrap()).unwrap();
+    let tx =
+        plan.assemble_relayable(&kit, &plan.sign(&kit, &Key(0x81).keypair()).unwrap()).unwrap();
     tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (5, 6));
     for index in [4, 5] {
@@ -73,7 +74,8 @@ fn one_signature_moves_kas_and_tokens() {
         .coins(vec![coin])
         .outputs(outputs)
         .transfers(vec![transfer]);
-    let tx = next.prove(&kit, &next.sign(&kit, &Key(0x82).keypair()).unwrap()).unwrap();
+    let tx =
+        next.assemble_relayable(&kit, &next.sign(&kit, &Key(0x82).keypair()).unwrap()).unwrap();
     tx.assert_accepted(&next.entries());
 }
 
@@ -114,8 +116,9 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
         let at = |builder: usize| order.iter().position(|place| *place == builder).unwrap();
         let ordered = plan.clone().output_order(order.clone());
         if at(first) < at(second) {
-            let tx =
-                ordered.prove(&kit, &ordered.sign(&kit, &Key(0x91).keypair()).unwrap()).unwrap();
+            let tx = ordered
+                .assemble_relayable(&kit, &ordered.sign(&kit, &Key(0x91).keypair()).unwrap())
+                .unwrap();
             tx.assert_accepted(&entries);
             for builder in [first, second] {
                 assert_eq!(
@@ -134,8 +137,9 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
             let mut swapped = order.clone();
             swapped.swap(at(first), at(second));
             let other = plan.clone().output_order(swapped);
-            let mut tx =
-                other.prove(&kit, &other.sign(&kit, &Key(0x91).keypair()).unwrap()).unwrap();
+            let mut tx = other
+                .assemble_relayable(&kit, &other.sign(&kit, &Key(0x91).keypair()).unwrap())
+                .unwrap();
             tx.outputs.swap(at(first), at(second));
             sign_controller(
                 &kit,

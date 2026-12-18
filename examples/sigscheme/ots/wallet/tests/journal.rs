@@ -340,7 +340,7 @@ fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
     let free = |journal: &Journal| !journal.status(Some(signer.state.public_key)).unwrap().bound;
 
     let context = plan.context(&kit, |message| Ok(journal.sign_request(message)?)).unwrap();
-    assert_refused!(kit.prove(&context).map_err(Error::from), Error::Free);
+    assert_refused!(kit.assemble_relayable(&context).map_err(Error::from), Error::Free);
     assert!(free(&journal));
 
     /// An ordinary payment of `coin`, with the witness `signature_script`.
@@ -380,9 +380,9 @@ fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
 
     // The key is bound to the first message. Its transaction signs wherever it is built.
     assert_eq!(journal.authorize(&kit, &context).unwrap().signature, authorized.signature);
-    kit.prove(&context).unwrap().execute(&context.entries()).unwrap();
+    kit.assemble_relayable(&context).unwrap().execute(&context.entries()).unwrap();
     let rebuilt = other.context(&kit, |message| Ok(journal.sign_request(message)?)).unwrap();
-    assert_refused!(kit.prove(&rebuilt).map_err(Error::from), Error::Bound);
+    assert_refused!(kit.assemble_relayable(&rebuilt).map_err(Error::from), Error::Bound);
 }
 
 #[test]

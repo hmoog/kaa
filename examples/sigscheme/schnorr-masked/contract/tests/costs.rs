@@ -65,7 +65,7 @@ fn what_the_reference_payment_costs() {
     let outputs = vec![pay(PAID), kit.change(account.id, DEPOSIT - PAID - FEE)];
     let plan = plan(&account, &signer, next, vec![coin.clone()], outputs);
     let m = plan.signing_hash(&kit).unwrap();
-    let tx = plan.prove(&kit, &key.signed(&m)).unwrap();
+    let tx = plan.assemble_relayable(&kit, &key.signed(&m)).unwrap();
     let entries = plan.entries();
 
     // The library committed the storage mass: committing it again changes nothing.
