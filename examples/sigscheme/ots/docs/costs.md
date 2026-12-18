@@ -7,8 +7,8 @@ Every number here is printed by
 cargo run -p kaa-examples-sigscheme-ots --example bench
 ```
 
-unless it names another source. The bench builds synthetic funding, runs
-every input in Rusty Kaspa's script engine under its committed budget,
+The bench builds synthetic funding, runs every input in Rusty Kaspa's
+script engine under its committed budget,
 and computes the masses with the pinned mainnet parameters. Nothing is
 submitted to a node. The account names the sigscheme directly: the
 account is input 0, the sigscheme input 1, and the coins and token inputs
@@ -108,32 +108,3 @@ coin that pays the fee unless the row says otherwise:
 
 These tokens are held by the account ID. Held at the address instead,
 each of the first three spends is one byte larger.
-
-## Compared with kaspa-ots-chain
-
-kaspa-ots-chain's numbers are that project's own, published in its
-`docs/receive-vault.md` at commit `1ceab42`, under "What fits in a
-block". They were measured with other fixtures and amounts.
-
-| | kaspa-ots-chain's vault | This sigscheme, named by the account |
-| --- | ---: | ---: |
-| Script | 7,073 bytes | 141 bytes |
-| An ordinary wallet pays the owner | 7,436 bytes | 267 bytes |
-| The owner pays one ordinary output and the fee | 9,530 bytes | 2,609 bytes |
-| Its compute mass | 12,060 | 5,179 |
-| Its transient mass | 38,120 | 10,436 |
-| Its storage mass | 1,011 | 2,631 |
-| Its txs/block | 26 | 95 |
-
-The payment is 6,921 bytes smaller than kaspa-ots-chain's (-72.6%).
-The two do not verify the same way: kaspa-ots-chain verifies its
-one-time signature in script, with the opcodes of released Kaspa, and
-its script holds the verifier. Here the engine verifies the signature
-with `OpWotsC`, which no release of Kaspa holds, so the script is 141
-bytes and the signature 1,728. Receiving differs too: a payer of the
-vault spends the vault, and its script travels in that transaction,
-while a payment to the account's address is an ordinary payment that
-touches nothing of the account. This compares one kind of payment, not
-what the two can do. The vault also has a
-payment whose fee another party pays. Here a signature covers every
-input and every output, so nobody else pays or raises the fee.

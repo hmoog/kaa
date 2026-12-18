@@ -29,26 +29,6 @@ use kaspa_consensus_core::{
 /// A result of this program: whatever went wrong, to be printed.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Row {
-    bytes: u64,
-    compute: u64,
-    transient: u64,
-    storage: u64,
-    per_block: u64,
-}
-
-impl From<&Measurement> for Row {
-    fn from(measured: &Measurement) -> Self {
-        Self {
-            bytes: measured.estimated_tx_bytes,
-            compute: measured.compute_mass,
-            transient: measured.transient_mass,
-            storage: measured.storage_mass,
-            per_block: measured.mass_only_txs_per_block,
-        }
-    }
-}
-
 /// The seeds of two one-time keys, public here, and their public keys: the head and the one after
 /// it.
 fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
@@ -373,14 +353,14 @@ fn thousands(number: u64) -> String {
     grouped
 }
 
-fn mass_row(name: &str, row: &Row) -> String {
+fn mass_row(name: &str, measured: &Measurement) -> String {
     format!(
         "| {name} | {} | {} | {} | {} | {} |",
-        thousands(row.bytes),
-        thousands(row.compute),
-        thousands(row.transient),
-        thousands(row.storage),
-        row.per_block
+        thousands(measured.estimated_tx_bytes),
+        thousands(measured.compute_mass),
+        thousands(measured.transient_mass),
+        thousands(measured.storage_mass),
+        measured.mass_only_txs_per_block
     )
 }
 
@@ -425,27 +405,17 @@ fn main() -> Result<()> {
         "| One-time-signature sigscheme (kaa-examples-sigscheme-ots) | {} |",
         thousands(Ots::script_len(&ots)? as u64)
     );
-    println!(
-        "| Vault (kaspa-ots-chain, measured there) | {} |",
-        thousands(UPSTREAM_VAULT_SCRIPT as u64)
-    );
 
     println!("\n## Opening and receiving\n");
     println!("{MASS_HEAD}");
     let opened = open(&kit, 0x10, RESERVE)?;
     for (name, tx, entry) in &opened.openings {
-        println!(
-            "{}",
-            mass_row(name, &Row::from(&Measurement::take(tx, std::slice::from_ref(entry))?))
-        );
+        println!("{}", mass_row(name, &Measurement::take(tx, std::slice::from_ref(entry))?));
     }
     let (tx, entry) = kit.deposit_tx(opened.account.id, 0x11, DEPOSIT);
     println!(
         "{}",
-        mass_row(
-            "Ordinary wallet pays the account's address",
-            &Row::from(&Measurement::take(&tx, &[entry])?)
-        )
+        mass_row("Ordinary wallet pays the account's address", &Measurement::take(&tx, &[entry])?)
     );
     // What an opening above put into its one new output.
     let holds = |opening: usize| opened.openings[opening].1.outputs[0].value / KAS;
@@ -482,30 +452,7 @@ fn main() -> Result<()> {
         (last.2 - first.2) / (last.0 - first.0)
     );
 
-    println!("\n## Compared with kaspa-ots-chain's vault payment\n");
-    println!("{MASS_HEAD}");
-    println!(
-        "{}",
-        mass_row("kaa-examples-sigscheme-ots: one coin, one payee, change", &Row::from(&one_coin))
-    );
-    println!(
-        "{}",
-        mass_row(
-            "kaspa-ots-chain: vault pays ordinary script, self-paid (measured there)",
-            &UPSTREAM_SELF_PAID
-        )
-    );
-    let (ours, theirs) = (one_coin.estimated_tx_bytes, UPSTREAM_SELF_PAID.bytes);
-    println!(
-        "\nThe payment is {} bytes {} than kaspa-ots-chain's ({:+.1}%).",
-        thousands(ours.abs_diff(theirs)),
-        if ours >= theirs { "larger" } else { "smaller" },
-        100.0 * (ours as f64 / theirs as f64 - 1.0),
-    );
-    println!(
-        "\nThis compares one kind of payment, not what the two projects can do. kaspa-ots-chain verifies its signature in script, with the opcodes of released Kaspa, and here the engine verifies it with `OpWotsC`. kaspa-ots-chain also has a sponsored payment, where somebody else pays the fee. This sigscheme has none: a signature here covers every input and every output."
-    );
-    println!("\nWhere the bytes of that payment go:\n");
+    println!("\nWhere the bytes of the one-coin payment go:\n");
     println!("| Part | Bytes |\n| --- | ---: |");
     println!("| Account witness (input 0) | {} |", one_coin.input_script_bytes[0]);
     println!(
@@ -551,7 +498,7 @@ fn main() -> Result<()> {
         "{}",
         mass_row(
             "A key holder pays tokens to the account ID (ordinary KCC-20 transfer)",
-            &Row::from(&Measurement::take(&tx, &entries)?)
+            &Measurement::take(&tx, &entries)?
         )
     );
 
@@ -704,11 +651,5 @@ const DEPOSIT: u64 = 100 * KAS;
 /// penalizes small ones, so the tables use the same amount as the reserves. The last token table
 /// varies it.
 const TOKEN_SOMPI: u64 = 20 * KAS;
-
-/// kaspa-ots-chain at 1ceab42, docs/receive-vault.md, "What fits in a block". These are that
-/// project's published numbers. Nothing here measures them.
-const UPSTREAM_VAULT_SCRIPT: usize = 7_073;
-const UPSTREAM_SELF_PAID: Row =
-    Row { bytes: 9_530, compute: 12_060, transient: 38_120, storage: 1_011, per_block: 26 };
 
 const MASS_HEAD: &str = "| Transaction | Estimated tx bytes | Compute mass | Transient mass | Storage mass | Txs/block |\n| --- | ---: | ---: | ---: | ---: | ---: |";
