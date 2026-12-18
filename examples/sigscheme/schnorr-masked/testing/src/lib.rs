@@ -22,19 +22,6 @@ use secp256k1::{Keypair, Message, SECP256K1};
 /// A transaction made of one spend that a masked Schnorr sigscheme signs.
 pub type Plan = kaa_testing::Plan<SchnorrMasked>;
 
-/// Signing a [`Plan`] with a key the test holds.
-pub trait PlanExt {
-    /// The plan's message signed by `keypair`, after every check. Whether it is the key the
-    /// controller holds the commitment to is for the script to say.
-    fn sign(&self, kit: &Kit<'_>, keypair: &Keypair) -> Result<MaskedSignature>;
-}
-
-impl PlanExt for Plan {
-    fn sign(&self, kit: &Kit<'_>, keypair: &Keypair) -> Result<MaskedSignature> {
-        SchnorrMasked::sign(keypair, &self.message(kit)?)
-    }
-}
-
 // ---------------------------------------------------------------------------
 // The compiled app
 // ---------------------------------------------------------------------------
@@ -249,7 +236,7 @@ pub fn put_controller_witness_asked(
 
 /// The witness of a controller holding `state` with `signature` of any length in the place of the
 /// 64-byte signature. The library encodes 64 bytes only, so this encodes a stand-in and replaces
-/// its push.
+/// its push ([`replace_push`]).
 pub fn witness_with_signature(
     kit: &Kit<'_>,
     state: &SchnorrMasked,
@@ -266,20 +253,7 @@ pub fn witness_with_signature(
         next,
     )
     .unwrap();
-    let pushed = [&[64u8][..], &STAND_IN].concat();
-    let at: Vec<usize> = (0..encoded.len() - pushed.len())
-        .filter(|at| encoded[*at..].starts_with(&pushed))
-        .collect();
-    assert_eq!(at.len(), 1, "the stand-in is pushed once");
-    // An empty push is OP_0, a push of 1 to 75 bytes is its length and the bytes, and up to 255
-    // bytes OP_PUSHDATA1, the length and the bytes.
-    let push = match signature.len() {
-        0 => vec![0],
-        1..=75 => [&[signature.len() as u8][..], signature].concat(),
-        76..=255 => [&[0x4c, signature.len() as u8][..], signature].concat(),
-        _ => panic!("a test signature of at most 255 bytes"),
-    };
-    [&encoded[..at[0]], &push, &encoded[at[0] + pushed.len()..]].concat()
+    replace_push(&encoded, &STAND_IN, signature)
 }
 
 /// Sign the controller at input `index` with `key`, over the engine's signing hash of exactly `tx`,
@@ -338,12 +312,3 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMasked) -> Layout {
 pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)
 }
-
-/// Where the account stands in a spend, as an input and as an output. The account's script fixes
-/// it.
-pub const AT_ACCOUNT: usize = 0;
-/// Where the controller stands beside an account that names it directly, as an input and as an
-/// output. The account's script fixes it.
-pub const AT_CONTROLLER: usize = 1;
-/// The first input and the first output after those two.
-pub const FIRST_FREE: usize = 2;

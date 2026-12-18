@@ -18,9 +18,9 @@ use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_wallet::SigningKey;
 use kaa_testing::{
-    CoinTestExt, ControllerTestExt, FEE, GENERATOR_SECRET, InputSigScriptTestExt, KAS, KitTestExt,
-    Measurement, MutableTransactionTestExt, ScriptPublicKeyTestExt, TokenStateTestExt,
-    TokenTestExt,
+    AT_CONTROLLER, CoinTestExt, ControllerTestExt, FEE, FIRST_FREE, GENERATOR_SECRET,
+    InputSigScriptTestExt, KAS, KitTestExt, Measurement, MutableTransactionTestExt,
+    ScriptPublicKeyTestExt, TokenStateTestExt, TokenTestExt,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -372,8 +372,8 @@ fn spend_row(label: impl Display, measured: &Measurement) -> String {
         "| {label} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
         measured.inputs,
         thousands(measured.estimated_tx_bytes),
-        thousands(measured.input_script_bytes[OTS_INPUT] as u64),
-        thousands(measured.script_units[OTS_INPUT]),
+        thousands(measured.input_script_bytes[AT_CONTROLLER] as u64),
+        thousands(measured.script_units[AT_CONTROLLER]),
         thousands(measured.compute_mass),
         thousands(measured.transient_mass),
         thousands(measured.storage_mass),
@@ -457,9 +457,9 @@ fn main() -> Result<()> {
     println!("| Part | Bytes |\n| --- | ---: |");
     println!("| Account witness (input 0) | {} |", one_coin.input_script_bytes[0]);
     println!(
-        "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte signature, arguments | {} |",
+        "| One-time-signature sigscheme witness (input {AT_CONTROLLER}): script, {}-byte signature, arguments | {} |",
         thousands(Signature::LEN as u64),
-        thousands(one_coin.input_script_bytes[OTS_INPUT] as u64)
+        thousands(one_coin.input_script_bytes[AT_CONTROLLER] as u64)
     );
     println!(
         "| Address witness (input {FIRST_FREE}) | {} |",
@@ -619,7 +619,7 @@ fn main() -> Result<()> {
             measured.inputs,
             measured.outputs,
             thousands(measured.estimated_tx_bytes),
-            thousands(measured.script_units[OTS_INPUT]),
+            thousands(measured.script_units[AT_CONTROLLER]),
             thousands(measured.compute_mass)
         );
     }
@@ -639,10 +639,6 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Where the sigscheme stands when the account names it directly, and the first input and output
-/// behind it. Every payment measured here has that layout.
-const OTS_INPUT: usize = 1;
-const FIRST_FREE: usize = 2;
 /// What the account and the one-time-signature sigscheme each hold. Storage mass penalizes small
 /// outputs, and every spend recreates both, so the reserve is part of what a payment costs. The
 /// last table varies it.

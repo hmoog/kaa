@@ -253,14 +253,13 @@ holds a secret.
 | [`contract/src/recoverable_ext.rs`](contract/src/recoverable_ext.rs) | `RecoverableExt`. |
 | [`contract/src/recovery.rs`](contract/src/recovery.rs) | `Recovery`: what the policy names in its recovery slot. |
 | [`contract/src/error.rs`](contract/src/error.rs) | `Error`: the names and the path the library refuses. |
-| [`contract/tests/paths.rs`](contract/tests/paths.rs) | The two paths, with a fixture that checks nothing in the slots. |
-| [`contract/tests/chain.rs`](contract/tests/chain.rs) | Chains of three levels with the fixture, and what the policy costs. |
+| [`contract/tests/paths.rs`](contract/tests/paths.rs) | The two paths, with an open controller of [kaa-testing](../../../testing/README.md), which checks nothing, in each slot. |
+| [`contract/tests/chain.rs`](contract/tests/chain.rs) | Chains of three levels with open controllers, and what the policy costs. |
 | [`contract/tests/callers.rs`](contract/tests/callers.rs) | The inputs of a payment in every order with the one-time-signature sigscheme in the slots, and one key chain named by two controllers. |
 | [`contract/tests/signed_paths.rs`](contract/tests/signed_paths.rs), [`contract/tests/signed_chain.rs`](contract/tests/signed_chain.rs) | The two paths and a chain with the one-time-signature sigscheme in the slots, and what the libraries refuse. |
 | [`contract/tests/generated.rs`](contract/tests/generated.rs) | The checked-in Silverscript, the entries and the script size. |
-| [`contract/tests/keys/`](contract/tests/keys/) | The one-time-signature key chains of the signing tests. |
+| [`contract/tests/keys/`](contract/tests/keys/) | The controllers and levels of the signing tests, over the key chains of `kaa-examples-sigscheme-ots-testing`. |
 | [`contract/examples/chain.rs`](contract/examples/chain.rs) | The walkthrough. |
-| [`testing/src/lib.rs`](testing/src/lib.rs) | Openings, the scene of one account behind one policy, and transactions laid out by hand. |
-| [`testing/contracts/open.ag`](testing/contracts/open.ag) | The fixture, which checks nothing. Never name an output of it in a real account or slot: it gives the account to anybody. |
+| [`testing/src/lib.rs`](testing/src/lib.rs) | Openings, the scene of one account behind one policy with open controllers in its slots, and transactions laid out by hand. Never name an open controller in a real account or slot: it gives the account to anybody. |
 | [`docs/policy.md`](docs/policy.md) | The script rule by rule, where the policy stands, and how it is opened. |
 | [`docs/security.md`](docs/security.md) | What the policy guarantees, what it leaves to the slots, the evidence, the assumptions, and what is not verified. |

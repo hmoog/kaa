@@ -354,7 +354,11 @@ keys of a sigscheme whose wallet has to keep a record of them, which
 only the one-time-signature sigscheme asks for. The library of every
 example depends on `kaa-core-account`, `kaa-devkit-wallet` and
 `kaa-devkit-argent`, and on no other example, and no crate of the
-framework depends on an example. The account and the address are
+framework depends on an example. What the tests of every crate share is
+in `kaa-testing`, which knows no example. The `testing/` crate of an
+example holds what is that example's own, and a test that puts two
+examples together takes the testing crate of each. The account and the
+address are
 written by hand, opcode by opcode, because every payment reveals both and pays for their
 size ([kaa-core-account](core/account/README.md#written-by-hand)), and
 `kaa-core-txscript` assembles the account's code and writes the P2SH of both. The

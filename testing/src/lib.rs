@@ -17,9 +17,12 @@
 //!   a key holder. [`tokens_created`], [`token_coins`] and [`left_over`] are the token outputs, the
 //!   token coins and the change of a transaction's transfers.
 //! - [`Plan`]: a transaction made of one spend, with the outputs a test adds, laid out one way.
+//!   [`AT_ACCOUNT`], [`AT_CONTROLLER`] and [`FIRST_FREE`] are where its parts stand when the
+//!   account names the signing controller directly.
 //! - [`Extra`], [`raw`], [`raw_with`] and [`Layout`]: a transaction laid out by hand, input by
 //!   input. [`caller_at`], [`ONLY_SPENT`] and [`CHANGED`] are references to a caller in its
-//!   controller's witness, and [`orders()`] is every order of a number of things.
+//!   controller's witness, and [`orders()`] is every order of a number of things. [`push()`] is the
+//!   push of data in such a witness, and [`replace_push`] puts one push in the place of another.
 //! - [`assert_silverscript_current`]: the Silverscript a crate checks in is what the compiler
 //!   writes. [`ContractsTestExt`] compiles an edited copy of a crate's Argent sources.
 //! - [`open`]: the open controller, which checks nothing, and transactions of an account beside it.
@@ -44,7 +47,9 @@ mod mutable_transaction_test_ext;
 pub mod open;
 mod orders;
 mod pay;
+mod places;
 mod plan;
+mod push;
 mod script_public_key_test_ext;
 mod secrets;
 mod silverscript;
@@ -71,7 +76,9 @@ pub use minter::Minter;
 pub use mutable_transaction_test_ext::MutableTransactionTestExt;
 pub use orders::orders;
 pub use pay::pay;
+pub use places::{AT_ACCOUNT, AT_CONTROLLER, FIRST_FREE};
 pub use plan::Plan;
+pub use push::{push, replace_push};
 pub use script_public_key_test_ext::ScriptPublicKeyTestExt;
 pub use secrets::{ALICE, BOB, GENERATOR_SECRET, THIEF};
 pub use silverscript::assert_silverscript_current;

@@ -13,30 +13,19 @@
 //! (`every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes`). Every key is a public test
 //! value, and every input runs in Rusty Kaspa's script engine. Nothing is submitted anywhere.
 
-use std::sync::OnceLock;
-
-use argent_runtime::Artifact;
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Keep},
     CallerRef,
 };
-use kaa_devkit_argent::{Controller, Error as DevkitError, Kit, LiveExt, Spend};
+use kaa_devkit_argent::{Error as DevkitError, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt};
-use kaa_examples_policy_recovery_contract::{
-    self as recovery, Recoverable, RecoverableExt, Recovery,
-};
+use kaa_examples_policy_recovery_contract::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery_testing::scripts as recovery_scripts;
 use kaa_examples_sigscheme_schnorr_masked_contract::SchnorrMasked;
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
-
-fn recovery_scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        recovery::Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
-    })
-}
 
 /// The kit over this crate's app and the recovery crate's, which both libraries work through.
 fn kit_with_recovery() -> Kit<'static> {

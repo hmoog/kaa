@@ -279,6 +279,12 @@ impl<S: SigScheme + 'static> Plan<S> {
         Ok(self.unsigned(kit)?.signing_hash(&self.entries(), self.signer_index())?)
     }
 
+    /// The signature by `key` over [`Plan::message`], after every check of the spend and of the
+    /// transaction. Whether `key` is the one the signing controller holds is for its script to say.
+    pub fn sign(&self, kit: &Kit<'_>, key: &S::Key) -> Result<S::Signature> {
+        S::sign(key, &self.message(kit)?)
+    }
+
     /// Build the transaction with [`Kit::assemble`], signing with `sign` after every check of the
     /// spend and of the transaction.
     pub fn assemble_with(

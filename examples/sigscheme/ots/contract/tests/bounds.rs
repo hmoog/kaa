@@ -49,7 +49,7 @@ fn proven(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement
         measured.inputs,
         measured.outputs,
         measured.estimated_tx_bytes,
-        measured.script_units[AT_OTS],
+        measured.script_units[AT_CONTROLLER],
         measured.compute_mass,
         measured.relay_fee_floor_sompi
     );
@@ -77,7 +77,7 @@ fn the_controller_runs_the_same_units_however_large_the_spend() {
     let kit = kit();
     let units: Vec<u64> = [(1, 1), (30, 1), (1, 12)]
         .into_iter()
-        .map(|(count, payees)| proven(&kit, count, payees, 700 * KAS).script_units[AT_OTS])
+        .map(|(count, payees)| proven(&kit, count, payees, 700 * KAS).script_units[AT_CONTROLLER])
         .collect();
     let (low, high) = (units.iter().min().unwrap(), units.iter().max().unwrap());
     println!("controller script units: {units:?}");

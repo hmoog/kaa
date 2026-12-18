@@ -41,7 +41,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let units = tx.execute(&plan.entries()).unwrap();
     // The account, the controller it names and one coin. Only the controller checks a signature.
     assert_eq!(units.len(), 3);
-    assert_eq!((plan.signer_index(), plan.first_free()), (AT_OTS, FIRST_FREE));
+    assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, FIRST_FREE));
     let measured = Measurement::take(&tx, &plan.entries()).unwrap();
     assert_eq!(measured.fee_sompi, FEE);
     measured.check_relay_fee().unwrap();
@@ -327,7 +327,7 @@ fn the_key_signs_the_signing_hash_of_the_controllers_input() {
     // What the library asks the key chain to sign: the engine's signing hash of the controller's
     // input, taken before any witness is in the transaction, with the public key that says which
     // key signs and the public key the controller holds afterwards.
-    let m = sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS);
+    let m = sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_CONTROLLER);
     let message = plan.message(&kit).unwrap();
     assert_eq!(
         message,
@@ -358,9 +358,9 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     let assembled = plan.assemble(&kit, &chain.key(0).sign(&message.sighash)).unwrap();
     assert!(assembled.inputs.iter().all(|input| !input.signature_script.is_empty()));
     assert!(unsigned.inputs.iter().all(|input| input.compute_commit.compute_budget() == Some(0)));
-    assert_ne!(assembled.inputs[AT_OTS].compute_commit.compute_budget(), Some(0));
+    assert_ne!(assembled.inputs[AT_CONTROLLER].compute_commit.compute_budget(), Some(0));
     assert_ne!(assembled.storage_mass(), 0);
-    assert_eq!(sighash(&assembled, &plan.entries(), AT_OTS), message.sighash);
+    assert_eq!(sighash(&assembled, &plan.entries(), AT_CONTROLLER), message.sighash);
     // The budgets it commits are the ones the inputs need: every input passes under them.
     assembled.execute(&plan.entries()).unwrap();
 }

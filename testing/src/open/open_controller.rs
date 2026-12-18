@@ -27,19 +27,16 @@ pub struct OpenController {
 impl OpenController {
     /// Fund an open controller that holds `tag` in every byte and return it verified.
     pub fn open(kit: &Kit<'_>, tag: u8) -> Self {
-        let word = [tag; 32];
-        let script = kit.script_public_key_for_actor(Self::ACTOR, state! { tag: word }).unwrap();
-        let tx = kit
-            .genesis(
-                &Coin::funding(tag, 1, RESERVE + FEE),
-                InputSigScript::ordinary(),
-                script.clone(),
-                RESERVE,
-                &[],
-            )
-            .unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
-        Self { id, coin, tag: word }
+        Self::funded_by(kit, tag, &Coin::funding(tag, 1, RESERVE + FEE))
+    }
+
+    /// Another open controller that holds the same word and the same value, funded by another coin.
+    /// It is another lineage: nothing but its covenant ID tells it from `self`.
+    pub fn twin(&self, kit: &Kit<'_>) -> Self {
+        let twin = Self::funded_by(kit, self.tag[0], &Coin::funding(self.tag[0], 6, RESERVE + FEE));
+        assert_eq!(twin.coin.utxo.script_public_key, self.coin.utxo.script_public_key);
+        assert_ne!(twin.id, self.id);
+        twin
     }
 
     /// The open controller's script, compiled as an app of its own.
@@ -82,9 +79,24 @@ impl OpenController {
 
     /// The controller after a transaction that returns it as output 1.
     pub fn successor(&self, tx: &Transaction) -> Self {
-        let coin = Coin::from_output(tx, 1).unwrap();
+        self.successor_at(tx, 1)
+    }
+
+    /// The controller after a transaction that returns it as output `index`.
+    pub fn successor_at(&self, tx: &Transaction, index: usize) -> Self {
+        let coin = Coin::from_output(tx, index as u32).unwrap();
         assert_eq!(coin.utxo.covenant_id, Some(self.id));
         Self { id: self.id, coin, tag: self.tag }
+    }
+
+    /// An open controller that holds `tag` in every byte, funded by `coin` and verified.
+    fn funded_by(kit: &Kit<'_>, tag: u8, coin: &Coin) -> Self {
+        let word = [tag; 32];
+        let script = kit.script_public_key_for_actor(Self::ACTOR, state! { tag: word }).unwrap();
+        let tx =
+            kit.genesis(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
+        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
+        Self { id, coin, tag: word }
     }
 
     /// The open controller's actor, qualified by its app.

@@ -129,9 +129,9 @@ the sigscheme's input is not run. The engine and the compiler are the
 Transactions built by hand run with no limit on script units and no
 mass. For a transaction it assembles, the signing library computes
 compute budgets, storage mass and the default relay fee floor by its own
-arithmetic. `paths.rs` and `chain.rs` put a fixture that
-checks nothing in the slots, so what they show is the policy's own
-doing. The files that sign put the one-time-signature sigscheme of
+arithmetic. `paths.rs` and `chain.rs` put the open controller of
+kaa-testing, which checks nothing, in the slots, so what they show is
+the policy's own doing. The files that sign put the one-time-signature sigscheme of
 [kaa-examples-sigscheme-ots-contract](../../../sigscheme/ots/README.md) in the
 slots.
 
