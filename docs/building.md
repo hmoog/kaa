@@ -37,11 +37,12 @@ request and every push to `main`.
 
 | Dependency | Version |
 | --- | --- |
-| Argent, compiler and runtime | submodule `upstream/argent`, commit `3920434` of `github.com/hmoog/argent`: commit `0c688a1` of `github.com/argent-lang/argent` with `TxBuilder::build_unsigned` added |
+| Argent, compiler and runtime | submodule `upstream/argent`, commit `5f74aea` of `github.com/hmoog/argent`: commit `0c688a1` of `github.com/argent-lang/argent` with `TxBuilder::build_unsigned` and the builtins `OpSigHash`, `OpSphincs` and `OpWotsC` added |
 | KCC-20 reference token, tests and walkthroughs only | submodule `upstream/kcc20-reference`, commit `27f8403` of `github.com/argent-lang/kcc20-reference` |
 | `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-hashes`, `kaspa-txscript`, `kaspa-txscript-errors` | `=2.3.0` |
-| Source of the Kaspa crates | commit `db20613` of the branch `pq` of `github.com/kaspanet/rusty-kaspa`, as a patch over the release |
+| Source of the Kaspa crates | commit `9fed92b` of `github.com/kaspanet/rusty-kaspa`, the head of pull request 1201 into the branch `pq`, as a patch over the release |
 | `silverscript-abi` | `=1.0.3` |
+| Source of Silverscript | commit `53b28e7` of `github.com/hmoog/silverscript`: the release 1.0.3 with the builtins `OpSigHash`, `OpSphincs` and `OpWotsC` added, as a patch over the release |
 | `blake3` | `1.8.5` |
 | `secp256k1` | `0.29` |
 | Rust | 1.95.0 or later, edition 2024 |
@@ -52,8 +53,11 @@ fails if a checked-in generated script is not what the pinned compiler
 produces. The account and the address are written by hand, and
 `core/account/tests/scripts.rs` pins them opcode by opcode.
 
-The Kaspa crates are built from Rusty Kaspa's branch `pq`, not from the
-release: the release 2.3.0 with the opcodes `OpSphincs` and `OpSigHash`
-added. The branch activates them on testnet 14 and on no other network.
-The script engine runs here without them: nothing in this workspace
-switches them on, and no script uses them.
+The Kaspa crates are built from pull request 1201 into Rusty Kaspa's
+branch `pq`, not from the release: the release 2.3.0 with the opcodes
+`OpSphincs`, `OpSigHash` and `OpWotsC` added. The branch activates its
+opcodes on testnet 14 and on no other network. Silverscript and Argent
+are built from forks that compile the three opcodes as builtins of the
+same names. The script engine runs here with the opcodes on, in the
+wallet kit and in Argent's runtime. No script in this workspace uses
+them.

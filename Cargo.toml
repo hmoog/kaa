@@ -64,16 +64,18 @@ resolver = "3"
   thiserror  = "2"
   zerocopy   = { version = "0.8", features = ["derive"] }
 
-# The Kaspa crates are built from the branch `pq` of Rusty Kaspa: the release 2.3.0 with the
-# opcodes `OpSphincs` and `OpSigHash`, which no release holds.
+# The Kaspa crates are built from pull request 1201 into the branch `pq` of Rusty Kaspa: the
+# release 2.3.0 with the opcodes `OpSphincs`, `OpSigHash` and `OpWotsC`, which no release holds.
+# Silverscript is built from a fork of its release that compiles those opcodes as builtins.
 [patch.crates-io]
-kaspa-addresses       = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-consensus-core  = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-hashes          = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-math            = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-merkle          = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-muhash          = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-smt             = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-txscript        = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-txscript-errors = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
-kaspa-utils           = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "db206130e91064a22b4ddcee994f0c58d2b8a481" }
+kaspa-addresses       = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-consensus-core  = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-hashes          = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-math            = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-merkle          = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-muhash          = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-smt             = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-txscript        = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-txscript-errors = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+kaspa-utils           = { git = "https://github.com/kaspanet/rusty-kaspa", rev = "9fed92b01d82965735ad86ef3aef2475c3502a7c" }
+silverscript-abi      = { git = "https://github.com/hmoog/silverscript", rev = "53b28e76af853cc5a4141f931ce4e16faccfc7a8" }

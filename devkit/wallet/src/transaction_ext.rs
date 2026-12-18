@@ -1,8 +1,9 @@
 //! What a wallet asks of a Kaspa transaction: whether it opens a lineage, what it signs and pays,
 //! and whether it runs in Rusty Kaspa's script engine before anything is handed out.
 //!
-//! Running here is local execution with covenant rules on. It is not acceptance by a node: mempool
-//! policy and relay are not exercised here.
+//! Running here is local execution with covenant rules on, and with the opcodes of Rusty Kaspa's
+//! branch `pq` on, which only testnet 14 activates. It is not acceptance by a node: mempool policy
+//! and relay are not exercised here.
 
 use kaspa_consensus_core::{
     Hash,
@@ -257,7 +258,10 @@ fn run(
         &populated.tx.inputs[index],
         index,
         &populated.entries[index],
-        EngineCtx::new(&cache).with_reused(&reused).with_covenants_ctx(covenants),
+        EngineCtx::new(&cache)
+            .with_reused(&reused)
+            .with_covenants_ctx(covenants)
+            .with_pq_opcodes(true),
         EngineFlags::default(),
         limit,
     );
