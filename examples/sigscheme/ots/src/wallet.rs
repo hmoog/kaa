@@ -7,8 +7,9 @@
 //!
 //! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked file, a guard table and
 //! one preallocated record per key, a keyed tag over each, and a synced reservation before a
-//! signature leaves the process. Two things differ. The record holds the exact signed message and
-//! points at the stored transaction, so an interrupted payment can be sent again. And
+//! signature leaves the process. Two things differ. The record holds the signed message, the
+//! signing hash of the sigscheme's input, and points at the stored transaction, so an interrupted
+//! payment can be sent again. And
 //! [`Wallet::authorize`] runs the transaction in the script engine before it binds the key.
 //!
 //! A spend signs while its transaction is built, with the key it was appended with
@@ -103,7 +104,7 @@ pub struct Wallet {
     /// Whether [`Wallet::authorize`] is building a transaction.
     authorizing: Cell<bool>,
     /// The slot, message and signature of the key that signed while [`Wallet::authorize`] built.
-    released: RefCell<Option<(u32, [u8; SpendMessage::LEN], Signature)>>,
+    released: RefCell<Option<(u32, Word, Signature)>>,
 }
 
 impl Wallet {
@@ -201,8 +202,8 @@ impl Wallet {
         // Whatever was signed for a transaction that did not run is dropped here.
         let released = self.released.take();
         let transaction = proven?;
-        let (slot, bytes, signature) = released.ok_or(Error::NothingSigned)?;
-        self.reserve(slot, &bytes, &serde_json::to_vec(&transaction)?)?;
+        let (slot, message, signature) = released.ok_or(Error::NothingSigned)?;
+        self.reserve(slot, &message, &serde_json::to_vec(&transaction)?)?;
         Ok(Authorized { signature, transaction })
     }
 
@@ -224,12 +225,11 @@ impl Wallet {
         let message = spend.message(kit, context)?;
         let slot = self.slot(message.guard)?;
         self.check_successor(slot, message.previous)?;
-        let bytes = message.bytes()?;
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
         let unsigned = kit.build_unsigned(context).map_err(kaa_devkit_argent::Error::from)?.tx;
-        self.reserve(slot, &bytes, &serde_json::to_vec(&unsigned)?)?;
-        Ok(key.sign(&bytes))
+        self.reserve(slot, &message.sighash, &serde_json::to_vec(&unsigned)?)?;
+        Ok(key.sign(&message.sighash))
     }
 
     /// The signature over `message` by the key that opens the message's guard, in two cases only:
@@ -240,22 +240,22 @@ impl Wallet {
     pub fn sign_message(&self, message: &SpendMessage) -> Result<Signature> {
         let slot = self.slot(message.guard)?;
         self.check_successor(slot, message.previous)?;
-        let bytes = message.bytes()?;
+        let hash = message.sighash;
         match self.binding(slot)? {
-            Some(bound) if bound.message != bytes => return Err(Error::Bound),
+            Some(bound) if bound.message != hash => return Err(Error::Bound),
             // An earlier process may have died after writing the record and before syncing it.
             Some(_) => self.file.sync_all()?,
             None if !self.authorizing.get() => return Err(Error::Free),
             None => {}
         }
         // Two sigschemes that hold the same guard would have one key sign two messages.
-        if self.released.borrow().as_ref().is_some_and(|(_, earlier, _)| *earlier != bytes) {
+        if self.released.borrow().as_ref().is_some_and(|(_, earlier, _)| *earlier != hash) {
             return Err(Error::OneMessage);
         }
         self.check_order(slot)?;
-        let signature = self.key(slot, message.guard)?.sign(&bytes);
+        let signature = self.key(slot, message.guard)?.sign(&hash);
         if self.authorizing.get() {
-            self.released.replace(Some((slot, bytes, signature.clone())));
+            self.released.replace(Some((slot, hash, signature.clone())));
         }
         Ok(signature)
     }
@@ -396,7 +396,7 @@ impl Wallet {
         let binding = match stored[0] {
             0 => None,
             1 => {
-                let at = 1 + SpendMessage::LEN;
+                let at = 1 + Self::MESSAGE_LEN;
                 let damaged = |_| Error::DamagedSlot;
                 let (offset, len) = (&stored[at..at + 8], &stored[at + 8..at + 12]);
                 Some(Binding {
@@ -417,7 +417,7 @@ impl Wallet {
     /// Bind `slot` to `message` durably and store `plan`, its transaction, or confirm that the slot
     /// is already bound to exactly that message. Refused if it is bound to another message. Returns
     /// only after the binding is synced.
-    fn reserve(&self, slot: u32, message: &[u8; SpendMessage::LEN], plan: &[u8]) -> Result<()> {
+    fn reserve(&self, slot: u32, message: &Word, plan: &[u8]) -> Result<()> {
         let mut file = &self.file;
         match self.binding(slot)? {
             Some(bound) if bound.message != *message => return Err(Error::Bound),
@@ -500,8 +500,8 @@ impl Wallet {
         let mut out = [0; Self::RECORD_LEN];
         if let Some(binding) = binding {
             out[0] = 1;
-            out[1..1 + SpendMessage::LEN].copy_from_slice(&binding.message);
-            let at = 1 + SpendMessage::LEN;
+            out[1..1 + Self::MESSAGE_LEN].copy_from_slice(&binding.message);
+            let at = 1 + Self::MESSAGE_LEN;
             out[at..at + 8].copy_from_slice(&binding.plan_offset.to_le_bytes());
             out[at + 8..at + 12].copy_from_slice(&binding.plan_len.to_le_bytes());
         }
@@ -515,23 +515,25 @@ impl Wallet {
     pub const MAX_SLOTS: u32 = 4096;
 
     /// What the file starts with: the crate's name and the version of its format.
-    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet";
+    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet";
     // Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the
     // crate's full name and the version of the format. The slot domain also takes the slot number,
     // so no two keys of a chain, no two versions and no two crates share a seed.
     /// The domain of a slot's key seed.
-    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/slot";
+    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/slot";
     /// The domain of the guard table's tag.
-    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/table";
+    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/table";
     /// The domain of a record's tag.
-    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/record";
+    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/record";
     /// The domain of a stored transaction's tag.
-    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v1/wallet/plan";
+    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/plan";
     /// The length of the header: magic, slot count, master, guard table tag.
     const HEADER_LEN: u64 = Self::MAGIC.len() as u64 + 4 + 32 + 32;
+    /// The length of the message a record holds: a signing hash.
+    const MESSAGE_LEN: usize = 32;
     /// The length of a record's body: free or bound, the signed message, where its stored
     /// transaction starts and how long it is.
-    const RECORD_BODY: usize = 1 + SpendMessage::LEN + 8 + 4;
+    const RECORD_BODY: usize = 1 + Self::MESSAGE_LEN + 8 + 4;
     /// The length of a record: its body and the keyed tag over it.
     const RECORD_LEN: usize = Self::RECORD_BODY + 32;
     /// The zero guard, which the chain's last key commits to as its predecessor.

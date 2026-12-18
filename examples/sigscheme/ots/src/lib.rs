@@ -11,7 +11,7 @@
 //! the account and this sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of
 //! each makes.
 //!
-//! This crate holds the script, the bytes a signature covers, what this sigscheme adds to a
+//! This crate holds the script, the signer, what this sigscheme adds to a
 //! [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]) and a signing journal for the
 //! keys. Whatever it refuses, it refuses with an [`Error`].
 //!

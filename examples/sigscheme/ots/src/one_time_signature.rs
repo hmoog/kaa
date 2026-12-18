@@ -10,7 +10,7 @@
 //!   of the chain and the index of the step.
 //! - **The public key.** Keyed BLAKE3 of the public seed and the 52 chain ends, under the key
 //!   BLAKE3 derives from [`COMPRESSION_CONTEXT`].
-//! - **The challenge.** Keyed BLAKE3 of the public seed, the 32-byte message hash and a 32-byte
+//! - **The challenge.** Keyed BLAKE3 of the public seed, the 32 bytes a key signs and a 32-byte
 //!   counter, under the key BLAKE3 derives from [`MESSAGE_CONTEXT`]. Its 52 digits of five bits
 //!   each say how far each chain is opened, and they sum to 806 in every signature.
 //! - **The signature.** The public seed, the value of each chain at its digit and the counter:
@@ -18,8 +18,6 @@
 //!
 //! What is this crate's own:
 //!
-//! - **The message hash.** `OpWotsC` takes 32 bytes. Here they are `BLAKE3(SPEND || message)`
-//!   ([`Signature::spend_digest`]).
 //! - **The seed.** A key is 32 secret bytes. The chain starts and the public seed are keyed BLAKE3
 //!   under them.
 //! - **The guard.** `BLAKE3(LINK || previous || pk)` ([`SigningKey::link`]), which chains the keys
@@ -41,12 +39,10 @@ const COMPRESSION_CONTEXT: &str = "Kaspa WOTS+C BLAKE3 compression key v1";
 
 // The tags of this crate. Each is one byte, no two are the same, and each is spelled in one
 // function only. A format that changes gets a new byte, and a byte that is retired is never used
-// again: 0x01 and 0x03 to 0x06 are retired.
+// again: 0x01 and 0x03 to 0x07 are retired.
 //
-// A script computes these two too, with the same bytes: contracts/sigscheme.ag, this crate's own
-// script, writes them out.
-/// The message hash a one-time key signs: [`Signature::spend_digest`].
-const SPEND: u8 = 0x07;
+// A script computes this one too, with the same byte: contracts/sigscheme.ag, this crate's own
+// script, writes it out.
 /// A guard: [`SigningKey::link`].
 const LINK: u8 = 0x02;
 // Only the signer computes these, in keyed BLAKE3.

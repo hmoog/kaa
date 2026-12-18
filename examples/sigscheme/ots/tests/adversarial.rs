@@ -24,7 +24,7 @@ use kaa_core_account::{
 };
 use kaa_devkit_argent::{Controller, Kit, LiveExt};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Word};
-use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey};
 use kaspa_consensus_core::{
     Hash,
     hashing::{
@@ -60,7 +60,7 @@ fn scene() -> Scene {
     let outputs = vec![pay(100 * KAS), kit.change(account.id, 30 * KAS - FEE)];
     let plan = spend(&account, &signer, chain.after(0), coins, outputs);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign(&raw.message());
+    let signature = chain.key(0).sign(&raw.sighash());
     let tx = raw.build(&kit, &signature);
     let entries = raw.entries();
     tx.assert_accepted(&entries);
@@ -122,7 +122,7 @@ fn the_transaction_the_owner_signed_passes() {
         scene.raw.extras.iter().map(|extra| extra.coin.clone()).collect(),
         vec![pay(100 * KAS), scene.kit.change(scene.account.id, 30 * KAS - FEE)],
     );
-    assert_eq!(plan.message(&scene.kit).unwrap().bytes().unwrap().to_vec(), scene.raw.message());
+    assert_eq!(plan.message(&scene.kit).unwrap().sighash, scene.raw.sighash());
     let assembled = plan.prove(&scene.kit, &scene.signature).unwrap();
     assert_eq!(assembled.outputs, scene.tx.outputs);
     for index in 0..scene.entries.len() {
@@ -374,10 +374,9 @@ fn hash_steps(public_seed: &Word, mut word: Word, chain: usize, from: u8, to: u8
     word
 }
 
-/// The 52 digits of the challenge a key with `public_seed` signs for `message` under `counter`.
-fn digits(public_seed: &Word, counter: &Word, message: &[u8]) -> [u8; Signature::CHAINS] {
-    let digest = Signature::spend_digest(message);
-    Signature::digits_of(&Signature::challenge(public_seed, &digest, counter))
+/// The 52 digits of the challenge a key with `public_seed` signs for `hash` under `counter`.
+fn digits(public_seed: &Word, counter: &Word, hash: &Word) -> [u8; Signature::CHAINS] {
+    Signature::digits_of(&Signature::challenge(public_seed, hash, counter))
 }
 
 /// The chain values a holder of `seed` reveals for `digits`, whatever their sum.
@@ -400,25 +399,25 @@ fn push(data: &[u8]) -> Vec<u8> {
 #[test]
 fn a_signature_needs_the_chains_next_key() {
     let scene = scene();
-    let message = scene.raw.message();
+    let m = scene.raw.sighash();
     let refused = |signature: Signature| {
         scene.raw.build(&scene.kit, &signature).assert_rejected(&scene.raw.entries(), AT_OTS);
     };
     // A later key of the same chain, the chain's last key, and a key of another chain. Each signs
-    // the very message the owner signed, and each signature is valid under its own public key. The
+    // the very hash the owner signed, and each signature is valid under its own public key. The
     // guard commits to one key and to no other.
     let others = || [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)];
     for key in others() {
-        let signature = key.sign(&message);
-        assert!(signature.verify(&message));
+        let signature = key.sign(&m);
+        assert!(signature.verify(&m));
         refused(signature);
     }
     // The same signatures beside the public key the guard commits to: none verifies under it.
     for key in others() {
-        refused(Signature { public_key: scene.signature.public_key, ..key.sign(&message) });
+        refused(Signature { public_key: scene.signature.public_key, ..key.sign(&m) });
     }
     // The right key is the owner's signature.
-    assert_eq!(scene.chain.key(0).sign(&message), scene.signature);
+    assert_eq!(scene.chain.key(0).sign(&m), scene.signature);
 }
 
 #[test]
@@ -471,7 +470,7 @@ fn an_altered_signature_is_refused() {
 #[test]
 fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
     let scene = scene();
-    let honest = scene.raw.message();
+    let honest = scene.raw.sighash();
     let public_seed = scene.signature.public_seed;
     let honest_digits = digits(&public_seed, &scene.signature.counter, &honest);
     assert_eq!(scene.signature.chain_values, values_for(&scene.chain.seeds[0], &honest_digits));
@@ -480,7 +479,7 @@ fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
     // the fixed sum. That part is easy.
     let mut raw = scene.raw.clone();
     raw.outputs[PAYEE].script_public_key = attacker_script();
-    let forged = raw.message();
+    let forged = raw.sighash();
     let on_target = |digits: &[u8; Signature::CHAINS]| {
         digits.iter().map(|digit| u16::from(*digit)).sum::<u16>() == Signature::TARGET_SUM
     };
@@ -566,24 +565,15 @@ fn exchanged(scene: &Scene, a: usize, b: usize) -> (Transaction, Vec<UtxoEntry>)
 }
 
 /// `tx` with the controller's witness at input `at` replaced by one in which the owner's key signs
-/// the transaction as it stands, as a careless or coerced owner might. The witness says that the
-/// account stands at input 0, and the message names what the script will read there: whatever input
-/// 0 carries for a covenant ID is the account.
+/// the transaction as it stands, as a careless or coerced owner might. The witness starts with the
+/// reference to input 0.
 fn signed_as_it_stands(
     scene: &Scene,
     tx: &Transaction,
     entries: &[UtxoEntry],
     at: usize,
 ) -> Transaction {
-    let m = sighash(tx, entries, at);
-    let message = SpendMessage {
-        controller_id: scene.signer.id.as_bytes(),
-        account_id: entries[0].covenant_id.unwrap_or_default().as_bytes(),
-        guard: scene.signer.state.guard,
-        previous: scene.raw.previous,
-        sighash: m,
-    };
-    let signature = scene.chain.key(0).sign(&message.bytes().unwrap());
+    let signature = scene.chain.key(0).sign(&sighash(tx, entries, at));
     let mut tx = tx.clone();
     put_witness(
         &scene.kit,
@@ -602,15 +592,13 @@ fn the_account_and_its_controller_stand_where_the_key_signed_them() {
     let scene = scene();
     // The account and its controller in each other's place. Both refuse. The account at input 1
     // asks the controller it names, whose witness starts with the reference to input 0. The
-    // controller signed another order of the inputs, and its witness points at input 0 for the
-    // account, which now carries the controller itself.
+    // controller signed another order of the inputs.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, AT_OTS);
     tx.assert_rejected(&entries, AT_ACCOUNT);
     tx.assert_rejected(&entries, AT_OTS);
 
     // The account behind the coins, as the last input. The controller's witness still starts with
-    // the reference to input 0, and the account refuses. The controller finds no account at input
-    // 0, where its witness points.
+    // the reference to input 0, and the account refuses. The controller signed another order.
     let (tx, entries) = exchanged(&scene, AT_ACCOUNT, SECOND_COIN);
     tx.assert_rejected(&entries, SECOND_COIN);
     tx.assert_rejected(&entries, AT_OTS);
@@ -654,8 +642,8 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
 fn the_account_cannot_be_left_out() {
     let scene = scene();
     // Without the account the controller is input 0 and its successor output 0. Its script allows
-    // that place. It refuses because of what was signed: another account, and a transaction that
-    // began with another input. No coin follows a controller.
+    // that place. It refuses because of what was signed: a transaction that began with another
+    // input. No coin follows a controller.
     let mut tx = scene.tx.clone();
     tx.inputs.remove(AT_ACCOUNT);
     tx.outputs.remove(AT_ACCOUNT);
@@ -672,11 +660,9 @@ fn the_account_cannot_be_left_out() {
         tx.assert_rejected(&entries, index);
     }
 
-    // The owner's key signs this transaction as the script reads it: the witness points at input 0,
-    // and the controller's own ID stands where the account ID does, because the controller is what
-    // input 0 carries. Then the controller passes. Its script has no rule that keeps it from input
-    // 0. It moves nothing of the account that way: the coins still refuse, because no input carries
-    // their account's ID.
+    // The owner's key signs this transaction as it stands. Then the controller passes: its script
+    // has no rule that keeps it from input 0, and none that asks for an account. It moves nothing
+    // of the account that way: the coins still refuse, because no input carries their account's ID.
     let tx = signed_as_it_stands(&scene, &tx, &entries, 0);
     tx.run(&entries, 0).unwrap();
     for index in 1..entries.len() {
@@ -705,9 +691,8 @@ fn the_account_cannot_be_left_out() {
     tx.assert_accepted(&entries);
 }
 
-/// The scene's spend with `front` at input 0 in place of the account and `first` as output 0,
-/// signed by `signature`. The controller's witness carries this transaction's own signing hash as
-/// `m`.
+/// The scene's spend with `front` at input 0 in place of the account and `first` as output 0, with
+/// `signature` in the controller's witness.
 fn with_front(
     scene: &Scene,
     front: Extra,
@@ -746,14 +731,15 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
     tx.assert_rejected(&entries, FIRST_COIN);
     tx.assert_rejected(&entries, SECOND_COIN);
 
-    // The owner's key signs this very layout, as the script reads it: the coin's outpoint as input
-    // 0 and zero where the account ID stands. The controller refuses to act for no account.
+    // The owner's key signs this very layout, with the coin's outpoint as input 0. The controller
+    // verifies a signature over the transaction and asks for no account, so it passes. The coins
+    // still refuse, and with them the transaction: nothing of the account moves without it.
     let mut read = scene.raw.clone();
     read.account = Live { id: Hash::default(), coin: coin.clone(), state: scene.account.state };
     read.outputs[AT_ACCOUNT] = first.clone();
-    let signature = scene.chain.key(0).sign(&read.message());
+    let signature = scene.chain.key(0).sign(&read.sighash());
     let (tx, entries) = with_front(&scene, Extra::ordinary(coin), first, &signature);
-    tx.assert_rejected(&entries, AT_OTS);
+    tx.run(&entries, AT_OTS).unwrap();
     tx.assert_rejected(&entries, FIRST_COIN);
     tx.assert_rejected(&entries, SECOND_COIN);
 }
@@ -761,14 +747,13 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
 #[test]
 fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
     // Anyone can pay to a controller's script in an output that belongs to no covenant. The script
-    // refuses to run on an output without a covenant ID. The owner signs here, under the zero ID
-    // the script reads, to give the copy every chance, and the copy's successor is bound to
-    // nothing, as an input outside every covenant authorizes no output.
+    // refuses to run on an output without a covenant ID. The owner signs here, to give the copy
+    // every chance, and the copy's successor is bound to nothing, as an input outside every
+    // covenant authorizes no output.
     //
     // The account at input 0 refuses as well: it asks for an input that carries the ID it names,
-    // and the copy carries none. That is no cover for the rule. A copy need not stand behind that
-    // account: whatever carries a covenant ID at the input its witness points at is an account to
-    // its script, and then only the copy's own script refuses.
+    // and the copy carries none. That is no cover for the rule. A copy need not stand behind an
+    // account, and then only the copy's own script refuses.
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let (account, mut signer) = open_account(&kit, 0x71, chain.head());
@@ -814,7 +799,7 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     let mut read = scene.raw.clone();
     read.account = second.clone();
     read.outputs[AT_ACCOUNT] = first.clone();
-    let signature = scene.chain.key(0).sign(&read.message());
+    let signature = scene.chain.key(0).sign(&read.sighash());
     let (tx, entries) = with_front(&scene, front, first, &signature);
     tx.run(&entries, AT_ACCOUNT).unwrap();
     tx.run(&entries, AT_OTS).unwrap();
@@ -823,7 +808,7 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
 }
 
 #[test]
-fn fields_outside_the_message_are_documented_not_protected() {
+fn fields_outside_the_signing_hash_are_documented_not_protected() {
     // The engine's signing hash leaves out an input's compute budget and the storage-mass
     // commitment at this transaction version, and the script reads neither. A relayer can change
     // them without invalidating the owner's witness. Neither moves value, and the node checks both
@@ -857,7 +842,7 @@ fn redirected(scene: &Scene) -> Transaction {
 #[test]
 fn a_redirected_payee_with_the_original_witness_is_refused() {
     // The script takes the hash of the transaction it runs in, and the owner's signature is over
-    // the message with the hash of the transaction the owner signed.
+    // the hash of the transaction the owner signed.
     let scene = scene();
     let tx = redirected(&scene);
     assert_ne!(sighash(&tx, &scene.entries, AT_OTS), scene.raw.sighash());
@@ -867,8 +852,8 @@ fn a_redirected_payee_with_the_original_witness_is_refused() {
 #[test]
 fn a_signature_over_the_hash_of_a_weaker_type_is_refused() {
     // The engine's signing hash with hash type "none" leaves the outputs out. A signature by the
-    // owner's key over the message with that hash is refused: the script asks the engine for the
-    // hash under "all", and a witness holds no hash type.
+    // owner's key over that hash is refused: the script asks the engine for the hash under "all",
+    // and a witness holds no hash type.
     let scene = scene();
     let reused = SigHashReusedValuesUnsync::new();
     let none = calc_schnorr_signature_hash(
@@ -887,7 +872,7 @@ fn a_signature_over_the_hash_of_a_weaker_type_is_refused() {
     .as_bytes();
     assert_eq!(all, scene.raw.sighash());
     assert_ne!(none, all);
-    let signature = scene.chain.key(0).sign(&scene.raw.message_with(none));
+    let signature = scene.chain.key(0).sign(&none);
     let tx = scene.raw.build(&scene.kit, &signature);
     assert_rejected_only_at(&tx, &scene.entries, AT_OTS);
 }

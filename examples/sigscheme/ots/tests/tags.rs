@@ -3,10 +3,10 @@
 //! Each hash this crate tags carries one byte of its own: a private constant of
 //! `src/one_time_signature.rs`, spelled in the one Rust function that makes that hash, in one of
 //! its types under `src/one_time_signature/`, and nowhere else in Rust. No other file under `src/`
-//! declares a byte constant. No two are the same. The two that a script computes are written out in
-//! this crate's script, `contracts/sigscheme.ag`, with the same bytes. The first test reads that
-//! from the sources. The second runs the script's own expressions against the bytes the Rust
-//! functions give, in a fixture the test writes from the text of `contracts/sigscheme.ag`.
+//! declares a byte constant. No two are the same. The one that a script computes, a guard, is
+//! written out in this crate's script, `contracts/sigscheme.ag`, with the same byte. The first test
+//! reads that from the sources. The second runs the script's own expressions against the bytes the
+//! Rust function gives, in a fixture the test writes from the text of `contracts/sigscheme.ag`.
 //!
 //! All of this is execution in Rusty Kaspa's script engine with covenant rules on. It is not
 //! acceptance by a node. Every key is a public test value.
@@ -19,7 +19,7 @@ use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use common::*;
 use kaa_devkit_argent::{ArtifactExt, Kit};
 use kaa_devkit_wallet::{Coin, TransactionExt, Word};
-use kaa_examples_sigscheme_ots::{Signature, SigningKey};
+use kaa_examples_sigscheme_ots::SigningKey;
 use kaspa_consensus_core::tx::{CovenantBinding, TransactionOutput};
 
 fn root() -> &'static Path {
@@ -142,12 +142,10 @@ fn every_tag_is_one_private_byte_spelled_in_one_function_and_in_the_crates_scrip
         assert_eq!(read(&file).matches(": u8 = ").count(), 0, "{file}");
     }
 
-    // The script writes the two hashes out: the message hash a key signs, and a guard over the
-    // guard that follows and over zero.
-    let (spend, link) = (bytes[0], bytes[1]);
+    // The script writes the guard out twice: over the guard that follows and over zero.
+    let link = bytes[0];
     let mut rest = script.clone();
     for written in [
-        format!("        byte[32] digest = blake3(byte[](byte[1](0x{spend:02x}) + message));\n"),
         format!("        if (blake3(byte[](byte[1](0x{link:02x}) + previous + pk)) != guard) {{\n"),
         format!(
             "            require(blake3(byte[](byte[1](0x{link:02x}) + zero + pk)) == guard);\n"
@@ -183,9 +181,9 @@ fn line_with<'a>(source: &'a str, marker: &str) -> &'a str {
     found[0].trim_start()
 }
 
-/// The hashes of `contracts/sigscheme.ag`, copied out of it as they stand there, each in an entry
-/// of a fixture this function writes. Each entry passes only if the expression gives the bytes
-/// handed in.
+/// The two guards of `contracts/sigscheme.ag`, copied out of it as they stand there, each in an
+/// entry of a fixture this function writes. Each entry passes only if the expression gives the
+/// bytes handed in.
 fn script_expressions() -> &'static Fixture {
     static BUILT: OnceLock<Fixture> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -195,7 +193,6 @@ fn script_expressions() -> &'static Fixture {
             let line = line_with(&script, marker);
             line.strip_prefix(start).and_then(|rest| rest.strip_suffix(end)).unwrap().to_string()
         };
-        let digest = between("byte[32] digest = ", "byte[32] digest = ", ";");
         let link = between(" != guard) {", "if (", " != guard) {");
         let zero_link = between(" == guard);", "require(", " == guard);");
         let entry = |name: &str, params: &str, expression: &str| {
@@ -212,7 +209,6 @@ fn script_expressions() -> &'static Fixture {
         let source = [
             "state ExpressionsState {\n    byte[32] unused;\n}\n\n".to_string(),
             "actor Expressions owns ExpressionsState {\n".to_string(),
-            entry("spend_digest_is", "byte[] message", &digest),
             entry("link_is", "byte[32] previous, byte[32] pk", &link),
             entry("zero_link_is", "byte[32] zero, byte[32] pk", &zero_link),
             "}\n\napp KaaExpressionsFixture {\n    actor Expressions;\n}\n".to_string(),
@@ -268,37 +264,24 @@ fn flipped(mut word: Word) -> Word {
 }
 
 #[test]
-fn each_tagged_hash_gives_the_same_bytes_in_rust_and_in_the_script() {
+fn a_guard_is_the_same_bytes_in_rust_and_in_the_script() {
     let fixture = script_expressions();
     let kit = Kit::new(&[scripts(), &fixture.artifact]).unwrap();
     let chain = Chain::new(0x60, 2);
     let pk = chain.key(0).public_key();
-    // A message of the length the script signs, with every byte different.
-    let message: Vec<u8> = (0..160).map(|i| i as u8).collect();
-    let digest = Signature::spend_digest(&message);
 
-    // The message hash a one-time key signs.
-    let digest_is = |expected: Word| {
-        passes(&kit, fixture, "spend_digest_is", &[bytes(&message), bytes(&expected)])
-    };
-    assert!(digest_is(digest));
-    // Each entry refuses any other bytes, so a pass is a comparison.
-    assert!(!digest_is(flipped(digest)));
     // A guard, over the guard that follows and over zero: the script has one expression for each.
     for (entry, previous) in [("link_is", chain.after(0)), ("zero_link_is", [0; 32])] {
         let link_is = |expected: Word| {
             passes(&kit, fixture, entry, &[bytes(&previous), bytes(&pk), bytes(&expected)])
         };
         assert!(link_is(SigningKey::link(previous, pk)), "{entry}");
+        // Each entry refuses any other bytes, so a pass is a comparison.
         assert!(!link_is(flipped(SigningKey::link(previous, pk))), "{entry}");
     }
 }
 
 /// Each tag of `src/one_time_signature.rs`, the Rust function that spells it, and how often
 /// `contracts/sigscheme.ag` spells it: once for each time the script computes that hash.
-const TAGS: [(&str, &str, usize); 4] = [
-    ("SPEND", "spend_digest", 1),
-    ("LINK", "link", 2),
-    ("START", "start", 0),
-    ("SEED", "public_seed", 0),
-];
+const TAGS: [(&str, &str, usize); 3] =
+    [("LINK", "link", 2), ("START", "start", 0), ("SEED", "public_seed", 0)];

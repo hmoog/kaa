@@ -265,7 +265,7 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
             let caller_ref = caller_at(place[1], false);
-            scene.first.keys.sign_exactly(kit, tx, entries, place[2], place[0], caller_ref);
+            scene.first.keys.sign_exactly(kit, tx, entries, place[2], caller_ref);
         };
         let refused: &[usize] = if moved { &[1] } else { &[] };
         sweep(5, 2, refused, rotations(5), part, sign)
@@ -303,7 +303,7 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
             let caller_ref = caller_at(place[2], false);
-            scene.second.keys.sign_exactly(kit, tx, entries, place[3], place[0], caller_ref);
+            scene.second.keys.sign_exactly(kit, tx, entries, place[3], caller_ref);
         };
         let refused: &[usize] = if asks_change { &[2] } else { &[] };
         sweep(5, 3, refused, rotations(5), part, sign)
@@ -373,7 +373,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     };
     for (answered, refusing) in [(1, 3), (3, 1)] {
         let (mut tx, entries) = both();
-        spending.sign_exactly(kit, &mut tx, &entries, 4, answered - 1, caller_at(answered, false));
+        spending.sign_exactly(kit, &mut tx, &entries, 4, caller_at(answered, false));
         tx.assert_refused_by(&entries, &[refusing]);
     }
 
@@ -438,17 +438,16 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         ])
         .build()
     };
-    for (caller_ref, account, refusing) in [(caller_at(1, false), 0, 3), (caller_at(3, true), 2, 1)]
-    {
+    for (caller_ref, refusing) in [(caller_at(1, false), 3), (caller_at(3, true), 1)] {
         let (mut tx, entries) = both();
-        shared.sign_exactly(kit, &mut tx, &entries, 4, account, caller_ref);
+        shared.sign_exactly(kit, &mut tx, &entries, 4, caller_ref);
         tx.assert_refused_by(&entries, &[refusing]);
     }
 
     // By itself it moves the second account: that is what a key chain named for recovery is.
     let [moved, recovering] = second_moved(0);
     let (mut tx, entries) = Layout::paired(vec![moved, recovering, shared.by_hand(kit, 2)]).build();
-    shared.sign_exactly(kit, &mut tx, &entries, 2, 0, caller_at(1, true));
+    shared.sign_exactly(kit, &mut tx, &entries, 2, caller_at(1, true));
     tx.assert_accepted(&entries);
     let next = second.next_account(ChangeController(theirs.id())).unwrap().unwrap();
     let moved = second.successor(&next, &tx).unwrap();

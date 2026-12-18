@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
 use kaa_devkit_argent::{Contracts, Controller, Result, SigScheme, Spend, kcc20::Transfer};
-use kaa_devkit_wallet::{TransactionExt, Word};
+use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::{Hash, tx::Transaction};
 
 use crate::{Error, Signature, SpendMessage, Wallet};
@@ -53,12 +53,9 @@ impl SigScheme for Ots {
         Transfer::check_closed_to_borrowing(spend.account.id, &spend.transfers)
     }
 
-    /// The sigscheme, the account, the guard the key opens, the guard the sigscheme holds
-    /// afterwards and `m`.
+    /// `m`, with the guard the key opens and the guard the sigscheme holds afterwards.
     fn message(spend: &Spend<Self>, m: Word) -> Result<SpendMessage> {
         Ok(SpendMessage {
-            controller_id: spend.signer.id.as_bytes(),
-            account_id: spend.account.id.as_bytes(),
             guard: spend.signer.state.guard,
             previous: spend.next_state.guard,
             sighash: m,
@@ -69,16 +66,15 @@ impl SigScheme for Ots {
         Ok(wallet.sign_message(message)?)
     }
 
-    /// The index of the account's input in `tx`, the next guard, the one-time public key and the
-    /// signature as `OpWotsC` takes it. The script takes the signing hash from the engine.
+    /// The next guard, the one-time public key and the signature as `OpWotsC` takes it. The script
+    /// takes the signing hash from the engine.
     fn arguments(
         spend: &Spend<Self>,
-        tx: &Transaction,
+        _tx: &Transaction,
         signature: &Signature,
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
-        let account_input = i64::try_from(tx.input_index(&spend.account.coin.outpoint)?)?;
-        Ok(args![account_input, spend.next_state.guard, signature.public_key, signature.bytes()])
+        Ok(args![spend.next_state.guard, signature.public_key, signature.bytes()])
     }
 
     /// The signing journal of the key chain.

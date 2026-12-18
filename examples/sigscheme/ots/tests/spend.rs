@@ -33,11 +33,11 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
         vec![coin],
         vec![pay(3 * KAS), kit.change(account.id, 7 * KAS - FEE)],
     );
-    let message = plan.message(&kit).unwrap().bytes().unwrap();
-    let signature = chain.key(0).sign(&message);
+    let m = plan.message(&kit).unwrap().sighash;
+    let signature = chain.key(0).sign(&m);
     // The library's own verifier takes the signature, under the key the chain holds.
     assert_eq!(signature.public_key, chain.key(0).public_key());
-    assert!(signature.verify(&message));
+    assert!(signature.verify(&m));
 
     let tx = plan.prove(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
@@ -160,20 +160,11 @@ fn the_controller_genesis_is_one_output_of_this_script() {
         )
     });
     let (mut tx, entries) = raw(&inputs, &outputs);
-    // The owner's key signs the message for input `at` of `tx` as it stands. Input 0 carries the
-    // same ID as the controller.
+    // The owner's key signs the signing hash of input `at` of `tx` as it stands.
     let witness = |tx: &Transaction, at: usize| {
-        let m = sighash(tx, &entries, at);
-        let message = SpendMessage {
-            controller_id: id.as_bytes(),
-            account_id: id.as_bytes(),
-            guard: state.guard,
-            previous,
-            sighash: m,
-        };
-        let signature = chain.key(0).sign(&message.bytes().unwrap());
+        let signature = chain.key(0).sign(&sighash(tx, &entries, at));
         let caller_ref = CallerRef::new(0, false).unwrap();
-        signature_script(&kit, &state, &caller_ref, 0, previous, &signature).unwrap()
+        signature_script(&kit, &state, &caller_ref, previous, &signature).unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.
@@ -184,7 +175,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     tx.finalize();
     tx.run(&entries, 0).unwrap();
     tx.assert_rejected(&entries, 1);
-    // A second message under the same key spends input 1 as well. The journal never signs one.
+    // A second signature under the same key spends input 1 as well. The journal never makes one.
     tx.inputs[1].signature_script = witness(&tx, 1);
     tx.finalize();
     tx.assert_accepted(&entries);
@@ -329,30 +320,24 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
 }
 
 #[test]
-fn the_message_is_the_bytes_the_protocol_document_gives() {
+fn the_key_signs_the_signing_hash_of_the_controllers_input() {
     let kit = kit();
     let chain = Chain::new(0x30, 2);
     let (account, signer) = open_account(&kit, 0x31, chain.head());
     let coin = kit.deposit(account.id, 0x32, 4 * KAS);
     let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
 
+    // What the library asks the key chain to sign: the engine's signing hash of the controller's
+    // input, taken before any witness is in the transaction, with the guard that says which key
+    // signs and the guard the controller holds afterwards.
+    let m = sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS);
     let message = plan.message(&kit).unwrap();
-    let bytes: [u8; SpendMessage::LEN] = message.bytes().unwrap();
-    assert_eq!(bytes.len(), 160);
-    assert_eq!(bytes[..32], signer.id.as_bytes());
-    assert_eq!(bytes[32..64], account.id.as_bytes());
-    assert_eq!(bytes[64..96], chain.head());
-    assert_eq!(bytes[96..128], chain.after(0));
-    // The last word is the engine's signing hash of the controller's input, taken before any
-    // witness is in the transaction.
-    assert_eq!(bytes[128..], sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS));
-    // The hand-built form used by the attack tests is the same bytes.
-    assert_eq!(Raw::honest(&kit, &plan).message(), bytes);
-    // And so is the transaction it describes.
-    let key = chain.key(0);
-    let signature = key.sign(&bytes);
+    assert_eq!(message, SpendMessage { guard: chain.head(), previous: chain.after(0), sighash: m });
+    // The hand-built form used by the attack tests has the same hash.
     let raw = Raw::honest(&kit, &plan);
-    let built = raw.build(&kit, &signature);
+    assert_eq!(raw.sighash(), m);
+    // And a signature over those 32 bytes alone spends the transaction it describes.
+    let built = raw.build(&kit, &chain.key(0).sign(&m));
     built.assert_accepted(&raw.entries());
 }
 
@@ -370,7 +355,7 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     let unsigned = plan.unsigned(&kit).unwrap();
     assert!(unsigned.inputs.iter().all(|input| input.signature_script.is_empty()));
     assert_eq!(unsigned.storage_mass(), 0);
-    let assembled = plan.assemble(&kit, &chain.key(0).sign(&message.bytes().unwrap())).unwrap();
+    let assembled = plan.assemble(&kit, &chain.key(0).sign(&message.sighash)).unwrap();
     assert!(assembled.inputs.iter().all(|input| !input.signature_script.is_empty()));
     assert!(unsigned.inputs.iter().all(|input| input.compute_commit.compute_budget() == Some(0)));
     assert_ne!(assembled.inputs[AT_OTS].compute_commit.compute_budget(), Some(0));

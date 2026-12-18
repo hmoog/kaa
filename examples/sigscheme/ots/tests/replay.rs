@@ -16,7 +16,7 @@ use common::*;
 use kaa_core_account::Address;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AddressExt, Live, P2sh};
-use kaa_examples_sigscheme_ots::{Error, Ots, Signature, SpendMessage};
+use kaa_examples_sigscheme_ots::{Ots, Signature};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint},
@@ -40,7 +40,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &first);
-    let signature = chain.key(0).sign(&raw.message());
+    let signature = chain.key(0).sign(&raw.sighash());
     let tx = raw.build(&kit, &signature);
     tx.assert_accepted(&raw.entries());
     let (account, signer) = first.successors(&tx).unwrap();
@@ -91,7 +91,7 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign(&raw.message());
+    let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     let other = spend(
@@ -121,12 +121,12 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign(&raw.message());
+    let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // A fabricated twin: the same outpoints, values, guard and scripts under another controller ID.
-    // The controller ID reaches the signature twice: as a field of the message, and inside the
-    // engine's signing hash as the covenant ID of output 1.
+    // The controller ID reaches the signature inside the engine's signing hash, as the covenant ID
+    // of output 1.
     let twin_id = Hash::from_bytes([0x44; 32]);
     let mut twin = raw.clone();
     twin.signer = Live { id: twin_id, ..raw.signer.clone() };
@@ -134,8 +134,6 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     twin.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, twin_id));
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.sighash(), raw.sighash());
-    assert_ne!(twin.message()[..32], raw.message()[..32]);
-    assert_eq!(twin.message()[32..128], raw.message()[32..128]);
 
     twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
     // The twin's key holder could sign it: the controller has no objection of its own. The account
@@ -165,7 +163,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign(&raw.message());
+    let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // Before it confirms, somebody presents the same witness with the second account in front: the
@@ -179,13 +177,9 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &other);
-    // The message names the account. Its words before the signing hash are otherwise the same. The
-    // hash differs too: it covers the outpoint of the account, and the controller's outpoint is the
-    // only one the two transactions share.
-    assert_eq!(replay.message()[..32], raw.message()[..32]);
-    assert_ne!(replay.message()[32..64], raw.message()[32..64]);
-    assert_eq!(replay.message()[64..128], raw.message()[64..128]);
-    assert_ne!(replay.message()[128..], raw.message()[128..]);
+    // The signing hash differs: it covers the outpoint of the account, and the controller's
+    // outpoint is the only one the two transactions share.
+    assert_ne!(replay.sighash(), raw.sighash());
     let (first_inputs, second_inputs) = (outpoints(&raw), outpoints(&replay));
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
     assert_eq!(second_inputs[AT_OTS], first_inputs[AT_OTS]);
@@ -207,12 +201,12 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let plan =
         spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(0).sign(&raw.message());
+    let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // A fabricated twin: the same outpoints, values, controller, guard and output scripts under a
-    // different account ID. The account ID reaches the signature twice: as a field of the message,
-    // and inside the engine's signing hash as the covenant ID of the account's successor.
+    // different account ID. The account ID reaches the signature inside the engine's signing hash,
+    // as the covenant ID of the account's successor.
     let twin_id = Hash::from_bytes([0x33; 32]);
     let mut twin = raw.clone();
     twin.account = Live { id: twin_id, ..raw.account.clone() };
@@ -223,7 +217,6 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     twin.extras = vec![Extra::address(twin_id, twin_coin)];
     assert_ne!(twin.sighash(), raw.sighash());
     assert_eq!(outpoints(&twin), outpoints(&raw));
-    assert_ne!(twin.message(), raw.message());
 
     twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
     // The twin's own key holder could sign it. The layout itself is fine.
@@ -270,7 +263,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
         vec![pay(10 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &next);
-    let signature = chain.key(1).sign(&raw.message());
+    let signature = chain.key(1).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // The other first spend confirms instead. The guard is the one the signature was made for and
@@ -284,7 +277,9 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &same);
-    assert_eq!(replay.message()[..128], raw.message()[..128]);
+    assert_eq!((replay.signer.id, replay.signer.state), (raw.signer.id, raw.signer.state));
+    assert_eq!((replay.account.id, replay.previous), (raw.account.id, raw.previous));
+    assert_ne!(replay.sighash(), raw.sighash());
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 }
 
@@ -326,11 +321,6 @@ fn the_guard_must_move() {
         assert!(plan.check(&kit).is_err());
         assert!(plan.message(&kit).is_err());
     }
-    let message = plan.message(&kit).unwrap();
-    let stays = SpendMessage { previous: message.guard, ..message };
-    assert_refused!(stays.bytes(), Error::GuardUnchanged);
-    let ends = SpendMessage { previous: [0; 32], ..message };
-    assert_refused!(ends.bytes(), Error::ZeroSuccessor);
 }
 
 #[test]
@@ -359,7 +349,7 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
         vec![pay(5 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &plan);
-    let signature = chain.key(1).sign(&raw.message());
+    let signature = chain.key(1).sign(&raw.sighash());
     let tx = raw.build(&kit, &signature);
     tx.assert_accepted(&raw.entries());
     let (_, renewed) = plan.successors(&tx).unwrap();

@@ -223,8 +223,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     // A coin of the owner pays the fee. It is signed for like every other input, and it needs its
     // own key's signature besides.
     //
-    // The key chain's witness says that the account stands at input 0, and what stands there takes
-    // the account's place in the signed message: here that is the second level's controller.
+    // The key chain's signature names no account: it is over the transaction as it stands.
     let scene = chained(0x4b);
     let kit = &scene.kit;
     let (second, third) = (&scene.second.controller, &scene.third.controller);
@@ -247,7 +246,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     tx.assert_passes(&entries, 0);
     assert!(tx.run(&entries, 1).is_err());
     assert!(tx.run(&entries, 2).is_err());
-    scene.last.sign_exactly(kit, &mut tx, &entries, 2, 0, caller_at(1, true));
+    scene.last.sign_exactly(kit, &mut tx, &entries, 2, caller_at(1, true));
     assert_eq!(tx.inputs.len(), 4);
     tx.assert_accepted(&entries);
 
@@ -262,7 +261,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     ];
     let outputs = [outputs[0].clone(), outputs[1].clone(), moved_on, pay(KAS - FEE)];
     let (mut tx, entries) = raw(&inputs, &outputs);
-    scene.third.keys.sign_exactly(kit, &mut tx, &entries, 2, 0, caller_at(1, false));
+    scene.third.keys.sign_exactly(kit, &mut tx, &entries, 2, caller_at(1, false));
     tx.assert_refused_by(&entries, &[1]);
 }
 
@@ -389,6 +388,6 @@ fn what_a_repair_costs() {
     // them. A level costs one input, one output and a script that checks no signature.
     assert_eq!(
         (direct_bytes, bytes, repair_bytes, all_bytes),
-        (2_743, vec![3_169, 3_661, 4_153], 4_167, 4_167)
+        (2_704, vec![3_130, 3_622, 4_114], 4_128, 4_128)
     );
 }

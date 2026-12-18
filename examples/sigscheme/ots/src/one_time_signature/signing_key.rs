@@ -44,14 +44,14 @@ impl SigningKey {
         *hasher.finalize().as_bytes()
     }
 
-    /// Consume this key and sign one message. The same key and message give the same signature.
-    pub fn sign(self, message: &[u8]) -> Signature {
-        let (public_seed, digest) = (self.public_seed(), Signature::spend_digest(message));
+    /// Consume this key and sign the 32 bytes `hash`. The same key and hash give the same
+    /// signature.
+    pub fn sign(self, hash: &Word) -> Signature {
+        let public_seed = self.public_seed();
         for trial in 0..=u64::MAX {
             let mut counter = [0; 32];
             counter[24..].copy_from_slice(&trial.to_be_bytes());
-            let digits =
-                Signature::digits_of(&Signature::challenge(&public_seed, &digest, &counter));
+            let digits = Signature::digits_of(&Signature::challenge(&public_seed, hash, &counter));
             if Signature::has_target_sum(&digits) {
                 return Signature {
                     public_key: self.public_key(),

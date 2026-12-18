@@ -129,7 +129,7 @@ pub fn spend(
 
 /// Sign a spend with a raw one-time key. No journal: tests only.
 pub fn signature(kit: &Kit<'_>, spend: &Plan, key: SigningKey) -> Signature {
-    key.sign(&spend.message(kit).unwrap().bytes().unwrap())
+    key.sign(&spend.message(kit).unwrap().sighash)
 }
 
 /// Sign and assemble a spend with a raw one-time key.
@@ -224,24 +224,10 @@ impl Raw {
         caller_at(AT_ACCOUNT, self.account.state.is_changed_by(self.operation))
     }
 
-    /// The engine's signing hash of the controller's input: the `m` an owner signs for this layout.
+    /// The engine's signing hash of the controller's input: the `m` an owner signs for exactly
+    /// this layout.
     pub fn sighash(&self) -> Word {
         self.unsigned().signing_hash(&self.entries(), AT_OTS).unwrap()
-    }
-
-    /// The message bytes with `m`, assembled without the wallet-side sanity checks.
-    pub fn message_with(&self, m: Word) -> Vec<u8> {
-        let mut bytes = self.signer.id.as_bytes().to_vec();
-        bytes.extend_from_slice(&self.account.id.as_bytes());
-        bytes.extend_from_slice(&self.signer.state.guard);
-        bytes.extend_from_slice(&self.previous);
-        bytes.extend_from_slice(&m);
-        bytes
-    }
-
-    /// The message an owner signs for exactly this layout.
-    pub fn message(&self) -> Vec<u8> {
-        self.message_with(self.sighash())
     }
 
     /// Build the transaction with `signature` in the controller's witness, whatever it was made
@@ -258,7 +244,6 @@ impl Raw {
                     kit,
                     &self.signer.state,
                     &self.caller_ref(),
-                    AT_ACCOUNT,
                     self.previous,
                     signature,
                 )
@@ -271,7 +256,7 @@ impl Raw {
 
     /// Sign exactly this layout with `key`, as a careless or coerced owner might, and build it.
     pub fn owner_signed(&self, kit: &Kit<'_>, key: SigningKey) -> Transaction {
-        self.build(kit, &key.sign(&self.message()))
+        self.build(kit, &key.sign(&self.sighash()))
     }
 
     fn coins(&self) -> impl Iterator<Item = &Coin> {
@@ -282,18 +267,16 @@ impl Raw {
 }
 
 /// The signature script that spends a sigscheme holding `state` through `authorize` with
-/// `signature`, beside the caller that `caller_ref` names, for the account at input
-/// `account_input`, and leaves it holding the guard `previous`.
+/// `signature`, beside the caller that `caller_ref` names, and leaves it holding the guard
+/// `previous`.
 pub fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     caller_ref: &CallerRef,
-    account_input: usize,
     previous: Word,
     signature: &Signature,
 ) -> Result<Vec<u8>> {
     let args = [
-        ArtifactValue::Int(i64::try_from(account_input)?),
         ArtifactValue::Bytes(previous.to_vec()),
         ArtifactValue::Bytes(signature.public_key.to_vec()),
         ArtifactValue::Bytes(signature.bytes()),
@@ -306,9 +289,9 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
     tx.signing_hash(entries, index).unwrap()
 }
 
-/// Put into input `at` of `tx` the witness of the controller `signer` with `signature`, for the
-/// account at input `account`, and `previous` for its successor. It starts with the reference to
-/// that account, only spent.
+/// Put into input `at` of `tx` the witness of the controller `signer` with `signature` and
+/// `previous` for its successor. It starts with the reference to the account at input `account`,
+/// only spent.
 pub fn put_witness(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -319,23 +302,21 @@ pub fn put_witness(
     signature: &Signature,
 ) {
     let caller_ref = CallerRef::new(account as u16, false).unwrap();
-    put_witness_asked(kit, tx, at, account, signer, previous, signature, &caller_ref);
+    put_witness_asked(kit, tx, at, signer, previous, signature, &caller_ref);
 }
 
 /// [`put_witness`] with a witness that starts with `caller_ref`.
-#[allow(clippy::too_many_arguments)]
 pub fn put_witness_asked(
     kit: &Kit<'_>,
     tx: &mut Transaction,
     at: usize,
-    account: usize,
     signer: &Ots,
     previous: Word,
     signature: &Signature,
     caller_ref: &CallerRef,
 ) {
     tx.inputs[at].signature_script =
-        signature_script(kit, signer, caller_ref, account, previous, signature).unwrap();
+        signature_script(kit, signer, caller_ref, previous, signature).unwrap();
     tx.finalize();
 }
 

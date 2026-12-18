@@ -2,11 +2,10 @@
 
 The rules and the exact bytes of the one-time-signature sigscheme. The
 script is [`contracts/sigscheme.ag`](../contracts/sigscheme.ag).
-[`src/one_time_signature.rs`](../src/one_time_signature.rs) and
-[`src/spend_message.rs`](../src/spend_message.rs), with the files of
-their types, compute the same bytes off chain. `||` is concatenation,
-and a tag of this crate is one byte, written as its name in capitals
-([Tags](#tags)).
+[`src/one_time_signature.rs`](../src/one_time_signature.rs), with the
+files of its types, computes the same bytes off chain. `||` is
+concatenation, and a tag of this crate is one byte, written as its name
+in capitals ([Tags](#tags)).
 
 ## The one-time signature
 
@@ -14,7 +13,7 @@ The signature is WOTS+C, the one-time signature of SPHINCS+C
 ("SPHINCS+C: Compressing SPHINCS+ With (Almost) No Cost",
 <https://eprint.iacr.org/2022/778>, section 5). The script engine
 verifies it, with the opcode `OpWotsC`: the script hands the opcode the
-signature, a message hash and the public key. The format is the
+signature, the 32 bytes it is over and the public key. The format is the
 opcode's, as `kaspa-txscript` has it in Rusty Kaspa's branch `pq`
 ([pinned versions](../../../../docs/building.md#pinned-versions)), in
 its `src/opcodes/wots_c.rs`.
@@ -36,9 +35,9 @@ from a context string, and for a chain step from two more bytes:
 ```
 key(context, x) = BLAKE3 in its key derivation mode, of the context and the key material x
 
-digest    = BLAKE3( SPEND || message )                              the message hash
+m         = the 32 bytes a key signs                                ([What the key signs](#what-the-key-signs))
 challenge = BLAKE3_keyed( key("Kaspa WOTS+C BLAKE3 message key v1", nothing),
-                          public seed || digest || counter )
+                          public seed || m || counter )
 digit i   = bits 5i to 5i + 4 of the challenge, the most significant bit first
             digit 51 is the last bit of the challenge and four zero bits
 step j of chain i:
@@ -64,11 +63,11 @@ start i     = BLAKE3_keyed( seed, START || i )                      i as one byt
 public seed = BLAKE3_keyed( seed, SEED )
 ```
 
-The message hash, the two derivations from the seed and the order in
-which counters are tried are this crate's own. The rest is the opcode's.
+The two derivations from the seed and the order in which counters are
+tried are this crate's own. The rest is the opcode's.
 
 `OpWotsC` fails the script if the signature is not 1,728 bytes or the
-message hash or the public key is not 32 bytes. It gives false if the
+signed bytes or the public key are not 32 bytes. It gives false if the
 digits do not sum to 806 or the chain ends do not give the public key,
 and the script requires true. `Signature::verify` is the same check in
 the library.
@@ -93,8 +92,8 @@ link(previous, pk) == guard     or     link(zero, pk) == guard
 and the sigscheme comes back holding `previous`. For every key but the
 last, the first branch fixes `previous` to the chain's next guard. The
 last key's guard commits to zero, so its spend may install any guard,
-the head of a fresh chain. That guard is part of the message the key
-signs, and it must be nonzero and differ from the current guard. The
+the head of a fresh chain. The key signs that guard with the successor
+that holds it, and it must be nonzero and differ from the current guard. The
 link rule is the one of
 [kaspa-ots-chain](https://github.com/michaelsutton/kaspa-ots-chain),
 with a tag of this crate's own.
@@ -102,13 +101,12 @@ with a tag of this crate's own.
 ## The witness
 
 ```
-authorize(caller_ref, account_input, previous, pk, signature)
+authorize(caller_ref, previous, pk, signature)
 ```
 
 | Argument | Size | Meaning |
 | --- | --- | --- |
 | `caller_ref` | 2 bytes | The [reference](../../../../core/account/README.md#the-caller-reference) to whatever names the sigscheme: the account, or the policy in front of it. Every controller's entry takes it first. The script does not read it. |
-| `account_input` | integer | The input at which the account stands. Its covenant ID goes into the message. |
 | `previous` | 32 bytes | The guard the sigscheme holds afterwards. The name is kaspa-ots-chain's: the chain is built from its last key backwards, so the guard that comes next was built before. |
 | `pk` | 32 bytes | The one-time public key the guard commits to. |
 | `signature` | 1,728 bytes | The signature as `OpWotsC` takes it: the public seed, the 52 chain values and the counter. |
@@ -116,7 +114,7 @@ authorize(caller_ref, account_input, previous, pk, signature)
 The signature script holds, in this order:
 
 ```
-push(caller_ref) || push(account_input) || push(previous) || push(pk) || push(signature) || push(dispatch tag) || push(script)
+push(caller_ref) || push(previous) || push(pk) || push(signature) || push(dispatch tag) || push(script)
 ```
 
 `push(x)` is the engine's canonical data push, and `push(caller_ref)`
@@ -125,30 +123,37 @@ then the two. The dispatch tag is the four bytes by which the compiled
 script selects its entry, and the script is the compiled script with its
 state. The compiled script checks the length of each fixed-size argument
 on entry. `Ots::signature_script` builds the witness. With the account
-at input 0 it is 2,049 bytes.
+at input 0 it is 2,010 bytes.
 
-## The message
+## What the key signs
 
-The one-time key signs 160 bytes:
+The one-time key signs 32 bytes:
 
 ```
-sigscheme ID || account ID || guard || previous || m
-     32             32          32        32       32
+m = the engine's signing hash of the sigscheme's input
 ```
 
-| Bytes | Field | Where the script takes it |
-| --- | --- | --- |
-| 0 to 31 | sigscheme ID | The covenant ID of the input the script runs at. Nonzero. |
-| 32 to 63 | account ID | The covenant ID of input `account_input`. Nonzero. In a spend of an account that is the account ID. |
-| 64 to 95 | guard | The sigscheme's state. |
-| 96 to 127 | previous | The witness. |
-| 128 to 159 | `m` | The engine's signing hash of this input, from `OpSigHash`. See [`m` is the transaction](#m-is-the-transaction). |
+The script hands `m` to `OpWotsC` as it comes from the engine, with no
+tag and no further hash. It names nothing else, because `m` already
+covers what a signature has to be bound to
+([`m` is the transaction](#m-is-the-transaction)):
 
-The message holds no tag: the message hash puts the spend tag in front
-of it. In the library the message is `SpendMessage`, with the fields
-`controller_id`, `account_id`, `guard`, `previous` and `sighash`.
-`SpendMessage::bytes` refuses a zero word in the first four fields and a
-`previous` equal to the guard.
+| What | How `m` covers it |
+| --- | --- |
+| The sigscheme | The outpoint of its own input, and the covenant ID in the binding of its successor. |
+| The guard the key opens | The script its own input spends, which holds the guard. |
+| The guard that follows | Its successor, an output, whose script holds that guard. |
+| The account, every policy and every coin | Each input by its outpoint, and each successor as an output with its binding. |
+
+The witness gives `previous` and `pk` beside the signature. Neither is
+signed as such. The script builds the successor's script from `previous`
+and requires the output bound to its input to carry it, and that output
+is under `m`. And `pk` must give the guard
+([The key chain](#the-key-chain)).
+
+In the library a spend asks the key chain with a `SpendMessage`: the
+hash to sign, `sighash`, with the `guard` that says which key signs it
+and `previous`, the guard the sigscheme holds afterwards.
 
 ## `m` is the transaction
 
@@ -200,13 +205,12 @@ another transaction, or one that leaves part of the transaction out.
 No release of Kaspa holds either, and the branch activates them on
 testnet 14 and on no other network.
 
-From there the chain is direct. The one-time key signs a message that
-ends in `m`, and `m` covers every input by its outpoint and every output
-of the transaction. So a signature fixes the whole transaction, as far
-as BLAKE2b-256 keyed with `TransactionSigningHash` is collision
-resistant. The fields the script does not read itself (the version, the
-subnetwork, the gas, the payload and the lock time) are fixed the same
-way.
+From there the chain is direct. The one-time key signs `m`, and `m`
+covers every input by its outpoint and every output of the transaction.
+So a signature fixes the whole transaction, as far as BLAKE2b-256 keyed
+with `TransactionSigningHash` is collision resistant. The fields the
+script does not read itself (the version, the subnetwork, the gas, the
+payload and the lock time) are fixed the same way.
 
 ### In the library
 
@@ -223,34 +227,30 @@ sigschemes in one transaction sign two different hashes.
 
 The one entry, `authorize`, in order:
 
-1. reads the covenant ID of its own input and requires it nonzero;
+1. reads the covenant ID of its own input and requires it nonzero: the
+   script runs only on an output of a covenant;
 2. requires `previous` nonzero and different from the guard: a key signs
    once, so the guard moves on;
-3. reads the covenant ID of input `account_input` and requires it
-   nonzero. Whatever stands there is the account the signature is for;
-4. takes `m`, the engine's signing hash of its own input
+3. takes `m`, the engine's signing hash of its own input
    ([`m` is the transaction](#m-is-the-transaction));
-5. forms the message and its hash, and requires that `OpWotsC` verifies
-   `signature` over that hash under `pk`;
-6. checks `pk` against the guard with the link rule
+4. requires that `OpWotsC` verifies `signature` over `m` under `pk`;
+5. checks `pk` against the guard with the link rule
    ([The key chain](#the-key-chain));
-7. returns exactly one successor, the output bound to its input, with
+6. returns exactly one successor, the output bound to its input, with
    the guard `previous`. Its value is whatever the key signed.
 
-The script fixes no input and no output for itself. Its successor is the
-one output bound to its input, wherever the key signed it, and the
-account's input is whatever the witness names. The account's script is
-what requires the controller it names among the inputs, with the
-reference to the account at the start of its witness, and behind
-policies each asks the next the same way. The sigscheme answers every
-caller: its signature covers the successor of whatever asks. The script
-reads no other input or output, and the signing hash covers as many as
-the transaction has: nothing in the script bounds a transaction, the
-mass limits do.
+The script fixes no input and no output for itself, and it reads no
+account. Its successor is the one output bound to its input, wherever
+the key signed it. The account's script is what requires the controller
+it names among the inputs, with the reference to the account at the
+start of its witness, and behind policies each asks the next the same
+way. The sigscheme answers every caller: its signature covers the
+successor of whatever asks. The script reads no other input or output,
+and the signing hash covers as many as the transaction has: nothing in
+the script bounds a transaction, the mass limits do.
 
-The script computes two tagged hashes itself, the message hash and the
-guard, with the tags of `src/one_time_signature.rs`. It is one file and
-imports nothing.
+The script computes one tagged hash itself, the guard, with the tag of
+`src/one_time_signature.rs`. It is one file and imports nothing.
 
 ## Tags
 
@@ -264,13 +264,13 @@ their tags for themselves.
 
 | Tag | Byte | Hashes | Rust | In the script |
 | --- | --- | --- | --- | --- |
-| `SPEND` | 0x07 | the message hash a key signs: `SPEND \|\| message` | `Signature::spend_digest` | once |
 | `LINK` | 0x02 | a guard: `LINK \|\| previous \|\| pk` | `SigningKey::link` | twice: over the guard that follows and over zero |
 | `START` | 0x08 | a chain start, keyed by the seed: `START \|\| i` | `SigningKey::start` | no |
 | `SEED` | 0x09 | the public seed, keyed by the seed: `SEED` | `SigningKey::public_seed` | no |
 
-The bytes 0x01 and 0x03 to 0x06 are retired. They tagged the hashes of a
-signature that this crate verified in script.
+The bytes 0x01 and 0x03 to 0x07 are retired. They tagged the hashes of a
+signature that this crate verified in script, and a hash of a longer
+message that a key signed.
 
 The hashes of WOTS+C carry no tag of this crate. Their domains are the
 opcode's: the three contexts BLAKE3 derives their keys from
