@@ -106,7 +106,7 @@ pub fn open_policy_unchecked(
 pub trait InputExt {
     /// The open controller `controller` beside the recovery policy at input 1, which asks it about
     /// a spend.
-    fn named(controller: &OpenController) -> Input {
+    fn named(controller: &Live<OpenController>) -> Input {
         Input::controller_asked(controller, caller_at(AT_CONTROLLER, false))
     }
 
@@ -165,7 +165,7 @@ pub fn payment(
     kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<RecoveryPolicy>,
-    beside: Option<&OpenController>,
+    beside: Option<&Live<OpenController>>,
     coin: &Coin,
 ) -> Layout {
     let mut pairs = vec![
@@ -188,7 +188,7 @@ pub fn payment(
 pub fn direct_payment(
     kit: &Kit<'_>,
     account: &Live<Account>,
-    controller: &OpenController,
+    controller: &Live<OpenController>,
     coin: &Coin,
 ) -> Layout {
     Layout::paired(vec![
@@ -221,11 +221,11 @@ pub struct Scene {
     /// The recovery policy the account names.
     pub controller: Live<RecoveryPolicy>,
     /// The open controller the recovery policy names for spending.
-    pub spender: OpenController,
+    pub spender: Live<OpenController>,
     /// The open controller the recovery policy names for recovery.
-    pub recoverer: OpenController,
+    pub recoverer: Live<OpenController>,
     /// An open controller nobody names.
-    pub unnamed: OpenController,
+    pub unnamed: Live<OpenController>,
     /// The coin at the account's address.
     pub coin: Coin,
 }
@@ -266,7 +266,7 @@ impl Scene {
     }
 
     /// [`payment`] by this account, with its controller and its coin.
-    pub fn payment(&self, beside: Option<&OpenController>) -> Layout {
+    pub fn payment(&self, beside: Option<&Live<OpenController>>) -> Layout {
         payment(&self.kit, &self.account, &self.controller, beside, &self.coin)
     }
 
@@ -275,7 +275,7 @@ impl Scene {
     /// and `beside` stands at input 2 if there is one, asked by input 1: about a change if `next`
     /// is not what the controller holds, and about a spend otherwise. Neither the account nor the
     /// spend controller is in the transaction.
-    pub fn recovery(&self, next: &RecoveryPolicy, beside: Option<&OpenController>) -> Layout {
+    pub fn recovery(&self, next: &RecoveryPolicy, beside: Option<&Live<OpenController>>) -> Layout {
         let caller_ref = caller_at(AT_CONTROLLER, *next != self.controller.state);
         let mut pairs = vec![
             payer(),

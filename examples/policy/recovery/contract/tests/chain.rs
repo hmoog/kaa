@@ -38,7 +38,7 @@ use kaa_devkit_argent::{Kit, LiveExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Live};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
-use kaa_testing::open::{OpenController, controller_output};
+use kaa_testing::open::{OpenController, controller_after, controller_output};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -53,7 +53,7 @@ use kaspa_consensus_core::{
 #[derive(Clone)]
 struct Level {
     /// The output the controller names for spending. A fixture here.
-    spend_controller: OpenController,
+    spend_controller: Live<OpenController>,
     /// It names `spend_controller` for spending and the controller of the level below for
     /// recovery.
     controller: Live<RecoveryPolicy>,
@@ -67,7 +67,7 @@ impl Level {
     }
 
     /// The level with `spend` for its spend controller and its recovery controller as it is.
-    fn renamed(&self, spend: &OpenController) -> RecoveryPolicy {
+    fn renamed(&self, spend: &Live<OpenController>) -> RecoveryPolicy {
         RecoveryPolicy { spend: spend.id, ..self.controller.state }
     }
 }
@@ -88,7 +88,7 @@ struct Chained {
     second: Level,
     third: Level,
     /// The recovery controller of the last level.
-    last: OpenController,
+    last: Live<OpenController>,
     account: Live<Account>,
     coin: Coin,
 }
@@ -100,7 +100,7 @@ fn chained() -> Chained {
 }
 
 /// The chain with `end` in the recovery slot of the last level.
-fn chained_ending(kit: Kit<'static>, end: Recovery, last: OpenController) -> Chained {
+fn chained_ending(kit: Kit<'static>, end: Recovery, last: Live<OpenController>) -> Chained {
     let third = Level::open(&kit, 0x13, end);
     let second = Level::open(&kit, 0x12, Recovery::Controller(third.controller.id));
     let first = Level::open(&kit, 0x11, Recovery::Controller(second.controller.id));
@@ -156,7 +156,7 @@ fn through(
     caller: (Input, TransactionOutput),
     caller_changed: bool,
     way: &[(&Level, Path)],
-    decider: &OpenController,
+    decider: &Live<OpenController>,
     fee: (Input, TransactionOutput),
 ) -> Layout {
     let mut pairs = vec![caller];
@@ -189,7 +189,12 @@ impl Chained {
 
     /// [`through`] with the account as the caller, coming back naming `controller`, and a coin of
     /// the account that pays the fee and comes back at its address.
-    fn spend(&self, controller: Hash, way: &[(&Level, Path)], decider: &OpenController) -> Layout {
+    fn spend(
+        &self,
+        controller: Hash,
+        way: &[(&Level, Path)],
+        decider: &Live<OpenController>,
+    ) -> Layout {
         through(
             &self.kit,
             self.account_naming(controller),
@@ -201,7 +206,7 @@ impl Chained {
     }
 
     /// [`Chained::spend`] with the account as it is.
-    fn kept(&self, way: &[(&Level, Path)], decider: &OpenController) -> Layout {
+    fn kept(&self, way: &[(&Level, Path)], decider: &Live<OpenController>) -> Layout {
         self.spend(self.account.state.controller, way, decider)
     }
 
@@ -328,7 +333,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
         first,
         second,
         third,
-        last: scene.last.successor_at(&tx, 4),
+        last: controller_after(&scene.last, &tx),
         account,
         coin: change,
     };
@@ -414,7 +419,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     let next = second.renamed(&fresh);
     // A coin of whoever builds it stands at input 0. No caller holds the second level's witness to
     // a caller reference there.
-    let repair = |decider: &OpenController, lowest: Path| {
+    let repair = |decider: &Live<OpenController>, lowest: Path| {
         let way = [(second, Path::Recover(next)), (third, lowest)];
         through(kit, payer(), false, &way, decider, payer_of(0xef)).build()
     };

@@ -7,7 +7,7 @@
 //! This runs the script engine locally with covenant rules on. It is not acceptance by a node.
 
 use kaa_core_account::AccountOperation::{ChangeController, Close};
-use kaa_devkit_wallet::Coin;
+use kaa_devkit_wallet::{Coin, Live};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,
@@ -21,7 +21,7 @@ fn taken(value: u64) -> TransactionOutput {
 }
 
 /// `controller` beside an account at input 0 that names another controller next, or none.
-fn asked_about_a_change(controller: &OpenController) -> Input {
+fn asked_about_a_change(controller: &Live<OpenController>) -> Input {
     Input::controller_asked(controller, caller_at(0, true))
 }
 

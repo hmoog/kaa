@@ -209,9 +209,10 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     let policy = Policy {
         id: controller.id,
         coin: controller.coin.clone(),
-        signature_script_after_caller_ref: controller.signature_script()[size_of::<CallerRef>()..]
+        signature_script_after_caller_ref: controller.state.witness(caller_at(0, false))
+            [size_of::<CallerRef>()..]
             .to_vec(),
-        next_script_public_key: controller.script_public_key(&kit),
+        next_script_public_key: controller.coin.utxo.script_public_key.clone(),
         changed: false,
         answers_change: true,
         asks_for: None,
@@ -246,7 +247,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     // The library writes the reference to the policy's caller before the rest of its witness.
     let caller_ref = caller_at(7, true);
     let asking = policy.signature_script(&caller_ref);
-    assert_eq!(asking, controller.signature_script_asked(caller_ref));
+    assert_eq!(asking, controller.state.witness(caller_ref));
     assert_eq!(asking[..3], *caller_ref.script());
 
     // The policy's successor: none, bound to another input, or two.

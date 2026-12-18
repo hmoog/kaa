@@ -78,7 +78,7 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
         .genesis(
             &Coin::funding(0x14, 1, RESERVE + FEE),
             InputSigScript::ordinary(),
-            controller.script_public_key(&kit),
+            controller.coin.utxo.script_public_key.clone(),
             RESERVE,
             &[],
         )

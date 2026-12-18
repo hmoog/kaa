@@ -11,7 +11,7 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 
-use crate::{ScriptPublicKeyTestExt, TransactionTestExt, open::OpenController};
+use crate::{ScriptPublicKeyTestExt, TransactionTestExt, caller_at, open::OpenController};
 
 /// An input and the signature script that spends it.
 #[derive(Clone)]
@@ -57,14 +57,14 @@ impl Input {
     }
 
     /// The open controller `controller` beside an account at input 0 that is only spent.
-    pub fn controller(controller: &OpenController) -> Self {
-        Self { signature_script: controller.signature_script(), coin: controller.coin.clone() }
+    pub fn controller(controller: &Live<OpenController>) -> Self {
+        Self::controller_asked(controller, caller_at(0, false))
     }
 
     /// The open controller `controller` beside the caller that `caller_ref` names.
-    pub fn controller_asked(controller: &OpenController, caller_ref: CallerRef) -> Self {
+    pub fn controller_asked(controller: &Live<OpenController>, caller_ref: CallerRef) -> Self {
         Self {
-            signature_script: controller.signature_script_asked(caller_ref),
+            signature_script: controller.state.witness(caller_ref),
             coin: controller.coin.clone(),
         }
     }

@@ -1,7 +1,8 @@
-//! The check of what a crate checks in of the compiler's output reports what to check in.
+//! The check of what a crate checks in of the compiler's output reports what to check in, and what
+//! this crate checks in of its own fixture, the open controller, is current.
 //!
-//! The sources are a copy of this crate's fixture contract, `contracts/open.ag`, in a fresh folder,
-//! so the check finds no `generated` folder beside them.
+//! For the report, the sources are a copy of the fixture contract, `contracts/open.ag`, in a fresh
+//! folder, so the check finds no `generated` folder beside them.
 
 use std::{fs, panic, path::Path};
 
@@ -67,5 +68,15 @@ fn a_missing_or_stale_file_is_reported_with_what_the_compiler_writes() {
     assert!(!stale.contains(&file.display().to_string()), "{stale}");
 }
 
+/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
+#[test]
+fn the_generated_files_are_current() {
+    assert_generated_current(&CONTRACTS, &["Open.sil"]);
+}
+
 /// The line of the fixture's artifact that names its app.
 const APP: &str = "\"app\": \"KaaOpenType\"";
+
+/// The Argent source of the open controller.
+const CONTRACTS: Contracts =
+    Contracts { folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"), sources: &["open.ag"] };
