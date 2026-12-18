@@ -314,6 +314,6 @@ pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 /// The Argent sources of the masked Schnorr sigscheme. `sigscheme.ag`, the app, imports nothing.
 /// `commitment.ag` is the commitment as a function.
 pub const CONTRACTS: Contracts = Contracts {
-    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract"),
     sources: &["sigscheme.ag", "commitment.ag"],
 };

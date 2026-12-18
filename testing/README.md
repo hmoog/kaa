@@ -30,7 +30,7 @@ only.
 | [`src/key_transfer.rs`](src/key_transfer.rs) | `key_transfer` and `key_transfer_with`: an ordinary transfer of the reference token by a key holder, paid by an ordinary coin. |
 | [`src/transfers.rs`](src/transfers.rs) | The transfers of one transaction: the token outputs they create (`tokens_created`), the token coins they spend (`token_coins`), and `left_over`, what remains of a coin of 10 KAS that pays for one. |
 | [`src/contracts.rs`](src/contracts.rs) | `Contracts`: the Argent sources of a controller's crate, compiled as they are (`compile`) or as an edited copy (`compile_edited`). |
-| [`src/generated.rs`](src/generated.rs) | `assert_generated_current`: a crate's `contracts/generated` holds what the compiler writes for its contracts, and nothing else: the Silverscript of each, byte for byte, and the artifact the crate ships, the same in everything but the paths of the sources. Where a file is missing or differs, the failure prints what the compiler writes for it, so the file can be taken from the output of a run (`a_missing_or_stale_file_is_reported_with_what_the_compiler_writes`). |
+| [`src/generated.rs`](src/generated.rs) | `assert_generated_current`: the folder `generated` beside a crate's sources holds what the compiler writes for them, and nothing else: the Silverscript of each, byte for byte, and the artifact the crate ships, the same in everything but the paths of the sources. Where a file is missing or differs, the failure prints what the compiler writes for it, so the file can be taken from the output of a run (`a_missing_or_stale_file_is_reported_with_what_the_compiler_writes`). |
 
 Every key and coin here is a public test value. Never use one with real
 funds.

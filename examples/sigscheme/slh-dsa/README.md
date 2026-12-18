@@ -180,8 +180,8 @@ of the crate `slh-dsa`, so no crate here holds a secret.
 
 | Path | What it holds |
 | --- | --- |
-| [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script, in Argent. |
-| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | What the pinned compiler makes of it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-slh-dsa-contract --test generated` rewrites both. |
+| [`contract/sigscheme.ag`](contract/sigscheme.ag) | The script, in Argent. |
+| [`contract/generated/`](contract/generated/SigScheme.sil) | What the pinned compiler makes of it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-slh-dsa-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/slh_dsa.rs`](contract/src/slh_dsa.rs) | `SlhDsa`: what the sigscheme holds, and what it adds to the devkit's `Spend`: its signature and its witness. |
 | [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, a payment, one payment after another under the same key, and a replaced key. |

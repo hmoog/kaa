@@ -36,7 +36,7 @@ impl Controller for Schnorr {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_contract::SigScheme";
-    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
+    const ARTIFACT: &'static str = include_str!("../generated/artifact.json");
 }
 
 impl SigScheme for Schnorr {

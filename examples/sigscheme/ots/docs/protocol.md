@@ -1,7 +1,7 @@
 # Protocol
 
 The rules and the exact bytes of the one-time-signature sigscheme. The
-script is [`contracts/sigscheme.ag`](../contract/contracts/sigscheme.ag).
+script is [`contract/sigscheme.ag`](../contract/sigscheme.ag).
 [`contract/src/signature.rs`](../contract/src/signature.rs), with the
 files of its types, computes the same bytes off chain. `||` is
 concatenation.

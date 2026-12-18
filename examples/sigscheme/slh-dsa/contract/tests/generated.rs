@@ -17,15 +17,15 @@ fn root() -> &'static Path {
 }
 
 fn read(name: &str) -> String {
-    fs::read_to_string(root().join("contracts").join(name)).unwrap()
+    fs::read_to_string(root().join(name)).unwrap()
 }
 
-/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
+/// Set `KAA_UPDATE_GENERATED=1` to rewrite `generated/` instead of comparing against it.
 #[test]
 fn the_generated_files_are_current() {
-    // Shows: `contracts/generated/` holds what the compiler writes for the source as it is, and
-    // nothing else: `SigScheme.sil` byte for byte, and `artifact.json`, which the crate ships, the
-    // same in everything but the path of the source.
+    // Shows: `generated/` holds what the compiler writes for the source as it is, and nothing else:
+    // `SigScheme.sil` byte for byte, and `artifact.json`, which the crate ships, the same in
+    // everything but the path of the source.
     assert_generated_current(&CONTRACTS, &["SigScheme.sil"]);
 }
 
@@ -68,7 +68,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("SigSchemeState updated = { key: next_key };").count(), 1);
 
     // Every source the tests compile exists, and every source is compiled.
-    let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
+    let mut on_disk: Vec<String> = fs::read_dir(root())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))

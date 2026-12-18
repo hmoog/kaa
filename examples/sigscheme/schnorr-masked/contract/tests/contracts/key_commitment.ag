@@ -1,5 +1,5 @@
 // A test fixture: the commitment to a key as the function
-// `key_commitment` of contracts/commitment.ag computes it, compared with
+// `key_commitment` of commitment.ag computes it, compared with
 // bytes handed in. The entry passes only if the function gives exactly
 // those bytes. tests/spend.rs hands in what the library, src/schnorr_masked.rs,
 // computes for the same key. So an entry that passes shows that the Rust
@@ -8,7 +8,7 @@
 // It comes back as it is. This is a test fixture, not a script of the
 // crate.
 
-import "../../contracts/commitment.ag";
+import "../../commitment.ag";
 
 state CommitmentState {
     byte[32] unused;
