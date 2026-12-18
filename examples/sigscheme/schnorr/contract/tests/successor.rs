@@ -42,7 +42,7 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     let kit = &scene.kit;
     let plan = scene.plan(public(0x42), scene.payment().outputs);
     let signature = plan.sign(kit, &scene.owner).unwrap();
-    let tx = plan.prove(kit, &signature).unwrap();
+    let tx = plan.assemble_relayable(kit, &signature).unwrap();
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     let (_, controller) = plan.successors(&tx).unwrap();
@@ -77,18 +77,19 @@ fn the_key_may_stay_or_be_replaced() {
     );
 
     let keeping = after(&scene, &first, &tx, scene.controller.state.key);
-    let tx = keeping.prove(kit, &keeping.sign(kit, &scene.owner).unwrap()).unwrap();
+    let tx = keeping.assemble_relayable(kit, &keeping.sign(kit, &scene.owner).unwrap()).unwrap();
     tx.assert_accepted(&keeping.entries());
 
     let replacing = after(&scene, &keeping, &tx, public(0x45));
-    let tx = replacing.prove(kit, &replacing.sign(kit, &scene.owner).unwrap()).unwrap();
+    let tx =
+        replacing.assemble_relayable(kit, &replacing.sign(kit, &scene.owner).unwrap()).unwrap();
     tx.assert_accepted(&replacing.entries());
     let (_, controller) = replacing.successors(&tx).unwrap();
     assert_eq!(controller.state.key, public(0x45));
 
     // Back to the first key, signed by the second.
     let back = after(&scene, &replacing, &tx, scene.controller.state.key);
-    let tx = back.prove(kit, &back.sign(kit, &key(0x45)).unwrap()).unwrap();
+    let tx = back.assemble_relayable(kit, &back.sign(kit, &key(0x45)).unwrap()).unwrap();
     tx.assert_accepted(&back.entries());
     assert_eq!(back.successors(&tx).unwrap().1.state, scene.controller.state);
 }
@@ -105,7 +106,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     let second = after(&scene, &first, &tx, public(0x47));
 
     let new = second.sign(kit, &key(0x47)).unwrap();
-    let paid = second.prove(kit, &new).unwrap();
+    let paid = second.assemble_relayable(kit, &new).unwrap();
     paid.assert_accepted(&second.entries());
 
     let old = second.sign(kit, &scene.owner).unwrap();
@@ -125,12 +126,12 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
     let kit = &scene.kit;
     let first = scene.payment();
     let used = first.sign(kit, &scene.owner).unwrap();
-    let tx = first.prove(kit, &used).unwrap();
+    let tx = first.assemble_relayable(kit, &used).unwrap();
     let second = after(&scene, &first, &tx, scene.controller.state.key);
     assert_eq!(second.signer.state, scene.controller.state);
     assert_ne!(second.signer.coin.outpoint, scene.controller.coin.outpoint);
     let fresh = second.sign(kit, &scene.owner).unwrap();
-    let paid = second.prove(kit, &fresh).unwrap();
+    let paid = second.assemble_relayable(kit, &fresh).unwrap();
     let mut replayed = paid.clone();
     put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next_state.key);
     replayed.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);

@@ -178,7 +178,7 @@ fn tokens_reach_an_account_without_its_keys() {
             outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 600))],
         },
     );
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
 
@@ -197,7 +197,7 @@ fn one_signature_moves_kas_and_tokens() {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
     }];
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     let entries = plan.entries();
     tx.assert_accepted(&entries);
 
@@ -248,7 +248,7 @@ fn one_signature_moves_kas_and_tokens() {
         inputs: vec![kept_tokens],
         outputs: vec![TokenOutput::of(TokenState::key_held(&ALICE, 200))],
     }];
-    let tx = next.prove(&kit, &signature(&kit, &next, scene.chain.key(1))).unwrap();
+    let tx = next.assemble_relayable(&kit, &signature(&kit, &next, scene.chain.key(1))).unwrap();
     tx.assert_accepted(&next.entries());
 }
 
@@ -272,7 +272,7 @@ fn tokens_held_by_covenant_id_move_beside_the_account() {
             outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
         },
     );
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 5));
 
@@ -282,7 +282,7 @@ fn tokens_held_by_covenant_id_move_beside_the_account() {
     let mut all = TokenOutput::of(TokenState::key_held(&BOB, 500));
     all.value -= TOKEN_FEE;
     bare.transfers = vec![Transfer { inputs: vec![held], outputs: vec![all] }];
-    let tx = bare.prove(&kit, &signature(&kit, &bare, scene.chain.key(0))).unwrap();
+    let tx = bare.assemble_relayable(&kit, &signature(&kit, &bare, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&bare.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 3));
     assert_eq!(Measurement::take(&tx, &bare.entries()).unwrap().fee_sompi, TOKEN_FEE);
@@ -303,7 +303,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     // coin asks for the account, the account asks for its controller, and the controller asks for a
     // signature.
     let plan = scene.moving(&kit, all_to_bob.clone());
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 
     // An account that holds tokens at its address and no KAS has nothing to point at. The library
@@ -352,7 +352,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     let dust = Coin::from_output(&paid, 0).unwrap();
     let mut plan = scene.spending(vec![dust], vec![kit.change(account, KAS - TOKEN_FEE)]);
     plan.transfers = vec![all_to_bob.clone()];
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
@@ -379,7 +379,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
         inputs: vec![tokens],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 40))],
     }];
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 
     // Tokens held by covenant ID, the default form, need not even that: the account itself is what
@@ -390,7 +390,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     all.value -= TOKEN_FEE;
     let mut plan = scene.spending(vec![], vec![]);
     plan.transfers = vec![Transfer { inputs: vec![by_id], outputs: vec![all] }];
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (3, 3));
 }
@@ -410,7 +410,7 @@ fn several_token_outputs_merge_under_one_signature() {
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 600))],
     };
     let plan = scene.moving(&kit, merge);
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (6, 4));
     assert_eq!(
@@ -449,7 +449,7 @@ fn two_tokens_move_in_one_spend() {
     let back = kit.change(account, 10 * KAS - TOKEN_FEE);
     let mut plan = scene.spending(vec![scene.coin.clone()], vec![back]);
     plan.transfers = transfers;
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
     // Each token's outputs are admitted by its own leader.
     assert_eq!(
@@ -719,7 +719,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let back = kit.change(account, 10 * KAS - FEE);
     let rekey =
         spend(&scene.account, &scene.signer, fresh.head(), vec![scene.coin.clone()], vec![back]);
-    let tx = rekey.prove(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
+    let tx = rekey.assemble_relayable(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
     let (same_account, signer) = rekey.successors(&tx).unwrap();
     assert_eq!((same_account.id, same_account.state), (account, scene.account.state));
     assert_eq!(signer.state.public_key, fresh.head());
@@ -734,7 +734,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let mut transfer =
         spend(&same_account, &signer, fresh.after(0), vec![coin.clone()], vec![back]);
     transfer.transfers = vec![merge];
-    let tx = transfer.prove(&kit, &signature(&kit, &transfer, fresh.key(0))).unwrap();
+    let tx = transfer.assemble_relayable(&kit, &signature(&kit, &transfer, fresh.key(0))).unwrap();
     tx.assert_accepted(&transfer.entries());
     assert_eq!(tx.inputs.len(), 5);
 
@@ -770,7 +770,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     handed.transfers[0].outputs =
         vec![TokenOutput::of(TokenState::key_held(&BOB, 500)), TokenOutput::of(kept)];
     handed.outputs = vec![kit.change(account, coin.utxo.amount - TOKEN_FEE)];
-    let tx = handed.prove(&kit, &signature(&kit, &handed, fresh.key(0))).unwrap();
+    let tx = handed.assemble_relayable(&kit, &signature(&kit, &handed, fresh.key(0))).unwrap();
     tx.assert_accepted(&handed.entries());
     let (moved, left_behind) = handed.successors(&tx).unwrap();
     assert_eq!((moved.id, moved.state.controller), (account, other.id));
@@ -797,7 +797,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
 
     // The controller the account names now signs for them.
     let plan = late.signer(other).next_state(Ots { public_key: other_chain.after(0) });
-    let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
 
@@ -1056,7 +1056,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
         },
     );
     plan.check(&kit).unwrap();
-    let tx = plan.prove(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, scene.chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
 

@@ -65,7 +65,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         .coins(vec![scene.coin.clone()])
         .outputs(vec![pay(DEPOSIT - FEE)]);
     assert_eq!(plan.signer_index(), AT_SIGNER);
-    let tx = plan.prove(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
+    let tx = plan.assemble_relayable(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
@@ -103,7 +103,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         .path(vec![policy])
         .coins(vec![scene.coin.clone()])
         .outputs(vec![back]);
-    let tx = repair.prove(kit, &repair.sign(kit, &key(0x74)).unwrap()).unwrap();
+    let tx = repair.assemble_relayable(kit, &repair.sign(kit, &key(0x74)).unwrap()).unwrap();
     tx.assert_accepted(&repair.entries());
     // Input 1, changed.
     assert_eq!(
@@ -124,7 +124,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         .next_state(fresh.state)
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
-    let paid = payment.prove(kit, &payment.sign(kit, &key(0x75)).unwrap()).unwrap();
+    let paid = payment.assemble_relayable(kit, &payment.sign(kit, &key(0x75)).unwrap()).unwrap();
     paid.assert_accepted(&payment.entries());
 }
 

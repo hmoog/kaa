@@ -66,7 +66,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         .coins(vec![scene.coin.clone()])
         .outputs(vec![pay(DEPOSIT - FEE)]);
     assert_eq!(plan.signer_index(), AT_SIGNER);
-    let tx = plan.prove(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
+    let tx = plan.assemble_relayable(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
@@ -109,7 +109,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         .coins(vec![scene.coin.clone()])
         .outputs(vec![back]);
     let rescue = key(0x74);
-    let tx = repair.prove(kit, &repair.sign(kit, &rescue).unwrap()).unwrap();
+    let tx = repair.assemble_relayable(kit, &repair.sign(kit, &rescue).unwrap()).unwrap();
     tx.assert_accepted(&repair.entries());
     assert_eq!(
         tx.inputs[AT_SIGNER].signature_script[..3],
@@ -128,7 +128,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
         .next_state(Schnorr { key: fresh.state.key })
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
-    let paid = payment.prove(kit, &payment.sign(kit, &key(0x75)).unwrap()).unwrap();
+    let paid = payment.assemble_relayable(kit, &payment.sign(kit, &key(0x75)).unwrap()).unwrap();
     paid.assert_accepted(&payment.entries());
 }
 
@@ -171,7 +171,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         (fallback.account_index(), fallback.policy_indexes(), fallback.signer_index()),
         (0, vec![1, 2], 3)
     );
-    let tx = fallback.prove(kit, &fallback.sign(kit, &key(0x7a)).unwrap()).unwrap();
+    let tx = fallback.assemble_relayable(kit, &fallback.sign(kit, &key(0x7a)).unwrap()).unwrap();
     tx.assert_accepted(&fallback.entries());
     for (index, asked) in [(1, 0), (2, 1), (3, 2)] {
         assert_eq!(
@@ -201,7 +201,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         (repair.account_index(), repair.policy_indexes(), repair.signer_index()),
         (0, vec![1, 2], 3)
     );
-    let tx = repair.prove(kit, &repair.sign(kit, &key(0x7b)).unwrap()).unwrap();
+    let tx = repair.assemble_relayable(kit, &repair.sign(kit, &key(0x7b)).unwrap()).unwrap();
     let entries = repair.entries();
     assert_eq!(entries.len(), 5);
     tx.assert_accepted(&entries);
@@ -224,7 +224,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
     assert_eq!(payment.account_index(), 0);
-    let paid = payment.prove(kit, &payment.sign(kit, &key(0x7c)).unwrap()).unwrap();
+    let paid = payment.assemble_relayable(kit, &payment.sign(kit, &key(0x7c)).unwrap()).unwrap();
     paid.assert_accepted(&payment.entries());
 }
 
@@ -251,7 +251,7 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
         .path(vec![policy])
         .signer(scene.rescuer.clone())
         .next_state(Schnorr { key: scene.rescuer.state.key });
-    let tx = closing.prove(kit, &closing.sign(kit, &key(0x7b)).unwrap()).unwrap();
+    let tx = closing.assemble_relayable(kit, &closing.sign(kit, &key(0x7b)).unwrap()).unwrap();
     let entries = closing.entries();
     tx.assert_accepted(&entries);
     scene.account.check_closed(&tx, &entries, 0).unwrap();
@@ -274,7 +274,7 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
         .close()
         .coins(vec![coin])
         .outputs(everything);
-    let tx = closing.prove(kit, &closing.sign(kit, &key(0x7c)).unwrap()).unwrap();
+    let tx = closing.assemble_relayable(kit, &closing.sign(kit, &key(0x7c)).unwrap()).unwrap();
     tx.assert_accepted(&closing.entries());
     account.check_closed(&tx, &closing.entries(), 0).unwrap();
 }

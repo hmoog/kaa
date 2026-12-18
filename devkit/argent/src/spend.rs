@@ -5,11 +5,11 @@
 //! the coins and the token transfers, and what the spend does to the account ([`AccountOperation`])
 //! if it does not keep it. [`TxContextExt::spend`] lays the spend into an Argent [`TxContext`],
 //! before, between or after whatever else the transaction holds, with the key that signs.
-//! [`Kit::assemble`] or [`Kit::prove`] builds the transaction, and the spend signs while it is
-//! built: every check of the library runs on that transaction, and only then does the key sign. A
-//! signing library signs only a transaction in which every covenant among the inputs is one the
-//! spend spends. [`Spend::message`] gives the same message beforehand, for a signer that wants to
-//! see it first.
+//! [`Kit::assemble`] or [`Kit::assemble_relayable`] builds the transaction, and the spend signs
+//! while it is built: every check of the library runs on that transaction, and only then does the
+//! key sign. A signing library signs only a transaction in which every covenant among the inputs is
+//! one the spend spends. [`Spend::message`] gives the same message beforehand, for a signer that
+//! wants to see it first.
 //!
 //! What differs from one sigscheme to another is the [`SigScheme`] trait: what its key signs, given
 //! the engine's signing hash of its input, how it signs, the arguments of its witness, and what it

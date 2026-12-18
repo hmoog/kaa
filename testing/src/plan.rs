@@ -303,12 +303,13 @@ impl<S: SigScheme + 'static> Plan<S> {
         self.assemble_with(kit, |_| Ok(signature.clone()))
     }
 
-    /// As [`Plan::assemble`], and require what a node's mempool would ([`Kit::prove`]).
-    pub fn prove(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction>
+    /// As [`Plan::assemble`], and require what a node's mempool would
+    /// ([`Kit::assemble_relayable`]).
+    pub fn assemble_relayable(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction>
     where
         S::Signature: Clone,
     {
-        kit.prove(&self.context(kit, |_| Ok(signature.clone()))?)
+        kit.assemble_relayable(&self.context(kit, |_| Ok(signature.clone()))?)
     }
 }
 

@@ -189,14 +189,14 @@ impl Journal {
         }
 
         self.released.replace(None);
-        let proven = {
+        let assembled = {
             self.authorizing.set(true);
             let _building = Building(&self.authorizing);
-            kit.prove(context)
+            kit.assemble_relayable(context)
         };
         // Whatever was signed for a transaction that did not run is dropped here.
         let released = self.released.take();
-        let transaction = proven?;
+        let transaction = assembled?;
         let (slot, message, signature) = released.ok_or(Error::NothingSigned)?;
         self.reserve(slot, &message, &serde_json::to_vec(&transaction)?)?;
         Ok(Authorized { signature, transaction })
