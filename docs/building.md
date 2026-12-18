@@ -26,9 +26,10 @@ shape: [`fmt.sh`](../.github/scripts/fmt.sh) formats the workspace with
 nightly rustfmt and its TOML files with taplo,
 [`check.sh`](../.github/scripts/check.sh) runs clippy, the build without
 `std` (target `riscv32imac-unknown-none-elf`), rustdoc and the document
-check, and [`reflow.sh`](../.github/scripts/reflow.sh) rewraps comments
-to their width. Do not run `cargo fmt --all`: that also rewrites the
-path dependencies under `upstream/`. CI
+check, and [`reflow.sh`](../.github/scripts/reflow.sh) rewraps the
+comments of the Rust and the Argent files to their width. Do not run
+`cargo fmt --all`: that also rewrites the path dependencies under
+`upstream/`. CI
 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs
 `fmt.sh --check`, `check.sh`, `cargo test --workspace` and the three
 walkthroughs on every pull request and every push to `main`. The log of
