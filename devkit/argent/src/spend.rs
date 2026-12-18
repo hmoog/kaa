@@ -438,7 +438,7 @@ impl<S: SigScheme> Spend<S> {
         let m = self.checked(kit, unsigned)?;
         let signature = sign(&S::message(self, m)?)?;
         let mut arguments = args![caller_ref.number()];
-        arguments.extend(S::arguments(self, &unsigned.tx, &signature, m)?);
+        arguments.extend(S::arguments(self, &signature)?);
         Ok(arguments)
     }
 }

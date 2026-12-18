@@ -2,7 +2,6 @@
 
 use argent_runtime::ArgValue;
 use kaa_devkit_wallet::Word;
-use kaspa_consensus_core::tx::Transaction;
 
 use crate::{Controller, Result, Spend};
 
@@ -23,14 +22,8 @@ pub trait SigScheme: Controller {
     fn sign(key: &Self::Key, message: &Self::Message) -> Result<Self::Signature>;
 
     /// The arguments of [`SigScheme::ENTRY`] after the reference to the sigscheme's caller, for
-    /// `spend` in the unsigned transaction `tx`, carrying `signature` over the message whose
-    /// signing hash is `m`.
-    fn arguments(
-        spend: &Spend<Self>,
-        tx: &Transaction,
-        signature: &Self::Signature,
-        m: Word,
-    ) -> Result<Vec<ArgValue>>;
+    /// `spend`, carrying `signature`.
+    fn arguments(spend: &Spend<Self>, signature: &Self::Signature) -> Result<Vec<ArgValue>>;
 
     /// What signs: a key, or whatever holds one.
     type Key: ?Sized;
