@@ -1,0 +1,59 @@
+// The SLH-DSA sigscheme.
+//
+// It holds one public key of SLH-DSA-SHA2-128s, the stateless hash-based
+// signature scheme of FIPS 205 in its smallest parameter set, and is
+// spent only under a signature by that key over the engine's signing
+// hash of its own input, hash type "all". The script engine verifies the
+// signature. The witness names the key the successor holds: another key,
+// or the same one. A key signs any number of spends.
+//
+// It is a sigscheme: it names no other controller and does not know who
+// names it, an account or a policy. It owes what kaa-core-account's
+// docs/controllers.md asks of every controller. The signature check
+// authenticates everything the transaction does: the engine's signing
+// hash of this input, with hash type "all", covers every input by its
+// outpoint and every output by its value, its script and its covenant
+// binding, the account's input and successor among them, so this script
+// never reads the account. The script spells the hash type itself, so a
+// witness cannot choose a weaker one. `emits next` in an app with one
+// actor returns exactly one successor, and the start of the lineage is
+// checked off chain when the sigscheme is opened.
+//
+// The successor may stand at any output and hold any value: it is the
+// one output bound to this input, and the signature covers where every
+// output stands and what it holds.
+//
+// The entry takes the reference to whoever names this sigscheme first,
+// as every controller's entry does (CallerRef of kaa-core-account), and
+// reads nothing of it. The signature covers whatever the caller does, a
+// change of the caller included, so the key answers every caller.
+
+state SigSchemeState {
+    // The public key that signs: its public seed, then the root of its
+    // tree, 16 bytes each.
+    byte[32] key;
+}
+
+actor SigScheme owns SigSchemeState {
+    // `caller_ref` is the reference to the caller. `signature` is 7,856
+    // bytes, a signature of SLH-DSA-SHA2-128s by `key`. `next_key` is the
+    // key the successor holds.
+    entry authorize(byte[2] caller_ref, byte[7856] signature, byte[32] next_key) emits next: SigScheme {
+        // The key signs the engine's signing hash of this input, for the
+        // hash type "all". That hash covers every input by its outpoint,
+        // the script this input spends and every output.
+        byte[32] m = OpSigHash(1);
+        // The engine verifies the signature. Its last argument numbers
+        // the parameter set: 0 is SLH-DSA-SHA2-128s.
+        require(OpSphincs(byte[](signature), m, byte[](key), 0));
+
+        // The signature fixes what the successor holds.
+        unrestricted(next.value);
+        SigSchemeState updated = { key: next_key };
+        become next <- SigScheme(updated);
+    }
+}
+
+app KaaExamplesSigschemeSlhDsaContract {
+    actor SigScheme;
+}

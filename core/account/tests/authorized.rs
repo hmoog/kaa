@@ -407,6 +407,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
             "examples/sigscheme/ots/contract/contracts/generated/SigScheme.sil",
             "examples/sigscheme/schnorr-masked/contract/contracts/generated/SigScheme.sil",
             "examples/sigscheme/schnorr/contract/contracts/generated/SigScheme.sil",
+            "examples/sigscheme/slh-dsa/contract/contracts/generated/SigScheme.sil",
         ]
     );
     let mut successors = 0;
@@ -458,8 +459,8 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
             }
         }
     }
-    // Both entries of the recovery policy and the three sigschemes.
-    assert_eq!(successors, 5);
+    // Both entries of the recovery policy and the four sigschemes.
+    assert_eq!(successors, 6);
 }
 
 // ---------------------------------------------------------------------------

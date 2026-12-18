@@ -238,12 +238,13 @@ well-formed account.
 
 ## Examples
 
-Three sigschemes and a policy show the framework at work. They are no
+Four sigschemes and a policy show the framework at work. They are no
 part of the proposal.
 
 | Controller | Kind | What it does |
 | --- | --- | --- |
 | [One-time signatures](examples/sigscheme/ots/README.md) | sigscheme | Hash-based one-time signatures, WOTS+C, which the script engine verifies: every spend uses a key once and installs the next. |
+| [SLH-DSA](examples/sigscheme/slh-dsa/README.md) | sigscheme | Stateless hash-based signatures, SLH-DSA-SHA2-128s of FIPS 205, which the script engine verifies: a key signs any number of spends. |
 | [Schnorr](examples/sigscheme/schnorr/README.md) | sigscheme | A Schnorr key, as an ordinary Kaspa address has. |
 | [Masked Schnorr](examples/sigscheme/schnorr-masked/README.md) | sigscheme | A Schnorr key kept behind a hash until the spend that uses it. |
 | [Recovery](examples/policy/recovery/README.md) | policy | A spend controller for payments and a recovery controller that can replace it. |
@@ -306,27 +307,29 @@ reserve of 20 KAS:
 | the Schnorr sigscheme | 3 | 940 | 341,000 |
 | the masked Schnorr sigscheme | 3 | 999 | 346,900 |
 | the one-time-signature sigscheme | 3 | 2,609 | 521,800 |
+| the SLH-DSA sigscheme | 3 | 8,738 | 1,747,600 |
 | a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 3,035 | 607,000 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 246
-bytes for the Schnorr sigscheme, 305 for the masked one and 1,915 for
-the one-time-signature sigscheme, and 426 bytes more for a recovery
-policy in front of it. Each controller's witness starts with the three
-bytes of the reference to its caller.
+bytes for the Schnorr sigscheme, 305 for the masked one, 1,915 for the
+one-time-signature sigscheme and 8,044 for the SLH-DSA sigscheme, and
+426 bytes more for a recovery policy in front of the
+one-time-signature sigscheme. Each controller's witness starts with
+the three bytes of the reference to its caller.
 
 ### What to weigh
 
 | Point | Where |
 | --- | --- |
-| The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash` and has the engine verify its signature with `OpWotsC`, two opcodes of Rusty Kaspa's branch `pq`. No release of Kaspa holds them and only testnet 14 activates them: on any other network the script fails, and a sigscheme opened there cannot be spent. | [The opcodes of the branch `pq`](examples/sigscheme/ots/docs/open-questions.md#7-the-opcodes-of-the-branch-pq) |
+| The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash` and has the engine verify its signature with `OpWotsC`, and the SLH-DSA sigscheme does the same with `OpSphincs`: three opcodes of Rusty Kaspa's branch `pq`. No release of Kaspa holds them and only testnet 14 activates them: on any other network the scripts fail, and a sigscheme opened there cannot be spent. | [The opcodes of the branch `pq`](examples/sigscheme/ots/docs/open-questions.md#7-the-opcodes-of-the-branch-pq) |
 | The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The signing journal](examples/sigscheme/ots/docs/journal.md#what-it-does-not) |
 | The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery-contract](examples/policy/recovery/README.md#limits) |
 
 The open questions of a signature scheme start with
 [the one-time-signature sigscheme's](examples/sigscheme/ots/docs/open-questions.md):
-what a many-time hash-based sigscheme such as SLH-DSA costs, and when
-the opcodes it would need reach a release of Kaspa.
+what becomes of a one-time key whose transaction never confirms, and
+when the opcodes of the hash-based sigschemes reach a release of Kaspa.
 
 ## This repository
 
