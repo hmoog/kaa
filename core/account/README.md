@@ -305,14 +305,12 @@ assumed and what is not verified.
 | [`src/account_operation.rs`](src/account_operation.rs) | `AccountOperation`: what a spend does to the account it spends. |
 | [`src/address.rs`](src/address.rs) | `Address`: its script, the push of the account ID, the account ID and the code, which is one opcode. Then the signature script that spends a coin at the address. |
 | [`src/caller_ref.rs`](src/caller_ref.rs) | `CallerRef`: how a controller's signature script names its caller. |
-| [`tests/account.rs`](tests/account.rs) | The account: its opening, its controller and the caller reference it receives, its successor, the controller it names. |
-| [`tests/address.rs`](tests/address.rs) | The address: what it depends on, deposits, coins that leave only beside their account, and what an open controller lets anybody do. |
-| [`tests/authorized.rs`](tests/authorized.rs) | What the script engine and the compiler guarantee about the outputs an input authorizes. |
-| [`tests/closing.rs`](tests/closing.rs) | Closing: what a close takes with it, that a closed account does not come back, and a copy of the account outside every covenant. |
-| [`tests/policy.rs`](tests/policy.rs) | A policy with two paths, [`tests/contracts/policy.ag`](tests/contracts/policy.ag), one level below the account. |
+| [`tests/account.rs`](tests/account.rs) | The account: its controller and the caller reference the controller receives, its successor, and the controller it names next. |
+| [`tests/address.rs`](tests/address.rs) | The address: coins leave only beside their account, any number of them beside one account input. |
+| [`tests/closing.rs`](tests/closing.rs) | Closing: what a close takes with it, the one form it has, and that a closed account does not come back. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above. |
 | [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 89 and 34 bytes, and the address as the hash of the address script with the account ID in it. |
-| [`tests/common/`](tests/common/mod.rs) | The fixtures, beside those every crate shares in [kaa-testing](../../testing/README.md). Every controller in these tests is an open controller of kaa-testing, [`contracts/open.ag`](../../testing/contracts/open.ag), which checks nothing, so whatever still holds is the framework's. Never name one in a real account. |
+| [kaa-testing](../../testing/README.md) | The fixtures of these tests. Every controller in them is an open controller, [`contracts/open.ag`](../../testing/contracts/open.ag), which checks nothing, so whatever still holds is the framework's. Never name one in a real account. The tests are one for each rule of the two scripts: what a wallet checks is tested in [kaa-devkit-wallet](../../devkit/wallet/README.md), and what a policy does with the caller reference in [the recovery policy's crate](../../examples/policy/recovery/README.md). |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/security.md`](docs/security.md) | What the framework guarantees, the evidence, the assumptions, and what is not verified. |
 | [`docs/open-questions.md`](docs/open-questions.md) | What is undecided. |
