@@ -119,19 +119,19 @@ pub fn open_ots(kit: &Kit<'_>, tag: u8, public_key: Word) -> Live<Ots> {
 /// Open an account that names a one-time-signature sigscheme holding `public_key`, and return both
 /// verified.
 pub fn open_account(kit: &Kit<'_>, tag: u8, public_key: Word) -> (Live<Account>, Live<Ots>) {
-    let signer = open_ots(kit, tag, public_key);
-    (kit.open_account(tag, signer.id), signer)
+    let sigscheme = open_ots(kit, tag, public_key);
+    (kit.open_account(tag, sigscheme.id), sigscheme)
 }
 
-/// A spend of `account`, which names `signer`, that leaves the account as it is.
+/// A spend of `account`, which names `sigscheme`, that leaves the account as it is.
 pub fn spend(
     account: &Live<Account>,
-    signer: &Live<Ots>,
+    sigscheme: &Live<Ots>,
     next_public_key: Word,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
-    Plan::new(Spend::new(account, signer, Ots { public_key: next_public_key }).coins(coins))
+    Plan::new(Spend::new(account, sigscheme, Ots { public_key: next_public_key }).coins(coins))
         .outputs(outputs)
 }
 
@@ -154,7 +154,7 @@ pub struct Raw {
     /// What the account's witness says. The honest spend keeps the account.
     pub operation: AccountOperation,
     /// The controller the account names, at input 1.
-    pub signer: Live<Ots>,
+    pub sigscheme: Live<Ots>,
     /// The next public key, as the witness names it: what the successor holds.
     pub next_public_key: Word,
     /// Inputs 2.. and their witnesses.
@@ -179,9 +179,9 @@ impl Raw {
                 Some(CovenantBinding::new(AT_ACCOUNT as u16, account)),
             ),
             TransactionOutput::with_covenant(
-                plan.signer.coin.utxo.amount,
+                plan.sigscheme.coin.utxo.amount,
                 plan.next_state.script_public_key(kit).unwrap(),
-                Some(CovenantBinding::new(AT_CONTROLLER as u16, plan.signer.id)),
+                Some(CovenantBinding::new(AT_CONTROLLER as u16, plan.sigscheme.id)),
             ),
         ];
         // The outputs of the spend's own choosing, then the token outputs.
@@ -199,7 +199,7 @@ impl Raw {
         Self {
             account: plan.account.clone(),
             operation: plan.account_operation,
-            signer: plan.signer.clone(),
+            sigscheme: plan.sigscheme.clone(),
             next_public_key: plan.next_state.public_key,
             extras,
             outputs,
@@ -251,10 +251,10 @@ impl Raw {
                 signature_script: self.account.state.signature_script(self.operation).to_vec(),
             },
             Input {
-                coin: self.signer.coin.clone(),
+                coin: self.sigscheme.coin.clone(),
                 signature_script: signature_script(
                     kit,
-                    &self.signer.state,
+                    &self.sigscheme.state,
                     &self.caller_ref(),
                     self.next_public_key,
                     signature,
@@ -272,7 +272,7 @@ impl Raw {
     }
 
     fn coins(&self) -> impl Iterator<Item = &Coin> {
-        [&self.account.coin, &self.signer.coin]
+        [&self.account.coin, &self.sigscheme.coin]
             .into_iter()
             .chain(self.extras.iter().map(|extra| &extra.coin))
     }
@@ -298,7 +298,7 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
     tx.signing_hash(entries, index).unwrap()
 }
 
-/// Put into input `at` of `tx` the witness of the controller `signer` with `signature` and
+/// Put into input `at` of `tx` the witness of the controller `sigscheme` with `signature` and
 /// `next_public_key` for its successor. It starts with the reference to the account at input
 /// `account`, only spent.
 pub fn put_witness(
@@ -306,12 +306,12 @@ pub fn put_witness(
     tx: &mut Transaction,
     at: usize,
     account: usize,
-    signer: &Ots,
+    sigscheme: &Ots,
     next_public_key: Word,
     signature: &Signature,
 ) {
     let caller_ref = CallerRef::new(account as u16, false).unwrap();
-    put_witness_asked(kit, tx, at, signer, next_public_key, signature, &caller_ref);
+    put_witness_asked(kit, tx, at, sigscheme, next_public_key, signature, &caller_ref);
 }
 
 /// [`put_witness`] with a witness that starts with `caller_ref`.
@@ -319,13 +319,13 @@ pub fn put_witness_asked(
     kit: &Kit<'_>,
     tx: &mut Transaction,
     at: usize,
-    signer: &Ots,
+    sigscheme: &Ots,
     next_public_key: Word,
     signature: &Signature,
     caller_ref: &CallerRef,
 ) {
     tx.inputs[at].signature_script =
-        signature_script(kit, signer, caller_ref, next_public_key, signature).unwrap();
+        signature_script(kit, sigscheme, caller_ref, next_public_key, signature).unwrap();
     tx.finalize();
 }
 

@@ -335,12 +335,12 @@ fn a_second_controller_may_sign_along() {
     // nothing for the account. It uses up a key of its own chain.
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let other = Chain::new(0x30, 2);
     let second = open_ots(&kit, 0x75, other.head());
     let (tx, entries) =
-        two_sign(&kit, &account, coin.clone(), (&signer, &chain), (&second, &other));
+        two_sign(&kit, &account, coin.clone(), (&sigscheme, &chain), (&second, &other));
     // The account, the two controllers and the coin.
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
     tx.assert_accepted(&entries);
@@ -349,7 +349,7 @@ fn a_second_controller_may_sign_along() {
     // input 2. The account finds its controller there by its covenant ID, with the reference to the
     // account, and every input passes as before.
     let (tx, entries) =
-        two_sign(&kit, &account, coin.clone(), (&second, &other), (&signer, &chain));
+        two_sign(&kit, &account, coin.clone(), (&second, &other), (&sigscheme, &chain));
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
 

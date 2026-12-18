@@ -41,7 +41,7 @@ struct Scene {
     kit: Kit<'static>,
     chain: Chain,
     account: Live<Account>,
-    signer: Live<Ots>,
+    sigscheme: Live<Ots>,
     raw: Raw,
     signature: Signature,
     tx: Transaction,
@@ -52,17 +52,17 @@ struct Scene {
 fn scene() -> Scene {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let coins =
         vec![kit.deposit(account.id, 0x72, 80 * KAS), kit.deposit(account.id, 0x73, 50 * KAS)];
     let outputs = vec![pay(100 * KAS), kit.change(account.id, 30 * KAS - FEE)];
-    let plan = spend(&account, &signer, chain.after(0), coins, outputs);
+    let plan = spend(&account, &sigscheme, chain.after(0), coins, outputs);
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign(&raw.sighash());
     let tx = raw.build(&kit, &signature);
     let entries = raw.entries();
     tx.assert_accepted(&entries);
-    Scene { kit, chain, account, signer, raw, signature, tx, entries }
+    Scene { kit, chain, account, sigscheme, raw, signature, tx, entries }
 }
 
 impl Scene {
@@ -115,7 +115,7 @@ fn the_transaction_the_owner_signed_passes() {
     // witnesses and the same outputs.
     let plan = spend(
         &scene.account,
-        &scene.signer,
+        &scene.sigscheme,
         scene.chain.after(0),
         scene.raw.extras.iter().map(|extra| extra.coin.clone()).collect(),
         vec![pay(100 * KAS), scene.kit.change(scene.account.id, 30 * KAS - FEE)],
@@ -247,7 +247,7 @@ fn coins_cannot_be_swapped_added_or_removed() {
     scene.refuses_layout(|raw| raw.extras[0].coin.outpoint.index += 1);
     // The same for the account's own output and the controller's, which are signed like any input.
     scene.refuses_layout(|raw| raw.account.coin.outpoint.index += 1);
-    scene.refuses_layout(|raw| raw.signer.coin.outpoint.index += 1);
+    scene.refuses_layout(|raw| raw.sigscheme.coin.outpoint.index += 1);
 }
 
 #[test]
@@ -330,7 +330,7 @@ fn transaction_metadata_cannot_be_changed() {
 #[test]
 fn covenant_bindings_cannot_be_added_or_removed() {
     let scene = scene();
-    let lineages = [(AT_ACCOUNT, scene.account.id), (AT_CONTROLLER, scene.signer.id)];
+    let lineages = [(AT_ACCOUNT, scene.account.id), (AT_CONTROLLER, scene.sigscheme.id)];
     // The payee output or the change made a second output of the account's lineage or of the
     // controller's. The covenant ID of every output is signed, and zero was signed here.
     for (at, id) in lineages {
@@ -408,12 +408,12 @@ fn a_signature_needs_the_chains_next_key() {
         let public_key = key.public_key();
         let signature = key.sign(&m);
         assert!(signature.verify(&public_key, &m));
-        assert!(!signature.verify(&scene.signer.state.public_key, &m));
+        assert!(!signature.verify(&scene.sigscheme.state.public_key, &m));
         refused(signature);
     }
     // The right key is the owner's signature.
     assert_eq!(scene.chain.key(0).sign(&m), scene.signature);
-    assert!(scene.signature.verify(&scene.signer.state.public_key, &m));
+    assert!(scene.signature.verify(&scene.sigscheme.state.public_key, &m));
 }
 
 #[test]
@@ -576,7 +576,7 @@ fn signed_as_it_stands(
         &mut tx,
         at,
         AT_ACCOUNT,
-        &scene.signer.state,
+        &scene.sigscheme.state,
         scene.raw.next_public_key,
         &signature,
     );
@@ -631,7 +631,7 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
     let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_CONTROLLER, PAYEE));
     tx.assert_accepted(&entries);
     let next = Ots { public_key: scene.raw.next_public_key };
-    assert_eq!(scene.signer.successor(&next, &tx).unwrap().coin.outpoint.index as usize, PAYEE);
+    assert_eq!(scene.sigscheme.successor(&next, &tx).unwrap().coin.outpoint.index as usize, PAYEE);
 }
 
 #[test]
@@ -669,16 +669,16 @@ fn the_account_cannot_be_left_out() {
     // transaction with no account in it. It moves nothing of any account and uses up a key of the
     // chain.
     let inputs = [
-        Input { coin: scene.signer.coin.clone(), signature_script: vec![] },
+        Input { coin: scene.sigscheme.coin.clone(), signature_script: vec![] },
         Input::ordinary(Coin::ordinary(0xe7, KAS)),
     ];
     let moved_on =
         Ots { public_key: scene.raw.next_public_key }.script_public_key(&scene.kit).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(
-            scene.signer.coin.utxo.amount,
+            scene.sigscheme.coin.utxo.amount,
             moved_on,
-            Some(CovenantBinding::new(0, scene.signer.id)),
+            Some(CovenantBinding::new(0, scene.sigscheme.id)),
         ),
         TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
     ];
@@ -697,7 +697,7 @@ fn with_front(
     signature: &Signature,
 ) -> (Transaction, Vec<UtxoEntry>) {
     let mut inputs =
-        vec![front, Input { coin: scene.signer.coin.clone(), signature_script: vec![] }];
+        vec![front, Input { coin: scene.sigscheme.coin.clone(), signature_script: vec![] }];
     inputs.extend(scene.raw.extras.iter().cloned());
     let mut outputs = scene.raw.outputs.clone();
     outputs[AT_ACCOUNT] = first;
@@ -707,7 +707,7 @@ fn with_front(
         &mut tx,
         AT_CONTROLLER,
         AT_ACCOUNT,
-        &scene.signer.state,
+        &scene.sigscheme.state,
         scene.raw.next_public_key,
         signature,
     );
@@ -753,13 +753,13 @@ fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
     // account, and then only the copy's own script refuses.
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, mut signer) = open_account(&kit, 0x71, chain.head());
+    let (account, mut sigscheme) = open_account(&kit, 0x71, chain.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
-    signer.coin.utxo.covenant_id = None;
-    signer.id = Hash::default();
+    sigscheme.coin.utxo.covenant_id = None;
+    sigscheme.id = Hash::default();
     let mut layout = Raw::honest(
         &kit,
-        &spend(&account, &signer, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
+        &spend(&account, &sigscheme, chain.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
     );
     layout.outputs[AT_CONTROLLER].covenant = None;
     let tx = layout.owner_signed(&kit, chain.key(0));
@@ -770,7 +770,7 @@ fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
     // That is no successor the script finds either: the copy carried no ID.
     let mut opening = layout.clone();
     let outputs = [(AT_CONTROLLER as u32, &opening.outputs[AT_CONTROLLER])];
-    let id = covenant_id(signer.coin.outpoint, outputs.into_iter());
+    let id = covenant_id(sigscheme.coin.outpoint, outputs.into_iter());
     opening.outputs[AT_CONTROLLER].covenant = Some(CovenantBinding::new(AT_CONTROLLER as u16, id));
     let tx = opening.owner_signed(&kit, chain.key(0));
     tx.assert_rejected(&opening.entries(), AT_CONTROLLER);
@@ -782,7 +782,7 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     let kit = &scene.kit;
     // A second account that names the same controller. Nothing in a script forbids it: an account
     // names whatever its opener chose.
-    let second = kit.open_account(0x7d, scene.signer.id);
+    let second = kit.open_account(0x7d, scene.sigscheme.id);
     let front = Input {
         coin: second.coin.clone(),
         signature_script: second.state.signature_script(Keep).to_vec(),

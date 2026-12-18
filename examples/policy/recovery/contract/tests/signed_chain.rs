@@ -105,7 +105,7 @@ fn the_key_chain_of_a_lower_level_pays_through_the_levels_above_it() {
     let kit = &scene.kit;
     let payment = scene.paying(&scene.second.keys, scene.way_to(2));
     assert_eq!(
-        (payment.account_index(), payment.policy_indexes(), payment.signer_index()),
+        (payment.account_index(), payment.policy_indexes(), payment.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
     assert!(payment.path.iter().all(|policy| !policy.changed));
@@ -121,7 +121,7 @@ fn the_key_chain_of_a_lower_level_pays_through_the_levels_above_it() {
     // The third level's chain, one level further down.
     let payment = scene.paying(&scene.third.keys, scene.way_to(3));
     assert_eq!(
-        (payment.account_index(), payment.policy_indexes(), payment.signer_index()),
+        (payment.account_index(), payment.policy_indexes(), payment.sigscheme_index()),
         (0, vec![1, 2, 3], 4)
     );
     let (tx, entries) = scene.third.keys.signed(kit, &payment);
@@ -142,7 +142,7 @@ fn the_last_key_chain_repairs_every_level_in_one_transaction() {
     let (_, third_renamed) = scene.third.renamed(kit, &fresh[2]);
     let repair = scene.keeping(&scene.last, vec![first_renamed, second_renamed, third_renamed]);
     assert_eq!(
-        (repair.account_index(), repair.policy_indexes(), repair.signer_index()),
+        (repair.account_index(), repair.policy_indexes(), repair.sigscheme_index()),
         (0, vec![1, 2, 3], 4)
     );
     let (tx, entries) = scene.last.signed(kit, &repair);

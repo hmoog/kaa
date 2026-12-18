@@ -20,12 +20,12 @@ use kaspa_txscript_errors::TxScriptError;
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the change at the account's
 /// address, the rest back there less the fee, and the controller leaving holding `next_key`.
 fn after(scene: &Scene, plan: &Plan, tx: &Transaction, next_key: Word) -> Plan {
-    let (account, signer) = plan.successors(tx).unwrap();
+    let (account, sigscheme) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
     let rest = scene.kit.change(account.id, change.utxo.amount - KAS - FEE);
     plan.clone()
         .account(account)
-        .signer(signer)
+        .sigscheme(sigscheme)
         .next_state(Schnorr { key: next_key })
         .outputs(vec![pay(KAS), rest])
         .coins(vec![change])
@@ -112,7 +112,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     let old = second.sign(kit, &scene.owner).unwrap();
     assert!(second.assemble(kit, &old).is_err());
     let mut tx = paid.clone();
-    put_signature(kit, &mut tx, AT_CONTROLLER, &second.signer, &old, second.next_state.key);
+    put_signature(kit, &mut tx, AT_CONTROLLER, &second.sigscheme, &old, second.next_state.key);
     tx.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -128,12 +128,19 @@ fn a_signature_does_not_serve_the_controllers_next_state() {
     let used = first.sign(kit, &scene.owner).unwrap();
     let tx = first.assemble_relayable(kit, &used).unwrap();
     let second = after(&scene, &first, &tx, scene.controller.state.key);
-    assert_eq!(second.signer.state, scene.controller.state);
-    assert_ne!(second.signer.coin.outpoint, scene.controller.coin.outpoint);
+    assert_eq!(second.sigscheme.state, scene.controller.state);
+    assert_ne!(second.sigscheme.coin.outpoint, scene.controller.coin.outpoint);
     let fresh = second.sign(kit, &scene.owner).unwrap();
     let paid = second.assemble_relayable(kit, &fresh).unwrap();
     let mut replayed = paid.clone();
-    put_signature(kit, &mut replayed, AT_CONTROLLER, &second.signer, &used, second.next_state.key);
+    put_signature(
+        kit,
+        &mut replayed,
+        AT_CONTROLLER,
+        &second.sigscheme,
+        &used,
+        second.next_state.key,
+    );
     replayed.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -171,8 +178,16 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     let entries = second.entries();
     let account = &second.account;
     put_account_witnesses(&mut tx, &entries, Some((account, Keep)), &[(AT_COIN, account.id)], &[]);
-    for signer in [&scene.owner, &key(0x4a)] {
-        sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &frozen, signer, second.next_state.key);
+    for keypair in [&scene.owner, &key(0x4a)] {
+        sign_exactly(
+            kit,
+            &mut tx,
+            &entries,
+            AT_CONTROLLER,
+            &frozen,
+            keypair,
+            second.next_state.key,
+        );
         assert!(matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
         tx.assert_passes(&entries, AT_ACCOUNT);
         tx.assert_passes(&entries, AT_COIN);

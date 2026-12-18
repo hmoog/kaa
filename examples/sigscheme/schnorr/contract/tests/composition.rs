@@ -65,7 +65,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         .path(vec![policy])
         .coins(vec![scene.coin.clone()])
         .outputs(vec![pay(DEPOSIT - FEE)]);
-    assert_eq!(plan.signer_index(), AT_SIGNER);
+    assert_eq!(plan.sigscheme_index(), AT_SIGNER);
     let tx = plan.assemble_relayable(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
@@ -124,7 +124,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let payment = repair
         .account(account)
         .path(vec![controller.spend_policy(kit).unwrap()])
-        .signer(fresh.clone())
+        .sigscheme(fresh.clone())
         .next_state(Schnorr { key: fresh.state.key })
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
@@ -168,7 +168,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         .coins(vec![coin.clone()])
         .outputs(vec![pay(DEPOSIT - FEE)]);
     assert_eq!(
-        (fallback.account_index(), fallback.policy_indexes(), fallback.signer_index()),
+        (fallback.account_index(), fallback.policy_indexes(), fallback.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
     let tx = fallback.assemble_relayable(kit, &fallback.sign(kit, &key(0x7a)).unwrap()).unwrap();
@@ -198,7 +198,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         .coins(vec![coin])
         .outputs(vec![back(DEPOSIT - FEE)]);
     assert_eq!(
-        (repair.account_index(), repair.policy_indexes(), repair.signer_index()),
+        (repair.account_index(), repair.policy_indexes(), repair.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
     let tx = repair.assemble_relayable(kit, &repair.sign(kit, &key(0x7b)).unwrap()).unwrap();
@@ -249,7 +249,7 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
     assert!(!policy.changed && policy.answers_change);
     let closing = spending
         .path(vec![policy])
-        .signer(scene.rescuer.clone())
+        .sigscheme(scene.rescuer.clone())
         .next_state(Schnorr { key: scene.rescuer.state.key });
     let tx = closing.assemble_relayable(kit, &closing.sign(kit, &key(0x7b)).unwrap()).unwrap();
     let entries = closing.entries();

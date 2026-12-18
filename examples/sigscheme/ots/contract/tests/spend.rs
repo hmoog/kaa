@@ -18,7 +18,7 @@ use kaspa_txscript::opcodes::codes::OpReturn;
 fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, signer) = open_account(&kit, 0x11, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x11, chain.head());
 
     // Anyone pays the account at its address. Nothing of the account moves.
     let coin = kit.deposit(account.id, 0x12, 10 * KAS);
@@ -26,7 +26,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     // The owner pays 3 KAS out and takes the rest back at the same address.
     let plan = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![coin],
         vec![pay(3 * KAS), kit.change(account.id, 7 * KAS - FEE)],
@@ -34,44 +34,49 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let m = plan.message(&kit).unwrap().sighash;
     let signature = chain.key(0).sign(&m);
     // The library's own verifier takes the signature, under the public key the controller holds.
-    assert_eq!(signer.state.public_key, chain.key(0).public_key());
-    assert!(signature.verify(&signer.state.public_key, &m));
+    assert_eq!(sigscheme.state.public_key, chain.key(0).public_key());
+    assert!(signature.verify(&sigscheme.state.public_key, &m));
 
     let tx = plan.assemble_relayable(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
     // The account, the controller it names and one coin. Only the controller checks a signature.
     assert_eq!(units.len(), 3);
-    assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, FIRST_FREE));
+    assert_eq!((plan.sigscheme_index(), plan.first_free()), (AT_CONTROLLER, FIRST_FREE));
     let measured = Measurement::take(&tx, &plan.entries()).unwrap();
     assert_eq!(measured.fee_sompi, FEE);
     measured.check_relay_fee().unwrap();
 
     // Both come back: the account unchanged, the controller one key on.
-    let (next_account, next_signer) = plan.successors(&tx).unwrap();
+    let (next_account, next_sigscheme) = plan.successors(&tx).unwrap();
     next_account.check().unwrap();
     assert_eq!(next_account.state, account.state);
-    assert_eq!(next_signer.state, Ots { public_key: chain.after(0) });
-    next_signer.check_named_by(&kit, &next_account).unwrap();
-    let (account, signer) = (next_account, next_signer);
+    assert_eq!(next_sigscheme.state, Ots { public_key: chain.after(0) });
+    next_sigscheme.check_named_by(&kit, &next_account).unwrap();
+    let (account, sigscheme) = (next_account, next_sigscheme);
 
     // The change is a coin like any other deposit.
     let change_coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
-    let plan =
-        spend(&account, &signer, chain.after(1), vec![change_coin], vec![pay(7 * KAS - 2 * FEE)]);
+    let plan = spend(
+        &account,
+        &sigscheme,
+        chain.after(1),
+        vec![change_coin],
+        vec![pay(7 * KAS - 2 * FEE)],
+    );
     let tx = plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
-    let (account, signer) = plan.successors(&tx).unwrap();
+    let (account, sigscheme) = plan.successors(&tx).unwrap();
 
     // The chain's last key has no key after it. Its signature installs the head of a fresh chain.
     let fresh = Chain::new(0x40, 2);
     let coin = kit.deposit(account.id, 0x13, 2 * KAS);
-    let plan = spend(&account, &signer, fresh.head(), vec![coin], vec![pay(2 * KAS - FEE)]);
+    let plan = spend(&account, &sigscheme, fresh.head(), vec![coin], vec![pay(2 * KAS - FEE)]);
     let tx = plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &chain, 2)).unwrap();
-    let (account, signer) = plan.successors(&tx).unwrap();
-    assert_eq!(signer.state.public_key, fresh.head());
+    let (account, sigscheme) = plan.successors(&tx).unwrap();
+    assert_eq!(sigscheme.state.public_key, fresh.head());
 
     // And the fresh chain signs from there.
     let coin = kit.deposit(account.id, 0x14, 2 * KAS);
-    let plan = spend(&account, &signer, fresh.after(0), vec![coin], vec![pay(2 * KAS - FEE)]);
+    let plan = spend(&account, &sigscheme, fresh.after(0), vec![coin], vec![pay(2 * KAS - FEE)]);
     plan.assemble_relayable(&kit, &signature_of(&kit, &plan, &fresh, 0)).unwrap();
 }
 
@@ -98,8 +103,8 @@ fn the_controller_genesis_is_one_output_of_this_script() {
             &[],
         )
         .unwrap();
-    let signer = state.verify_genesis(&kit, &opening).unwrap();
-    assert_eq!(signer.coin.utxo.covenant_id, Some(signer.id));
+    let sigscheme = state.verify_genesis(&kit, &opening).unwrap();
+    assert_eq!(sigscheme.coin.utxo.covenant_id, Some(sigscheme.id));
 
     // Another public key, or none.
     assert!(Ots { public_key: chain.after(0) }.verify_genesis(&kit, &opening).is_err());
@@ -207,12 +212,13 @@ fn the_key_points_the_account_at_another_controller() {
     // or moves behind a controller with a recovery path. The account ID and the address stay.
     let kit = kit();
     let chain = Chain::new(0x60, 2);
-    let (account, signer) = open_account(&kit, 0x61, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x61, chain.head());
     let other_chain = Chain::new(0x68, 2);
     let other = open_ots(&kit, 0x62, other_chain.head());
     let coin = kit.deposit(account.id, 0x63, 4 * KAS);
 
-    let plan = spend(&account, &signer, chain.after(0), vec![], vec![]).change_controller(other.id);
+    let plan =
+        spend(&account, &sigscheme, chain.after(0), vec![], vec![]).change_controller(other.id);
     // The fee comes out of a coin: neither successor may shrink.
     let plan = plan.coins(vec![coin.clone()]).outputs(vec![kit.change(account.id, 4 * KAS - FEE)]);
     let tx = signed(&kit, &plan, chain.key(0));
@@ -243,7 +249,7 @@ fn the_key_points_the_account_at_another_controller() {
         [(account.id, WalletError::NamesItself), (Default::default(), WalletError::ZeroController)]
     {
         let plan =
-            spend(&account, &signer, chain.after(0), vec![], vec![]).change_controller(wrong);
+            spend(&account, &sigscheme, chain.after(0), vec![], vec![]).change_controller(wrong);
         assert_refused!(plan.message(&kit), DevkitError::Wallet(refusal) if refusal == why);
     }
 }
@@ -258,12 +264,12 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     // of a lineage is refused by the scripts that keep theirs one output.
     let kit = kit();
     let chain = Chain::new(0x78, 2);
-    let (account, signer) = open_account(&kit, 0x79, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x79, chain.head());
     let coin = kit.deposit(account.id, 0x7a, 4 * KAS);
     let paying = |output: TransactionOutput| {
         spend(
             &account,
-            &signer,
+            &sigscheme,
             chain.after(0),
             vec![coin.clone()],
             vec![pay(3 * KAS - FEE), output],
@@ -293,7 +299,7 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
         DevkitError::Wallet(WalletError::Successors { id, input: 0, count: 2 }) if id == account.id
     );
     assert_refused!(
-        continuing(CovenantBinding::new(1, signer.id)).message(&kit),
+        continuing(CovenantBinding::new(1, sigscheme.id)).message(&kit),
         DevkitError::ForeignSuccessor
     );
     // An ordinary payment of the same value is signed.
@@ -307,8 +313,8 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
     // neither successor may shrink, and a real spend takes its fee out of a coin.
     let kit = kit();
     let chain = Chain::new(0x70, 2);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
-    let plan = spend(&account, &signer, chain.after(0), vec![], vec![]);
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
+    let plan = spend(&account, &sigscheme, chain.after(0), vec![], vec![]);
     let tx = signed(&kit, &plan, chain.key(0));
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (2, 2));
     tx.assert_accepted(&plan.entries());
@@ -320,9 +326,9 @@ fn the_smallest_spend_is_the_account_and_its_controller() {
 fn the_key_signs_the_signing_hash_of_the_controllers_input() {
     let kit = kit();
     let chain = Chain::new(0x30, 2);
-    let (account, signer) = open_account(&kit, 0x31, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x31, chain.head());
     let coin = kit.deposit(account.id, 0x32, 4 * KAS);
-    let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
+    let plan = spend(&account, &sigscheme, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
 
     // What the library asks the key chain to sign: the engine's signing hash of the controller's
     // input, taken before any witness is in the transaction, with the public key that says which
@@ -348,9 +354,9 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
     // so the assembled transaction has the same hash, and its own input runs against it.
     let kit = kit();
     let chain = Chain::new(0x38, 2);
-    let (account, signer) = open_account(&kit, 0x39, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x39, chain.head());
     let coin = kit.deposit(account.id, 0x3a, 4 * KAS);
-    let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
+    let plan = spend(&account, &sigscheme, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
     let message = plan.message(&kit).unwrap();
     let unsigned = plan.unsigned(&kit).unwrap();
     assert!(unsigned.inputs.iter().all(|input| input.signature_script.is_empty()));
@@ -369,13 +375,14 @@ fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
 fn a_lock_time_is_signed_and_carried() {
     let kit = kit();
     let chain = Chain::new(0x50, 2);
-    let (account, signer) = open_account(&kit, 0x51, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x51, chain.head());
     let coin = kit.deposit(account.id, 0x52, 4 * KAS);
-    let mut plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
+    let mut plan =
+        spend(&account, &sigscheme, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
     plan.lock_time = 1_234_567;
     let without = spend(
         &plan.account,
-        &plan.signer,
+        &plan.sigscheme,
         plan.next_state.public_key,
         plan.coins.clone(),
         plan.outputs.clone(),

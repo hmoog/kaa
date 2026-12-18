@@ -80,7 +80,7 @@ fn rotations(n: usize) -> Vec<Vec<usize>> {
 /// Lay out `parts` parts in every order. `part(which, place)` is part `which`, where `place` says
 /// at which input each part stands: its successor is bound to its own input and stands at the
 /// output of that index, and its witness starts with the reference to its caller where that one
-/// stands. Part `signer` is a key chain, and `sign` writes its witness over the finished
+/// stands. Part `sigscheme` is a key chain, and `sign` writes its witness over the finished
 /// transaction. Every input runs, and the inputs that refuse must be where the parts of `refused`
 /// stand.
 ///
@@ -91,7 +91,7 @@ fn rotations(n: usize) -> Vec<Vec<usize>> {
 /// refuse.
 fn sweep(
     parts: usize,
-    signer: usize,
+    sigscheme: usize,
     refused: &[usize],
     outputs: Vec<Vec<usize>>,
     part: impl Fn(usize, &[usize]) -> (Input, TransactionOutput),
@@ -102,7 +102,7 @@ fn sweep(
         .into_iter()
         .filter(|order| order.iter().enumerate().any(|(at, output)| at != *output))
         .collect();
-    assert!(!refused.contains(&signer));
+    assert!(!refused.contains(&sigscheme));
     for order in orders(parts) {
         let mut place = vec![0; parts];
         for (at, which) in order.iter().enumerate() {
@@ -117,16 +117,16 @@ fn sweep(
         assert_eq!(refusing(&tx, &entries), expected, "inputs in the order {order:?}");
         tally.layouts += 1;
         tally.accepted += usize::from(expected.is_empty());
-        let signed = tx.inputs[place[signer]].signature_script.clone();
+        let signed = tx.inputs[place[sigscheme]].signature_script.clone();
 
         for shuffle in &shuffles {
             let outputs = shuffle.iter().map(|output| layout.outputs[*output].clone()).collect();
             let (mut tx, entries) = Layout { inputs: layout.inputs.clone(), outputs }.build();
             // The key chain keeps the witness signed above, which starts with the reference its
             // caller reads.
-            tx.inputs[place[signer]].signature_script = signed.clone();
+            tx.inputs[place[sigscheme]].signature_script = signed.clone();
             tx.finalize();
-            let refused = refusing_but(&tx, &entries, Some(place[signer]));
+            let refused = refusing_but(&tx, &entries, Some(place[sigscheme]));
             assert_eq!(
                 refused, expected,
                 "inputs in the order {order:?}, outputs in the order {shuffle:?}"

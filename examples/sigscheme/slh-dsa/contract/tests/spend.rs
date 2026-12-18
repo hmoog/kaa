@@ -64,7 +64,7 @@ fn an_account_pays_by_one_slh_dsa_signature() {
     let scene = scene(0x16);
     let kit = &scene.kit;
     let plan = scene.payment();
-    assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
+    assert_eq!((plan.sigscheme_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
     let signature = plan.sign(kit, &scene.owner).unwrap();
     assert_eq!(signature.len(), SlhDsa::SIGNATURE_LEN);
     let tx = plan.assemble_relayable(kit, &signature).unwrap();
@@ -121,7 +121,7 @@ fn a_spend_installs_another_key_and_the_old_key_signs_no_more() {
     let first = scene.plan(public(0x19), scene.payment().outputs);
     let (tx, _) = scene.signed(&first);
     let second = after(&first, &tx, public(0x19));
-    assert_eq!(second.signer.state.key, public(0x19));
+    assert_eq!(second.sigscheme.state.key, public(0x19));
 
     let tx = second.assemble_relayable(kit, &second.sign(kit, &key(0x19)).unwrap()).unwrap();
     let entries = second.entries();
@@ -129,7 +129,7 @@ fn a_spend_installs_another_key_and_the_old_key_signs_no_more() {
 
     let by_the_old_key = second.sign(kit, &scene.owner).unwrap();
     let mut stale = tx.clone();
-    put_signature(kit, &mut stale, AT_CONTROLLER, &second.signer, &by_the_old_key, public(0x19));
+    put_signature(kit, &mut stale, AT_CONTROLLER, &second.sigscheme, &by_the_old_key, public(0x19));
     stale.assert_refused_by(&entries, &[AT_CONTROLLER]);
     assert!(second.assemble(kit, &by_the_old_key).is_err());
 }

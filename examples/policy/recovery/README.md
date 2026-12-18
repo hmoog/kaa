@@ -155,8 +155,8 @@ let payment = vec![level1.spend_policy(&kit)?];
 let fallback = vec![level1.recovery_policy(&kit, &level1.state)?, level2.spend_policy(&kit)?];
 let repair = vec![level1.recovery_policy(&kit, &next)?, level2.recovery_policy(&kit, &level2.state)?];
 
-// signer, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots-wallet
-let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).path(payment).coins(coins);
+// sigscheme, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots-wallet
+let spend = Spend::new(&account, &sigscheme, wallet.next(&sigscheme.state)?).path(payment).coins(coins);
 // `fallback` is signed by level 2's spend controller, `repair` by its recovery controller.
 ```
 

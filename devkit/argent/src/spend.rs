@@ -40,11 +40,11 @@ pub struct Spend<S: SigScheme> {
     /// What the spend does to the account.
     pub account_operation: AccountOperation,
     /// The controllers between the account and the one that signs, in order. The account names the
-    /// first, each is meant to name the next, and the last to name `signer`. Empty when the
-    /// account names `signer` itself.
+    /// first, each is meant to name the next, and the last to name `sigscheme`. Empty when the
+    /// account names `sigscheme` itself.
     pub path: Vec<Policy>,
     /// The controller that signs.
-    pub signer: Live<S>,
+    pub sigscheme: Live<S>,
     /// What the signing controller holds afterwards.
     pub next_state: S,
     /// The coins at the account's address that the spend takes.
@@ -54,21 +54,21 @@ pub struct Spend<S: SigScheme> {
 }
 
 impl<S: SigScheme> Spend<S> {
-    /// A spend of `account` that `signer` signs and leaves holding `next_state`. It keeps the
+    /// A spend of `account` that `sigscheme` signs and leaves holding `next_state`. It keeps the
     /// account ([`AccountOperation::Keep`]), and has no path, no coins and no transfers.
-    pub fn new(account: &Live<Account>, signer: &Live<S>, next_state: S) -> Self {
+    pub fn new(account: &Live<Account>, sigscheme: &Live<S>, next_state: S) -> Self {
         Spend {
             account: account.clone(),
             account_operation: AccountOperation::Keep,
             path: vec![],
-            signer: signer.clone(),
+            sigscheme: sigscheme.clone(),
             next_state,
             coins: vec![],
             transfers: vec![],
         }
     }
 
-    /// The policies between the account and the signer.
+    /// The policies between the account and the sigscheme.
     pub fn path(mut self, path: Vec<Policy>) -> Self {
         self.path = path;
         self
@@ -105,7 +105,7 @@ impl<S: SigScheme> Spend<S> {
     pub fn inputs(&self) -> Vec<&Coin> {
         let mut coins: Vec<&Coin> = vec![&self.account.coin];
         coins.extend(self.path.iter().map(|policy| &policy.coin));
-        coins.push(&self.signer.coin);
+        coins.push(&self.sigscheme.coin);
         coins.extend(&self.coins);
         for transfer in &self.transfers {
             coins.extend(transfer.inputs.iter().map(|input| &input.coin));
@@ -124,7 +124,7 @@ impl<S: SigScheme> Spend<S> {
     pub fn successors(&self, tx: &Transaction) -> Result<(Live<Account>, Live<S>)> {
         let next = self.next_account()?.ok_or(Error::Closed)?;
         let account = self.account.successor(&next, tx)?;
-        Ok((account, self.signer.successor(&self.next_state, tx)?))
+        Ok((account, self.sigscheme.successor(&self.next_state, tx)?))
     }
 
     /// Check the spend itself: the account and the signing controller are the live outputs they
@@ -140,8 +140,8 @@ impl<S: SigScheme> Spend<S> {
     pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
         self.account.check()?;
         let mut changed = self.changes_account()?;
-        self.signer.check(kit)?;
-        let mut seen = vec![self.account.id, self.signer.id];
+        self.sigscheme.check(kit)?;
+        let mut seen = vec![self.account.id, self.sigscheme.id];
         for (at, policy) in self.path.iter().enumerate() {
             if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
                 return Err(kaa_devkit_wallet::Error::WrongCovenant(policy.id).into());
@@ -155,7 +155,7 @@ impl<S: SigScheme> Spend<S> {
             changed |= policy.changed;
             seen.push(policy.id);
         }
-        let named = self.path.first().map_or(self.signer.id, |policy| policy.id);
+        let named = self.path.first().map_or(self.sigscheme.id, |policy| policy.id);
         if self.account.state.controller != named {
             return Err(Error::NotNamed(named));
         }
@@ -164,7 +164,9 @@ impl<S: SigScheme> Spend<S> {
         self.check_names()?;
         Address::try_new(self.account.id)?.check_coins(&self.coins)?;
         Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
-        self.next_state.check(self.signer.id).map_err(|error| Error::NextState(Box::new(error)))?;
+        self.next_state
+            .check(self.sigscheme.id)
+            .map_err(|error| Error::NextState(Box::new(error)))?;
         S::check_spend(self)
     }
 
@@ -203,7 +205,7 @@ impl<S: SigScheme> Spend<S> {
         }
         let caller_ref = Self::caller_ref(&context, changed)?;
         let index = u16::try_from(context.inputs.len())?;
-        let signer = &self.signer.coin;
+        let sigscheme = &self.sigscheme.coin;
         let spend = self.clone();
         let call = EntryCall {
             name: S::ENTRY.into(),
@@ -215,17 +217,17 @@ impl<S: SigScheme> Spend<S> {
         context = context
             .actor_input(
                 S::ACTOR,
-                self.signer.state.values(),
+                self.sigscheme.state.values(),
                 call,
-                signer.outpoint,
-                signer.utxo.clone(),
+                sigscheme.outpoint,
+                sigscheme.utxo.clone(),
                 0,
             )
             .actor_output(
                 S::ACTOR,
                 self.next_state.values(),
-                CovenantBinding::new(index, self.signer.id),
-                signer.utxo.amount,
+                CovenantBinding::new(index, self.sigscheme.id),
+                sigscheme.utxo.amount,
             );
         let coin = (!self.coins.is_empty()).then_some(context.inputs.len());
         for coin in &self.coins {
@@ -276,7 +278,7 @@ impl<S: SigScheme> Spend<S> {
     /// controller. Only the last policy may leave what it asks for unsaid.
     fn check_way(&self) -> Result<()> {
         for (at, policy) in self.path.iter().enumerate() {
-            let follows = self.path.get(at + 1).map_or(self.signer.id, |next| next.id);
+            let follows = self.path.get(at + 1).map_or(self.sigscheme.id, |next| next.id);
             if policy.asks_for.map_or(at + 1 < self.path.len(), |asked| asked != follows) {
                 return Err(Error::PolicyAsksElsewhere(at));
             }
@@ -382,9 +384,9 @@ impl<S: SigScheme> Spend<S> {
         for policy in &self.path {
             made.push(policy.successor_output(tx.input_index(&policy.coin.outpoint)?)?);
         }
-        let signer = tx.input_index(&self.signer.coin.outpoint)?;
+        let sigscheme = tx.input_index(&self.sigscheme.coin.outpoint)?;
         let script = self.next_state.script_public_key(kit)?;
-        made.push(self.signer.coin.successor_output(script, self.signer.id, signer)?);
+        made.push(self.sigscheme.coin.successor_output(script, self.sigscheme.id, sigscheme)?);
         let mut transfers = Vec::new();
         for transfer in &self.transfers {
             let outputs =
@@ -422,7 +424,7 @@ impl<S: SigScheme> Spend<S> {
         let tx = &unsigned.tx;
         self.check_transaction(kit, tx, &entries)?;
         tx.fee(&entries)?;
-        Ok(tx.signing_hash(&entries, tx.input_index(&self.signer.coin.outpoint)?)?)
+        Ok(tx.signing_hash(&entries, tx.input_index(&self.sigscheme.coin.outpoint)?)?)
     }
 
     /// The arguments of the signing controller's witness in the transaction `unsigned`:
