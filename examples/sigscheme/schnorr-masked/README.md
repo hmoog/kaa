@@ -143,7 +143,7 @@ holds a secret or keeps track of the keys a wallet has revealed.
 | --- | --- |
 | [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script, in Argent. It writes the commitment out and imports nothing. |
 | [`contract/contracts/commitment.ag`](contract/contracts/commitment.ag) | `key_commitment`, the commitment as a function for other scripts to import. |
-| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of the script, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked-contract --test generated` rewrites it. |
+| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | What the pinned compiler makes of the script, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-masked-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/schnorr_masked.rs`](contract/src/schnorr_masked.rs) | `SchnorrMasked`: what the sigscheme holds, with its `commitment`, the only place in Rust that spells the tag, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
 | [`contract/src/masked_signature.rs`](contract/src/masked_signature.rs) | `MaskedSignature`: the key a spend reveals and the signature by it. |

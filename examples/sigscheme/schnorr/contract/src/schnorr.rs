@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit_argent::{Contracts, Controller, Error, Result, SigScheme, Spend};
+use kaa_devkit_argent::{Controller, Error, Result, SigScheme, Spend};
 use kaa_devkit_wallet::Word;
 use kaspa_consensus_core::Hash;
 use secp256k1::{Keypair, Message, SECP256K1, XOnlyPublicKey, constants::SCHNORR_SIGNATURE_SIZE};
@@ -36,10 +36,7 @@ impl Controller for Schnorr {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_contract::SigScheme";
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag"],
-    };
+    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
 }
 
 impl SigScheme for Schnorr {

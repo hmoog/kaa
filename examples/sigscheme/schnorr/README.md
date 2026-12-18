@@ -60,7 +60,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
+| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::artifact` reads the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
 
 A wallet follows this flow:
 
@@ -92,7 +92,7 @@ use argent_runtime::TxContext;
 use kaa_devkit_argent::{Controller, Kit, Spend, TxContextExt};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 
-let app = Schnorr::CONTRACTS.compile(build_dir)?;
+let app = Schnorr::artifact()?;
 let kit = Kit::new(&[&app])?;
 let state = Schnorr::of_key(&keypair);
 let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
@@ -167,7 +167,7 @@ The example is two crates. Keys come from the caller, as key pairs of
 | Path | What it holds |
 | --- | --- |
 | [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script, in Argent. |
-| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | The Silverscript the pinned compiler makes of it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-contract --test generated` rewrites it. |
+| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | What the pinned compiler makes of it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/schnorr.rs`](contract/src/schnorr.rs) | `Schnorr`: what the sigscheme holds, and what it adds to the devkit's `Spend`: its signature, its witness and its check of a key. |
 | [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, a payment, the witness and the library's checks. |

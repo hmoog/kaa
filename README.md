@@ -363,7 +363,9 @@ written by hand, opcode by opcode, because every payment reveals both and pays f
 size ([kaa-core-account](core/account/README.md#written-by-hand)), and
 `kaa-core-txscript` assembles the account's code and writes the P2SH of both. The
 controllers are written in [Argent](https://github.com/argent-lang/argent),
-which compiles them to Silverscript, checked in beside each script. The
+which compiles them to Silverscript. The Silverscript and the compiled
+artifact are checked in beside each script, and a controller's crate
+ships that artifact: nothing is compiled when a library runs. The
 libraries are in Rust.
 
 ## License

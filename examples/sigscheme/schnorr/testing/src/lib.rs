@@ -35,10 +35,10 @@ pub type Plan = kaa_testing::Plan<Schnorr>;
 // The script and keys
 // ---------------------------------------------------------------------------
 
-/// The script of the Schnorr sigscheme.
+/// The script of the Schnorr sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| Schnorr::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
+    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
+    SHIPPED.get_or_init(|| Schnorr::artifact().unwrap())
 }
 
 /// The script in a kit with the framework.
@@ -232,3 +232,9 @@ pub const AT_COIN: usize = FIRST_FREE;
 pub const AT_PAYEE: usize = FIRST_FREE;
 /// The change of a payment, at the account's address.
 pub const AT_CHANGE: usize = FIRST_FREE + 1;
+
+/// The Argent sources of the Schnorr sigscheme.
+pub const CONTRACTS: Contracts = Contracts {
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    sources: &["sigscheme.ag"],
+};

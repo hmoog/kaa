@@ -395,7 +395,7 @@ fn storage_row(label: impl Display, measured: &Measurement) -> String {
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
-    let ots = Ots::CONTRACTS.compile(build.path())?;
+    let ots = Ots::artifact()?;
     let kit = Kit::new(&[&ots])?;
 
     println!("## Scripts\n");

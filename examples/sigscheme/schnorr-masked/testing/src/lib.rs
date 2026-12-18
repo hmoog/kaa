@@ -26,12 +26,10 @@ pub type Plan = kaa_testing::Plan<SchnorrMasked>;
 // The compiled app
 // ---------------------------------------------------------------------------
 
-/// The scripts of the masked Schnorr sigscheme.
+/// The scripts of the masked Schnorr sigscheme, as its crate ships them.
 pub fn scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        SchnorrMasked::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
-    })
+    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
+    SHIPPED.get_or_init(|| SchnorrMasked::artifact().unwrap())
 }
 
 /// The scripts in a kit with the framework.
@@ -312,3 +310,10 @@ pub fn payment_layout(scene: &Scene, next: &SchnorrMasked) -> Layout {
 pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)
 }
+
+/// The Argent sources of the masked Schnorr sigscheme. `sigscheme.ag`, the app, imports nothing.
+/// `commitment.ag` is the commitment as a function.
+pub const CONTRACTS: Contracts = Contracts {
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    sources: &["sigscheme.ag", "commitment.ag"],
+};

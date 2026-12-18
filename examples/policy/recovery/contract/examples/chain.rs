@@ -163,9 +163,9 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
     let work = work.path();
 
-    step(1, "Compile the recovery policy and a sigscheme that signs");
-    let scripts = Recoverable::CONTRACTS.compile(&work.join("build"))?;
-    let signing = Ots::CONTRACTS.compile(&work.join("build"))?;
+    step(1, "Read the scripts of the recovery policy and of a sigscheme that signs");
+    let scripts = Recoverable::artifact()?;
+    let signing = Ots::artifact()?;
     let kit = Kit::new(&[&scripts, &signing])?;
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());

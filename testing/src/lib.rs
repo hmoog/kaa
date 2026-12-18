@@ -23,8 +23,9 @@
 //!   input. [`caller_at`], [`ONLY_SPENT`] and [`CHANGED`] are references to a caller in its
 //!   controller's witness, and [`orders()`] is every order of a number of things. [`push()`] is the
 //!   push of data in such a witness, and [`replace_push`] puts one push in the place of another.
-//! - [`assert_silverscript_current`]: the Silverscript a crate checks in is what the compiler
-//!   writes. [`ContractsTestExt`] compiles an edited copy of a crate's Argent sources.
+//! - [`Contracts`]: the Argent sources of a controller's crate, compiled as they are or as an
+//!   edited copy. [`assert_generated_current`]: the Silverscript and the artifact a crate checks in
+//!   are what the compiler writes for them.
 //! - [`open`]: the open controller, which checks nothing, and transactions of an account beside it.
 //!
 //! Every key and UTXO here is a public test value. Never use one with real funds.
@@ -33,9 +34,10 @@ mod amounts;
 mod assert_refused;
 mod caller_refs;
 mod coin_test_ext;
-mod contracts_test_ext;
+mod contracts;
 mod controller_test_ext;
 mod extra;
+mod generated;
 mod input_sig_script_test_ext;
 mod key_transfer;
 mod kit_test_ext;
@@ -52,7 +54,6 @@ mod plan;
 mod push;
 mod script_public_key_test_ext;
 mod secrets;
-mod silverscript;
 mod token_coin_test_ext;
 mod token_output_test_ext;
 mod token_state_test_ext;
@@ -63,9 +64,10 @@ mod transfers;
 pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
 pub use caller_refs::{CHANGED, ONLY_SPENT, caller_at};
 pub use coin_test_ext::CoinTestExt;
-pub use contracts_test_ext::ContractsTestExt;
+pub use contracts::Contracts;
 pub use controller_test_ext::ControllerTestExt;
 pub use extra::{Extra, raw, raw_with};
+pub use generated::assert_generated_current;
 pub use input_sig_script_test_ext::InputSigScriptTestExt;
 pub use key_transfer::{key_transfer, key_transfer_with};
 pub use kit_test_ext::KitTestExt;
@@ -81,7 +83,6 @@ pub use plan::Plan;
 pub use push::{push, replace_push};
 pub use script_public_key_test_ext::ScriptPublicKeyTestExt;
 pub use secrets::{ALICE, BOB, GENERATOR_SECRET, THIEF};
-pub use silverscript::assert_silverscript_current;
 pub use token_coin_test_ext::TokenCoinTestExt;
 pub use token_output_test_ext::TokenOutputTestExt;
 pub use token_state_test_ext::TokenStateTestExt;

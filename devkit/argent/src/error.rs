@@ -2,7 +2,6 @@
 
 use std::num::TryFromIntError;
 
-use argent::ArgentError;
 use argent_runtime::BuilderError;
 use kaspa_consensus_core::Hash;
 
@@ -23,15 +22,11 @@ pub enum Error {
     #[error(transparent)]
     Builder(#[from] BuilderError),
 
-    /// What the Argent compiler refuses in a source.
-    #[error(transparent)]
-    Compiler(#[from] ArgentError),
-
     /// A file could not be read.
     #[error(transparent)]
     Io(#[from] std::io::Error),
 
-    /// A file is not the JSON it should be.
+    /// A file, or the artifact a controller's crate ships, is not the JSON it should be.
     #[error(transparent)]
     Json(#[from] serde_json::Error),
 
@@ -68,10 +63,6 @@ pub enum Error {
         /// The entry it lacks.
         entry: String,
     },
-
-    /// A crate's contracts name no source for their app, or one without a file name.
-    #[error("a crate's contracts name their app, by the file name of its source")]
-    NoAppSource,
 
     /// The signature script of a controller does not start with a caller reference.
     #[error("the signature script of a controller starts with a caller reference")]

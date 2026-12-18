@@ -171,8 +171,8 @@ fn main() -> Result<()> {
     );
     let work = tempfile::tempdir()?;
 
-    step(1, "Compile the one-time-signature sigscheme");
-    let ots = Ots::CONTRACTS.compile(&work.path().join("build"))?;
+    step(1, "Read the script of the one-time-signature sigscheme");
+    let ots = Ots::artifact()?;
     // The token program is somebody else's. Its source is compiled here and taken only if the
     // result is the program its checkout publishes.
     let token = Token::rebuild(&work.path().join("token"));

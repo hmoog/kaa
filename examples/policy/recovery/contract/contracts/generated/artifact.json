@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "id": "33d2b1f3a943f5dd4e22841d9dfcc8db04688a0b212e01678eee72b26d7d2848",
+  "generator": {
+    "name": "argentc",
+    "version": "0.1.0"
+  },
+  "app": "KaaExamplesPolicyRecoveryContract",
+  "dependencies": {},
+  "root": "contracts/policy.ag",
+  "modules": [
+    "contracts/policy.ag"
+  ],
+  "argent": {
+    "template_plan": {
+      "templates": {
+        "template/policy": {
+          "actor": "Policy",
+          "contract": "Policy",
+          "symbol": "gen__policy_template",
+          "sil_template_hash": [230, 254, 228, 206, 250, 23, 211, 215, 53, 122, 188, 83, 47, 38, 253, 21, 238, 21, 244, 223, 187, 179, 19, 0, 247, 128, 161, 124, 59, 145, 124, 181],
+          "actor_type_handle": {
+            "state": "PolicyState",
+            "context_fields": [],
+            "template": {
+              "prefix": [107],
+              "suffix": [
+                108, 118, 4, 131, 182, 93, 37, 135, 99, 117, 82, 121, 130, 82, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 83, 121, 82, 151, 81, 156, 105, 82, 121, 0, 209, 0, 83, 188, 1, 2, 82, 185, 149, 81, 147, 82, 205, 126, 135, 105, 118, 195, 185, 191, 135, 105, 117, 117, 117, 117, 81, 103, 118, 4,
+                166, 166, 190, 6, 135, 99, 117, 84, 121, 130, 82, 157, 117, 83, 121, 130, 1, 32, 157, 117, 82, 121, 130, 1, 32, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 85, 121, 82, 151, 185, 0, 204, 195, 185, 191, 135, 145, 99, 0, 119, 104, 82, 121, 0, 209, 0, 83, 188, 1, 2, 82, 185, 149, 83,
+                121, 147, 82, 205, 126, 135, 105, 85, 121, 85, 121, 1, 32, 82, 121, 126, 1, 32, 82, 121, 126, 126, 185, 118, 201, 2, 18, 1, 148, 118, 81, 147, 188, 124, 126, 185, 118, 201, 118, 2, 207, 128, 147, 124, 188, 126, 170, 2, 0, 0, 1, 170, 126, 1, 32, 126, 124, 126, 1, 135, 126, 84, 121, 195,
+                136, 117, 117, 117, 117, 117, 117, 117, 117, 117, 81, 103, 106, 104, 104
+              ],
+              "hash": [230, 254, 228, 206, 250, 23, 211, 215, 53, 122, 188, 83, 47, 38, 253, 21, 238, 21, 244, 223, 187, 179, 19, 0, 247, 128, 161, 124, 59, 145, 124, 181]
+            }
+          }
+        }
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {}
+    },
+    "interfaces": {
+      "exports": {
+        "Policy": {
+          "id": "interface/actor/Policy",
+          "state": "PolicyState",
+          "fingerprint_hex": "acbba95ef7bbad04fd03ef5d1da0519e62ed7c2b2a43ca64effebc94d74862e0"
+        }
+      },
+      "imports": {}
+    },
+    "states": {
+      "PolicyState": {
+        "fields": [
+          {
+            "name": "spend",
+            "type": {
+              "kind": "fixed_bytes",
+              "len": 32
+            },
+            "source_type": {
+              "name": "cov_id"
+            }
+          },
+          {
+            "name": "recovery",
+            "type": {
+              "kind": "fixed_bytes",
+              "len": 32
+            },
+            "source_type": {
+              "name": "cov_id"
+            }
+          }
+        ]
+      }
+    },
+    "actors": {
+      "Policy": {
+        "state": "PolicyState",
+        "abi": {
+          "contract": "Policy"
+        },
+        "entries": {
+          "recover": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Policy",
+              "entry": "recover"
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "consumes": [],
+            "emits": {
+              "kind": "outputs",
+              "outputs": [
+                {
+                  "name": "next",
+                  "actors": [
+                    "Policy"
+                  ]
+                }
+              ]
+            },
+            "routes": [
+              {
+                "output": "next",
+                "successor": {
+                  "kind": "constructed",
+                  "actor": "Policy",
+                  "template_id": "template/policy",
+                  "state_expr": "updated"
+                }
+              }
+            ]
+          },
+          "spend": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Policy",
+              "entry": "spend"
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "consumes": [],
+            "emits": {
+              "kind": "outputs",
+              "outputs": [
+                {
+                  "name": "next",
+                  "actors": [
+                    "Policy"
+                  ]
+                }
+              ]
+            },
+            "routes": [
+              {
+                "output": "next",
+                "successor": {
+                  "kind": "exact_self"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "sil_abi": {
+    "schema_version": 1,
+    "compiler_version": "0.1.3",
+    "structs": {},
+    "contracts": {
+      "Policy": {
+        "source_path": "sil/Policy.sil",
+        "runtime_state": {
+          "source": "State",
+          "fields": [
+            {
+              "name": "spend",
+              "type": {
+                "kind": "fixed_bytes",
+                "len": 32
+              }
+            },
+            {
+              "name": "recovery",
+              "type": {
+                "kind": "fixed_bytes",
+                "len": 32
+              }
+            }
+          ]
+        },
+        "entries": {
+          "recover": {
+            "dispatch_tag": "a6a6be06",
+            "params": [
+              {
+                "name": "caller_ref",
+                "type": {
+                  "kind": "fixed_bytes",
+                  "len": 2
+                }
+              },
+              {
+                "name": "next_spend",
+                "type": {
+                  "kind": "fixed_bytes",
+                  "len": 32
+                }
+              },
+              {
+                "name": "next_recovery",
+                "type": {
+                  "kind": "fixed_bytes",
+                  "len": 32
+                }
+              }
+            ]
+          },
+          "spend": {
+            "dispatch_tag": "83b65d25",
+            "params": [
+              {
+                "name": "caller_ref",
+                "type": {
+                  "kind": "fixed_bytes",
+                  "len": 2
+                }
+              }
+            ]
+          }
+        },
+        "compiled": {
+          "bytecode": [
+            107, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 108, 118, 4, 131, 182, 93, 37, 135, 99, 117, 82, 121, 130, 82, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 83, 121, 82, 151, 81, 156, 105, 82, 121, 0, 209, 0, 83, 188, 1, 2, 82, 185, 149, 81, 147, 82, 205, 126, 135, 105, 118, 195, 185, 191, 135, 105, 117, 117, 117, 117, 81,
+            103, 118, 4, 166, 166, 190, 6, 135, 99, 117, 84, 121, 130, 82, 157, 117, 83, 121, 130, 1, 32, 157, 117, 82, 121, 130, 1, 32, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 85, 121, 82, 151, 185, 0, 204, 195, 185, 191, 135, 145, 99, 0, 119, 104, 82, 121, 0, 209, 0, 83, 188, 1, 2, 82,
+            185, 149, 83, 121, 147, 82, 205, 126, 135, 105, 85, 121, 85, 121, 1, 32, 82, 121, 126, 1, 32, 82, 121, 126, 126, 185, 118, 201, 2, 18, 1, 148, 118, 81, 147, 188, 124, 126, 185, 118, 201, 118, 2, 207, 128, 147, 124, 188, 126, 170, 2, 0, 0, 1, 170, 126, 1, 32, 126, 124, 126, 1, 135, 126,
+            84, 121, 195, 136, 117, 117, 117, 117, 117, 117, 117, 117, 117, 81, 103, 106, 104, 104
+          ],
+          "template_hash": [230, 254, 228, 206, 250, 23, 211, 215, 53, 122, 188, 83, 47, 38, 253, 21, 238, 21, 244, 223, 187, 179, 19, 0, 247, 128, 161, 124, 59, 145, 124, 181],
+          "state_span": {
+            "offset": 1,
+            "len": 66
+          }
+        }
+      }
+    }
+  }
+}

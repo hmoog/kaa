@@ -65,10 +65,10 @@ impl JournalTestExt for Journal {
     }
 }
 
-/// The compiled app of the one-time-signature sigscheme, compiled once.
+/// The compiled app of the one-time-signature sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
+    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
+    SHIPPED.get_or_init(|| Ots::artifact().unwrap())
 }
 
 /// A kit over the one-time-signature sigscheme alone.
@@ -432,3 +432,9 @@ pub fn token_outputs(
         })
         .collect()
 }
+
+/// The Argent sources of the one-time-signature sigscheme.
+pub const CONTRACTS: Contracts = Contracts {
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    sources: &["sigscheme.ag"],
+};

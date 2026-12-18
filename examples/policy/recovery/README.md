@@ -121,7 +121,7 @@ recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `Recoverable::CONTRACTS` compiles the script into the app a kit is built over, with the apps of the controllers in the slots (`Contracts` of kaa-devkit-argent). `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
+| `Recoverable`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `Recoverable` is a `Controller` of kaa-devkit-argent: `Recoverable::genesis` builds its opening, and `Recoverable::verify_genesis` checks one and gives its output, a `Live<Recoverable>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `Recoverable::artifact` reads the compiled script the crate ships: the app a kit is built over, with the apps of the controllers in the slots. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
 | `RecoverableExt::spend_policy` | A live recovery policy on its spend path: for a payment by its spend controller. |
 | `RecoverableExt::recovery_policy` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
 | `Error` | Why the library refuses the names a policy holds, or its recovery path. The kit carries it as `Error::Controller` of kaa-devkit-argent, whose `controller_ref` gives it back. |
@@ -247,7 +247,7 @@ holds a secret.
 | Path | What it holds |
 | --- | --- |
 | [`contract/contracts/policy.ag`](contract/contracts/policy.ag) | The script. |
-| [`contract/contracts/generated/`](contract/contracts/generated/) | The Silverscript the pinned Argent compiler writes for it, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery-contract --test generated` rewrites it. |
+| [`contract/contracts/generated/`](contract/contracts/generated/) | What the pinned Argent compiler writes for it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/recoverable.rs`](contract/src/recoverable.rs) | `Recoverable`. |
 | [`contract/src/recoverable_ext.rs`](contract/src/recoverable_ext.rs) | `RecoverableExt`. |

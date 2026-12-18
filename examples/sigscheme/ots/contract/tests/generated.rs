@@ -1,5 +1,5 @@
-//! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
-//! the parts its documents say it is.
+//! The checked-in Silverscript and the artifact the crate ships are what the pinned compiler
+//! produces, and the script is built from the parts its documents say it is.
 //!
 //! The recovery policy has the same checks in its own crate,
 //! `kaa-examples-policy-recovery-contract`.
@@ -22,8 +22,11 @@ fn read(name: &str) -> String {
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
 #[test]
-fn checked_in_silverscript_is_current() {
-    assert_silverscript_current(&Ots::CONTRACTS, &["SigScheme.sil"]);
+fn the_generated_files_are_current() {
+    // Shows: `contracts/generated/` holds what the compiler writes for the sources as they are, and
+    // nothing else: `SigScheme.sil` byte for byte, and `artifact.json`, which the crate ships, the
+    // same in everything but the paths of the sources.
+    assert_generated_current(&CONTRACTS, &["SigScheme.sil"]);
 }
 
 #[test]
@@ -81,15 +84,14 @@ fn the_script_has_no_bound_and_spells_no_hash() {
     assert_eq!(source.matches("import ").count(), 0);
     assert_eq!(source.matches("\nfn ").count(), 0);
 
-    // Every source the build copies exists, and every source is copied.
+    // Every source the tests compile exists, and every source is compiled.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> =
-        Ots::CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
+    let mut listed: Vec<String> = CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed);
 }

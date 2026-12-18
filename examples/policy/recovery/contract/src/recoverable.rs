@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, IntoArtifactValue, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit_argent::{Contracts, Controller, Kit, Result};
+use kaa_devkit_argent::{Controller, Kit, Result};
 use kaspa_consensus_core::Hash;
 
 use crate::{Error, Recovery};
@@ -109,8 +109,5 @@ impl Controller for Recoverable {
     }
 
     const ACTOR: &'static str = "kaa_examples_policy_recovery_contract::Policy";
-    const CONTRACTS: Contracts = Contracts {
-        folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["policy.ag"],
-    };
+    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
 }
