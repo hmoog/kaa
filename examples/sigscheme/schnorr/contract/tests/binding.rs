@@ -27,7 +27,7 @@ fn built_with(scene: &Scene, plan: &Plan, signature: &[u8]) -> (Transaction, Vec
     let entries = plan.entries();
     let coins: Vec<(usize, _)> =
         (plan.first_free()..entries.len()).map(|at| (at, plan.account.id)).collect();
-    put_framework_witnesses(
+    put_account_witnesses(
         &mut tx,
         &entries,
         Some((&plan.account, plan.account_operation)),
@@ -97,7 +97,7 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     // The twin beside the first account, signed by the key over exactly that transaction.
     let mut tx = plan.clone().signer(twin.clone()).unsigned(kit).unwrap();
     let entries = plan.clone().signer(twin.clone()).entries();
-    put_framework_witnesses(
+    put_account_witnesses(
         &mut tx,
         &entries,
         Some((&scene.account, Keep)),
@@ -128,7 +128,7 @@ fn only_the_key_changes_the_accounts_successor() {
     renamed.outputs[AT_ACCOUNT] = scene.account.successor_output(&moved, AT_ACCOUNT).unwrap();
     renamed.finalize();
     renamed.assert_refused_by(&entries, &[AT_ACCOUNT, AT_CONTROLLER]);
-    put_framework_witnesses(
+    put_account_witnesses(
         &mut renamed,
         &entries,
         Some((&scene.account, ChangeController(moved.controller))),
@@ -165,13 +165,7 @@ fn only_the_key_changes_the_accounts_successor() {
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
-    put_framework_witnesses(
-        &mut tx,
-        &entries,
-        Some((&account, Keep)),
-        &[(AT_COIN, account.id)],
-        &[],
-    );
+    put_account_witnesses(&mut tx, &entries, Some((&account, Keep)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(
         kit,
         &mut tx,
@@ -222,7 +216,7 @@ fn the_script_reads_no_account() {
             TransactionOutput::new(DEPOSIT, ScriptPublicKey::ordinary()),
         ],
     );
-    put_framework_witnesses(&mut third, &entries, None, &[(AT_COIN, scene.account.id)], &[]);
+    put_account_witnesses(&mut third, &entries, None, &[(AT_COIN, scene.account.id)], &[]);
     sign_exactly(kit, &mut third, &entries, 1, controller, &scene.owner, controller.state.key);
     third.sign_ordinary(&entries, 0);
     third.assert_refused_by(&entries, &[AT_COIN]);
