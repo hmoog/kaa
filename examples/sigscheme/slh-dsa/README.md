@@ -71,7 +71,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `SlhDsa` | What the sigscheme holds: the key. `SlhDsa::of_key` takes it from a `slh_dsa::SigningKey<Sha2_128s>`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<SlhDsa>`, whose `successor` (`LiveExt`) reads it after a spend. `SlhDsa::artifact` reads the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is that signing key, and `SlhDsa::sign` its signature. `PARAMETER_SET` is the number the script hands `OpSphincs`, and `SIGNATURE_LEN` the length of a signature. |
+| `SlhDsa` | What the sigscheme holds: the key. `SlhDsa::of_key` takes it from a `slh_dsa::SigningKey<Sha2_128s>`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<SlhDsa>`, whose `successor` (`LiveExt`) reads it after a spend. `SlhDsa::app` is the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is that signing key, and `SlhDsa::sign` its signature. `PARAMETER_SET` is the number the script hands `OpSphincs`, and `SIGNATURE_LEN` the length of a signature. |
 
 A wallet follows the flow of the
 [Schnorr sigscheme](../schnorr/README.md#using-it), with this key in
@@ -87,8 +87,7 @@ use argent_runtime::TxContext;
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend, TxContextExt};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 
-let app = SlhDsa::artifact()?;
-let kit = Kit::new(&[&app])?;
+let kit = Kit::new(&[SlhDsa::app()?])?;
 let state = SlhDsa::of_key(&key);
 let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
 let controller = state.verify_genesis(&kit, &opening)?;

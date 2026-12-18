@@ -940,7 +940,7 @@ fn the_token_keeps_its_own_rules() {
     let directory = tempfile::tempdir().unwrap();
     let mut lenient = Token::rebuild(directory.path());
     lenient.max_outputs = 4;
-    let lenient_kit = Kit::holding(&[OpenController::app()], &[&lenient]).unwrap();
+    let lenient_kit = Kit::holding(&[OpenController::app().unwrap()], &[&lenient]).unwrap();
     Transfer::check_all(&lenient_kit, id, std::slice::from_ref(&four), true).unwrap();
     assert_eq!(refused_input(scene.laid_out(&lenient_kit, &four)), TOKEN);
 

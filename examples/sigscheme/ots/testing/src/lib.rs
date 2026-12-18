@@ -4,8 +4,6 @@
 //!
 //! Every key, seed and UTXO here is a public test value. Never use one with real funds.
 
-use std::sync::OnceLock;
-
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
 use kaa_core_account::{Account, AccountOperation, CallerRef};
 use kaa_devkit_argent::{
@@ -66,8 +64,7 @@ impl JournalTestExt for Journal {
 
 /// The compiled app of the one-time-signature sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| Ots::artifact().unwrap())
+    Ots::app().unwrap()
 }
 
 /// A kit over the one-time-signature sigscheme alone.

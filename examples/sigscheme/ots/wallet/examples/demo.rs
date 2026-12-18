@@ -172,14 +172,14 @@ fn main() -> Result<()> {
     let work = tempfile::tempdir()?;
 
     step(1, "Read the script of the one-time-signature sigscheme");
-    let ots = Ots::artifact()?;
+    let ots = Ots::app()?;
     // The token program is somebody else's. Its source is compiled here and taken only if the
     // result is the program its checkout publishes.
     let token = Token::rebuild(&work.path().join("token"));
-    let kit = Kit::holding(&[&ots], &[&token])?;
+    let kit = Kit::holding(&[ots], &[&token])?;
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
-    println!("   One-time-signature sigscheme: {} bytes (this crate)", Ots::script_len(&ots)?);
+    println!("   One-time-signature sigscheme: {} bytes (this crate)", Ots::script_len(ots)?);
 
     step(2, "Create a signing journal with six one-time keys");
     let journal = Journal::create_with_master(&work.path().join("first.journal"), 6, FIRST_MASTER)?;

@@ -11,8 +11,6 @@
 //! hands out. Every input runs in Rusty Kaspa's script engine with covenant rules on. That is local
 //! execution, not acceptance by a node.
 
-use std::sync::OnceLock;
-
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
@@ -36,8 +34,7 @@ pub type Signature = [u8; SlhDsa::SIGNATURE_LEN];
 
 /// The script of the SLH-DSA sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| SlhDsa::artifact().unwrap())
+    SlhDsa::app().unwrap()
 }
 
 /// A kit over the sigscheme's app alone.

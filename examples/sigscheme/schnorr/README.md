@@ -60,7 +60,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::artifact` reads the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
+| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
 
 A wallet follows this flow:
 
@@ -94,8 +94,7 @@ use argent_runtime::TxContext;
 use kaa_devkit_argent::{Controller, Kit, Spend, TxContextExt};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 
-let app = Schnorr::artifact()?;
-let kit = Kit::new(&[&app])?;
+let kit = Kit::new(&[Schnorr::app()?])?;
 let state = Schnorr::of_key(&keypair);
 let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
 let controller = state.verify_genesis(&kit, &opening)?;

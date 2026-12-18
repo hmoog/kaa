@@ -315,8 +315,7 @@ controller is locked to, so they are the same bytes wherever the crate
 is built, and nothing is compiled when the library runs.
 
 ```rust
-let mine = Mine::artifact()?;   // the controller's own app, as its crate ships it
-let kit = Kit::new(&[&mine])?;  // one builder over it
+let kit = Kit::new(&[Mine::app()?])?;  // one builder over the controller's own app, as its crate ships it
 ```
 
 An actor in a kit is named `<app in snake case>::<Actor>`.

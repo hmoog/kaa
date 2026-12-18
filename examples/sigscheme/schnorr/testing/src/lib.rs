@@ -10,8 +10,6 @@
 //! hands out. Every input runs in Rusty Kaspa's script engine with covenant rules on. That is local
 //! execution, not acceptance by a node.
 
-use std::sync::OnceLock;
-
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
@@ -35,8 +33,7 @@ pub type Plan = kaa_testing::Plan<Schnorr>;
 
 /// The script of the Schnorr sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| Schnorr::artifact().unwrap())
+    Schnorr::app().unwrap()
 }
 
 /// A kit over the sigscheme's app alone.

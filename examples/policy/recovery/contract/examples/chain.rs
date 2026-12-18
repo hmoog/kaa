@@ -165,18 +165,18 @@ fn main() -> Result<()> {
     let work = work.path();
 
     step(1, "Read the scripts of the recovery policy and of a sigscheme that signs");
-    let scripts = RecoveryPolicy::artifact()?;
-    let signing = Ots::artifact()?;
-    let kit = Kit::new(&[&scripts, &signing])?;
+    let scripts = RecoveryPolicy::app()?;
+    let signing = Ots::app()?;
+    let kit = Kit::new(&[scripts, signing])?;
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
     println!(
         "   Recovery policy: {} bytes (kaa-examples-policy-recovery-contract)",
-        RecoveryPolicy::script_len(&scripts)?
+        RecoveryPolicy::script_len(scripts)?
     );
     println!(
         "   One-time-signature sigscheme: {} bytes (kaa-examples-sigscheme-ots-contract)",
-        Ots::script_len(&signing)?
+        Ots::script_len(signing)?
     );
     println!("   None of the three libraries depends on another. This example is where they meet.");
 

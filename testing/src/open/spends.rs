@@ -15,7 +15,7 @@ use crate::{Input, KitTestExt, TransactionTestExt, caller_at};
 
 /// A kit over the open controller's app alone.
 pub fn kit() -> Kit<'static> {
-    Kit::new(&[OpenController::app()]).unwrap()
+    Kit::new(&[OpenController::app().unwrap()]).unwrap()
 }
 
 /// Fund an open controller and the account that names it.

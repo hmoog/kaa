@@ -397,8 +397,8 @@ fn storage_row(label: impl Display, measured: &Measurement) -> String {
 
 fn main() -> Result<()> {
     let build = tempfile::tempdir()?;
-    let ots = Ots::artifact()?;
-    let kit = Kit::new(&[&ots])?;
+    let ots = Ots::app()?;
+    let kit = Kit::new(&[ots])?;
 
     println!("## Scripts\n");
     println!("| Script | Bytes |\n| --- | ---: |");
@@ -406,7 +406,7 @@ fn main() -> Result<()> {
     println!("| Address (kaa-core-account) | {} |", size_of::<Address>());
     println!(
         "| One-time-signature sigscheme (kaa-examples-sigscheme-ots-contract) | {} |",
-        thousands(Ots::script_len(&ots)? as u64)
+        thousands(Ots::script_len(ots)? as u64)
     );
 
     println!("\n## Opening and receiving\n");
@@ -480,7 +480,7 @@ fn main() -> Result<()> {
         TOKEN_SOMPI / KAS
     );
     let token = Token::rebuild(&build.path().join("token"));
-    let token_kit = Kit::holding(&[&ots], &[&token])?;
+    let token_kit = Kit::holding(&[ots], &[&token])?;
     let mut minter = Minter::launch(&token_kit, &token, 0x70)?;
     for (name, contract) in &token.artifact.sil_abi.contracts {
         if token.actor().ends_with(name.as_str()) {
