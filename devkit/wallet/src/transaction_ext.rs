@@ -52,17 +52,13 @@ pub trait TransactionExt {
     fn commit_storage_mass(&mut self, entries: &[UtxoEntry]) -> Result<()>;
 
     /// Execute input `index` in Rusty Kaspa's script engine with at most `limit` script units, and
-    /// return the units used.
-    fn execute_input(
-        &self,
-        entries: &[UtxoEntry],
-        index: usize,
-        limit: ScriptUnits,
-    ) -> std::result::Result<u64, TxScriptError>;
+    /// return the units used. What the engine refuses is [`Error::Engine`].
+    fn execute_input(&self, entries: &[UtxoEntry], index: usize, limit: ScriptUnits)
+    -> Result<u64>;
 
     /// Execute every input under the budget committed in the transaction, as a node enforces it,
-    /// and return the units each used.
-    fn execute(&self, entries: &[UtxoEntry]) -> std::result::Result<Vec<u64>, TxScriptError>;
+    /// and return the units each used. What the engine refuses is [`Error::Engine`].
+    fn execute(&self, entries: &[UtxoEntry]) -> Result<Vec<u64>>;
 
     /// The default relay floor under mainnet parameters: 100 sompi per gram of the largest
     /// normalized mass, the committed storage mass included.
@@ -187,17 +183,15 @@ impl TransactionExt for Transaction {
         entries: &[UtxoEntry],
         index: usize,
         limit: ScriptUnits,
-    ) -> std::result::Result<u64, TxScriptError> {
+    ) -> Result<u64> {
         let (populated, covenants) = engine_context(self, entries)?;
         if index >= entries.len() {
-            return Err(TxScriptError::InvalidState(format!(
-                "the transaction has no input {index}"
-            )));
+            return Err(Error::NoInput(index));
         }
-        run(&populated, &covenants, index, limit)
+        Ok(run(&populated, &covenants, index, limit)?)
     }
 
-    fn execute(&self, entries: &[UtxoEntry]) -> std::result::Result<Vec<u64>, TxScriptError> {
+    fn execute(&self, entries: &[UtxoEntry]) -> Result<Vec<u64>> {
         let (populated, covenants) = engine_context(self, entries)?;
         let mut used = Vec::with_capacity(self.inputs.len());
         for (index, input) in self.inputs.iter().enumerate() {
@@ -237,9 +231,8 @@ fn populate<'a>(tx: &'a Transaction, entries: &[UtxoEntry]) -> Result<PopulatedT
 fn engine_context<'a>(
     tx: &'a Transaction,
     entries: &[UtxoEntry],
-) -> std::result::Result<(PopulatedTransaction<'a>, CovenantsContext), TxScriptError> {
-    let populated =
-        populate(tx, entries).map_err(|error| TxScriptError::InvalidState(error.to_string()))?;
+) -> Result<(PopulatedTransaction<'a>, CovenantsContext)> {
+    let populated = populate(tx, entries)?;
     let covenants = CovenantsContext::from_tx(&populated).map_err(TxScriptError::from)?;
     Ok((populated, covenants))
 }
