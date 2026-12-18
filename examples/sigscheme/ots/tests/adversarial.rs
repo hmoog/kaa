@@ -24,7 +24,7 @@ use kaa_core_account::{
 };
 use kaa_devkit_argent::{Controller, Kit, LiveExt};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Word};
-use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey};
+use kaa_examples_sigscheme_ots::{Ots, Signature};
 use kaspa_consensus_core::{
     Hash,
     hashing::{
@@ -380,9 +380,18 @@ fn digits(public_seed: &Word, counter: &Word, hash: &Word) -> [u8; Signature::CH
     Signature::digits_of(&Signature::challenge(public_seed, hash, counter))
 }
 
-/// The chain values a holder of `seed` reveals for `digits`, whatever their sum.
-fn values_for(seed: &Word, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
-    SigningKey::from_seed(*seed).chain_values(digits)
+/// The chain values a holder of `seed` reveals for `digits` under `public_seed`, whatever their
+/// sum. The start of a chain is keyed BLAKE3 of the byte 0x08 and the chain's index under the seed,
+/// and its value is the start after as many steps as its digit.
+fn values_for(seed: &Word, public_seed: &Word, digits: &[u8; Signature::CHAINS]) -> Vec<u8> {
+    let mut values = Vec::new();
+    for (chain, digit) in digits.iter().enumerate() {
+        let mut hasher = blake3::Hasher::new_keyed(seed);
+        hasher.update(&[0x08, chain as u8]);
+        let start = *hasher.finalize().as_bytes();
+        values.extend_from_slice(&hash_steps(public_seed, start, chain, 0, *digit));
+    }
+    values
 }
 
 /// The engine's canonical push of `data`, for the lengths these tests push: none, or 256 to 65,535
@@ -468,7 +477,10 @@ fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
     let honest = scene.raw.sighash();
     let public_seed = scene.signature.public_seed;
     let honest_digits = digits(&public_seed, &scene.signature.counter, &honest);
-    assert_eq!(scene.signature.chain_values, values_for(&scene.chain.seeds[0], &honest_digits));
+    assert_eq!(
+        scene.signature.chain_values,
+        values_for(&scene.chain.seeds[0], &public_seed, &honest_digits)
+    );
 
     // The attacker redirects the payment and searches for a counter that puts the new challenge on
     // the fixed sum. That part is easy.
@@ -506,7 +518,7 @@ fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
 
     // With the secret, the same counter does verify. The forgery failed for want of those preimages
     // and for no other reason.
-    let chain_values = values_for(&scene.chain.seeds[0], &wanted);
+    let chain_values = values_for(&scene.chain.seeds[0], &public_seed, &wanted);
     let signed = Signature { chain_values, counter, ..scene.signature.clone() };
     raw.build(&scene.kit, &signed).assert_accepted(&raw.entries());
 }
