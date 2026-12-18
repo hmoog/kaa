@@ -154,7 +154,7 @@ little-endian.
 | Part | Bytes | Content |
 | --- | ---: | --- |
 | Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the guard table (32) |
-| Guard table | 32 per key | the guard of each key: its public key. Key 1 is the last key, the highest is the head. |
+| Guard table | 32 per key | the guard of each key: its public key. Key 1 is the head, whose key signs first, and the highest is the last key. |
 | Records | 77 per key | free or bound (1), the signed message (32), where the stored transaction starts (8) and its length (4), the tag (32) |
 | Stored transactions | variable | each transaction as JSON, followed by its 32-byte tag |
 

@@ -304,12 +304,13 @@ impl Wallet {
     /// Report the slot for `guard`, defaulting to the head.
     pub fn status(&self, guard: Option<Word>) -> Result<SlotStatus> {
         let slot = self.slot(guard.unwrap_or(self.head()))?;
-        Ok(SlotStatus { slot, bound: self.binding(slot)?.is_some(), terminal: slot == 1 })
+        let (bound, terminal) = (self.binding(slot)?.is_some(), slot == self.slots());
+        Ok(SlotStatus { slot, bound, terminal })
     }
 
     /// The head of the chain: the guard of the key that signs first.
     pub fn head(&self) -> Word {
-        *self.guards.last().expect("a wallet has at least one slot")
+        *self.guards.first().expect("a wallet has at least one slot")
     }
 
     /// The number of keys the wallet holds.
@@ -367,10 +368,10 @@ impl Wallet {
             .ok_or(Error::NoKey)
     }
 
-    /// The guard that follows the one of `slot` in the chain: that of the slot below. Slot 1 holds
-    /// the last key, which none follows.
+    /// The guard that follows the one of `slot` in the chain: that of the next slot. None follows
+    /// the last.
     fn following(&self, slot: u32) -> Option<Word> {
-        self.guards.get((slot as usize).checked_sub(2)?).copied()
+        self.guards.get(slot as usize).copied()
     }
 
     /// Where the record of `slot` starts in the file.
@@ -459,7 +460,7 @@ impl Wallet {
 
     /// Whether the key before `slot` has signed.
     fn check_order(&self, slot: u32) -> Result<()> {
-        if slot < self.slots() && self.binding(slot + 1)?.is_none() {
+        if slot > 1 && self.binding(slot - 1)?.is_none() {
             return Err(Error::OutOfOrder);
         }
         Ok(())
