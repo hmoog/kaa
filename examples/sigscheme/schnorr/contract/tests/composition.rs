@@ -19,7 +19,7 @@
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{Error as DevkitError, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live};
-use kaa_examples_policy_recovery_contract::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::scripts as recovery_scripts;
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;
@@ -35,7 +35,7 @@ struct Behind {
     kit: Kit<'static>,
     spender: Live<Schnorr>,
     rescuer: Live<Schnorr>,
-    controller: Live<Recoverable>,
+    controller: Live<RecoveryPolicy>,
     account: Live<Account>,
     coin: Coin,
 }
@@ -44,7 +44,7 @@ fn behind(tag: u8) -> Behind {
     let kit = kit_of_both();
     let spender = open_controller(&kit, tag, public(tag));
     let rescuer = open_controller(&kit, tag + 1, public(tag + 1));
-    let names = Recoverable { spend: spender.id, recovery: Recovery::Controller(rescuer.id) };
+    let names = RecoveryPolicy { spend: spender.id, recovery: Recovery::Controller(rescuer.id) };
     let controller = kit.open(tag, 2, names);
     let account = kit.open_account(tag, controller.id);
     let coin = kit.deposit(account.id, tag, DEPOSIT);
@@ -59,7 +59,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // output of its own index, input 2.
     let scene = behind(0x71);
     let kit = &scene.kit;
-    let policy = scene.controller.spend_policy(kit).unwrap();
+    let policy = scene.controller.on_spend_path(kit).unwrap();
     assert!(!policy.changed && !policy.answers_change);
     let plan = Plan::new(Spend::new(&scene.account, &scene.spender, scene.spender.state))
         .path(vec![policy])
@@ -100,8 +100,8 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let scene = behind(0x73);
     let kit = &scene.kit;
     let fresh = open_controller(kit, 0x75, public(0x75));
-    let next = Recoverable { spend: fresh.id, recovery: Recovery::Controller(scene.rescuer.id) };
-    let policy = scene.controller.recovery_policy(kit, &next).unwrap();
+    let next = RecoveryPolicy { spend: fresh.id, recovery: Recovery::Controller(scene.rescuer.id) };
+    let policy = scene.controller.on_recovery_path(kit, &next).unwrap();
     assert!(policy.changed && policy.answers_change);
     let back = kit.change(scene.account.id, DEPOSIT - FEE);
     let repair = Plan::new(Spend::new(&scene.account, &scene.rescuer, scene.rescuer.state))
@@ -123,7 +123,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
     let payment = repair
         .account(account)
-        .path(vec![controller.spend_policy(kit).unwrap()])
+        .path(vec![controller.on_spend_path(kit).unwrap()])
         .sigscheme(fresh.clone())
         .next_state(Schnorr { key: fresh.state.key })
         .coins(vec![change.clone()])
@@ -153,18 +153,21 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     let kit = &scene.kit;
     let everyday = open_controller(kit, 0x7d, public(0x7d));
     let names =
-        Recoverable { spend: everyday.id, recovery: Recovery::Controller(scene.controller.id) };
+        RecoveryPolicy { spend: everyday.id, recovery: Recovery::Controller(scene.controller.id) };
     let first = kit.open(0x7b, 2, names);
     let account = kit.open_account(0x7b, first.id);
     let coin = kit.deposit(account.id, 0x7b, DEPOSIT);
     let fresh = open_controller(kit, 0x7c, public(0x7c));
-    let next = Recoverable { spend: fresh.id, ..names };
+    let next = RecoveryPolicy { spend: fresh.id, ..names };
     let second = &scene.controller;
     let back = |value: u64| kit.change(account.id, value);
 
     // The fallback: the second level's spend controller pays, and nothing above it changes.
     let fallback = Plan::new(Spend::new(&account, &scene.spender, scene.spender.state))
-        .path(vec![first.recovery_policy(kit, &names).unwrap(), second.spend_policy(kit).unwrap()])
+        .path(vec![
+            first.on_recovery_path(kit, &names).unwrap(),
+            second.on_spend_path(kit).unwrap(),
+        ])
         .coins(vec![coin.clone()])
         .outputs(vec![pay(DEPOSIT - FEE)]);
     assert_eq!(
@@ -182,7 +185,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     // The same key over a first level that comes back changed, or over an account that moves.
     let rewriting = fallback
         .clone()
-        .path(vec![first.recovery_policy(kit, &next).unwrap(), second.spend_policy(kit).unwrap()])
+        .path(vec![first.on_recovery_path(kit, &next).unwrap(), second.on_spend_path(kit).unwrap()])
         .outputs(vec![back(DEPOSIT - FEE)]);
     assert_refused!(rewriting.check(kit), DevkitError::PolicyAnswersNoChange(1));
     assert!(rewriting.sign(kit, &key(0x7a)).is_err());
@@ -192,8 +195,8 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     // The repair: the second level's recovery controller signs, through both recover entries.
     let repair = Plan::new(Spend::new(&account, &scene.rescuer, scene.rescuer.state))
         .path(vec![
-            first.recovery_policy(kit, &next).unwrap(),
-            second.recovery_policy(kit, &second.state).unwrap(),
+            first.on_recovery_path(kit, &next).unwrap(),
+            second.on_recovery_path(kit, &second.state).unwrap(),
         ])
         .coins(vec![coin])
         .outputs(vec![back(DEPOSIT - FEE)]);
@@ -220,7 +223,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
     assert_eq!(first.state, next);
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
     let payment = Plan::new(Spend::new(&account, &fresh, fresh.state))
-        .path(vec![first.spend_policy(kit).unwrap()])
+        .path(vec![first.on_spend_path(kit).unwrap()])
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
     assert_eq!(payment.account_index(), 0);
@@ -239,13 +242,13 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
     let kit = &scene.kit;
     let everything = vec![pay(RESERVE + DEPOSIT - FEE)];
     let spending = Plan::new(Spend::new(&scene.account, &scene.spender, scene.spender.state))
-        .path(vec![scene.controller.spend_policy(kit).unwrap()])
+        .path(vec![scene.controller.on_spend_path(kit).unwrap()])
         .close()
         .coins(vec![scene.coin.clone()])
         .outputs(everything.clone());
     assert_refused!(spending.check(kit), DevkitError::PolicyAnswersNoChange(0));
 
-    let policy = scene.controller.recovery_policy(kit, &scene.controller.state).unwrap();
+    let policy = scene.controller.on_recovery_path(kit, &scene.controller.state).unwrap();
     assert!(!policy.changed && policy.answers_change);
     let closing = spending
         .path(vec![policy])
@@ -265,12 +268,12 @@ fn only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy(
 
     // No recovery controller yet: the spend controller takes the recovery path, and closes.
     let spender = open_controller(kit, 0x7c, public(0x7c));
-    let names = Recoverable { spend: spender.id, recovery: Recovery::NotYet };
+    let names = RecoveryPolicy { spend: spender.id, recovery: Recovery::NotYet };
     let controller = kit.open(0x7c, 2, names);
     let account = kit.open_account(0x7d, controller.id);
     let coin = kit.deposit(account.id, 0x7d, DEPOSIT);
     let closing = Plan::new(Spend::new(&account, &spender, spender.state))
-        .path(vec![controller.recovery_policy(kit, &names).unwrap()])
+        .path(vec![controller.on_recovery_path(kit, &names).unwrap()])
         .close()
         .coins(vec![coin])
         .outputs(everything);

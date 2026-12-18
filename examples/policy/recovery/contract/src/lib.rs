@@ -2,7 +2,7 @@
 //! [kaa-core-account](../kaa_core_account/index.html).
 //!
 //! A recovery policy names a *spend controller* and a *recovery controller* by covenant ID, holds
-//! no key and checks no signature. A [`Recoverable`] is what it holds. It has one path for each
+//! no key and checks no signature. A [`RecoveryPolicy`] is what it holds. It has one path for each
 //! name:
 //!
 //! - on its **spend path** it asks the spend controller, for a caller that is only spent, and comes
@@ -16,18 +16,18 @@
 //! Either slot takes a sigscheme or another recovery policy, which gives chains of recovery. The
 //! recovery slot may also name no recovery controller ([`Recovery`]): not yet, and then it holds
 //! the spend controller's ID, which opens both paths, or never, and then it holds zero, which opens
-//! nothing. [`RecoverableExt::spend_policy`] and [`RecoverableExt::recovery_policy`] hand it out as
-//! a [`kaa_devkit_wallet::Policy`] for a [`kaa_devkit_argent::Spend`], which the library of
-//! whatever signs builds. Names and a path the library refuses, it refuses with an [`Error`].
+//! nothing. [`RecoveryPolicyExt::on_spend_path`] and [`RecoveryPolicyExt::on_recovery_path`] hand
+//! it out as a [`kaa_devkit_wallet::Policy`] for a [`kaa_devkit_argent::Spend`], which the library
+//! of whatever signs builds. Names and a path the library refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 
 mod error;
-mod recoverable;
-mod recoverable_ext;
 mod recovery;
+mod recovery_policy;
+mod recovery_policy_ext;
 
 pub use error::Error;
-pub use recoverable::Recoverable;
-pub use recoverable_ext::RecoverableExt;
 pub use recovery::Recovery;
+pub use recovery_policy::RecoveryPolicy;
+pub use recovery_policy_ext::RecoveryPolicyExt;

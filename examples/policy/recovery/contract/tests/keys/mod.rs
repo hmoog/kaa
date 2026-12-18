@@ -10,7 +10,7 @@
 use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
-use kaa_examples_policy_recovery_contract::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::signature_script;
@@ -176,7 +176,7 @@ impl Keys {
 /// level below for recovery.
 pub struct Level {
     pub keys: Keys,
-    pub controller: Live<Recoverable>,
+    pub controller: Live<RecoveryPolicy>,
 }
 
 impl Level {
@@ -184,14 +184,14 @@ impl Level {
     /// verified.
     pub fn open(kit: &Kit<'_>, tag: u8, below: Recovery) -> Self {
         let keys = Keys::open(kit, tag);
-        let controller = open_recoverable(kit, tag, keys.id(), below);
+        let controller = open_policy(kit, tag, keys.id(), below);
         Self { keys, controller }
     }
 
     /// The level on its recovery path, coming back naming `fresh` for spending and its recovery
     /// controller as before.
-    pub fn renamed(&self, kit: &Kit<'_>, fresh: &Keys) -> (Recoverable, Policy) {
-        let next = Recoverable { spend: fresh.id(), ..self.controller.state };
+    pub fn renamed(&self, kit: &Kit<'_>, fresh: &Keys) -> (RecoveryPolicy, Policy) {
+        let next = RecoveryPolicy { spend: fresh.id(), ..self.controller.state };
         (next, repaired(kit, &self.controller, &next))
     }
 }
@@ -204,17 +204,17 @@ pub fn unchecked(kit: &Kit<'_>, plan: &Plan) -> Word {
 }
 
 /// `controller` as a policy on its spend path.
-pub fn agreeing(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Policy {
-    controller.spend_policy(kit).unwrap()
+pub fn agreeing(kit: &Kit<'_>, controller: &Live<RecoveryPolicy>) -> Policy {
+    controller.on_spend_path(kit).unwrap()
 }
 
 /// `controller` as a policy on its recovery path, coming back naming `next`.
-pub fn repaired(kit: &Kit<'_>, controller: &Live<Recoverable>, next: &Recoverable) -> Policy {
-    controller.recovery_policy(kit, next).unwrap()
+pub fn repaired(kit: &Kit<'_>, controller: &Live<RecoveryPolicy>, next: &RecoveryPolicy) -> Policy {
+    controller.on_recovery_path(kit, next).unwrap()
 }
 
 /// `controller` as a policy on its recovery path, coming back as it is: it passes what it is asked
 /// on to its recovery controller.
-pub fn passing(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Policy {
+pub fn passing(kit: &Kit<'_>, controller: &Live<RecoveryPolicy>) -> Policy {
     repaired(kit, controller, &controller.state)
 }

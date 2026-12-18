@@ -36,7 +36,7 @@ use kaa_core_account::{
 };
 use kaa_devkit_argent::{Kit, LiveExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Live};
-use kaa_examples_policy_recovery_contract::{Error, Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_testing::open::{OpenController, controller_output};
 use kaspa_consensus_core::{
@@ -56,19 +56,19 @@ struct Level {
     spend_controller: OpenController,
     /// It names `spend_controller` for spending and the controller of the level below for
     /// recovery.
-    controller: Live<Recoverable>,
+    controller: Live<RecoveryPolicy>,
 }
 
 impl Level {
     fn open(kit: &Kit<'_>, tag: u8, below: Recovery) -> Self {
         let spend_controller = OpenController::open(kit, tag);
-        let controller = open_recoverable(kit, tag, spend_controller.id, below);
+        let controller = open_policy(kit, tag, spend_controller.id, below);
         Self { spend_controller, controller }
     }
 
     /// The level with `spend` for its spend controller and its recovery controller as it is.
-    fn renamed(&self, spend: &OpenController) -> Recoverable {
-        Recoverable { spend: spend.id, ..self.controller.state }
+    fn renamed(&self, spend: &OpenController) -> RecoveryPolicy {
+        RecoveryPolicy { spend: spend.id, ..self.controller.state }
     }
 }
 
@@ -77,7 +77,7 @@ impl Level {
 #[derive(Clone, Copy)]
 enum Path {
     Spend,
-    Recover(Recoverable),
+    Recover(RecoveryPolicy),
 }
 
 /// An account behind three levels. The account names the first level's controller. Each level names
@@ -461,7 +461,7 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
     assert_eq!(third.controller.state.recovery_id(), Hash::default());
     let fresh = OpenController::open(kit, 0x61);
-    let repair = third.controller.recovery_policy(kit, &third.renamed(&fresh));
+    let repair = third.controller.on_recovery_path(kit, &third.renamed(&fresh));
     assert_eq!(own_refusal(repair), Error::NeverOpens);
 
     // Every spend controller pays.
@@ -573,7 +573,7 @@ fn what_the_controller_costs() {
     // budget, so no mass is given. Every controller that decides is the fixture, so the totals say
     // nothing about an account behind a controller that verifies a signature. The controller's own
     // share does: its script, its witness on each path, and what one more level adds.
-    let bytes = Recoverable::script_len(scripts()).unwrap();
+    let bytes = RecoveryPolicy::script_len(scripts()).unwrap();
     println!("script: recovery policy {bytes} bytes");
 
     // A payment of one coin through the controller, with the fixture in the spend slot.

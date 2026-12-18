@@ -14,7 +14,7 @@ use std::{fs, path::Path, sync::OnceLock};
 
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
-use kaa_examples_policy_recovery_contract::Recoverable;
+use kaa_examples_policy_recovery_contract::RecoveryPolicy;
 use kaa_examples_policy_recovery_testing::CONTRACTS;
 use kaa_testing::{ControllerTestExt, assert_generated_current};
 
@@ -29,7 +29,7 @@ fn read(name: &str) -> String {
 /// The shipped script.
 fn built() -> &'static Artifact {
     static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| Recoverable::artifact().unwrap())
+    SHIPPED.get_or_init(|| RecoveryPolicy::artifact().unwrap())
 }
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `generated/` instead of comparing against it.
@@ -76,7 +76,7 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
 
     // One app, and the library qualifies the actor by it.
     assert_eq!(scripts.app, "KaaExamplesPolicyRecoveryContract");
-    assert_eq!(Recoverable::ACTOR, "kaa_examples_policy_recovery_contract::Policy");
+    assert_eq!(RecoveryPolicy::ACTOR, "kaa_examples_policy_recovery_contract::Policy");
 
     // The same in the source.
     let source = read("policy.ag");
@@ -131,7 +131,7 @@ fn the_script_sizes_are_the_recorded_ones() {
     // this fails, the contract or the compiler changed: read the change, then record the new size
     // here, in `tests/chain.rs` and wherever a document quotes it.
     let scripts = built();
-    let bytes = Recoverable::script_len(scripts).unwrap();
+    let bytes = RecoveryPolicy::script_len(scripts).unwrap();
     println!("recovery policy: {bytes} bytes");
     assert_eq!(bytes, SCRIPT_BYTES);
     assert_eq!(scripts.sil_abi.contracts["Policy"].compiled.bytecode.len(), SCRIPT_BYTES);

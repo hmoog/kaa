@@ -28,7 +28,7 @@ mod keys;
 use kaa_core_account::{Account, AccountOperation::ChangeController};
 use kaa_devkit_argent::{Error as DevkitError, Kit};
 use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy};
-use kaa_examples_policy_recovery_contract::{Recoverable, Recovery};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaspa_consensus_core::{
     Hash,
@@ -224,7 +224,7 @@ impl Chained {
         let kit = &self.kit;
         let controller = &self.first.controller;
         let next = match taken {
-            true => Recoverable { spend: self.theirs.id(), ..controller.state },
+            true => RecoveryPolicy { spend: self.theirs.id(), ..controller.state },
             false => controller.state,
         };
         (
@@ -344,15 +344,14 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     let kit = &keys::signing_kit();
     let spending = Keys::open(kit, 0x50);
     let rescue = Keys::open(kit, 0x58);
-    let first_controller =
-        open_recoverable(kit, 0x50, spending.id(), Recovery::Controller(rescue.id()));
+    let first_controller = open_policy(kit, 0x50, spending.id(), Recovery::Controller(rescue.id()));
     let second_controller =
-        open_recoverable(kit, 0x51, spending.id(), Recovery::Controller(rescue.id()));
+        open_policy(kit, 0x51, spending.id(), Recovery::Controller(rescue.id()));
     let first = kit.open_account(0x50, first_controller.id);
     let second = kit.open_account(0x51, second_controller.id);
     let first_coin = kit.deposit(first.id, 0x50, 10 * KAS);
     let second_coin = kit.deposit(second.id, 0x51, 10 * KAS);
-    let agreeing = |controller: &Live<Recoverable>, at: usize| {
+    let agreeing = |controller: &Live<RecoveryPolicy>, at: usize| {
         (
             Input::spending_asked(kit, controller, caller_at(at - 1, false)),
             controller.back(kit, &controller.state, at),
@@ -405,10 +404,8 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
     let shared = Keys::open(kit, 0x60);
     let (rescue, other, theirs) =
         (Keys::open(kit, 0x61), Keys::open(kit, 0x62), Keys::open(kit, 0x63));
-    let first_controller =
-        open_recoverable(kit, 0x60, shared.id(), Recovery::Controller(rescue.id()));
-    let second_controller =
-        open_recoverable(kit, 0x61, other.id(), Recovery::Controller(shared.id()));
+    let first_controller = open_policy(kit, 0x60, shared.id(), Recovery::Controller(rescue.id()));
+    let second_controller = open_policy(kit, 0x61, other.id(), Recovery::Controller(shared.id()));
     let first = kit.open_account(0x60, first_controller.id);
     let second = kit.open_account(0x61, second_controller.id);
     let coin = kit.deposit(first.id, 0x60, 10 * KAS);
