@@ -51,9 +51,9 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
     let returned = account_output(&account, &account.state, RESERVE, 0);
 
     // Beside an ordinary coin.
-    let fee = Extra::ordinary(Coin::ordinary(0x32, KAS));
+    let fee = Input::ordinary(Coin::ordinary(0x32, KAS));
     let (tx, entries) = raw(
-        &[Extra::account(&account, Keep), fee],
+        &[Input::account(&account, Keep), fee],
         &[returned.clone(), TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary())],
     );
     assert_rejected(&tx, &entries, 0);
@@ -66,7 +66,7 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
         stranger.tag == controller.tag
     );
     let (tx, entries) = raw(
-        &[Extra::account(&account, Keep), Extra::controller(&stranger)],
+        &[Input::account(&account, Keep), Input::controller(&stranger)],
         &[returned, controller_output(&kit, &stranger, 1)],
     );
     assert_rejected(&tx, &entries, 0);
@@ -81,19 +81,19 @@ fn the_controller_receives_the_reference_to_the_account() {
     let moved = Account::try_new(elsewhere.id).unwrap();
     // The account at input 0 beside `controller_input`, the input of its controller. The account
     // comes back naming `next`, or closes.
-    let beside = |next: Option<&Account>, controller_input: Extra| {
+    let beside = |next: Option<&Account>, controller_input: Input| {
         let (spent, back) = match next {
             Some(next) => (
-                Extra::account(&account, ChangeController(next.controller)),
+                Input::account(&account, ChangeController(next.controller)),
                 vec![account_output(&account, next, RESERVE, 0)],
             ),
-            None => (Extra::account_pushing(&account, vec![0x00]), vec![]),
+            None => (Input::account_pushing(&account, vec![0x00]), vec![]),
         };
         let outputs = [back, vec![controller_output(&kit, &controller, 1)]].concat();
         raw(&[spent, controller_input], &outputs)
     };
     let carrying = |index: usize, changed: bool| {
-        Extra::controller_asked(&controller, caller_at(index, changed))
+        Input::controller_asked(&controller, caller_at(index, changed))
     };
 
     // The account is only spent, and the caller reference says so.
@@ -123,7 +123,7 @@ fn the_controller_receives_the_reference_to_the_account() {
     // `OpPushData1`. The controller passes, and the account refuses.
     let honest = controller.signature_script_asked(caller_at(0, false));
     assert_eq!(honest[..3], [0x02, 0x01, 0x00]);
-    let reworded = Extra {
+    let reworded = Input {
         signature_script: [&[OpPushData1, 0x02, 0x01, 0x00][..], &honest[3..]].concat(),
         coin: controller.coin.clone(),
     };
@@ -147,15 +147,15 @@ fn the_controller_receives_the_reference_to_the_account() {
 fn the_account_and_its_controller_stand_at_any_input() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x41);
-    let coin = |tag: u8| Extra::ordinary(Coin::ordinary(tag, KAS));
+    let coin = |tag: u8| Input::ordinary(Coin::ordinary(tag, KAS));
     let change = || TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary());
     // The controller beside an account at input `index` that is only spent.
-    let asked_by = |index: usize| Extra::controller_asked(&controller, caller_at(index, false));
+    let asked_by = |index: usize| Input::controller_asked(&controller, caller_at(index, false));
 
     // Behind one ordinary coin and behind two, with its controller right after it and each
     // successor at the output of its input's index.
     let (tx, entries) = raw(
-        &[coin(0x42), Extra::account(&account, Keep), asked_by(1)],
+        &[coin(0x42), Input::account(&account, Keep), asked_by(1)],
         &[
             change(),
             account_output(&account, &account.state, RESERVE, 1),
@@ -164,7 +164,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     );
     tx.assert_accepted(&entries);
     let (tx, entries) = raw(
-        &[coin(0x43), coin(0x44), Extra::account(&account, Keep), asked_by(2)],
+        &[coin(0x43), coin(0x44), Input::account(&account, Keep), asked_by(2)],
         &[
             change(),
             change(),
@@ -179,7 +179,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     // A coin between the account and its controller: the account finds its controller by covenant
     // ID, wherever it stands.
     let (tx, entries) = raw(
-        &[coin(0x45), Extra::account(&account, Keep), coin(0x46), asked_by(1)],
+        &[coin(0x45), Input::account(&account, Keep), coin(0x46), asked_by(1)],
         &[
             change(),
             account_output(&account, &account.state, RESERVE, 1),
@@ -191,7 +191,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
 
     // The controller in front of the account.
     let (tx, entries) = raw(
-        &[asked_by(1), Extra::account(&account, Keep)],
+        &[asked_by(1), Input::account(&account, Keep)],
         &[
             controller_output(&kit, &controller, 0),
             account_output(&account, &account.state, RESERVE, 1),
@@ -202,7 +202,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     // The same inputs with a caller reference that names input 0, where the controller stands
     // itself.
     let (tx, entries) = raw(
-        &[asked_by(0), Extra::account(&account, Keep)],
+        &[asked_by(0), Input::account(&account, Keep)],
         &[
             controller_output(&kit, &controller, 0),
             account_output(&account, &account.state, RESERVE, 1),
@@ -213,7 +213,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     // At input 1, with its successor at output 0 and the coin's change at output 1: the successor
     // is bound to input 1, wherever it stands.
     let (tx, entries) = raw(
-        &[coin(0x47), Extra::account(&account, Keep), asked_by(1)],
+        &[coin(0x47), Input::account(&account, Keep), asked_by(1)],
         &[
             account_output(&account, &account.state, RESERVE, 1),
             change(),
@@ -302,14 +302,14 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     let left =
         first.successor(&spend(&kit, &account, &first, ChangeController(second.id), &[], &[]).0);
     let (tx, entries) = raw(
-        &[Extra::account(&moved, Keep), Extra::controller(&left)],
+        &[Input::account(&moved, Keep), Input::controller(&left)],
         &[account_output(&moved, &moved.state, RESERVE, 0), controller_output(&kit, &left, 1)],
     );
     assert_rejected(&tx, &entries, 0);
 
     // The witness and the output must agree: the script rebuilds its successor from the argument.
     let (tx, entries) = raw(
-        &[Extra::account(&account, ChangeController(first.id)), Extra::controller(&first)],
+        &[Input::account(&account, ChangeController(first.id)), Input::controller(&first)],
         &[
             account_output(&account, &Account::try_new(second.id).unwrap(), RESERVE, 0),
             controller_output(&kit, &first, 1),
@@ -321,8 +321,8 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     // next closes the account instead, and a closed account has no successor.
     let (tx, entries) = raw(
         &[
-            Extra::account_pushing(&account, [&[OpData32][..], &[0; 32]].concat()),
-            Extra::controller_asked(&first, caller_at(0, true)),
+            Input::account_pushing(&account, [&[OpData32][..], &[0; 32]].concat()),
+            Input::controller_asked(&first, caller_at(0, true)),
         ],
         &[
             TransactionOutput::with_covenant(
@@ -353,8 +353,8 @@ fn the_controller_named_next_is_32_bytes() {
         let push = if len <= 75 { vec![len] } else { vec![OpPushData1, len] };
         let (tx, entries) = raw(
             &[
-                Extra::account_pushing(&account, [push, next].concat()),
-                Extra::controller_asked(&controller, caller_at(0, true)),
+                Input::account_pushing(&account, [push, next].concat()),
+                Input::controller_asked(&controller, caller_at(0, true)),
             ],
             &[
                 TransactionOutput::with_covenant(

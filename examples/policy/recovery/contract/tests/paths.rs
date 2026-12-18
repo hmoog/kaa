@@ -138,12 +138,12 @@ fn the_spend_path_does_not_move_the_account() {
     let elsewhere = Account::try_new(scene.unnamed.id).unwrap();
     let mut layout = scene.payment(Some(&scene.spender));
     layout.inputs[AT_ACCOUNT] =
-        Extra::account(&scene.account, ChangeController(elsewhere.controller));
+        Input::account(&scene.account, ChangeController(elsewhere.controller));
     layout.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
     let (tx, entries) = layout.build();
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
     layout.inputs[AT_CONTROLLER] =
-        Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
+        Input::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
     let (tx, entries) = layout.build();
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
@@ -203,11 +203,11 @@ fn a_payment_passes_wherever_its_inputs_stand() {
                 scene.account.successor_output(&scene.account.state, place(0)).unwrap(),
             ),
             1 => (
-                Extra::spending_asked(&scene.kit, &scene.controller, caller_at(place(0), false)),
+                Input::spending_asked(&scene.kit, &scene.controller, caller_at(place(0), false)),
                 scene.controller.back(&scene.kit, &scene.controller.state, place(1)),
             ),
             2 => (
-                Extra::controller_asked(&scene.spender, caller_at(place(1), false)),
+                Input::controller_asked(&scene.spender, caller_at(place(1), false)),
                 controller_output(&scene.kit, &scene.spender, place(2)),
             ),
             _ => (scene.coin_in(), pay(10 * KAS - FEE)),
@@ -305,7 +305,7 @@ fn a_recovery_installs_the_names_its_witness_gives() {
             let mut layout = scene.recovery(&next, Some(&scene.recoverer));
             layout.outputs[AT_CONTROLLER] = scene.controller.back(&scene.kit, &held, AT_CONTROLLER);
             layout.inputs[AT_NAMED] =
-                Extra::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, changed));
+                Input::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, changed));
             let (tx, entries) = layout.build();
             tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
         }
@@ -424,22 +424,22 @@ fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
     // and the coin at its address leaves with its reserve.
     let scene = scene();
     let mut closing = scene.payment(Some(&scene.spender));
-    closing.inputs[AT_ACCOUNT] = Extra::account(&scene.account, Close);
+    closing.inputs[AT_ACCOUNT] = Input::account(&scene.account, Close);
     closing.outputs[AT_ACCOUNT] = pay(RESERVE);
     // With the reference to an account that is only spent, the account refuses.
     let (tx, entries) = closing.build();
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
     closing.inputs[AT_CONTROLLER] =
-        Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
+        Input::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
     let (tx, entries) = closing.build();
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let names = scene.controller.state;
     let recovering =
-        Extra::recovering_asked(&scene.kit, &scene.controller, &names, caller_at(AT_ACCOUNT, true));
-    let closed = |recoverer: Extra| {
+        Input::recovering_asked(&scene.kit, &scene.controller, &names, caller_at(AT_ACCOUNT, true));
+    let closed = |recoverer: Input| {
         Layout::paired(vec![
-            (Extra::account(&scene.account, Close), pay(RESERVE)),
+            (Input::account(&scene.account, Close), pay(RESERVE)),
             (recovering.clone(), scene.controller_out()),
             (recoverer, controller_output(&scene.kit, &scene.recoverer, AT_NAMED)),
             (scene.coin_in(), pay(10 * KAS - FEE)),
@@ -447,13 +447,13 @@ fn the_spend_path_does_not_let_the_account_close_and_the_recovery_path_does() {
         .build()
     };
     let (tx, entries) =
-        closed(Extra::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, true)));
+        closed(Input::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, true)));
     tx.assert_accepted(&entries);
     scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
 
     // The policy passes the account's change on: with the recovery controller asked about a spend,
     // the policy refuses.
-    let (tx, entries) = closed(Extra::named(&scene.recoverer));
+    let (tx, entries) = closed(Input::named(&scene.recoverer));
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
@@ -484,11 +484,11 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
         (
-            Extra::account(&scene.account, ChangeController(elsewhere.controller)),
+            Input::account(&scene.account, ChangeController(elsewhere.controller)),
             scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap(),
         ),
         (
-            Extra::recovering_asked(
+            Input::recovering_asked(
                 &scene.kit,
                 &scene.controller,
                 &names,
@@ -497,7 +497,7 @@ fn a_recovery_may_also_move_the_account_to_another_controller() {
             scene.controller_out(),
         ),
         (
-            Extra::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, true)),
+            Input::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, true)),
             controller_output(&scene.kit, &scene.recoverer, AT_NAMED),
         ),
         payer(),
@@ -532,8 +532,8 @@ fn the_recovery_path_also_spends_what_the_account_holds() {
     let names = scene.controller.state;
     let layout = Layout::paired(vec![
         (scene.account_in(), scene.account_out()),
-        (Extra::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
-        (Extra::named(&scene.recoverer), controller_output(&scene.kit, &scene.recoverer, AT_NAMED)),
+        (Input::recovering(&scene.kit, &scene.controller, &names), scene.controller_out()),
+        (Input::named(&scene.recoverer), controller_output(&scene.kit, &scene.recoverer, AT_NAMED)),
         (scene.coin_in(), pay(10 * KAS - FEE)),
     ]);
     let (tx, entries) = layout.build();
@@ -659,10 +659,10 @@ fn the_successor_stands_at_any_output_and_every_rule_follows_it() {
     let mut moving = misplaced_spend(&scene);
     let elsewhere = Account::try_new(scene.unnamed.id).unwrap();
     moving.inputs[AT_ACCOUNT] =
-        Extra::account(&scene.account, ChangeController(elsewhere.controller));
+        Input::account(&scene.account, ChangeController(elsewhere.controller));
     moving.outputs[AT_ACCOUNT] = scene.account.successor_output(&elsewhere, AT_ACCOUNT).unwrap();
     moving.inputs[AT_CONTROLLER] =
-        Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
+        Input::spending_asked(&scene.kit, &scene.controller, caller_at(AT_ACCOUNT, true));
     let unseen = misplaced(scene.payment(Some(&scene.unnamed)));
     for attempt in [renamed, moving, unseen] {
         let (tx, entries) = attempt.build();
@@ -697,7 +697,7 @@ fn the_spend_controller_receives_the_reference_to_the_policy() {
         [caller_at(AT_ACCOUNT, false), caller_at(AT_NAMED, false), caller_at(AT_CONTROLLER, true)]
     {
         let mut layout = scene.payment(Some(&scene.spender));
-        layout.inputs[AT_NAMED] = Extra::controller_asked(&scene.spender, caller_ref);
+        layout.inputs[AT_NAMED] = Input::controller_asked(&scene.spender, caller_ref);
         let (tx, entries) = layout.build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
@@ -717,7 +717,7 @@ fn the_recovery_controller_receives_the_reference_to_the_policy() {
         for changed in [false, true] {
             let mut layout = scene.recovery(&state, Some(&scene.recoverer));
             layout.inputs[AT_NAMED] =
-                Extra::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, changed));
+                Input::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, changed));
             let (tx, entries) = layout.build();
             match changed == changes {
                 true => tx.assert_accepted(&entries),
@@ -730,7 +730,7 @@ fn the_recovery_controller_receives_the_reference_to_the_policy() {
     for caller in [0, AT_NAMED] {
         let mut layout = scene.recovery(&next, Some(&scene.recoverer));
         layout.inputs[AT_NAMED] =
-            Extra::controller_asked(&scene.recoverer, caller_at(caller, true));
+            Input::controller_asked(&scene.recoverer, caller_at(caller, true));
         let (tx, entries) = layout.build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
@@ -740,11 +740,11 @@ fn the_recovery_controller_receives_the_reference_to_the_policy() {
         Layout::paired(vec![
             payer(),
             (
-                Extra::recovering_asked(&scene.kit, &scene.controller, &names, caller_at(0, true)),
+                Input::recovering_asked(&scene.kit, &scene.controller, &names, caller_at(0, true)),
                 scene.controller_out(),
             ),
             (
-                Extra::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, changed)),
+                Input::controller_asked(&scene.recoverer, caller_at(AT_CONTROLLER, changed)),
                 controller_output(&scene.kit, &scene.recoverer, AT_NAMED),
             ),
         ])
@@ -765,7 +765,7 @@ fn the_account_checks_the_caller_reference_its_controller_reads() {
     let scene = scene();
     let mut layout = scene.payment(Some(&scene.spender));
     layout.inputs[AT_CONTROLLER] =
-        Extra::spending_asked(&scene.kit, &scene.controller, caller_at(AT_NAMED, false));
+        Input::spending_asked(&scene.kit, &scene.controller, caller_at(AT_NAMED, false));
     let (tx, entries) = layout.build();
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
 
@@ -773,7 +773,7 @@ fn the_account_checks_the_caller_reference_its_controller_reads() {
     let layout = Layout::paired(vec![
         (scene.account_in(), scene.account_out()),
         (
-            Extra::recovering_asked(
+            Input::recovering_asked(
                 &scene.kit,
                 &scene.controller,
                 &names,
@@ -781,7 +781,7 @@ fn the_account_checks_the_caller_reference_its_controller_reads() {
             ),
             scene.controller_out(),
         ),
-        (Extra::named(&scene.recoverer), controller_output(&scene.kit, &scene.recoverer, AT_NAMED)),
+        (Input::named(&scene.recoverer), controller_output(&scene.kit, &scene.recoverer, AT_NAMED)),
         (scene.coin_in(), pay(10 * KAS - FEE)),
     ]);
     let (tx, entries) = layout.build();
@@ -799,10 +799,10 @@ fn spent_without_its_caller_the_policy_answers_whatever_its_witness_says() {
         Layout::paired(vec![
             payer(),
             (
-                Extra::spending_asked(&scene.kit, &scene.controller, caller_ref),
+                Input::spending_asked(&scene.kit, &scene.controller, caller_ref),
                 scene.controller_out(),
             ),
-            (Extra::named(&scene.spender), controller_output(&scene.kit, &scene.spender, AT_NAMED)),
+            (Input::named(&scene.spender), controller_output(&scene.kit, &scene.spender, AT_NAMED)),
         ])
         .build()
     };
@@ -943,7 +943,7 @@ fn a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_open
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     let mut layout = closed.payment(None);
     layout.inputs[AT_CONTROLLER] =
-        Extra::spending_asked(&closed.kit, &closed.controller, caller_at(AT_CONTROLLER, false));
+        Input::spending_asked(&closed.kit, &closed.controller, caller_at(AT_CONTROLLER, false));
     let (tx, entries) = layout.build();
     tx.assert_refused_by(&entries, &[AT_ACCOUNT]);
     // The recovery controller repairs it as before.
@@ -968,7 +968,7 @@ fn a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_open
     let theirs =
         Recoverable { spend: open.unnamed.id, recovery: Recovery::Controller(open.unnamed.id) };
     let mut layout = open.recovery(&theirs, None);
-    layout.inputs[AT_CONTROLLER] = Extra::recovering_asked(
+    layout.inputs[AT_CONTROLLER] = Input::recovering_asked(
         &open.kit,
         &open.controller,
         &theirs,

@@ -137,13 +137,13 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         let policy = &moving.path[0];
         let (mut by_hand, entries) = Layout {
             inputs: vec![
-                Extra::account(&scene.account, ChangeController(scene.spender.id)),
-                Extra {
+                Input::account(&scene.account, ChangeController(scene.spender.id)),
+                Input {
                     coin: policy.coin.clone(),
                     signature_script: policy.signature_script(&caller_ref),
                 },
-                Extra::unsigned(scene.spender.coin.clone()),
-                Extra::address(scene.account.id, scene.coin.clone()),
+                Input::unsigned(scene.spender.coin.clone()),
+                Input::address(scene.account.id, scene.coin.clone()),
             ],
             outputs: moving.unsigned(kit).unwrap().outputs,
         }
@@ -210,13 +210,13 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     assert_refused!(old.signing_hash(kit), DevkitError::PolicyAsksElsewhere(0));
     let (mut by_hand, entries) = Layout {
         inputs: vec![
-            Extra::account(&account, Keep),
-            Extra {
+            Input::account(&account, Keep),
+            Input {
                 coin: old.path[0].coin.clone(),
                 signature_script: old.path[0].signature_script(&caller_at(0, false)),
             },
-            Extra::unsigned(scene.spender.coin.clone()),
-            Extra::address(account.id, old.coins[0].clone()),
+            Input::unsigned(scene.spender.coin.clone()),
+            Input::address(account.id, old.coins[0].clone()),
         ],
         outputs: old.unsigned(kit).unwrap().outputs,
     }

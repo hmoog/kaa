@@ -21,8 +21,8 @@ fn taken(value: u64) -> TransactionOutput {
 }
 
 /// `controller` beside an account at input 0 that names another controller next, or none.
-fn asked_about_a_change(controller: &OpenController) -> Extra {
-    Extra::controller_asked(controller, caller_at(0, true))
+fn asked_about_a_change(controller: &OpenController) -> Input {
+    Input::controller_asked(controller, caller_at(0, true))
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn a_closed_account_does_not_come_back() {
     );
     for back in [loose, account_output(&account, &account.state, RESERVE, 0)] {
         let (tx, entries) = raw(
-            &[Extra::account(&account, Close), asked_about_a_change(&controller)],
+            &[Input::account(&account, Close), asked_about_a_change(&controller)],
             &[back, controller_output(&kit, &controller, 1)],
         );
         assert_rejected(&tx, &entries, 0);
@@ -58,9 +58,9 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     let closes = |signature_script: Vec<u8>| {
         raw(
             &[
-                Extra { signature_script, coin: account.coin.clone() },
+                Input { signature_script, coin: account.coin.clone() },
                 asked_about_a_change(&controller),
-                Extra::address(account.id, coin.clone()),
+                Input::address(account.id, coin.clone()),
             ],
             &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         )
@@ -75,7 +75,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     account.check_closed(&tx, &entries, 0).unwrap();
 
     let late = kit.deposit(account.id, 0x93, 5 * KAS);
-    let (tx, entries) = raw(&[Extra::address(account.id, late)], &[taken(5 * KAS - FEE)]);
+    let (tx, entries) = raw(&[Input::address(account.id, late)], &[taken(5 * KAS - FEE)]);
     assert_rejected(&tx, &entries, 0);
 
     // The empty push is the one form it closes for. Zero in any other length reads as false too,
@@ -83,9 +83,9 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // zero bytes, one, and the zero with a sign.
     for signature_script in [
         account.state.signature_script(ChangeController(Hash::default())).to_vec(),
-        Extra::account_pushing(&account, vec![0x02, 0x00, 0x00]).signature_script,
-        Extra::account_pushing(&account, vec![0x01, 0x00]).signature_script,
-        Extra::account_pushing(&account, vec![0x01, 0x80]).signature_script,
+        Input::account_pushing(&account, vec![0x02, 0x00, 0x00]).signature_script,
+        Input::account_pushing(&account, vec![0x01, 0x00]).signature_script,
+        Input::account_pushing(&account, vec![0x01, 0x80]).signature_script,
     ] {
         let (tx, entries) = closes(signature_script);
         assert_rejected(&tx, &entries, 0);
@@ -96,12 +96,12 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // says the account stays as it is.
     let (account, controller) = open_account(&kit, 0x94);
     let (tx, entries) = raw(
-        &[Extra::account(&account, Close), Extra::ordinary(Coin::ordinary(0x95, KAS))],
+        &[Input::account(&account, Close), Input::ordinary(Coin::ordinary(0x95, KAS))],
         &[taken(RESERVE + KAS - FEE)],
     );
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
-        &[Extra::account(&account, Close), Extra::controller(&controller)],
+        &[Input::account(&account, Close), Input::controller(&controller)],
         &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
     );
     assert_rejected(&tx, &entries, 0);

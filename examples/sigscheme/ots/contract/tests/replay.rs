@@ -213,7 +213,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     twin.outputs[AT_ACCOUNT].covenant = Some(CovenantBinding::new(AT_ACCOUNT as u16, twin_id));
     let mut twin_coin = coin;
     twin_coin.utxo.script_public_key = Address::try_new(twin_id).unwrap().script_public_key();
-    twin.extras = vec![Extra::address(twin_id, twin_coin)];
+    twin.extras = vec![Input::address(twin_id, twin_coin)];
     assert_ne!(twin.sighash(), raw.sighash());
     assert_eq!(outpoints(&twin), outpoints(&raw));
 

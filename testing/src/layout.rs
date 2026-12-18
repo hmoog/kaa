@@ -2,13 +2,13 @@
 
 use kaspa_consensus_core::tx::{Transaction, TransactionOutput, UtxoEntry};
 
-use crate::{Extra, raw};
+use crate::{Input, raw};
 
 /// The inputs and the outputs of a transaction that is not built yet.
 #[derive(Clone)]
 pub struct Layout {
     /// The inputs, in order.
-    pub inputs: Vec<Extra>,
+    pub inputs: Vec<Input>,
     /// The outputs, in order.
     pub outputs: Vec<TransactionOutput>,
 }
@@ -16,7 +16,7 @@ pub struct Layout {
 impl Layout {
     /// A layout in which each input of `pairs` stands beside what comes back for it at the output
     /// of the same index.
-    pub fn paired(pairs: Vec<(Extra, TransactionOutput)>) -> Self {
+    pub fn paired(pairs: Vec<(Input, TransactionOutput)>) -> Self {
         let (inputs, outputs) = pairs.into_iter().unzip();
         Self { inputs, outputs }
     }

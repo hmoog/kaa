@@ -109,18 +109,18 @@ impl Keys {
         let mut changed = next.controller != plan.account.state.controller;
         let mut inputs = vec![None; plan.signer_index()];
         inputs[plan.account_index()] =
-            Some(Extra::account(&plan.account, ChangeController(next.controller)));
+            Some(Input::account(&plan.account, ChangeController(next.controller)));
         let mut caller = plan.account_index();
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
             let signature_script = policy.signature_script(&caller_at(caller, changed));
-            inputs[at] = Some(Extra { coin: policy.coin.clone(), signature_script });
+            inputs[at] = Some(Input { coin: policy.coin.clone(), signature_script });
             changed |= policy.changed;
             caller = at;
         }
         let caller_ref = caller_at(caller, changed);
-        let mut inputs: Vec<Extra> = inputs.into_iter().map(Option::unwrap).collect();
-        inputs.push(Extra { coin: plan.signer.coin.clone(), signature_script: vec![] });
-        inputs.extend(plan.coins.iter().map(|coin| Extra::address(plan.account.id, coin.clone())));
+        let mut inputs: Vec<Input> = inputs.into_iter().map(Option::unwrap).collect();
+        inputs.push(Input { coin: plan.signer.coin.clone(), signature_script: vec![] });
+        inputs.extend(plan.coins.iter().map(|coin| Input::address(plan.account.id, coin.clone())));
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
         tx.inputs[plan.signer_index()].signature_script = signature_script(
@@ -157,11 +157,11 @@ impl Keys {
 
     /// This chain's controller as an input with no witness yet, and its successor one key on at
     /// output `index`: the parts of a transaction built by hand, for [`Keys::sign_exactly`].
-    pub fn by_hand(&self, kit: &Kit<'_>, index: usize) -> (Extra, TransactionOutput) {
+    pub fn by_hand(&self, kit: &Kit<'_>, index: usize) -> (Input, TransactionOutput) {
         let script =
             Ots { public_key: self.chain.after(self.used) }.script_public_key(kit).unwrap();
         (
-            Extra { coin: self.signer.coin.clone(), signature_script: vec![] },
+            Input { coin: self.signer.coin.clone(), signature_script: vec![] },
             self.signer.coin.back(script, self.signer.id, index),
         )
     }

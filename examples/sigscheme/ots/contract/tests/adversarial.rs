@@ -96,8 +96,8 @@ impl Scene {
     }
 
     /// A further coin of the account, with its witness.
-    fn coin(&self, tag: u8, value: u64) -> Extra {
-        Extra::address(self.account.id, self.kit.deposit(self.account.id, tag, value))
+    fn coin(&self, tag: u8, value: u64) -> Input {
+        Input::address(self.account.id, self.kit.deposit(self.account.id, tag, value))
     }
 }
 
@@ -522,7 +522,7 @@ fn nothing_can_be_appended_to_the_signed_transaction() {
     // A stranger appends a key-locked coin and takes it back less a fee. The coin asks nothing of
     // the account, and its own signature is good. The controller refuses: nobody signed that input
     // or that output.
-    let coin = Extra::ordinary(Coin::ordinary(0xa1, KAS));
+    let coin = Input::ordinary(Coin::ordinary(0xa1, KAS));
     let mut raw = scene.raw.clone();
     raw.extras.push(coin.clone());
     raw.outputs.push(TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()));
@@ -669,8 +669,8 @@ fn the_account_cannot_be_left_out() {
     // transaction with no account in it. It moves nothing of any account and uses up a key of the
     // chain.
     let inputs = [
-        Extra { coin: scene.signer.coin.clone(), signature_script: vec![] },
-        Extra::ordinary(Coin::ordinary(0xe7, KAS)),
+        Input { coin: scene.signer.coin.clone(), signature_script: vec![] },
+        Input::ordinary(Coin::ordinary(0xe7, KAS)),
     ];
     let moved_on =
         Ots { public_key: scene.raw.next_public_key }.script_public_key(&scene.kit).unwrap();
@@ -692,12 +692,12 @@ fn the_account_cannot_be_left_out() {
 /// `signature` in the controller's witness.
 fn with_front(
     scene: &Scene,
-    front: Extra,
+    front: Input,
     first: TransactionOutput,
     signature: &Signature,
 ) -> (Transaction, Vec<UtxoEntry>) {
     let mut inputs =
-        vec![front, Extra { coin: scene.signer.coin.clone(), signature_script: vec![] }];
+        vec![front, Input { coin: scene.signer.coin.clone(), signature_script: vec![] }];
     inputs.extend(scene.raw.extras.iter().cloned());
     let mut outputs = scene.raw.outputs.clone();
     outputs[AT_ACCOUNT] = first;
@@ -722,7 +722,7 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
 
     // With the owner's signature for the real spend.
     let (tx, entries) =
-        with_front(&scene, Extra::ordinary(coin.clone()), first.clone(), &scene.signature);
+        with_front(&scene, Input::ordinary(coin.clone()), first.clone(), &scene.signature);
     tx.assert_rejected(&entries, AT_CONTROLLER);
     // The coins refuse as well: no input carries their account's ID.
     tx.assert_rejected(&entries, FIRST_COIN);
@@ -735,7 +735,7 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
     read.account = Live { id: Hash::default(), coin: coin.clone(), state: scene.account.state };
     read.outputs[AT_ACCOUNT] = first.clone();
     let signature = scene.chain.key(0).sign(&read.sighash());
-    let (tx, entries) = with_front(&scene, Extra::ordinary(coin), first, &signature);
+    let (tx, entries) = with_front(&scene, Input::ordinary(coin), first, &signature);
     tx.run(&entries, AT_CONTROLLER).unwrap();
     tx.assert_rejected(&entries, FIRST_COIN);
     tx.assert_rejected(&entries, SECOND_COIN);
@@ -783,7 +783,7 @@ fn a_coin_at_an_address_follows_only_its_own_account_even_when_the_owner_signs()
     // A second account that names the same controller. Nothing in a script forbids it: an account
     // names whatever its opener chose.
     let second = kit.open_account(0x7d, scene.signer.id);
-    let front = Extra {
+    let front = Input {
         coin: second.coin.clone(),
         signature_script: second.state.signature_script(Keep).to_vec(),
     };

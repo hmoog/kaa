@@ -103,15 +103,15 @@ pub fn open_recoverable_unchecked(
 // ---------------------------------------------------------------------------
 
 /// A recovery policy, and the open controller it asks, as inputs of a transaction built by hand.
-pub trait ExtraExt {
+pub trait InputExt {
     /// The open controller `controller` beside the recovery policy at input 1, which asks it about
     /// a spend.
-    fn named(controller: &OpenController) -> Extra {
-        Extra::controller_asked(controller, caller_at(AT_CONTROLLER, false))
+    fn named(controller: &OpenController) -> Input {
+        Input::controller_asked(controller, caller_at(AT_CONTROLLER, false))
     }
 
     /// A recovery policy on its spend path, beside the account at input 0, which is only spent.
-    fn spending(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Extra {
+    fn spending(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Input {
         Self::spending_asked(kit, controller, caller_at(AT_ACCOUNT, false))
     }
 
@@ -121,8 +121,8 @@ pub trait ExtraExt {
         kit: &Kit<'_>,
         controller: &Live<Recoverable>,
         caller_ref: CallerRef,
-    ) -> Extra {
-        Extra {
+    ) -> Input {
+        Input {
             signature_script: controller.state.spend_signature_script(kit, &caller_ref).unwrap(),
             coin: controller.coin.clone(),
         }
@@ -130,7 +130,7 @@ pub trait ExtraExt {
 
     /// A recovery policy on its recovery path, beside the account at input 0, which is only spent.
     /// The witness holds the two names of `next`.
-    fn recovering(kit: &Kit<'_>, controller: &Live<Recoverable>, next: &Recoverable) -> Extra {
+    fn recovering(kit: &Kit<'_>, controller: &Live<Recoverable>, next: &Recoverable) -> Input {
         Self::recovering_asked(kit, controller, next, caller_at(AT_ACCOUNT, false))
     }
 
@@ -140,8 +140,8 @@ pub trait ExtraExt {
         controller: &Live<Recoverable>,
         next: &Recoverable,
         caller_ref: CallerRef,
-    ) -> Extra {
-        Extra {
+    ) -> Input {
+        Input {
             signature_script: controller
                 .state
                 .recovery_signature_script(kit, &caller_ref, next)
@@ -151,7 +151,7 @@ pub trait ExtraExt {
     }
 }
 
-impl ExtraExt for Extra {}
+impl InputExt for Input {}
 
 /// A payment of the whole of `coin`, less the fee, to whoever builds it. The account is input 0,
 /// `controller` takes its spend path at input 1, `beside` stands at input 2 if there is one, asked
@@ -166,15 +166,15 @@ pub fn payment(
 ) -> Layout {
     let mut pairs = vec![
         (
-            Extra::account(account, Keep),
+            Input::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
-        (Extra::spending(kit, controller), controller.back(kit, &controller.state, AT_CONTROLLER)),
+        (Input::spending(kit, controller), controller.back(kit, &controller.state, AT_CONTROLLER)),
     ];
     if let Some(beside) = beside {
-        pairs.push((Extra::named(beside), controller_output(kit, beside, AT_NAMED)));
+        pairs.push((Input::named(beside), controller_output(kit, beside, AT_NAMED)));
     }
-    pairs.push((Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
+    pairs.push((Input::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
     Layout::paired(pairs)
 }
 
@@ -189,17 +189,17 @@ pub fn direct_payment(
 ) -> Layout {
     Layout::paired(vec![
         (
-            Extra::account(account, Keep),
+            Input::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
-        (Extra::controller(controller), controller_output(kit, controller, AT_CONTROLLER)),
-        (Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
+        (Input::controller(controller), controller_output(kit, controller, AT_CONTROLLER)),
+        (Input::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
 
 /// A coin of whoever builds a transaction, and its change: what pays the fee where no coin does.
-pub fn payer() -> (Extra, TransactionOutput) {
-    (Extra::ordinary(Coin::ordinary(0xee, KAS)), pay(KAS - FEE))
+pub fn payer() -> (Input, TransactionOutput) {
+    (Input::ordinary(Coin::ordinary(0xee, KAS)), pay(KAS - FEE))
 }
 
 // ---------------------------------------------------------------------------
@@ -242,8 +242,8 @@ pub fn scene() -> Scene {
 
 impl Scene {
     /// The account as input 0, coming back as it is.
-    pub fn account_in(&self) -> Extra {
-        Extra::account(&self.account, Keep)
+    pub fn account_in(&self) -> Input {
+        Input::account(&self.account, Keep)
     }
 
     /// The account's successor as it was.
@@ -252,8 +252,8 @@ impl Scene {
     }
 
     /// The coin at the account's address as an input.
-    pub fn coin_in(&self) -> Extra {
-        Extra::address(self.account.id, self.coin.clone())
+    pub fn coin_in(&self) -> Input {
+        Input::address(self.account.id, self.coin.clone())
     }
 
     /// The controller's successor as it was, admitted by input 1.
@@ -276,13 +276,13 @@ impl Scene {
         let mut pairs = vec![
             payer(),
             (
-                Extra::recovering(&self.kit, &self.controller, next),
+                Input::recovering(&self.kit, &self.controller, next),
                 self.controller.back(&self.kit, next, AT_CONTROLLER),
             ),
         ];
         if let Some(beside) = beside {
             pairs.push((
-                Extra::controller_asked(beside, caller_ref),
+                Input::controller_asked(beside, caller_ref),
                 controller_output(&self.kit, beside, AT_NAMED),
             ));
         }

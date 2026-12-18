@@ -15,14 +15,14 @@ use crate::{ScriptPublicKeyTestExt, TransactionTestExt, open::OpenController};
 
 /// An input and the signature script that spends it.
 #[derive(Clone)]
-pub struct Extra {
+pub struct Input {
     /// The coin the input spends.
     pub coin: Coin,
     /// The signature script, empty while the witness is not written.
     pub signature_script: Vec<u8>,
 }
 
-impl Extra {
+impl Input {
     /// `account` with the witness of `operation`, whatever it names.
     pub fn account(account: &Live<Account>, operation: AccountOperation) -> Self {
         Self {
@@ -78,13 +78,13 @@ impl Extra {
 /// The transaction of `inputs`, with their witnesses, and `outputs`, laid out with no help from the
 /// Argent runtime and with nothing run, and its spent entries. An ordinary coin with an empty
 /// witness is signed last, over the whole transaction.
-pub fn raw(inputs: &[Extra], outputs: &[TransactionOutput]) -> (Transaction, Vec<UtxoEntry>) {
+pub fn raw(inputs: &[Input], outputs: &[TransactionOutput]) -> (Transaction, Vec<UtxoEntry>) {
     raw_with(inputs, outputs, &[], 0)
 }
 
 /// As [`raw`], with the payload `payload` and the lock time `lock_time`.
 pub fn raw_with(
-    inputs: &[Extra],
+    inputs: &[Input],
     outputs: &[TransactionOutput],
     payload: &[u8],
     lock_time: u64,

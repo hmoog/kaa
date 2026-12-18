@@ -231,10 +231,10 @@ fn a_lower_level_is_repaired_without_the_account() {
     let (signing, moved_on) = scene.last.by_hand(kit, 2);
     let inputs = [
         // No caller holds this witness to a caller reference.
-        Extra::recovering_asked(kit, second, &next, caller_at(3, false)),
-        Extra::recovering_asked(kit, third, &third.state, caller_at(0, true)),
+        Input::recovering_asked(kit, second, &next, caller_at(3, false)),
+        Input::recovering_asked(kit, third, &third.state, caller_at(0, true)),
         signing,
-        Extra::ordinary(Coin::ordinary(0xee, KAS)),
+        Input::ordinary(Coin::ordinary(0xee, KAS)),
     ];
     let outputs =
         [second.back(kit, &next, 0), third.back(kit, &third.state, 1), moved_on, pay(KAS - FEE)];
@@ -253,10 +253,10 @@ fn a_lower_level_is_repaired_without_the_account() {
     // level's spend path refuses.
     let (signing, moved_on) = scene.third.keys.by_hand(kit, 2);
     let inputs = [
-        Extra::recovering_asked(kit, second, &next, caller_at(3, false)),
-        Extra::spending_asked(kit, third, caller_at(0, true)),
+        Input::recovering_asked(kit, second, &next, caller_at(3, false)),
+        Input::spending_asked(kit, third, caller_at(0, true)),
         signing,
-        Extra::ordinary(Coin::ordinary(0xee, KAS)),
+        Input::ordinary(Coin::ordinary(0xee, KAS)),
     ];
     let outputs = [outputs[0].clone(), outputs[1].clone(), moved_on, pay(KAS - FEE)];
     let (mut tx, entries) = raw(&inputs, &outputs);

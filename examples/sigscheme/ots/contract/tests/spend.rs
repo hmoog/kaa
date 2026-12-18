@@ -139,13 +139,13 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     for output in &mut created {
         output.covenant = Some(CovenantBinding::new(0, id));
     }
-    let (opening, entries) = raw(&[Extra::ordinary(fund)], &created);
+    let (opening, entries) = raw(&[Input::ordinary(fund)], &created);
     opening.assert_accepted(&entries);
     assert!(state.verify_genesis(&kit, &opening).is_err());
 
     let next_public_key = chain.after(0);
     let next = Ots { public_key: next_public_key }.script_public_key(&kit).unwrap();
-    let inputs = [0, 1].map(|index| Extra {
+    let inputs = [0, 1].map(|index| Input {
         coin: Coin::from_output(&opening, index).unwrap(),
         signature_script: vec![],
     });
