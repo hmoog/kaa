@@ -41,7 +41,7 @@ pub fn scripts() -> &'static Artifact {
     SHIPPED.get_or_init(|| Schnorr::artifact().unwrap())
 }
 
-/// The script in a kit with the framework.
+/// A kit over the sigscheme's app alone.
 pub fn kit() -> Kit<'static> {
     Kit::new(&[scripts()]).unwrap()
 }
@@ -72,7 +72,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Live<Schnorr> {
 /// An account that names a Schnorr sigscheme directly. The controller holds the public key of
 /// `owner`. The account holds one coin of [`DEPOSIT`].
 pub struct Scene {
-    /// The script in a kit with the framework.
+    /// A kit over the sigscheme's app alone.
     pub kit: Kit<'static>,
     /// The key the controller holds the public key of.
     pub owner: Keypair,
@@ -192,7 +192,7 @@ pub fn put_signature(
 /// The witness of the account at input 0 for the operation beside it, and of each coin of `account`
 /// at the inputs of `coins`. Ordinary coins at the inputs of `ordinary` are signed last, over the
 /// transaction as it then stands.
-pub fn put_framework_witnesses(
+pub fn put_account_witnesses(
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     account: Option<(&Live<Account>, AccountOperation)>,

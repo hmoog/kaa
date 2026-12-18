@@ -40,7 +40,7 @@ pub fn scripts() -> &'static Artifact {
     SHIPPED.get_or_init(|| SlhDsa::artifact().unwrap())
 }
 
-/// The script in a kit with the framework.
+/// A kit over the sigscheme's app alone.
 pub fn kit() -> Kit<'static> {
     Kit::new(&[scripts()]).unwrap()
 }
@@ -72,7 +72,7 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Live<SlhDsa> {
 /// An account that names an SLH-DSA sigscheme directly. The controller holds the public key of
 /// `owner`. The account holds one coin of [`DEPOSIT`].
 pub struct Scene {
-    /// The script in a kit with the framework.
+    /// A kit over the sigscheme's app alone.
     pub kit: Kit<'static>,
     /// The key the controller holds the public key of.
     pub owner: SigningKey<Sha2_128s>,

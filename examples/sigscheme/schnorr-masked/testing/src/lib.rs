@@ -32,7 +32,7 @@ pub fn scripts() -> &'static Artifact {
     SHIPPED.get_or_init(|| SchnorrMasked::artifact().unwrap())
 }
 
-/// The scripts in a kit with the framework.
+/// A kit over the sigscheme's app alone.
 pub fn kit() -> Kit<'static> {
     Kit::new(&[scripts()]).unwrap()
 }
@@ -131,7 +131,7 @@ pub fn signed(kit: &Kit<'_>, plan: &Plan, key: Key) -> Transaction {
 
 /// One account that names one controller, with one coin of 10 KAS: the layout of the library today.
 pub struct Scene {
-    /// The scripts in a kit with the framework.
+    /// A kit over the sigscheme's app alone.
     pub kit: Kit<'static>,
     /// The key the controller holds the commitment to.
     pub key: Key,
