@@ -407,7 +407,10 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_eq!(names.script_public_key(&kit()).unwrap(), script);
     let wider = Ots::CONTRACTS
         .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-            let (rule, more) = ("require(id != zero);", "require(next_public_key != zero);");
+            let (rule, more) = (
+                "require(OpWotsC(signature, m, public_key));",
+                "require(next_public_key != public_key);",
+            );
             assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
             source.replace(rule, &format!("{rule}\n        {more}"))
         })

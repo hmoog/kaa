@@ -28,6 +28,7 @@ use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey};
 use kaspa_consensus_core::{
     Hash,
     hashing::{
+        covenant_id::covenant_id,
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
         sighash_type::{SIG_HASH_ALL, SIG_HASH_NONE},
     },
@@ -741,10 +742,10 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
 
 #[test]
 fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
-    // Anyone can pay to a controller's script in an output that belongs to no covenant. The script
-    // refuses to run on an output without a covenant ID. The owner signs here, to give the copy
-    // every chance, and the copy's successor is bound to nothing, as an input outside every
-    // covenant authorizes no output.
+    // Anyone can pay to a controller's script in an output that belongs to no covenant. Such a copy
+    // is never spent: the script asks for the one output bound to its input, and the engine counts
+    // an output for an input only where the input carries the output's covenant ID already. The
+    // owner signs here, to give the copy every chance.
     //
     // The account at input 0 refuses as well: it asks for an input that carries the ID it names,
     // and the copy carries none. That is no cover for the rule. A copy need not stand behind an
@@ -763,6 +764,15 @@ fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
     let tx = layout.owner_signed(&kit, chain.key(0));
     tx.assert_rejected(&layout.entries(), AT_OTS);
     tx.assert_rejected(&layout.entries(), AT_ACCOUNT);
+
+    // The copy's successor bound to the copy's input after all, which opens a covenant of its own.
+    // That is no successor the script finds either: the copy carried no ID.
+    let mut opening = layout.clone();
+    let outputs = [(AT_OTS as u32, &opening.outputs[AT_OTS])];
+    let id = covenant_id(signer.coin.outpoint, outputs.into_iter());
+    opening.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, id));
+    let tx = opening.owner_signed(&kit, chain.key(0));
+    tx.assert_rejected(&opening.entries(), AT_OTS);
 }
 
 #[test]

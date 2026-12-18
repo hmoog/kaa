@@ -12,9 +12,6 @@ contract SigScheme(byte[32] init_public_key) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         // :: output next: SigScheme
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
-        byte[32] id = OpInputCovenantId(this.activeInputIndex);
-        byte[32] zero = byte[32](id ^ id);
-        require(id != zero);
         byte[32] m = OpSigHash(1);
         require(OpWotsC(signature, m, public_key));
         State updated = State {public_key: next_public_key};

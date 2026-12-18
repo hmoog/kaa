@@ -115,7 +115,7 @@ then the two. The dispatch tag is the four bytes by which the compiled
 script selects its entry, and the script is the compiled script with its
 state. The compiled script checks the length of each fixed-size argument
 on entry. `Ots::signature_script` builds the witness. With the account
-at input 0 it is 1,927 bytes.
+at input 0 it is 1,915 bytes.
 
 ## What the key signs
 
@@ -217,18 +217,19 @@ sigschemes in one transaction sign two different hashes.
 
 The one entry, `authorize`, in order:
 
-1. reads the covenant ID of its own input and requires it nonzero: the
-   script runs only on an output of a covenant;
-2. takes `m`, the engine's signing hash of its own input
+1. takes `m`, the engine's signing hash of its own input
    ([`m` is the transaction](#m-is-the-transaction));
-3. requires that `OpWotsC` verifies `signature` over `m` under the public key
+2. requires that `OpWotsC` verifies `signature` over `m` under the public key
    ([The public key](#the-public-key));
-4. returns exactly one successor, the output bound to its input, with
+3. returns exactly one successor, the output bound to its input, with
    `next_public_key` for its state. Its value is whatever the key signed.
 
 The script fixes no input and no output for itself, and it reads no
 account. Its successor is the one output bound to its input, wherever
-the key signed it. The account's script is what requires the controller
+the key signed it. That rule also keeps the script to outputs of a
+covenant: the engine counts an output for an input only where the input
+carries the output's covenant ID already, so an output of this script
+outside every covenant is never spent. The account's script is what requires the controller
 it names among the inputs, with the reference to the account at the
 start of its witness, and behind policies each asks the next the same
 way. The sigscheme answers every caller: its signature covers the

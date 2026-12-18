@@ -142,4 +142,4 @@ fn the_compiled_script_takes_one_signing_hash_and_verifies_one_signature() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 153;
+const SCRIPT_BYTES: usize = 141;

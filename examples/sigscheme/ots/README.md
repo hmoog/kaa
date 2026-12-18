@@ -123,12 +123,12 @@ prints it.
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 153 bytes |
-| Witness of the sigscheme's input | 1,927 bytes |
-| Script units of the sigscheme | 117,012 |
-| Transaction | 2,621 bytes |
-| Compute / transient / storage mass | 5,191 / 10,484 / 2,631 |
-| Relay fee floor | 524,200 sompi |
+| Script of the sigscheme | 141 bytes |
+| Witness of the sigscheme's input | 1,915 bytes |
+| Script units of the sigscheme | 116,746 |
+| Transaction | 2,609 bytes |
+| Compute / transient / storage mass | 5,179 / 10,436 / 2,631 |
+| Relay fee floor | 521,800 sompi |
 | Transactions per block, by mass alone | 95 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script
