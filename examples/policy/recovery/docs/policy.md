@@ -1,8 +1,10 @@
 # The recovery policy, rule by rule
 
-The script is [`contracts/policy.ag`](../contracts/policy.ag), 274 bytes
-compiled. The Silverscript the pinned Argent compiler writes for it is
-checked in under [`contracts/generated/`](../contracts/generated/Policy.sil).
+The script is
+[`contract/contracts/policy.ag`](../contract/contracts/policy.ag), 274
+bytes compiled. The Silverscript the pinned Argent compiler writes for
+it is checked in under
+[`contract/contracts/generated/`](../contract/contracts/generated/Policy.sil).
 This document goes through its rules, where it stands in a transaction
 and how it is opened. What the rules add up to, and the test behind
 each claim, is in [security.md](security.md).

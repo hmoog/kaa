@@ -7,7 +7,7 @@ the controller it names, which receives the reference to the account, is
 the framework's guarantee
 ([kaa-core-account](../../../../core/account/README.md)). What a
 recovery policy in front of the sigscheme adds is
-[kaa-examples-policy-recovery](../../../policy/recovery/README.md)'s.
+[kaa-examples-policy-recovery-contract](../../../policy/recovery/README.md)'s.
 
 ## What it guarantees
 
@@ -223,7 +223,7 @@ between, which names one output and has no rule about the account.
   shown.
 - **A real policy in this crate.** Paths are exercised here with a
   fixture. With the recovery policy they are exercised in
-  kaa-examples-policy-recovery.
+  kaa-examples-policy-recovery-contract.
 - **What a repair changes.** A spend is signed for every changed policy
   on the account's way to the sigscheme. Nothing checks what their new
   names lead to.

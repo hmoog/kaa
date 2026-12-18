@@ -10,7 +10,7 @@
 //! `kcc20-reference` checkout under `upstream/`.
 //!
 //! The same sigscheme behind a recovery policy, and a chain of such policies, is walked through in
-//! kaa-examples-policy-recovery's example `chain`.
+//! kaa-examples-policy-recovery-contract's example `chain`.
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
@@ -386,7 +386,7 @@ fn main() -> Result<()> {
         "\nA stopped key chain freezes an account that names its sigscheme directly: nothing else can spend it."
     );
     println!(
-        "kaa-examples-policy-recovery puts the recovery policy between the account and this sigscheme."
+        "kaa-examples-policy-recovery-contract puts the recovery policy between the account and this sigscheme."
     );
     println!("Its example `chain` walks through that, with this sigscheme at every level.");
     println!(

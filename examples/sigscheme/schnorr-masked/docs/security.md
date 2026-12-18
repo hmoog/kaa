@@ -1,4 +1,4 @@
-# kaa-examples-sigscheme-schnorr-masked: security
+# The masked Schnorr sigscheme: security
 
 What the masked Schnorr sigscheme guarantees, the tests that show it,
 what it assumes, and what is not verified. That an asset moves only in a

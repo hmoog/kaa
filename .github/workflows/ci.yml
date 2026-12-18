@@ -84,4 +84,4 @@ jobs:
         run: |
           cargo run -p kaa-examples-sigscheme-ots-wallet --example demo
           cargo run -p kaa-examples-sigscheme-ots-contract --example bench
-          cargo run -p kaa-examples-policy-recovery --example chain
+          cargo run -p kaa-examples-policy-recovery-contract --example chain

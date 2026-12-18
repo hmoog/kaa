@@ -688,9 +688,9 @@ fn a_key_of_the_chain_can_move_the_account() {
     // for where the account goes, `change_controller`, and `authorize` signs a move like any other
     // spend.
     //
-    // Behind a recovery policy (kaa-examples-policy-recovery) that is not so: its spend path
-    // returns the account as it was, and no key of the chain moves the account. That crate tests
-    // it.
+    // Behind a recovery policy (kaa-examples-policy-recovery-contract) that is not so: its spend
+    // path returns the account as it was, and no key of the chain moves the account. That crate
+    // tests it.
     let (fixture, kit, account, signer, stays, _) = funded(3);
     let journal = Journal::open(&fixture.path).unwrap();
     let public_key = signer.state.public_key;
@@ -1282,8 +1282,8 @@ fn a_stopped_chain_stays_stopped() {
     // with no journal, the new controller passes and so does the coin. The account refuses: it asks
     // for the controller it names, and that one is not among the inputs.
     //
-    // An account that names a recovery policy (kaa-examples-policy-recovery) with this sigscheme
-    // for its spend path has a second way. That crate tests it.
+    // An account that names a recovery policy (kaa-examples-policy-recovery-contract) with this
+    // sigscheme for its spend path has a second way. That crate tests it.
     const FRESH: Word = [0xa8; 32];
     let other = Fixture::new();
     let fresh = Journal::create_with_master(&other.path, 3, FRESH).unwrap();

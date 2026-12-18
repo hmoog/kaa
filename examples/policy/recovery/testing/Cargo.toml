@@ -1,0 +1,21 @@
+[package]
+description            = "What the tests of the recovery policy share. Test keys only."
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-policy-recovery-testing"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+# The Argent compiler, for the fixture that checks nothing (contracts/open.ag).
+argent.workspace                                = true
+argent-runtime.workspace                        = true
+kaa-core-account.workspace                      = true
+kaa-devkit-argent.workspace                     = true
+kaa-devkit-wallet.workspace                     = true
+kaa-examples-policy-recovery-contract.workspace = true
+kaa-testing.workspace                           = true
+kaspa-consensus-core.workspace                  = true
+tempfile.workspace                              = true

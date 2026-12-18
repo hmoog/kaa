@@ -1,4 +1,4 @@
-"""Figures for kaa-examples-policy-recovery. Usage: make_recovery.py <out dir>
+"""Figures for the recovery policy. Usage: make_recovery.py <out dir>
 (examples/policy/recovery/docs/images).
 
 repair: a chain of two levels and the inputs of the payment and the

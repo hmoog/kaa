@@ -1,7 +1,8 @@
 //! The checked-in Silverscript is what the pinned compiler produces, and the script is built from
 //! the parts its documents say it is.
 //!
-//! The recovery policy has the same checks in its own crate, `kaa-examples-policy-recovery`.
+//! The recovery policy has the same checks in its own crate,
+//! `kaa-examples-policy-recovery-contract`.
 
 use std::{fs, path::Path};
 

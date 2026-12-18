@@ -761,9 +761,9 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // a one-time-signature sigscheme directly belongs to its key chain altogether: the signature
     // covers the account's successor, and nothing else has a say. So a spend can take the account,
     // and the tokens that name it, to another controller. An account behind a recovery policy
-    // (`kaa-examples-policy-recovery`) is different: there no spend moves it. Here the transfer
-    // above also hands the account to the other controller, and keeps 200 of the tokens for the
-    // account.
+    // (`kaa-examples-policy-recovery-contract`) is different: there no spend moves it. Here the
+    // transfer above also hands the account to the other controller, and keeps 200 of the tokens
+    // for the account.
     let kept = scene.covenant(200);
     let mut handed = transfer.clone().change_controller(other.id);
     handed.transfers[0].outputs =

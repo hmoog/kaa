@@ -12,8 +12,8 @@
 //
 // It has no rule about the account. So whoever opens the controller it
 // names decides everything, the account's successor included. A real
-// policy says what each of its paths may change, as kaa-examples-policy-recovery
-// does.
+// policy says what each of its paths may change, as
+// kaa-examples-policy-recovery-contract does.
 //
 // This is a test fixture, not a shipped policy.
 

@@ -1,8 +1,8 @@
 # KAA: Kaspa Account Abstraction, on Kaspa's covenants. Experimental research code.
 #
 # One workspace: the scripts under core/, the kit to build on them under
-# devkit/, example sigschemes and policies under examples/, and what the tests
-# share under testing/. A package is kaa- and its folder path:
+# devkit/, example sigschemes and policies under examples/, each a folder of
+# crates, and what the tests share under testing/. A package is kaa- and its folder path:
 # kaa-core-account is core/account/, kaa-examples-sigscheme-ots-wallet is
 # examples/sigscheme/ots/wallet/, kaa-testing is testing/.
 #
@@ -18,9 +18,12 @@ members = [
   "examples/sigscheme/ots/contract",
   "examples/sigscheme/ots/wallet",
   "examples/sigscheme/ots/testing",
-  "examples/policy/recovery",
-  "examples/sigscheme/schnorr",
-  "examples/sigscheme/schnorr-masked",
+  "examples/policy/recovery/contract",
+  "examples/policy/recovery/testing",
+  "examples/sigscheme/schnorr/contract",
+  "examples/sigscheme/schnorr/testing",
+  "examples/sigscheme/schnorr-masked/contract",
+  "examples/sigscheme/schnorr-masked/testing",
   "testing",
 ]
 resolver = "3"
@@ -35,15 +38,20 @@ resolver = "3"
   license = "0BSD"
 
   [workspace.dependencies]
-  kaa-core-account                    = { path = "core/account" }
-  kaa-core-txscript                   = { path = "core/txscript" }
-  kaa-devkit-argent                   = { path = "devkit/argent" }
-  kaa-devkit-wallet                   = { path = "devkit/wallet" }
-  kaa-examples-policy-recovery        = { path = "examples/policy/recovery" }
-  kaa-examples-sigscheme-ots-contract = { path = "examples/sigscheme/ots/contract" }
-  kaa-examples-sigscheme-ots-testing  = { path = "examples/sigscheme/ots/testing" }
-  kaa-examples-sigscheme-ots-wallet   = { path = "examples/sigscheme/ots/wallet" }
-  kaa-testing                         = { path = "testing" }
+  kaa-core-account                               = { path = "core/account" }
+  kaa-core-txscript                              = { path = "core/txscript" }
+  kaa-devkit-argent                              = { path = "devkit/argent" }
+  kaa-devkit-wallet                              = { path = "devkit/wallet" }
+  kaa-examples-policy-recovery-contract          = { path = "examples/policy/recovery/contract" }
+  kaa-examples-policy-recovery-testing           = { path = "examples/policy/recovery/testing" }
+  kaa-examples-sigscheme-ots-contract            = { path = "examples/sigscheme/ots/contract" }
+  kaa-examples-sigscheme-ots-testing             = { path = "examples/sigscheme/ots/testing" }
+  kaa-examples-sigscheme-ots-wallet              = { path = "examples/sigscheme/ots/wallet" }
+  kaa-examples-sigscheme-schnorr-contract        = { path = "examples/sigscheme/schnorr/contract" }
+  kaa-examples-sigscheme-schnorr-masked-contract = { path = "examples/sigscheme/schnorr-masked/contract" }
+  kaa-examples-sigscheme-schnorr-masked-testing  = { path = "examples/sigscheme/schnorr-masked/testing" }
+  kaa-examples-sigscheme-schnorr-testing         = { path = "examples/sigscheme/schnorr/testing" }
+  kaa-testing                                    = { path = "testing" }
 
   argent         = { path = "upstream/argent" }
   argent-runtime = { path = "upstream/argent/crates/argent-runtime" }
