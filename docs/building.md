@@ -30,8 +30,9 @@ check, and [`reflow.sh`](../.github/scripts/reflow.sh) rewraps comments
 to their width. Do not run `cargo fmt --all`: that also rewrites the
 path dependencies under `upstream/`. CI
 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs
-`fmt.sh --check`, `check.sh` and `cargo test --workspace` on every pull
-request and every push to `main`.
+`fmt.sh --check`, `check.sh`, `cargo test --workspace` and the three
+walkthroughs on every pull request and every push to `main`. The log of
+a run holds what the walkthroughs print.
 
 ## Pinned versions
 
