@@ -61,7 +61,7 @@ fn a_signature_is_useless_after_the_guard_moves() {
     // the controller now holds, so it cannot be installed again, and the key it would take is the
     // one already used.
     let mut stale = replay.clone();
-    stale.previous = chain.after(0);
+    stale.next_guard = chain.after(0);
     stale.outputs[AT_OTS].script_public_key =
         Ots { guard: chain.after(0) }.script_public_key(&kit).unwrap();
     stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_OTS);
@@ -278,7 +278,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     );
     let replay = Raw::honest(&kit, &same);
     assert_eq!((replay.signer.id, replay.signer.state), (raw.signer.id, raw.signer.state));
-    assert_eq!((replay.account.id, replay.previous), (raw.account.id, raw.previous));
+    assert_eq!((replay.account.id, replay.next_guard), (raw.account.id, raw.next_guard));
     assert_ne!(replay.sighash(), raw.sighash());
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 }
@@ -303,15 +303,15 @@ fn the_guard_must_move() {
     // The guard it opened. The controller would come back as it was, and the same key would sign
     // again.
     let mut stay = honest.clone();
-    stay.previous = chain.head();
+    stay.next_guard = chain.head();
     stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
     (stay.owner_signed(&kit, chain.key(0))).assert_rejected(&stay.entries(), AT_OTS);
 
     // The library refuses that before a key is used, and a zero guard as well, which no key opens:
     // the account would be stuck.
-    for previous in [chain.head(), [0; 32]] {
+    for next_guard in [chain.head(), [0; 32]] {
         let mut plan = plan.clone();
-        plan.next_state.guard = previous;
+        plan.next_state.guard = next_guard;
         assert!(plan.check(&kit).is_err());
         assert!(plan.message(&kit).is_err());
     }
@@ -353,7 +353,7 @@ fn a_key_installs_the_guard_it_signs_and_no_other() {
     // signed the successor that holds the head, so a witness that names another guard finds no
     // such successor, and a successor that holds another guard is another transaction.
     let mut stolen = raw.clone();
-    stolen.previous = other.head();
+    stolen.next_guard = other.head();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
     stolen.outputs[AT_OTS].script_public_key =
         Ots { guard: other.head() }.script_public_key(&kit).unwrap();
@@ -381,7 +381,7 @@ fn the_script_fixes_no_order_of_keys() {
     // is what that key signs. A wallet keeps to its order itself: see the signing journal.
     for guard in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
-        jump.previous = guard;
+        jump.next_guard = guard;
         jump.outputs[AT_OTS].script_public_key = Ots { guard }.script_public_key(&kit).unwrap();
         (jump.owner_signed(&kit, chain.key(0))).assert_accepted(&jump.entries());
     }
@@ -405,7 +405,7 @@ fn keys_sign_in_chain_order() {
     // the one it would install in its own turn.
     (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_OTS);
     let mut ahead = honest.clone();
-    ahead.previous = chain.after(1);
+    ahead.next_guard = chain.after(1);
     ahead.outputs[AT_OTS].script_public_key =
         Ots { guard: chain.after(1) }.script_public_key(&kit).unwrap();
     (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_OTS);

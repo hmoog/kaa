@@ -9,8 +9,8 @@
 //! one preallocated record per key, a keyed tag over each, and a synced reservation before a
 //! signature leaves the process. Two things differ. The record holds the signed message, the
 //! signing hash of the sigscheme's input, and points at the stored transaction, so an interrupted
-//! payment can be sent again. And
-//! [`Wallet::authorize`] runs the transaction in the script engine before it binds the key.
+//! payment can be sent again. And [`Wallet::authorize`] runs the transaction in the script engine
+//! before it binds the key.
 //!
 //! A spend signs while its transaction is built, with the key it was appended with
 //! ([`kaa_devkit_argent::TxContextExt::spend`]). The journal signs through
@@ -221,7 +221,7 @@ impl Wallet {
     ) -> Result<Signature> {
         let message = spend.message(kit, context)?;
         let slot = self.slot(message.guard)?;
-        self.check_successor(slot, message.previous)?;
+        self.check_successor(slot, message.next_guard)?;
         self.check_order(slot)?;
         let key = self.key(slot, message.guard)?;
         let unsigned = kit.build_unsigned(context).map_err(kaa_devkit_argent::Error::from)?.tx;
@@ -236,7 +236,7 @@ impl Wallet {
     ///   gets one message signed this way.
     pub fn sign_message(&self, message: &SpendMessage) -> Result<Signature> {
         let slot = self.slot(message.guard)?;
-        self.check_successor(slot, message.previous)?;
+        self.check_successor(slot, message.next_guard)?;
         let hash = message.sighash;
         match self.binding(slot)? {
             Some(bound) if bound.message != hash => return Err(Error::Bound),
@@ -261,16 +261,16 @@ impl Wallet {
     /// guard of this chain. Refused for a guard this wallet holds no key for, and for the last key
     /// of the chain, which has no next guard.
     pub fn next(&self, now: &Ots) -> Result<Ots> {
-        Ok(Ots { guard: self.previous(now.guard, None)? })
+        Ok(Ots { guard: self.next_guard(now.guard, None)? })
     }
 
-    /// The `previous` word of a spend by the key that opens `guard`: the guard the sigscheme holds
+    /// The next guard of a spend by the key that opens `guard`: what the sigscheme holds
     /// afterwards.
     ///
     /// With no `replacement` that is the public key of the next key of this chain. The last key has
     /// no next key and needs a replacement: the head of a fresh wallet for another chain, nonzero
     /// and not a guard of this wallet. A replacement is refused for every other key.
-    pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
+    pub fn next_guard(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
         match (self.slot(guard)?, replacement) {
             (1, None) => Err(Error::NeedsReplacement),
             (1, Some(head)) => self.check_successor(1, head).map(|()| head),
@@ -445,13 +445,13 @@ impl Wallet {
 
     /// Refuses every successor but the one the key of `slot` may sign: the next guard of its own
     /// chain, or for the last key a nonzero guard this wallet has never held.
-    fn check_successor(&self, slot: u32, previous: Word) -> Result<()> {
+    fn check_successor(&self, slot: u32, next_guard: Word) -> Result<()> {
         if slot == 1 {
             // Reinstalling one of this wallet's guards would ask a key to sign twice.
-            if previous == Self::ZERO || self.guards.contains(&previous) {
+            if next_guard == Self::ZERO || self.guards.contains(&next_guard) {
                 return Err(Error::ReplacementNotNew);
             }
-        } else if previous != self.following(slot) {
+        } else if next_guard != self.following(slot) {
             return Err(Error::NotNextGuard);
         }
         Ok(())

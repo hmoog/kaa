@@ -57,7 +57,7 @@ impl SigScheme for Ots {
     fn message(spend: &Spend<Self>, m: Word) -> Result<SpendMessage> {
         Ok(SpendMessage {
             guard: spend.signer.state.guard,
-            previous: spend.next_state.guard,
+            next_guard: spend.next_state.guard,
             sighash: m,
         })
     }

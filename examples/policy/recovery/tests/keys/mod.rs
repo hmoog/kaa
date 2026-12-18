@@ -85,15 +85,15 @@ impl Chain {
 }
 
 /// The signature script that spends a sigscheme holding `state` with `signature`, beside the caller
-/// that `caller_ref` names, and leaves it holding the guard `previous`.
+/// that `caller_ref` names, and leaves it holding the guard `next_guard`.
 fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     caller_ref: &CallerRef,
-    previous: Word,
+    next_guard: Word,
     signature: &Signature,
 ) -> Vec<u8> {
-    let args = [ArtifactValue::Bytes(previous.to_vec()), ArtifactValue::Bytes(signature.bytes())];
+    let args = [ArtifactValue::Bytes(next_guard.to_vec()), ArtifactValue::Bytes(signature.bytes())];
     state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }
 
@@ -216,10 +216,10 @@ impl Keys {
         index: usize,
         caller_ref: CallerRef,
     ) {
-        let previous = self.chain.after(self.used);
+        let next_guard = self.chain.after(self.used);
         let signature = self.key().sign(&tx.signing_hash(entries, index).unwrap());
         tx.inputs[index].signature_script =
-            signature_script(kit, &self.signer.state, &caller_ref, previous, &signature);
+            signature_script(kit, &self.signer.state, &caller_ref, next_guard, &signature);
         tx.finalize();
     }
 

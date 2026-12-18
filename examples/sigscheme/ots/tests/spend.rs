@@ -146,8 +146,8 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     opening.assert_accepted(&entries);
     assert!(state.verify_genesis(&kit, &opening).is_err());
 
-    let previous = chain.after(0);
-    let next = Ots { guard: previous }.script_public_key(&kit).unwrap();
+    let next_guard = chain.after(0);
+    let next = Ots { guard: next_guard }.script_public_key(&kit).unwrap();
     let inputs = [0, 1].map(|index| Extra {
         coin: Coin::from_output(&opening, index).unwrap(),
         signature_script: vec![],
@@ -164,7 +164,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let witness = |tx: &Transaction, at: usize| {
         let signature = chain.key(0).sign(&sighash(tx, &entries, at));
         let caller_ref = CallerRef::new(0, false).unwrap();
-        signature_script(&kit, &state, &caller_ref, previous, &signature).unwrap()
+        signature_script(&kit, &state, &caller_ref, next_guard, &signature).unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.
@@ -332,7 +332,10 @@ fn the_key_signs_the_signing_hash_of_the_controllers_input() {
     // signs and the guard the controller holds afterwards.
     let m = sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS);
     let message = plan.message(&kit).unwrap();
-    assert_eq!(message, SpendMessage { guard: chain.head(), previous: chain.after(0), sighash: m });
+    assert_eq!(
+        message,
+        SpendMessage { guard: chain.head(), next_guard: chain.after(0), sighash: m }
+    );
     // The hand-built form used by the attack tests has the same hash.
     let raw = Raw::honest(&kit, &plan);
     assert_eq!(raw.sighash(), m);

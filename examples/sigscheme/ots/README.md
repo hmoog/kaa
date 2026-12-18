@@ -102,7 +102,7 @@ A wallet follows this flow:
    ```
 
 3. **Renew the keys.** The last key installs the head of a fresh
-   journal's chain: `wallet.previous(guard, Some(fresh.head()))`.
+   journal's chain: `wallet.next_guard(guard, Some(fresh.head()))`.
 4. **Change the controller.** `Spend::change_controller` points the account
    at another controller, such as a
    [recovery policy](../../policy/recovery/README.md). The account ID, the

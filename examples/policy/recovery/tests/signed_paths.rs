@@ -346,7 +346,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     // of the account and of its recovery policy, and the outpoint of the key chain's controller is
     // the only one the two transactions share.
     let (signed, presented) = (plan.message(kit).unwrap(), other.message(kit).unwrap());
-    assert_eq!((presented.guard, presented.previous), (signed.guard, signed.previous));
+    assert_eq!((presented.guard, presented.next_guard), (signed.guard, signed.next_guard));
     assert_ne!(presented.sighash, signed.sighash);
     let inputs = |plan: &Plan| {
         plan.unsigned(kit)
@@ -404,7 +404,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_eq!(names.script_public_key(&kit()).unwrap(), script);
     let wider = Ots::CONTRACTS
         .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-            let (rule, more) = ("require(previous != guard);", "require(previous != zero);");
+            let (rule, more) = ("require(next_guard != guard);", "require(next_guard != zero);");
             assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
             source.replace(rule, &format!("{rule}\n        {more}"))
         })

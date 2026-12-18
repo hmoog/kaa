@@ -91,8 +91,8 @@ let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds 
 | `Wallet::create(path, slots)` | A new journal with a fresh random master and between 1 and 4,096 keys. Refuses to overwrite a file. |
 | `Wallet::open(path)`, `Wallet::try_open(path)` | Open and lock the file exclusively. `open` waits for another signer, `try_open` refuses at once. The lock holds until the value is dropped. |
 | `Wallet::head()` | The first guard: to open a sigscheme with, or for another chain's last key to install. |
-| `Wallet::next(now)` | What a sigscheme holding `now` holds after the key that opens its guard signs: the next guard of the chain. Refused for the last key, which installs a replacement through `previous`. |
-| `Wallet::previous(guard, replacement)` | The guard that follows `guard` in the chain: the `previous` of the spend by the key that opens `guard`. |
+| `Wallet::next(now)` | What a sigscheme holding `now` holds after the key that opens its guard signs: the next guard of the chain. Refused for the last key, which installs a replacement through `next_guard`. |
+| `Wallet::next_guard(guard, replacement)` | The guard that follows `guard` in the chain: what the spend by the key that opens `guard` installs. |
 | `Wallet::sign_message(message)` | What a spend signs through: the journal is the key of the sigscheme (`TxContextExt::spend`). It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
 | `Wallet::authorize(kit, context)` | Build the transaction, in which the spend checks it and signs, run it, bind the key, return the transaction. The way to sign. |
 | `Wallet::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Building the context afterwards signs the same message again. |
@@ -118,7 +118,7 @@ another chain:
 
 ```rust
 let fresh = Wallet::create(next_path, 64)?;
-let previous = wallet.previous(signer.state.guard, Some(fresh.head()))?;
+let next_guard = wallet.next_guard(signer.state.guard, Some(fresh.head()))?;
 ```
 
 The journal refuses a replacement from any other key, a zero head and a

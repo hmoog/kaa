@@ -115,11 +115,11 @@ pub fn open_account(kit: &Kit<'_>, tag: u8, guard: Word) -> (Live<Account>, Live
 pub fn spend(
     account: &Live<Account>,
     signer: &Live<Ots>,
-    previous: Word,
+    next_guard: Word,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
-    Plan::new(Spend::new(account, signer, Ots { guard: previous }).coins(coins)).outputs(outputs)
+    Plan::new(Spend::new(account, signer, Ots { guard: next_guard }).coins(coins)).outputs(outputs)
 }
 
 /// Sign a spend with a raw one-time key. No journal: tests only.
@@ -140,8 +140,8 @@ pub struct Raw {
     /// What the account's witness says. The honest spend keeps the account.
     pub operation: AccountOperation,
     pub signer: Live<Ots>,
-    /// The `previous` word of the witness: the guard the successor holds.
-    pub previous: Word,
+    /// The next guard, as the witness names it: what the successor holds.
+    pub next_guard: Word,
     /// Inputs 2.. and their witnesses.
     pub extras: Vec<Extra>,
     /// Every output, the two successors included.
@@ -183,7 +183,7 @@ impl Raw {
             account: plan.account.clone(),
             operation: plan.account_operation,
             signer: plan.signer.clone(),
-            previous: plan.next_state.guard,
+            next_guard: plan.next_state.guard,
             extras,
             outputs,
             lock_time: plan.lock_time,
@@ -219,8 +219,8 @@ impl Raw {
         caller_at(AT_ACCOUNT, self.account.state.is_changed_by(self.operation))
     }
 
-    /// The engine's signing hash of the controller's input: the `m` an owner signs for exactly
-    /// this layout.
+    /// The engine's signing hash of the controller's input: the `m` an owner signs for exactly this
+    /// layout.
     pub fn sighash(&self) -> Word {
         self.unsigned().signing_hash(&self.entries(), AT_OTS).unwrap()
     }
@@ -239,7 +239,7 @@ impl Raw {
                     kit,
                     &self.signer.state,
                     &self.caller_ref(),
-                    self.previous,
+                    self.next_guard,
                     signature,
                 )
                 .unwrap(),
@@ -263,15 +263,15 @@ impl Raw {
 
 /// The signature script that spends a sigscheme holding `state` through `authorize` with
 /// `signature`, beside the caller that `caller_ref` names, and leaves it holding the guard
-/// `previous`.
+/// `next_guard`.
 pub fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     caller_ref: &CallerRef,
-    previous: Word,
+    next_guard: Word,
     signature: &Signature,
 ) -> Result<Vec<u8>> {
-    let args = [ArtifactValue::Bytes(previous.to_vec()), ArtifactValue::Bytes(signature.bytes())];
+    let args = [ArtifactValue::Bytes(next_guard.to_vec()), ArtifactValue::Bytes(signature.bytes())];
     state.signature_script(kit, "authorize", caller_ref, &args)
 }
 
@@ -281,7 +281,7 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
 }
 
 /// Put into input `at` of `tx` the witness of the controller `signer` with `signature` and
-/// `previous` for its successor. It starts with the reference to the account at input `account`,
+/// `next_guard` for its successor. It starts with the reference to the account at input `account`,
 /// only spent.
 pub fn put_witness(
     kit: &Kit<'_>,
@@ -289,11 +289,11 @@ pub fn put_witness(
     at: usize,
     account: usize,
     signer: &Ots,
-    previous: Word,
+    next_guard: Word,
     signature: &Signature,
 ) {
     let caller_ref = CallerRef::new(account as u16, false).unwrap();
-    put_witness_asked(kit, tx, at, signer, previous, signature, &caller_ref);
+    put_witness_asked(kit, tx, at, signer, next_guard, signature, &caller_ref);
 }
 
 /// [`put_witness`] with a witness that starts with `caller_ref`.
@@ -302,12 +302,12 @@ pub fn put_witness_asked(
     tx: &mut Transaction,
     at: usize,
     signer: &Ots,
-    previous: Word,
+    next_guard: Word,
     signature: &Signature,
     caller_ref: &CallerRef,
 ) {
     tx.inputs[at].signature_script =
-        signature_script(kit, signer, caller_ref, previous, signature).unwrap();
+        signature_script(kit, signer, caller_ref, next_guard, signature).unwrap();
     tx.finalize();
 }
 

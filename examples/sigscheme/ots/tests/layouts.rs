@@ -33,13 +33,13 @@ struct Signer {
 }
 
 impl Signer {
-    fn previous(&self) -> Word {
+    fn next_guard(&self) -> Word {
         self.chain.after(0)
     }
 
     /// As an input, with no witness yet, and its successor at output `at`.
     fn pair(&self, kit: &Kit<'_>, at: usize) -> (Extra, TransactionOutput) {
-        let script = Ots { guard: self.previous() }.script_public_key(kit).unwrap();
+        let script = Ots { guard: self.next_guard() }.script_public_key(kit).unwrap();
         let output = TransactionOutput::with_covenant(
             self.controller.coin.utxo.amount,
             script,
@@ -54,7 +54,7 @@ impl Signer {
         let caller_ref = CallerRef::new(caller as u16, false).unwrap();
         let args = [
             ArtifactValue::Bytes(caller_ref.number().to_vec()),
-            ArtifactValue::Bytes(self.previous().to_vec()),
+            ArtifactValue::Bytes(self.next_guard().to_vec()),
             ArtifactValue::Bytes(signature.bytes()),
         ];
         scripts()

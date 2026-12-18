@@ -77,12 +77,12 @@ the library.
 guard = the public key of the one-time key that signs next
 ```
 
-The sigscheme holds one guard. A spend gives a signature and `previous`,
+The sigscheme holds one guard. A spend gives a signature and `next_guard`,
 the guard the sigscheme holds afterwards. The script accepts if the
-signature verifies under the guard and `previous` is not the guard
-itself, and the sigscheme comes back holding `previous`.
+signature verifies under the guard and `next_guard` is not the guard
+itself, and the sigscheme comes back holding `next_guard`.
 
-The script fixes no order of keys. `previous` is whatever the key signs,
+The script fixes no order of keys. `next_guard` is whatever the key signs,
 with the successor that holds it. A wallet makes its keys in advance and
 holds itself to their order, its key chain: the signing journal signs
 only for the chain's next guard, and lets only the last key of a chain
@@ -94,19 +94,19 @@ them. The library refuses a zero guard, and the script does not.
 ## The witness
 
 ```
-authorize(caller_ref, previous, signature)
+authorize(caller_ref, next_guard, signature)
 ```
 
 | Argument | Size | Meaning |
 | --- | --- | --- |
 | `caller_ref` | 2 bytes | The [reference](../../../../core/account/README.md#the-caller-reference) to whatever names the sigscheme: the account, or the policy in front of it. Every controller's entry takes it first. The script does not read it. |
-| `previous` | 32 bytes | The guard the sigscheme holds afterwards: the public key of the key that signs next. The name is kaspa-ots-chain's, whose key chain is built from its last key backwards. |
+| `next_guard` | 32 bytes | The guard the sigscheme holds afterwards: the public key of the key that signs next. |
 | `signature` | 1,728 bytes | The signature as `OpWotsC` takes it: the public seed, the 52 chain values and the counter. |
 
 The signature script holds, in this order:
 
 ```
-push(caller_ref) || push(previous) || push(signature) || push(dispatch tag) || push(script)
+push(caller_ref) || push(next_guard) || push(signature) || push(dispatch tag) || push(script)
 ```
 
 `push(x)` is the engine's canonical data push, and `push(caller_ref)`
@@ -137,13 +137,13 @@ covers what a signature has to be bound to
 | The guard that follows | Its successor, an output, whose script holds that guard. |
 | The account, every policy and every coin | Each input by its outpoint, and each successor as an output with its binding. |
 
-The witness gives `previous` beside the signature. It is not signed as
+The witness gives `next_guard` beside the signature. It is not signed as
 such. The script builds the successor's script from it and requires the
 output bound to its input to carry it, and that output is under `m`.
 
 In the library a spend asks the key chain with a `SpendMessage`: the
 hash to sign, `sighash`, with the `guard` that says which key signs it
-and `previous`, the guard the sigscheme holds afterwards.
+and `next_guard`, the guard the sigscheme holds afterwards.
 
 ## `m` is the transaction
 
@@ -219,14 +219,14 @@ The one entry, `authorize`, in order:
 
 1. reads the covenant ID of its own input and requires it nonzero: the
    script runs only on an output of a covenant;
-2. requires `previous` different from the guard: a key signs once, so
+2. requires `next_guard` different from the guard: a key signs once, so
    the guard moves on;
 3. takes `m`, the engine's signing hash of its own input
    ([`m` is the transaction](#m-is-the-transaction));
 4. requires that `OpWotsC` verifies `signature` over `m` under the guard
    ([The guard](#the-guard));
 5. returns exactly one successor, the output bound to its input, with
-   the guard `previous`. Its value is whatever the key signed.
+   the guard `next_guard`. Its value is whatever the key signed.
 
 The script fixes no input and no output for itself, and it reads no
 account. Its successor is the one output bound to its input, wherever

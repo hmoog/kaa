@@ -302,11 +302,11 @@ fn the_controllers_successor_cannot_be_changed() {
     // The witness changed to match. Now the successor is consistent, and the signature is not: the
     // guard installed is part of what was signed.
     scene.refuses_layout(|raw| {
-        raw.previous = other;
+        raw.next_guard = other;
         raw.outputs[AT_OTS].script_public_key = other_script.clone();
     });
     // The witness alone changed.
-    scene.refuses_layout(|raw| raw.previous = other);
+    scene.refuses_layout(|raw| raw.next_guard = other);
     // The successor is no controller at all.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = attacker_script());
     let address_script = Address::try_new(scene.account.id).unwrap().script_public_key();
@@ -575,7 +575,7 @@ fn signed_as_it_stands(
         at,
         AT_ACCOUNT,
         &scene.signer.state,
-        scene.raw.previous,
+        scene.raw.next_guard,
         &signature,
     );
     tx
@@ -628,7 +628,7 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
     // finds it there.
     let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
     tx.assert_accepted(&entries);
-    let next = Ots { guard: scene.raw.previous };
+    let next = Ots { guard: scene.raw.next_guard };
     assert_eq!(scene.signer.successor(&next, &tx).unwrap().coin.outpoint.index as usize, PAYEE);
 }
 
@@ -670,7 +670,7 @@ fn the_account_cannot_be_left_out() {
         Extra { coin: scene.signer.coin.clone(), signature_script: vec![] },
         Extra::ordinary(Coin::ordinary(0xe7, KAS)),
     ];
-    let moved_on = Ots { guard: scene.raw.previous }.script_public_key(&scene.kit).unwrap();
+    let moved_on = Ots { guard: scene.raw.next_guard }.script_public_key(&scene.kit).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(
             scene.signer.coin.utxo.amount,
@@ -705,7 +705,7 @@ fn with_front(
         AT_OTS,
         AT_ACCOUNT,
         &scene.signer.state,
-        scene.raw.previous,
+        scene.raw.next_guard,
         signature,
     );
     (tx, entries)

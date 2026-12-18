@@ -896,9 +896,9 @@ fn the_token_keeps_its_own_rules() {
         0x84,
         TokenState::held_at(account.id, 400, Token::EXTENSION).unwrap(),
     );
-    let previous = wallet.previous(signer.state.guard, None).unwrap();
+    let next_guard = wallet.next_guard(signer.state.guard, None).unwrap();
     let back = lenient_kit.change(account.id, 7 * KAS - TOKEN_FEE);
-    let mut plan = spend(&account, &signer, previous, vec![coin], vec![back]);
+    let mut plan = spend(&account, &signer, next_guard, vec![coin], vec![back]);
     plan.transfers = vec![Transfer {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 100)); 4],
@@ -1074,10 +1074,10 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let held = minter.mint(&kit, 0x74, at_address);
 
     let guard = signer.state.guard;
-    let previous = wallet.previous(guard, None).unwrap();
+    let next_guard = wallet.next_guard(guard, None).unwrap();
     let kept = TokenState { amount: 200, ..at_address };
     let outputs = vec![pay(4 * KAS), kit.change(account.id, 5 * KAS - TOKEN_FEE)];
-    let mut plan = spend(&account, &signer, previous, vec![coin], outputs);
+    let mut plan = spend(&account, &signer, next_guard, vec![coin], outputs);
     plan.transfers = vec![Transfer {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],

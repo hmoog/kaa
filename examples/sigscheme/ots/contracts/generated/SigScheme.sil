@@ -7,7 +7,7 @@ contract SigScheme(byte[32] init_guard) {
 
     // :: entrypoints
     // :: leader entry (1:N)
-    entry authorize(byte[2] caller_ref, byte[32] previous, byte[1728] signature) {
+    entry authorize(byte[2] caller_ref, byte[32] next_guard, byte[1728] signature) {
         // :: auth outputs
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         // :: output next: SigScheme
@@ -15,10 +15,10 @@ contract SigScheme(byte[32] init_guard) {
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
-        require(previous != guard);
+        require(next_guard != guard);
         byte[32] m = OpSigHash(1);
         require(OpWotsC(signature, m, guard));
-        State updated = State {guard: previous};
+        State updated = State {guard: next_guard};
         // :: become SigScheme
         validateOutputState(gen__next_output_idx, updated);
     }

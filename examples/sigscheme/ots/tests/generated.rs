@@ -42,7 +42,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[2] caller_ref, byte[32] previous, byte[1728] signature) emits next: SigScheme {"
+                "\n    entry authorize(byte[2] caller_ref, byte[32] next_guard, byte[1728] signature) emits next: SigScheme {"
             )
             .count(),
         1
@@ -57,7 +57,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("OpSigHash(").count(), 1);
     assert_eq!(source.matches("require(OpWotsC(signature, m, guard));").count(), 1);
     assert_eq!(source.matches("OpWotsC(").count(), 1);
-    assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
+    assert_eq!(source.matches("SigSchemeState updated = { guard: next_guard };").count(), 1);
 }
 
 #[test]

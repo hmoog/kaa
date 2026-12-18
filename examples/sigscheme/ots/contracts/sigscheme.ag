@@ -41,17 +41,17 @@ state SigSchemeState {
 }
 
 actor SigScheme owns SigSchemeState {
-    // `previous` is the guard this sigscheme holds next: the public key of
+    // `next_guard` is the guard this sigscheme holds next: the public key of
     // the key that signs after this one. `signature` is the signature by
     // the key the guard is the public key of, as OpWotsC takes it.
     // `caller_ref` is the reference to the caller.
-    entry authorize(byte[2] caller_ref, byte[32] previous, byte[1728] signature) emits next: SigScheme {
+    entry authorize(byte[2] caller_ref, byte[32] next_guard, byte[1728] signature) emits next: SigScheme {
         // The script runs only on an output of a covenant.
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
         require(id != zero);
         // A one-time key signs once, so the guard moves on.
-        require(previous != guard);
+        require(next_guard != guard);
 
         // The key signs the engine's signing hash of this input, for the
         // hash type "all". That hash covers every input by its outpoint,
@@ -61,7 +61,7 @@ actor SigScheme owns SigSchemeState {
 
         // The signature fixes what the successor holds.
         unrestricted(next.value);
-        SigSchemeState updated = { guard: previous };
+        SigSchemeState updated = { guard: next_guard };
         become next <- SigScheme(updated);
     }
 }

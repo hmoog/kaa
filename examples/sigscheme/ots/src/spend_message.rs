@@ -13,7 +13,7 @@ pub struct SpendMessage {
     /// The guard the key opens: what the sigscheme holds now.
     pub guard: Word,
     /// The guard the sigscheme's successor will hold.
-    pub previous: Word,
+    pub next_guard: Word,
     /// The engine's signing hash of the sigscheme's input, hash type "all"
     /// ([`kaa_devkit_wallet::TransactionExt::signing_hash`]): the 32 bytes the key signs.
     pub sighash: Word,
