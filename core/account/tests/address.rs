@@ -19,14 +19,14 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x31);
     let coin = kit.deposit(account.id, 0x32, 5 * KAS);
-    let held = Extra::address(account.id, coin.clone());
+    let held = Input::address(account.id, coin.clone());
 
     // Alone.
     let (tx, entries) = raw(std::slice::from_ref(&held), &[taken(5 * KAS - FEE)]);
     assert_rejected(&tx, &entries, 0);
 
     // Beside an ordinary coin, in front of it or behind it.
-    let ordinary = Extra::ordinary(Coin::ordinary(0x33, KAS));
+    let ordinary = Input::ordinary(Coin::ordinary(0x33, KAS));
     let (tx, entries) = raw(&[ordinary.clone(), held.clone()], &[taken(6 * KAS - FEE)]);
     tx.assert_passes(&entries, 0);
     assert_rejected(&tx, &entries, 1);
@@ -37,7 +37,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
     // objection: it is an open controller. The coin asks for the account, and not for whatever the
     // account follows.
     let (tx, entries) = raw(
-        &[Extra::controller(&controller), held.clone()],
+        &[Input::controller(&controller), held.clone()],
         &[controller_output(&kit, &controller, 0), taken(5 * KAS - FEE)],
     );
     tx.assert_passes(&entries, 0);
@@ -60,7 +60,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
         ..account.clone()
     };
     let (tx, entries) = raw(
-        &[Extra::account(&copy, Keep), Extra::controller(&controller), held.clone()],
+        &[Input::account(&copy, Keep), Input::controller(&controller), held.clone()],
         &[
             TransactionOutput::new(RESERVE, copy.coin.utxo.script_public_key.clone()),
             controller_output(&kit, &controller, 1),
@@ -85,7 +85,7 @@ fn a_coin_at_the_address_is_spent_only_beside_its_account() {
 
     // The same coin under the other account's witness: the receive script is the hash of one redeem
     // script, and that one names the first account.
-    *inputs.last_mut().unwrap() = Extra::address(other.id, coin.clone());
+    *inputs.last_mut().unwrap() = Input::address(other.id, coin.clone());
     let (tx, entries) = raw(&inputs, &outputs);
     assert_rejected(&tx, &entries, 3);
 
@@ -122,21 +122,21 @@ fn one_account_input_releases_many_coins_wherever_they_stand() {
     // A coin has no place of its own. Here ordinary coins stand between the controller and the
     // coins, and between one coin and the next.
     let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
-    inputs.push(Extra::ordinary(Coin::ordinary(0x51, KAS)));
-    inputs.push(Extra::address(account.id, coins[0].clone()));
-    inputs.push(Extra::ordinary(Coin::ordinary(0x52, KAS)));
-    inputs.push(Extra::address(account.id, coins[1].clone()));
+    inputs.push(Input::ordinary(Coin::ordinary(0x51, KAS)));
+    inputs.push(Input::address(account.id, coins[0].clone()));
+    inputs.push(Input::ordinary(Coin::ordinary(0x52, KAS)));
+    inputs.push(Input::address(account.id, coins[1].clone()));
     let (tx, entries) = raw(&inputs, &outputs);
     tx.assert_accepted(&entries);
 
     // A coin in front of the account passes as well, and so does the account behind it, beside a
     // controller that receives the reference to input 1.
-    let coin = Extra::address(account.id, coins[2].clone());
+    let coin = Input::address(account.id, coins[2].clone());
     let (tx, entries) = raw(
         &[
             coin.clone(),
-            Extra::account(&account, Keep),
-            Extra::controller_asked(&controller, caller_at(1, false)),
+            Input::account(&account, Keep),
+            Input::controller_asked(&controller, caller_at(1, false)),
         ],
         &[
             taken(3 * KAS - FEE),
@@ -148,7 +148,7 @@ fn one_account_input_releases_many_coins_wherever_they_stand() {
 
     // And a coin between the account and its controller.
     let (tx, entries) = raw(
-        &[Extra::account(&account, Keep), coin, Extra::controller(&controller)],
+        &[Input::account(&account, Keep), coin, Input::controller(&controller)],
         &[
             account_output(&account, &account.state, RESERVE, 0),
             taken(3 * KAS - FEE),

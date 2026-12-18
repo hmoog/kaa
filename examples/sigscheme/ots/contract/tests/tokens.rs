@@ -319,11 +319,11 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
     let (token_at, coin_at) = (FIRST_FREE, FIRST_FREE + 1);
     for pointed in 0..4u8 {
         let mut layout = Raw::honest(&kit, &bare.clone().transfers(vec![]));
-        layout.extras.push(Extra {
+        layout.extras.push(Input {
             coin: held.coin.clone(),
             signature_script: token_witness(&held.state, Some(&all_to_bob.outputs), &[pointed]),
         });
-        layout.extras.push(Extra::ordinary(Coin::ordinary(0xa1, 10 * KAS)));
+        layout.extras.push(Input::ordinary(Coin::ordinary(0xa1, 10 * KAS)));
         layout.outputs.extend(token_outputs(
             &kit,
             &all_to_bob.outputs,
@@ -626,14 +626,14 @@ fn loot(
     tag: u8,
     leader: usize,
     at_address: bool,
-) -> (Extra, Vec<TransactionOutput>) {
+) -> (Input, Vec<TransactionOutput>) {
     let (held, owner): (TokenCoin, &[u8]) = if at_address {
         (scene.at_address(kit, tag, 500), &[ADDRESS as u8])
     } else {
         (scene.by_id(kit, tag, 500), &[])
     };
     let taken = [TokenOutput::of(TokenState::key_held(&THIEF, 500))];
-    let token = Extra {
+    let token = Input {
         coin: held.coin.clone(),
         signature_script: token_witness(&held.state, Some(&taken), owner),
     };

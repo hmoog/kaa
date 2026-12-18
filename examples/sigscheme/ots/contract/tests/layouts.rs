@@ -36,14 +36,14 @@ impl Signer {
     }
 
     /// As an input, with no witness yet, and its successor at output `at`.
-    fn pair(&self, kit: &Kit<'_>, at: usize) -> (Extra, TransactionOutput) {
+    fn pair(&self, kit: &Kit<'_>, at: usize) -> (Input, TransactionOutput) {
         let script = Ots { public_key: self.next_public_key() }.script_public_key(kit).unwrap();
         let output = TransactionOutput::with_covenant(
             self.controller.coin.utxo.amount,
             script,
             Some(CovenantBinding::new(at as u16, self.controller.id)),
         );
-        (Extra { coin: self.controller.coin.clone(), signature_script: vec![] }, output)
+        (Input { coin: self.controller.coin.clone(), signature_script: vec![] }, output)
     }
 
     /// The controller's witness with `signature` and with the reference to a caller at input
@@ -92,34 +92,34 @@ fn opened(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Signer, kaa_devkit_wallet::
 }
 
 /// The account as it is, and its successor at output `at`.
-fn kept(account: &Live<Account>, at: usize) -> (Extra, TransactionOutput) {
+fn kept(account: &Live<Account>, at: usize) -> (Input, TransactionOutput) {
     let signature_script = account.state.signature_script(Keep);
     let output = TransactionOutput::with_covenant(
         account.coin.utxo.amount,
         account.state.script_public_key(),
         Some(CovenantBinding::new(at as u16, account.id)),
     );
-    (Extra { coin: account.coin.clone(), signature_script: signature_script.to_vec() }, output)
+    (Input { coin: account.coin.clone(), signature_script: signature_script.to_vec() }, output)
 }
 
 /// The coin of `account`, paid out in full less the fee.
-fn paid(account: &Live<Account>, coin: &kaa_devkit_wallet::Coin) -> (Extra, TransactionOutput) {
+fn paid(account: &Live<Account>, coin: &kaa_devkit_wallet::Coin) -> (Input, TransactionOutput) {
     (
-        Extra::address(account.id, coin.clone()),
+        Input::address(account.id, coin.clone()),
         TransactionOutput::new(coin.utxo.amount - FEE, ScriptPublicKey::other()),
     )
 }
 
 /// A coin of whoever builds the transaction, and its change.
-fn ordinary(tag: u8) -> (Extra, TransactionOutput) {
+fn ordinary(tag: u8) -> (Input, TransactionOutput) {
     (
-        Extra::ordinary(Coin::ordinary(tag, KAS)),
+        Input::ordinary(Coin::ordinary(tag, KAS)),
         TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
     )
 }
 
-fn paired(pairs: Vec<(Extra, TransactionOutput)>) -> (Transaction, Vec<UtxoEntry>) {
-    let (inputs, outputs): (Vec<Extra>, Vec<TransactionOutput>) = pairs.into_iter().unzip();
+fn paired(pairs: Vec<(Input, TransactionOutput)>) -> (Transaction, Vec<UtxoEntry>) {
+    let (inputs, outputs): (Vec<Input>, Vec<TransactionOutput>) = pairs.into_iter().unzip();
     raw(&inputs, &outputs)
 }
 
@@ -305,7 +305,7 @@ fn two_sign(
         &spend(account, front.0, front.1.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
     );
     let (other, chain) = behind;
-    layout.extras.insert(0, Extra { coin: other.coin.clone(), signature_script: vec![] });
+    layout.extras.insert(0, Input { coin: other.coin.clone(), signature_script: vec![] });
     layout.outputs.insert(
         FIRST_FREE,
         TransactionOutput::with_covenant(

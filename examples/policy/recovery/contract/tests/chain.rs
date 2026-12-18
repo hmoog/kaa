@@ -114,9 +114,9 @@ fn paying_the_fee(
     kit: &Kit<'_>,
     account: &Live<Account>,
     coin: &Coin,
-) -> (Extra, TransactionOutput) {
+) -> (Input, TransactionOutput) {
     let change = kit.change(account.id, coin.utxo.amount - FEE);
-    (Extra::address(account.id, coin.clone()), change)
+    (Input::address(account.id, coin.clone()), change)
 }
 
 /// A level at input `at` on `path`, beside the caller that `caller_ref` names, with its successor
@@ -127,15 +127,15 @@ fn level_at(
     path: Path,
     caller_ref: kaa_core_account::CallerRef,
     at: usize,
-) -> (Extra, TransactionOutput) {
+) -> (Input, TransactionOutput) {
     let controller = &level.controller;
     match path {
         Path::Spend => (
-            Extra::spending_asked(kit, controller, caller_ref),
+            Input::spending_asked(kit, controller, caller_ref),
             controller.back(kit, &controller.state, at),
         ),
         Path::Recover(next) => (
-            Extra::recovering_asked(kit, controller, &next, caller_ref),
+            Input::recovering_asked(kit, controller, &next, caller_ref),
             controller.back(kit, &next, at),
         ),
     }
@@ -153,11 +153,11 @@ fn changes(level: &Level, path: Path) -> bool {
 /// whatever it is asked.
 fn through(
     kit: &Kit<'_>,
-    caller: (Extra, TransactionOutput),
+    caller: (Input, TransactionOutput),
     caller_changed: bool,
     way: &[(&Level, Path)],
     decider: &OpenController,
-    fee: (Extra, TransactionOutput),
+    fee: (Input, TransactionOutput),
 ) -> Layout {
     let mut pairs = vec![caller];
     let mut changed = caller_changed;
@@ -170,7 +170,7 @@ fn through(
     }
     let at = way.len() + 1;
     pairs.push((
-        Extra::controller_asked(decider, caller_at(at - 1, changed)),
+        Input::controller_asked(decider, caller_at(at - 1, changed)),
         controller_output(kit, decider, at),
     ));
     pairs.push(fee);
@@ -179,10 +179,10 @@ fn through(
 
 impl Chained {
     /// The account at input 0, coming back naming `controller`.
-    fn account_naming(&self, controller: Hash) -> (Extra, TransactionOutput) {
+    fn account_naming(&self, controller: Hash) -> (Input, TransactionOutput) {
         let state = Account::try_new(controller).unwrap();
         (
-            Extra::account(&self.account, ChangeController(controller)),
+            Input::account(&self.account, ChangeController(controller)),
             self.account.successor_output(&state, AT_ACCOUNT).unwrap(),
         )
     }
@@ -276,7 +276,7 @@ fn the_spend_controller_of_a_lower_level_changes_nothing_above_it() {
         );
         let (tx, entries) = layout.build();
         tx.assert_refused_by(&entries, &[2]);
-        layout.inputs[2] = Extra::spending_asked(kit, &second.controller, caller_at(1, false));
+        layout.inputs[2] = Input::spending_asked(kit, &second.controller, caller_at(1, false));
         let (tx, entries) = layout.build();
         tx.assert_refused_by(&entries, &[1]);
     }
@@ -444,8 +444,8 @@ fn a_lower_level_is_repaired_without_the_account() {
 
 /// A coin of whoever builds a transaction with `tag`, and its change: a second one beside
 /// [`payer`].
-fn payer_of(tag: u8) -> (Extra, TransactionOutput) {
-    (Extra::ordinary(Coin::ordinary(tag, KAS)), pay(KAS - FEE))
+fn payer_of(tag: u8) -> (Input, TransactionOutput) {
+    (Input::ordinary(Coin::ordinary(tag, KAS)), pay(KAS - FEE))
 }
 
 #[test]
@@ -510,7 +510,7 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
         let place = |which: usize| order.iter().position(|part| *part == which).unwrap();
         let part = |which: usize| match which {
             0 => (
-                Extra::account(&scene.account, Keep),
+                Input::account(&scene.account, Keep),
                 scene.account.successor_output(&scene.account.state, place(0)).unwrap(),
             ),
             1 => {
@@ -518,7 +518,7 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
             }
             2 => level_at(kit, second, Path::Spend, caller_at(place(1), false), place(2)),
             3 => (
-                Extra::controller_asked(&second.spend_controller, caller_at(place(2), false)),
+                Input::controller_asked(&second.spend_controller, caller_at(place(2), false)),
                 controller_output(kit, &second.spend_controller, place(3)),
             ),
             _ => paying_the_fee(kit, &scene.account, &scene.coin),

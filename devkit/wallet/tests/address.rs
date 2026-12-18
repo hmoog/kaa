@@ -118,7 +118,7 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
     // covenant ID, and beside the account the coin passes. A deposit is an unbound output, and the
     // library holds every coin to that.
     let (mut inputs, outputs) = honest(&kit, &account, &controller, &[], &[taken(5 * KAS - FEE)]);
-    inputs.push(Extra::address(account.id, bound));
+    inputs.push(Input::address(account.id, bound));
     let (tx, entries) = raw(&inputs, &outputs);
     tx.assert_accepted(&entries);
 }

@@ -23,8 +23,8 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
-fn coin(tag: u8) -> Extra {
-    Extra::ordinary(Coin::ordinary(tag, KAS))
+fn coin(tag: u8) -> Input {
+    Input::ordinary(Coin::ordinary(tag, KAS))
 }
 
 fn change() -> TransactionOutput {
@@ -41,9 +41,9 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
     let kit = kit();
     let (account, controller) = open_account(&kit, 0x91);
     let kept = |at: u16| account_output(&account, &account.state, RESERVE, at);
-    let me = || Extra::account(&account, Keep);
+    let me = || Input::account(&account, Keep);
     // The controller beside the account at input `index`.
-    let asked_by = |index: usize| Extra::controller_asked(&controller, caller_at(index, false));
+    let asked_by = |index: usize| Input::controller_asked(&controller, caller_at(index, false));
 
     // Behind a coin, with its controller right after it: the library finds it at input 1, and the
     // scripts accept.
@@ -70,7 +70,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
     // Another open controller in its place.
     let stranger = OpenController::open(&kit, 0x94);
     let (tx, entries) = raw(
-        &[me(), Extra::controller(&stranger)],
+        &[me(), Input::controller(&stranger)],
         &[kept(0), controller_output(&kit, &stranger, 1)],
     );
     refused(
@@ -92,13 +92,13 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
 
     // No successor, a successor bound to another input, and two.
     let (tx, entries) = raw(
-        &[me(), Extra::controller(&controller)],
+        &[me(), Input::controller(&controller)],
         &[change(), controller_output(&kit, &controller, 1)],
     );
     refused(&tx, &entries, &[&account], Error::Successors { id: account.id, input: 0, count: 0 });
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
-        &[me(), Extra::controller(&controller)],
+        &[me(), Input::controller(&controller)],
         &[kept(1), controller_output(&kit, &controller, 1)],
     );
     refused(
@@ -109,7 +109,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
     );
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
-        &[me(), Extra::controller(&controller)],
+        &[me(), Input::controller(&controller)],
         &[kept(0), controller_output(&kit, &controller, 1), kept(0)],
     );
     refused(&tx, &entries, &[&account], Error::Successors { id: account.id, input: 0, count: 2 });
@@ -126,7 +126,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let kit = kit();
     let (first, controller) = open_account(&kit, 0xa1);
     let second = kit.open_account(0xa2, controller.id);
-    let one = |account: &Live<Account>| Extra::account(account, Keep);
+    let one = |account: &Live<Account>| Input::account(account, Keep);
 
     // Both accounts beside the one controller, in either order. The library refuses before looking
     // at the layout, and the scripts refuse each: the controller receives one caller reference, to
@@ -135,7 +135,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     for (a, b) in [(&first, &second), (&second, &first)] {
         for (answered, refusing) in [(0, 2), (2, 0)] {
             let (tx, entries) = raw(
-                &[one(a), Extra::controller_asked(&controller, caller_at(answered, false)), one(b)],
+                &[one(a), Input::controller_asked(&controller, caller_at(answered, false)), one(b)],
                 &[
                     account_output(a, &a.state, RESERVE, 0),
                     controller_output(&kit, &controller, 1),
@@ -153,9 +153,9 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
     let (tx, entries) = raw(
         &[
             one(&first),
-            Extra::controller(&controller),
+            Input::controller(&controller),
             one(&other),
-            Extra::controller_asked(&own, caller_at(2, false)),
+            Input::controller_asked(&own, caller_at(2, false)),
         ],
         &[
             account_output(&first, &first.state, RESERVE, 0),
@@ -220,7 +220,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
 
     // Beside the account that names it.
     let (tx, entries) = raw(
-        &[Extra::account(&account, Keep), Extra::controller(&controller)],
+        &[Input::account(&account, Keep), Input::controller(&controller)],
         &[
             account_output(&account, &account.state, RESERVE, 0),
             controller_output(&kit, &controller, 1),
@@ -237,7 +237,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
 
     // Its successor at another output than its own index: the library finds it by its binding.
     let (tx, entries) = raw(
-        &[coin(0xc4), Extra::controller(&controller)],
+        &[coin(0xc4), Input::controller(&controller)],
         &[change(), controller_output(&kit, &controller, 1)],
     );
     policy.check_laid_in(&tx, 1).unwrap();
@@ -250,13 +250,13 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     assert_eq!(asking[..3], *caller_ref.script());
 
     // The policy's successor: none, bound to another input, or two.
-    let (tx, _) = raw(&[coin(0xc5), Extra::controller(&controller)], &[change()]);
+    let (tx, _) = raw(&[coin(0xc5), Input::controller(&controller)], &[change()]);
     assert_eq!(
         policy.check_laid_in(&tx, 1).unwrap_err(),
         Error::Successors { id: policy.id, input: 1, count: 0 }
     );
     let (tx, _) = raw(
-        &[coin(0xc6), Extra::controller(&controller)],
+        &[coin(0xc6), Input::controller(&controller)],
         &[controller_output(&kit, &controller, 0)],
     );
     assert_eq!(
@@ -264,7 +264,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
         Error::SuccessorUnbound { id: policy.id, output: 0, input: 1 }
     );
     let (tx, _) = raw(
-        &[coin(0xc7), Extra::controller(&controller)],
+        &[coin(0xc7), Input::controller(&controller)],
         &[controller_output(&kit, &controller, 1), controller_output(&kit, &controller, 1)],
     );
     assert_eq!(

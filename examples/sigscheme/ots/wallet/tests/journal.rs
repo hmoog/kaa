@@ -777,7 +777,7 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
     // signature covers every input, so the controller refuses it.
     let mut layout = Raw::honest(&kit, &plan);
     layout.build(&kit, &first.signature).assert_accepted(&layout.entries());
-    layout.extras.push(Extra::ordinary(Coin::ordinary(0xa1, FEE)));
+    layout.extras.push(Input::ordinary(Coin::ordinary(0xa1, FEE)));
     refused_only_by(&layout.build(&kit, &first.signature), &layout.entries(), AT_CONTROLLER);
     // The owner does not raise it by signing again either: the same payment with a higher fee is
     // another message.

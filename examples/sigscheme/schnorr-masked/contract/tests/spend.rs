@@ -84,7 +84,7 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
         .entry_signature_script("Commitment", unused(), "commitment_is", &args)
         .unwrap();
     let successor = coin.back(coin.utxo.script_public_key.clone(), id, 0);
-    let (tx, entries) = raw(&[Extra { coin, signature_script }], &[successor]);
+    let (tx, entries) = raw(&[Input { coin, signature_script }], &[successor]);
     tx.run(&entries, 0).is_ok()
 }
 
@@ -323,9 +323,9 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     assert!(next_plan.assemble(&scene.kit, &scene.key.signed(&m)).is_err());
     let mut layout = Layout {
         inputs: vec![
-            Extra::account(&account, Keep),
-            Extra::unsigned(signer.coin.clone()),
-            Extra::address(account.id, next_plan.coins[0].clone()),
+            Input::account(&account, Keep),
+            Input::unsigned(signer.coin.clone()),
+            Input::address(account.id, next_plan.coins[0].clone()),
         ],
         outputs: next_plan.unsigned(&scene.kit).unwrap().outputs,
     };
@@ -552,7 +552,7 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
     let scene = scene();
     let payer = Coin::ordinary(0x77, KAS);
     let layout = Layout {
-        inputs: vec![Extra::unsigned(scene.signer.coin.clone()), Extra::unsigned(payer.clone())],
+        inputs: vec![Input::unsigned(scene.signer.coin.clone()), Input::unsigned(payer.clone())],
         outputs: vec![
             scene.signer.back(&scene.kit, &scene.next.state(), 0),
             TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
@@ -573,8 +573,8 @@ fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
     // A coin at the account's address beside it is refused by the address alone.
     let layout = Layout {
         inputs: vec![
-            Extra::unsigned(scene.signer.coin.clone()),
-            Extra::address(scene.account.id, scene.coin.clone()),
+            Input::unsigned(scene.signer.coin.clone()),
+            Input::address(scene.account.id, scene.coin.clone()),
         ],
         outputs: vec![
             scene.signer.back(&scene.kit, &scene.next.state(), 0),
@@ -637,8 +637,8 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
         let mut parts = vec![];
         for (at, which) in pairs.into_iter().enumerate() {
             let (account, signer) = (&accounts[which], &signers[which]);
-            inputs.push(Extra::account(account, Keep));
-            inputs.push(Extra::unsigned(signer.coin.clone()));
+            inputs.push(Input::account(account, Keep));
+            inputs.push(Input::unsigned(signer.coin.clone()));
             parts.push(account.coin.back(
                 account.coin.utxo.script_public_key.clone(),
                 account.id,
@@ -647,7 +647,7 @@ fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outpu
             parts.push(signer.back(&kit, &next[which], 2 * at + 1));
         }
         for which in 0..2 {
-            inputs.push(Extra::address(accounts[which].id, coins[which].clone()));
+            inputs.push(Input::address(accounts[which].id, coins[which].clone()));
         }
         parts.push(TransactionOutput::new(20 * KAS - FEE, ScriptPublicKey::other()));
         let signed = |outputs: &[TransactionOutput]| {

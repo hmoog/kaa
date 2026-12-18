@@ -19,7 +19,7 @@
 //! - [`Plan`]: a transaction made of one spend, with the outputs a test adds, laid out one way.
 //!   [`AT_ACCOUNT`], [`AT_CONTROLLER`] and [`FIRST_FREE`] are where its parts stand when the
 //!   account names the signing controller directly.
-//! - [`Extra`], [`raw`], [`raw_with`] and [`Layout`]: a transaction laid out by hand, input by
+//! - [`Input`], [`raw`], [`raw_with`] and [`Layout`]: a transaction laid out by hand, input by
 //!   input. [`caller_at`], [`ONLY_SPENT`] and [`CHANGED`] are references to a caller in its
 //!   controller's witness, and [`orders()`] is every order of a number of things. [`push()`] is the
 //!   push of data in such a witness, and [`replace_push`] puts one push in the place of another.
@@ -36,8 +36,8 @@ mod caller_refs;
 mod coin_test_ext;
 mod contracts;
 mod controller_test_ext;
-mod extra;
 mod generated;
+mod input;
 mod input_sig_script_test_ext;
 mod key_transfer;
 mod kit_test_ext;
@@ -66,8 +66,8 @@ pub use caller_refs::{CHANGED, ONLY_SPENT, caller_at};
 pub use coin_test_ext::CoinTestExt;
 pub use contracts::Contracts;
 pub use controller_test_ext::ControllerTestExt;
-pub use extra::{Extra, raw, raw_with};
 pub use generated::assert_generated_current;
+pub use input::{Input, raw, raw_with};
 pub use input_sig_script_test_ext::InputSigScriptTestExt;
 pub use key_transfer::{key_transfer, key_transfer_with};
 pub use kit_test_ext::KitTestExt;

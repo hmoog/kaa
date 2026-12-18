@@ -158,7 +158,7 @@ pub struct Raw {
     /// The next public key, as the witness names it: what the successor holds.
     pub next_public_key: Word,
     /// Inputs 2.. and their witnesses.
-    pub extras: Vec<Extra>,
+    pub extras: Vec<Input>,
     /// Every output, the two successors included.
     pub outputs: Vec<TransactionOutput>,
     /// The lock time of the transaction.
@@ -188,13 +188,13 @@ impl Raw {
         let tokens = tokens_created(kit, &plan.transfers, FIRST_FREE + plan.coins.len()).unwrap();
         outputs.extend(plan.outputs.iter().chain(&tokens).cloned());
         // The coins, then the token inputs.
-        let mut extras: Vec<Extra> =
-            plan.coins.iter().map(|coin| Extra::address(account, coin.clone())).collect();
+        let mut extras: Vec<Input> =
+            plan.coins.iter().map(|coin| Input::address(account, coin.clone())).collect();
         let witnesses = token_witnesses(&plan.transfers, plan.coins.len());
         extras.extend(
             token_coins(&plan.transfers)
                 .zip(witnesses)
-                .map(|(coin, signature_script)| Extra { coin: coin.clone(), signature_script }),
+                .map(|(coin, signature_script)| Input { coin: coin.clone(), signature_script }),
         );
         Self {
             account: plan.account.clone(),
@@ -246,11 +246,11 @@ impl Raw {
     /// for: everything in the witness but the one-time signature fits the layout.
     pub fn build(&self, kit: &Kit<'_>, signature: &Signature) -> Transaction {
         let mut inputs = vec![
-            Extra {
+            Input {
                 coin: self.account.coin.clone(),
                 signature_script: self.account.state.signature_script(self.operation).to_vec(),
             },
-            Extra {
+            Input {
                 coin: self.signer.coin.clone(),
                 signature_script: signature_script(
                     kit,

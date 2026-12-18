@@ -94,7 +94,7 @@ fn sweep(
     signer: usize,
     refused: &[usize],
     outputs: Vec<Vec<usize>>,
-    part: impl Fn(usize, &[usize]) -> (Extra, TransactionOutput),
+    part: impl Fn(usize, &[usize]) -> (Input, TransactionOutput),
     sign: impl Fn(&mut Transaction, &[UtxoEntry], &[usize]),
 ) -> Tally {
     let mut tally = Tally::default();
@@ -144,21 +144,21 @@ fn account_at(
     account: &Live<Account>,
     elsewhere: Option<Hash>,
     at: usize,
-) -> (Extra, TransactionOutput) {
+) -> (Input, TransactionOutput) {
     let state = match elsewhere {
         Some(controller) => Account::try_new(controller).unwrap(),
         None => account.state,
     };
     (
-        Extra::account(account, ChangeController(state.controller)),
+        Input::account(account, ChangeController(state.controller)),
         account.successor_output(&state, at).unwrap(),
     )
 }
 
 /// The coin at the account's address, and its value less the fee back at the account's address.
-fn coin_back(kit: &Kit<'_>, account: &Live<Account>, coin: &Coin) -> (Extra, TransactionOutput) {
+fn coin_back(kit: &Kit<'_>, account: &Live<Account>, coin: &Coin) -> (Input, TransactionOutput) {
     let change = kit.change(account.id, coin.utxo.amount - FEE);
-    (Extra::address(account.id, coin.clone()), change)
+    (Input::address(account.id, coin.clone()), change)
 }
 
 // ---------------------------------------------------------------------------
@@ -205,10 +205,10 @@ impl Chained {
         level: &Level,
         at: usize,
         caller_ref: kaa_core_account::CallerRef,
-    ) -> (Extra, TransactionOutput) {
+    ) -> (Input, TransactionOutput) {
         let kit = &self.kit;
         (
-            Extra::spending_asked(kit, &level.controller, caller_ref),
+            Input::spending_asked(kit, &level.controller, caller_ref),
             level.controller.back(kit, &level.controller.state, at),
         )
     }
@@ -220,7 +220,7 @@ impl Chained {
         taken: bool,
         at: usize,
         caller_ref: kaa_core_account::CallerRef,
-    ) -> (Extra, TransactionOutput) {
+    ) -> (Input, TransactionOutput) {
         let kit = &self.kit;
         let controller = &self.first.controller;
         let next = match taken {
@@ -228,12 +228,12 @@ impl Chained {
             false => controller.state,
         };
         (
-            Extra::recovering_asked(kit, controller, &next, caller_ref),
+            Input::recovering_asked(kit, controller, &next, caller_ref),
             controller.back(kit, &next, at),
         )
     }
 
-    fn account_at(&self, at: usize, moved: bool) -> (Extra, TransactionOutput) {
+    fn account_at(&self, at: usize, moved: bool) -> (Input, TransactionOutput) {
         account_at(&self.account, moved.then(|| self.theirs.id()), at)
     }
 }
@@ -260,7 +260,7 @@ fn wherever_the_inputs_of_a_payment_stand_the_key_chain_that_spends_does_not_mov
             1 => scene.agreeing(&scene.first, place[1], caller_at(place[0], moved)),
             2 => scene.first.keys.by_hand(kit, place[2]),
             3 => payer(),
-            _ => (Extra::address(scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
+            _ => (Input::address(scene.account.id, scene.coin.clone()), pay(10 * KAS - FEE)),
         };
         let sign = |tx: &mut Transaction, entries: &[UtxoEntry], place: &[usize]| {
             let caller_ref = caller_at(place[1], false);
@@ -354,7 +354,7 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
     let second_coin = kit.deposit(second.id, 0x51, 10 * KAS);
     let agreeing = |controller: &Live<Recoverable>, at: usize| {
         (
-            Extra::spending_asked(kit, controller, caller_at(at - 1, false)),
+            Input::spending_asked(kit, controller, caller_at(at - 1, false)),
             controller.back(kit, &controller.state, at),
         )
     };
@@ -365,8 +365,8 @@ fn one_key_chain_answers_one_caller_in_a_transaction() {
             account_at(&second, None, 2),
             agreeing(&second_controller, 3),
             spending.by_hand(kit, 4),
-            (Extra::address(first.id, first_coin.clone()), pay(10 * KAS - FEE)),
-            (Extra::address(second.id, second_coin.clone()), pay(10 * KAS - FEE)),
+            (Input::address(first.id, first_coin.clone()), pay(10 * KAS - FEE)),
+            (Input::address(second.id, second_coin.clone()), pay(10 * KAS - FEE)),
         ])
         .build()
     };
@@ -417,7 +417,7 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         [
             account_at(&second, Some(theirs.id()), at),
             (
-                Extra::recovering_asked(kit, &second_controller, &names, caller_at(at, true)),
+                Input::recovering_asked(kit, &second_controller, &names, caller_at(at, true)),
                 second_controller.back(kit, &names, at + 1),
             ),
         ]
@@ -427,13 +427,13 @@ fn a_key_chain_named_for_recovery_by_a_second_controller_moves_no_second_account
         Layout::paired(vec![
             account_at(&first, None, 0),
             (
-                Extra::spending(kit, &first_controller),
+                Input::spending(kit, &first_controller),
                 first_controller.back(kit, &first_controller.state, 1),
             ),
             moved.clone(),
             recovering.clone(),
             shared.by_hand(kit, 4),
-            (Extra::address(first.id, coin.clone()), pay(10 * KAS - FEE)),
+            (Input::address(first.id, coin.clone()), pay(10 * KAS - FEE)),
         ])
         .build()
     };

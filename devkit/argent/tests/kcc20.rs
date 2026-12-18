@@ -140,9 +140,9 @@ fn admitted_by(
 
 /// A covenant output that anyone can spend and that objects to nothing: its redeem script is
 /// OP_TRUE. It stands in for whatever somebody might put where an account belongs.
-fn open_covenant(tag: u8, id: Hash) -> Extra {
+fn open_covenant(tag: u8, id: Hash) -> Input {
     let script = kaspa_txscript::pay_to_script_hash_script(&[0x51]);
-    Extra {
+    Input {
         coin: Coin {
             utxo: UtxoEntry::new(RESERVE, script, 1, false, Some(id)),
             ..Coin::ordinary(tag, RESERVE)
@@ -567,15 +567,15 @@ fn tokens_move_with_the_account_away_from_input_0() {
     // held by the account ID refuses, as does the coin. Built by hand, because the runtime runs
     // what it builds.
     let mut inputs = vec![
-        Extra::ordinary(payer.clone()),
-        Extra::ordinary(Coin::ordinary(0x77, RESERVE)),
-        Extra::controller(controller),
+        Input::ordinary(payer.clone()),
+        Input::ordinary(Coin::ordinary(0x77, RESERVE)),
+        Input::controller(controller),
     ];
-    inputs.push(Extra::address(id, scene.coin.clone()));
+    inputs.push(Input::address(id, scene.coin.clone()));
     let mut outputs = tx.outputs.clone();
     outputs[1] = TransactionOutput::new(RESERVE, ScriptPublicKey::ordinary());
     for (input, witness) in tx.inputs[4..].iter().zip(token_coins(&transfers)) {
-        inputs.push(Extra {
+        inputs.push(Input {
             coin: witness.clone(),
             signature_script: input.signature_script.clone(),
         });
@@ -689,7 +689,7 @@ fn two_tokens_move_in_one_transaction() {
 /// with a witness that sends 300 of the 500 to the thief's key, and the two token outputs, taken
 /// from the transaction the account itself would make.
 struct Loot {
-    token: Extra,
+    token: Input,
     outputs: Vec<TransactionOutput>,
 }
 
@@ -706,7 +706,7 @@ fn loot(kit: &Kit<'_>, scene: &Scene, held: TokenCoin) -> Loot {
     tx.assert_accepted(&entries);
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 5));
     Loot {
-        token: Extra {
+        token: Input {
             coin: held.coin,
             signature_script: tx.inputs[TOKEN].signature_script.clone(),
         },
@@ -733,7 +733,7 @@ fn a_token_does_not_move_without_its_account() {
     let beside = |loot: &Loot, coin: Coin, coin_of: Hash| {
         let (mut inputs, mut outputs) =
             honest(&kit, &thief, &thiefs_controller, &[], std::slice::from_ref(&thiefs_change));
-        inputs.push(Extra::address(coin_of, coin));
+        inputs.push(Input::address(coin_of, coin));
         inputs.push(loot.token.clone());
         outputs.extend(loot.admitted_by(TOKEN, token_id));
         raw(&inputs, &outputs)
@@ -771,9 +771,9 @@ fn a_token_does_not_move_without_its_account() {
     assert_rejected(&stolen, &entries, ADDRESS);
     // The same with no account in the transaction at all, only coins.
     let coins =
-        [Extra::ordinary(Coin::ordinary(0x94, KAS)), Extra::ordinary(Coin::ordinary(0x95, KAS))];
+        [Input::ordinary(Coin::ordinary(0x94, KAS)), Input::ordinary(Coin::ordinary(0x95, KAS))];
     let mut inputs = coins.to_vec();
-    inputs.push(Extra::address(scene.id(), bait));
+    inputs.push(Input::address(scene.id(), bait));
     inputs.push(at_address.token.clone());
     let (stolen, entries) = raw(&inputs, &at_address.admitted_by(TOKEN, token_id));
     for index in [0, 1, TOKEN] {
@@ -784,8 +784,8 @@ fn a_token_does_not_move_without_its_account() {
     // 5. The victim's account output itself, beside the thief's controller. The token sees its
     //    account. The account does not see the controller it names.
     let inputs = [
-        Extra::account(&scene.account, Keep),
-        Extra::controller(&thiefs_controller),
+        Input::account(&scene.account, Keep),
+        Input::controller(&thiefs_controller),
         by_id.token.clone(),
     ];
     let mut outputs = vec![
@@ -798,7 +798,7 @@ fn a_token_does_not_move_without_its_account() {
     stolen.assert_passes(&entries, 2);
     assert_rejected(&stolen, &entries, ACCOUNT);
     // And with no controller at all: the token sits where the controller belongs.
-    let inputs = [Extra::account(&scene.account, Keep), by_id.token.clone()];
+    let inputs = [Input::account(&scene.account, Keep), by_id.token.clone()];
     let mut outputs = vec![account_output(
         &scene.account,
         &scene.account.state,
@@ -826,7 +826,7 @@ fn a_token_does_not_move_without_its_account() {
         std::slice::from_ref(&tokens),
     );
     let own = Loot {
-        token: Extra {
+        token: Input {
             coin: theirs.coin,
             signature_script: own.inputs[TOKEN].signature_script.clone(),
         },

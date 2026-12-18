@@ -11,7 +11,7 @@ use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, 
 use kaspa_txscript_errors::TxScriptError;
 
 use super::OpenController;
-use crate::{Extra, KitTestExt, TransactionTestExt, caller_at};
+use crate::{Input, KitTestExt, TransactionTestExt, caller_at};
 
 /// A kit over the open controller's app alone.
 pub fn kit() -> Kit<'static> {
@@ -76,9 +76,9 @@ pub fn honest(
     controller: &OpenController,
     coins: &[Coin],
     outputs: &[TransactionOutput],
-) -> (Vec<Extra>, Vec<TransactionOutput>) {
-    let mut inputs = vec![Extra::account(account, Keep), Extra::controller(controller)];
-    inputs.extend(coins.iter().map(|coin| Extra::address(account.id, coin.clone())));
+) -> (Vec<Input>, Vec<TransactionOutput>) {
+    let mut inputs = vec![Input::account(account, Keep), Input::controller(controller)];
+    inputs.extend(coins.iter().map(|coin| Input::address(account.id, coin.clone())));
     let mut created = vec![
         account_output(account, &account.state, account.coin.utxo.amount, 0),
         controller_output(kit, controller, 1),
