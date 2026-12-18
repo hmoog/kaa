@@ -32,21 +32,21 @@ def labelled(f, pts, label, dy=-9):
 
 
 # ---------------------------------------------------------------- 1. chain
-f = Fig("chain", 960, 420, "The key chain of a one-time-signature sigscheme",
-        "Three guards in a row. Guard 1 commits to one-time key 1 and to guard 2. Guard 2 commits to key 2 and to guard 3. "
-        "Guard 3 commits to key 3 and to no further guard: it is the last. The sigscheme holds guard 1 first. Each spend is "
-        "signed by the key its guard commits to, and the sigscheme comes back holding the next guard. The last key's spend "
-        "installs the head of a fresh chain, which it signs.")
-header(f, 30, 34, "The key chain", "built once, from its last key backwards")
+f = Fig("chain", 960, 420, "The guards of a one-time-signature sigscheme",
+        "Three guards in a row, in the order a wallet signs. Each guard is the public key of one one-time key. The "
+        "sigscheme holds guard 1 first. The spend that key 1 signs installs guard 2, and the spend that key 2 signs "
+        "installs guard 3. The spend that the last key signs installs the head of a fresh chain. The script takes "
+        "whatever guard a key signs: the order is the wallet's.")
+header(f, 30, 34, "The key chain", "the order a wallet signs in")
 W, H, Y = 250, 84, 70
 xs = [30, 355, 680]
-guards = [("Guard 1", ["commits to key 1 and to guard 2", "the sigscheme holds it first"]),
-          ("Guard 2", ["commits to key 2 and to guard 3", "installed by the spend of key 1"]),
-          ("Guard 3", ["commits to key 3 only", "the last guard of the chain"])]
+guards = [("Guard 1", ["the public key of key 1", "the sigscheme holds it first"]),
+          ("Guard 2", ["the public key of key 2", "installed by the spend of key 1"]),
+          ("Guard 3", ["the public key of key 3", "installed by the spend of key 2"])]
 for x, (title, lines) in zip(xs, guards):
     f.box(x, Y, W, H, "sigscheme", title, lines)
 for a, b in zip(xs, xs[1:]):
-    labelled(f, [(a + W + 2, Y + H / 2), (b - 2, Y + H / 2)], "commits to")
+    labelled(f, [(a + W + 2, Y + H / 2), (b - 2, Y + H / 2)], "installs")
 
 f.comment("the keys")
 KY = Y + H + 36
@@ -56,10 +56,10 @@ for i, x in enumerate(xs):
 
 f.comment("what a spend does")
 header(f, 30, 280, "What each spend does")
-steps = ["The spend is signed by the key the guard commits to. Its witness gives the public key and the next guard.",
-         "The engine verifies the signature under that key. The script checks that the key and the next guard give the guard.",
-         "The sigscheme comes back holding the next guard. The key that signed opens nothing any more.",
-         "The last key commits to no further guard. Its spend installs the head of a fresh chain, which it signs."]
+steps = ["The spend is signed by the key the guard is the public key of. Its witness names the next guard.",
+         "The engine verifies the signature under the guard. The script takes any next guard but the one it holds.",
+         "The sigscheme comes back holding the next guard. The wallet keeps to its chain: the script fixes no order.",
+         "The last key of a chain has no key after it. Its spend installs the head of a fresh chain."]
 for i, line in enumerate(steps):
     numbered(f, 30, 312 + i * 26, i + 1, line, 868)
 figs.append(f)
@@ -69,9 +69,9 @@ figs.append(f)
 f = Fig("signature", 960, 380, "What one spend of the one-time-signature sigscheme checks",
         "Three checks in order. First, m is this transaction: the script takes m from the engine, which gives it the "
         "signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. "
-        "Second, the key the guard commits to signed m: the witness gives a one-time public key and a signature, the "
-        "script engine verifies the signature over m under that key, and the key with the next guard must give the "
-        "guard. Third, the sigscheme comes back holding the next guard.")
+        "Second, the key the guard is the public key of signed m: the witness gives a signature, and the script engine "
+        "verifies it over m under the guard the sigscheme holds. Third, the sigscheme comes back holding the next "
+        "guard, which the witness names.")
 BX, BW = 30, 900
 
 f.comment("1. m is this transaction")
@@ -82,12 +82,12 @@ f.box(BX + 580, 72, 300, 60, "sigschemewhite", "m", ["never part of a witness"])
 labelled(f, [(BX + 322, 102), (BX + 578, 102)], "the script takes it from the engine")
 f.text(BX + 20, 152, "The script asks for the hash type that covers every input and every output. A witness holds no hash.", 13, fill=MUTED, limit=860)
 
-f.comment("2. the key the guard commits to signed m")
+f.comment("2. the key of the guard signed m")
 f.rect(BX, 178, BW, 124, "frame", rx=10)
-numbered(f, BX + 16, 208, 2, "The key the guard commits to signed m", 560, bold=True)
+numbered(f, BX + 16, 208, 2, "The key the guard is the public key of signed m", 560, bold=True)
 steps = [("sigschemewhite", "m", ["the transaction,", "taken in 1"]),
-         ("sigscheme", "One-time signature", ["the engine verifies it over m,", "under the witness's public key"]),
-         ("sigscheme", "Guard", ["the public key and the next", "guard must give the guard"])]
+         ("sigscheme", "One-time signature", ["from the witness,", "1,728 bytes"]),
+         ("sigscheme", "Guard", ["the engine verifies the", "signature over m under it"])]
 SW = 250
 for i, (kind, title, lines) in enumerate(steps):
     f.box(BX + 20 + i * 305, 222, SW, 68, kind, title, lines)

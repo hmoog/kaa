@@ -1,9 +1,8 @@
 //! kaa-examples-sigscheme-ots: the one-time-signature sigscheme of KAA.
 //!
-//! An [`Ots`] holds the guard of a chain of one-time keys, and one signature of the next key covers
-//! the exact transaction. The signature is WOTS+C, which the script engine verifies with the opcode
-//! `OpWotsC`: `src/one_time_signature.rs` signs in its format. The key chain is kaspa-ots-chain's,
-//! with tags of this crate's own.
+//! An [`Ots`] holds the public key of a one-time key, and one signature of that key covers the
+//! exact transaction and names the key that signs next. The signature is WOTS+C, which the script
+//! engine verifies with the opcode `OpWotsC`: `src/one_time_signature.rs` signs in its format.
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, and then its key signs everything the account does. Or a policy names it, and then

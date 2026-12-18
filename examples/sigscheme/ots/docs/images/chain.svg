@@ -1,29 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
-  <title id="t">The key chain of a one-time-signature sigscheme</title>
-  <desc id="d">Three guards in a row. Guard 1 commits to one-time key 1 and to guard 2. Guard 2 commits to key 2 and to guard 3. Guard 3 commits to key 3 and to no further guard: it is the last. The sigscheme holds guard 1 first. Each spend is signed by the key its guard commits to, and the sigscheme comes back holding the next guard. The last key's spend installs the head of a fresh chain, which it signs.</desc>
+  <title id="t">The guards of a one-time-signature sigscheme</title>
+  <desc id="d">Three guards in a row, in the order a wallet signs. Each guard is the public key of one one-time key. The sigscheme holds guard 1 first. The spend that key 1 signs installs guard 2, and the spend that key 2 signs installs guard 3. The spend that the last key signs installs the head of a fresh chain. The script takes whatever guard a key signs: the order is the wallet's.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
   </defs>
   <rect x="0.5" y="0.5" width="959" height="419" rx="10" fill="#ffffff" stroke="#e4e7eb"/>
   <text x="30" y="34" font-size="12" font-weight="600" fill="#52606d">THE KEY CHAIN</text>
-  <text x="30" y="52" font-size="13" fill="#52606d">built once, from its last key backwards</text>
+  <text x="30" y="52" font-size="13" fill="#52606d">the order a wallet signs in</text>
   <rect x="30" y="70" width="250" height="84" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="44" y="99.5" font-size="15" font-weight="600">Guard 1</text>
-  <text x="44" y="117.5" font-size="13">commits to key 1 and to guard 2</text>
+  <text x="44" y="117.5" font-size="13">the public key of key 1</text>
   <text x="44" y="135.5" font-size="13">the sigscheme holds it first</text>
   <rect x="355" y="70" width="250" height="84" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="369" y="99.5" font-size="15" font-weight="600">Guard 2</text>
-  <text x="369" y="117.5" font-size="13">commits to key 2 and to guard 3</text>
+  <text x="369" y="117.5" font-size="13">the public key of key 2</text>
   <text x="369" y="135.5" font-size="13">installed by the spend of key 1</text>
   <rect x="680" y="70" width="250" height="84" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="694" y="99.5" font-size="15" font-weight="600">Guard 3</text>
-  <text x="694" y="117.5" font-size="13">commits to key 3 only</text>
-  <text x="694" y="135.5" font-size="13">the last guard of the chain</text>
+  <text x="694" y="117.5" font-size="13">the public key of key 3</text>
+  <text x="694" y="135.5" font-size="13">installed by the spend of key 2</text>
   <path d="M282,112.0 L353,112.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="317.5" y="103.0" font-size="12" text-anchor="middle" fill="#52606d">commits to</text>
+  <text x="317.5" y="103.0" font-size="12" text-anchor="middle" fill="#52606d">installs</text>
   <path d="M607,112.0 L678,112.0" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="642.5" y="103.0" font-size="12" text-anchor="middle" fill="#52606d">commits to</text>
+  <text x="642.5" y="103.0" font-size="12" text-anchor="middle" fill="#52606d">installs</text>
 
   <!-- the keys -->
   <rect x="55" y="190" width="200" height="52" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
@@ -43,14 +43,14 @@
   <text x="30" y="280" font-size="12" font-weight="600" fill="#52606d">WHAT EACH SPEND DOES</text>
   <circle cx="41" cy="307.5" r="11" fill="#1f2933"/>
   <text x="41" y="312.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">1</text>
-  <text x="62" y="312" font-size="13">The spend is signed by the key the guard commits to. Its witness gives the public key and the next guard.</text>
+  <text x="62" y="312" font-size="13">The spend is signed by the key the guard is the public key of. Its witness names the next guard.</text>
   <circle cx="41" cy="333.5" r="11" fill="#1f2933"/>
   <text x="41" y="338.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="62" y="338" font-size="13">The engine verifies the signature under that key. The script checks that the key and the next guard give the guard.</text>
+  <text x="62" y="338" font-size="13">The engine verifies the signature under the guard. The script takes any next guard but the one it holds.</text>
   <circle cx="41" cy="359.5" r="11" fill="#1f2933"/>
   <text x="41" y="364.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
-  <text x="62" y="364" font-size="13">The sigscheme comes back holding the next guard. The key that signed opens nothing any more.</text>
+  <text x="62" y="364" font-size="13">The sigscheme comes back holding the next guard. The wallet keeps to its chain: the script fixes no order.</text>
   <circle cx="41" cy="385.5" r="11" fill="#1f2933"/>
   <text x="41" y="390.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">4</text>
-  <text x="62" y="390" font-size="13">The last key commits to no further guard. Its spend installs the head of a fresh chain, which it signs.</text>
+  <text x="62" y="390" font-size="13">The last key of a chain has no key after it. Its spend installs the head of a fresh chain.</text>
 </svg>

@@ -16,12 +16,8 @@
 //! - **The signature.** The public seed, the value of each chain at its digit and the counter:
 //!   1,728 bytes.
 //!
-//! What is this crate's own:
-//!
-//! - **The seed.** A key is 32 secret bytes. The chain starts and the public seed are keyed BLAKE3
-//!   under them.
-//! - **The guard.** `BLAKE3(LINK || previous || pk)` ([`SigningKey::link`]), which chains the keys
-//!   as kaspa-ots-chain (`github.com/michaelsutton/kaspa-ots-chain`) chains its own.
+//! What is this crate's own is the seed. A key is 32 secret bytes, and the chain starts and the
+//! public seed are keyed BLAKE3 under them, each under a byte of its own.
 
 mod signature;
 mod signing_key;
@@ -37,16 +33,7 @@ const MESSAGE_CONTEXT: &str = "Kaspa WOTS+C BLAKE3 message key v1";
 /// The context BLAKE3 derives the key of the public key from, with no key material.
 const COMPRESSION_CONTEXT: &str = "Kaspa WOTS+C BLAKE3 compression key v1";
 
-// The tags of this crate. Each is one byte, no two are the same, and each is spelled in one
-// function only. A format that changes gets a new byte, and a byte that is retired is never used
-// again: 0x01 and 0x03 to 0x07 are retired.
-//
-// A script computes this one too, with the same byte: contracts/sigscheme.ag, this crate's own
-// script, writes it out.
-/// A guard: [`SigningKey::link`].
-const LINK: u8 = 0x02;
-// Only the signer computes these, in keyed BLAKE3.
-/// A chain start, under the key's seed: `SigningKey::start`.
+/// What a chain start starts with under the key's seed: `SigningKey::start`.
 const START: u8 = 0x08;
-/// The public seed, under the key's seed: `SigningKey::public_seed`.
+/// What the public seed is the hash of under the key's seed: `SigningKey::public_seed`.
 const SEED: u8 = 0x09;

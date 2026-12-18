@@ -1,8 +1,8 @@
 //! The one-time-signature sigscheme: what it holds, and what it adds to a [`Spend`].
 //!
-//! An [`Ots`] holds the guard of a chain of one-time keys and is spent by one signature of the next
-//! key over the whole transaction, which the script engine verifies. It is a sigscheme: it names no
-//! other controller. An account names it directly, or a policy does.
+//! An [`Ots`] holds the public key of a one-time key and is spent by one signature of that key over
+//! the whole transaction, which the script engine verifies and which names the key that signs next.
+//! It is a sigscheme: it names no other controller. An account names it directly, or a policy does.
 
 use std::collections::BTreeMap;
 
@@ -13,11 +13,11 @@ use kaspa_consensus_core::Hash;
 
 use crate::{Error, Signature, SpendMessage, Wallet};
 
-/// What a one-time-signature sigscheme holds: the guard of its key chain.
+/// What a one-time-signature sigscheme holds: its guard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ots {
-    /// `link(previous guard, next one-time public key)` ([`crate::SigningKey::link`]). The chain's
-    /// last key commits to a zero predecessor.
+    /// The public key of the one-time key that signs next
+    /// ([`crate::SigningKey::public_key`]).
     pub guard: Word,
 }
 
@@ -66,10 +66,10 @@ impl SigScheme for Ots {
         Ok(wallet.sign_message(message)?)
     }
 
-    /// The next guard, the one-time public key and the signature as `OpWotsC` takes it. The script
-    /// takes the signing hash from the engine.
+    /// The next guard and the signature as `OpWotsC` takes it. The script takes the signing hash
+    /// from the engine and holds the public key.
     fn arguments(spend: &Spend<Self>, signature: &Signature) -> Result<Vec<ArgValue>> {
-        Ok(args![spend.next_state.guard, signature.public_key, signature.bytes()])
+        Ok(args![spend.next_state.guard, signature.bytes()])
     }
 
     /// The signing journal of the key chain.

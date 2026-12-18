@@ -35,9 +35,9 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     );
     let m = plan.message(&kit).unwrap().sighash;
     let signature = chain.key(0).sign(&m);
-    // The library's own verifier takes the signature, under the key the chain holds.
-    assert_eq!(signature.public_key, chain.key(0).public_key());
-    assert!(signature.verify(&m));
+    // The library's own verifier takes the signature, under the public key the controller holds.
+    assert_eq!(signer.state.guard, chain.key(0).public_key());
+    assert!(signature.verify(&signer.state.guard, &m));
 
     let tx = plan.prove(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
@@ -63,7 +63,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
     let (account, signer) = plan.successors(&tx).unwrap();
 
-    // The chain's last key commits to no predecessor. Its signature installs the head of a fresh
+    // The chain's last key has no key after it. Its signature installs the head of a fresh
     // chain.
     let fresh = Chain::new(0x40, 2);
     let coin = kit.deposit(account.id, 0x13, 2 * KAS);

@@ -37,7 +37,10 @@ exactly one copy of the file:
   with a key bound to exactly the message it is given, and with a free
   key only while `Wallet::authorize` builds the transaction, for one
   message.
-- **Chain order.** A key signs only after the key before it has signed.
+- **Chain order.** A key signs only after the key before it has signed,
+  and only a spend that leaves the sigscheme holding the chain's next
+  guard. This is the journal's rule alone: the sigscheme's script takes
+  whatever guard a key signs.
 - **Fail closed.** A record whose tag does not verify never signs again.
   A damaged header or guard table refuses to open.
 - **Resumable.** The transaction is stored beside the reservation,
@@ -89,7 +92,7 @@ let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds 
 | `Wallet::open(path)`, `Wallet::try_open(path)` | Open and lock the file exclusively. `open` waits for another signer, `try_open` refuses at once. The lock holds until the value is dropped. |
 | `Wallet::head()` | The first guard: to open a sigscheme with, or for another chain's last key to install. |
 | `Wallet::next(now)` | What a sigscheme holding `now` holds after the key that opens its guard signs: the next guard of the chain. Refused for the last key, which installs a replacement through `previous`. |
-| `Wallet::previous(guard, replacement)` | The guard that follows `guard`: the `previous` of the spend by the key that opens `guard`. The chain is built from its last key backwards, so the next guard is the previous one in build order. |
+| `Wallet::previous(guard, replacement)` | The guard that follows `guard` in the chain: the `previous` of the spend by the key that opens `guard`. |
 | `Wallet::sign_message(message)` | What a spend signs through: the journal is the key of the sigscheme (`TxContextExt::spend`). It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
 | `Wallet::authorize(kit, context)` | Build the transaction, in which the spend checks it and signs, run it, bind the key, return the transaction. The way to sign. |
 | `Wallet::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Building the context afterwards signs the same message again. |
@@ -110,7 +113,7 @@ it.
 
 ### The last key
 
-The last key commits to no further guard. Its spend installs the head of
+The last key has no key after it. Its spend installs the head of
 another chain:
 
 ```rust
@@ -145,13 +148,13 @@ builds one shows which policies change and into what.
 ## File layout
 
 The file starts with the crate's name and the version of its format,
-`kaa-examples-sigscheme-ots/v2/wallet`, 36 bytes of ASCII. Integers are
+`kaa-examples-sigscheme-ots/v3/wallet`, 36 bytes of ASCII. Integers are
 little-endian.
 
 | Part | Bytes | Content |
 | --- | ---: | --- |
 | Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the guard table (32) |
-| Guard table | 32 per key | the guard of each key. Key 1 is the last key, the highest is the head. |
+| Guard table | 32 per key | the guard of each key: its public key. Key 1 is the last key, the highest is the head. |
 | Records | 77 per key | free or bound (1), the signed message (32), where the stored transaction starts (8) and its length (4), the tag (32) |
 | Stored transactions | variable | each transaction as JSON, followed by its 32-byte tag |
 
@@ -168,10 +171,10 @@ that no two crates or versions derive the same key:
 
 | Domain | Derives |
 | --- | --- |
-| `kaa-examples-sigscheme-ots/v2/wallet/slot` | the seed of one one-time key, from its number |
-| `kaa-examples-sigscheme-ots/v2/wallet/table` | the tag over the guard table |
-| `kaa-examples-sigscheme-ots/v2/wallet/record` | the tag over one record, with its number |
-| `kaa-examples-sigscheme-ots/v2/wallet/plan` | the tag over one stored transaction |
+| `kaa-examples-sigscheme-ots/v3/wallet/slot` | the seed of one one-time key, from its number |
+| `kaa-examples-sigscheme-ots/v3/wallet/table` | the tag over the guard table |
+| `kaa-examples-sigscheme-ots/v3/wallet/record` | the tag over one record, with its number |
+| `kaa-examples-sigscheme-ots/v3/wallet/plan` | the tag over one stored transaction |
 
 Each file has its own master, so two journals share no key. A file of
 another format, version or crate does not open.

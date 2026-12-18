@@ -56,8 +56,8 @@ pub fn signing_kit() -> Kit<'static> {
     Kit::new(&[scripts(), ots_scripts()]).unwrap()
 }
 
-/// A chain of one-time keys built from fixed seeds. Key 0 signs first, and the last key is
-/// terminal: its guard commits to a zero predecessor.
+/// A chain of one-time keys built from fixed seeds: the order a wallet signs in. Key 0 signs
+/// first, and `guards[i]` is the public key of key `i`.
 pub struct Chain {
     pub seeds: Vec<Word>,
     pub guards: Vec<Word>,
@@ -66,12 +66,7 @@ pub struct Chain {
 impl Chain {
     pub fn new(tag: u8, length: u8) -> Self {
         let seeds: Vec<Word> = (0..length).map(|i| [tag.wrapping_add(i); 32]).collect();
-        let mut guards = vec![[0; 32]; seeds.len()];
-        let mut previous = [0; 32];
-        for (index, seed) in seeds.iter().enumerate().rev() {
-            previous = SigningKey::link(previous, SigningKey::from_seed(*seed).public_key());
-            guards[index] = previous;
-        }
+        let guards = seeds.iter().map(|seed| SigningKey::from_seed(*seed).public_key()).collect();
         Self { seeds, guards }
     }
 
@@ -98,11 +93,7 @@ fn signature_script(
     previous: Word,
     signature: &Signature,
 ) -> Vec<u8> {
-    let args = [
-        ArtifactValue::Bytes(previous.to_vec()),
-        ArtifactValue::Bytes(signature.public_key.to_vec()),
-        ArtifactValue::Bytes(signature.bytes()),
-    ];
+    let args = [ArtifactValue::Bytes(previous.to_vec()), ArtifactValue::Bytes(signature.bytes())];
     state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }
 

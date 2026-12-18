@@ -122,7 +122,7 @@ fn keyed(master: &Word, domain: &[u8], parts: &[&[u8]]) -> Word {
 /// The domain of a key's seed: the crate's full name, the version of the format and what is
 /// derived.
 fn domain(what: &str) -> Vec<u8> {
-    format!("{}/v2/wallet/{what}", env!("CARGO_PKG_NAME")).into_bytes()
+    format!("{}/v3/wallet/{what}", env!("CARGO_PKG_NAME")).into_bytes()
 }
 
 fn slot_seed(master: &Word, slot: u32) -> Word {
@@ -217,19 +217,14 @@ fn each_key_comes_from_the_master_by_slot_under_the_crates_full_name() {
 
     // One seed per slot, under a domain that carries the crate's full name and the version of the
     // format.
-    assert_eq!(domain("slot"), b"kaa-examples-sigscheme-ots/v2/wallet/slot");
+    assert_eq!(domain("slot"), b"kaa-examples-sigscheme-ots/v3/wallet/slot");
     let seeds: Vec<Word> = (1..=3).map(|slot| slot_seed(&MASTER, slot)).collect();
     assert!(seeds[0] != seeds[1] && seeds[1] != seeds[2] && seeds[0] != seeds[2]);
     // The domain of the earlier format gives other seeds.
     assert_ne!(keyed(&MASTER, b"KOA1/wallet/slot", &[&3u32.to_le_bytes()]), seeds[2]);
-    // The chain, built as tests/common's `Chain` builds it: the last key commits to a zero
-    // predecessor, every other key to the guard that follows it. Slot 3 signs first.
-    let mut guards = Vec::new();
-    let mut guard = [0; 32];
-    for seed in &seeds {
-        guard = SigningKey::link(guard, SigningKey::from_seed(*seed).public_key());
-        guards.push(guard);
-    }
+    // The guard of each slot is the public key of its key. Slot 3 signs first.
+    let guards: Vec<Word> =
+        seeds.iter().map(|seed| SigningKey::from_seed(*seed).public_key()).collect();
     assert_eq!(wallet.head(), guards[2]);
     assert_eq!(signer.state.guard, guards[2]);
     assert_eq!(wallet.previous(guards[2], None).unwrap(), guards[1]);
@@ -607,7 +602,7 @@ fn keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
+fn the_journal_lets_only_the_last_key_install_the_head_of_a_fresh_chain() {
     let (fixture, kit, .., plan, _) = funded_from_master(2);
     let wallet = Wallet::open(&fixture.path).unwrap();
     let fresh = Fixture::new();
@@ -620,11 +615,10 @@ fn the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can() {
     early.next_state.guard = fresh_wallet.head();
     assert_refused!(wallet.authorize_plan(&kit, &early), Error::NotNextGuard);
     assert!(!wallet.status(None).unwrap().bound);
-    // The script says the same to a signer with no journal: the key's guard commits to the guard
-    // that follows it.
+    // That is the journal's rule alone. The script fixes no order of keys: a signer with no
+    // journal installs whatever guard its key signs.
     let layout = Raw::honest(&kit, &early);
-    let unjournaled = layout.owner_signed(&kit, slot_key(&MASTER, 2));
-    refused_only_by(&unjournaled, &layout.entries(), AT_OTS);
+    layout.owner_signed(&kit, slot_key(&MASTER, 2)).assert_accepted(&layout.entries());
 
     let released = wallet.authorize_plan(&kit, &plan).unwrap();
     let (account, signer) = plan.successors(&released.transaction).unwrap();
@@ -1107,10 +1101,10 @@ fn a_damaged_header_or_guard_table_refuses_to_open() {
     assert_eq!(pristine.len() as u64, record_offset(2, 3));
     for magic in [
         &b"KOAWLT01"[..],
-        b"kaa-sigscheme-ots/v2/wallet",
-        b"kaa-examples-sigscheme-ots/v1/wallet",
-        b"kaa-examples-sigscheme-ots/v3/wallet",
-        b"kaa-examples-sigscheme-otz/v2/wallet",
+        b"kaa-sigscheme-ots/v3/wallet",
+        b"kaa-examples-sigscheme-ots/v2/wallet",
+        b"kaa-examples-sigscheme-ots/v4/wallet",
+        b"kaa-examples-sigscheme-otz/v3/wallet",
     ] {
         fs::write(&fixture.path, &pristine).unwrap();
         poke(&fixture.path, 0, magic);
@@ -1252,8 +1246,8 @@ fn a_stopped_chain_stays_stopped() {
     assert_refused!(wallet.sign_plan(&kit, &plan), Error::DamagedSlot);
 
     // The controller's guard waits for that key and for no other. Signed with no journal, by the
-    // key the guard commits to, the spend passes. Signed by the key after it, the controller
-    // refuses it.
+    // key the guard is the public key of, the spend passes. Signed by the key after it, the
+    // controller refuses it.
     let layout = Raw::honest(&kit, &plan);
     (layout.owner_signed(&kit, slot_key(&MASTER, 3))).assert_accepted(&layout.entries());
     refused_only_by(&layout.owner_signed(&kit, slot_key(&MASTER, 2)), &layout.entries(), AT_OTS);
@@ -1291,7 +1285,7 @@ const MASTER: Word = [0xa7; 32];
 
 // The file, as src/wallet.rs lays it out.
 /// What the file starts with: the crate's name and the version of the format.
-const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet";
+const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet";
 /// Where the slot count, the master and the guard table's tag start.
 const COUNT: u64 = MAGIC.len() as u64;
 const MASTER_AT: u64 = COUNT + 4;

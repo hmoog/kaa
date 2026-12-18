@@ -49,11 +49,11 @@ impl From<&Measurement> for Row {
     }
 }
 
-/// Two public one-time keys in a chain: the head commits to the first.
+/// The seeds of two one-time keys, public here, and their guards: the head and the one after it.
 fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
     let seeds = [[tag; 32], [tag.wrapping_add(1); 32]];
-    let last = SigningKey::link([0; 32], SigningKey::from_seed(seeds[1]).public_key());
-    let head = SigningKey::link(last, SigningKey::from_seed(seeds[0]).public_key());
+    let last = SigningKey::from_seed(seeds[1]).public_key();
+    let head = SigningKey::from_seed(seeds[0]).public_key();
     (seeds, [head, last])
 }
 
@@ -506,7 +506,7 @@ fn main() -> Result<()> {
     println!("| Part | Bytes |\n| --- | ---: |");
     println!("| Account witness (input 0) | {} |", one_coin.input_script_bytes[0]);
     println!(
-        "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte signature, public key, arguments | {} |",
+        "| One-time-signature sigscheme witness (input {OTS_INPUT}): script, {}-byte signature, arguments | {} |",
         thousands(Signature::LEN as u64),
         thousands(one_coin.input_script_bytes[OTS_INPUT] as u64)
     );

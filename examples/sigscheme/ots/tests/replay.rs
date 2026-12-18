@@ -1,6 +1,6 @@
-//! A signature is for one transaction of one account under one sigscheme at one guard, and a
-//! chain's keys sign in order, once each. The account names the one-time-signature sigscheme
-//! directly here.
+//! A signature is for one transaction of one account under one sigscheme at one guard, and only
+//! the key that guard is the public key of signs. Which key signs next is what that key signs: the
+//! script fixes no order. The account names the one-time-signature sigscheme directly here.
 //!
 //! What the chain cannot prevent, and the wallet's signing journal must: one key signing two
 //! different transactions before either confirms. The script sees one transaction at a time, and
@@ -286,8 +286,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
 #[test]
 fn the_guard_must_move() {
     let kit = kit();
-    // A chain of one key. Its guard commits to no predecessor, so the key may install any guard it
-    // signs. Any but two.
+    // A key may install any guard it signs but its own.
     let chain = Chain::new(0x10, 1);
     let fresh = Chain::new(0x40, 2);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
@@ -307,14 +306,9 @@ fn the_guard_must_move() {
     stay.previous = chain.head();
     stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
     (stay.owner_signed(&kit, chain.key(0))).assert_rejected(&stay.entries(), AT_OTS);
-    // Zero. No key opens it, so the account would be stuck.
-    let mut zero = honest.clone();
-    zero.previous = [0; 32];
-    zero.outputs[AT_OTS].script_public_key =
-        Ots { guard: [0; 32] }.script_public_key(&kit).unwrap();
-    (zero.owner_signed(&kit, chain.key(0))).assert_rejected(&zero.entries(), AT_OTS);
 
-    // The library refuses both before a key is used.
+    // The library refuses that before a key is used, and a zero guard as well, which no key opens:
+    // the account would be stuck.
     for previous in [chain.head(), [0; 32]] {
         let mut plan = plan.clone();
         plan.next_state.guard = previous;
@@ -324,7 +318,7 @@ fn the_guard_must_move() {
 }
 
 #[test]
-fn the_last_key_installs_the_head_it_signs_and_no_other() {
+fn a_key_installs_the_guard_it_signs_and_no_other() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (fresh, other) = (Chain::new(0x40, 2), Chain::new(0x50, 2));
@@ -355,8 +349,9 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
     let (_, renewed) = plan.successors(&tx).unwrap();
     assert_eq!(renewed.state, Ots { guard: fresh.head() });
 
-    // Somebody substitutes a head of their own. With it the account would be theirs. The head is
-    // part of what the key signed.
+    // Somebody substitutes a head of their own. With it the controller would be theirs. The key
+    // signed the successor that holds the head, so a witness that names another guard finds no
+    // such successor, and a successor that holds another guard is another transaction.
     let mut stolen = raw.clone();
     stolen.previous = other.head();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
@@ -366,7 +361,7 @@ fn the_last_key_installs_the_head_it_signs_and_no_other() {
 }
 
 #[test]
-fn a_key_before_the_last_installs_only_its_chains_next_guard() {
+fn the_script_fixes_no_order_of_keys() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let fresh = Chain::new(0x40, 2);
@@ -381,14 +376,14 @@ fn a_key_before_the_last_installs_only_its_chains_next_guard() {
     let honest = Raw::honest(&kit, &plan);
     (honest.owner_signed(&kit, chain.key(0))).assert_accepted(&honest.entries());
 
-    // The owner's own key signs another guard: a fresh head, or the one two steps on. The guard it
-    // opens commits to the key together with the next guard, so the chain cannot be left or
-    // shortened before its end.
+    // The owner's own key signs another guard: a fresh head, or the one two steps on. The script
+    // takes either. The guard is the public key of the key that signs now, and which key signs next
+    // is what that key signs. A wallet keeps to its order itself: see the signing journal.
     for guard in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
         jump.previous = guard;
         jump.outputs[AT_OTS].script_public_key = Ots { guard }.script_public_key(&kit).unwrap();
-        (jump.owner_signed(&kit, chain.key(0))).assert_rejected(&jump.entries(), AT_OTS);
+        (jump.owner_signed(&kit, chain.key(0))).assert_accepted(&jump.entries());
     }
 }
 

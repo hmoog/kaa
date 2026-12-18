@@ -11,11 +11,18 @@ recovery policy in front of the sigscheme adds is
 
 ## What it guarantees
 
-> The sigscheme accepts a spend only under one signature of the next key
-> of its chain, over the engine's signing hash of its input, which covers
-> every input by its outpoint and every output of the transaction. Its
-> successor is the one output bound to its input, where the key signed
-> it, holding the next guard. Each key opens it once.
+> The sigscheme accepts a spend only under one signature of the key it
+> holds the public key of, over the engine's signing hash of its input,
+> which covers every input by its outpoint and every output of the
+> transaction. Its successor is the one output bound to its input, where
+> the key signed it, holding the guard the key signed, which is another
+> than the one it held.
+
+Which key signs next is what the signing key decides. The script holds
+no key to an order: a wallet's keys sign in the order of its key chain
+because the [signing journal](wallet.md) signs for no other guard. So a
+signature that somebody forges, which two signatures under one key can
+make possible, may install a key of the forger's.
 
 Where an account names the sigscheme directly, an asset of the account
 leaves only as that key signed, and the account comes back as the key
@@ -70,16 +77,17 @@ between, which names one output and has no rule about the account.
 | A signature by the owner's key over the engine's hash under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_signature_over_the_hash_of_a_weaker_type_is_refused` |
 | The signing hash leaves out the amounts of the other inputs, the compute budgets and the storage mass commitment: with any of them changed, `m` is the same and the owner's witness still passes. | `the_hash_leaves_out_the_amounts_of_the_other_inputs`, `fields_outside_the_signing_hash_are_documented_not_protected` |
 | The library asks the key chain to sign the engine's signing hash of the sigscheme's input and nothing else, beside the guard the key opens and the guard that follows ([the protocol](protocol.md#what-the-key-signs)). That hash stays the same when witnesses, budgets and storage mass are added. | `the_key_signs_the_signing_hash_of_the_controllers_input`, `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
-| The compiled script takes the signing hash once, for the hash type "all", has the engine verify one one-time signature after it, and checks no signature of a secp256k1 key. The script counts no input and no output, and spells no key. | `the_compiled_script_takes_one_signing_hash_and_verifies_one_signature`, `the_script_has_no_bound_and_holds_no_key` |
+| The compiled script takes the signing hash once, for the hash type "all", has the engine verify one one-time signature after it, and checks no signature of a secp256k1 key. The source counts no input and no output, and spells no secp256k1 key and no hash. | `the_compiled_script_takes_one_signing_hash_and_verifies_one_signature`, `the_script_has_no_bound_and_spells_no_hash` |
 
 ### Keys
 
 | Property | Test |
 | --- | --- |
-| Only the chain's next key signs: a signature by another key is refused under its own public key and under the one the guard commits to. A signature with an altered chain value, counter, public seed, public key or length is refused, and revealed chain values do not serve another counter. | `a_signature_needs_the_chains_next_key`, `an_altered_signature_is_refused`, `a_reground_counter_cannot_reuse_the_revealed_chain_values` |
-| A signature is useless once the guard has moved, and keys sign in chain order. | `a_signature_is_useless_after_the_guard_moves`, `keys_sign_in_chain_order` |
-| The last key, which may install any guard, can neither leave its guard in place nor install zero, and the library refuses both before a key is used. | `the_guard_must_move` |
-| The last key installs the head it signs and no other. Any other key installs only its chain's next guard. | `the_last_key_installs_the_head_it_signs_and_no_other`, `a_key_before_the_last_installs_only_its_chains_next_guard` |
+| Only the key the guard is the public key of signs: a signature by another key verifies under its own public key and is refused. A signature with an altered chain value, counter, public seed or length is refused, and revealed chain values do not serve another counter. | `a_signature_needs_the_chains_next_key`, `an_altered_signature_is_refused`, `a_reground_counter_cannot_reuse_the_revealed_chain_values` |
+| A signature is useless once the guard has moved, and a key signs only while the sigscheme holds its guard. | `a_signature_is_useless_after_the_guard_moves`, `keys_sign_in_chain_order` |
+| A key cannot leave its guard in place. The library refuses that before a key is used, and a zero guard as well. | `the_guard_must_move` |
+| A key installs the guard it signs and no other: a witness that names another guard, or a successor that holds another, is refused. | `a_key_installs_the_guard_it_signs_and_no_other` |
+| The script fixes no order of keys: a key installs a guard of another chain, or one two keys on, when it signs that. The journal signs for neither. | `the_script_fixes_no_order_of_keys`, `the_journal_lets_only_the_last_key_install_the_head_of_a_fresh_chain` |
 | A signature names the outputs it spends, not only the guard. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` |
 | The script accepts two transactions under one key, and their signatures reveal different chain values. The journal refuses the second message. | `the_script_accepts_two_transactions_under_one_key`, `a_bound_key_refuses_every_other_message` |
 
@@ -139,8 +147,7 @@ between, which names one output and has no rule about the account.
 
 | Property | Test |
 | --- | --- |
-| The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and it is one file that imports nothing. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_script_has_no_bound_and_holds_no_key` |
-| Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The one the script computes, the guard, is written out in `sigscheme.ag` with the same byte, and the Rust function and the script's own expressions give the same bytes. | `every_tag_is_one_private_byte_spelled_in_one_function_and_in_the_crates_script`, `a_guard_is_the_same_bytes_in_rust_and_in_the_script` |
+| The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and it is one file that imports nothing. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_script_has_no_bound_and_spells_no_hash` |
 | The library signs in the format the engine verifies: every signature in these tests is made by `SigningKey::sign` and checked by `OpWotsC`, and the library's own verifier takes it too. | `an_account_receives_at_its_address_and_pays_by_one_signature` |
 
 ### The journal
@@ -153,7 +160,7 @@ between, which names one output and has no rule about the account.
 | A spend that cannot be valid, or that the script refuses, leaves the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free`, `a_spend_the_script_would_refuse_is_never_released` |
 | The journal's signing function signs with a free key only while `Wallet::authorize` builds the transaction, and for one message. A transaction built anywhere else gets a signature only once its key is bound to its message, and a transaction in which nothing signs through the journal binds no key. | `a_free_key_signs_only_while_the_journal_runs_the_transaction` |
 | Keys sign in chain order, following the sigscheme's guard. | `keys_sign_in_chain_order_and_the_journal_follows_the_controllers_guard` |
-| The last key installs the head of a fresh chain, and no other key can: the journal refuses, and without it the sigscheme refuses while every other input passes. | `the_last_key_installs_the_head_of_a_fresh_chain_and_no_other_key_can` |
+| The last key installs the head of a fresh chain, and the journal lets no other key: it refuses, where the script alone would take it. | `the_journal_lets_only_the_last_key_install_the_head_of_a_fresh_chain` |
 | An interrupted payment is sent again from the stored transaction. A crash after the reservation resumes with the same spend only, and a crash before it leaves the key free. | `an_interrupted_payment_is_sent_again_from_the_stored_transaction`, `a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other`, `a_crash_between_the_stored_transaction_and_the_reservation_leaves_the_key_free` |
 | Damaged headers, tables, records and stored transactions fail closed. A record of another journal or another key does not verify. | `a_damaged_reservation_never_releases_a_signature`, `a_record_from_another_journal_or_another_slot_does_not_verify`, `a_damaged_header_or_guard_table_refuses_to_open`, `a_damaged_stored_transaction_blocks_nothing_but_its_own_retrieval` |
 | No secret appears in errors, `Debug` output or stored transactions. | `no_secret_appears_in_errors_debug_output_or_stored_transactions` |

@@ -35,9 +35,11 @@
 //!   default relay fee floor. Only then is the key bound and the signature returned. A spend that
 //!   fails any of that leaves the key free, and the signature made for it is dropped without
 //!   leaving the process.
-//! * Chain order. A key signs only after the key before it has signed. The guard a key opens comes
-//!   to exist on chain through its predecessor's signature alone, so a request that skips ahead
-//!   describes a sigscheme that cannot be live.
+//! * Chain order. A key signs only after the key before it has signed, and only a spend that leaves
+//!   the sigscheme holding the chain's next guard. The guard a key opens comes to exist on chain
+//!   through its predecessor's signature alone, so a request that skips ahead describes a sigscheme
+//!   that cannot be live. The order is the journal's rule alone: the sigscheme's script takes
+//!   whatever guard a key signs.
 //! * Fail closed. A record that does not verify under the file's keyed tag never signs again,
 //!   whatever it held. A damaged header or guard table refuses to open.
 //!
@@ -56,10 +58,9 @@
 //!   never confirms is used up, and the chain stops there: there is no skip branch, and
 //!   kaspa-ots-chain has none either. The fee of a signed transaction cannot be raised: not by
 //!   signing again, and not by anybody else, because the signature covers the whole transaction.
-//! * Only the last key of a chain can install the head of another chain: the sigscheme's script
-//!   takes a foreign guard from no other key. The journal checks that the replacement is nonzero
-//!   and not a guard of its own. It cannot check that a fresh journal for it exists, is unused and
-//!   is yours. A wrong replacement freezes the sigscheme.
+//! * Only the last key of a chain installs the head of another chain. The journal checks that the
+//!   replacement is nonzero and not a guard of its own. It cannot check that a fresh journal for it
+//!   exists, is unused and is yours. A wrong replacement freezes the sigscheme.
 //! * A crash while a record is being written can leave that slot damaged. No signature was released
 //!   for it, and none ever will be. If it was the next key, the sigscheme's guard waits for a key
 //!   that never signs, and no later key fits that guard: the chain stops.
@@ -122,13 +123,9 @@ impl Wallet {
         if !(1..=Self::MAX_SLOTS).contains(&slots) {
             return Err(Error::SlotCount(slots));
         }
-        // kaspa-ots-chain's chain: the last key commits to a zero predecessor, every other key to
-        // the guard that follows it.
         let mut table = Vec::with_capacity(slots as usize * 32);
-        let mut guard = Self::ZERO;
         for slot in 1..=slots {
-            guard = SigningKey::link(guard, Self::slot_key(&master, slot).public_key());
-            table.extend_from_slice(&guard);
+            table.extend_from_slice(&Self::slot_key(&master, slot).public_key());
         }
         let mut options = OpenOptions::new();
         options.read(true).write(true).create_new(true);
@@ -270,7 +267,7 @@ impl Wallet {
     /// The `previous` word of a spend by the key that opens `guard`: the guard the sigscheme holds
     /// afterwards.
     ///
-    /// With no `replacement` that is the commitment to the next key of this chain. The last key has
+    /// With no `replacement` that is the public key of the next key of this chain. The last key has
     /// no next key and needs a replacement: the head of a fresh wallet for another chain, nonzero
     /// and not a guard of this wallet. A replacement is refused for every other key.
     pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
@@ -278,7 +275,7 @@ impl Wallet {
             (1, None) => Err(Error::NeedsReplacement),
             (1, Some(head)) => self.check_successor(1, head).map(|()| head),
             (_, Some(_)) => Err(Error::NoReplacement),
-            (slot, None) => Ok(self.predecessor(slot)),
+            (slot, None) => Ok(self.following(slot)),
         }
     }
 
@@ -369,8 +366,9 @@ impl Wallet {
             .ok_or(Error::NoKey)
     }
 
-    /// The guard the key of `slot` links to: that of the slot below, zero for slot 1.
-    fn predecessor(&self, slot: u32) -> Word {
+    /// The guard that follows the one of `slot` in the chain: that of the slot below, and zero for
+    /// slot 1, which is the last.
+    fn following(&self, slot: u32) -> Word {
         if slot == 1 { Self::ZERO } else { self.guards[slot as usize - 2] }
     }
 
@@ -453,7 +451,7 @@ impl Wallet {
             if previous == Self::ZERO || self.guards.contains(&previous) {
                 return Err(Error::ReplacementNotNew);
             }
-        } else if previous != self.predecessor(slot) {
+        } else if previous != self.following(slot) {
             return Err(Error::NotNextGuard);
         }
         Ok(())
@@ -470,7 +468,7 @@ impl Wallet {
     /// The key of `slot`, checked against `guard`, the guard it opens.
     fn key(&self, slot: u32, guard: Word) -> Result<SigningKey> {
         let key = Self::slot_key(&self.master, slot);
-        if SigningKey::link(self.predecessor(slot), key.public_key()) != guard {
+        if key.public_key() != guard {
             return Err(Error::KeyMismatch);
         }
         Ok(key)
@@ -515,18 +513,18 @@ impl Wallet {
     pub const MAX_SLOTS: u32 = 4096;
 
     /// What the file starts with: the crate's name and the version of its format.
-    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet";
+    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet";
     // Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the
     // crate's full name and the version of the format. The slot domain also takes the slot number,
     // so no two keys of a chain, no two versions and no two crates share a seed.
     /// The domain of a slot's key seed.
-    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/slot";
+    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/slot";
     /// The domain of the guard table's tag.
-    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/table";
+    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/table";
     /// The domain of a record's tag.
-    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/record";
+    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/record";
     /// The domain of a stored transaction's tag.
-    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/plan";
+    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/plan";
     /// The length of the header: magic, slot count, master, guard table tag.
     const HEADER_LEN: u64 = Self::MAGIC.len() as u64 + 4 + 32 + 32;
     /// The length of the message a record holds: a signing hash.
@@ -536,7 +534,7 @@ impl Wallet {
     const RECORD_BODY: usize = 1 + Self::MESSAGE_LEN + 8 + 4;
     /// The length of a record: its body and the keyed tag over it.
     const RECORD_LEN: usize = Self::RECORD_BODY + 32;
-    /// The zero guard, which the chain's last key commits to as its predecessor.
+    /// The zero word, which is no guard.
     const ZERO: Word = [0; 32];
 
     // Stored transactions are public: the bound only stops a damaged length field from causing a

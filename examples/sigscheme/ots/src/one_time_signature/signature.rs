@@ -4,13 +4,11 @@ use kaa_devkit_wallet::Word;
 
 use crate::{SigningKey, one_time_signature::MESSAGE_CONTEXT};
 
-/// A one-time signature with the public key it verifies under: what a witness carries of it. It is
-/// valid only if the digits of its challenge sum to [`Signature::TARGET_SUM`].
+/// A one-time signature. It is valid only if the digits of its challenge sum to
+/// [`Signature::TARGET_SUM`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {
-    /// The one-time public key of the key that signed.
-    pub public_key: Word,
-    /// The public seed of that key, which every hash of the signature starts with.
+    /// The public seed of the key that signed, which every hash of the signature starts with.
     pub public_seed: Word,
     /// The value of each of the [`Signature::CHAINS`] chains at its digit, 32 bytes each.
     pub chain_values: Vec<u8>,
@@ -19,8 +17,8 @@ pub struct Signature {
 }
 
 impl Signature {
-    /// Whether this is a signature over `hash` under its public key.
-    pub fn verify(&self, hash: &Word) -> bool {
+    /// Whether this is a signature over `hash` by the key with the public key `public_key`.
+    pub fn verify(&self, public_key: &Word, hash: &Word) -> bool {
         if self.chain_values.len() != Self::CHAINS * 32 {
             return false;
         }
@@ -34,7 +32,7 @@ impl Signature {
             let steps = usize::from(digit)..Self::MAX_DIGIT;
             ends.extend_from_slice(&SigningKey::advance(&self.public_seed, *value, chain, steps));
         }
-        self.public_key == SigningKey::compress(&self.public_seed, &ends)
+        *public_key == SigningKey::compress(&self.public_seed, &ends)
     }
 
     /// The bytes `OpWotsC` takes as the signature: the public seed, the chain values and the

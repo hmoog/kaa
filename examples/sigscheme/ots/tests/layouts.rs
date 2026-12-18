@@ -55,7 +55,6 @@ impl Signer {
         let args = [
             ArtifactValue::Bytes(caller_ref.number().to_vec()),
             ArtifactValue::Bytes(self.previous().to_vec()),
-            ArtifactValue::Bytes(signature.public_key.to_vec()),
             ArtifactValue::Bytes(signature.bytes()),
         ];
         scripts()

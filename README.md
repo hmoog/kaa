@@ -305,12 +305,12 @@ reserve of 20 KAS:
 | --- | ---: | ---: | ---: |
 | the Schnorr sigscheme | 3 | 940 | 341,000 |
 | the masked Schnorr sigscheme | 3 | 999 | 346,900 |
-| the one-time-signature sigscheme | 3 | 2,704 | 540,800 |
-| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 3,130 | 626,000 |
+| the one-time-signature sigscheme | 3 | 2,628 | 525,600 |
+| a recovery policy, with the one-time-signature sigscheme in its spend slot | 4 | 3,054 | 610,800 |
 
 Every row carries the framework's share and 535 bytes of outpoints,
 outputs and framing. The rest is the controller's: a witness of 246
-bytes for the Schnorr sigscheme, 305 for the masked one and 2,010 for
+bytes for the Schnorr sigscheme, 305 for the masked one and 1,934 for
 the one-time-signature sigscheme, and 426 bytes more for a recovery
 policy in front of it. Each controller's witness starts with the three
 bytes of the reference to its caller.

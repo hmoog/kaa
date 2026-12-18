@@ -70,8 +70,8 @@ pub fn kit() -> Kit<'static> {
     Kit::new(&[scripts()]).unwrap()
 }
 
-/// A chain of one-time keys. `guards[i]` is live while `keys[i]` is unused, and the last key is
-/// terminal: its guard commits to a zero predecessor.
+/// A chain of one-time keys: the order a wallet signs in. `guards[i]` is the public key of
+/// `keys[i]`, and it is live while that key is unused.
 pub struct Chain {
     pub seeds: Vec<Word>,
     pub guards: Vec<Word>,
@@ -80,12 +80,7 @@ pub struct Chain {
 impl Chain {
     pub fn new(tag: u8, length: u8) -> Self {
         let seeds: Vec<Word> = (0..length).map(|i| [tag.wrapping_add(i); 32]).collect();
-        let mut guards = vec![[0; 32]; seeds.len()];
-        let mut previous = [0; 32];
-        for (index, seed) in seeds.iter().enumerate().rev() {
-            previous = SigningKey::link(previous, SigningKey::from_seed(*seed).public_key());
-            guards[index] = previous;
-        }
+        let guards = seeds.iter().map(|seed| SigningKey::from_seed(*seed).public_key()).collect();
         Self { seeds, guards }
     }
 
@@ -97,8 +92,8 @@ impl Chain {
         SigningKey::from_seed(self.seeds[index])
     }
 
-    /// The guard a spend with key `index` falls back to. The last key has none: its spend installs
-    /// the head of another chain.
+    /// The guard a spend with key `index` leaves the controller holding. The last key has none: its
+    /// spend installs the head of another chain.
     pub fn after(&self, index: usize) -> Word {
         self.guards[index + 1]
     }
@@ -276,11 +271,7 @@ pub fn signature_script(
     previous: Word,
     signature: &Signature,
 ) -> Result<Vec<u8>> {
-    let args = [
-        ArtifactValue::Bytes(previous.to_vec()),
-        ArtifactValue::Bytes(signature.public_key.to_vec()),
-        ArtifactValue::Bytes(signature.bytes()),
-    ];
+    let args = [ArtifactValue::Bytes(previous.to_vec()), ArtifactValue::Bytes(signature.bytes())];
     state.signature_script(kit, "authorize", caller_ref, &args)
 }
 

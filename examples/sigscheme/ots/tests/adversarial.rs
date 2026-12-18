@@ -405,19 +405,17 @@ fn a_signature_needs_the_chains_next_key() {
     };
     // A later key of the same chain, the chain's last key, and a key of another chain. Each signs
     // the very hash the owner signed, and each signature is valid under its own public key. The
-    // guard commits to one key and to no other.
-    let others = || [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)];
-    for key in others() {
+    // guard is the public key of one key and of no other.
+    for key in [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)] {
+        let public_key = key.public_key();
         let signature = key.sign(&m);
-        assert!(signature.verify(&m));
+        assert!(signature.verify(&public_key, &m));
+        assert!(!signature.verify(&scene.signer.state.guard, &m));
         refused(signature);
-    }
-    // The same signatures beside the public key the guard commits to: none verifies under it.
-    for key in others() {
-        refused(Signature { public_key: scene.signature.public_key, ..key.sign(&m) });
     }
     // The right key is the owner's signature.
     assert_eq!(scene.chain.key(0).sign(&m), scene.signature);
+    assert!(scene.signature.verify(&scene.signer.state.guard, &m));
 }
 
 #[test]
@@ -445,10 +443,6 @@ fn an_altered_signature_is_refused() {
     // Another public seed: every hash of the signature starts with it.
     let mut signature = scene.signature.clone();
     signature.public_seed[0] ^= 1;
-    refused(signature);
-    // Another public key.
-    let mut signature = scene.signature.clone();
-    signature.public_key[0] ^= 1;
     refused(signature);
     // A signature of another length. The library writes no witness with one, so this is the owner's
     // witness with the push of the signature replaced.
