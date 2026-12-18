@@ -21,13 +21,13 @@ pub enum Error {
     #[error("operating system random source: {0}")]
     Random(getrandom::Error),
 
-    /// The guard a sigscheme holds is zero.
-    #[error("a one-time-signature sigscheme needs a nonzero guard")]
-    ZeroGuard,
+    /// The public key a sigscheme holds is zero.
+    #[error("a one-time-signature sigscheme needs a nonzero public key")]
+    ZeroPublicKey,
 
-    /// The guard a sigscheme would hold after a spend is the guard the key opens.
-    #[error("a one-time guard cannot stay in place")]
-    GuardUnchanged,
+    /// The public key a sigscheme would hold after a spend is the one it holds now.
+    #[error("a one-time public key cannot stay in place")]
+    PublicKeyUnchanged,
 
     /// A wallet is asked for no key, or for more than [`Wallet::MAX_SLOTS`].
     #[error("slot count must be between 1 and {max}, and {0} was asked for", max = Wallet::MAX_SLOTS)]
@@ -49,9 +49,9 @@ pub enum Error {
     #[error("incomplete or damaged wallet")]
     Incomplete,
 
-    /// The guard table of the wallet file is not what its tag covers.
-    #[error("damaged wallet guard table")]
-    DamagedGuards,
+    /// The key table of the wallet file is not what its tag covers.
+    #[error("damaged wallet key table")]
+    DamagedKeys,
 
     /// The record of a slot is not what its tag covers.
     #[error("damaged reservation; this slot cannot sign")]
@@ -73,12 +73,12 @@ pub enum Error {
     #[error("stored transaction too large")]
     TransactionTooLarge,
 
-    /// The wallet holds no key that opens the guard.
-    #[error("this wallet holds no key for the current guard")]
+    /// The wallet holds no key with the public key.
+    #[error("this wallet holds no key for the current public key")]
     NoKey,
 
-    /// The key a slot derives does not open the slot's guard.
-    #[error("signing implementation does not match this wallet's guard")]
+    /// The key a slot derives does not have the slot's public key.
+    #[error("signing implementation does not match this wallet's public key")]
     KeyMismatch,
 
     /// The key is bound to another message.
@@ -103,21 +103,21 @@ pub enum Error {
     #[error("an earlier key of this chain has not signed yet")]
     OutOfOrder,
 
-    /// The last key of a chain is asked to sign without a replacement guard.
+    /// The last key of a chain is asked to sign without a replacement public key.
     #[error("the last key of a chain must install a replacement")]
     NeedsReplacement,
 
-    /// A key that is not the last of its chain is given a replacement guard.
+    /// A key that is not the last of its chain is given a replacement public key.
     #[error("only the last key of a chain can install a replacement")]
     NoReplacement,
 
-    /// A replacement guard is zero or a guard of this wallet.
+    /// A replacement public key is zero or a public key of this wallet.
     #[error("a replacement must be nonzero and new to this wallet")]
     ReplacementNotNew,
 
-    /// The guard a sigscheme would hold after a spend is not the next of the key's chain.
-    #[error("successor is not this chain's next guard; only the last key can install another")]
-    NotNextGuard,
+    /// The public key a sigscheme would hold after a spend is not the next of the key's chain.
+    #[error("successor is not this chain's next public key; only the last key can install another")]
+    NotNextKey,
 }
 
 /// What the kit refuses, and what this crate refused inside it as itself.

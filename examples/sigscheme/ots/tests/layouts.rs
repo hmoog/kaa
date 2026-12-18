@@ -26,20 +26,20 @@ use kaspa_consensus_core::tx::{
     CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry,
 };
 
-/// A chain of keys and the controller that holds its next guard.
+/// A chain of keys and the controller that holds its next public key.
 struct Signer {
     chain: Chain,
     controller: Live<Ots>,
 }
 
 impl Signer {
-    fn next_guard(&self) -> Word {
+    fn next_public_key(&self) -> Word {
         self.chain.after(0)
     }
 
     /// As an input, with no witness yet, and its successor at output `at`.
     fn pair(&self, kit: &Kit<'_>, at: usize) -> (Extra, TransactionOutput) {
-        let script = Ots { guard: self.next_guard() }.script_public_key(kit).unwrap();
+        let script = Ots { public_key: self.next_public_key() }.script_public_key(kit).unwrap();
         let output = TransactionOutput::with_covenant(
             self.controller.coin.utxo.amount,
             script,
@@ -54,13 +54,13 @@ impl Signer {
         let caller_ref = CallerRef::new(caller as u16, false).unwrap();
         let args = [
             ArtifactValue::Bytes(caller_ref.number().to_vec()),
-            ArtifactValue::Bytes(self.next_guard().to_vec()),
+            ArtifactValue::Bytes(self.next_public_key().to_vec()),
             ArtifactValue::Bytes(signature.bytes()),
         ];
         scripts()
             .entry_signature_script(
                 "SigScheme",
-                state! { guard: self.controller.state.guard },
+                state! { public_key: self.controller.state.public_key },
                 "authorize",
                 &args,
             )
@@ -312,7 +312,7 @@ fn two_sign(
         FIRST_FREE,
         TransactionOutput::with_covenant(
             other.coin.utxo.amount,
-            Ots { guard: chain.after(0) }.script_public_key(kit).unwrap(),
+            Ots { public_key: chain.after(0) }.script_public_key(kit).unwrap(),
             Some(CovenantBinding::new(FIRST_FREE as u16, other.id)),
         ),
     );

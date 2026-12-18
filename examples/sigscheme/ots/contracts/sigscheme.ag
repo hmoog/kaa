@@ -32,20 +32,20 @@
 // docs/protocol.md says what the hash covers. OpSigHash and OpWotsC are
 // opcodes of Rusty Kaspa's branch `pq`, which no release of Kaspa holds.
 //
-// The script has no rule about the next guard. Whoever signs decides
+// The script has no rule about the next public key. Whoever signs decides
 // which key comes next, and a wallet keeps to an order of its own.
 
 state SigSchemeState {
     // The public key of the one-time key that signs next.
-    byte[32] guard;
+    byte[32] public_key;
 }
 
 actor SigScheme owns SigSchemeState {
-    // `next_guard` is the guard this sigscheme holds next: the public key of
-    // the key that signs after this one. `signature` is the signature by
-    // the key the guard is the public key of, as OpWotsC takes it.
-    // `caller_ref` is the reference to the caller.
-    entry authorize(byte[2] caller_ref, byte[32] next_guard, byte[1728] signature) emits next: SigScheme {
+    // `next_public_key` is what this sigscheme holds next: the public key
+    // of the key that signs after this one. `signature` is the signature
+    // by the key this sigscheme holds the public key of, as OpWotsC takes
+    // it. `caller_ref` is the reference to the caller.
+    entry authorize(byte[2] caller_ref, byte[32] next_public_key, byte[1728] signature) emits next: SigScheme {
         // The script runs only on an output of a covenant.
         byte[32] id = OpInputCovenantId(this.activeInputIndex);
         byte[32] zero = byte[32](id ^ id);
@@ -55,11 +55,11 @@ actor SigScheme owns SigSchemeState {
         // hash type "all". That hash covers every input by its outpoint,
         // the script this input spends and every output.
         byte[32] m = OpSigHash(1);
-        require(OpWotsC(signature, m, guard));
+        require(OpWotsC(signature, m, public_key));
 
         // The signature fixes what the successor holds.
         unrestricted(next.value);
-        SigSchemeState updated = { guard: next_guard };
+        SigSchemeState updated = { public_key: next_public_key };
         become next <- SigScheme(updated);
     }
 }

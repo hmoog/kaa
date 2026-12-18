@@ -56,48 +56,50 @@ pub fn signing_kit() -> Kit<'static> {
     Kit::new(&[scripts(), ots_scripts()]).unwrap()
 }
 
-/// A chain of one-time keys built from fixed seeds: the order a wallet signs in. Key 0 signs
-/// first, and `guards[i]` is the public key of key `i`.
+/// A chain of one-time keys built from fixed seeds: the order a wallet signs in. Key 0 signs first,
+/// and `public_keys[i]` is the public key of key `i`.
 pub struct Chain {
     pub seeds: Vec<Word>,
-    pub guards: Vec<Word>,
+    pub public_keys: Vec<Word>,
 }
 
 impl Chain {
     pub fn new(tag: u8, length: u8) -> Self {
         let seeds: Vec<Word> = (0..length).map(|i| [tag.wrapping_add(i); 32]).collect();
-        let guards = seeds.iter().map(|seed| SigningKey::from_seed(*seed).public_key()).collect();
-        Self { seeds, guards }
+        let public_keys =
+            seeds.iter().map(|seed| SigningKey::from_seed(*seed).public_key()).collect();
+        Self { seeds, public_keys }
     }
 
     pub fn head(&self) -> Word {
-        self.guards[0]
+        self.public_keys[0]
     }
 
     pub fn key(&self, index: usize) -> SigningKey {
         SigningKey::from_seed(self.seeds[index])
     }
 
-    /// The guard a spend with key `index` falls back to.
+    /// The public key a spend with key `index` installs.
     pub fn after(&self, index: usize) -> Word {
-        self.guards[index + 1]
+        self.public_keys[index + 1]
     }
 }
 
 /// The signature script that spends a sigscheme holding `state` with `signature`, beside the caller
-/// that `caller_ref` names, and leaves it holding the guard `next_guard`.
+/// that `caller_ref` names, and leaves it holding the public key `next_public_key`.
 fn signature_script(
     kit: &Kit<'_>,
     state: &Ots,
     caller_ref: &CallerRef,
-    next_guard: Word,
+    next_public_key: Word,
     signature: &Signature,
 ) -> Vec<u8> {
-    let args = [ArtifactValue::Bytes(next_guard.to_vec()), ArtifactValue::Bytes(signature.bytes())];
+    let args =
+        [ArtifactValue::Bytes(next_public_key.to_vec()), ArtifactValue::Bytes(signature.bytes())];
     state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }
 
-/// A key chain and the one-time-signature sigscheme that holds its next guard.
+/// A key chain and the one-time-signature sigscheme that holds its next public key.
 pub struct Keys {
     pub chain: Chain,
     pub signer: Live<Ots>,
@@ -109,7 +111,7 @@ impl Keys {
     /// Fund a controller for a chain of three keys and return it verified.
     pub fn open(kit: &Kit<'_>, tag: u8) -> Self {
         let chain = Chain::new(tag, 3);
-        Self { signer: kit.open(tag, 1, Ots { guard: chain.head() }), chain, used: 0 }
+        Self { signer: kit.open(tag, 1, Ots { public_key: chain.head() }), chain, used: 0 }
     }
 
     /// These keys after `plan`, which their next key signed, confirmed in `tx`: one key on.
@@ -132,7 +134,7 @@ impl Keys {
         coins: Vec<Coin>,
         outputs: Vec<TransactionOutput>,
     ) -> Plan {
-        let next = Ots { guard: self.chain.after(self.used) };
+        let next = Ots { public_key: self.chain.after(self.used) };
         Plan::new(Spend::new(account, &self.signer, next).path(path).coins(coins)).outputs(outputs)
     }
 
@@ -161,9 +163,8 @@ impl Keys {
 
     /// `plan` built by hand, input for input and output for output what the signing library would
     /// build, with `signature` in the witness of this chain's controller whatever it was made for.
-    /// Every controller receives the reference to the input before it, as the
-    /// library writes it: as changed if the account is changed or a policy before it is. Nothing is
-    /// run.
+    /// Every controller receives the reference to the input before it, as the library writes it: as
+    /// changed if the account is changed or a policy before it is. Nothing is run.
     pub fn built_with(
         &self,
         kit: &Kit<'_>,
@@ -197,7 +198,7 @@ impl Keys {
             kit,
             &plan.signer.state,
             &caller_ref,
-            plan.next_state.guard,
+            plan.next_state.public_key,
             signature,
         );
         tx.finalize();
@@ -216,17 +217,18 @@ impl Keys {
         index: usize,
         caller_ref: CallerRef,
     ) {
-        let next_guard = self.chain.after(self.used);
+        let next_public_key = self.chain.after(self.used);
         let signature = self.key().sign(&tx.signing_hash(entries, index).unwrap());
         tx.inputs[index].signature_script =
-            signature_script(kit, &self.signer.state, &caller_ref, next_guard, &signature);
+            signature_script(kit, &self.signer.state, &caller_ref, next_public_key, &signature);
         tx.finalize();
     }
 
     /// This chain's controller as an input with no witness yet, and its successor one key on at
     /// output `index`: the parts of a transaction built by hand, for [`Keys::sign_exactly`].
     pub fn by_hand(&self, kit: &Kit<'_>, index: usize) -> (Extra, TransactionOutput) {
-        let script = Ots { guard: self.chain.after(self.used) }.script_public_key(kit).unwrap();
+        let script =
+            Ots { public_key: self.chain.after(self.used) }.script_public_key(kit).unwrap();
         (
             Extra { coin: self.signer.coin.clone(), signature_script: vec![] },
             self.signer.coin.back(script, self.signer.id, index),

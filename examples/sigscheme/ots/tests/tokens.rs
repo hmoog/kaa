@@ -237,7 +237,10 @@ fn one_signature_moves_kas_and_tokens() {
     // its controller one key on.
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
     assert_eq!((next_account.id, next_account.state), (account, scene.account.state));
-    assert_eq!((next_signer.id, next_signer.state.guard), (scene.signer.id, scene.chain.after(0)));
+    assert_eq!(
+        (next_signer.id, next_signer.state.public_key),
+        (scene.signer.id, scene.chain.after(0))
+    );
     let coin = Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let outputs = vec![kit.change(account, 5 * KAS - 2 * TOKEN_FEE)];
     let mut next = spend(&next_account, &next_signer, scene.chain.after(1), vec![coin], outputs);
@@ -719,7 +722,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let tx = rekey.prove(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
     let (same_account, signer) = rekey.successors(&tx).unwrap();
     assert_eq!((same_account.id, same_account.state), (account, scene.account.state));
-    assert_eq!(signer.state.guard, fresh.head());
+    assert_eq!(signer.state.public_key, fresh.head());
     let coin = Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
 
     // The fresh chain's first key moves both.
@@ -740,7 +743,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let other_chain = Chain::new(0x60, 3);
     let other = open_ots(&kit, 0x78, other_chain.head());
     let foreign =
-        transfer.clone().signer(other.clone()).next_state(Ots { guard: other_chain.after(0) });
+        transfer.clone().signer(other.clone()).next_state(Ots { public_key: other_chain.after(0) });
     assert!(foreign.check(&kit).is_err());
     assert!(foreign.message(&kit).is_err());
     // Signed all the same, by hand, with a key of that controller's chain, the same transfer has
@@ -793,7 +796,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
-    let plan = late.signer(other).next_state(Ots { guard: other_chain.after(0) });
+    let plan = late.signer(other).next_state(Ots { public_key: other_chain.after(0) });
     let tx = plan.prove(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
@@ -896,9 +899,9 @@ fn the_token_keeps_its_own_rules() {
         0x84,
         TokenState::held_at(account.id, 400, Token::EXTENSION).unwrap(),
     );
-    let next_guard = wallet.next_guard(signer.state.guard, None).unwrap();
+    let next_public_key = wallet.next_public_key(signer.state.public_key, None).unwrap();
     let back = lenient_kit.change(account.id, 7 * KAS - TOKEN_FEE);
-    let mut plan = spend(&account, &signer, next_guard, vec![coin], vec![back]);
+    let mut plan = spend(&account, &signer, next_public_key, vec![coin], vec![back]);
     plan.transfers = vec![Transfer {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 100)); 4],
@@ -909,7 +912,7 @@ fn the_token_keeps_its_own_rules() {
         wallet.authorize_plan(&lenient_kit, &plan),
         Error::Devkit(DevkitError::Builder(BuilderError::InputScript { input_index: TOKEN, .. }))
     );
-    assert!(!wallet.status(Some(signer.state.guard)).unwrap().bound);
+    assert!(!wallet.status(Some(signer.state.public_key)).unwrap().bound);
 }
 
 // ---------------------------------------------------------------------------
@@ -1073,11 +1076,11 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let at_address = TokenState::held_at(account.id, 500, Token::EXTENSION).unwrap();
     let held = minter.mint(&kit, 0x74, at_address);
 
-    let guard = signer.state.guard;
-    let next_guard = wallet.next_guard(guard, None).unwrap();
+    let public_key = signer.state.public_key;
+    let next_public_key = wallet.next_public_key(public_key, None).unwrap();
     let kept = TokenState { amount: 200, ..at_address };
     let outputs = vec![pay(4 * KAS), kit.change(account.id, 5 * KAS - TOKEN_FEE)];
-    let mut plan = spend(&account, &signer, next_guard, vec![coin], outputs);
+    let mut plan = spend(&account, &signer, next_public_key, vec![coin], outputs);
     plan.transfers = vec![Transfer {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],
@@ -1087,7 +1090,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let authorized = wallet.authorize_plan(&kit, &plan).unwrap();
     authorized.transaction.assert_accepted(&plan.entries());
     assert_eq!((authorized.transaction.inputs.len(), authorized.transaction.outputs.len()), (4, 6));
-    assert!(wallet.status(Some(guard)).unwrap().bound);
+    assert!(wallet.status(Some(public_key)).unwrap().bound);
 
     // Asked again, also after the file was closed and opened, the journal returns the same
     // signature and the same transaction.
@@ -1099,7 +1102,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     assert!(wallet.authorize_plan(&kit, &plan).unwrap().signature == authorized.signature);
 
     // The stored transaction holds the token outputs too.
-    assert_eq!(wallet.pending(guard).unwrap().unwrap(), authorized.transaction);
+    assert_eq!(wallet.pending(public_key).unwrap().unwrap(), authorized.transaction);
 
     // The same key signs no other destination for the tokens, whatever happens to the KAS.
     let mut other = plan.clone();

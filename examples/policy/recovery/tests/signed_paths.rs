@@ -334,7 +334,7 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
     tx.assert_accepted(&entries);
 
     // Before it confirms, somebody presents the same witness beside the second pair: the same
-    // output of the key chain's controller, the same guard, the same payee and amount, and a
+    // output of the key chain's controller, the same public key, the same payee and amount, and a
     // deposit of the second account of the same size.
     let other = scene.spending.plan(
         &second,
@@ -342,11 +342,14 @@ fn a_signature_for_one_account_is_not_good_for_another_behind_the_same_key_chain
         vec![kit.deposit(second.id, 0x74, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
     );
-    // The key signs the same guards in both and another hash: the signing hash covers the outpoints
-    // of the account and of its recovery policy, and the outpoint of the key chain's controller is
-    // the only one the two transactions share.
+    // The key signs the same public keys in both and another hash: the signing hash covers the
+    // outpoints of the account and of its recovery policy, and the outpoint of the key chain's
+    // controller is the only one the two transactions share.
     let (signed, presented) = (plan.message(kit).unwrap(), other.message(kit).unwrap());
-    assert_eq!((presented.guard, presented.next_guard), (signed.guard, signed.next_guard));
+    assert_eq!(
+        (presented.public_key, presented.next_public_key),
+        (signed.public_key, signed.next_public_key)
+    );
     assert_ne!(presented.sighash, signed.sighash);
     let inputs = |plan: &Plan| {
         plan.unsigned(kit)
@@ -392,10 +395,10 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     };
     let script = names.script_public_key(&policy_first).unwrap();
     assert_eq!(names.script_public_key(&signer_first).unwrap(), script);
-    let guard = Ots { guard: [0x3c; 32] };
+    let public_key = Ots { public_key: [0x3c; 32] };
     assert_eq!(
-        guard.script_public_key(&policy_first).unwrap(),
-        guard.script_public_key(&signer_first).unwrap()
+        public_key.script_public_key(&policy_first).unwrap(),
+        public_key.script_public_key(&signer_first).unwrap()
     );
 
     // The recovery policy's script does not change with what stands in its slots: it is the same
@@ -404,7 +407,7 @@ fn the_two_libraries_meet_over_the_same_scripts() {
     assert_eq!(names.script_public_key(&kit()).unwrap(), script);
     let wider = Ots::CONTRACTS
         .compile_edited(tempfile::tempdir().unwrap().path(), |_, source| {
-            let (rule, more) = ("require(id != zero);", "require(next_guard != zero);");
+            let (rule, more) = ("require(id != zero);", "require(next_public_key != zero);");
             assert_eq!(source.matches(rule).count(), 1, "`{rule}` must occur exactly once");
             source.replace(rule, &format!("{rule}\n        {more}"))
         })
@@ -670,7 +673,7 @@ fn journal(kit: &Kit<'_>, directory: &std::path::Path, tag: u8) -> (Wallet, Live
     let wallet =
         Wallet::create_with_master(&directory.join(format!("{tag:02x}.journal")), 4, [tag; 32])
             .unwrap();
-    let signer = kit.open(tag, 1, Ots { guard: wallet.head() });
+    let signer = kit.open(tag, 1, Ots { public_key: wallet.head() });
     (wallet, signer)
 }
 

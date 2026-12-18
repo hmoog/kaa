@@ -13,24 +13,23 @@ use kaspa_consensus_core::Hash;
 
 use crate::{Error, Signature, SpendMessage, Wallet};
 
-/// What a one-time-signature sigscheme holds: its guard.
+/// What a one-time-signature sigscheme holds: its public key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ots {
-    /// The public key of the one-time key that signs next
-    /// ([`crate::SigningKey::public_key`]).
-    pub guard: Word,
+    /// The public key of the one-time key that signs next ([`crate::SigningKey::public_key`]).
+    pub public_key: Word,
 }
 
 impl Controller for Ots {
     fn values(&self) -> BTreeMap<String, ArtifactValue> {
-        state! { guard: self.guard }
+        state! { public_key: self.public_key }
     }
 
-    /// Refuses a zero guard.
+    /// Refuses a zero public key.
     fn check(&self, _id: Hash) -> Result<()> {
         // A script holds whatever 32 bytes it is given.
-        if self.guard == [0; 32] {
-            return Err(Error::ZeroGuard.into());
+        if self.public_key == [0; 32] {
+            return Err(Error::ZeroPublicKey.into());
         }
         Ok(())
     }
@@ -43,21 +42,22 @@ impl Controller for Ots {
 }
 
 impl SigScheme for Ots {
-    /// Refuses a guard that stays in place, and a token input that is open to borrowed receive.
+    /// Refuses a public key that stays in place, and a token input that is open to borrowed
+    /// receive.
     fn check_spend(spend: &Spend<Self>) -> Result<()> {
-        if spend.next_state.guard == spend.signer.state.guard {
-            return Err(Error::GuardUnchanged.into());
+        if spend.next_state.public_key == spend.signer.state.public_key {
+            return Err(Error::PublicKeyUnchanged.into());
         }
         // A key that signs once cannot afford an input that anyone may replace before the
         // transaction confirms.
         Transfer::check_closed_to_borrowing(spend.account.id, &spend.transfers)
     }
 
-    /// `m`, with the guard the key opens and the guard the sigscheme holds afterwards.
+    /// `m`, with the public key the sigscheme holds now and the one it holds afterwards.
     fn message(spend: &Spend<Self>, m: Word) -> Result<SpendMessage> {
         Ok(SpendMessage {
-            guard: spend.signer.state.guard,
-            next_guard: spend.next_state.guard,
+            public_key: spend.signer.state.public_key,
+            next_public_key: spend.next_state.public_key,
             sighash: m,
         })
     }
@@ -66,10 +66,10 @@ impl SigScheme for Ots {
         Ok(wallet.sign_message(message)?)
     }
 
-    /// The next guard and the signature as `OpWotsC` takes it. The script takes the signing hash
-    /// from the engine and holds the public key.
+    /// The next public key and the signature as `OpWotsC` takes it. The script takes the signing
+    /// hash from the engine and holds the public key.
     fn arguments(spend: &Spend<Self>, signature: &Signature) -> Result<Vec<ArgValue>> {
-        Ok(args![spend.next_state.guard, signature.bytes()])
+        Ok(args![spend.next_state.public_key, signature.bytes()])
     }
 
     /// The signing journal of the key chain.

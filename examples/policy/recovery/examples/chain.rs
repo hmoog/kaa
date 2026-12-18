@@ -65,7 +65,7 @@ impl Keys {
     fn open(kit: &Kit<'_>, work: &Path, tag: u8) -> Result<Self> {
         let journal =
             Wallet::create_with_master(&work.join(format!("{tag:02x}.journal")), 6, [tag; 32])?;
-        let state = Ots { guard: journal.head() };
+        let state = Ots { public_key: journal.head() };
         let funding = Coin::ordinary(tag, RESERVE + FEE);
         let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
         Ok(Self { signer: state.verify_genesis(kit, &tx)?, journal })
@@ -115,7 +115,7 @@ impl Keys {
 
     /// Whether the next key of this journal is still unused.
     fn next_key_is_free(&self) -> Result<bool> {
-        Ok(!self.journal.status(Some(self.signer.state.guard))?.bound)
+        Ok(!self.journal.status(Some(self.signer.state.public_key))?.bound)
     }
 }
 

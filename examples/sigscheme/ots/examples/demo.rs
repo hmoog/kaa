@@ -47,8 +47,8 @@ fn step(number: usize, title: &str) {
     println!("\n{number}. {title}");
 }
 
-fn open_ots(kit: &Kit<'_>, tag: u8, guard: Word) -> Result<Live<Ots>> {
-    let state = Ots { guard };
+fn open_ots(kit: &Kit<'_>, tag: u8, public_key: Word) -> Result<Live<Ots>> {
+    let state = Ots { public_key };
     let funding = Coin::ordinary(tag, RESERVE + FEE);
     let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
     Ok(state.verify_genesis(kit, &tx)?)
@@ -182,10 +182,13 @@ fn main() -> Result<()> {
 
     step(2, "Create a signing journal with six one-time keys");
     let wallet = Wallet::create_with_master(&work.path().join("first.wallet"), 6, FIRST_MASTER)?;
-    println!("   head guard {}", short(&wallet.head()));
+    println!("   head of the key chain {}", short(&wallet.head()));
     println!("   The journal binds each key to one message before a signature leaves it.");
 
-    step(3, "Open a one-time-signature sigscheme that holds the head guard, and verify it");
+    step(
+        3,
+        "Open a one-time-signature sigscheme that holds the head of the key chain, and verify it",
+    );
     let signer = open_ots(&kit, 0x41, wallet.head())?;
     println!("   sigscheme ID {}", short(&signer.id.as_bytes()));
     println!("   It verifies the one-time signatures. It names no controller: it is a sigscheme.");
@@ -269,9 +272,9 @@ fn main() -> Result<()> {
         && before.covenant_id == after.covenant_id;
     println!("   Two outputs come back. Output 0 is the account as it was: {as_it_was}");
     println!(
-        "   Output 1 is the sigscheme, one key on: its guard {} became {}",
-        short(&signer.state.guard),
-        short(&next_signer.state.guard)
+        "   Output 1 is the sigscheme, one key on: its public key {} became {}",
+        short(&signer.state.public_key),
+        short(&next_signer.state.public_key)
     );
     let (account, signer) = (next_account, next_signer);
     let change = Coin::from_output(&payment, to_payee as u32 + 1)?;
@@ -372,7 +375,7 @@ fn main() -> Result<()> {
     );
     println!(
         "   No key was used for that: {}",
-        !wallet.status(Some(left_behind.state.guard))?.bound
+        !wallet.status(Some(left_behind.state.public_key))?.bound
     );
     let (paid, entries) = pay(&second_wallet, &second_signer)?;
     show(&paid, &entries)?;

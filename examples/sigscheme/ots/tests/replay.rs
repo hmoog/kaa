@@ -1,6 +1,6 @@
-//! A signature is for one transaction of one account under one sigscheme at one guard, and only the
-//! key that guard is the public key of signs. Which key signs next is what that key signs: the
-//! script fixes no order. The account names the one-time-signature sigscheme directly here.
+//! A signature is for one transaction of one account under one sigscheme while it holds one public
+//! key, and only the key with that public key signs. Which key signs next is what that key signs:
+//! the script fixes no order. The account names the one-time-signature sigscheme directly here.
 //!
 //! What the chain cannot prevent, and the wallet's signing journal must: one key signing two
 //! different transactions before either confirms. The script sees one transaction at a time, and
@@ -28,7 +28,7 @@ fn outpoints(raw: &Raw) -> Vec<TransactionOutpoint> {
 }
 
 #[test]
-fn a_signature_is_useless_after_the_guard_moves() {
+fn a_signature_is_useless_after_the_public_key_moves() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
@@ -57,13 +57,13 @@ fn a_signature_is_useless_after_the_guard_moves() {
     let replay = Raw::honest(&kit, &again);
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 
-    // The old witness with the guard it actually signed for the successor. The controller holds
-    // that guard now: the public key of the next key, under which the old signature does not
-    // verify.
+    // The old witness with the public key it actually signed for the successor. The controller
+    // holds that public key now: the public key of the next key, under which the old signature does
+    // not verify.
     let mut stale = replay.clone();
-    stale.next_guard = chain.after(0);
+    stale.next_public_key = chain.after(0);
     stale.outputs[AT_OTS].script_public_key =
-        Ots { guard: chain.after(0) }.script_public_key(&kit).unwrap();
+        Ots { public_key: chain.after(0) }.script_public_key(&kit).unwrap();
     stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_OTS);
 
     // The next key does sign it.
@@ -71,11 +71,11 @@ fn a_signature_is_useless_after_the_guard_moves() {
 }
 
 #[test]
-fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
+fn a_signature_cannot_be_used_on_another_controller_with_the_same_public_key() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     // An owner who wrongly opens two accounts from one key chain. Each has a controller of its own,
-    // and both controllers hold the same guard.
+    // and both controllers hold the same public key.
     let (first, first_signer) = open_account(&kit, 0x71, chain.head());
     let (second, second_signer) = open_account(&kit, 0x72, chain.head());
     assert_eq!(first_signer.state, second_signer.state);
@@ -103,8 +103,8 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_guard() {
     );
     let replay = Raw::honest(&kit, &other);
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
-    // The key fits that guard too, so only the journal keeps it from signing for both. Raw, in a
-    // test, it does.
+    // The key fits that public key too, so only the journal keeps it from signing for both. Raw, in
+    // a test, it does.
     (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
 }
 
@@ -124,9 +124,9 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
-    // A fabricated twin: the same outpoints, values, guard and scripts under another controller ID.
-    // The controller ID reaches the signature inside the engine's signing hash, as the covenant ID
-    // of output 1.
+    // A fabricated twin: the same outpoints, values, public key and scripts under another
+    // controller ID. The controller ID reaches the signature inside the engine's signing hash, as
+    // the covenant ID of output 1.
     let twin_id = Hash::from_bytes([0x44; 32]);
     let mut twin = raw.clone();
     twin.signer = Live { id: twin_id, ..raw.signer.clone() };
@@ -167,8 +167,8 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
     // Before it confirms, somebody presents the same witness with the second account in front: the
-    // same controller output, the same guard, the same payee and amount, and the second account's
-    // deposit of the same size.
+    // same controller output, the same public key, the same payee and amount, and the second
+    // account's deposit of the same size.
     let other = spend(
         &second,
         &signer,
@@ -204,9 +204,9 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
-    // A fabricated twin: the same outpoints, values, controller, guard and output scripts under a
-    // different account ID. The account ID reaches the signature inside the engine's signing hash,
-    // as the covenant ID of the account's successor.
+    // A fabricated twin: the same outpoints, values, controller, public key and output scripts
+    // under a different account ID. The account ID reaches the signature inside the engine's
+    // signing hash, as the covenant ID of the account's successor.
     let twin_id = Hash::from_bytes([0x33; 32]);
     let mut twin = raw.clone();
     twin.account = Live { id: twin_id, ..raw.account.clone() };
@@ -224,7 +224,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
 }
 
 #[test]
-fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
+fn a_signature_names_the_outputs_it_spends_and_not_only_the_public_key() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let (account, signer) = open_account(&kit, 0x71, chain.head());
@@ -232,7 +232,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
         [kit.deposit(account.id, 0x72, 10 * KAS), kit.deposit(account.id, 0x73, 10 * KAS)];
 
     // Two ways the first spend could go: to one payee or to another. Either leaves the controller
-    // holding the same guard.
+    // holding the same public key.
     let to = |script| {
         let mut plan = spend(
             &account,
@@ -266,9 +266,9 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     let signature = chain.key(1).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
 
-    // The other first spend confirms instead. The guard is the one the signature was made for and
-    // the key is the right one, but the account and the controller are other outputs. The signature
-    // does not fit.
+    // The other first spend confirms instead. The public key is the one the signature was made for
+    // and the key is the right one, but the account and the controller are other outputs. The
+    // signature does not fit.
     let same = spend(
         &happened_account,
         &happened_signer,
@@ -278,13 +278,13 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_guard() {
     );
     let replay = Raw::honest(&kit, &same);
     assert_eq!((replay.signer.id, replay.signer.state), (raw.signer.id, raw.signer.state));
-    assert_eq!((replay.account.id, replay.next_guard), (raw.account.id, raw.next_guard));
+    assert_eq!((replay.account.id, replay.next_public_key), (raw.account.id, raw.next_public_key));
     assert_ne!(replay.sighash(), raw.sighash());
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
 }
 
 #[test]
-fn the_library_refuses_a_guard_that_stays_and_the_script_does_not() {
+fn the_library_refuses_a_public_key_that_stays_and_the_script_does_not() {
     let kit = kit();
     let chain = Chain::new(0x10, 1);
     let fresh = Chain::new(0x40, 2);
@@ -299,32 +299,32 @@ fn the_library_refuses_a_guard_that_stays_and_the_script_does_not() {
     let honest = Raw::honest(&kit, &plan);
     (honest.owner_signed(&kit, chain.key(0))).assert_accepted(&honest.entries());
 
-    // The guard the key opened, installed again. The controller comes back as it was, and the same
-    // key would have to sign a second time. The script takes it: it checks that the key signed the
-    // transaction, and it has no rule about the next guard.
+    // The public key the controller holds, installed again. The controller comes back as it was,
+    // and the same key would have to sign a second time. The script takes it: it checks that the
+    // key signed the transaction, and it has no rule about the next public key.
     let mut stay = honest.clone();
-    stay.next_guard = chain.head();
+    stay.next_public_key = chain.head();
     stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
     (stay.owner_signed(&kit, chain.key(0))).assert_accepted(&stay.entries());
 
-    // The library refuses that before a key is used, and a zero guard as well, which no key opens:
-    // the account would be stuck.
-    for next_guard in [chain.head(), [0; 32]] {
+    // The library refuses that before a key is used, and a zero public key as well, which no key
+    // has: the account would be stuck.
+    for next_public_key in [chain.head(), [0; 32]] {
         let mut plan = plan.clone();
-        plan.next_state.guard = next_guard;
+        plan.next_state.public_key = next_public_key;
         assert!(plan.check(&kit).is_err());
         assert!(plan.message(&kit).is_err());
     }
 }
 
 #[test]
-fn a_key_installs_the_guard_it_signs_and_no_other() {
+fn a_key_installs_the_public_key_it_signs_and_no_other() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (fresh, other) = (Chain::new(0x40, 2), Chain::new(0x50, 2));
     let (account, signer) = open_account(&kit, 0x71, chain.head());
 
-    // The first key takes the chain to its last guard.
+    // The first key takes the chain to its last public key.
     let first = spend(
         &account,
         &signer,
@@ -347,16 +347,16 @@ fn a_key_installs_the_guard_it_signs_and_no_other() {
     let tx = raw.build(&kit, &signature);
     tx.assert_accepted(&raw.entries());
     let (_, renewed) = plan.successors(&tx).unwrap();
-    assert_eq!(renewed.state, Ots { guard: fresh.head() });
+    assert_eq!(renewed.state, Ots { public_key: fresh.head() });
 
     // Somebody substitutes a head of their own. With it the controller would be theirs. The key
-    // signed the successor that holds the head, so a witness that names another guard finds no such
-    // successor, and a successor that holds another guard is another transaction.
+    // signed the successor that holds the head, so a witness that names another public key finds no
+    // such successor, and a successor that holds another public key is another transaction.
     let mut stolen = raw.clone();
-    stolen.next_guard = other.head();
+    stolen.next_public_key = other.head();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
     stolen.outputs[AT_OTS].script_public_key =
-        Ots { guard: other.head() }.script_public_key(&kit).unwrap();
+        Ots { public_key: other.head() }.script_public_key(&kit).unwrap();
     stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
 }
 
@@ -376,13 +376,15 @@ fn the_script_fixes_no_order_of_keys() {
     let honest = Raw::honest(&kit, &plan);
     (honest.owner_signed(&kit, chain.key(0))).assert_accepted(&honest.entries());
 
-    // The owner's own key signs another guard: a fresh head, or the one two steps on. The script
-    // takes either. The guard is the public key of the key that signs now, and which key signs next
-    // is what that key signs. A wallet keeps to its order itself: see the signing journal.
-    for guard in [fresh.head(), chain.after(1)] {
+    // The owner's own key signs another public key: a fresh head, or the one two steps on. The
+    // script takes either. The controller holds the public key of the key that signs now, and which
+    // key signs next is what that key signs. A wallet keeps to its order itself: see the signing
+    // journal.
+    for public_key in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
-        jump.next_guard = guard;
-        jump.outputs[AT_OTS].script_public_key = Ots { guard }.script_public_key(&kit).unwrap();
+        jump.next_public_key = public_key;
+        jump.outputs[AT_OTS].script_public_key =
+            Ots { public_key }.script_public_key(&kit).unwrap();
         (jump.owner_signed(&kit, chain.key(0))).assert_accepted(&jump.entries());
     }
 }
@@ -401,24 +403,24 @@ fn keys_sign_in_chain_order() {
     );
     let honest = Raw::honest(&kit, &plan);
 
-    // The second key while the first guard is live: installing the guard the first key would, or
-    // the one it would install in its own turn.
+    // The second key while the first public key is live: installing the public key the first key
+    // would, or the one it would install in its own turn.
     (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_OTS);
     let mut ahead = honest.clone();
-    ahead.next_guard = chain.after(1);
+    ahead.next_public_key = chain.after(1);
     ahead.outputs[AT_OTS].script_public_key =
-        Ots { guard: chain.after(1) }.script_public_key(&kit).unwrap();
+        Ots { public_key: chain.after(1) }.script_public_key(&kit).unwrap();
     (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_OTS);
     // The last key likewise.
     (honest.owner_signed(&kit, chain.key(2))).assert_rejected(&honest.entries(), AT_OTS);
 
-    // The first key signs, and the guard moves.
+    // The first key signs, and the controller moves to the next key.
     let tx = honest.owner_signed(&kit, chain.key(0));
     tx.assert_accepted(&honest.entries());
     let (account, signer) = plan.successors(&tx).unwrap();
 
-    // The first key again, on the successor: for the next guard, or for any other. A used key opens
-    // nothing.
+    // The first key again, on the successor: for the next public key, or for any other. A used key
+    // opens nothing.
     let again = spend(
         &account,
         &signer,

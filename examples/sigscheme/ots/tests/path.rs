@@ -168,7 +168,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     let (account, signer) = plan.successors(&tx).unwrap();
     assert_eq!(account.state, scene.account.state);
     assert_eq!(signer.coin.outpoint.index, 2);
-    assert_eq!(signer.state.guard, chain.after(0));
+    assert_eq!(signer.state.public_key, chain.after(0));
     signer.check(&kit).unwrap();
     let policy = &plan.path[0];
     let again = policy.successor(&tx).unwrap();
@@ -189,7 +189,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
         .account(account)
         .path(vec![Policy { coin: again, ..policy.clone() }])
         .signer(signer)
-        .next_state(Ots { guard: chain.after(1) })
+        .next_state(Ots { public_key: chain.after(1) })
         .coins(vec![])
         .outputs(vec![]);
     // Nothing pays a fee here, so only the scripts are asked.
@@ -484,8 +484,8 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let astray = Pass::open(&kit, 0x63, stranger.id);
     let account = kit.open_account(0x63, astray.id);
     let coin = kit.deposit(account.id, 0x63, 10 * KAS);
-    let next_guard = wallet.next_guard(wallet.head(), None).unwrap();
-    let said = (spend(&account, &signer, next_guard, vec![coin], vec![pay(10 * KAS - FEE)]))
+    let next_public_key = wallet.next_public_key(wallet.head(), None).unwrap();
+    let said = (spend(&account, &signer, next_public_key, vec![coin], vec![pay(10 * KAS - FEE)]))
         .path(vec![astray.policy()]);
     assert_refused!(said.message(&kit), DevkitError::PolicyAsksElsewhere(0));
     // A policy whose library does not say what it asks for: the library has no objection of its
@@ -518,7 +518,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
                 &kit,
                 &signer.state,
                 &caller_at(1, false),
-                next_guard,
+                next_public_key,
                 &signature,
             )
             .unwrap(),
@@ -536,7 +536,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let leading = Pass::open(&kit, 0x64, signer.id);
     let account = kit.open_account(0x64, leading.id);
     let coin = kit.deposit(account.id, 0x64, 10 * KAS);
-    let plan = (spend(&account, &signer, next_guard, vec![coin], vec![pay(10 * KAS - FEE)]))
+    let plan = (spend(&account, &signer, next_public_key, vec![coin], vec![pay(10 * KAS - FEE)]))
         .path(vec![leading.policy()]);
     let authorized = wallet.authorize_plan(&kit, &plan).unwrap();
     authorized.transaction.assert_accepted(&plan.entries());

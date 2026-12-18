@@ -294,19 +294,19 @@ fn the_controllers_successor_cannot_be_changed() {
     let scene = scene();
     let kit = &scene.kit;
     let other = Chain::new(0x60, 2).head();
-    let other_script = Ots { guard: other }.script_public_key(kit).unwrap();
+    let other_script = Ots { public_key: other }.script_public_key(kit).unwrap();
 
-    // Another guard in output 1 while the witness names the signed one. The script rebuilds its
-    // successor from the witness and finds another.
+    // Another public key in output 1 while the witness names the signed one. The script rebuilds
+    // its successor from the witness and finds another.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = other_script.clone());
     // The witness changed to match. Now the successor is consistent, and the signature is not: the
-    // guard installed is part of what was signed.
+    // public key installed is part of what was signed.
     scene.refuses_layout(|raw| {
-        raw.next_guard = other;
+        raw.next_public_key = other;
         raw.outputs[AT_OTS].script_public_key = other_script.clone();
     });
     // The witness alone changed.
-    scene.refuses_layout(|raw| raw.next_guard = other);
+    scene.refuses_layout(|raw| raw.next_public_key = other);
     // The successor is no controller at all.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = attacker_script());
     let address_script = Address::try_new(scene.account.id).unwrap().script_public_key();
@@ -405,17 +405,17 @@ fn a_signature_needs_the_chains_next_key() {
     };
     // A later key of the same chain, the chain's last key, and a key of another chain. Each signs
     // the very hash the owner signed, and each signature is valid under its own public key. The
-    // guard is the public key of one key and of no other.
+    // controller holds the public key of one key and of no other.
     for key in [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)] {
         let public_key = key.public_key();
         let signature = key.sign(&m);
         assert!(signature.verify(&public_key, &m));
-        assert!(!signature.verify(&scene.signer.state.guard, &m));
+        assert!(!signature.verify(&scene.signer.state.public_key, &m));
         refused(signature);
     }
     // The right key is the owner's signature.
     assert_eq!(scene.chain.key(0).sign(&m), scene.signature);
-    assert!(scene.signature.verify(&scene.signer.state.guard, &m));
+    assert!(scene.signature.verify(&scene.signer.state.public_key, &m));
 }
 
 #[test]
@@ -513,9 +513,9 @@ fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
 #[test]
 fn nothing_can_be_appended_to_the_signed_transaction() {
     let scene = scene();
-    // The controller's witness holds the next guard and the signature. It holds no count of what
-    // was signed: the script signs as many inputs and outputs as the transaction has, so there is
-    // no part of a transaction after the signed part.
+    // The controller's witness holds the next public key and the signature. It holds no count of
+    // what was signed: the script signs as many inputs and outputs as the transaction has, so there
+    // is no part of a transaction after the signed part.
     //
     // A stranger appends a key-locked coin and takes it back less a fee. The coin asks nothing of
     // the account, and its own signature is good. The controller refuses: nobody signed that input
@@ -575,7 +575,7 @@ fn signed_as_it_stands(
         at,
         AT_ACCOUNT,
         &scene.signer.state,
-        scene.raw.next_guard,
+        scene.raw.next_public_key,
         &signature,
     );
     tx
@@ -628,7 +628,7 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
     // finds it there.
     let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
     tx.assert_accepted(&entries);
-    let next = Ots { guard: scene.raw.next_guard };
+    let next = Ots { public_key: scene.raw.next_public_key };
     assert_eq!(scene.signer.successor(&next, &tx).unwrap().coin.outpoint.index as usize, PAYEE);
 }
 
@@ -670,7 +670,8 @@ fn the_account_cannot_be_left_out() {
         Extra { coin: scene.signer.coin.clone(), signature_script: vec![] },
         Extra::ordinary(Coin::ordinary(0xe7, KAS)),
     ];
-    let moved_on = Ots { guard: scene.raw.next_guard }.script_public_key(&scene.kit).unwrap();
+    let moved_on =
+        Ots { public_key: scene.raw.next_public_key }.script_public_key(&scene.kit).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(
             scene.signer.coin.utxo.amount,
@@ -705,7 +706,7 @@ fn with_front(
         AT_OTS,
         AT_ACCOUNT,
         &scene.signer.state,
-        scene.raw.next_guard,
+        scene.raw.next_public_key,
         signature,
     );
     (tx, entries)

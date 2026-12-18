@@ -71,44 +71,42 @@ digits do not sum to 806 or the chain ends do not give the public key,
 and the script requires true. `Signature::verify` is the same check in
 the library.
 
-## The guard
+## The public key
 
-```
-guard = the public key of the one-time key that signs next
-```
+The sigscheme's state is one word, `public_key`: the public key of the
+one-time key that signs next. A spend gives a signature and
+`next_public_key`, what the sigscheme holds afterwards. The script
+accepts if the signature verifies under `public_key`, and the sigscheme
+comes back holding `next_public_key`.
 
-The sigscheme holds one guard. A spend gives a signature and
-`next_guard`, the guard the sigscheme holds afterwards. The script
-accepts if the signature verifies under the guard, and the sigscheme
-comes back holding `next_guard`.
+The script has no rule about `next_public_key`. It is whatever the key
+signs, with the successor that holds it. A wallet makes its keys in
+advance and holds itself to their order, its key chain: the signing
+journal signs only for the chain's next public key, and lets only the
+last key of a chain install the head of another one
+([the journal](wallet.md)).
 
-The script has no rule about `next_guard`. It is whatever the key signs,
-with the successor that holds it. A wallet makes its keys in advance and
-holds itself to their order, its key chain: the signing journal signs
-only for the chain's next guard, and lets only the last key of a chain
-install the head of another one ([the journal](wallet.md)).
-
-So two guards are a wallet's to avoid, and the library refuses both. A
-guard that stays in place would have its key sign a second time. And a
-guard that is no key's public key is never opened again, zero among
-them.
+So two values are a wallet's to avoid, and the library refuses both. A
+public key that stays in place would have its key sign a second time.
+And a word that is no key's public key, zero among them, is never signed
+for again.
 
 ## The witness
 
 ```
-authorize(caller_ref, next_guard, signature)
+authorize(caller_ref, next_public_key, signature)
 ```
 
 | Argument | Size | Meaning |
 | --- | --- | --- |
 | `caller_ref` | 2 bytes | The [reference](../../../../core/account/README.md#the-caller-reference) to whatever names the sigscheme: the account, or the policy in front of it. Every controller's entry takes it first. The script does not read it. |
-| `next_guard` | 32 bytes | The guard the sigscheme holds afterwards: the public key of the key that signs next. |
+| `next_public_key` | 32 bytes | What the sigscheme holds afterwards: the public key of the key that signs next. |
 | `signature` | 1,728 bytes | The signature as `OpWotsC` takes it: the public seed, the 52 chain values and the counter. |
 
 The signature script holds, in this order:
 
 ```
-push(caller_ref) || push(next_guard) || push(signature) || push(dispatch tag) || push(script)
+push(caller_ref) || push(next_public_key) || push(signature) || push(dispatch tag) || push(script)
 ```
 
 `push(x)` is the engine's canonical data push, and `push(caller_ref)`
@@ -135,17 +133,17 @@ covers what a signature has to be bound to
 | What | How `m` covers it |
 | --- | --- |
 | The sigscheme | The outpoint of its own input, and the covenant ID in the binding of its successor. |
-| The guard the key opens | The script its own input spends, which holds the guard. |
-| The guard that follows | Its successor, an output, whose script holds that guard. |
+| The public key the sigscheme holds | The script its own input spends, which holds it. |
+| The next public key | Its successor, an output, whose script holds it. |
 | The account, every policy and every coin | Each input by its outpoint, and each successor as an output with its binding. |
 
-The witness gives `next_guard` beside the signature. It is not signed as
+The witness gives `next_public_key` beside the signature. It is not signed as
 such. The script builds the successor's script from it and requires the
 output bound to its input to carry it, and that output is under `m`.
 
 In the library a spend asks the key chain with a `SpendMessage`: the
-hash to sign, `sighash`, with the `guard` that says which key signs it
-and `next_guard`, the guard the sigscheme holds afterwards.
+hash to sign, `sighash`, with the `public_key` that says which key signs it
+and `next_public_key`, what the sigscheme holds afterwards.
 
 ## `m` is the transaction
 
@@ -223,10 +221,10 @@ The one entry, `authorize`, in order:
    script runs only on an output of a covenant;
 2. takes `m`, the engine's signing hash of its own input
    ([`m` is the transaction](#m-is-the-transaction));
-3. requires that `OpWotsC` verifies `signature` over `m` under the guard
-   ([The guard](#the-guard));
+3. requires that `OpWotsC` verifies `signature` over `m` under the public key
+   ([The public key](#the-public-key));
 4. returns exactly one successor, the output bound to its input, with
-   the guard `next_guard`. Its value is whatever the key signed.
+   `next_public_key` for its state. Its value is whatever the key signed.
 
 The script fixes no input and no output for itself, and it reads no
 account. Its successor is the one output bound to its input, wherever
