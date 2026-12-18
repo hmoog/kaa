@@ -207,7 +207,7 @@ account, so such a repair is built by hand.
 A recovery policy is opened by one funding transaction that creates
 exactly one output: its script holding its two names, bound to a new
 covenant ID that is derived from the funding outpoint and that output.
-`Recoverable::genesis` builds it.
+`RecoveryPolicy::genesis` builds it.
 
 A recovery policy holds the IDs of the outputs it names, so it is opened
 after them, and the account that names it after it. A chain of three
@@ -219,7 +219,7 @@ levels is opened in this order:
 3. the spend controller of level 1, then level 1;
 4. the account, or an account that exists moves behind level 1.
 
-`Recoverable::verify_genesis` accepts an opening only if:
+`RecoveryPolicy::verify_genesis` accepts an opening only if:
 
 1. the funding transaction binds exactly one output;
 2. that output holds the policy's script with the two names stated;
@@ -228,11 +228,11 @@ levels is opened in this order:
 4. the names can be the two controllers of the policy: the spend
    controller is not zero, a recovery controller is neither zero nor the
    spend controller, since no recovery controller has names of its own,
-   and neither is the policy's own ID (`Recoverable::check`).
+   and neither is the policy's own ID (`RecoveryPolicy::check`).
 
 An opening says what a lineage started as. Every later output of the
 lineage holds the same script, and the names move on with every repair.
 What a name leads to is answered by the opening of the output it names,
 checked by that output's own crate: a sigscheme's `verify_genesis`, and
-`Recoverable::verify_genesis` again for a level below. Nothing on chain checks it. The caller also establishes that each
+`RecoveryPolicy::verify_genesis` again for a level below. Nothing on chain checks it. The caller also establishes that each
 funding transaction was accepted on the intended network.

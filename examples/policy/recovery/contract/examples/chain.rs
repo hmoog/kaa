@@ -23,7 +23,7 @@ use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend, TxContextExt};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
-use kaa_examples_policy_recovery_contract::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_wallet::Journal;
 use kaa_testing::{
@@ -122,13 +122,13 @@ impl Keys {
 
 /// Fund a recovery policy that names `spend` and `recovery`, both already open, and return it
 /// verified.
-fn open_recoverable(
+fn open_policy(
     kit: &Kit<'_>,
     tag: u8,
     spend: Hash,
     recovery: Recovery,
-) -> Result<Live<Recoverable>> {
-    let state = Recoverable { spend, recovery };
+) -> Result<Live<RecoveryPolicy>> {
+    let state = RecoveryPolicy { spend, recovery };
     let funding = Coin::ordinary(tag, RESERVE + FEE);
     let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
     Ok(state.verify_genesis(kit, &tx)?)
@@ -164,14 +164,14 @@ fn main() -> Result<()> {
     let work = work.path();
 
     step(1, "Read the scripts of the recovery policy and of a sigscheme that signs");
-    let scripts = Recoverable::artifact()?;
+    let scripts = RecoveryPolicy::artifact()?;
     let signing = Ots::artifact()?;
     let kit = Kit::new(&[&scripts, &signing])?;
     println!("   Account: {} bytes (kaa-core-account)", size_of::<Account>());
     println!("   Address: {} bytes (kaa-core-account)", size_of::<Address>());
     println!(
         "   Recovery policy: {} bytes (kaa-examples-policy-recovery-contract)",
-        Recoverable::script_len(&scripts)?
+        RecoveryPolicy::script_len(&scripts)?
     );
     println!(
         "   One-time-signature sigscheme: {} bytes (kaa-examples-sigscheme-ots-contract)",
@@ -208,8 +208,8 @@ fn main() -> Result<()> {
 
     step(3, "Open two levels of recovery");
     let (mut second, mut third) = (Keys::open(&kit, work, 0x22)?, Keys::open(&kit, work, 0x33)?);
-    let level2 = open_recoverable(&kit, 0x52, second.id(), Recovery::Controller(third.id()))?;
-    let level1 = open_recoverable(&kit, 0x51, first.id(), Recovery::Controller(level2.id))?;
+    let level2 = open_policy(&kit, 0x52, second.id(), Recovery::Controller(third.id()))?;
+    let level1 = open_policy(&kit, 0x51, first.id(), Recovery::Controller(level2.id))?;
     println!(
         "   level 1, policy ID {}: S1 ({}) to spend, level 2 to recover",
         short(&level1.id.as_bytes()),
@@ -239,7 +239,7 @@ fn main() -> Result<()> {
     });
 
     step(5, "Pay through level 1");
-    let spend = first.spend(&account, vec![level1.spend_policy(&kit)?], &coin)?;
+    let spend = first.spend(&account, vec![level1.on_spend_path(&kit)?], &coin)?;
     let (paid, entries) = first.carry_out(&kit, &spend, 10 * KAS)?;
     let behind_bytes = show(&paid, &entries)?;
     println!(
@@ -249,7 +249,7 @@ fn main() -> Result<()> {
     let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
     let level1 = level1.successor(&level1.state, &paid)?;
     let leaving = first
-        .spend(&account, vec![level1.spend_policy(&kit)?], &coin)?
+        .spend(&account, vec![level1.on_spend_path(&kit)?], &coin)?
         .change_controller(first.id());
     let refused = first.authorize(&kit, &leaving, 0).is_err();
     println!(
@@ -258,9 +258,10 @@ fn main() -> Result<()> {
     println!("   No key was used for it: {}", first.next_key_is_free()?);
 
     step(6, "The journal of S1 is lost. S2 still pays");
-    let way = |level1: &Live<Recoverable>, level2: &Live<Recoverable>| -> Result<Vec<Policy>> {
-        Ok(vec![level1.recovery_policy(&kit, &level1.state)?, level2.spend_policy(&kit)?])
-    };
+    let way =
+        |level1: &Live<RecoveryPolicy>, level2: &Live<RecoveryPolicy>| -> Result<Vec<Policy>> {
+            Ok(vec![level1.on_recovery_path(&kit, &level1.state)?, level2.on_spend_path(&kit)?])
+        };
     let spend = second.spend(&account, way(&level1, &level2)?, &coin)?;
     let (paid, entries) = second.carry_out(&kit, &spend, 10 * KAS)?;
     show(&paid, &entries)?;
@@ -274,8 +275,8 @@ fn main() -> Result<()> {
     let level1 = level1.successor(&level1.state, &paid)?;
     let level2 = level2.successor(&level2.state, &paid)?;
     let fresh = Keys::open(&kit, work, 0x1a)?;
-    let next = Recoverable { spend: fresh.id(), ..level1.state };
-    let renaming = vec![level1.recovery_policy(&kit, &next)?, level2.spend_policy(&kit)?];
+    let next = RecoveryPolicy { spend: fresh.id(), ..level1.state };
+    let renaming = vec![level1.on_recovery_path(&kit, &next)?, level2.on_spend_path(&kit)?];
     let refused = second.authorize(&kit, &second.spend(&account, renaming, &coin)?, 0).is_err();
     println!(
         "   S2 cannot give level 1 another sigscheme: level 1 would ask level 2 about a change: {refused}"
@@ -289,7 +290,7 @@ fn main() -> Result<()> {
     step(7, "S3 gives level 1 a fresh sigscheme");
     let mut fresh = fresh;
     let path =
-        vec![level1.recovery_policy(&kit, &next)?, level2.recovery_policy(&kit, &level2.state)?];
+        vec![level1.on_recovery_path(&kit, &next)?, level2.on_recovery_path(&kit, &level2.state)?];
     let spend = third.spend(&account, path, &coin)?;
     let (repaired, entries) = third.carry_out(&kit, &spend, 0)?;
     show(&repaired, &entries)?;
@@ -307,12 +308,12 @@ fn main() -> Result<()> {
     let level2 = level2.successor(&level2.state, &repaired)?;
     println!("   Level 1 names the fresh sigscheme now: {}", level1.state.spend == fresh.id());
 
-    let late = first.spend(&account, vec![level1.spend_policy(&kit)?], &coin)?;
+    let late = first.spend(&account, vec![level1.on_spend_path(&kit)?], &coin)?;
     let refused = first.authorize(&kit, &late, 10 * KAS).is_err();
     println!(
         "   If the lost journal turns up: asked to pay, its signing library refuses, as level 1 asks the fresh sigscheme: {refused}"
     );
-    let spend = fresh.spend(&account, vec![level1.spend_policy(&kit)?], &coin)?;
+    let spend = fresh.spend(&account, vec![level1.on_spend_path(&kit)?], &coin)?;
     let (paid, entries) = fresh.carry_out(&kit, &spend, 10 * KAS)?;
     show(&paid, &entries)?;
     println!("   The fresh sigscheme pays 10 KAS from the same account and the same address.");
@@ -322,11 +323,13 @@ fn main() -> Result<()> {
     step(8, "S3 replaces S2 and itself, in one transaction");
     let (fresh_second, fresh_third) =
         (Keys::open(&kit, work, 0x2b)?, Keys::open(&kit, work, 0x3b)?);
-    let second_next =
-        Recoverable { spend: fresh_second.id(), recovery: Recovery::Controller(fresh_third.id()) };
+    let second_next = RecoveryPolicy {
+        spend: fresh_second.id(),
+        recovery: Recovery::Controller(fresh_third.id()),
+    };
     let path = vec![
-        level1.recovery_policy(&kit, &level1.state)?,
-        level2.recovery_policy(&kit, &second_next)?,
+        level1.on_recovery_path(&kit, &level1.state)?,
+        level2.on_recovery_path(&kit, &second_next)?,
     ];
     let spend = third.spend(&account, path, &coin)?;
     let (repaired, entries) = third.carry_out(&kit, &spend, 0)?;
@@ -342,9 +345,9 @@ fn main() -> Result<()> {
     // A level whose recovery slot holds zero: no input carries covenant ID zero. The library
     // refuses the path. Built by hand past the library: an ordinary coin pays the fee at input 0,
     // and the level takes its recovery path at input 1.
-    let last = open_recoverable(&kit, 0x53, fresh.id(), Recovery::Never)?;
-    let next = Recoverable { spend: fresh_second.id(), recovery: Recovery::Never };
-    let Err(refusal) = last.recovery_policy(&kit, &next) else {
+    let last = open_policy(&kit, 0x53, fresh.id(), Recovery::Never)?;
+    let next = RecoveryPolicy { spend: fresh_second.id(), recovery: Recovery::Never };
+    let Err(refusal) = last.on_recovery_path(&kit, &next) else {
         return Err("the library handed out the recovery path of a level that names none".into());
     };
     println!("   The library refuses: {refusal}.");

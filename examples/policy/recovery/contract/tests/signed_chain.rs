@@ -25,7 +25,7 @@ mod keys;
 use kaa_core_account::Account;
 use kaa_devkit_argent::{Error as DevkitError, Kit, LiveExt};
 use kaa_devkit_wallet::{Coin, Live, Policy};
-use kaa_examples_policy_recovery_contract::{Recoverable, Recovery};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaspa_consensus_core::{
@@ -227,7 +227,7 @@ fn a_lower_level_is_repaired_without_the_account() {
     let kit = &scene.kit;
     let (second, third) = (&scene.second.controller, &scene.third.controller);
     let fresh = Keys::open(kit, 0x9f);
-    let next = Recoverable { spend: fresh.id(), ..second.state };
+    let next = RecoveryPolicy { spend: fresh.id(), ..second.state };
     let (signing, moved_on) = scene.last.by_hand(kit, 2);
     let inputs = [
         // No caller holds this witness to a caller reference.
@@ -336,7 +336,7 @@ fn what_a_repair_costs() {
     let kit = &scene.kit;
     println!(
         "scripts: recovery policy {} bytes, one-time-signature sigscheme {} bytes",
-        Recoverable::script_len(scripts()).unwrap(),
+        RecoveryPolicy::script_len(scripts()).unwrap(),
         Ots::script_len(ots_scripts()).unwrap()
     );
 

@@ -11,14 +11,14 @@ use crate::{Error, Recovery};
 
 /// What a recovery policy holds: the two controllers it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Recoverable {
+pub struct RecoveryPolicy {
     /// The covenant ID of the spend controller.
     pub spend: Hash,
     /// The recovery controller, if any.
     pub recovery: Recovery,
 }
 
-impl Recoverable {
+impl RecoveryPolicy {
     /// The covenant ID the recovery slot holds.
     pub fn recovery_id(&self) -> Hash {
         match self.recovery {
@@ -74,7 +74,7 @@ impl Recoverable {
     pub(crate) const RECOVER: &'static str = "recover";
 }
 
-impl Controller for Recoverable {
+impl Controller for RecoveryPolicy {
     fn values(&self) -> BTreeMap<String, ArtifactValue> {
         state! { spend: self.spend, recovery: self.recovery_id() }
     }

@@ -23,7 +23,7 @@ use argent_runtime::{Artifact, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{Controller, Kit};
 use kaa_devkit_wallet::{Coin, Live, TransactionExt};
-use kaa_examples_policy_recovery_contract::{Error, Recoverable, Recovery};
+use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy};
 use kaa_testing::open::{OpenController, controller_output};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
@@ -40,7 +40,7 @@ use kaspa_consensus_core::{
 /// The script of the recovery policy, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
     static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| Recoverable::artifact().unwrap())
+    SHIPPED.get_or_init(|| RecoveryPolicy::artifact().unwrap())
 }
 
 /// The script in a kit that also knows the open controller.
@@ -53,13 +53,13 @@ pub fn kit() -> Kit<'static> {
 // ---------------------------------------------------------------------------
 
 /// Fund a recovery policy that names `spend` and `recovery`, and return it verified.
-pub fn open_recoverable(
+pub fn open_policy(
     kit: &Kit<'_>,
     tag: u8,
     spend: Hash,
     recovery: Recovery,
-) -> Live<Recoverable> {
-    kit.open(tag, 2, Recoverable { spend, recovery })
+) -> Live<RecoveryPolicy> {
+    kit.open(tag, 2, RecoveryPolicy { spend, recovery })
 }
 
 /// What the recovery policy's library refused a call with. Panics if the call was accepted, and if
@@ -79,16 +79,16 @@ pub fn own_refusal<T>(result: kaa_devkit_argent::Result<T>) -> Error {
 /// takes it, and return the opening with the controller. For a controller the library refuses to
 /// open, to show what the script does with it. The opening is checked against the script the
 /// library derives.
-pub fn open_recoverable_unchecked(
+pub fn open_policy_unchecked(
     kit: &Kit<'_>,
     tag: u8,
-    state: Recoverable,
-) -> (Transaction, Live<Recoverable>) {
+    state: RecoveryPolicy,
+) -> (Transaction, Live<RecoveryPolicy>) {
     let opening = kit
         .genesis(
             &Coin::funding(tag, 2, RESERVE + FEE),
             InputSigScript::ordinary(),
-            kit.script_public_key_for_actor(Recoverable::ACTOR, state.values()).unwrap(),
+            kit.script_public_key_for_actor(RecoveryPolicy::ACTOR, state.values()).unwrap(),
             RESERVE,
             &[],
         )
@@ -111,7 +111,7 @@ pub trait InputExt {
     }
 
     /// A recovery policy on its spend path, beside the account at input 0, which is only spent.
-    fn spending(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Input {
+    fn spending(kit: &Kit<'_>, controller: &Live<RecoveryPolicy>) -> Input {
         Self::spending_asked(kit, controller, caller_at(AT_ACCOUNT, false))
     }
 
@@ -119,7 +119,7 @@ pub trait InputExt {
     /// holds nothing else.
     fn spending_asked(
         kit: &Kit<'_>,
-        controller: &Live<Recoverable>,
+        controller: &Live<RecoveryPolicy>,
         caller_ref: CallerRef,
     ) -> Input {
         Input {
@@ -130,15 +130,19 @@ pub trait InputExt {
 
     /// A recovery policy on its recovery path, beside the account at input 0, which is only spent.
     /// The witness holds the two names of `next`.
-    fn recovering(kit: &Kit<'_>, controller: &Live<Recoverable>, next: &Recoverable) -> Input {
+    fn recovering(
+        kit: &Kit<'_>,
+        controller: &Live<RecoveryPolicy>,
+        next: &RecoveryPolicy,
+    ) -> Input {
         Self::recovering_asked(kit, controller, next, caller_at(AT_ACCOUNT, false))
     }
 
     /// A recovery policy on its recovery path, beside the caller that `caller_ref` names.
     fn recovering_asked(
         kit: &Kit<'_>,
-        controller: &Live<Recoverable>,
-        next: &Recoverable,
+        controller: &Live<RecoveryPolicy>,
+        next: &RecoveryPolicy,
         caller_ref: CallerRef,
     ) -> Input {
         Input {
@@ -160,7 +164,7 @@ impl InputExt for Input {}
 pub fn payment(
     kit: &Kit<'_>,
     account: &Live<Account>,
-    controller: &Live<Recoverable>,
+    controller: &Live<RecoveryPolicy>,
     beside: Option<&OpenController>,
     coin: &Coin,
 ) -> Layout {
@@ -215,7 +219,7 @@ pub struct Scene {
     /// The account.
     pub account: Live<Account>,
     /// The recovery policy the account names.
-    pub controller: Live<Recoverable>,
+    pub controller: Live<RecoveryPolicy>,
     /// The open controller the recovery policy names for spending.
     pub spender: OpenController,
     /// The open controller the recovery policy names for recovery.
@@ -234,7 +238,7 @@ pub fn scene() -> Scene {
         OpenController::open(&kit, 0x22),
         OpenController::open(&kit, 0x23),
     );
-    let controller = open_recoverable(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));
+    let controller = open_policy(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));
     let account = kit.open_account(0x41, controller.id);
     let coin = kit.deposit(account.id, 0x51, 10 * KAS);
     Scene { kit, account, controller, spender, recoverer, unnamed, coin }
@@ -271,7 +275,7 @@ impl Scene {
     /// and `beside` stands at input 2 if there is one, asked by input 1: about a change if `next`
     /// is not what the controller holds, and about a spend otherwise. Neither the account nor the
     /// spend controller is in the transaction.
-    pub fn recovery(&self, next: &Recoverable, beside: Option<&OpenController>) -> Layout {
+    pub fn recovery(&self, next: &RecoveryPolicy, beside: Option<&OpenController>) -> Layout {
         let caller_ref = caller_at(AT_CONTROLLER, *next != self.controller.state);
         let mut pairs = vec![
             payer(),
@@ -291,8 +295,8 @@ impl Scene {
 
     /// The names a recovery installs in most tests: `spend` in the spend slot, and the recovery
     /// controller the scene started with.
-    pub fn renamed(&self, spend: Hash) -> Recoverable {
-        Recoverable { spend, ..self.controller.state }
+    pub fn renamed(&self, spend: Hash) -> RecoveryPolicy {
+        RecoveryPolicy { spend, ..self.controller.state }
     }
 }
 
