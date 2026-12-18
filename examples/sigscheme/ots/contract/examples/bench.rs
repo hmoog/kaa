@@ -41,7 +41,7 @@ fn chain(tag: u8) -> ([Word; 2], [Word; 2]) {
 
 struct Opened {
     account: Live<Account>,
-    signer: Live<Ots>,
+    sigscheme: Live<Ots>,
     seeds: [Word; 2],
     public_keys: [Word; 2],
     /// The two opening transactions in the order they are made, each with what it spent.
@@ -53,23 +53,24 @@ fn open(kit: &Kit<'_>, tag: u8, reserve: u64) -> Result<Opened> {
     let (seeds, public_keys) = chain(tag);
 
     let state = Ots { public_key: public_keys[0] };
-    let signer_coin = Coin::funding(tag, 1, reserve + FEE);
-    let signer_tx = state.genesis(kit, &signer_coin, InputSigScript::ordinary(), reserve, &[])?;
-    let signer = state.verify_genesis(kit, &signer_tx)?;
+    let sigscheme_coin = Coin::funding(tag, 1, reserve + FEE);
+    let sigscheme_tx =
+        state.genesis(kit, &sigscheme_coin, InputSigScript::ordinary(), reserve, &[])?;
+    let sigscheme = state.verify_genesis(kit, &sigscheme_tx)?;
 
     let account_coin = Coin::funding(tag, 3, reserve + FEE);
-    let state = Account::try_new(signer.id)?;
+    let state = Account::try_new(sigscheme.id)?;
     let account_tx =
         kit.account_genesis(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
     let account = state.verify_genesis(&account_tx)?;
 
     Ok(Opened {
         account,
-        signer,
+        sigscheme,
         seeds,
         public_keys,
         openings: [
-            ("Open the one-time-signature sigscheme", signer_tx, signer_coin.utxo),
+            ("Open the one-time-signature sigscheme", sigscheme_tx, sigscheme_coin.utxo),
             ("Open the account", account_tx, account_coin.utxo),
         ],
     })
@@ -104,7 +105,7 @@ fn payment(
     let share = 60 * KAS * count as u64 / payees as u64;
     let outputs = vec![TransactionOutput::new(share, ScriptPublicKey::ordinary()); payees];
     let spend =
-        Spend::new(&opened.account, &opened.signer, Ots { public_key: opened.public_keys[1] })
+        Spend::new(&opened.account, &opened.sigscheme, Ots { public_key: opened.public_keys[1] })
             .coins(coins);
     Ok((spend, outputs))
 }
@@ -336,7 +337,7 @@ fn token_spend(
         vec![]
     };
     let spend =
-        Spend::new(&opened.account, &opened.signer, Ots { public_key: opened.public_keys[1] })
+        Spend::new(&opened.account, &opened.sigscheme, Ots { public_key: opened.public_keys[1] })
             .coins(coins)
             .transfers(vec![Transfer { inputs, outputs }]);
     Ok((opened, spend))

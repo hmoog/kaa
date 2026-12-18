@@ -112,16 +112,16 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Key) -> Live<SchnorrMasked> 
 // Spends through the library
 // ---------------------------------------------------------------------------
 
-/// A spend of `account` signed by `signer`, which the account names directly. The account comes
+/// A spend of `account` signed by `sigscheme`, which the account names directly. The account comes
 /// back as it is.
 pub fn plan(
     account: &Live<Account>,
-    signer: &Live<SchnorrMasked>,
+    sigscheme: &Live<SchnorrMasked>,
     next: Key,
     coins: Vec<Coin>,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
-    Plan::new(Spend::new(account, signer, next.state()).coins(coins)).outputs(outputs)
+    Plan::new(Spend::new(account, sigscheme, next.state()).coins(coins)).outputs(outputs)
 }
 
 /// `plan` signed by `key` and assembled by the library, which runs every input as it builds.
@@ -138,7 +138,7 @@ pub struct Scene {
     /// The key the spend of [`Scene::payment`] installs.
     pub next: Key,
     /// The sigscheme the account names.
-    pub signer: Live<SchnorrMasked>,
+    pub sigscheme: Live<SchnorrMasked>,
     /// The account.
     pub account: Live<Account>,
     /// The coin at the account's address.
@@ -149,10 +149,10 @@ pub struct Scene {
 pub fn scene() -> Scene {
     let kit = kit();
     let (key, next) = (Key(0x11), Key(0x12));
-    let signer = open_controller(&kit, 0x40, key);
-    let account = kit.open_account(0x41, signer.id);
+    let sigscheme = open_controller(&kit, 0x40, key);
+    let account = kit.open_account(0x41, sigscheme.id);
     let coin = kit.deposit(account.id, 0x42, 10 * KAS);
-    Scene { kit, key, next, signer, account, coin }
+    Scene { kit, key, next, sigscheme, account, coin }
 }
 
 impl Scene {
@@ -162,7 +162,7 @@ impl Scene {
     pub fn payment(&self) -> Plan {
         plan(
             &self.account,
-            &self.signer,
+            &self.sigscheme,
             self.next,
             vec![self.coin.clone()],
             vec![pay(6 * KAS), self.kit.change(self.account.id, 4 * KAS - FEE)],
@@ -291,11 +291,11 @@ pub fn sign_controller_asked(
 pub fn payment_layout(scene: &Scene, next: &SchnorrMasked) -> Layout {
     let plan = scene.payment();
     let mut outputs = plan.unsigned(&scene.kit).unwrap().outputs;
-    outputs[AT_CONTROLLER] = scene.signer.back(&scene.kit, next, AT_CONTROLLER);
+    outputs[AT_CONTROLLER] = scene.sigscheme.back(&scene.kit, next, AT_CONTROLLER);
     Layout {
         inputs: vec![
             Input::account(&scene.account, Keep),
-            Input::unsigned(scene.signer.coin.clone()),
+            Input::unsigned(scene.sigscheme.coin.clone()),
             Input::address(scene.account.id, scene.coin.clone()),
         ],
         outputs,

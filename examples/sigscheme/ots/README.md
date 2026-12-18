@@ -98,10 +98,10 @@ A wallet follows this flow:
    sigscheme one key on.
 
    ```rust
-   let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).coins(coins);
+   let spend = Spend::new(&account, &sigscheme, wallet.next(&sigscheme.state)?).coins(coins);
    let context = TxContext::new().spend(&kit, &spend, &wallet)?.output(payee, None, amount);
    let authorized = wallet.authorize(&kit, &context)?;
-   let (account, signer) = spend.successors(&authorized.transaction)?;
+   let (account, sigscheme) = spend.successors(&authorized.transaction)?;
    ```
 
 3. **Renew the keys.** The last key installs the head of a fresh

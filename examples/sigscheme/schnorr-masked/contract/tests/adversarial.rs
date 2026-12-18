@@ -68,7 +68,7 @@ impl Paid {
         let mut tx = tx.clone();
         tx.inputs[AT_CONTROLLER].signature_script = witness_with_signature(
             &scene.kit,
-            &scene.signer.state,
+            &scene.sigscheme.state,
             &scene.key.public(),
             signature,
             &scene.next.state(),
@@ -116,7 +116,7 @@ fn an_output_redirected_after_signing_is_refused() {
         &mut owned,
         &paid.entries,
         AT_CONTROLLER,
-        &scene.signer.state,
+        &scene.sigscheme.state,
         scene.key,
         &scene.next.state(),
     );
@@ -234,11 +234,11 @@ fn the_same_signature_beside_another_account_that_names_the_same_controller_is_r
     // signature is for another account.
     let paid = paid();
     let scene = &paid.scene;
-    let second = scene.kit.open_account(0x65, scene.signer.id);
+    let second = scene.kit.open_account(0x65, scene.sigscheme.id);
     let coin = scene.kit.deposit(second.id, 0x66, 10 * KAS);
     let plan = plan(
         &second,
-        &scene.signer,
+        &scene.sigscheme,
         scene.next,
         vec![coin],
         vec![pay(6 * KAS), scene.kit.change(second.id, 4 * KAS - FEE)],
@@ -266,7 +266,7 @@ fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
     let paid = paid();
     let scene = &paid.scene;
     let twin = open_controller(&scene.kit, 0x67, scene.key);
-    assert_eq!(twin.state, scene.signer.state);
+    assert_eq!(twin.state, scene.sigscheme.state);
     let account = scene.kit.open_account(0x68, twin.id);
     let coin = scene.kit.deposit(account.id, 0x69, 10 * KAS);
     let plan = plan(
@@ -395,7 +395,7 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
         &mut competing,
         &entries,
         AT_CONTROLLER,
-        &scene.signer.state,
+        &scene.sigscheme.state,
         scene.key,
         &theirs,
     );

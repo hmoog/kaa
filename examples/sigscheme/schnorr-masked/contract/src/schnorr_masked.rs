@@ -58,7 +58,7 @@ impl SigScheme for SchnorrMasked {
     /// Refuses a next commitment that is the one the controller holds.
     fn check_spend(spend: &Spend<Self>) -> Result<()> {
         // The script refuses it as well: the key that signs now is revealed by this spend.
-        if spend.next_state == spend.signer.state {
+        if spend.next_state == spend.sigscheme.state {
             return Err(Error::SameCommitment.into());
         }
         Ok(())

@@ -58,7 +58,7 @@ fn step(number: usize, title: &str) {
 /// A journal of one-time keys and the controller that holds its head.
 struct Keys {
     journal: Journal,
-    signer: Live<Ots>,
+    sigscheme: Live<Ots>,
 }
 
 impl Keys {
@@ -69,18 +69,18 @@ impl Keys {
         let state = Ots { public_key: journal.head() };
         let funding = Coin::ordinary(tag, RESERVE + FEE);
         let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
-        Ok(Self { signer: state.verify_genesis(kit, &tx)?, journal })
+        Ok(Self { sigscheme: state.verify_genesis(kit, &tx)?, journal })
     }
 
     fn id(&self) -> Hash {
-        self.signer.id
+        self.sigscheme.id
     }
 
     /// A spend of `account` for the next key of this journal to sign, with `path` between the
     /// account and this controller. It takes the one `coin`.
     fn spend(&self, account: &Live<Account>, path: Vec<Policy>, coin: &Coin) -> Result<Spend<Ots>> {
-        let next = self.journal.next(&self.signer.state)?;
-        Ok(Spend::new(account, &self.signer, next).path(path).coins(vec![coin.clone()]))
+        let next = self.journal.next(&self.sigscheme.state)?;
+        Ok(Spend::new(account, &self.sigscheme, next).path(path).coins(vec![coin.clone()]))
     }
 
     /// Have the journal build the transaction of `spend`, run it in the script engine and sign it.
@@ -110,13 +110,13 @@ impl Keys {
         paid: u64,
     ) -> Result<(Transaction, Vec<UtxoEntry>)> {
         let signed = self.authorize(kit, spend, paid)?;
-        self.signer = spend.successors(&signed.0)?.1;
+        self.sigscheme = spend.successors(&signed.0)?.1;
         Ok(signed)
     }
 
     /// Whether the next key of this journal is still unused.
     fn next_key_is_free(&self) -> Result<bool> {
-        Ok(!self.journal.status(Some(self.signer.state.public_key))?.bound)
+        Ok(!self.journal.status(Some(self.sigscheme.state.public_key))?.bound)
     }
 }
 

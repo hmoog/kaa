@@ -72,8 +72,8 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// The plan with another signing controller.
-    pub fn signer(mut self, signer: Live<S>) -> Self {
-        self.spend.signer = signer;
+    pub fn sigscheme(mut self, sigscheme: Live<S>) -> Self {
+        self.spend.sigscheme = sigscheme;
         self
     }
 
@@ -119,13 +119,13 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// Where the signing controller stands: behind the account and every policy.
-    pub fn signer_index(&self) -> usize {
+    pub fn sigscheme_index(&self) -> usize {
         self.spend.path.len() + 1
     }
 
     /// The first input after the account, the path and the signing controller.
     pub fn first_free(&self) -> usize {
-        self.signer_index() + 1
+        self.sigscheme_index() + 1
     }
 
     /// The first output after the successors in the plan's order: [`Plan::first_free`], or one less
@@ -177,8 +177,12 @@ impl<S: SigScheme> Plan<S> {
 
         // The signing controller's successor.
         let script = spend.next_state.script_public_key(kit)?;
-        let signer = &spend.signer;
-        outputs.push(signer.coin.successor_output(script, signer.id, self.signer_index())?);
+        let sigscheme = &spend.sigscheme;
+        outputs.push(sigscheme.coin.successor_output(
+            script,
+            sigscheme.id,
+            self.sigscheme_index(),
+        )?);
 
         // The plan's outputs, then the token outputs of each transfer.
         outputs.extend(self.outputs.iter().cloned());
@@ -276,7 +280,7 @@ impl<S: SigScheme + 'static> Plan<S> {
     /// check of the spend and of the transaction: what a signature over this plan covers.
     pub fn signing_hash(&self, kit: &Kit<'_>) -> Result<Word> {
         self.message(kit)?;
-        Ok(self.unsigned(kit)?.signing_hash(&self.entries(), self.signer_index())?)
+        Ok(self.unsigned(kit)?.signing_hash(&self.entries(), self.sigscheme_index())?)
     }
 
     /// The signature by `key` over [`Plan::message`], after every check of the spend and of the

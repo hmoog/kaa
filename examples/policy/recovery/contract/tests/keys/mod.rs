@@ -31,7 +31,7 @@ pub fn signing_kit() -> Kit<'static> {
 /// A key chain and the one-time-signature sigscheme that holds its next public key.
 pub struct Keys {
     pub chain: Chain,
-    pub signer: Live<Ots>,
+    pub sigscheme: Live<Ots>,
     /// How many keys of the chain have signed.
     pub used: usize,
 }
@@ -40,18 +40,18 @@ impl Keys {
     /// Fund a controller for a chain of three keys and return it verified.
     pub fn open(kit: &Kit<'_>, tag: u8) -> Self {
         let chain = Chain::new(tag, 3);
-        Self { signer: kit.open(tag, 1, Ots { public_key: chain.head() }), chain, used: 0 }
+        Self { sigscheme: kit.open(tag, 1, Ots { public_key: chain.head() }), chain, used: 0 }
     }
 
     /// These keys after `plan`, which their next key signed, confirmed in `tx`: one key on.
     pub fn after(self, plan: &Plan, tx: &Transaction) -> Self {
-        let (_, signer) = plan.successors(tx).unwrap();
-        Self { signer, used: self.used + 1, ..self }
+        let (_, sigscheme) = plan.successors(tx).unwrap();
+        Self { sigscheme, used: self.used + 1, ..self }
     }
 
     /// The covenant ID a recovery policy names for these keys.
     pub fn id(&self) -> Hash {
-        self.signer.id
+        self.sigscheme.id
     }
 
     /// A transaction of `account` that the next key of this chain signs: the controllers of `path`
@@ -64,7 +64,8 @@ impl Keys {
         outputs: Vec<TransactionOutput>,
     ) -> Plan {
         let next = Ots { public_key: self.chain.after(self.used) };
-        Plan::new(Spend::new(account, &self.signer, next).path(path).coins(coins)).outputs(outputs)
+        Plan::new(Spend::new(account, &self.sigscheme, next).path(path).coins(coins))
+            .outputs(outputs)
     }
 
     /// `plan` signed by the next key and assembled by the signing library, with the spent entries.
@@ -86,7 +87,7 @@ impl Keys {
         let m = unchecked(kit, plan);
         let (tx, entries) = self.built_with(kit, plan, &self.key().sign(&m));
         // The signature is over exactly this transaction.
-        assert_eq!(tx.signing_hash(&entries, plan.signer_index()).unwrap(), m);
+        assert_eq!(tx.signing_hash(&entries, plan.sigscheme_index()).unwrap(), m);
         (tx, entries)
     }
 
@@ -107,7 +108,7 @@ impl Keys {
         let next = plan.next_account().unwrap().unwrap();
         // Each input where the signing library puts it, with the reference to the input before it.
         let mut changed = next.controller != plan.account.state.controller;
-        let mut inputs = vec![None; plan.signer_index()];
+        let mut inputs = vec![None; plan.sigscheme_index()];
         inputs[plan.account_index()] =
             Some(Input::account(&plan.account, ChangeController(next.controller)));
         let mut caller = plan.account_index();
@@ -119,13 +120,13 @@ impl Keys {
         }
         let caller_ref = caller_at(caller, changed);
         let mut inputs: Vec<Input> = inputs.into_iter().map(Option::unwrap).collect();
-        inputs.push(Input { coin: plan.signer.coin.clone(), signature_script: vec![] });
+        inputs.push(Input { coin: plan.sigscheme.coin.clone(), signature_script: vec![] });
         inputs.extend(plan.coins.iter().map(|coin| Input::address(plan.account.id, coin.clone())));
         let (mut tx, entries) = raw(&inputs, &plan.unsigned(kit).unwrap().outputs);
         assert_eq!(entries, plan.entries());
-        tx.inputs[plan.signer_index()].signature_script = signature_script(
+        tx.inputs[plan.sigscheme_index()].signature_script = signature_script(
             kit,
-            &plan.signer.state,
+            &plan.sigscheme.state,
             &caller_ref,
             plan.next_state.public_key,
             signature,
@@ -150,7 +151,7 @@ impl Keys {
         let next_public_key = self.chain.after(self.used);
         let signature = self.key().sign(&tx.signing_hash(entries, index).unwrap());
         tx.inputs[index].signature_script =
-            signature_script(kit, &self.signer.state, &caller_ref, next_public_key, &signature)
+            signature_script(kit, &self.sigscheme.state, &caller_ref, next_public_key, &signature)
                 .unwrap();
         tx.finalize();
     }
@@ -161,8 +162,8 @@ impl Keys {
         let script =
             Ots { public_key: self.chain.after(self.used) }.script_public_key(kit).unwrap();
         (
-            Input { coin: self.signer.coin.clone(), signature_script: vec![] },
-            self.signer.coin.back(script, self.signer.id, index),
+            Input { coin: self.sigscheme.coin.clone(), signature_script: vec![] },
+            self.sigscheme.coin.back(script, self.sigscheme.id, index),
         )
     }
 
@@ -199,7 +200,7 @@ impl Level {
 /// controller's input in the transaction the library lays out. For a plan the library refuses, to
 /// show that the scripts refuse it too.
 pub fn unchecked(kit: &Kit<'_>, plan: &Plan) -> Word {
-    plan.unsigned(kit).unwrap().signing_hash(&plan.entries(), plan.signer_index()).unwrap()
+    plan.unsigned(kit).unwrap().signing_hash(&plan.entries(), plan.sigscheme_index()).unwrap()
 }
 
 /// `controller` as a policy on its spend path.

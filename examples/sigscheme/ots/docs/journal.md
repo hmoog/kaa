@@ -80,7 +80,7 @@ exactly one copy of the file:
 let journal = Journal::create(path, 64)?;                  // 64 one-time keys from a fresh random master
 let state = Ots { public_key: journal.head() };                // open the sigscheme holding this public key
 
-let spend = Spend::new(&account, &signer, journal.next(&signer.state)?).coins(coins);
+let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?).coins(coins);
 // The spend signs through the journal when the transaction is built.
 let context = TxContext::new().spend(&kit, &spend, &journal)?.output(payee, None, amount);
 let authorized = journal.authorize(&kit, &context)?;      // builds, runs, binds one key
@@ -118,7 +118,7 @@ another chain:
 
 ```rust
 let fresh = Journal::create(next_path, 64)?;
-let next_public_key = journal.next_public_key(signer.state.public_key, Some(fresh.head()))?;
+let next_public_key = journal.next_public_key(sigscheme.state.public_key, Some(fresh.head()))?;
 ```
 
 The journal refuses a replacement from any other key, a zero head and a

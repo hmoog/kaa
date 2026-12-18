@@ -54,17 +54,17 @@ fn scene() -> Scene {
     Scene { kit, controller, account, coin, spender, recoverer }
 }
 
-/// A spend of `coin` with `policy` between the account and `signer`, which installs the commitment
-/// of `next`.
+/// A spend of `coin` with `policy` between the account and `sigscheme`, which installs the
+/// commitment of `next`.
 fn through(
     account: &Live<Account>,
     policy: Policy,
-    signer: &Live<SchnorrMasked>,
+    sigscheme: &Live<SchnorrMasked>,
     next: Key,
     coin: Coin,
     outputs: Vec<TransactionOutput>,
 ) -> Plan {
-    Plan::new(Spend::new(account, signer, next.state()).path(vec![policy]).coins(vec![coin]))
+    Plan::new(Spend::new(account, sigscheme, next.state()).path(vec![policy]).coins(vec![coin]))
         .outputs(outputs)
 }
 
@@ -92,7 +92,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         scene.coin.clone(),
         payment_outputs(kit, &scene.account, &scene.coin),
     );
-    assert_eq!(plan.signer_index(), 2);
+    assert_eq!(plan.sigscheme_index(), 2);
     let tx = signed(kit, &plan, SPEND_KEY);
     let entries = plan.entries();
     tx.assert_accepted(&entries);
@@ -281,7 +281,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         .coins(vec![coin.clone()])
         .outputs(payment_outputs(kit, &account, &coin));
     assert_eq!(
-        (fallback.account_index(), fallback.policy_indexes(), fallback.signer_index()),
+        (fallback.account_index(), fallback.policy_indexes(), fallback.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
     let tx = signed(kit, &fallback, SPEND_KEY);
@@ -304,7 +304,7 @@ fn a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_pa
         .coins(vec![coin])
         .outputs(fee_only);
     assert_eq!(
-        (repair.account_index(), repair.policy_indexes(), repair.signer_index()),
+        (repair.account_index(), repair.policy_indexes(), repair.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
     let tx = signed(kit, &repair, RECOVERY_KEY);
@@ -340,14 +340,14 @@ fn passes_in_every_order(kit: &Kit<'_>, plan: &Plan, key: Key) -> usize {
         let tx = signed(kit, &ordered, key);
         let entries = ordered.entries();
         tx.assert_accepted(&entries);
-        let (account, signer) = ordered.successors(&tx).unwrap();
+        let (account, sigscheme) = ordered.successors(&tx).unwrap();
         assert_eq!(
             account.coin.outpoint.index as usize,
             ordered.output_index(ordered.account_index())
         );
         assert_eq!(
-            signer.coin.outpoint.index as usize,
-            ordered.output_index(ordered.signer_index())
+            sigscheme.coin.outpoint.index as usize,
+            ordered.output_index(ordered.sigscheme_index())
         );
         for (policy, index) in ordered.path.iter().zip(ordered.policy_indexes()) {
             let successor = policy.successor(&tx).unwrap();
@@ -369,11 +369,16 @@ fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
     let scene = scene();
     let kit = &scene.kit;
 
-    let signer = open_controller(kit, 0x60, Key(0x61));
-    let direct = kit.open_account(0x62, signer.id);
+    let sigscheme = open_controller(kit, 0x60, Key(0x61));
+    let direct = kit.open_account(0x62, sigscheme.id);
     let coin = kit.deposit(direct.id, 0x63, 10 * KAS);
-    let payment =
-        plan(&direct, &signer, Key(0x64), vec![coin.clone()], payment_outputs(kit, &direct, &coin));
+    let payment = plan(
+        &direct,
+        &sigscheme,
+        Key(0x64),
+        vec![coin.clone()],
+        payment_outputs(kit, &direct, &coin),
+    );
     assert_eq!(passes_in_every_order(kit, &payment, Key(0x61)), 24);
 
     let policy = scene.controller.spend_policy(kit).unwrap();
@@ -395,7 +400,7 @@ fn every_order_of_the_outputs_of_a_payment_and_of_a_repair_passes() {
         .coins(vec![coin])
         .outputs(fee_only);
     assert_eq!(
-        (repair.account_index(), repair.policy_indexes(), repair.signer_index()),
+        (repair.account_index(), repair.policy_indexes(), repair.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
     assert_eq!(passes_in_every_order(kit, &repair, RECOVERY_KEY), 120);

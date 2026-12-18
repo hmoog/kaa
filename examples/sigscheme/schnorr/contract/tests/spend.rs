@@ -100,7 +100,7 @@ fn an_account_pays_by_one_schnorr_signature() {
     let scene = scene(0x16);
     let kit = &scene.kit;
     let plan = scene.payment();
-    assert_eq!((plan.signer_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
+    assert_eq!((plan.sigscheme_index(), plan.first_free()), (AT_CONTROLLER, AT_COIN));
     let signature = plan.sign(kit, &scene.owner).unwrap();
     assert_eq!(signature.len(), secp256k1::constants::SCHNORR_SIGNATURE_SIZE);
     let tx = plan.assemble_relayable(kit, &signature).unwrap();
@@ -132,7 +132,7 @@ fn a_spend_may_close_the_account_for_good() {
     let kit = &scene.kit;
     let plan = scene.plan(scene.controller.state.key, vec![pay(RESERVE + DEPOSIT - FEE)]).close();
     assert_eq!(
-        (plan.signer_index(), plan.first_free(), plan.first_output(), plan.output_count()),
+        (plan.sigscheme_index(), plan.first_free(), plan.first_output(), plan.output_count()),
         (AT_CONTROLLER, AT_COIN, 1, 2)
     );
     let (tx, entries) = scene.signed(&plan);
@@ -140,7 +140,7 @@ fn a_spend_may_close_the_account_for_good() {
     assert_eq!(tx.outputs.len(), 2);
     scene.account.check_closed(&tx, &entries, AT_ACCOUNT).unwrap();
     assert_eq!(tx.outputs[plan.output_index(plan.first_output())].value, RESERVE + DEPOSIT - FEE);
-    let controller = plan.signer.successor(&plan.next_state, &tx).unwrap();
+    let controller = plan.sigscheme.successor(&plan.next_state, &tx).unwrap();
     assert_eq!(controller.state, scene.controller.state);
     assert_eq!(plan.next_account().unwrap(), None);
     assert_refused!(plan.successors(&tx), DevkitError::Closed);
@@ -180,13 +180,13 @@ fn the_library_signs_and_assembles_only_what_it_can_see_is_right() {
 
     // A controller the account does not name.
     let other = open_controller(kit, 0x19, Schnorr::of_key(&scene.owner).key);
-    assert!(plan.clone().signer(other).signing_hash(kit).is_err());
+    assert!(plan.clone().sigscheme(other).signing_hash(kit).is_err());
     // A coin that is not at the account's address.
     let stranger = kit.deposit(other_account(&scene).id, 0x1a, DEPOSIT);
     assert!(plan.clone().coins(vec![stranger]).signing_hash(kit).is_err());
     // A controller that is not the output it claims to be.
-    let claimed = Live { state: Schnorr { key: public(0x1b) }, ..plan.signer.clone() };
-    assert!(plan.clone().signer(claimed).signing_hash(kit).is_err());
+    let claimed = Live { state: Schnorr { key: public(0x1b) }, ..plan.sigscheme.clone() };
+    assert!(plan.clone().sigscheme(claimed).signing_hash(kit).is_err());
 
     // A signature by another key, or over another plan, is refused when the transaction is
     // assembled: the library runs every input.
@@ -279,9 +279,10 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let (account, controller) = plan.successors(&tx).unwrap();
     let change = kaa_devkit_wallet::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
     Address::try_new(account.id).unwrap().check_coins(std::slice::from_ref(&change)).unwrap();
-    let next = plan.account(account).signer(controller).coins(vec![change.clone()]).outputs(vec![
-        TransactionOutput::new(change.utxo.amount - FEE, ScriptPublicKey::ordinary()),
-    ]);
+    let next =
+        plan.account(account).sigscheme(controller).coins(vec![change.clone()]).outputs(vec![
+            TransactionOutput::new(change.utxo.amount - FEE, ScriptPublicKey::ordinary()),
+        ]);
     let signature = next.sign(kit, &scene.owner).unwrap();
     let tx = next.assemble_relayable(kit, &signature).unwrap();
     tx.assert_accepted(&next.entries());

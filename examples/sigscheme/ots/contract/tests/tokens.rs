@@ -39,7 +39,7 @@ struct Scene {
     chain: Chain,
     account: Live<Account>,
     /// The controller the account names.
-    signer: Live<Ots>,
+    sigscheme: Live<Ots>,
     coin: Coin,
     minter: Minter,
 }
@@ -51,14 +51,14 @@ impl Scene {
 
     /// As [`Scene::new`], on a chain of the caller's choosing.
     fn on(kit: &Kit<'_>, chain: Chain) -> Self {
-        let (account, signer) = open_account(kit, 0x71, chain.head());
+        let (account, sigscheme) = open_account(kit, 0x71, chain.head());
         let coin = kit.deposit(account.id, 0x72, 10 * KAS);
-        Self { chain, account, signer, coin, minter: Minter::launch(kit, 0x73) }
+        Self { chain, account, sigscheme, coin, minter: Minter::launch(kit, 0x73) }
     }
 
     /// The lineages of the account: its own and its controller's.
     fn lineages(&self) -> [Hash; 2] {
-        [self.account.id, self.signer.id]
+        [self.account.id, self.sigscheme.id]
     }
 
     fn id(&self) -> Hash {
@@ -77,7 +77,7 @@ impl Scene {
 
     /// A spend of `coins` to `outputs`, for the chain's first key to sign.
     fn spending(&self, coins: Vec<Coin>, outputs: Vec<TransactionOutput>) -> Plan {
-        spend(&self.account, &self.signer, self.chain.after(0), coins, outputs)
+        spend(&self.account, &self.sigscheme, self.chain.after(0), coins, outputs)
     }
 
     /// Mint `amount` tokens to the account's address.
@@ -234,15 +234,15 @@ fn one_signature_moves_kas_and_tokens() {
 
     // What the account kept moves again under its next key. The account came back as it was, and
     // its controller one key on.
-    let (next_account, next_signer) = plan.successors(&tx).unwrap();
+    let (next_account, next_sigscheme) = plan.successors(&tx).unwrap();
     assert_eq!((next_account.id, next_account.state), (account, scene.account.state));
     assert_eq!(
-        (next_signer.id, next_signer.state.public_key),
-        (scene.signer.id, scene.chain.after(0))
+        (next_sigscheme.id, next_sigscheme.state.public_key),
+        (scene.sigscheme.id, scene.chain.after(0))
     );
     let coin = Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let outputs = vec![kit.change(account, 5 * KAS - 2 * TOKEN_FEE)];
-    let mut next = spend(&next_account, &next_signer, scene.chain.after(1), vec![coin], outputs);
+    let mut next = spend(&next_account, &next_sigscheme, scene.chain.after(1), vec![coin], outputs);
     let kept_tokens = TokenCoin::from_output(&tx, FIRST_FREE as u32 + 3, kept);
     next.transfers = vec![Transfer {
         inputs: vec![kept_tokens],
@@ -718,11 +718,11 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let fresh = Chain::new(0x40, 3);
     let back = kit.change(account, 10 * KAS - FEE);
     let rekey =
-        spend(&scene.account, &scene.signer, fresh.head(), vec![scene.coin.clone()], vec![back]);
+        spend(&scene.account, &scene.sigscheme, fresh.head(), vec![scene.coin.clone()], vec![back]);
     let tx = rekey.assemble_relayable(&kit, &signature(&kit, &rekey, scene.chain.key(0))).unwrap();
-    let (same_account, signer) = rekey.successors(&tx).unwrap();
+    let (same_account, sigscheme) = rekey.successors(&tx).unwrap();
     assert_eq!((same_account.id, same_account.state), (account, scene.account.state));
-    assert_eq!(signer.state.public_key, fresh.head());
+    assert_eq!(sigscheme.state.public_key, fresh.head());
     let coin = Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
 
     // The fresh chain's first key moves both.
@@ -732,7 +732,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     };
     let back = kit.change(account, coin.utxo.amount - TOKEN_FEE + TokenOutput::SOMPI);
     let mut transfer =
-        spend(&same_account, &signer, fresh.after(0), vec![coin.clone()], vec![back]);
+        spend(&same_account, &sigscheme, fresh.after(0), vec![coin.clone()], vec![back]);
     transfer.transfers = vec![merge];
     let tx = transfer.assemble_relayable(&kit, &signature(&kit, &transfer, fresh.key(0))).unwrap();
     tx.assert_accepted(&transfer.entries());
@@ -742,8 +742,10 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     // for it.
     let other_chain = Chain::new(0x60, 3);
     let other = open_ots(&kit, 0x78, other_chain.head());
-    let foreign =
-        transfer.clone().signer(other.clone()).next_state(Ots { public_key: other_chain.after(0) });
+    let foreign = transfer
+        .clone()
+        .sigscheme(other.clone())
+        .next_state(Ots { public_key: other_chain.after(0) });
     assert!(foreign.check(&kit).is_err());
     assert!(foreign.message(&kit).is_err());
     // Signed all the same, by hand, with a key of that controller's chain, the same transfer has
@@ -796,7 +798,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     tx.assert_rejected(&entries, AT_ACCOUNT);
 
     // The controller the account names now signs for them.
-    let plan = late.signer(other).next_state(Ots { public_key: other_chain.after(0) });
+    let plan = late.sigscheme(other).next_state(Ots { public_key: other_chain.after(0) });
     let tx = plan.assemble_relayable(&kit, &signature(&kit, &plan, other_chain.key(0))).unwrap();
     tx.assert_accepted(&plan.entries());
 }
@@ -873,8 +875,11 @@ fn the_token_keeps_its_own_rules() {
     refused(&kit, &plan, kcc20::Error::UnknownToken(held.coin.outpoint));
     // Tokens that name the account's controller. It is not the account, and the library does not
     // take such tokens for the account's.
-    let theirs =
-        scene.minter.mint(&kit, 0x79, TokenState::held_by(scene.signer.id, 500, Token::EXTENSION));
+    let theirs = scene.minter.mint(
+        &kit,
+        0x79,
+        TokenState::held_by(scene.sigscheme.id, 500, Token::EXTENSION),
+    );
     let plan = scene.moving(
         &kit,
         Transfer {
@@ -892,16 +897,16 @@ fn the_token_keeps_its_own_rules() {
     let lenient_kit = Kit::holding(&[scripts()], &[&lenient]).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let journal = Journal::create(&directory.path().join("account.journal"), 3).unwrap();
-    let (account, signer) = open_account(&lenient_kit, 0x81, journal.head());
+    let (account, sigscheme) = open_account(&lenient_kit, 0x81, journal.head());
     let coin = lenient_kit.deposit(account.id, 0x82, 10 * KAS);
     let held = scene.minter.mint(
         &lenient_kit,
         0x84,
         TokenState::held_at(account.id, 400, Token::EXTENSION).unwrap(),
     );
-    let next_public_key = journal.next_public_key(signer.state.public_key, None).unwrap();
+    let next_public_key = journal.next_public_key(sigscheme.state.public_key, None).unwrap();
     let back = lenient_kit.change(account.id, 7 * KAS - TOKEN_FEE);
-    let mut plan = spend(&account, &signer, next_public_key, vec![coin], vec![back]);
+    let mut plan = spend(&account, &sigscheme, next_public_key, vec![coin], vec![back]);
     plan.transfers = vec![Transfer {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 100)); 4],
@@ -912,7 +917,7 @@ fn the_token_keeps_its_own_rules() {
         journal.authorize_plan(&lenient_kit, &plan),
         Error::Devkit(DevkitError::Builder(BuilderError::InputScript { input_index: TOKEN, .. }))
     );
-    assert!(!journal.status(Some(signer.state.public_key)).unwrap().bound);
+    assert!(!journal.status(Some(sigscheme.state.public_key)).unwrap().bound);
 }
 
 // ---------------------------------------------------------------------------
@@ -1070,17 +1075,17 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("account.journal");
     let journal = Journal::create(&path, 4).unwrap();
-    let (account, signer) = open_account(&kit, 0x71, journal.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, journal.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let mut minter = Minter::launch(&kit, 0x73);
     let at_address = TokenState::held_at(account.id, 500, Token::EXTENSION).unwrap();
     let held = minter.mint(&kit, 0x74, at_address);
 
-    let public_key = signer.state.public_key;
+    let public_key = sigscheme.state.public_key;
     let next_public_key = journal.next_public_key(public_key, None).unwrap();
     let kept = TokenState { amount: 200, ..at_address };
     let outputs = vec![pay(4 * KAS), kit.change(account.id, 5 * KAS - TOKEN_FEE)];
-    let mut plan = spend(&account, &signer, next_public_key, vec![coin], outputs);
+    let mut plan = spend(&account, &sigscheme, next_public_key, vec![coin], outputs);
     plan.transfers = vec![Transfer {
         inputs: vec![held],
         outputs: vec![TokenOutput::of(TokenState::key_held(&BOB, 300)), TokenOutput::of(kept)],

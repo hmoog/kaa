@@ -29,10 +29,10 @@ fn outpoints(raw: &Raw) -> Vec<TransactionOutpoint> {
 fn a_signature_is_useless_after_the_public_key_moves() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let first = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(account.id, 0x72, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -41,13 +41,13 @@ fn a_signature_is_useless_after_the_public_key_moves() {
     let signature = chain.key(0).sign(&raw.sighash());
     let tx = raw.build(&kit, &signature);
     tx.assert_accepted(&raw.entries());
-    let (account, signer) = first.successors(&tx).unwrap();
+    let (account, sigscheme) = first.successors(&tx).unwrap();
 
     // The same payment again, from a fresh deposit of the same size, with the old witness presented
     // to the controller's successor.
     let again = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(1),
         vec![kit.deposit(account.id, 0x73, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -74,16 +74,19 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_public_key() {
     let chain = Chain::new(0x10, 2);
     // An owner who wrongly opens two accounts from one key chain. Each has a controller of its own,
     // and both controllers hold the same public key.
-    let (first, first_signer) = open_account(&kit, 0x71, chain.head());
-    let (second, second_signer) = open_account(&kit, 0x72, chain.head());
-    assert_eq!(first_signer.state, second_signer.state);
-    assert_eq!(first_signer.coin.utxo.script_public_key, second_signer.coin.utxo.script_public_key);
+    let (first, first_sigscheme) = open_account(&kit, 0x71, chain.head());
+    let (second, second_sigscheme) = open_account(&kit, 0x72, chain.head());
+    assert_eq!(first_sigscheme.state, second_sigscheme.state);
+    assert_eq!(
+        first_sigscheme.coin.utxo.script_public_key,
+        second_sigscheme.coin.utxo.script_public_key
+    );
     assert_ne!(first.id, second.id);
-    assert_ne!(first_signer.id, second_signer.id);
+    assert_ne!(first_sigscheme.id, second_sigscheme.id);
 
     let plan = spend(
         &first,
-        &first_signer,
+        &first_sigscheme,
         chain.after(0),
         vec![kit.deposit(first.id, 0x73, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -94,7 +97,7 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_public_key() {
 
     let other = spend(
         &second,
-        &second_signer,
+        &second_sigscheme,
         chain.after(0),
         vec![kit.deposit(second.id, 0x74, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -110,10 +113,10 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_public_key() {
 fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let plan = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(account.id, 0x72, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -127,8 +130,8 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     // the covenant ID of output 1.
     let twin_id = Hash::from_bytes([0x44; 32]);
     let mut twin = raw.clone();
-    twin.signer = Live { id: twin_id, ..raw.signer.clone() };
-    twin.signer.coin.utxo.covenant_id = Some(twin_id);
+    twin.sigscheme = Live { id: twin_id, ..raw.sigscheme.clone() };
+    twin.sigscheme.coin.utxo.covenant_id = Some(twin_id);
     twin.outputs[AT_CONTROLLER].covenant =
         Some(CovenantBinding::new(AT_CONTROLLER as u16, twin_id));
     assert_eq!(outpoints(&twin), outpoints(&raw));
@@ -148,15 +151,15 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     let chain = Chain::new(0x10, 2);
     // Two accounts name one controller. Nothing in a script forbids it: an account names whatever
     // its opener chose.
-    let (first, signer) = open_account(&kit, 0x71, chain.head());
-    let second = kit.open_account(0x72, signer.id);
+    let (first, sigscheme) = open_account(&kit, 0x71, chain.head());
+    let second = kit.open_account(0x72, sigscheme.id);
     assert_ne!(first.id, second.id);
     assert_eq!(first.state, second.state);
 
     // The owner signs a payment out of the first.
     let plan = spend(
         &first,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(first.id, 0x73, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -170,7 +173,7 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     // account's deposit of the same size.
     let other = spend(
         &second,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(second.id, 0x74, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -195,10 +198,10 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
 fn the_account_id_alone_separates_otherwise_identical_transactions() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
     let plan =
-        spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
+        spend(&account, &sigscheme, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
     let raw = Raw::honest(&kit, &plan);
     let signature = chain.key(0).sign(&raw.sighash());
     raw.build(&kit, &signature).assert_accepted(&raw.entries());
@@ -226,7 +229,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
 fn a_signature_names_the_outputs_it_spends_and_not_only_the_public_key() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let deposits =
         [kit.deposit(account.id, 0x72, 10 * KAS), kit.deposit(account.id, 0x73, 10 * KAS)];
 
@@ -235,7 +238,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_public_key() {
     let to = |script| {
         let mut plan = spend(
             &account,
-            &signer,
+            &sigscheme,
             chain.after(0),
             vec![deposits[0].clone()],
             vec![pay(10 * KAS - FEE)],
@@ -247,16 +250,16 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_public_key() {
     // This test signs twice with key 0 on purpose, to have both histories.
     let planned_tx = signed(&kit, &planned, chain.key(0));
     let happened_tx = signed(&kit, &happened, chain.key(0));
-    let (planned_account, planned_signer) = planned.successors(&planned_tx).unwrap();
-    let (happened_account, happened_signer) = happened.successors(&happened_tx).unwrap();
-    assert_eq!(planned_signer.state, happened_signer.state);
-    assert_ne!(planned_signer.coin.outpoint, happened_signer.coin.outpoint);
+    let (planned_account, planned_sigscheme) = planned.successors(&planned_tx).unwrap();
+    let (happened_account, happened_sigscheme) = happened.successors(&happened_tx).unwrap();
+    assert_eq!(planned_sigscheme.state, happened_sigscheme.state);
+    assert_ne!(planned_sigscheme.coin.outpoint, happened_sigscheme.coin.outpoint);
 
     // The owner signs the second spend ahead of time, against the outputs the planned first spend
     // would create.
     let next = spend(
         &planned_account,
-        &planned_signer,
+        &planned_sigscheme,
         chain.after(1),
         vec![deposits[1].clone()],
         vec![pay(10 * KAS - FEE)],
@@ -270,13 +273,16 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_public_key() {
     // signature does not fit.
     let same = spend(
         &happened_account,
-        &happened_signer,
+        &happened_sigscheme,
         chain.after(1),
         vec![deposits[1].clone()],
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &same);
-    assert_eq!((replay.signer.id, replay.signer.state), (raw.signer.id, raw.signer.state));
+    assert_eq!(
+        (replay.sigscheme.id, replay.sigscheme.state),
+        (raw.sigscheme.id, raw.sigscheme.state)
+    );
     assert_eq!((replay.account.id, replay.next_public_key), (raw.account.id, raw.next_public_key));
     assert_ne!(replay.sighash(), raw.sighash());
     replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_CONTROLLER);
@@ -287,10 +293,10 @@ fn the_library_refuses_a_public_key_that_stays_and_the_script_does_not() {
     let kit = kit();
     let chain = Chain::new(0x10, 1);
     let fresh = Chain::new(0x40, 2);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let plan = spend(
         &account,
-        &signer,
+        &sigscheme,
         fresh.head(),
         vec![kit.deposit(account.id, 0x72, 10 * KAS)],
         vec![pay(10 * KAS - FEE)],
@@ -303,7 +309,7 @@ fn the_library_refuses_a_public_key_that_stays_and_the_script_does_not() {
     // key signed the transaction, and it has no rule about the next public key.
     let mut stay = honest.clone();
     stay.next_public_key = chain.head();
-    stay.outputs[AT_CONTROLLER].script_public_key = signer.coin.utxo.script_public_key.clone();
+    stay.outputs[AT_CONTROLLER].script_public_key = sigscheme.coin.utxo.script_public_key.clone();
     (stay.owner_signed(&kit, chain.key(0))).assert_accepted(&stay.entries());
 
     // The library refuses that before a key is used, and a zero public key as well, which no key
@@ -321,22 +327,22 @@ fn a_key_installs_the_public_key_it_signs_and_no_other() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
     let (fresh, other) = (Chain::new(0x40, 2), Chain::new(0x50, 2));
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
 
     // The first key takes the chain to its last public key.
     let first = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(account.id, 0x72, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
     );
-    let (account, signer) = first.successors(&signed(&kit, &first, chain.key(0))).unwrap();
+    let (account, sigscheme) = first.successors(&signed(&kit, &first, chain.key(0))).unwrap();
 
     // The last key signs the head of a fresh chain, and the controller comes back holding it.
     let plan = spend(
         &account,
-        &signer,
+        &sigscheme,
         fresh.head(),
         vec![kit.deposit(account.id, 0x73, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
@@ -364,10 +370,10 @@ fn the_script_fixes_no_order_of_keys() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
     let fresh = Chain::new(0x40, 2);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let plan = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(account.id, 0x72, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
@@ -392,10 +398,10 @@ fn the_script_fixes_no_order_of_keys() {
 fn keys_sign_in_chain_order() {
     let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let plan = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(0),
         vec![kit.deposit(account.id, 0x72, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
@@ -416,13 +422,13 @@ fn keys_sign_in_chain_order() {
     // The first key signs, and the controller moves to the next key.
     let tx = honest.owner_signed(&kit, chain.key(0));
     tx.assert_accepted(&honest.entries());
-    let (account, signer) = plan.successors(&tx).unwrap();
+    let (account, sigscheme) = plan.successors(&tx).unwrap();
 
     // The first key again, on the successor: for the next public key, or for any other. A used key
     // opens nothing.
     let again = spend(
         &account,
-        &signer,
+        &sigscheme,
         chain.after(1),
         vec![kit.deposit(account.id, 0x73, 5 * KAS)],
         vec![pay(5 * KAS - FEE)],
@@ -436,15 +442,20 @@ fn keys_sign_in_chain_order() {
 fn the_script_accepts_two_transactions_under_one_key() {
     let kit = kit();
     let chain = Chain::new(0x10, 2);
-    let (account, signer) = open_account(&kit, 0x71, chain.head());
+    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
     let coin = kit.deposit(account.id, 0x72, 10 * KAS);
 
     // Key 0 signs two different payments of the same coin, on purpose and raw. A wallet must never
     // do this.
     let mut plans = Vec::new();
     for script in [ScriptPublicKey::ordinary(), ScriptPublicKey::other()] {
-        let mut plan =
-            spend(&account, &signer, chain.after(0), vec![coin.clone()], vec![pay(10 * KAS - FEE)]);
+        let mut plan = spend(
+            &account,
+            &sigscheme,
+            chain.after(0),
+            vec![coin.clone()],
+            vec![pay(10 * KAS - FEE)],
+        );
         plan.outputs[0].script_public_key = script;
         plans.push(plan);
     }

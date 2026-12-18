@@ -64,7 +64,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
         .path(vec![policy])
         .coins(vec![scene.coin.clone()])
         .outputs(vec![pay(DEPOSIT - FEE)]);
-    assert_eq!(plan.signer_index(), AT_SIGNER);
+    assert_eq!(plan.sigscheme_index(), AT_SIGNER);
     let tx = plan.assemble_relayable(kit, &plan.sign(kit, &key(0x71)).unwrap()).unwrap();
     let entries = plan.entries();
     assert_eq!(entries.len(), 4);
@@ -120,7 +120,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let payment = repair
         .account(account)
         .path(vec![controller.spend_policy(kit).unwrap()])
-        .signer(fresh.clone())
+        .sigscheme(fresh.clone())
         .next_state(fresh.state)
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);

@@ -42,7 +42,7 @@ impl SigScheme for Ots {
     /// Refuses a public key that stays in place, and a token input that is open to borrowed
     /// receive.
     fn check_spend(spend: &Spend<Self>) -> Result<()> {
-        if spend.next_state.public_key == spend.signer.state.public_key {
+        if spend.next_state.public_key == spend.sigscheme.state.public_key {
             return Err(Error::PublicKeyUnchanged.into());
         }
         // A key that signs once cannot afford an input that anyone may replace before the
@@ -53,7 +53,7 @@ impl SigScheme for Ots {
     /// `m`, with the public key the sigscheme holds now and the one it holds afterwards.
     fn message(spend: &Spend<Self>, m: Word) -> Result<SigningRequest> {
         Ok(SigningRequest {
-            public_key: spend.signer.state.public_key,
+            public_key: spend.sigscheme.state.public_key,
             next_public_key: spend.next_state.public_key,
             sighash: m,
         })

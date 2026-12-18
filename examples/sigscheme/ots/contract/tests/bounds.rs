@@ -38,10 +38,10 @@ fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
 /// limits and the relay fee floor.
 fn relayable(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
-    let (account, signer): (Live<Account>, Live<Ots>) = open_account(kit, 0x71, chain.head());
+    let (account, sigscheme): (Live<Account>, Live<Ots>) = open_account(kit, 0x71, chain.head());
     let coins = deposits(kit, &account, count, total);
     let outputs = payments(&coins, payees);
-    let plan: Plan = spend(&account, &signer, chain.after(0), coins, outputs);
+    let plan: Plan = spend(&account, &sigscheme, chain.after(0), coins, outputs);
     let tx = plan.assemble_relayable(kit, &signature(kit, &plan, chain.key(0))).unwrap();
     let measured = Measurement::take(&tx, &plan.entries()).unwrap();
     println!(

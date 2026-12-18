@@ -34,7 +34,14 @@ fn built_with(scene: &Scene, plan: &Plan, signature: &[u8]) -> (Transaction, Vec
         &coins,
         &[],
     );
-    put_signature(kit, &mut tx, plan.signer_index(), &plan.signer, signature, plan.next_state.key);
+    put_signature(
+        kit,
+        &mut tx,
+        plan.sigscheme_index(),
+        &plan.sigscheme,
+        signature,
+        plan.next_state.key,
+    );
     (tx, entries)
 }
 
@@ -90,13 +97,13 @@ fn the_same_signature_does_not_serve_another_controller_with_the_same_key() {
     let coin = kit.deposit(account.id, 0x34, DEPOSIT);
     let plan = scene.payment();
     let signature = plan.sign(kit, &scene.owner).unwrap();
-    let theirs = plan.clone().account(account).signer(twin.clone()).coins(vec![coin]);
+    let theirs = plan.clone().account(account).sigscheme(twin.clone()).coins(vec![coin]);
     let (tx, entries) = built_with(&scene, &theirs, &signature);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     // The twin beside the first account, signed by the key over exactly that transaction.
-    let mut tx = plan.clone().signer(twin.clone()).unsigned(kit).unwrap();
-    let entries = plan.clone().signer(twin.clone()).entries();
+    let mut tx = plan.clone().sigscheme(twin.clone()).unsigned(kit).unwrap();
+    let entries = plan.clone().sigscheme(twin.clone()).entries();
     put_account_witnesses(
         &mut tx,
         &entries,
@@ -154,7 +161,7 @@ fn only_the_key_changes_the_accounts_successor() {
     let next = plan
         .clone()
         .account(account.clone())
-        .signer(elsewhere.clone())
+        .sigscheme(elsewhere.clone())
         .next_state(Schnorr { key: elsewhere.state.key })
         .coins(vec![change.clone()])
         .outputs(vec![pay(change.utxo.amount - FEE)]);
@@ -163,7 +170,8 @@ fn only_the_key_changes_the_accounts_successor() {
         next.entries(),
     );
     paid.assert_accepted(&entries);
-    let stale = next.signer(controller.clone()).next_state(Schnorr { key: controller.state.key });
+    let stale =
+        next.sigscheme(controller.clone()).next_state(Schnorr { key: controller.state.key });
     assert!(stale.signing_hash(kit).is_err());
     let mut tx = stale.unsigned(kit).unwrap();
     let entries = stale.entries();
