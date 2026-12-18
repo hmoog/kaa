@@ -44,10 +44,8 @@ input 1 and a coin input 2. Rules 1 to 4 are those of the
 | No other signature takes its place beside the revealed key: not one by another key, not one made for another transaction or another input, not one under a weaker hash type, not one of another length. | `a_signature_by_another_key_is_refused`, `a_signature_made_for_another_transaction_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type`, `signatures_of_the_wrong_length_are_refused` |
 | The script reads no account and no other input. | `the_script_reads_no_account_and_no_other_input` |
 | The library refuses an account that does not name the sigscheme, a sigscheme that is not the output it claims to be, a coin of another account, and a zero commitment. The signature covers the order of the outputs. | `the_library_checks_what_it_is_handed` |
-| An output that starts a covenant beside the spend carries the ID for the place it stands. | `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` |
 | The script has no rule on the sigscheme's own value: the key signs exactly a payment that takes 1 KAS of it, and every input passes. | `the_controllers_value_is_its_keys_to_decide` |
 | Behind a recovery policy the sigscheme signs a payment as the spend controller and a repair as the recovery controller. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller` |
-| Token outputs of a spend stand anywhere that keeps the order of their transfer. | `token_outputs_stand_anywhere_in_the_order_of_their_transfer` |
 | The checked-in Silverscript and the shipped artifact are current. The script has one actor with one entry, checks the length of each argument, holds one BLAKE3 and one `OpCheckSig` with the byte for "all" appended, and is 164 bytes. | `the_generated_files_are_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_checks_each_argument_and_hands_the_signature_check_the_type_byte_all`, `the_script_size_is_the_recorded_one` |
 | The reference payment costs what the [README](../README.md#what-it-costs) says. | `what_the_reference_payment_costs` |
 

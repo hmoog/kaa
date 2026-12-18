@@ -159,6 +159,7 @@ acceptance by a node: mempool policy and relay are not exercised.
 | [`src/error.rs`](src/error.rs), [`src/result.rs`](src/result.rs) | `Error` and `Result`. |
 | [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |
 | [`tests/checks.rs`](tests/checks.rs) | What the devkits refuse before anything is signed: the account's checks of kaa-devkit-wallet and this crate's. |
+| [`tests/spend.rs`](tests/spend.rs) | A `Spend` with the open controller of kaa-testing as its sigscheme: the three steps of a wallet, what a spend gives no message for, closing an account, a covenant the caller starts, and where token outputs may stand. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | What a token transfer adds to a transaction. |
 | [`docs/tokens.md`](docs/tokens.md) | How an account holds and moves KCC-20 tokens. |

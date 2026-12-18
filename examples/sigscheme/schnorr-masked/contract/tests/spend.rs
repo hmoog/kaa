@@ -10,13 +10,13 @@ use std::{path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, Address};
 use kaa_devkit_argent::{ArtifactExt, Controller, Error as DevkitError, Kit, LiveExt};
-use kaa_devkit_wallet::{AddressExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked_contract::{Error, SchnorrMasked};
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
-    hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
-    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput},
+    hashing::sighash::SigHashReusedValuesUnsync,
+    tx::{PopulatedTransaction, Transaction},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
@@ -205,7 +205,7 @@ fn the_installing_witness_carries_the_commitment_and_the_spending_witness_the_ke
     assert!(!contains(witness, &first.public()));
 }
 
-/// TransactionOutput `index` of `tx` as a coin.
+/// Output `index` of `tx` as a coin.
 fn coin_of(tx: &Transaction, index: usize) -> Coin {
     Coin::from_output(tx, index as u32).unwrap()
 }
@@ -452,46 +452,6 @@ fn the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier(
         plan_after(&scene, &account, &sigscheme, Key(0x13), coin_of(&second, FIRST_FREE + 1));
     let third = signed(&scene.kit, &again, one);
     third.assert_accepted(&again.entries());
-}
-
-#[test]
-fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
-    // Shows: a caller may start a covenant of its own in a spend: an output bound to the coin's
-    // input under the ID the engine derives from that coin's outpoint and the output, where it
-    // stands. The ID depends on that place. Moved by the order of the outputs, the output carries
-    // an ID made for another place, and the library refuses the spend before anything is signed.
-    // With the ID made for the place the order gives it, the spend is signed and every input
-    // passes.
-    let scene = scene();
-    let kit = &scene.kit;
-    let started = |at: u32| {
-        let script = ScriptPublicKey::other();
-        let id = covenant_id(
-            scene.coin.outpoint,
-            std::iter::once((at, &TransactionOutput::new(KAS, script.clone()))),
-        );
-        TransactionOutput {
-            value: KAS,
-            script_public_key: script,
-            covenant: Some(CovenantBinding::new(FIRST_FREE as u16, id)),
-        }
-    };
-    let with = |output: TransactionOutput| {
-        let outputs = vec![pay(5 * KAS), kit.change(scene.account.id, 4 * KAS - FEE), output];
-        plan(&scene.account, &scene.sigscheme, scene.next, vec![scene.coin.clone()], outputs)
-    };
-    // In the builder's order the new output stands at output 4.
-    let laid = with(started(4));
-    let tx = signed(kit, &laid, scene.key);
-    tx.assert_accepted(&laid.entries());
-
-    // The same output first.
-    let first = vec![4, 0, 1, 2, 3];
-    let moved = with(started(4)).output_order(first.clone());
-    assert_refused!(moved.signing_hash(kit), DevkitError::Wallet(WalletError::Engine(_)));
-    let placed = with(started(0)).output_order(first);
-    let tx = signed(kit, &placed, scene.key);
-    tx.assert_accepted(&placed.entries());
 }
 
 #[test]
