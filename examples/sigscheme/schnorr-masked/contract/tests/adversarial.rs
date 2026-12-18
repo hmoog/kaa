@@ -10,12 +10,8 @@
 //! the coin input 2. Every key is a public test value. Every input runs in Rusty Kaspa's script
 //! engine. Nothing is submitted anywhere.
 
-use kaa_core_account::{
-    Account,
-    AccountOperation::{ChangeController, Keep},
-    Address,
-};
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, TransactionExt, Word};
+use kaa_core_account::{Account, AccountOperation::ChangeController};
+use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaspa_consensus_core::{
     hashing::{
@@ -226,67 +222,6 @@ fn a_signature_made_for_another_transaction_is_refused() {
 }
 
 #[test]
-fn the_same_signature_beside_another_account_that_names_the_same_controller_is_refused() {
-    // Shows: the script reads no account, and still a signature for one account does not spend
-    // another that names the same controller. The signing hash covers the outpoint of input 0. The
-    // second account's payment with the first payment's controller witness is refused by the
-    // controller alone. The key signs that payment itself and it passes: the layout is good, the
-    // signature is for another account.
-    let paid = paid();
-    let scene = &paid.scene;
-    let second = scene.kit.open_account(0x65, scene.sigscheme.id);
-    let coin = scene.kit.deposit(second.id, 0x66, 10 * KAS);
-    let plan = plan(
-        &second,
-        &scene.sigscheme,
-        scene.next,
-        vec![coin],
-        vec![pay(6 * KAS), scene.kit.change(second.id, 4 * KAS - FEE)],
-    );
-    let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = second.state.signature_script(Keep).to_vec();
-    tx.inputs[AT_CONTROLLER].signature_script =
-        paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script =
-        Address::try_new(second.id).unwrap().signature_script().to_vec();
-    tx.finalize();
-    let entries = plan.entries();
-    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
-
-    let own = signed(&scene.kit, &plan, scene.key);
-    own.assert_accepted(&entries);
-}
-
-#[test]
-fn a_second_controller_with_the_same_key_does_not_take_the_signature() {
-    // Shows: two controllers can hold the commitment to one key. A signature for a spend of one
-    // does not spend the other: the signing hash covers the controller's own outpoint. The second
-    // controller is spent at input 1 with the first one's witness, beside an account that names it,
-    // and refuses.
-    let paid = paid();
-    let scene = &paid.scene;
-    let twin = open_controller(&scene.kit, 0x67, scene.key);
-    assert_eq!(twin.state, scene.sigscheme.state);
-    let account = scene.kit.open_account(0x68, twin.id);
-    let coin = scene.kit.deposit(account.id, 0x69, 10 * KAS);
-    let plan = plan(
-        &account,
-        &twin,
-        scene.next,
-        vec![coin],
-        vec![pay(6 * KAS), scene.kit.change(account.id, 4 * KAS - FEE)],
-    );
-    let mut tx = plan.unsigned(&scene.kit).unwrap();
-    tx.inputs[AT_ACCOUNT].signature_script = account.state.signature_script(Keep).to_vec();
-    tx.inputs[AT_CONTROLLER].signature_script =
-        paid.tx.inputs[AT_CONTROLLER].signature_script.clone();
-    tx.inputs[FIRST_FREE].signature_script =
-        Address::try_new(account.id).unwrap().signature_script().to_vec();
-    tx.finalize();
-    tx.assert_refused_by(&plan.entries(), &[AT_CONTROLLER]);
-}
-
-#[test]
 fn a_witness_cannot_choose_a_weaker_hash_type() {
     // Shows: the script appends the type byte 0x01, "all", to the 64 bytes of the witness, so the
     // engine checks the signature against the hash under "all". A signature over the hash under any
@@ -349,26 +284,6 @@ fn signatures_of_the_wrong_length_are_refused() {
         );
         tx.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
     }
-}
-
-#[test]
-fn the_signing_hash_leaves_out_the_amounts_of_the_other_inputs() {
-    // Shows what the signature does not cover, not a refusal. The engine's signing hash of the
-    // controller's input covers the controller's own amount and the outpoint of every other input,
-    // not their amounts. A signer told another amount for the account or the coin computes the same
-    // hash. Told another amount for the controller, it computes another. Every output is signed, so
-    // a wrong amount changes the fee the signer means to pay, not where anything goes. A wallet
-    // takes each amount from the transaction that created the outpoint.
-    let paid = paid();
-    let m = paid.tx.signing_hash(&paid.entries, AT_CONTROLLER).unwrap();
-    for index in [AT_ACCOUNT, FIRST_FREE] {
-        let mut told = paid.entries.clone();
-        told[index].amount += KAS;
-        assert_eq!(paid.tx.signing_hash(&told, AT_CONTROLLER).unwrap(), m);
-    }
-    let mut told = paid.entries.clone();
-    told[AT_CONTROLLER].amount += KAS;
-    assert_ne!(paid.tx.signing_hash(&told, AT_CONTROLLER).unwrap(), m);
 }
 
 #[test]

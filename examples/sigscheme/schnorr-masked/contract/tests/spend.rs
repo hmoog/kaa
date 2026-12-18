@@ -8,20 +8,15 @@
 use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
-use kaa_core_account::{Account, AccountOperation::Keep, Address, CallerRef};
+use kaa_core_account::{Account, AccountOperation::Keep, Address};
 use kaa_devkit_argent::{ArtifactExt, Controller, Error as DevkitError, Kit, LiveExt};
-use kaa_devkit_wallet::{
-    AccountExt, AddressExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word,
-};
+use kaa_devkit_wallet::{AddressExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked_contract::{Error, SchnorrMasked};
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     hashing::{covenant_id::covenant_id, sighash::SigHashReusedValuesUnsync},
-    tx::{
-        CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput,
-        UtxoEntry,
-    },
+    tx::{CovenantBinding, PopulatedTransaction, ScriptPublicKey, Transaction, TransactionOutput},
 };
 use kaspa_txscript::{parse_script, pay_to_script_hash_script};
 
@@ -115,19 +110,6 @@ fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
 }
 
 #[test]
-fn an_account_that_names_the_controller_is_opened_and_verified() {
-    // Shows: the account is opened after its controller, names it, and the library tells a
-    // controller the account names from one it does not.
-    let scene = scene();
-    scene.account.check().unwrap();
-    assert_eq!(scene.account.state, Account::try_new(scene.sigscheme.id).unwrap());
-    scene.sigscheme.check_named_by(&scene.kit, &scene.account).unwrap();
-    let other = open_controller(&scene.kit, 0x60, Key(0x11));
-    other.check(&scene.kit).unwrap();
-    assert!(other.check_named_by(&scene.kit, &scene.account).is_err());
-}
-
-#[test]
 fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     // Shows: the layout of the library today. The account at input 0, the controller at input 1 and
     // the coin at input 2. The outputs are the two successors, the payee and the change. Every
@@ -153,26 +135,6 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     assert_eq!(
         tx.outputs[FIRST_FREE + 1].script_public_key,
         Address::try_new(scene.account.id).unwrap().script_public_key()
-    );
-}
-
-#[test]
-fn the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed() {
-    // Shows: what the key signs is taken before the witnesses, the compute budgets and the storage
-    // mass are in the transaction, and none of them is in it.
-    let scene = scene();
-    let plan = scene.payment();
-    let unsigned = plan.unsigned(&scene.kit).unwrap();
-    let tx = signed(&scene.kit, &plan, scene.key);
-    assert_ne!(tx.storage_mass(), 0);
-    assert_ne!(
-        tx.inputs[AT_CONTROLLER].compute_commit,
-        unsigned.inputs[AT_CONTROLLER].compute_commit
-    );
-    let entries = plan.entries();
-    assert_eq!(
-        tx.signing_hash(&entries, AT_CONTROLLER).unwrap(),
-        unsigned.signing_hash(&entries, AT_CONTROLLER).unwrap()
     );
 }
 
@@ -443,59 +405,6 @@ fn the_same_commitment_again_is_refused() {
     assert_eq!(refusal.controller_ref(), Some(&Error::SameCommitment));
 }
 
-/// The payment of `scene` with the controller's successor and the payee in each other's places,
-/// signed by the key exactly as it stands.
-fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
-    let mut layout = payment_layout(scene, &scene.next.state());
-    layout.outputs.swap(AT_CONTROLLER, FIRST_FREE);
-    let (mut tx, entries) = layout.build();
-    sign_controller(
-        &scene.kit,
-        &mut tx,
-        &entries,
-        AT_CONTROLLER,
-        &scene.sigscheme.state,
-        scene.key,
-        &scene.next.state(),
-    );
-    (tx, entries)
-}
-
-#[test]
-fn the_successor_stands_where_the_key_signed_it() {
-    // Shows: the script asks nothing about the index of its successor. A payment the key signs with
-    // the successor behind the payee passes, and the library finds the successor there. The
-    // signature covers every output, so nobody but the key holder decides where the successor
-    // stands. In the signed payment, the payee at output 1 sent elsewhere is refused. So is the
-    // successor at output 2 holding a stranger's commitment, with the owner's key and signature and
-    // the witness changed to match: the signature covers both outputs. This is a list of attempts,
-    // not a proof.
-    let scene = scene();
-    let (tx, entries) = misplaced(&scene);
-    tx.assert_accepted(&entries);
-    let (_, controller) = scene.payment().successors(&tx).unwrap();
-    assert_eq!(controller.coin.outpoint.index as usize, FIRST_FREE);
-
-    let mut redirected = tx.clone();
-    redirected.outputs[AT_CONTROLLER].script_public_key = ScriptPublicKey::other();
-    redirected.finalize();
-    redirected.assert_refused_by(&entries, &[AT_CONTROLLER]);
-    let stranger = Key(0x66).state();
-    let signature = scene.key.sign(&tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
-    let mut taken = tx.clone();
-    taken.outputs[FIRST_FREE] = scene.sigscheme.back(&scene.kit, &stranger, AT_CONTROLLER);
-    put_controller_witness(
-        &scene.kit,
-        &mut taken,
-        AT_CONTROLLER,
-        &scene.sigscheme.state,
-        &scene.key.public(),
-        &signature,
-        &stranger,
-    );
-    taken.assert_refused_by(&entries, &[AT_CONTROLLER]);
-}
-
 #[test]
 fn the_controllers_value_is_its_keys_to_decide() {
     // Shows: the script has no rule on its own value. The key signs exactly a payment whose
@@ -543,155 +452,6 @@ fn the_script_holds_no_history_so_a_wallet_can_reinstall_a_key_revealed_earlier(
         plan_after(&scene, &account, &sigscheme, Key(0x13), coin_of(&second, FIRST_FREE + 1));
     let third = signed(&scene.kit, &again, one);
     third.assert_accepted(&again.entries());
-}
-
-#[test]
-fn the_controller_reads_no_account_and_signs_with_none_in_the_transaction() {
-    // Shows: the script does not read input 0 or any account. The controller stands at input 0, an
-    // ordinary coin pays the fee, and every input passes. Nothing of an account moves that way: the
-    // account's coins need the account among the inputs. The key is revealed and the controller
-    // holds the next commitment.
-    let scene = scene();
-    let payer = Coin::ordinary(0x77, KAS);
-    let layout = Layout {
-        inputs: vec![Input::unsigned(scene.sigscheme.coin.clone()), Input::unsigned(payer.clone())],
-        outputs: vec![
-            scene.sigscheme.back(&scene.kit, &scene.next.state(), 0),
-            TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary()),
-        ],
-    };
-    let (mut tx, entries) = layout.build();
-    sign_controller(
-        &scene.kit,
-        &mut tx,
-        &entries,
-        0,
-        &scene.sigscheme.state,
-        scene.key,
-        &scene.next.state(),
-    );
-    tx.assert_accepted(&entries);
-
-    // A coin at the account's address beside it is refused by the address alone.
-    let layout = Layout {
-        inputs: vec![
-            Input::unsigned(scene.sigscheme.coin.clone()),
-            Input::address(scene.account.id, scene.coin.clone()),
-        ],
-        outputs: vec![
-            scene.sigscheme.back(&scene.kit, &scene.next.state(), 0),
-            TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()),
-        ],
-    };
-    let (mut tx, entries) = layout.build();
-    sign_controller(
-        &scene.kit,
-        &mut tx,
-        &entries,
-        0,
-        &scene.sigscheme.state,
-        scene.key,
-        &scene.next.state(),
-    );
-    tx.assert_refused_by(&entries, &[1]);
-}
-
-#[test]
-fn the_key_points_the_account_at_another_controller() {
-    // Shows: an account that names this controller directly comes back naming whatever the key
-    // signs. Here another masked Schnorr sigscheme, which then pays. The account ID stays.
-    let scene = scene();
-    let elsewhere = open_controller(&scene.kit, 0x61, Key(0x21));
-    let plan = scene.payment().change_controller(elsewhere.id);
-    let tx = signed(&scene.kit, &plan, scene.key);
-    let (account, _) = plan.successors(&tx).unwrap();
-    assert_eq!(account.id, scene.account.id);
-    assert_eq!(account.state, Account::try_new(elsewhere.id).unwrap());
-
-    // The controller it named before is no longer named by it.
-    let (_, old) = plan.successors(&tx).unwrap();
-    assert!(old.check_named_by(&scene.kit, &account).is_err());
-    let moved = plan_after(&scene, &account, &elsewhere, Key(0x22), coin_of(&tx, FIRST_FREE + 1));
-    let tx = signed(&scene.kit, &moved, Key(0x21));
-    tx.assert_accepted(&moved.entries());
-}
-
-#[test]
-fn two_accounts_with_controllers_of_their_own_pass_in_every_order_of_their_outputs() {
-    // Shows: two accounts, each naming a masked Schnorr sigscheme of its own, pay in one
-    // transaction. Each account stands before its controller, whose witness starts with the
-    // reference to that account, the two pairs in either order, and a coin of each follows. Five
-    // outputs: the four successors and one payment. In each of their 120 orders both keys sign
-    // exactly that transaction, every input passes, and the library pairs each account with its
-    // controller and finds every successor where it stands. Each successor is bound to its own
-    // input, so one in the place of another is no harm to either. Two successors exchanged after
-    // both keys signed are refused by both controllers.
-    let kit = kit();
-    let keys = [Key(0x81), Key(0x83)];
-    let sigschemes = [open_controller(&kit, 0x80, keys[0]), open_controller(&kit, 0x82, keys[1])];
-    let accounts =
-        [kit.open_account(0x84, sigschemes[0].id), kit.open_account(0x85, sigschemes[1].id)];
-    let coins =
-        [kit.deposit(accounts[0].id, 0x86, 10 * KAS), kit.deposit(accounts[1].id, 0x87, 10 * KAS)];
-    let next = [Key(0x88).state(), Key(0x89).state()];
-    let mut passed = 0;
-    for pairs in [[0, 1], [1, 0]] {
-        let mut inputs = vec![];
-        let mut parts = vec![];
-        for (at, which) in pairs.into_iter().enumerate() {
-            let (account, sigscheme) = (&accounts[which], &sigschemes[which]);
-            inputs.push(Input::account(account, Keep));
-            inputs.push(Input::unsigned(sigscheme.coin.clone()));
-            parts.push(account.coin.back(
-                account.coin.utxo.script_public_key.clone(),
-                account.id,
-                2 * at,
-            ));
-            parts.push(sigscheme.back(&kit, &next[which], 2 * at + 1));
-        }
-        for which in 0..2 {
-            inputs.push(Input::address(accounts[which].id, coins[which].clone()));
-        }
-        parts.push(TransactionOutput::new(20 * KAS - FEE, ScriptPublicKey::other()));
-        let signed = |outputs: &[TransactionOutput]| {
-            let (mut tx, entries) = raw(&inputs, outputs);
-            for (at, which) in pairs.into_iter().enumerate() {
-                sign_controller_asked(
-                    &kit,
-                    &mut tx,
-                    &entries,
-                    2 * at + 1,
-                    &sigschemes[which].state,
-                    keys[which],
-                    &next[which],
-                    &CallerRef::new(2 * at as u16, false).unwrap(),
-                );
-            }
-            (tx, entries)
-        };
-        for order in orders(parts.len()) {
-            let outputs: Vec<TransactionOutput> =
-                order.iter().map(|part| parts[*part].clone()).collect();
-            let (tx, entries) = signed(&outputs);
-            tx.assert_accepted(&entries);
-            let placed = [&accounts[pairs[0]], &accounts[pairs[1]]];
-            assert_eq!(Live::check_continued(&tx, &entries, &placed).unwrap(), vec![0, 2]);
-            let found =
-                |part: usize| order.iter().position(|placed| *placed == part).unwrap() as u32;
-            for (at, which) in pairs.into_iter().enumerate() {
-                let account = accounts[which].successor(&accounts[which].state, &tx).unwrap();
-                assert_eq!(account.coin.outpoint.index, found(2 * at));
-                let sigscheme = sigschemes[which].successor(&next[which], &tx).unwrap();
-                assert_eq!(sigscheme.coin.outpoint.index, found(2 * at + 1));
-            }
-            passed += 1;
-        }
-        let (mut tx, entries) = signed(&parts);
-        tx.outputs.swap(0, 2);
-        tx.finalize();
-        tx.assert_refused_by(&entries, &[1, 3]);
-    }
-    assert_eq!(passed, 240);
 }
 
 #[test]

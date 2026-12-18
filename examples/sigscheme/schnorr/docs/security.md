@@ -28,25 +28,25 @@ input 1 and a coin input 2.
 | Property | Test |
 | --- | --- |
 | An account pays by one signature, and the account and the sigscheme come back with their values. Change at the address is spent again under the same key. | `an_account_pays_by_one_schnorr_signature`, `a_payment_may_keep_part_of_the_coin_at_the_address` |
-| An opening is one output of this script holding the key, and an account is opened on it. Two accounts name one sigscheme. | `the_controller_is_opened_as_one_output_that_holds_its_key`, `an_account_is_opened_on_the_controller_and_verified` |
-| The same key over the same spend gives the same signature, and the assembled transaction has the hash that was signed. | `signing_is_deterministic_and_the_hash_survives_assembly` |
+| An opening is one output of this script holding the key. | `the_controller_is_opened_as_one_output_that_holds_its_key` |
 | The witness is the caller reference, the signature, the next key, the dispatch tag and the script, 246 bytes, with no hash type byte. | `the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_script` |
-| A signed payment cannot be changed: not an output, not an amount or the fee, not the lock time. Nothing can be added or left out. | `an_output_redirected_after_signing_is_refused`, `a_changed_amount_or_fee_is_refused`, `nothing_can_be_added_to_or_taken_from_the_signed_transaction`, `a_lock_time_is_signed_and_carried` |
+| A signed payment cannot be changed: not an output, not an amount or the fee. Nothing can be added or left out. | `an_output_redirected_after_signing_is_refused`, `a_changed_amount_or_fee_is_refused`, `nothing_can_be_added_to_or_taken_from_the_signed_transaction` |
 | No other signature takes its place: not one by another key, not one made for another transaction, not one under a weaker hash type, not one of another length. | `a_signature_by_another_key_is_refused`, `a_signature_made_for_another_transaction_is_refused`, `a_witness_cannot_choose_a_weaker_hash_type`, `signatures_of_the_wrong_length_are_refused` |
-| A signature does not serve another account that names the same sigscheme, nor another sigscheme that holds the same key. | `the_same_signature_beside_another_account_that_names_the_same_controller_is_refused`, `the_same_signature_does_not_serve_another_controller_with_the_same_key` |
-| Only the key changes the controller the account names next. | `only_the_key_changes_the_accounts_successor` |
-| The script reads no account and no other input. It passes where no account is, and nothing of an account moves there. | `the_script_reads_no_account`, `the_script_reads_no_account_and_no_other_input_or_output` |
-| The next key is fixed by the signature. The key may stay or be replaced, and once it is replaced, the old key's signature over the next payment is refused. A signature does not serve the sigscheme's next state. | `the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it`, `the_key_may_stay_or_be_replaced`, `the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds`, `a_signature_does_not_serve_the_controllers_next_state` |
+| The script reads no account and no other input or output. | `the_script_reads_no_account_and_no_other_input_or_output` |
+| The next key is fixed by the signature. Once the key is replaced, the old key's signature over the next payment is refused. | `the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it`, `the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds` |
 | The library refuses a key that is no x-only public key, as the next key and in an opening. Built past the library, such a key is installed, and then nothing signs. | `a_next_key_that_is_no_key_is_installed_and_then_nothing_signs`, `a_controller_is_opened_only_for_an_x_only_key` |
-| The library signs and assembles only what it can see is right: the sigscheme the account names, coins at the account's address, a sigscheme that is the output it claims to be, and a signature by its key over its spend. | `the_library_signs_and_assembles_only_what_it_can_see_is_right` |
-| The smallest spend is the account and the sigscheme with their successors. The scripts accept it, and the library's relay check refuses it. | `the_smallest_spend_is_the_account_and_its_controller` |
-| The signing hash leaves out the amounts of the other inputs: a signer told a wrong amount for a coin signs the same hash. | `the_signing_hash_leaves_out_the_amounts_of_the_other_inputs` |
 | The script has no rule on the sigscheme's own value: the key signs exactly a payment that takes 1 KAS of it, and every input passes. Without the key the same shift is refused, as any changed amount is. | `the_controllers_value_is_its_keys_to_decide`, `a_changed_amount_or_fee_is_refused` |
-| The successor may stand at another output than its input's index, where the key signed it, and nobody else changes it. | `the_successor_stands_where_the_key_signed_it` |
-| Behind a recovery policy the sigscheme signs a payment as the spend controller and a repair as the recovery controller. As the spend controller of a second level it pays through the first level and cannot change it, and as the recovery controller of the second level it repairs the first. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `a_lower_level_pays_through_its_spend_path_and_repairs_through_its_recovery_path` |
-| One signature moves KCC-20 tokens of the account beside a payment in KAS. | `one_signature_moves_kas_and_tokens` |
+| Behind a recovery policy the sigscheme signs a payment as the spend controller and a repair as the recovery controller, and only what opens the recovery path closes the account. | `a_payment_passes_with_the_controller_as_the_spend_controller`, `a_repair_passes_with_the_controller_as_the_recovery_controller`, `only_what_opens_the_recovery_path_closes_an_account_behind_a_recovery_policy` |
 | The checked-in Silverscript and the shipped artifact are current. The script has one actor with one entry, one `OpCheckSig` with the byte for "all" appended, and 138 bytes. | `the_generated_files_are_current`, `the_app_holds_one_actor_with_one_entry`, `the_compiler_emits_one_signature_check_with_the_type_byte_appended`, `the_script_size_is_the_recorded_one` |
 | The reference payment costs what the [README](../README.md#what-it-costs) says. | `what_the_reference_payment_costs` |
+
+The signing hash is the one the one-time-signature sigscheme signs,
+and both sigschemes build their spends with the `Spend` of
+kaa-devkit-argent. What that hash covers and leaves out, that a
+signature serves no other account and no other sigscheme, where a
+successor may stand, and what the spend refuses before a key signs
+are shown once, in
+[that sigscheme's security document](../../ots/docs/security.md#evidence).
 
 ## Assumptions
 

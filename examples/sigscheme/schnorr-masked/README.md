@@ -151,7 +151,7 @@ holds a secret or keeps track of the keys a wallet has revealed.
 | [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`contract/tests/adversarial.rs`](contract/tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
 | [`contract/tests/composition.rs`](contract/tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery-contract as a dev-dependency. |
-| [`contract/tests/tokens.rs`](contract/tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
+| [`contract/tests/tokens.rs`](contract/tests/tokens.rs) | Where the KCC-20 token outputs of a spend may stand. |
 | [`contract/tests/generated.rs`](contract/tests/generated.rs) | The checked-in Silverscript, the script's size, its opcodes and the tag. |
 | [`contract/tests/costs.rs`](contract/tests/costs.rs) | The cost table above. |
 | [`contract/tests/contracts/key_commitment.ag`](contract/tests/contracts/key_commitment.ag) | A fixture that runs `key_commitment` against the library's bytes. |
