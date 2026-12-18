@@ -113,8 +113,8 @@ impl Kit<'_> {
     }
 
     /// Build `context` with the Argent runtime, which fills every witness, runs every input in the
-    /// script engine and commits its compute budget, then commit the storage mass. What a witness
-    /// callback of the context refuses comes back as its own reason.
+    /// script engine and commits its compute budget, then commit the storage mass. Refused while a
+    /// spend's witness is open ([`Error::Unsigned`]).
     pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
         let mut tx = self.build(context).map_err(|error| match error {
             BuilderError::EntryArgsCallback { input_index, actor, entry, source } => {

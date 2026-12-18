@@ -110,27 +110,24 @@ fn payment(
     Ok((spend, outputs))
 }
 
-/// The transaction of `spend`: after the outputs the spend makes, `payees`, and then what is left
-/// after the fee, back at the account's address. The spend signs with the chain's first key, with
-/// no journal, when the transaction is built.
-fn context<'a>(
-    kit: &'a Kit<'_>,
+/// The transaction of `spend`, with the witness of its sigscheme open: after the outputs the spend
+/// makes, `payees`, and then what is left after the fee, back at the account's address.
+fn context(
+    kit: &Kit<'_>,
     opened: &Opened,
     spend: &Spend<Ots>,
     payees: &[TransactionOutput],
-) -> Result<TxContext<'a>> {
-    let seed = opened.seeds[0];
-    let context = TxContext::new().spend_with(kit, spend, move |message| {
-        Ok(SigningKey::from_seed(seed).sign(&message.sighash))
-    })?;
+) -> Result<TxContext<'static>> {
+    let context = TxContext::new().spend(kit, spend)?;
     let paying = payees.iter().fold(context, |context, payee| {
         context.output(payee.script_public_key.clone(), payee.covenant, payee.value)
     });
     Ok(paying.change(opened.account.id, FEE)?)
 }
 
-/// [`context`] built and run in the script engine, and the entries it spends. With `relay`, what a
-/// node's mempool would require is checked as well.
+/// [`context`] signed by the chain's first key, with no journal, built and run in the script
+/// engine, and the entries it spends. With `relay`, what a node's mempool would require is checked
+/// as well.
 fn built(
     kit: &Kit<'_>,
     opened: &Opened,
@@ -139,8 +136,12 @@ fn built(
     relay: bool,
 ) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let context = context(kit, opened, spend, payees)?;
+    let entries = context.entries();
+    let message = spend.message(kit, &context)?;
+    let signature = SigningKey::from_seed(opened.seeds[0]).sign(&message.sighash);
+    let context = context.signature(spend, &signature)?;
     let tx = if relay { kit.assemble_relayable(&context)? } else { kit.assemble(&context)? };
-    Ok((tx, context.entries()))
+    Ok((tx, entries))
 }
 
 // ---------------------------------------------------------------------------

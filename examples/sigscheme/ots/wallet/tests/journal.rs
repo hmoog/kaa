@@ -5,16 +5,15 @@
 //! public test value, and every journal file lives in a temporary directory.
 
 use std::{
-    cell::RefCell,
     fs::{self, OpenOptions, TryLockError},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
 };
 
-use argent_runtime::{Artifact, BuilderError, InputSigScript, TxContext};
+use argent_runtime::{Artifact, BuilderError};
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit_argent::{Error as DevkitError, Kit, TxContextExt};
+use kaa_devkit_argent::{Error as DevkitError, Kit};
 use kaa_devkit_wallet::{AccountExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Error as ContractError, Ots, SigningRequest};
 use kaa_examples_sigscheme_ots_testing::*;
@@ -22,8 +21,6 @@ use kaa_examples_sigscheme_ots_wallet::{Error, Journal, SigningKey, SlotStatus};
 use kaa_testing::Measurement;
 use kaspa_consensus_core::{
     Hash,
-    hashing::sighash_type::SIG_HASH_ALL,
-    sign::sign_input,
     tx::{ScriptPublicKey, Transaction, UtxoEntry},
 };
 
@@ -329,61 +326,33 @@ fn a_bound_key_refuses_every_other_message() {
 }
 
 #[test]
-fn a_free_key_signs_only_while_the_journal_runs_the_transaction() {
-    // Shows: a spend appended with the journal's signing function signs when its transaction is
-    // built. Built outside `Journal::authorize`, a free key is refused, so no signature of it is
-    // made for a transaction the journal did not run. A transaction in which nothing signs through
-    // the journal binds no key. While the journal builds one transaction it signs one message. Once
-    // the key is bound, building the transaction of that message signs it again, anywhere, and no
-    // other.
+fn a_free_key_signs_only_for_a_transaction_the_journal_ran() {
+    // Shows: asked as a plain signer, the journal signs no message of a free key, so no signature
+    // of one is made for a transaction the journal did not run. A transaction whose witness is
+    // still open is not assembled. `Journal::authorize` signs for the spend it is given, runs the
+    // transaction and binds the key. Once the key is bound, the journal signs that message again,
+    // anywhere, and no other.
     let (fixture, kit, _, sigscheme, plan, other) = funded(3);
     let journal = Journal::open(&fixture.path).unwrap();
     let free = |journal: &Journal| !journal.status(Some(sigscheme.state.public_key)).unwrap().bound;
 
-    let context = plan.context(&kit, |message| Ok(journal.sign_request(message)?)).unwrap();
-    assert_refused!(kit.assemble_relayable(&context).map_err(Error::from), Error::Free);
+    let (message, another) = (plan.message(&kit).unwrap(), other.message(&kit).unwrap());
+    assert_refused!(journal.sign_request(&message), Error::Free);
+    assert_refused!(plan.sign(&kit, &journal).map_err(Error::from), Error::Free);
+    let context = plan.context(&kit).unwrap();
+    assert_refused!(kit.assemble_relayable(&context), DevkitError::Unsigned);
     assert!(free(&journal));
 
-    /// An ordinary payment of `coin`, with the witness `signature_script`.
-    fn ordinary<'a>(coin: &Coin, signature_script: InputSigScript<'a>) -> TxContext<'a> {
-        TxContext::new().input(coin.outpoint, coin.utxo.clone(), signature_script, 0).output(
-            ScriptPublicKey::ordinary(),
-            None,
-            KAS - FEE,
-        )
-    }
-    let coin = Coin::ordinary(0x7e, KAS);
-    assert_refused!(
-        journal.authorize(&kit, &ordinary(&coin, InputSigScript::ordinary())),
-        Error::NothingSigned
-    );
-    assert!(free(&journal));
-
-    // The same payment, whose witness asks the journal for two messages of the free key while the
-    // transaction is built. The first is signed and the second is not. A spend asks for one, and
-    // puts the signature into the transaction and nowhere else.
-    let (first, second) = (plan.message(&kit).unwrap(), other.message(&kit).unwrap());
-    let asked = RefCell::new(Vec::new());
-    let mut secret = [0; 32];
-    secret[31] = 1;
-    let witness = InputSigScript::with_transaction(|tx, index| {
-        for message in [&first, &second] {
-            asked.borrow_mut().push(journal.sign_request(message));
-        }
-        sign_input(&tx.as_verifiable(), index, &secret, SIG_HASH_ALL)
-    });
-    let authorized = journal.authorize(&kit, &ordinary(&coin, witness)).unwrap();
-    let asked = asked.take();
-    assert_eq!(asked.len(), 2);
-    assert_eq!(asked[0].as_ref().ok(), Some(&authorized.signature));
-    assert_refused!(&asked[1], Error::OneMessage);
+    let authorized = journal.authorize(&kit, &plan.spend, context).unwrap();
     assert!(!free(&journal));
 
-    // The key is bound to the first message. Its transaction signs wherever it is built.
-    assert_eq!(journal.authorize(&kit, &context).unwrap().signature, authorized.signature);
-    kit.assemble_relayable(&context).unwrap().execute(&context.entries()).unwrap();
-    let rebuilt = other.context(&kit, |message| Ok(journal.sign_request(message)?)).unwrap();
-    assert_refused!(kit.assemble_relayable(&rebuilt).map_err(Error::from), Error::Bound);
+    // The key is bound to the message. The journal signs it again, and its transaction is built
+    // wherever that signature is put in.
+    assert_eq!(journal.sign_request(&message).unwrap(), authorized.signature);
+    assert_eq!(plan.sign(&kit, &journal).unwrap(), authorized.signature);
+    let rebuilt = plan.assemble_relayable(&kit, &authorized.signature).unwrap();
+    assert_eq!(rebuilt.id(), authorized.transaction.id());
+    assert_refused!(journal.sign_request(&another), Error::Bound);
 }
 
 #[test]

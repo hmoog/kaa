@@ -34,9 +34,9 @@ once it is spent.
 | `LiveExt` | What the kit adds to a `Live` of kaa-devkit-wallet that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
 | `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers. `Spend::new` starts one that keeps the account, and it signs when the context it was laid into is built. |
-| `TxContextExt` | What the kit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it with the key that signs, `spend_with` with a function that signs, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. |
+| `TxContextExt` | What the kit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
-| `Error`, `Result` | Why the kit refuses, and the result of its fallible functions. What kaa-devkit-wallet refuses is `Error::Wallet`, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the kit carries it as `Error::Controller`, also out of a function that signs while a transaction is built, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
+| `Error`, `Result` | Why the kit refuses, and the result of its fallible functions. What kaa-devkit-wallet refuses is `Error::Wallet`, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the kit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
 
 A wallet follows this flow:
 
@@ -55,12 +55,14 @@ A wallet follows this flow:
    signs and what it holds afterwards. The caller adds the policies
    between the account and the sigscheme (`path`), coins and token
    transfers. `TxContextExt::spend` lays the spend into an Argent
-   `TxContext`, with the key that signs. The rest of the transaction is
-   the caller's to add to that context: the payees, the change
-   (`TxContextExt::change`), a lock time, an ordinary coin that pays the
-   fee. `Kit::assemble_relayable` builds the transaction, in which the
-   spend checks it and signs, and `Spend::successors` gives the account
-   and the sigscheme afterwards.
+   `TxContext` and leaves the witness of its sigscheme open. The rest of
+   the transaction is the caller's to add to that context: the payees,
+   the change (`TxContextExt::change`), a lock time, an ordinary coin
+   that pays the fee. `Spend::message` checks the finished context and
+   gives what the key signs, `TxContextExt::signature` puts the
+   signature in, and `Kit::assemble_relayable` builds the transaction
+   and runs it. `Spend::successors` gives the account and the sigscheme
+   afterwards.
 4. **Change the controller.** `Spend::change_controller` makes the account
    come back naming another controller. The current controller approves
    that like any other part of the spend.
@@ -83,11 +85,14 @@ let address = Address::try_new(account.id)?.p2sh_address(Prefix::Mainnet);
 
 let spend = Spend::new(&account, &controller, next_state).coins(coins);
 let context = TxContext::new()
-    .spend(&kit, &spend, &key)?  // `key` is what the sigscheme signs with
+    .spend(&kit, &spend)?  // the witness of the sigscheme stays open
     .output(payee, None, amount)
     .change(account.id, fee)?;
-// Checks, signs, runs every input, checks the relay fee.
-let tx = kit.assemble_relayable(&context)?;
+// Every check of the transaction, then what the key signs for it.
+let message = spend.message(&kit, &context)?;
+let signature = sign(&message);  // with the sigscheme's key, wherever it is
+// Runs every input, checks the relay fee.
+let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 
@@ -106,16 +111,16 @@ policy before it on the path is. So a spend that changes a policy, a
 that policy changed, and the [recovery
 policy](../../examples/policy/recovery/README.md) shows how one is laid out.
 
-The spend signs while the transaction is built. Every check runs on the
-transaction being built, and only then is the signing function called
-with what the key signs: [the account's security notes](../../core/account/docs/security.md#what-the-library-refuses)
-list each refusal, and a build that fails for one gives its reason. The
-signature covers the whole transaction, so the spend refuses to sign
-beside an input of a covenant it does not spend, or a coin at the
-account's address that it does not take. A signer whose key is
-elsewhere takes `Spend::message` of the finished context first and
-passes `TxContextExt::spend_with` a function that returns the signature
-it got.
+The key signs between two steps of the caller. `Spend::message` runs
+every check on the transaction the context describes, and only then
+gives what the key signs:
+[the account's security notes](../../core/account/docs/security.md#what-the-library-refuses)
+list each refusal. The signature covers the whole transaction, so the
+spend gives no message for a transaction with an input of a covenant
+it does not spend, or a coin at the account's address that it does not
+take. Whoever holds the key signs the message, wherever that is, and
+`TxContextExt::signature` puts the signature into the witness. A
+context whose witness is still open is not assembled.
 
 ### The run in the script engine
 

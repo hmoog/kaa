@@ -27,16 +27,15 @@ exactly one copy of the file:
 - **Never unreserved.** No function frees a record. A key bound to a
   transaction that never confirms is used up.
 - **No key for a transaction that does not run.** `Journal::authorize`
-  builds the transaction, in which the spend checks it and the key signs
-  in memory, and runs the whole transaction in the script engine, under
-  its committed budgets, the mass limits and the default relay fee
-  floor. Only then does it bind the key. A transaction that fails leaves
-  the key free, and its signature never leaves the process.
-- **No free key outside that run.** A spend signs through
-  `Journal::sign_request` when its transaction is built. That function signs
-  with a key bound to exactly the message it is given, and with a free
-  key only while `Journal::authorize` builds the transaction, for one
-  message.
+  has the spend check the transaction, signs in memory, and runs the
+  whole signed transaction in the script engine, under its committed
+  budgets, the mass limits and the default relay fee floor. Only then
+  does it bind the key. A transaction that fails leaves the key free,
+  and its signature never leaves the process.
+- **No free key outside that run.** Asked for a signature over a bare
+  message (`Journal::sign_request`), the journal signs only with a key
+  that is bound to exactly that message, which gives the signature it
+  released before.
 - **Chain order.** A key signs only after the key before it has signed,
   and only a spend that leaves the sigscheme holding the chain's next
   public key. This is the journal's rule alone: the sigscheme's script takes
@@ -81,9 +80,9 @@ let journal = Journal::create(path, 64)?;                  // 64 one-time keys f
 let state = Ots { public_key: journal.head() };                // open the sigscheme holding this public key
 
 let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?).coins(coins);
-// The spend signs through the journal when the transaction is built.
-let context = TxContext::new().spend(&kit, &spend, &journal)?.output(payee, None, amount);
-let authorized = journal.authorize(&kit, &context)?;      // builds, runs, binds one key
+// The spend is laid in with the witness of the sigscheme open.
+let context = TxContext::new().spend(&kit, &spend)?.output(payee, None, amount);
+let authorized = journal.authorize(&kit, &spend, context)?;   // signs, runs, binds one key
 ```
 
 | Function | What it does |
@@ -93,9 +92,9 @@ let authorized = journal.authorize(&kit, &context)?;      // builds, runs, binds
 | `Journal::head()` | The first public key: to open a sigscheme with, or for another chain's last key to install. |
 | `Journal::next(now)` | What a sigscheme holding `now` holds after its key signs: the next public key of the chain. Refused for the last key, which installs a replacement through `next_public_key`. |
 | `Journal::next_public_key(public_key, replacement)` | The public key that follows `public_key` in the chain: what the spend by the key with `public_key` installs. |
-| `Journal::sign_request(message)` | What a spend signs through: the journal is the key of the sigscheme (`TxContextExt::spend`). It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
-| `Journal::authorize(kit, context)` | Build the transaction, in which the spend checks it and signs, run it, bind the key, return the transaction. The way to sign. |
-| `Journal::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Building the context afterwards signs the same message again. |
+| `Journal::sign_request(message)` | The signature over a message its key is bound to: the one the journal released for it. The journal is the key of the sigscheme (`SigScheme::sign`), and as that it signs with no free key. |
+| `Journal::authorize(kit, spend, context)` | Have the spend check the transaction, sign in memory, run the signed transaction, bind the key, return the transaction. The way to sign. |
+| `Journal::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Asked again for the same transaction, it gives the same signature. |
 | `Journal::pending(public_key)` | The stored transaction of a bound key, to send an interrupted payment again. |
 | `Journal::status(public_key)` | Where a public key, or with `None` the head, sits in the chain, and whether its key is bound. |
 
@@ -103,13 +102,11 @@ let authorized = journal.authorize(&kit, &context)?;      // builds, runs, binds
 reproducible demos and tests. A master anyone else knows protects
 nothing.
 
-Both `authorize` and `sign` take the transaction, never a bare message:
-a message carries the signing hash of a transaction the journal cannot
-see, and so could cover an account the caller did not name. `sign_request` is
-handed a message by the spend, and signs it with a free key only while
-`authorize` builds the transaction it is for. A transaction in which no
-spend signs through the journal binds no key, and `authorize` refuses
-it.
+Both `authorize` and `sign` take the spend and its transaction, never a
+bare message: a message carries the signing hash of a transaction the
+journal cannot see, and so could cover an account the caller did not
+name. `sign_request` takes a bare message, and so it signs with no free
+key: only with a key that is bound to exactly that message.
 
 ### The last key
 

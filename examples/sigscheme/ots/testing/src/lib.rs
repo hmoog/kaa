@@ -29,8 +29,7 @@ use kaspa_txscript_errors::TxScriptError;
 /// A transaction made of one spend that a one-time-signature sigscheme signs.
 pub type Plan = kaa_testing::Plan<Ots>;
 
-/// The journal over a [`Plan`]: the plan's transaction as a context whose spend signs through the
-/// journal.
+/// The journal over a [`Plan`]: the plan's spend in the plan's transaction.
 pub trait JournalTestExt {
     /// [`Journal::sign`] for the plan's spend in the plan's transaction.
     fn sign_plan(
@@ -39,7 +38,7 @@ pub trait JournalTestExt {
         plan: &Plan,
     ) -> kaa_examples_sigscheme_ots_wallet::Result<Signature>;
 
-    /// [`Journal::authorize`] for the plan's transaction.
+    /// [`Journal::authorize`] for the plan's spend in the plan's transaction.
     fn authorize_plan(
         &self,
         kit: &Kit<'_>,
@@ -53,7 +52,7 @@ impl JournalTestExt for Journal {
         kit: &Kit<'_>,
         plan: &Plan,
     ) -> kaa_examples_sigscheme_ots_wallet::Result<Signature> {
-        self.sign(kit, &plan.spend, &plan.context(kit, |message| Ok(self.sign_request(message)?))?)
+        self.sign(kit, &plan.spend, &plan.context(kit)?)
     }
 
     fn authorize_plan(
@@ -61,7 +60,7 @@ impl JournalTestExt for Journal {
         kit: &Kit<'_>,
         plan: &Plan,
     ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized> {
-        self.authorize(kit, &plan.context(kit, |message| Ok(self.sign_request(message)?))?)
+        self.authorize(kit, &plan.spend, plan.context(kit)?)
     }
 }
 
