@@ -69,16 +69,21 @@ still names it.
 
 ## 7. An opcode for the transaction's hash
 
-Kaspa Script has no opcode that pushes a hash of the spending
-transaction. The script reaches the transaction through the engine's
+No release of Kaspa Script has an opcode that pushes a hash of the
+spending transaction. The script reaches the transaction through the engine's
 signing hash, with `m` and a helper signature in every witness, 98 bytes
 with their pushes, and an [argument](protocol.md#the-argument) for why
 that binds. An opcode that pushed the transaction ID, or the signing
 hash, would let the script put it into the message itself: no `m`, no
 helper signature and no argument. In `kaspa-consensus-core` 2.3.0 the
 transaction ID leaves out the signature scripts, the compute budgets and
-the storage mass commitment, and covers no input amount. It is a change
-to consensus, which KAA does not make.
+the storage mass commitment, and covers no input amount.
+
+Rusty Kaspa's branch `pq`, which this workspace
+[builds from](../../../../docs/building.md#pinned-versions), has such an
+opcode: `OpSigHash` pushes the signing hash of the input it runs in, for
+the hash type the script gives it. The branch activates it on testnet 14
+and on no other network. This sigscheme does not use it.
 
 ## 8. A hash-based sigscheme whose keys sign more than once
 
